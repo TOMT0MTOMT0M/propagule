@@ -12,26 +12,35 @@
 mod bodies;
 mod mind;
 mod sow;
-mod way;
+pub(crate) mod way;
 
-pub use bodies::{Bodies, Body, Stride, PLAYER};
+pub(crate) use bodies::{blow_caps, closest};
+pub use bodies::{is_player, Bodies, Body, Stride, PLAYER};
 pub use sow::{squares_around, Group, Sowing, HERDS_VERSION, MOST, SIDE_MM};
 
 use crate::fauna::{gap_at, may_press, Diet, Fauna, Temperament};
+use crate::hunt::{Bite, Carcass, Hunt, Outcome, Quarry, Shape, Sight};
 use crate::planet::WIDTH_MM;
-use crate::shore::Temper;
-use crate::Vec2;
+use crate::shore::{plenty, Temper};
+use crate::{Vec2, TICK_HZ};
 use mind::{Herd, Neighbour};
 use std::collections::BTreeMap;
 
 /// Aucune bête plus loin du joueur : au-delà, le recentrage de l'origine casse les corps.
 pub const FARTHEST_MM: i32 = 500_000;
 /// Pas le plus long, en secondes : au-delà, une bête verrait un obstacle trop tard.
-const LONGEST: f32 = 0.2;
+pub(crate) const LONGEST: f32 = 0.2;
 /// Avance d'un groupe éveillé sur un groupe endormi, dans l'ordre des plus proches (mm).
 const HELD_MM: i32 = 25_000;
 /// Une arrivée prend fin quand tout est prêt autour du joueur, ou après tant de secondes.
 const ARRIVING: f32 = 60.0;
+
+/// Un corps qu'on entend de moins loin est tapi : 2 m, contre 4 m debout sans bouger
+/// (`vitals::Gait::noise`), à un quart près selon l'allure de la partie.
+const HUSHED_MM: i32 = 3_000;
+
+/// Morsures gardées pour qui ne les lit pas : les dernières.
+const MOST_BITES: usize = 64;
 
 /// Jours de partie, à partir de 1, où la naissance est protégée (règle 23).
 const SHELTERED_DAYS: u32 = 3;
@@ -42,8 +51,13 @@ pub fn apart(a: Vec2, b: Vec2) -> Vec2 {
     let x = i64::from(b.x) - i64::from(a.x) + half;
     Vec2 {
         x: (x.rem_euclid(i64::from(WIDTH_MM)) - half) as i32,
-        y: b.y - a.y,
+        y: b.y.saturating_sub(a.y),
     }
+}
+
+/// Le joueur de ce numéro ; rien si c'est une bête.
+fn player_of(players: &[Player], id: u32) -> Option<&Player> {
+    players.iter().find(|p| p.id == id)
 }
 
 /// Le sol lu par l'appelant, à une place du monde en millimètres (`x` dans `0..WIDTH_MM`).
@@ -61,11 +75,16 @@ pub struct Build {
     pub sprint: f32,
     /// Demi-longueur du corps : ce qui sépare deux bêtes qui se frôlent.
     pub radius: f32,
+    /// Sa chair, en grammes entiers.
+    pub mass_g: u64,
 }
 
 /// Le joueur, tel que les bêtes le perçoivent.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Player {
+    /// Le même toute la partie, et jamais redonné à un autre : la rancune, la charge due et la gueule en
+    /// recharge y tiennent. [`PLAYER`], ou un numéro que [`is_player`] reconnaît.
+    pub id: u32,
     pub at: Vec2,
     /// Demi-longueur de son corps : une charge porte quand les deux corps se touchent.
     pub radius_mm: i32,
@@ -78,6 +97,35 @@ pub struct Player {
     pub young: bool,
     /// La bête qu'il vient d'attaquer.
     pub struck: Option<u32>,
+    /// Jour de sa vie, à partir de 1 : les bêtes se retiennent jusqu'au quatrième. Zéro : celui de
+    /// [`Herds::set_day`].
+    pub day: u32,
+}
+
+impl Default for Player {
+    fn default() -> Self {
+        Self {
+            id: PLAYER,
+            at: Vec2::default(),
+            radius_mm: 0,
+            noise_mm: 0,
+            wounded: false,
+            sheltered: false,
+            in_water: false,
+            night: false,
+            young: false,
+            struck: None,
+            day: 0,
+        }
+    }
+}
+
+impl Player {
+    /// Il est tapi. Se lit dans son bruit : rien d'autre ne se tait à ce point, et l'on ne court pas
+    /// tapi.
+    pub fn crouched(&self) -> bool {
+        self.noise_mm < HUSHED_MM
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -89,6 +137,9 @@ pub enum Posture {
     Threaten = 4,
     Charge = 5,
     Hunt = 6,
+    /// Morte, couchée : sa place et son cap ne changent plus ; le côté est dans sa carcasse
+    /// ([`Hunt::carcasses`]).
+    Down = 7,
 }
 
 /// Ce qu'une bête veut, à ce pas.
@@ -114,6 +165,10 @@ pub struct Beast {
     pub gaze: Option<Vec2>,
     /// Elle regarde le joueur parce qu'elle l'a perçu ; faux quand elle lève la tête d'elle-même.
     pub wary: bool,
+    /// Curieuse, elle marche vers le joueur ; `Walk` seul vaut aussi pour celle qui s'écarte.
+    pub comes: bool,
+    /// Une plaie est ouverte ; l'allure en tient déjà compte.
+    pub wounded: bool,
 }
 
 /// Ce qui est éveillé autour du joueur.
@@ -172,6 +227,15 @@ pub struct Herds {
     beasts: Vec<Beast>,
     /// Secondes d'arrivée qui restent : un groupe peut alors s'éveiller en vue.
     arriving: f32,
+    hunt: Hunt,
+    /// Les corps de l'image, joueur compris ([`Herds::see`]).
+    bodies: Vec<Body>,
+    bites: Vec<Bite>,
+    /// Les groupes dont un joueur a blessé ou tué une bête, et le jour : jusqu'à l'aube, ils ne
+    /// viennent plus voir personne. Le sommeil du groupe n'y change rien.
+    soured: BTreeMap<u32, u32>,
+    /// Temps des plaies qui ne fait pas encore un pas, en millionièmes de pas.
+    spent: u64,
 }
 
 impl Herds {
@@ -202,7 +266,57 @@ impl Herds {
             awake: BTreeMap::new(),
             beasts: Vec::new(),
             arriving: ARRIVING,
+            hunt: Hunt::new(),
+            bodies: Vec::new(),
+            bites: Vec::new(),
+            soured: BTreeMap::new(),
+            spent: 0,
         }
+    }
+
+    /// Ce qu'une bouchée retire à une carcasse ([`crate::hunt::mouthful_g`]) à l'allure de la partie : un
+    /// cinquième de bouchées de plus en Calme, de moins en Rude. Chacune nourrit autant.
+    pub fn mouthful_g(&self, eater_g: u64, bites_per_meal: u8) -> u64 {
+        let whole = u128::from(crate::hunt::mouthful_g(eater_g, bites_per_meal));
+        // Ce que la rive offre au premier jour, cent en Vive.
+        let share = u128::from(plenty(1, self.temper).unsigned_abs());
+        u64::try_from((whole * 100 / share).max(1)).unwrap_or(u64::MAX)
+    }
+
+    /// Sa gueule est prête. À lire avant de finir le répit ([`crate::wild::Wild`]) : sinon un appui trop
+    /// tôt le ferait perdre sans mordre.
+    pub fn can_bite(&self, by: u32) -> bool {
+        self.hunt.is_ready(by)
+    }
+
+    /// L'intention de mordre, d'un joueur ([`Player::id`]) ou d'une bête. Faux si sa gueule n'est pas prête.
+    /// Le contact se cherche aux pas suivants, sur les corps de [`Herds::see`] ; un joueur au gîte ou
+    /// dans l'eau et tout ce qui vole mordent alors dans le vide (spec 026, règle 20).
+    #[must_use]
+    pub fn bite(&mut self, by: u32) -> bool {
+        self.hunt.open_jaws(by)
+    }
+
+    /// Les morsures finies depuis le dernier appel, manquées comprises ; les 64 dernières au plus.
+    pub fn bites(&mut self) -> Vec<Bite> {
+        std::mem::take(&mut self.bites)
+    }
+
+    /// Plaies et carcasses.
+    pub fn hunt(&self) -> &Hunt {
+        &self.hunt
+    }
+
+    /// Pour manger, ou pour que la mort compte ([`Hunt::set_deadly`]).
+    pub fn hunt_mut(&mut self) -> &mut Hunt {
+        &mut self.hunt
+    }
+
+    /// Les corps de cette image, à donner entre [`Bodies::part`] et [`Herds::step`]. Sans eux, ce pas
+    /// ne voit aucun contact.
+    pub fn see(&mut self, bodies: &Bodies) {
+        self.bodies.clear();
+        self.bodies.extend_from_slice(bodies.seen());
     }
 
     /// Le joueur vient d'être posé ailleurs (voyage, retour à une sauvegarde) : tant que ses
@@ -299,6 +413,12 @@ impl Herds {
         self.kinds[herd.species()].build.map(|build| build.radius)
     }
 
+    /// Espèce d'une bête éveillée : [`Bite::on`] n'est qu'un numéro.
+    pub fn species_of(&self, id: u32) -> Option<u32> {
+        let herd = self.awake.get(&(id / sow::MOST))?;
+        Some(herd.species() as u32)
+    }
+
     /// Place réelle d'une bête, rendue avant chaque pas. Cap en radians, vitesse en m/s.
     pub fn moved(&mut self, id: u32, at: Vec2, heading: f32, speed: f32) {
         if let Some(herd) = self.awake.get_mut(&(id / sow::MOST)) {
@@ -312,15 +432,34 @@ impl Herds {
         if players.is_empty() {
             return &self.beasts;
         }
+        let mut players = players.to_vec();
+        for player in players.iter_mut().filter(|p| p.day == 0) {
+            player.day = self.day;
+        }
+        let players = &players[..];
+        let places: Vec<Vec2> = players.iter().map(|p| p.at).collect();
+        let sight = Sight {
+            players: &places,
+            reach_mm: self.load.sleep_mm,
+        };
+        self.hunt.dawn(self.day, sight);
+        self.soured.retain(|_, day| *day == self.day);
+        for herd in self.awake.values_mut() {
+            herd.settle(&self.hunt);
+        }
         self.wake(players, terrain);
         let delta = delta.clamp(0.0, LONGEST);
         self.arrived(delta, players);
+        let shapes = self.snap(delta, players, sight, terrain);
 
-        for herd in self.awake.values_mut() {
-            herd.sense(delta, &self.kinds[herd.species()], players);
+        for (id, herd) in &mut self.awake {
+            let kind = &self.kinds[herd.species()];
+            let soured = self.soured.contains_key(id);
+            herd.sense(delta, kind, self.temper, players, &self.hunt, soured);
+            herd.look_up(&shapes);
         }
-        // Deux menaces pressantes au plus, toutes espèces confondues : celles qui pressent déjà, puis
-        // les plus proches (règle 25).
+        // Deux menaces pressantes au plus hors allure Rude, toutes espèces confondues : celles qui
+        // pressent déjà, puis les plus proches (règle 25).
         let mut pressing: Vec<_> = (self.awake.values())
             .flat_map(Herd::pressing)
             .filter(|(.., reaction)| reaction.presses())
@@ -345,9 +484,95 @@ impl Herds {
                 continue;
             };
             herd.act(delta, kind, &build, &allowed, &crowd, terrain);
-            herd.tell(&build, players, &mut self.beasts);
+            herd.note_charges(kind.gap, &mut self.hunt);
+            herd.tell(&build, players, &self.hunt, &mut self.beasts);
         }
         &self.beasts
+    }
+
+    /// Les morsures de l'image, et ce qu'elles font : une plaie, une réponse, une chute (spec 026,
+    /// règles 21 à 24 et 27). Rend les corps, tels qu'une gueule les lit.
+    fn snap(
+        &mut self,
+        delta: f32,
+        players: &[Player],
+        sight: Sight,
+        terrain: &mut impl Terrain,
+    ) -> Vec<Shape> {
+        self.spent += (f64::from(delta) * 1e6).round() as u64 * u64::from(TICK_HZ);
+        self.hunt.advance((self.spent / 1_000_000) as u32);
+        self.spent %= 1_000_000;
+
+        let bodies = std::mem::take(&mut self.bodies);
+        let shapes: Vec<Shape> = bodies.iter().map(Body::shape).collect();
+        let near: Vec<Quarry> = (shapes.iter())
+            .filter_map(|shape| {
+                let herd = self.awake.get(&(shape.id / sow::MOST))?;
+                herd.stands(shape.id).then(|| Quarry {
+                    shape: *shape,
+                    gap: self.kinds[herd.species()].gap,
+                    species: herd.species() as u32,
+                })
+            })
+            .collect();
+        // Règle 20 : ni en vol, ni du gîte, ni de l'eau. Un joueur mort est au gîte.
+        let bitten_from = |body: &&Body| {
+            let player = player_of(players, body.id);
+            !body.aloft && player.is_none_or(|p| !p.sheltered && !p.in_water)
+        };
+        let jaws: Vec<Shape> = (bodies.iter().filter(bitten_from))
+            .map(Body::shape)
+            .collect();
+        let bites = self.hunt.snap(delta, self.day, &jaws, &near);
+        for bite in &bites {
+            let Some(on) = bite.on else {
+                continue;
+            };
+            let find = |id: u32| bodies.iter().find(|b| b.id == id);
+            let (Some(prey), Some(biter)) = (find(on), find(bite.by)) else {
+                continue;
+            };
+            let group = on / sow::MOST;
+            let Some(herd) = self.awake.get(&group) else {
+                continue;
+            };
+            let kind = &self.kinds[herd.species()];
+            // Une bête ne nous fait accuser de rien ; entre bêtes, la réponse à une morsure attend la
+            // règle 68 de la spec 018.
+            let ours = is_player(bite.by);
+            if ours && matches!(bite.outcome, Outcome::Wounded | Outcome::Killed) {
+                self.soured.insert(group, self.day);
+            }
+            if bite.outcome == Outcome::Killed {
+                let carcass = Carcass {
+                    id: prey.id,
+                    species: herd.species() as u32,
+                    seed: herd.seed_of(prey.id),
+                    at: prey.rest_place(&bodies, terrain),
+                    heading_mrad: (way::turn(0.0, prey.heading) * 1_000.0).round() as i32,
+                    side: prey.falls_on(biter.at),
+                    grams: kind.build.map_or(1, |b| b.mass_g.max(1)),
+                    day: self.day,
+                    by: bite.by,
+                };
+                self.hunt.lay_down(carcass, sight);
+                // Une carcasse de trop en retire une autre, peut-être d'un autre groupe.
+                for herd in self.awake.values_mut() {
+                    herd.settle(&self.hunt);
+                }
+                if let Some(herd) = self.awake.get_mut(&group) {
+                    herd.lose(prey.id, kind, bite.by, (!ours).then_some(biter.at));
+                }
+            } else if let Some(herd) = self.awake.get_mut(&group).filter(|_| ours) {
+                herd.answer(prey.id, kind, bite.by, &self.hunt);
+            }
+        }
+        self.bites.extend(bites);
+        let extra = self.bites.len().saturating_sub(MOST_BITES);
+        self.bites.drain(..extra);
+        self.bodies = bodies;
+        self.bodies.clear();
+        shapes
     }
 
     /// Qui tient ce carré : le groupe éveillé tel quel ; sinon celui du semis, ou, près de la
@@ -363,18 +588,29 @@ impl Herds {
         all.find(|group| self.kinds[group.species as usize].gap <= 0)
     }
 
-    /// Distance du joueur à la bête la plus proche de ce groupe : où elles sont, où elles se sont
-    /// endormies, sinon à leurs places.
-    fn far(&self, players: &[Player], group: &Group) -> i32 {
-        let least = |places: &[Vec2]| places.iter().map(|at| nearest(players, *at)).min();
-        let far = if let Some(herd) = self.awake.get(&group.id) {
-            least(&herd.places())
-        } else {
-            match self.left.get(&group.id) {
-                Some((species, places)) if *species == group.species => least(places),
-                _ => least(&group.places),
-            }
+    /// Les places des bêtes de ce groupe : où elles sont, où elles se sont endormies, sinon celles
+    /// du semis ; pour une morte, celle de son corps, s'il est encore là.
+    fn present<'a>(&'a self, group: &'a Group) -> impl Iterator<Item = Vec2> + 'a {
+        let herd = self.awake.get(&group.id);
+        let places: &[Vec2] = match self.left.get(&group.id) {
+            _ if herd.is_some() => &[],
+            Some((species, places)) if *species == group.species => places,
+            _ => &group.places,
         };
+        let asleep = places.iter().enumerate().filter_map(move |(rank, at)| {
+            let (id, _) = group.beast(rank);
+            if self.hunt.is_missing(id, group.species) {
+                body_of(&self.hunt, id, group.species).map(|body| body.at)
+            } else {
+                Some(*at)
+            }
+        });
+        herd.into_iter().flat_map(Herd::present).chain(asleep)
+    }
+
+    /// Distance du joueur à la bête la plus proche de ce groupe ; sans fin s'il n'y en a plus.
+    fn far(&self, players: &[Player], group: &Group) -> i32 {
+        let far = self.present(group).map(|at| nearest(players, at)).min();
         far.unwrap_or(i32::MAX)
     }
 
@@ -425,7 +661,7 @@ impl Herds {
         });
         for (_, group) in near {
             let new = !species.contains(&group.species);
-            beasts += group.places.len();
+            beasts += self.present(group).count();
             if beasts > self.load.beasts || (new && species.len() == self.load.species) {
                 break;
             }
@@ -449,7 +685,8 @@ impl Herds {
             if let Some(build) = self.kinds[group.species as usize].build {
                 let left = self.left.remove(&group.id);
                 let places = left.and_then(|(s, places)| (s == group.species).then_some(places));
-                let herd = Herd::new(&group, places, &build, terrain);
+                let mut herd = Herd::new(&group, places, &build, terrain);
+                herd.settle(&self.hunt);
                 self.awake.insert(group.id, herd);
             }
         }
@@ -465,6 +702,12 @@ impl Herds {
         let laid = &self.laid;
         self.left.retain(|square, _| laid.contains_key(square));
     }
+}
+
+/// Le corps couché de cette bête, s'il est encore là.
+fn body_of(hunt: &Hunt, id: u32, species: u32) -> Option<&Carcass> {
+    hunt.carcasses()
+        .find(|body| body.id == id && body.species == species)
 }
 
 /// Distance du joueur le plus proche, en millimètres.

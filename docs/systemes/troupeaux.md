@@ -1,6 +1,6 @@
 # Les troupeaux : qui broute où, et ce que font les bêtes
 
-État au 25/12/2026 : règles, pont et affichage branchés dans le ruban (`--world=open`). Toutes les espèces y vivent, celles qui attaquent comprises, sous la règle 23 (naissance protégée). Un coup reçu se voit et blesse ([vivre-dans-le-monde.md](vivre-dans-le-monde.md)). Règle : [spec 018](../specs/018-especes-du-monde.md), règles 19 et 24 à 27, lot E4r. Qui vit dans quelle province : [especes-du-monde.md](especes-du-monde.md). Pont : `HerdSim` (`crates/godot_bridge/src/herds.rs`) ; affichage : `godot/world/open_herds.gd`, et `herd_stance.gd` pour ce qu'une bête montre quand elle presse le joueur. Règles : `crates/core_sim/src/herds.rs` et `herds/` (`sow.rs` le semis, `mind.rs` la conduite, `way.rs` le regard au sol).
+État au 25/12/2026 : règles, pont et affichage branchés dans le ruban (`--world=open`). Toutes les espèces y vivent, celles qui attaquent comprises, sous la règle 23 (naissance protégée). Un coup reçu se voit et blesse ([vivre-dans-le-monde.md](vivre-dans-le-monde.md)). **La morsure et la mort** ([spec 026](../specs/026-vivre-dans-le-monde-ouvert.md), T1 et T3) sont écrites en Rust depuis le 27/12/2026 ; le pont ne les appelle pas encore. Règle : [spec 018](../specs/018-especes-du-monde.md), règles 19 et 24 à 27, lot E4r. Qui vit dans quelle province : [especes-du-monde.md](especes-du-monde.md). Pont : `HerdSim` (`crates/godot_bridge/src/herds.rs`) ; affichage : `godot/world/open_herds.gd`, et `herd_stance.gd` pour ce qu'une bête montre quand elle presse le joueur. Règles : `crates/core_sim/src/herds.rs` et `herds/` (`sow.rs` le semis, `mind.rs` la conduite, `way.rs` le regard au sol).
 
 ## Ce que ça fait
 
@@ -10,7 +10,12 @@
 - **Chargement.** Les groupes les plus proches, 24 bêtes et 8 espèces au plus. Un groupe s'éveille à 130 m et s'endort à 170 m, mesurés à sa bête la plus proche. **Rien ne s'éveille à moins de 90 m**, sauf à l'arrivée (création de la partie, voyage) : un groupe manqué attend qu'on s'éloigne. Le semis et les corps se demandent à 300 m. Un groupe se réveille là où il s'était endormi ; quand son carré est oublié (vers 560 m), il retrouve sa place de semis. Un corps large écarte les places du semis à l'éveil. Le rayon de sortie est borné à 500 m (au-delà de 600 m, le recentrage casse les corps).
 - **Au calme.** Brouter, quelques petits pas, une tête levée au moins ; toutes les 35 à 80 s, le groupe change de coin (12 à 24 m) ; à plus de 35 m de sa place, il y revient.
 - **Face au joueur.** `fauna::react` décide, telle quelle : une craintive fuit dès qu'elle l'entend. Avant ce rayon, une bête paisible lève la tête (3,5 rayons de bruit), puis s'écarte au pas en gardant sa distance (2 rayons). Fuite : un seul cap pour le groupe, choisi parmi seize, là où le sol reste libre le plus longtemps et loin du joueur. Une sociable vient voir à 25 m et s'arrête à 13 m (7 m d'un joueur tapi) : 5 m au-delà du bruit de notre premier pas. Dès que nous avançons vers elle, elle attend, puis s'écarte au pas à 14 m. Ensuite le groupe guette, se calme, broute là où il est, puis rentre par étapes, en quelques minutes.
-- **Danger.** Menacer, charger, chasser : 1,6 s d'annonce sur place, affichée sans interruption jusqu'au départ ; une menace passée ne compte plus. Celle qui menace déjà depuis 1,6 s part, elle, dès qu'on franchit sa limite. Deux bêtes au plus à la fois (`may_press`). Une charge s'arrête au contact, après 4 s ou à 40 m de son départ ; une chasse après 13 s, puis 30 s de repos. Au contact, `strikes` est vrai un seul pas, même si la bête n'avait pas à courir. À égalité, une territoriale n'a qu'une charge, interrompue ou non.
+- **Ce qu'une chasseuse voit.** 40 m de jour, 17,5 m de nuit, moitié moins si l'on est tapi ; le bruit garde sa règle à côté (2 m tapi, 4 m debout). Tapi de nuit à 20 m, sans bruit, on n'est pas remarqué ; debout de jour, si. La règle lit la posture dans le bruit (`Player::crouched`). Se tapir pendant l'annonce fait renoncer celle qui est au-delà de sa vue réduite ; une fois lancée, elle court jusqu'au bout. La nuit tombe d'un coup (`NIGHT`) : pas de fondu au crépuscule comme sur la rive. L'herbe haute, un couvert et la brume ne cachent pas encore.
+- **Danger.** Menacer, charger, chasser : 1,6 s d'annonce sur place, affichée sans interruption jusqu'au départ ; une menace passée ne compte plus. Celle qui menace déjà depuis 1,6 s part, elle, dès qu'on franchit sa limite. Deux bêtes au plus à la fois, sans limite en Rude (`may_press`). Une charge s'arrête au contact, après 4 s ou à 40 m de son départ ; une chasse après 13 s, puis 30 s de repos. Au contact, `strikes` est vrai un seul pas, même si la bête n'avait pas à courir. À égalité, une territoriale n'a qu'une charge, interrompue ou non. Une chasse partie se paie de son repos, quoi qui l'arrête (distance, eau, abri, autre joueur) ; un coup porté ne demande que celui d'une charge.
+- **Allure de la partie** (`Herds::new`, spec 026, règle 10 ; les durées ci-dessus sont celles de Vive). Calme : 0,6 s d'annonce de plus, repos une fois et demie plus longs, charges et chasses d'un tiers plus courtes. Rude : l'inverse (repos aux deux tiers, poursuites de moitié plus longues), et plus de limite de menaces. La distance d'une chasse suit (27, 40, 60 m) ; une charge s'arrête à 40 m à toute allure. L'écart avec Vive se lit dans `shore::Pressure` (`Zeal`). Le bruit arrive déjà réglé par `Wild::prey`. `Herds::mouthful_g` dit ce qu'une bouchée retire à une carcasse à cette allure. En Calme, une chasseuse ne part que si nous sommes à portée de sa course (27 m, moins si elle est lente) ; plus loin, elle nous laisse.
+- **Les trois premiers jours** (`Player::day`, le jour de la vie du joueur visé ; à zéro, celui de `Herds::set_day`). Annonce plus longue, chasses plus courtes, repos plus longs, à toute allure ; à partir du quatrième, les nombres ci-dessus, pour toujours.
+- **Mordue** (spec 026, règles 21 à 27). Une plaie dure 60 s et retire un cinquième de toutes ses allures. Craintive ou d'écart -2, elle fuit ; à -1 et 0, elle s'annonce, charge une fois, puis fuit tant que la plaie est ouverte, et rien ne la ramène vers nous ; à +1 et +2, elle répond comme d'habitude. Celles de son groupe à 15 m au plus répondent aussi, si leur écart est 0 ou plus et qu'elles ne sont pas craintives. Une morsure vaut une charge à chacune, à toute allure. Si deux autres pressent déjà, une blessée d'écart 0 ou moins fuit au lieu d'attendre son tour. La rancune dure 10 s, contre celui qui a mordu. Le reste du groupe peut s'enfuir pendant ce temps, et ne vient plus voir personne jusqu'à l'aube. Toujours 1,6 s d'annonce au moins, et deux menaces au plus hors Rude. La confiance ne change pas encore.
+- **Tuée** (seulement si `hunt_mut().set_deadly(true)`). Elle glisse un peu si elle courait, puis reste couchée (`Posture::Down`) : même place et même cap à chaque retour. Les faibles et les craintives fuient ensemble ; si c'est une autre bête qui a tué, toutes la fuient, elle et pas le joueur. Son rang reste vide jusqu'au surlendemain, et elle ne revient qu'au réveil suivant de son groupe. Un groupe tué en entier et sans corps laisse son carré vide.
 - **Joueur à l'abri** (au gîte, ou dans l'eau si l'écart est de +1 au plus). Une territoriale l'y menace 12 s au plus, puis tout le groupe rentre au pas chez lui, sans s'occuper de lui, et se repose 30 s comme après une chasse. Il oublie la rencontre : ni charge en cours, ni annonce d'avance. Sortir de l'abri remet aussi l'annonce à zéro : jamais de coup sans 1,6 s d'annonce neuve. Si le gîte est à moins de 15 m de chez elle, elle revient menacer après son repos.
 - **Solide que `Terrain` ne montre pas** (arbre, rocher, mur). Une bête qui n'avance plus (1,5 s en fuite, 3 s au pas) évite un moment les caps voisins et contourne ; si un tiers du groupe (deux bêtes au moins) s'y heurte, le groupe entier change de cap.
 - **Terrain.** Aucune bête ne va vers une eau plus profonde que 0,35 patte (elle nagerait à 0,75) ni vers une pente de plus de 35° (la barrière est à 40°). Poussée là quand même, elle regagne le sol sûr le plus proche.
@@ -47,18 +52,25 @@ if let Some(&square) = herds.lacking(&players).first() {  // un carré par image
 }
 for species in herds.wanted(&players) {
     // Bâtir le corps, sur un fil ; quand il est prêt :
-    // herds.embody(species, Build { leg, sprint, radius });
+    // herds.embody(species, Build { leg, sprint, radius, mass_g });
 }
 let near = herds.in_reach(&players);                      // de temps en temps
 // Un corps bâti dont l'espèce n'est plus dans `near` : herds.disembody(species), puis le libérer.
 for (id, body) in &bodies {
     herds.moved(*id, body.place_mm(), body.heading, body.speed);
 }
+herds.see(&bodies_rule);                                  // après Bodies::part : sans elle, aucune morsure ne touche
 for beast in herds.step(delta, &players, &mut terrain) {
     // Numéro nouveau : poser un corps à `beast.at`, cap `beast.heading`.
     // Puis Walker::advance_on([sin(heading), cos(heading)], beast.pace * sprint, …).
     // beast.strikes : le coup porte, à ce pas seulement.
+    // beast.comes : elle vient nous voir. Posture::Down : la coucher là, sans Walker, côté et chair
+    // dans herds.hunt().carcasses().
 }
+// Manger une carcasse : herds.mouthful_g(masse du mangeur, bouchées par repas), puis
+// herds.hunt_mut().eat(id, grammes) : la bouchée suit l'allure de la partie.
+// Mordre : herds.can_bite(PLAYER) d'abord, sinon l'appui ne fait rien ; puis finir le répit et relire
+// l'état du joueur (au gîte ou dans l'eau, la morsure manque), puis herds.bite(PLAYER) ; herds.bites() rend ce que chaque gueule a fait.
 // Un numéro absent de la liste s'est endormi : retirer son corps.
 ```
 
@@ -80,6 +92,10 @@ for beast in herds.step(delta, &players, &mut terrain) {
 |---|---|
 | Côté du carré, marges, effectifs, part des régimes, pente | `herds/sow.rs`, en tête (augmente `HERDS_VERSION`, refait l'empreinte du test) |
 | Distances d'attention, d'écart, de fuite ; durées ; annonce | `herds/mind.rs`, module `tuning` |
+| Vue d'une chasseuse, de jour et de nuit | `fauna/react.rs`, `SIGHT_MM`, `NIGHT_SIGHT_MM` |
+| Rancune et entraide après une morsure | `herds/mind.rs`, `PROVOKED`, `HELP` |
+| Glissade d'une bête tuée, recherche d'une place | `herds/bodies.rs`, `SLIDE`, `RINGS`, `RING`, `CLIMB` |
+| Portée, durée et fenêtre d'une morsure | `hunt.rs`, en tête |
 | Eau et pente refusées | `herds/way.rs` (`WADE`, `TUNING.perch`) |
 | Rayons, plafonds | `Load`, donné par l'appelant |
 
@@ -158,9 +174,21 @@ Le choix du cap commun coûte maintenant 90 lectures au plus par pas (compté da
 - `HerdSim.set_prey(sheltered, wounded, night)` dit aux bêtes l'état du joueur, retenu jusqu'au prochain appel ; `open_life.gd` l'appelle à chaque image.
 - **Coup** : la bête s'arrête contre le joueur, et le joueur contre elle ; la portée d'un coup reste au-delà du contact.
 - Une bête qui a frappé reste contre le joueur, huit secondes au moins, sans reculer.
+- Une bête mordue par une autre bête est blessée ou tuée, mais ne lui répond pas encore (règle 68 de la spec 018).
+- `summon` (debug) pose un groupe sous les numéros de son carré : une bête tuée là, de la même espèce, y manque aussi.
+- Une bête tuée peut glisser contre un tronc qu'elle ne touchait pas encore (1,3 m au plus pour un corps de cette longueur).
+- **Le relief ne cache pas** : une bête nous voit à travers une colline. À coder avec le pont (T4) : quelques hauteurs lues entre les deux corps, au seul moment où elle va s'annoncer.
+- Le sang versé et la rancune ne sont pas sauvegardés, pas plus que les plaies : recharger les efface.
+- Le contact d'une charge compte la hauteur d'après les corps de `see` ; sans eux, elle porte à toute hauteur.
+- **Plusieurs joueurs, morsures** : deux menaces au plus pour toute la partie, pas par joueur ; un ami tout près d'une sociable mordue la fait fuir au lieu de répondre ; la fuite s'éloigne du joueur le plus proche, pas du mordeur.
+- Quand une bête en tue une autre, le groupe fuit le lieu de la mort, pas la tueuse qui se déplace.
+- Une blessée qui nous entend peut faire lâcher la chasse à sa meute : à regarder en jeu.
+- À plusieurs joueurs, l'appelant donne à chacun un numéro stable (`Player::id`, `is_player`), le même pour son corps et sa gueule, jamais redonné après un départ : la rancune, la charge due et la gueule en recharge y tiennent. Restent communs : le cran, et `Herds::arrive`, qui vaut pour tous à la fois (spec 038) ; `strikes` ne dit pas lequel est frappé (lot 2).
+- Une bête d'écart +2 s'arrête au bord de l'eau (0,35 patte, `way.rs`), alors que la règle 24 de la spec 018 la laisse nous y suivre : à reprendre à part.
 
 ## Pas prouvé
 
+- La réponse aux morsures n'a jamais été vue en jeu : le pont ne l'appelle pas encore. Le bot de la règle 40 joue contre une proie de 75, 100 et 120 % de notre pointe, sur un pré plat ; la vraie pointe des espèces reste à mesurer.
 - Vus au ruban, sur deux graines : broute, tête levée, écart au pas (craintive), galop, recentrage, voyage. Graine 2, « élevé », 1080p : annonce, charge et coup d'une territoriale (n° 12, +1, 1 370 kg ; annonce à 15 m, charge à 6 m, un coup) ; annonce, chasse et abandon d'une chasseuse (n° 40, +1, 582 kg ; annonce à 40 m, abandon après 6,6 s de course à 35 m derrière un joueur plus rapide). Graine 1 : une chasseuse (n° 16, +1, 1 131 kg) s'annonce à 40 m, frappe, refait une annonce entière, frappe encore, puis rentre chez elle. Jamais plus de deux bêtes en train de presser, sur dix.
 - **Faible à l'écran** : l'annonce de la chasseuse, à 40 m, se devine à peine (tête qui descend sur le corps, 60 pixels de haut) ; celle de la territoriale se lit surtout parce qu'elle fait face. Une chasseuse sans cou frappe sans que sa bouche se voie. Le recul du joueur frappé reste discret.
 - **Pas vus** : une sociable qui vient voir et la menace qui se lasse d'un joueur à l'abri (essais Rust seulement), confiance, la nuit. Les distances et les durées restent à régler à la main, manette en main.

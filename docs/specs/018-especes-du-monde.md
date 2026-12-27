@@ -147,8 +147,8 @@ Tout est en entiers, dans `core_sim` ; Godot affiche. Valeurs provisoires. En je
 
 26. Quatre, tirés avec l'espèce et cohérents avec son régime :
    - **craintive** : fuit dès qu'elle entend (le rayon de bruit existe : 2 à 25 m) ;
-   - **territoriale** : ignore de loin, menace à 15 m, charge à 6 m, ne poursuit pas au-delà de 40 m ;
-   - **chasseuse** : la Coureuse, l'Affût et l'Aplomb deviennent trois façons de chasser, portées par les espèces de la province ;
+   - **territoriale** : ignore de loin, menace à 15 m, charge à 6 m, ne poursuit pas au-delà de 40 m, à toutes les allures de jeu ;
+   - **chasseuse** : la Coureuse, l'Affût et l'Aplomb deviennent trois façons de chasser, portées par les espèces de la province. Elle entend comme les autres, et elle voit : 40 m de jour, 17,5 m en pleine nuit, moitié moins si le corps est tapi (20 m et 8,75 m). La nuit garde le rapport de la décision 87 (7 m pour 16). Une fois lancée, elle ne perd plus sa proie des yeux, et la suit sur 40 m au plus (27 m en Calme, 60 m en Rude) ; pendant l'annonce, si : se tapir assez loin la fait renoncer. Pas encore ici : herbe haute, couvert, brume. Le relief non plus ne cache pas : elle voit à travers une colline. À coder avec le pont de la spec 026 (T4) : quelques hauteurs lues entre les deux corps, au seul moment où elle va s'annoncer ;
    - **sociable** : curieuse, approche si l'on reste calme. Une espèce sur six environ, et toujours une à moins de 2 km du lieu de naissance.
 27. **La confiance**, de −100 à 100, est tenue par espèce et sauvegardée. Elle ne monte que par des actes sur place, sans dialogue ni mini-jeu :
 

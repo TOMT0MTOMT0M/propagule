@@ -327,6 +327,7 @@ impl World {
             leg: able.leg_length_mm as f32 / 1_000.0,
             sprint: able.sprint_mm_s as f32 / 1_000.0,
             radius: body.size.length as f32 / 2_000.0,
+            mass_g: body.mass_g,
         })
     }
 }

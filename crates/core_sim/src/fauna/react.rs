@@ -13,8 +13,10 @@ pub const SORE_THREAT_MM: i32 = 25_000;
 pub const SORE_CHARGE_MM: i32 = 12_000;
 /// Une craintive qui nous en veut fuit d'aussi loin, même sans nous entendre.
 pub const SORE_FLIGHT_MM: i32 = 30_000;
-/// Une chasseuse nous voit d'aussi loin ; une compagne aussi.
+/// Une chasseuse nous voit debout d'aussi loin, de jour ; une compagne aussi, à toute heure.
 pub const SIGHT_MM: i32 = 40_000;
+/// De nuit : le rapport de la Coureuse (décision 87, 16 m puis 7 m). Tapi, moitié moins.
+pub const NIGHT_SIGHT_MM: i32 = SIGHT_MM / 16 * 7;
 /// Une sociable vient voir de cette distance, et s'écarte du bruit en dessous de la seconde.
 pub const CURIOUS_MM: i32 = 25_000;
 pub const STARTLE_MM: i32 = 12_000;
@@ -54,12 +56,36 @@ pub struct Scene {
     pub sheltered: bool,
     pub in_water: bool,
     pub night: bool,
+    /// Il est tapi.
+    pub crouching: bool,
+    /// Elle court déjà après lui.
+    pub chasing: bool,
     /// C'est un petit du joueur, pas le joueur.
     pub young: bool,
     /// Il vient de l'attaquer.
     pub attacked: bool,
     /// Elle a déjà chargé pendant cette rencontre.
     pub charged: bool,
+    /// Une plaie est ouverte, de qui qu'elle vienne.
+    pub hurt: bool,
+}
+
+/// D'où une chasseuse voit le joueur, en mm : moins loin la nuit, et de moitié s'il est tapi
+/// (décision 87). Lancée, elle ne le quitte plus des yeux.
+fn hunter_sight(scene: &Scene) -> i32 {
+    if scene.chasing {
+        return SIGHT_MM;
+    }
+    let far = if scene.night {
+        NIGHT_SIGHT_MM
+    } else {
+        SIGHT_MM
+    };
+    if scene.crouching {
+        far / 2
+    } else {
+        far
+    }
 }
 
 pub fn react(temperament: Temperament, gap: i32, trust: i32, scene: &Scene) -> Reaction {
@@ -69,6 +95,16 @@ pub fn react(temperament: Temperament, gap: i32, trust: i32, scene: &Scene) -> R
     let sore = trust < TRUST_SORE;
     let peace = trust >= TRUST_PEACE;
 
+    // Blessée, une bête qui n'est pas plus forte charge une fois, puis fuit tant que la plaie est ouverte
+    // (règle 23 de la spec 026). Son tempérament ne la ramène jamais vers nous.
+    let answers = scene.attacked && !scene.charged && !refuge;
+    if scene.hurt && gap <= 0 && !answers {
+        return if scene.attacked || scene.heard || within(THREAT_MM) {
+            Reaction::Flee
+        } else {
+            Reaction::Ignore
+        };
+    }
     if scene.attacked {
         if gap <= -2 || temperament == Temperament::Fearful {
             return Reaction::Flee;
@@ -114,7 +150,7 @@ pub fn react(temperament: Temperament, gap: i32, trust: i32, scene: &Scene) -> R
             }
         }
         Temperament::Hunting => {
-            let noticed = scene.heard || within(SIGHT_MM);
+            let noticed = scene.heard || within(hunter_sight(scene));
             let dares = gap >= 1 || scene.young || (gap == 0 && (scene.night || scene.wounded));
             if noticed && dares && !peace && !refuge {
                 Reaction::Hunt

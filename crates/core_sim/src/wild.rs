@@ -17,7 +17,7 @@ pub mod water;
 pub use save::WILD_VERSION;
 
 use crate::herds::{self, apart};
-use crate::shore::{Pressure, Target, Temper, DEN_REACH, HUNTER_DEPTH};
+use crate::shore::{plenty, Pressure, Target, Temper, DEN_REACH, HUNTER_DEPTH};
 use crate::vitals::{
     frost, Around, Body, Cause, Event, Gait, Source, Vitals, DAWN, DUSK, FULL, NIGHT, RESPITE,
     REST_PACE, RETRY_CLOCK, SECOND, WETTING,
@@ -297,14 +297,24 @@ impl Wild {
         Some((cause, self.killer))
     }
 
-    /// Bouchées qui restent à cette plante semée : `bites_per_plant()` si elle est intacte, 0 si elle
-    /// est vide. Change à une bouchée, et à l'aube.
+    /// Bouchées d'une plante intacte : `bites_per_plant()`, un cinquième de plus en Calme et de moins en
+    /// Rude, en moyenne. Le numéro de la plante dit de quel côté tombe la bouchée entamée : une plante
+    /// de trois en rend trois ou quatre en Calme, deux ou trois en Rude, toujours autant.
+    fn bites_in(&self, plant: u32) -> u8 {
+        let bites = i32::from(self.vitals.body.bites_per_plant());
+        let share = u64::from(plant).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 32;
+        let part = ((share * 100) >> 32) as i32;
+        ((bites * plenty(1, self.config.temper) + part) / 100).clamp(1, u8::MAX.into()) as u8
+    }
+
+    /// Bouchées qui restent à cette plante semée : toutes si elle est intacte, 0 si elle est
+    /// vide. Change à une bouchée, et à l'aube.
     pub fn bites_left(&self, plant: u32) -> u8 {
         if self.emptied.contains_key(&plant) {
             return 0;
         }
         let taken = self.bitten.get(&plant).copied().unwrap_or(0);
-        self.vitals.body.bites_per_plant().saturating_sub(taken)
+        self.bites_in(plant).saturating_sub(taken)
     }
 
     /// Une bouchée de moins.
@@ -387,6 +397,7 @@ impl Wild {
     /// demi-longueur de son corps.
     pub fn prey(&self, s: &Senses, radius_mm: i32) -> herds::Player {
         herds::Player {
+            id: herds::PLAYER,
             at: s.player,
             radius_mm,
             noise_mm: self.gait(s).noise(s.crouching) * self.pressure().ears / 100,
@@ -397,6 +408,7 @@ impl Wild {
             night: self.clock >= NIGHT,
             young: false,
             struck: None,
+            day: self.day,
         }
     }
 
@@ -601,9 +613,15 @@ impl Wild {
         }
     }
 
+    /// Pas de répit après une reprise : trente secondes, et en Calme ce que la rive y ajoute.
+    fn whole_respite(&self) -> u32 {
+        let grace = |temper| Pressure::of(self.day, temper).grace;
+        RESPITE + grace(self.config.temper).saturating_sub(grace(Temper::Brisk))
+    }
+
     /// Le répit d'un corps remis d'aplomb.
     fn breathe(&mut self) {
-        (self.respite, self.stagger) = (RESPITE, 0);
+        (self.respite, self.stagger) = (self.whole_respite(), 0);
         (self.limp, self.brine) = (0, 0);
     }
 
@@ -632,7 +650,7 @@ impl Wild {
         self.den = self.config.home;
         self.place = None;
         self.killer = None;
-        self.respite = self.respite.max(RESPITE);
+        self.respite = self.respite.max(self.whole_respite());
         self.vitals.dry_off();
         (self.sheltered, self.resting) = (false, false);
         self.emptied.clear();

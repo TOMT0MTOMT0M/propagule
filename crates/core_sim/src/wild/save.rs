@@ -125,6 +125,7 @@ impl Wild {
             return None;
         }
         let mut wild = Self::new(config);
+        let respite = wild.whole_respite();
         let (mut x, mut y) = (None, None);
         let v = &mut wild.vitals;
         for [key, value] in pairs {
@@ -141,7 +142,7 @@ impl Wild {
                 key::DEN_Y => wild.den.y = whole()?,
                 key::SHELTERED => wild.sheltered = flag,
                 key::RESTING => wild.resting = flag,
-                key::RESPITE => wild.respite = up_to(RESPITE)?,
+                key::RESPITE => wild.respite = up_to(respite)?,
                 key::STAGGER => wild.stagger = up_to(STAGGER)?,
                 key::LIMP => wild.limp = up_to(LIMP)?,
                 key::BRINE => wild.brine = up_to(BRINE)?,

@@ -1,6 +1,6 @@
 # 035 : le bestiaire
 
-**Statut (26/12/2026) :** écrite par l'architecte pour `dir-jeu`, rien de codé, rien d'essayé. Suite de la décision 172 de Tom. Tous les choix sont provisoires (section 10).
+**Statut (26/12/2026) :** écrite par l'architecte pour `dir-jeu`. Lot B1 (la règle et le fichier, en Rust) écrit le 27/12 ; rien en jeu : le regard et l'écran (B3, B4) viennent au lot 2. Suite de la décision 172 de Tom. Règles 1, 7, 9 à 11, 14, 26, 32, 34 et 35 précisées le 27/12 après la relecture du lot B1. Tous les choix sont provisoires (section 10).
 
 **Jalon :** monde ouvert en solo. **Préalable :** l'étape E7-1c de la [spec 018](018-especes-du-monde.md) (une partie garde ses espèces, règles 78 et 79). Elle n'est pas redécrite ici. Cette spec fixe seulement le contenu de la fiche que les deux partagent (section 4).
 
@@ -29,7 +29,9 @@ Il se remplit en jouant. Il n'y a rien à cocher, aucun menu à remplir, aucune 
 
 1. **Rencontrer, c'est voir.** Une espèce entre au bestiaire quand le joueur a regardé une de ses bêtes **2 s cumulées dans une fenêtre de 10 s**, à une taille d'au moins **3 % de la hauteur de l'écran**, ou 6 % la nuit. [S]
    - 3 % font 32 px à 1080p. Une bête de 0,55 m fait 4 px à 130 m [C] ; elle passe donc le seuil vers 16 m, une bête de 3 m vers 90 m. [K]
-   - Les temps de deux bêtes de la même espèce s'ajoutent. Une seule bête compte à la fois, la plus grande à l'écran.
+   - Le regard se compte **par espèce**, avec sa plus grande bête visible. Plusieurs espèces comptent dans le même relevé : une géante déjà connue n'empêche pas une nouvelle d'entrer. Si deux entrent ensemble, l'écran les dit l'une après l'autre.
+   - Les temps de deux bêtes de la même espèce s'ajoutent quand on les voit l'une après l'autre. Vues ensemble, elles ne comptent pas double.
+   - Un relevé vaut une demi-seconde au plus : une image gelée n'est pas un regard.
 2. **Une bête cachée ne compte pas** : hors du cadre, derrière le relief ou derrière un tronc. L'herbe et les buissons ne cachent rien pour cette règle : le jeu ne sait pas le calculer à bon prix. Limite acceptée.
 3. **Entrée immédiate**, sans regard : elle frappe le joueur, elle le tue, il la tue, ou il touche son corps.
 4. **« Bâtie » n'est pas « rencontrée ».** Le jeu bâtit un corps dès 300 m, souvent hors de vue [C]. La partie garde les espèces bâties (E7-1c) ; le bestiaire n'inscrit que les espèces vues.
@@ -41,7 +43,7 @@ Il se remplit en jouant. Il n'y a rien à cocher, aucun menu à remplir, aucune 
 
 ### Observer
 
-7. **Quatre observations**, chacune acquise une fois pour toutes. Aucune barre, aucun pourcentage, aucun compteur.
+7. **Quatre observations**, chacune acquise une fois pour toutes. Aucune barre, aucun pourcentage, aucun compteur. Ce que le joueur a vu d'une bête avant de la rencontrer au sens des règles 1 et 3 ne se perd pas : sa fiche le reçoit en s'ouvrant, au jour de la rencontre.
 
 | Observation | Comment | Ce qu'elle ajoute à la fiche |
 |---|---|---|
@@ -51,15 +53,15 @@ Il se remplit en jouant. Il n'y a rien à cocher, aucun menu à remplir, aucune 
 | Son humeur | vue fuir, menacer, charger ou venir voir le joueur | le tempérament |
 
 8. Le troupeau pose aujourd'hui « broute » sur toute bête calme qui n'est pas chasseuse, et « guette » sur une chasseuse calme. [C] Seule la posture « chasse » vaut donc « à table » pour une chasseuse.
-9. **Vue seulement morte** : corps, taille, masse et faits. Ni humeur, ni voix, ni « à table » ; la phrase dit « Tu ne l'as vue que morte. » La rencontrer vivante plus tard complète la même fiche.
-10. **Éteinte** : la fiche reste entière. Elle dit le jour où l'espèce a disparu, seulement si cette partie le savait. Ce qui manque ne se complétera plus : la phrase pâle disparaît.
-11. **Mère jamais vue** : on montre un contour vide et « Fille d'une bête que tu n'as jamais vue. » On ne dit ni son nom ni sa forme. Le lien se complète seul si le joueur la rencontre.
+9. **Vue seulement morte** : corps, taille, masse et faits. Ni humeur, ni voix, ni « à table » ; la phrase dit « Tu ne l'as vue que morte. » Un aperçu d'une vivante, assez grande à l'écran, suffit alors à compléter la même fiche, sans attendre deux secondes ; il compte aussi s'il a précédé la carcasse.
+10. **Éteinte** : la fiche reste entière. Elle dit le jour où l'espèce a disparu, seulement si cette partie le savait. Ce qui manque ne se complétera plus : la phrase pâle disparaît. **Revoir l'espèce vivante efface « disparue »** (le même monde rejoué) ; la partie qui la voit s'éteindre la remarquera à nouveau. Une carcasse ne l'efface pas.
+11. **Mère jamais vue** : on montre un contour vide et « Fille d'une bête que tu n'as jamais vue. » On ne dit ni son nom ni sa forme. Le lien se complète seul si le joueur la rencontre. La mère se reconnaît comme toute espèce (règle 13) : numéro, graine demandée, climat, niveau, traits.
 
 ### Une fiche, un voyage
 
 12. **Un voyage est un monde** : graine, lieu et corps de naissance. Rejouer le même monde rouvre le même voyage : les observations s'ajoutent, rien ne se retire, il n'y a pas de doublon.
 13. **Dans un voyage, une espèce est ce que le tirage a demandé : numéro, graine demandée, climat, niveau, traits**, tous lus dans sa fiche (règle 25). Ni le numéro ni la graine ne suffisent, car la graine ne vient que de la partie et du numéro : si le tirage de la faune ou la planète change de version (la 8 arrive), l'espèce 12 devient une autre bête. [C] Les deux fiches coexistent alors, et c'est juste : le joueur a vu les deux.
-14. **Au plus deux formes par fiche** : la première vue et la dernière vue. La dernière remplace la précédente quand une forme nouvelle est rencontrée au sens de la règle 1. Les formes du milieu se perdent. On montre la dernière ; un geste montre la première.
+14. **Au plus deux formes par fiche** : la première vue et la dernière vue. La dernière remplace la précédente quand une forme nouvelle est rencontrée au sens de la règle 1. Les formes du milieu se perdent. Revoir la première ne change rien : la dernière reste. **Une forme se compare par son corps** : l'empreinte de sa fiche sans son `SPECIES_VERSION`, calculée par le pont. La même bête écrite par une autre version du jeu n'est pas une forme nouvelle. On montre la dernière ; un geste montre la première.
 15. **Le nom** est celui que le jeu donne à l'espèce (`fauna::name_of`, lot des noms). Il s'affiche dès l'entrée, il est écrit dans la fiche, et ne change plus même si la règle des noms change. Le joueur ne renomme pas.
 16. **L'espèce du joueur n'a pas de fiche** : la Trame et la lignée la montrent déjà. Sa silhouette sert d'échelle. Les rivales à terre (E7-8) auront une fiche comme les autres. Les cellules et l'ancienne rive n'en ont pas.
 17. **256 fiches par voyage au plus.** À une à quatre espèces nouvelles par heure (spec 018, règle 76), il faut plus de cinquante heures pour l'atteindre. [K] Plein, on n'efface rien et on n'inscrit plus ; l'écran le dit.
@@ -101,7 +103,8 @@ Il se remplit en jouant. Il n'y a rien à cocher, aucun menu à remplir, aucune 
 
 | Champ | Octets |
 |---|---|
-| Version d'entrée (1), numéro, graine demandée | 14 |
+| Version d'entrée (1) | 2 |
+| Identité (règle 13) : numéro, graine demandée, climat, niveau, traits. Elle double une part de la fiche, que `core_sim` ne lit pas | 23 |
 | Nom | 1 + 12 au plus |
 | Régime, tempérament, écart de niveau | 3 |
 | Première rencontre : jour, heure, province, paysage | 8 |
@@ -110,12 +113,12 @@ Il se remplit en jouant. Il n'y a rien à cocher, aucun menu à remplir, aucune 
 | Observations acquises (4 bits), vue vivante ou non | 1 |
 | Jour de chaque observation | 16 |
 | Hauteur et masse du joueur ce jour-là | 12 |
-| Mère : numéro et graine, vides si aucune | 12 |
+| Mère : son identité, vide si aucune | 23 |
 | État : vivante ou éteinte, et le jour | 5 |
 | Jour de la dernière forme, présente ou non | 5 |
-| Une ou deux fiches d'espèce, avec leur longueur | 1 ou 2 × (2 + 1,1 Ko) |
+| Une ou deux fiches d'espèce, avec leur empreinte et leur longueur | 1 ou 2 × (10 + 1,1 Ko) |
 
-26. **Environ 90 octets, plus une ou deux fiches : 1,2 ou 2,3 Ko typiques.** [K]
+26. **Environ 130 octets, plus une ou deux fiches : 1,2 ou 2,3 Ko typiques.** [K]
 27. En tête de voyage : version, clé du monde, graine, lieu, date de la dernière rencontre, et la **recette du joueur** la plus récente, pour sa silhouette. 2,6 Ko au plus. [K]
 
 ## 5. Garder
@@ -125,9 +128,10 @@ Il se remplit en jouant. Il n'y a rien à cocher, aucun menu à remplir, aucune 
 30. **Quand** : aux mêmes moments que la vie (toutes les 45 s, au départ, à la mort), et seulement si le voyage a changé. Une entrée nouvelle s'écrit au prochain de ces moments, pas dans l'image où elle naît.
 31. **Partie et bestiaire ne se lisent jamais l'un l'autre.** Le bestiaire **copie** les octets de la fiche au moment de la rencontre. Le doublon est voulu : 1,1 Ko contre la certitude que perdre l'un n'abîme pas l'autre.
 32. **Fichier abîmé** : on lit le `.bak` ; sinon le fichier est mis de côté en `.illisible`, les autres voyages s'ouvrent, une phrase le dit. Dans la partie en cours, le voyage repart vide et se remplit en revoyant les bêtes.
+    **La garde contre l'écrasement vit dans `core_sim`** (`Bestiary`), pas chez l'appelant. Le voyage de la partie y est ouvert ou **scellé**. Écrit par un jeu plus récent, ou venu d'un autre monde, il est scellé : rien ne le change et l'écrire rend les octets reçus. Abîmé, il ne s'ouvre pas : l'appelant essaie le `.bak`, met le fichier de côté, puis seulement repart à vide.
 33. **Partie effacée, morte ou recommencée** : le voyage reste. Le bestiaire ne propose pas d'effacer un voyage en v1.
-34. **Taille totale** : quinze à trente espèces vues par partie [S] font 25 à 45 Ko ; cinquante parties, 1,5 à 2,5 Mo. Un voyage plein pèse 0,8 Mo en texte, 2 Mo au pire. [K] Le menu ne lit que les en-têtes et la planche du voyage ouvert.
-35. **Versions.** Chaque version de fiche et d'entrée se relit toujours. Une version plus récente que le jeu : fichier intact, voyage fermé, une phrase. **À partir de la livraison d'E7-1c, qui garde déjà des fiches dans les parties, tout format de recette encore gardé dans une fiche garde son lecteur** : le retrait des formats 1 et 2, prévu avec l'effacement, est permis avant cette date et plus après pour les formats suivants.
+34. **Taille totale** : quinze à trente espèces vues par partie [S] font 25 à 45 Ko ; cinquante parties, 1,5 à 2,5 Mo. Un voyage plein pèse 0,8 Mo en texte, 2 Mo au pire. [K] Le menu ne lit que les en-têtes (clé, graine, lieu, date, joueur, nombre de fiches) et la planche du voyage ouvert.
+35. **Versions.** Chaque version de fiche et d'entrée se relit toujours. Une version plus récente que le jeu : fichier intact, voyage fermé, une phrase. **Sous une somme et un en-tête justes, un contenu impossible** (code ou bit inconnu, valeur hors bornes, doublon, octets en trop) vient aussi d'un jeu plus récent : même refus, jamais « abîmé ». **Lire puis écrire rend les octets reçus, au bit près**, sinon le voyage se refuse. La version d'entrée monte si une fiche change de forme, si un code s'ajoute, ou si la règle qui reconnaît une espèce (13) change. Une fiche d'espèce plus récente que le jeu ferme aussi le voyage : le pont le voit, `core_sim` non. **À partir de la livraison d'E7-1c, qui garde déjà des fiches dans les parties, tout format de recette encore gardé dans une fiche garde son lecteur** : le retrait des formats 1 et 2, prévu avec l'effacement, est permis avant cette date et plus après pour les formats suivants.
 36. **Corps que le code ne sait plus afficher** : la recette se relit mais le corps est refusé, ou son format est illisible. La fiche s'ouvre quand même avec ses mots ; à la place de la bête, « Son corps ne se dessine plus. » Les octets restent intacts pour une version suivante. **On ne retire jamais un corps nouveau de la graine pour le remplacer.**
 37. **Essais** : pilote, `--autoplay` et `--debug` n'écrivent jamais dans `user://bestiaire/`. Un paramètre donne un autre dossier aux preuves.
 38. **Multijoueur**, en sommeil : le regard d'un joueur est à lui, donc le bestiaire serait tenu par sa machine à partir de ce que le serveur lui montre. Rien à coder. Aucune règle ne vit dans Godot, c'est la seule précaution.
@@ -186,7 +190,7 @@ Effacer les anciennes créatures (accord de Tom à demander à part). Renommer, 
 | Lot | Contenu et règles | Fichiers | Qui | Après quoi | Preuve la moins chère | Preuve en jeu |
 |---|---|---|---|---|---|---|
 | **E7-1c**, préalable | la fiche d'espèce (19, 21 à 25), puis son branchement dans la partie | décrits en spec 018 ; la fiche : `crates/creature_mesh/src/sheet.rs` et une ligne de `lib.rs` | `dir-jeu`, codes avec `dir-creatures` | **la fiche en Rust : tout de suite** ; le branchement : les collisions | celle de la spec 018, plus : 500 fiches écrites et relues à l'identique, taille imprimée, code inconnu lu sans refus | celle de la spec 018 |
-| **B1** | Règle et voyage en Rust (1 à 17, 20, 26, 27, 35) | `crates/core_sim/src/bestiary.rs`, `bestiary/save.rs`, `tests/bestiary.rs` (neufs), une ligne de `lib.rs` | `sim-dev` | rien : **tout de suite** (la fiche y est une suite d'octets) | `cargo test -p core_sim` : 1,9 s n'inscrit pas, 2 s inscrit ; cachée, trop petite, fenêtre dépassée : rien ; frappe : tout de suite ; même monde deux fois : une fiche ; tronqué, retourné, version plus récente : refus propre ; 257e fiche refusée | aucune : ne se livre pas seul |
+| **B1** | Règle et voyage en Rust (1 à 17, 20, 26, 27, 35) | `crates/core_sim/src/bestiary.rs`, `bestiary/save.rs`, `tests/bestiary.rs` (neufs), une ligne de `lib.rs` | `sim-dev` | rien : **tout de suite** (la fiche y est une suite d'octets) | `cargo test -p core_sim` : 1,9 s n'inscrit pas, 2 s inscrit ; cachée, trop petite, fenêtre dépassée : rien ; une géante connue n'arrête pas une nouvelle ; frappe : tout de suite ; même monde deux fois : une fiche ; tronqué, retourné : refus propre ; plus récent, autre monde : scellé, rendu intact ; un voyage de version 1 en octets figés ; 257e fiche refusée | aucune : ne se livre pas seul |
 | **B2** | La bête en 3D depuis une fiche, silhouette depuis la recette (36, 41, 43, 46) | `godot/creature/sheet_stage.gd`, `godot/creature/outline.gd`, `crates/creature_mesh/src/outline.rs` (neufs) | `dir-creatures` | rien pour commencer : **tout de suite**, avec le dictionnaire d'aujourd'hui ; puis la fiche | essai Rust du contour ; planche de huit espèces, silhouette contre bête | aucune : passe par B4 |
 | **B3** | Le regard, la phrase, le fichier (2, 3, 6, 28 à 32, 37, 48) | `crates/godot_bridge/src/bestiary.rs`, `godot/world/open_bestiary.gd` (neufs) ; quelques lignes d'`open_world.gd` par `dir-technique` | `godot-dev` | B1, collisions, E7-1c, lot des noms | `headless-check` : pilote face à une bête, un voyage dans le dossier d'essai ; relu, identique | marcher vers une bête, voir la phrase, quitter, revenir : elle n'est pas redite |
 | **B4** | L'écran au menu (39, 41 à 44, 46, 47, 49) | `godot/ui/bestiary/screen.gd`, `card.gd`, `plate.gd` (neufs) ; `main_menu.gd`, `game.gd` | `hud-dev` | B1, B2 ; un voyage fabriqué suffit, B3 non requis | captures : vide, une bête, trente bêtes, corps refusé ; clavier et manette simulés | parcourir deux voyages réels |

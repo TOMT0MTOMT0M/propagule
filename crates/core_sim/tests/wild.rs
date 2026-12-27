@@ -371,6 +371,7 @@ impl Meeting {
                 leg: 0.6,
                 sprint: 8.0,
                 radius: 0.7,
+                mass_g: 20_000,
             };
             herds.embody(species as u32, build);
         }
@@ -477,6 +478,7 @@ fn the_beasts_are_told_what_they_can_perceive() {
         ..at(AWAY)
     };
     let (loud, hushed) = (wild.prey(&run, 640), wild.prey(&crawl, 640));
+    assert_eq!((loud.day, wild.day()), (1, 1));
     // Vingt-cinq mètres et deux mètres, 80 % en allure Calme.
     assert_eq!((loud.noise_mm, hushed.noise_mm), (20_000, 1_600));
     assert!(loud.radius_mm == 640 && loud.at == AWAY && !loud.in_water && hushed.in_water);
@@ -804,6 +806,59 @@ fn a_retry_gives_thirty_seconds_without_a_blow() {
     }
     let by = Blow { species: 7, gap: 2 };
     assert_eq!(hit(&mut wild, &s, 2), [WildEvent::Bitten { by }]);
+}
+
+/// Les trois allures : trente secondes de plus en Calme, gardées par la sauvegarde.
+#[test]
+fn a_calm_life_gets_a_longer_respite() {
+    for (temper, seconds) in [(Temper::Calm, 60), (Temper::Brisk, 30), (Temper::Harsh, 30)] {
+        let told = WildConfig { temper, ..config() };
+        let mut wild = Wild::new(told.clone());
+        kill(&mut wild, &at(AWAY), 2);
+        wild.retry().unwrap();
+        assert_eq!(wild.respite(), seconds * TICK_HZ, "{temper:?}");
+        let mut back = Wild::load(told, &wild.save()).unwrap();
+        assert_eq!(back.respite(), wild.respite(), "{temper:?}");
+        back.resettle();
+        assert_eq!(back.respite(), seconds * TICK_HZ, "{temper:?}");
+    }
+}
+
+/// Les trois allures : le bruit porte à 80, 100 et 125 %.
+#[test]
+fn the_pace_of_the_game_sets_how_far_we_are_heard() {
+    let run = Senses {
+        speed: 6_000,
+        ..at(AWAY)
+    };
+    let heard = [Temper::Calm, Temper::Brisk, Temper::Harsh].map(|temper| {
+        let wild = Wild::new(WildConfig { temper, ..config() });
+        wild.prey(&run, 640).noise_mm
+    });
+    assert_eq!(heard, [20_000, 25_000, 31_250]);
+}
+
+/// Les trois allures : une plante rend un cinquième de bouchées de plus en Calme, de moins en Rude, et
+/// chacune toujours le même nombre. En Vive, `bites_per_plant()`, sans exception.
+#[test]
+fn a_plant_feeds_a_fifth_more_or_less() {
+    for (temper, least, most, awaited) in [
+        (Temper::Calm, 3, 4, 36_000),
+        (Temper::Brisk, 3, 3, 30_000),
+        (Temper::Harsh, 2, 3, 24_000),
+    ] {
+        let wild = Wild::new(WildConfig { temper, ..config() });
+        let bites: Vec<u8> = (0..10_000).map(|plant| wild.bites_left(plant)).collect();
+        assert!(
+            bites.iter().all(|b| (least..=most).contains(b)),
+            "{temper:?}"
+        );
+        let total: i32 = bites.iter().map(|b| i32::from(*b)).sum();
+        assert!(
+            (total - awaited).abs() <= awaited / 100,
+            "{temper:?} : {total}"
+        );
+    }
 }
 
 #[test]

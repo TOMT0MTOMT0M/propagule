@@ -24,6 +24,7 @@ const BUILD: Build = Build {
     leg: 0.6,
     sprint: 8.0,
     radius: 0.7,
+    mass_g: 20_000,
 };
 /// Où se posent les scènes d'essai, en millimètres du monde.
 const STAGE: Vec2 = Vec2 {
@@ -197,6 +198,7 @@ impl<T: Terrain> Stage<T> {
             player: Player {
                 at: player,
                 noise_mm: STILL,
+                day: 4,
                 ..Player::default()
             },
             bodies: BTreeMap::new(),
@@ -345,6 +347,7 @@ fn scene<F: Fn(f32, f32) -> f32>(
     };
     for square in herds.lacking(&[Player {
         at: STAGE,
+        day: 4,
         ..Player::default()
     }]) {
         herds.lay(square, None);
@@ -1014,6 +1017,7 @@ fn never_more_than_twenty_four_beasts_and_eight_species() {
         let mut herds = Herds::new(&fauna, 0, Temper::Brisk, Load::default());
         let player = Player {
             at: STAGE,
+            day: 4,
             ..Player::default()
         };
         let near = squares_around(STAGE, 250_000);
@@ -1138,6 +1142,7 @@ fn a_herd_flees_across_the_seam() {
     let mut player = Player {
         at: east(-25_000),
         noise_mm: RUN,
+        day: 4,
         ..Player::default()
     };
     let mut bodies: BTreeMap<u32, Body> = BTreeMap::new();
@@ -1180,6 +1185,7 @@ fn a_big_body_gets_its_room() {
         leg: 1.6,
         sprint: 9.0,
         radius: 2.0,
+        mass_g: 400_000,
     };
     s.herds.embody(0, s.build);
     s.tick();
@@ -1227,6 +1233,7 @@ fn the_same_seed_sows_the_same_groups_on_firm_ground() {
             });
             let player = [Player {
                 at: near,
+                day: 4,
                 ..Player::default()
             }];
             for species in 0..fauna.species.len() {
@@ -1388,6 +1395,7 @@ impl Around {
                     x: self.home.x + (k % 3 - 1) * 600_000,
                     y: self.home.y + (k / 3 - 1) * 600_000,
                 },
+                day: 4,
                 ..Player::default()
             })
             .collect();
@@ -1408,6 +1416,7 @@ impl Around {
     fn leave(&mut self) {
         let mut away = Player {
             at: self.home,
+            day: 4,
             ..Player::default()
         };
         away.at.x += 5_000_000;
@@ -1820,6 +1829,7 @@ fn chased(seed: u64, site: usize, calm: f32) -> String {
     herds.embody(species, BUILD);
     let player = [Player {
         at: group.at,
+        day: 4,
         ..Player::default()
     }];
     for square in herds.lacking(&player) {

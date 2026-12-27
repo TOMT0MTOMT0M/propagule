@@ -5,11 +5,23 @@
 
 use super::way::{add, dot, length, sub, toward, Eyes, V2};
 use super::{apart, Terrain};
+use crate::hunt::Shape;
+use crate::planet::WIDTH_MM;
+use crate::shore::HUNTER_DEPTH;
 use crate::Vec2;
 use std::collections::BTreeMap;
+use std::f32::consts::PI;
 
-/// Le numéro du joueur : après toutes les bêtes.
+/// Le numéro du joueur, après toutes les bêtes ; à plusieurs, celui de l'hôte.
 pub const PLAYER: u32 = u32::MAX;
+/// Les autres joueurs en prennent un parmi tant, juste avant.
+const PLAYERS: u32 = 1 << 16;
+
+/// Ce numéro est celui d'un joueur, pas d'une bête.
+pub const fn is_player(id: u32) -> bool {
+    id > PLAYER - PLAYERS
+}
+
 /// Part légère de la masse des deux corps ramenée à 0 et à 1 : à quatre fois plus lourd, on ne
 /// bouge plus.
 const SPLIT: (f32, f32) = (0.2, 0.8);
@@ -31,9 +43,9 @@ const HELD: f32 = 0.25;
 const WILL: f32 = 0.2;
 /// Des pieds plus haut que cette part de patte au-dessus du sol ne posent plus.
 const PERCHED: f32 = 0.3;
-/// Corps traversés à la fois, au plus, et personne.
+/// Corps traversés à la fois, au plus, et personne : ni une bête, ni un second joueur.
 const MANY: usize = 4;
-const NOBODY: u32 = u32::MAX - 1;
+const NOBODY: u32 = u32::MAX / 2;
 /// Morceaux d'un pas trop long pour ces corps, au plus.
 const CUTS: usize = 4;
 /// Mémoire d'un sol où l'on ne se laisse pas pousser (s).
@@ -51,6 +63,14 @@ const TOUCHED: f32 = 0.75;
 /// Entre le joueur et une bête, le contact ne se fait jamais plus loin que les demi-longueurs de la
 /// conduite et ceci (m) : un coup porte à 0,3 m de plus qu'elles (`mind.rs`, `TOUCH`).
 const BLOW: f32 = 0.25;
+/// Une bête tuée glisse tant de secondes de sa vitesse, vue tous les tant de mètres.
+const SLIDE: f32 = 0.35;
+const SLIDE_STEP: f32 = 0.1;
+/// Tuée où rien ne tient, on cherche autour : tant de tours, un tous les tant de mètres (8 m).
+const RINGS: usize = 16;
+const RING: f32 = 0.5;
+/// Elle ne remonte jamais de plus que cela pour y être couchée (mm).
+const CLIMB: i32 = 550;
 
 /// Un corps, tel que son maillage le montre. Mètres, secondes, kilogrammes.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -86,6 +106,104 @@ pub struct Body {
     pub fixed: bool,
     /// Au gîte : arrêté par une bête, il n'a pas d'autre issue.
     pub housed: bool,
+}
+
+impl Body {
+    /// Ce qu'une morsure en lit ([`crate::hunt`]). Des pieds à peine levés posent encore.
+    pub fn shape(&self) -> Shape {
+        let perched = self.lift > PERCHED * self.leg;
+        Shape {
+            id: self.id,
+            at: self.at,
+            heading: self.heading,
+            front: self.front,
+            back: self.back,
+            girth: self.girth,
+            radius: self.radius,
+            feet: self.feet,
+            lift: if perched { self.lift } else { 0.0 },
+            tall: self.tall,
+        }
+    }
+
+    /// Flanc sur lequel un coup venu de là la couche : -1 le gauche, 1 le droit.
+    pub(crate) fn falls_on(&self, from: Vec2) -> i8 {
+        let by = apart(self.at, from);
+        let left = [self.heading.cos(), -self.heading.sin()];
+        if dot([by.x as f32, by.y as f32], left) < 0.0 {
+            -1
+        } else {
+            1
+        }
+    }
+
+    /// Où elle se couche, tuée à ce pas (spec 026, règle 27) : un peu plus loin si elle courait,
+    /// jamais sur une paroi, dans l'eau profonde ni dans un autre corps de `others`. Si rien ne tient là
+    /// où elle est, la place la plus proche ; à moins d'une longueur de corps de plus, l'aval l'emporte.
+    pub(crate) fn rest_place(&self, others: &[Body], terrain: &mut impl Terrain) -> Vec2 {
+        let spine = |body: &Body, at: V2| {
+            let along = toward(body.heading);
+            let end = |far: f32| (far - body.girth).max(0.0);
+            [
+                add(at, along, end(body.front)),
+                add(at, along, -end(body.back)),
+            ]
+        };
+        let near: Vec<(&Body, V2)> = others
+            .iter()
+            .filter(|other| other.id != self.id && !other.aloft && level(self, other))
+            .map(|other| {
+                let by = apart(self.at, other.at);
+                (other, [by.x, by.y].map(|v| v as f32 / 1_000.0))
+            })
+            .collect();
+        let gap = |p: V2| {
+            let gaps = near.iter().map(|(other, at)| {
+                length(closest(spine(self, p), spine(other, *at))) - self.girth - other.girth
+            });
+            gaps.fold(f32::MAX, f32::min)
+        };
+        // Celui qui vient de mordre la touche déjà.
+        let least = gap([0.0; 2]).min(0.0) - LEAST;
+        let mut eyes = Eyes {
+            terrain,
+            origin: self.at,
+            leg: self.leg,
+        };
+        let here = ground_mm(&mut eyes, [0.0; 2]);
+        let highest = here.saturating_add(CLIMB);
+        let mut fits = |p: V2, highest: i32| gap(p) >= least && holds(&mut eyes, p, highest);
+        let by = if fits([0.0; 2], here) {
+            let rush = add(self.drift, toward(self.heading), self.speed);
+            let way = unit(rush);
+            let far = if dot(way, self.wall) < -0.01 {
+                0.0
+            } else {
+                (SLIDE * length(rush)).min(self.front + self.back)
+            };
+            let steps = (far / SLIDE_STEP).ceil();
+            let along = (1..=steps as usize).map(|k| way.map(|v| v * far * k as f32 / steps));
+            along.take_while(|p| fits(*p, highest)).last()
+        } else {
+            let mut nearest = |highest: i32, within: f32| {
+                let rings = (1..=RINGS).map(|ring| ring as f32 * RING);
+                let mut around = rings.take_while(|far| *far < within).flat_map(|far| {
+                    (0..16).map(move |k| toward(k as f32 * PI / 8.0).map(|v| v * far))
+                });
+                around.find(|p| fits(*p, highest))
+            };
+            nearest(highest, f32::MAX).map(|place| {
+                let within = length(place) + self.front + self.back;
+                nearest(here, within).unwrap_or(place)
+            })
+        };
+        let mm = by.unwrap_or_default().map(|v| (v * 1_000.0).round() as i32);
+        let x = i64::from(self.at.x) + i64::from(mm[0]);
+        Vec2 {
+            x: x.rem_euclid(i64::from(WIDTH_MM)) as i32,
+            y: self.at.y.saturating_add(mm[1]),
+        }
+    }
 }
 
 /// Le pas qu'un corps fera.
@@ -158,19 +276,23 @@ struct Pair {
     allowed: f32,
 }
 
+/// Jusqu'où vont, l'un pour l'autre, le joueur et une bête dont les bouts vont à `far` : ils restent à
+/// portée d'un coup, et le plus long des deux y perd du museau.
+pub(crate) fn blow_caps(far: [f32; 2], radius: [f32; 2]) -> [f32; 2] {
+    let past = far[0] + far[1] - (radius[0] + radius[1] + BLOW);
+    if past <= 0.0 {
+        return far;
+    }
+    let over = [0, 1].map(|k| (far[k] - radius[k]).max(0.0));
+    let all = over[0] + over[1];
+    [0, 1].map(|k| far[k] - past * over[k] / all)
+}
+
 impl Pair {
-    /// Le joueur et une bête restent à portée d'un coup : le plus long des deux y perd du museau.
     fn new(a: usize, b: usize, bodies: &[Body], moving: &[Moving]) -> Self {
-        let far = [moving[a].reach, moving[b].reach];
-        let past = far[0] + far[1] - (bodies[a].radius + bodies[b].radius + BLOW);
-        let mut caps = far;
-        if bodies[b].id == PLAYER && past > 0.0 {
-            let over = [
-                (far[0] - bodies[a].radius).max(0.0),
-                (far[1] - bodies[b].radius).max(0.0),
-            ];
-            let all = over[0] + over[1];
-            caps = [far[0] - past * over[0] / all, far[1] - past * over[1] / all];
+        let mut caps = [moving[a].reach, moving[b].reach];
+        if is_player(bodies[a].id) != is_player(bodies[b].id) {
+            caps = blow_caps(caps, [bodies[a].radius, bodies[b].radius]);
         }
         Self {
             a,
@@ -244,6 +366,11 @@ impl Bodies {
         }
         self.tell(origin, terrain, delta);
         &self.strides
+    }
+
+    /// Les corps du dernier pas, par numéro croissant.
+    pub(crate) fn seen(&self) -> &[Body] {
+        &self.sorted
     }
 
     /// En combien de morceaux couper le pas : un corps mince et rapide n'en saute pas un autre.
@@ -460,7 +587,7 @@ impl Bodies {
         let walls = || m.walls.iter().copied().skip(far);
         let near = || (self.contacts.iter()).filter(|c| c.0 == i).map(|c| c.2);
         // Entre bêtes, une cohue seule ne ferme rien : elles se marcheraient dessus en se pressant.
-        let ahead = || near().filter(|n| body.id == PLAYER && dot(*n, way) < 0.1);
+        let ahead = || near().filter(|n| is_player(body.id) && dot(*n, way) < 0.1);
         let here = add(m.at, m.step, 1.0);
         let mut eyes = Eyes {
             terrain,
@@ -564,6 +691,29 @@ fn unit(v: V2) -> V2 {
     }
 }
 
+/// La place du monde de ce point, comme `Terrain` la veut.
+fn spot(origin: Vec2, p: V2) -> (i64, i64) {
+    let mm = p.map(|v| (v * 1_000.0).round() as i64);
+    let x = i64::from(origin.x) + mm[0];
+    (
+        x.rem_euclid(i64::from(WIDTH_MM)),
+        i64::from(origin.y) + mm[1],
+    )
+}
+
+fn ground_mm<T: Terrain>(eyes: &mut Eyes<T>, p: V2) -> i32 {
+    let (x, y) = spot(eyes.origin, p);
+    eyes.terrain.height_mm(x, y)
+}
+
+/// Un corps couché tient là : 35° au plus, l'eau où l'on chasse encore, et pas plus haut que `highest`.
+fn holds<T: Terrain>(eyes: &mut Eyes<T>, p: V2, highest: i32) -> bool {
+    let (x, y) = spot(eyes.origin, p);
+    eyes.terrain.height_mm(x, y) <= highest
+        && eyes.terrain.depth_mm(x, y) <= HUNTER_DEPTH
+        && eyes.ill(p)[0] <= 0.0
+}
+
 /// Les deux corps sont à la même hauteur : au-dessus du sol, quelle que soit la pente entre eux ;
 /// à la même altitude si ni l'un ni l'autre ne pose.
 fn level(a: &Body, b: &Body) -> bool {
@@ -639,7 +789,7 @@ fn overlap(bodies: &[Body], moving: &[Moving], pair: &Pair, stepped: bool) -> (f
 }
 
 /// Le plus court chemin du second segment au premier ; nul s'ils se croisent.
-fn closest(one: [V2; 2], two: [V2; 2]) -> V2 {
+pub(crate) fn closest(one: [V2; 2], two: [V2; 2]) -> V2 {
     let side = |[p, q]: [V2; 2], at: V2| {
         let (along, to) = (sub(q, p), sub(at, p));
         along[0] * to[1] - along[1] * to[0]
@@ -736,7 +886,6 @@ impl Moving {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::planet::WIDTH_MM;
 
     const DT: f32 = 1.0 / 60.0;
     const EAST: f32 = std::f32::consts::FRAC_PI_2;

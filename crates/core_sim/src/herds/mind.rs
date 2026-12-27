@@ -4,9 +4,11 @@
 
 use super::sow::{Group, MOST};
 use super::way::{add, dot, heading_of, length, sub, toward, turn, Eyes, V2};
-use super::{apart, Beast, Build, Kind, Player, Posture, Terrain};
+use super::{apart, body_of, Beast, Build, Kind, Player, Posture, Terrain, PLAYER};
 use crate::fauna::{react, Diet, Reaction, Scene, Temperament};
-use crate::{Rng, Vec2};
+use crate::hunt::{is_level, Hunt, Shape};
+use crate::shore::{Pressure, Temper};
+use crate::{Rng, Vec2, TICK_HZ};
 use std::f32::consts::PI;
 
 /// Réglages, provisoires. Mètres, secondes, ou parts du rayon de bruit du joueur.
@@ -28,7 +30,7 @@ mod tuning {
     /// n'est entendu que de 4 m, mais de 8 m dès qu'on marche. Tapi, on la laisse venir plus près.
     pub const CURIOUS_MARGIN: f32 = 5.0;
     pub const WALKED: f32 = 8.0;
-    pub const CROUCHED: f32 = 2.0;
+    pub const CROUCHED: f32 = super::super::HUSHED_MM as f32 / 1_000.0;
     /// Le joueur vient vers elles, en m/s : elles l'attendent au lieu d'avancer.
     pub const COMING: f32 = 0.4;
     /// Une espèce qui nous accompagne s'arrête à tant de rayons.
@@ -47,14 +49,22 @@ mod tuning {
     pub const FLIGHT_PACE: f32 = 0.95;
     pub const EASE_PACE: f32 = 0.45;
     pub const HUNT_PACE: f32 = 0.9;
-    /// Annonce d'une charge ou d'une chasse (règle 25). Un dixième de marge sur 1,5 s.
+    /// Annonce d'une charge ou d'une chasse (règle 25). Un dixième de marge sur 1,5 s. Le moins qu'une
+    /// allure de jeu puisse demander ([`super::Zeal`]).
     pub const WARNING: f32 = 1.6;
-    /// Durée au plus, repos ensuite, et distance au-delà de laquelle on ne poursuit pas (règle 26).
+    /// Durée au plus, repos ensuite, et distance au-delà de laquelle on ne poursuit pas (règle 26) ; celle
+    /// d'une chasse suit l'allure de la partie, pas celle d'une charge.
     pub const CHARGE_FOR: f32 = 4.0;
     pub const HUNT_FOR: f32 = 13.0;
     pub const REST: f32 = 8.0;
     pub const HUNT_REST: f32 = 30.0;
     pub const CHASE: f32 = 40.0;
+    /// Jour de la vie du joueur où les bêtes ne se retiennent plus.
+    pub const FULL_DAY: u32 = 4;
+    /// Mordue, elle nous en veut tant de secondes ; ses voisines répondent aussi, jusqu'à tant de
+    /// mètres (spec 026, règle 24).
+    pub const PROVOKED: f32 = 10.0;
+    pub const HELP: f32 = 15.0;
     /// Devant un joueur à l'abri, une menace dure tant, puis le groupe rentre chez lui.
     pub const SIEGE: f32 = 12.0;
     /// Jeu laissé entre deux corps qui se touchent.
@@ -74,6 +84,70 @@ mod tuning {
     pub const BRAKE: f32 = 3.0;
 }
 use tuning::*;
+
+/// Ce que l'allure de la partie et les premiers jours changent à une menace (spec 026, règle 10), lu dans
+/// la table de la rive. Au quatrième jour en Vive, les nombres de `tuning`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Zeal {
+    /// Annonce, en secondes ; jamais sous [`WARNING`].
+    warning: f32,
+    /// Une charge ou une chasse dure tant de fois moins qu'en Vive ; une chasse, en mètres aussi.
+    ease: f32,
+    /// Et une chasse, tant de fois ce qu'elle dure au quatrième jour.
+    hunt: f32,
+    /// Un repos dure tant de fois celui de Vive au quatrième jour.
+    rest: f32,
+}
+
+impl Zeal {
+    /// Au quatrième jour en Vive, et pour toujours.
+    const FULL: Self = Self {
+        warning: WARNING,
+        ease: 1.0,
+        hunt: 1.0,
+        rest: 1.0,
+    };
+
+    /// `day` : celui de la vie du joueur visé, à partir de 1.
+    pub fn of(temper: Temper, day: u32) -> Self {
+        // L'écart entre deux allures est le même tous les jours.
+        let (here, brisk) = (Pressure::of(1, temper), Pressure::of(1, Temper::Brisk));
+        let longer = here.warning.saturating_sub(brisk.warning) as f32 / TICK_HZ as f32;
+        let ease = here.retreat as f32 / brisk.retreat as f32;
+        let full = Self {
+            warning: WARNING + longer,
+            ease,
+            rest: ease,
+            ..Self::FULL
+        };
+        if day >= FULL_DAY {
+            return full;
+        }
+        let early = Pressure::of(day, Temper::Brisk);
+        let part = |steps: u32, usual: f32| steps as f32 / (usual * TICK_HZ as f32);
+        Self {
+            warning: (full.warning * part(early.warning, WARNING)).max(WARNING),
+            hunt: part(early.charge, HUNT_FOR),
+            rest: ease * part(early.retreat, HUNT_REST),
+            ..full
+        }
+    }
+
+    /// Durée au plus d'une chasse, en secondes.
+    fn hunt_for(&self) -> f32 {
+        HUNT_FOR * self.hunt / self.ease
+    }
+
+    /// Plus courte que celle de tous les jours en Vive, une chasse ne part que si la proie est à portée de
+    /// sa course : elle ne s'arrête pas devant un joueur immobile.
+    fn reaches(&self, far: f32, build: Option<Build>) -> bool {
+        if self.hunt >= self.ease {
+            return true;
+        }
+        let run = build.map_or(0.0, |b| HUNT_PACE * b.sprint * self.hunt_for());
+        far <= run.min(CHASE / self.ease)
+    }
+}
 
 /// Caps essayés de part et d'autre du cap voulu, en radians.
 const TURNS: [f32; 12] = [
@@ -116,6 +190,16 @@ impl Gaze {
     }
 }
 
+/// Un groupe garde ses rangs : une morte y tient sa place jusqu'au réveil suivant.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Fate {
+    Up,
+    /// Couchée, là où est sa carcasse.
+    Down,
+    /// Ni bête ni corps.
+    Gone,
+}
+
 /// Une bête d'un autre groupe ou du même, dans le monde.
 pub struct Neighbour {
     id: u32,
@@ -128,6 +212,7 @@ struct Mind {
     id: u32,
     seed: u64,
     rng: Rng,
+    fate: Fate,
     // Ce que l'appelant a rendu.
     at: V2,
     heading: f32,
@@ -160,19 +245,29 @@ struct Mind {
     tries: u32,
     /// Elle vient de s'y heurter.
     bumped: bool,
-    // Face au joueur.
+    // Face au joueur : lequel, et où.
+    foe_id: u32,
     foe: V2,
     foe_radius: f32,
     far: f32,
     reaction: Reaction,
-    /// Annonce affichée sans interruption jusqu'ici, plafonnée à [`WARNING`].
+    /// Annonce affichée sans interruption jusqu'ici, plafonnée à [`Zeal::warning`].
     warned: f32,
+    /// Ce que vaut cette menace, pour celui qu'elle regarde.
+    zeal: Zeal,
     pressing: f32,
     from: V2,
     charged: bool,
+    hurt: bool,
     rest: f32,
+    /// Temps qui reste à en vouloir à qui l'a mordue, elle ou une voisine ; et à quel joueur.
     struck: f32,
+    struck_by: u32,
+    /// Blessée et pas plus forte : après sa charge, elle fuit celui qui l'a mordue.
+    cowed: bool,
     strikes: bool,
+    /// Il est trop haut pour elle : son coup ne porte pas.
+    above: bool,
     /// Le joueur est là où elle ne peut pas le charger, et le temps passé à l'y menacer.
     refuge: bool,
     besieged: f32,
@@ -189,6 +284,8 @@ pub struct Herd {
     far: f32,
     noise: f32,
     closing: f32,
+    /// La bête qui vient d'en tuer une, si c'est elle que l'on fuit et pas le joueur.
+    killer: Option<V2>,
     /// Distance à laquelle on s'est fait à lui.
     used: f32,
     quiet: f32,
@@ -255,6 +352,7 @@ impl Mind {
         Self {
             id,
             seed,
+            fate: Fate::Up,
             at,
             heading,
             speed: 0.0,
@@ -278,20 +376,98 @@ impl Mind {
             shunned: Vec::new(),
             tries: 0,
             bumped: false,
+            foe_id: PLAYER,
             foe: [0.0; 2],
             foe_radius: 0.0,
             far: f32::MAX,
             reaction: Reaction::Ignore,
             warned: 0.0,
+            zeal: Zeal::FULL,
             pressing: 0.0,
             from: at,
             charged: false,
+            hurt: false,
             rest: 0.0,
             struck: 0.0,
+            struck_by: PLAYER,
+            cowed: false,
             strikes: false,
+            above: false,
             refuge: false,
             besieged: 0.0,
             rng,
+        }
+    }
+
+    fn is_up(&self) -> bool {
+        self.fate == Fate::Up
+    }
+
+    /// Morte : elle ne perçoit et ne veut plus rien.
+    fn end(&mut self, fate: Fate) {
+        self.fate = fate;
+        self.stand(Posture::Down);
+        self.gaze = Gaze::Ahead;
+        (self.speed, self.far, self.reaction) = (0.0, f32::MAX, Reaction::Ignore);
+        (self.warned, self.pressing, self.besieged) = (0.0, 0.0, 0.0);
+        (self.struck, self.strikes, self.bumped) = (0.0, false, false);
+        self.shunned.clear();
+    }
+
+    /// Ce joueur vient de l'attaquer, elle ou une voisine. Celle qui doit encore sa charge à un autre ne
+    /// change pas de cible.
+    fn provoke(&mut self, by: u32, gap: i32) {
+        if self.struck_by == by || !self.owes(gap) {
+            (self.struck, self.struck_by, self.rest) = (PROVOKED, by, 0.0);
+        }
+    }
+
+    /// Blessée et pas plus forte, elle n'a pas encore rendu le coup.
+    fn owes(&self, gap: i32) -> bool {
+        self.hurt && self.struck > 0.0 && !self.charged && gap <= 0
+    }
+
+    /// Ce qu'elle ferait face à ce joueur, seul.
+    fn meet(
+        &self,
+        kind: &Kind,
+        zeal: &Zeal,
+        id: u32,
+        far: f32,
+        player: &Player,
+        soured: bool,
+    ) -> Reaction {
+        if self.owes(kind.gap) && self.struck_by != id {
+            // Elle doit sa charge à celui qui l'a mordue, pas à son voisin.
+            return Reaction::Ignore;
+        }
+        let distance_mm = (far * 1_000.0) as i32;
+        let reaction = react(
+            kind.temperament,
+            kind.gap,
+            kind.trust,
+            &Scene {
+                distance_mm,
+                heard: distance_mm <= player.noise_mm,
+                wounded: player.wounded,
+                sheltered: player.sheltered,
+                in_water: player.in_water,
+                night: player.night,
+                crouching: player.crouched(),
+                chasing: self.pressing > 0.0 && self.foe_id == id,
+                young: player.young,
+                attacked: self.struck > 0.0 && self.struck_by == id,
+                charged: self.charged,
+                hurt: self.hurt,
+            },
+        );
+        let tired = self.rest > 0.0 && reaction.presses();
+        let starts = reaction == Reaction::Hunt && self.pressing <= 0.0;
+        let too_far = starts && !zeal.reaches(far, kind.build);
+        if tired || too_far || (soured && reaction == Reaction::Approach) {
+            Reaction::Ignore
+        } else {
+            reaction
         }
     }
 
@@ -309,7 +485,7 @@ impl Mind {
     fn forget(&mut self) {
         self.give_up();
         (self.warned, self.besieged, self.charged) = (0.0, 0.0, false);
-        self.rest = HUNT_REST;
+        self.rest = HUNT_REST * self.zeal.rest;
     }
 
     /// Repart de zéro pour juger si elle avance.
@@ -317,10 +493,23 @@ impl Mind {
         (self.mark, self.marked, self.jam) = (self.at, 0.0, 0.0);
     }
 
-    /// La charge s'arrête là. Même interrompue, c'était sa charge.
+    /// La charge s'arrête là. Même interrompue, c'était sa charge : une morsure n'en vaut qu'une, à celle
+    /// qui l'a reçue comme à chaque voisine, même si une autre morsure est venue entre-temps.
     fn give_up(&mut self) {
-        self.charged |= self.pressing > 0.0;
+        if self.pressing > 0.0 {
+            self.charged = true;
+            self.struck = if self.cowed { self.struck } else { 0.0 };
+        }
         self.pressing = 0.0;
+    }
+
+    /// Renonce sans avoir frappé. Une chasse partie se paie de son repos, quoi qui l'arrête : la distance,
+    /// l'eau, un abri, un autre joueur.
+    fn break_off(&mut self) {
+        if self.pressing > 0.0 && self.posture == Posture::Hunt {
+            self.rest = HUNT_REST * self.zeal.rest;
+        }
+        self.give_up();
     }
 
     fn shun(&mut self, wall: (f32, f32)) {
@@ -517,6 +706,7 @@ impl Herd {
             far: f32::MAX,
             noise: 0.0,
             closing: 0.0,
+            killer: None,
             used: f32::MAX,
             quiet: 0.0,
             way: 0.0,
@@ -554,16 +744,120 @@ impl Herd {
         [by.x as f32 / 1_000.0, by.y as f32 / 1_000.0]
     }
 
+    /// Celles qui vivent.
+    fn up(&self) -> impl Iterator<Item = &Mind> {
+        self.minds.iter().filter(|m| m.is_up())
+    }
+
+    fn up_mut(&mut self) -> impl Iterator<Item = &mut Mind> {
+        self.minds.iter_mut().filter(|m| m.is_up())
+    }
+
+    fn rank(&self, id: u32) -> Option<&Mind> {
+        self.minds.get((id % MOST) as usize)
+    }
+
+    pub fn stands(&self, id: u32) -> bool {
+        self.rank(id).is_some_and(Mind::is_up)
+    }
+
+    pub fn seed_of(&self, id: u32) -> u64 {
+        self.rank(id).map_or(0, |m| m.seed)
+    }
+
+    /// Couche les tuées là où est leur corps ; sans corps, elles ne sont plus là. Aucune ne se relève :
+    /// une revenue attend le réveil suivant.
+    pub fn settle(&mut self, hunt: &Hunt) {
+        for rank in 0..self.minds.len() {
+            let Mind { id, fate, .. } = self.minds[rank];
+            if fate == Fate::Gone || (fate == Fate::Up && !hunt.is_missing(id, self.species)) {
+                continue;
+            }
+            let body = body_of(hunt, id, self.species);
+            let place = body.map(|body| (self.rel(body.at), body.heading_mrad as f32 / 1_000.0));
+            let mind = &mut self.minds[rank];
+            match place {
+                Some(_) if fate == Fate::Down => {}
+                Some(place) => {
+                    (mind.at, mind.heading) = place;
+                    mind.end(Fate::Down);
+                }
+                None => mind.end(Fate::Gone),
+            }
+        }
+    }
+
+    /// Mordue par ce joueur : elle répond, et ses voisines qui ne nous craignent pas aussi (spec 026,
+    /// règles 23 et 24). `react` dit comment.
+    pub fn answer(&mut self, id: u32, kind: &Kind, by: u32, hunt: &Hunt) {
+        let brave = kind.temperament != Temperament::Fearful && kind.gap >= 0;
+        self.call(id, if brave { HELP } else { 0.0 }, by, kind.gap);
+        let species = self.species;
+        let hit = self.up_mut().find(|m| m.id == id);
+        if let Some(mind) = hit.filter(|_| kind.gap <= 0 && hunt.is_wounded(id, species)) {
+            // Une plaie neuve vaut une charge ; la rouvrir, non.
+            mind.charged = hunt.has_charged(id, species);
+        }
+    }
+
+    /// Tuée par `by` : les autres fuient ensemble, ou la défendent si elles nous dominent. `killer` : la
+    /// place de la bête qui l'a tuée ; c'est elle que l'on fuit alors, toutes, et le joueur n'y est pour
+    /// rien.
+    pub fn lose(&mut self, id: u32, kind: &Kind, by: u32, killer: Option<Vec2>) {
+        if killer.is_none() && kind.temperament != Temperament::Fearful && kind.gap > 0 {
+            return self.call(id, HELP, by, kind.gap);
+        }
+        for mind in self.up_mut() {
+            mind.give_up();
+            (mind.struck, mind.warned) = (0.0, 0.0);
+        }
+        (self.quiet, self.used) = (0.0, f32::MAX);
+        if self.up().next().is_some() {
+            self.enter(Mood::Flight);
+            (self.clock, self.review, self.scan) = (0.0, 0.0, Scan::default());
+        }
+        self.killer = killer.map(|at| self.rel(at));
+    }
+
+    /// Celle-ci, morte ou vive, et les vivantes à `reach` mètres d'elle en veulent à ce joueur.
+    fn call(&mut self, id: u32, reach: f32, by: u32, gap: i32) {
+        let Some(from) = self.rank(id).map(|m| m.at) else {
+            return;
+        };
+        for mind in self.up_mut() {
+            if mind.id == id || (reach > 0.0 && length(sub(mind.at, from)) <= reach) {
+                mind.provoke(by, gap);
+            }
+        }
+    }
+
+    /// Les charges faites sous une plaie se gardent avec elle. D'une plus forte, rien : avoir chargé la
+    /// rend plus hardie, et cela s'oublie comme sans plaie.
+    pub fn note_charges(&self, gap: i32, hunt: &mut Hunt) {
+        for mind in self.up().filter(|m| gap <= 0 && m.hurt && m.charged) {
+            hunt.note_charge(mind.id, self.species);
+        }
+    }
+
+    /// Le joueur qu'elle regarde est-il trop haut ? `shapes` : les corps de l'image ; sans eux, non.
+    pub fn look_up(&mut self, shapes: &[Shape]) {
+        let find = |id: u32| shapes.iter().find(|shape| shape.id == id);
+        for mind in self.up_mut() {
+            let both = find(mind.id).zip(find(mind.foe_id));
+            mind.above = both.is_some_and(|(it, foe)| !is_level(it, foe));
+        }
+    }
+
     fn center(&self) -> V2 {
-        let sum = (self.minds.iter()).fold([0.0; 2], |sum, m| add(sum, m.at, 1.0));
-        sum.map(|v| v / self.minds.len().max(1) as f32)
+        let sum = self.up().fold([0.0; 2], |sum, m| add(sum, m.at, 1.0));
+        sum.map(|v| v / self.up().count().max(1) as f32)
     }
 
     /// Place de la bête la plus au milieu : le centre, lui, peut tomber dans l'eau.
     fn inmost(&self) -> V2 {
         let center = self.center();
         let near = |m: &Mind| length(sub(m.at, center));
-        let inmost = (self.minds.iter()).min_by(|a, b| near(a).total_cmp(&near(b)));
+        let inmost = self.up().min_by(|a, b| near(a).total_cmp(&near(b)));
         inmost.map_or(center, |m| m.at)
     }
 
@@ -571,19 +865,28 @@ impl Herd {
         self.world(self.center())
     }
 
+    /// Places de celles que l'on voit, debout ou couchées.
+    pub fn present(&self) -> impl Iterator<Item = Vec2> + '_ {
+        let there = self.minds.iter().filter(|m| m.fate != Fate::Gone);
+        there.map(|m| self.world(m.at))
+    }
+
+    /// Une place par rang, à retrouver au réveil.
     pub fn places(&self) -> Vec<Vec2> {
         self.minds.iter().map(|m| self.world(m.at)).collect()
     }
 
     pub fn moved(&mut self, id: u32, at: Vec2, heading: f32, speed: f32) {
         let at = self.rel(at);
-        if let Some(mind) = self.minds.get_mut((id % MOST) as usize) {
+        let mind = self.minds.get_mut((id % MOST) as usize);
+        if let Some(mind) = mind.filter(|m| m.is_up()) {
             (mind.at, mind.heading, mind.speed) = (at, heading, speed);
         }
     }
 
     pub fn crowd(&self, radius: f32) -> Vec<Neighbour> {
         (self.minds.iter())
+            .filter(|m| m.fate != Fate::Gone)
             .map(|m| Neighbour {
                 id: m.id,
                 at: self.world(m.at),
@@ -593,62 +896,82 @@ impl Herd {
             .collect()
     }
 
-    /// Ce que chaque bête perçoit, et ce que son espèce en fait.
-    pub fn sense(&mut self, delta: f32, kind: &Kind, players: &[Player]) {
-        let seen: Vec<(V2, &Player)> = players.iter().map(|p| (self.rel(p.at), p)).collect();
+    /// Ce que chaque bête perçoit, et ce que son espèce en fait : face à plusieurs joueurs, la plus forte
+    /// des réactions. `soured` : un joueur a blessé ou tué l'une d'elles aujourd'hui ; elles ne viennent
+    /// plus voir personne (spec 026, règle 24).
+    pub fn sense(
+        &mut self,
+        delta: f32,
+        kind: &Kind,
+        temper: Temper,
+        players: &[Player],
+        hunt: &Hunt,
+        soured: bool,
+    ) {
+        let seen: Vec<(u32, V2, &Player, Zeal)> = (players.iter())
+            .map(|p| (p.id, self.rel(p.at), p, Zeal::of(temper, p.day)))
+            .collect();
         let was = (self.foe, self.far);
         self.far = f32::MAX;
-        for mind in &mut self.minds {
-            let near = seen
-                .iter()
-                .map(|(at, p)| (length(sub(*at, mind.at)), *at, *p));
-            let Some((far, at, player)) = near.min_by(|a, b| a.0.total_cmp(&b.0)) else {
-                continue;
-            };
-            (mind.foe, mind.far) = (at, far);
-            mind.foe_radius = player.radius_mm as f32 / 1_000.0;
+        for mind in self.minds.iter_mut().filter(|m| m.is_up()) {
             mind.shunned.iter_mut().for_each(|s| s.1 -= delta);
             mind.shunned.retain(|s| s.1 > 0.0);
             mind.rest = (mind.rest - delta).max(0.0);
             mind.struck = (mind.struck - delta).max(0.0);
-            if player.struck == Some(mind.id) {
-                (mind.struck, mind.rest) = (10.0, 0.0);
+            let mut nearest = f32::MAX;
+            for (id, at, player, _) in &seen {
+                if player.struck == Some(mind.id) {
+                    mind.provoke(*id, kind.gap);
+                }
+                let far = length(sub(*at, mind.at));
+                nearest = nearest.min(far);
+                if far < self.far {
+                    (self.far, self.foe) = (far, *at);
+                    self.noise = player.noise_mm as f32 / 1_000.0;
+                }
             }
-            if far > 60.0 {
+            mind.hurt = hunt.is_wounded(mind.id, self.species);
+            mind.cowed = mind.hurt && kind.gap <= 0;
+            if mind.hurt && kind.gap <= 0 {
+                mind.charged |= hunt.has_charged(mind.id, self.species);
+            } else if nearest > 60.0 {
                 mind.charged = false;
             }
+            let faced = seen.iter().map(|(id, at, player, zeal)| {
+                let far = length(sub(*at, mind.at));
+                let reaction = mind.meet(kind, zeal, *id, far, player, soured);
+                // À égalité, celui qu'elle menace déjà, puis le plus proche.
+                let kept = mind.foe_id == *id && (mind.warned > 0.0 || mind.pressing > 0.0);
+                (reaction, kept, far, *id, *at, (*player, *zeal))
+            });
+            let strongest = faced.max_by(|a, b| {
+                let first = (a.0, a.1).cmp(&(b.0, b.1));
+                first.then(b.2.total_cmp(&a.2))
+            });
+            let Some((mut reaction, _, far, id, at, (player, zeal))) = strongest else {
+                continue;
+            };
+            if mind.foe_id != id {
+                // Un autre joueur a droit à une annonce entière, et au repos d'une chasse arrêtée.
+                mind.break_off();
+                (mind.foe_id, mind.warned) = (id, 0.0);
+                if mind.rest > 0.0 && reaction.presses() {
+                    reaction = Reaction::Ignore;
+                }
+            }
+            (mind.foe, mind.far, mind.reaction) = (at, far, reaction);
+            mind.zeal = zeal;
+            mind.foe_radius = player.radius_mm as f32 / 1_000.0;
             // Les mêmes refuges que `react`. En sortir redonne droit à une annonce entière.
             let refuge = player.sheltered || (player.in_water && kind.gap <= 1);
             if mind.refuge && !refuge {
                 mind.warned = 0.0;
             }
             mind.refuge = refuge;
-            let distance_mm = (far * 1_000.0) as i32;
-            mind.reaction = react(
-                kind.temperament,
-                kind.gap,
-                kind.trust,
-                &Scene {
-                    distance_mm,
-                    heard: distance_mm <= player.noise_mm,
-                    wounded: player.wounded,
-                    sheltered: player.sheltered,
-                    in_water: player.in_water,
-                    night: player.night,
-                    young: player.young,
-                    attacked: mind.struck > 0.0,
-                    charged: mind.charged,
-                },
-            );
-            if mind.rest > 0.0 && mind.reaction.presses() {
-                mind.reaction = Reaction::Ignore;
-            }
+            // Elle fuit celui qui l'a mordue et s'est mis à l'abri : elle a perdu sa charge.
+            mind.charged |= refuge && mind.struck_by == id && mind.owes(kind.gap);
             if !mind.reaction.presses() {
                 mind.besieged = 0.0;
-            }
-            if far < self.far {
-                (self.far, self.foe) = (far, at);
-                self.noise = player.noise_mm as f32 / 1_000.0;
             }
         }
         // Sa vitesse vers le groupe, lissée ; un saut de place (réveil, voyage) ne compte pas.
@@ -664,12 +987,15 @@ impl Herd {
 
     /// Qui presse le joueur : nouvelle venue ou non, distance, numéro, réaction.
     pub fn pressing(&self) -> impl Iterator<Item = (bool, i32, u32, Reaction)> + '_ {
-        (self.minds.iter())
-            .filter(|_| self.mood != Mood::Flight)
-            .map(|m| {
-                let fresh = m.warned <= 0.0 && m.pressing <= 0.0;
-                (fresh, (m.far * 1_000.0) as i32, m.id, m.reaction)
-            })
+        self.up().filter(move |m| self.may_answer(m)).map(|m| {
+            let fresh = m.warned <= 0.0 && m.pressing <= 0.0;
+            (fresh, (m.far * 1_000.0) as i32, m.id, m.reaction)
+        })
+    }
+
+    /// Pendant que le groupe s'enfuit, seule presse celle que l'on vient d'attaquer.
+    fn may_answer(&self, mind: &Mind) -> bool {
+        self.mood != Mood::Flight || mind.struck > 0.0
     }
 
     pub fn act<T: Terrain>(
@@ -681,12 +1007,21 @@ impl Herd {
         crowd: &[Neighbour],
         terrain: &mut T,
     ) {
+        if self.up().next().is_none() {
+            return;
+        }
         let mut eyes = Eyes {
             terrain,
             origin: self.origin,
             leg: build.leg,
         };
         self.clock += delta;
+        // Deux autres pressent déjà : la blessée n'attend pas son tour sous nos dents, elle fuit.
+        for mind in self.up_mut().filter(|m| m.owes(kind.gap)) {
+            if mind.reaction.presses() && !allowed.contains(&mind.id) {
+                (mind.charged, mind.reaction) = (true, Reaction::Flee);
+            }
+        }
         self.feel(delta, kind);
         match self.mood {
             Mood::Flight | Mood::Ease => self.review_way(delta, &mut eyes),
@@ -706,7 +1041,7 @@ impl Herd {
             .collect();
         let center = self.center();
         let mut minds = std::mem::take(&mut self.minds);
-        for mind in &mut minds {
+        for mind in minds.iter_mut().filter(|m| m.is_up()) {
             let near = |n: &&(u32, Around)| n.0 != mind.id && length(sub(n.1.at, mind.at)) < 14.0;
             let around: Vec<Around> = (crowd.iter().filter(near))
                 .map(|(_, a)| Around { ..*a })
@@ -719,10 +1054,10 @@ impl Herd {
                 eyes: &mut eyes,
             };
             mind.strikes = false;
-            if self.mood != Mood::Flight && mind.reaction.presses() {
+            if self.may_answer(mind) && mind.reaction.presses() {
                 press(mind, kind, allowed, &mut on);
             } else {
-                mind.give_up();
+                mind.break_off();
                 self.behave(mind, center, kind, &mut on);
             }
             if mind.posture != Posture::Threaten {
@@ -757,10 +1092,10 @@ impl Herd {
             return;
         };
         let hurt = self.minds.iter().filter(|m| !m.shunned.is_empty()).count();
-        if hurt < 2 || hurt * 3 < self.minds.len() {
+        if hurt < 2 || hurt * 3 < self.up().count() {
             return;
         }
-        for mind in &mut self.minds {
+        for mind in self.up_mut() {
             if !mind.shuns(wall.0) {
                 mind.shun(wall);
             }
@@ -773,12 +1108,15 @@ impl Herd {
             return;
         }
         // L'alerte part de qui a vu, et gagne les voisines.
-        let first = (self.minds.iter()).min_by(|a, b| a.far.total_cmp(&b.far));
+        let first = self.up().min_by(|a, b| a.far.total_cmp(&b.far));
         let first = first.map_or([0.0; 2], |m| m.at);
         let (slow, spread) = match mood {
             Mood::Flight => ((0.05, 0.25), 25.0),
             _ => ((0.2, 0.9), 9.0),
         };
+        if !matches!(mood, Mood::Flight | Mood::Wary) {
+            self.killer = None;
+        }
         let curious = self.mood == Mood::Curious;
         for mind in &mut self.minds {
             if curious {
@@ -813,13 +1151,20 @@ impl Herd {
         self.bored = (self.bored - delta).max(0.0);
         let any = |r: Reaction| self.minds.iter().any(|m| m.reaction == r);
         if any(Reaction::Flee) {
+            // On fuit le plus proche des deux : la bête qui vient de tuer, ou le joueur.
+            let center = self.center();
+            self.killer = (self.killer).filter(|at| length(sub(*at, center)) < self.far);
             self.quiet = 0.0;
             self.used = f32::MAX;
             return self.enter(Mood::Flight);
         }
         self.quiet += delta;
         if self.mood == Mood::Flight {
-            let far = self.far > FLIGHT_FAR && self.clock > FLIGHT_LEAST;
+            let far = match self.killer {
+                Some(at) => length(sub(at, self.center())),
+                None => self.far,
+            };
+            let far = far > FLIGHT_FAR && self.clock > FLIGHT_LEAST;
             let spent = self.quiet > FLIGHT_QUIET;
             if far || spent {
                 self.enter(Mood::Wary);
@@ -882,8 +1227,9 @@ impl Herd {
         }
     }
 
-    /// Le cap commun pour s'éloigner : loin du joueur, là où le sol reste libre le plus longtemps.
-    /// Un cul-de-sac compte moins qu'un côté ouvert, et l'on ne repasse pas contre le joueur.
+    /// Le cap commun pour s'éloigner : loin du joueur, ou de la bête qui vient de tuer, là où le sol
+    /// reste libre le plus longtemps. Un cul-de-sac compte moins qu'un côté ouvert, et l'on ne repasse
+    /// pas contre le joueur.
     fn review_way<T: Terrain>(&mut self, delta: f32, eyes: &mut Eyes<T>) {
         self.review -= delta;
         if self.review > 0.0 {
@@ -895,7 +1241,7 @@ impl Herd {
             20.0
         };
         let from = self.inmost();
-        let to_foe = sub(self.foe, from);
+        let to_foe = sub(self.killer.unwrap_or(self.foe), from);
         let away = unit(to_foe).map(|v| -v);
         let mut scan = self.scan;
         if scan.seen == 0 {
@@ -910,7 +1256,7 @@ impl Herd {
             let mut score = 1.6 * (run.free / reach).min(1.0) + dot(dir, away) - 0.1 * run.trouble;
             // Un solide que le sol ne montre pas : celles qui s'y sont heurtées le disent.
             let hurt = self.minds.iter().filter(|m| m.shuns(way)).count();
-            score -= 2.5 * hurt as f32 / self.minds.len() as f32;
+            score -= 2.5 * hurt as f32 / self.up().count().max(1) as f32;
             if scan.settled {
                 score += 0.5 * dot(dir, toward(self.way));
             }
@@ -978,6 +1324,9 @@ impl Herd {
         for rank in 0..self.minds.len() {
             let goal = self.slot(rank, build);
             let mind = &mut self.minds[rank];
+            if !mind.is_up() {
+                continue;
+            }
             mind.forget();
             mind.stand(Posture::Watch);
             mind.goal = Some(goal);
@@ -1005,7 +1354,8 @@ impl Herd {
                 let way = toward(self.way);
                 // Celles de devant se retiennent, celles de derrière donnent tout.
                 let lead = (dot(from_center, way) / 8.0).clamp(-1.0, 1.0);
-                let urge = if self.quiet > 1.0 && self.far > 30.0 {
+                let far = self.killer.map_or(self.far, |at| length(sub(at, m.at)));
+                let urge = if self.quiet > 1.0 && far > 30.0 {
                     0.65
                 } else {
                     FLIGHT_PACE
@@ -1032,11 +1382,13 @@ impl Herd {
                 let wish = add(toward(self.way), gather(0.5), 1.0);
                 m.go(wish, speed, on.around, on.eyes, on.delta);
             }
+            // Blessée, elle laisse les autres aller voir.
+            Mood::Curious if m.hurt => m.watch(m.foe),
             Mood::Curious if !late => {
                 let friend = follows(kind);
                 let stop = if friend {
                     FOLLOW_STOP * self.noise
-                } else if self.noise <= CROUCHED {
+                } else if self.noise < CROUCHED {
                     self.noise + CURIOUS_MARGIN
                 } else {
                     self.noise.max(WALKED) + CURIOUS_MARGIN
@@ -1059,7 +1411,11 @@ impl Herd {
             }
             Mood::Wary if !late => {
                 if on.leave_bad_ground(m) {
-                    m.watch(self.foe);
+                    m.watch(self.killer.unwrap_or(self.foe));
+                    if let Some(at) = self.killer {
+                        // Ce n'est pas le joueur qu'elle surveille.
+                        m.gaze = Gaze::Afar(at);
+                    }
                 }
             }
             Mood::Shift => {
@@ -1136,19 +1492,19 @@ impl Herd {
 
     /// Au calme, une tête au moins reste levée : celle qui a brouté le plus longtemps.
     fn post_a_lookout(&mut self) {
-        if !matches!(self.mood, Mood::Calm | Mood::Shift) || self.minds.len() < 2 {
+        if !matches!(self.mood, Mood::Calm | Mood::Shift) || self.up().count() < 2 {
             return;
         }
-        if self.minds.iter().any(|m| m.posture != Posture::Graze) {
+        if self.up().any(|m| m.posture != Posture::Graze) {
             return;
         }
         let tired = |a: &&mut Mind, b: &&mut Mind| a.since_look.total_cmp(&b.since_look);
-        if let Some(mind) = self.minds.iter_mut().max_by(tired) {
+        if let Some(mind) = self.up_mut().max_by(tired) {
             mind.look_out();
         }
     }
 
-    pub fn tell(&self, build: &Build, players: &[Player], out: &mut Vec<Beast>) {
+    pub fn tell(&self, build: &Build, players: &[Player], hunt: &Hunt, out: &mut Vec<Beast>) {
         let near = (players.iter()).min_by_key(|p| apart(p.at, self.middle()).length());
         let near = near.map_or(self.origin, |p| p.at);
         // Dans le même tour du monde que le joueur.
@@ -1159,18 +1515,26 @@ impl Herd {
                 y: near.y + by.y,
             }
         };
-        out.extend(self.minds.iter().map(|m| Beast {
-            id: m.id,
-            group: self.group,
-            species: self.species,
-            seed: m.seed,
-            at: beside(m.at),
-            heading: turn(0.0, m.course),
-            pace: (m.pace / build.sprint.max(0.1)).clamp(0.0, 1.0),
-            posture: m.posture,
-            strikes: m.strikes,
-            gaze: m.gaze.at().map(beside),
-            wary: matches!(m.gaze, Gaze::Player(_)),
+        let there = self.minds.iter().filter(|m| m.fate != Fate::Gone);
+        out.extend(there.map(|m| {
+            // Une plaie ralentit toutes les allures (spec 026, règle 21).
+            let vigour = hunt.pace(m.id, self.species) as f32 / 100.0;
+            let wary = matches!(m.gaze, Gaze::Player(_));
+            Beast {
+                id: m.id,
+                group: self.group,
+                species: self.species,
+                seed: m.seed,
+                at: beside(m.at),
+                heading: turn(0.0, m.course),
+                pace: (m.pace / build.sprint.max(0.1)).clamp(0.0, 1.0) * vigour,
+                posture: m.posture,
+                strikes: m.strikes,
+                gaze: m.gaze.at().map(beside),
+                wary,
+                comes: self.mood == Mood::Curious && wary && m.posture == Posture::Walk,
+                wounded: hunt.is_wounded(m.id, self.species),
+            }
         }));
     }
 }
@@ -1253,20 +1617,21 @@ fn room_for<T: Terrain>(sown: &[V2], room: f32, eyes: &mut Eyes<T>) -> Vec<V2> {
     kept
 }
 
-/// Menacer, charger, chasser. Rien ne part sans [`WARNING`] secondes d'annonce, face au joueur.
+/// Menacer, charger, chasser. Rien ne part sans [`Zeal::warning`] secondes d'annonce, face au joueur.
 fn press<T: Terrain>(m: &mut Mind, kind: &Kind, allowed: &[u32], on: &mut Turn<T>) {
     if !allowed.contains(&m.id) {
-        m.give_up();
+        m.break_off();
         m.watch(m.foe);
         return;
     }
+    let zeal = m.zeal;
     let to = sub(m.foe, m.at);
     let threatens = m.reaction == Reaction::Threaten;
     if threatens {
-        m.give_up();
+        m.break_off();
     }
-    if threatens || (m.pressing <= 0.0 && m.warned < WARNING) {
-        m.warned = (m.warned + on.delta).min(WARNING);
+    if threatens || (m.pressing <= 0.0 && m.warned < zeal.warning) {
+        m.warned = (m.warned + on.delta).min(zeal.warning);
         m.besieged += if m.refuge { on.delta } else { 0.0 };
         m.stand(Posture::Threaten);
         m.course = heading_of(to);
@@ -1284,28 +1649,37 @@ fn press<T: Terrain>(m: &mut Mind, kind: &Kind, allowed: &[u32], on: &mut Turn<T
     // compte qu'une fois finie.
     m.charged |= kind.gap >= 1;
     let (longest, rest, pace) = if hunting {
-        (HUNT_FOR, HUNT_REST, HUNT_PACE)
+        (zeal.hunt_for(), HUNT_REST, HUNT_PACE)
     } else {
-        (CHARGE_FOR, REST, 1.0)
+        (CHARGE_FOR / zeal.ease, REST, 1.0)
     };
     let posture = if hunting {
         Posture::Hunt
     } else {
         Posture::Charge
     };
-    if m.far < on.build.radius + m.foe_radius + TOUCH {
+    let near = m.far < on.build.radius + m.foe_radius + TOUCH;
+    if near && !m.above {
         // Le coup porte, même si elle n'avait pas à courir.
         m.stand(posture);
         m.course = heading_of(to);
         m.gaze = Gaze::Player(m.foe);
-        (m.strikes, m.rest) = (true, REST);
+        (m.strikes, m.rest) = (true, REST * zeal.rest);
         m.give_up();
         return;
     }
-    if m.pressing > longest || length(sub(m.at, m.from)) > CHASE {
+    let farthest = if hunting { CHASE / zeal.ease } else { CHASE };
+    if m.pressing > longest || length(sub(m.at, m.from)) > farthest {
         m.give_up();
-        m.rest = rest;
+        m.rest = rest * zeal.rest;
         m.watch(m.foe);
+        return;
+    }
+    if near {
+        // Juste au-dessous de lui : elle l'attend.
+        m.stand(posture);
+        m.course = heading_of(to);
+        m.gaze = Gaze::Player(m.foe);
         return;
     }
     m.posture = posture;

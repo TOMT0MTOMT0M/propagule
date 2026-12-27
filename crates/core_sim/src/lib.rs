@@ -10,6 +10,7 @@
 //! gratuitement. À réévaluer quand le nombre de composants grandira.
 
 mod behavior;
+pub mod bestiary;
 mod complements;
 pub mod deal;
 mod draft;
@@ -17,6 +18,7 @@ pub mod fauna;
 mod forage;
 mod grid;
 pub mod herds;
+pub mod hunt;
 mod motion;
 pub mod planet;
 pub mod pond;

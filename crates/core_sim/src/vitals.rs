@@ -50,6 +50,8 @@ pub(crate) const WETTING: i32 = 150;
 /// Mouillée pendant tant de pas après l'eau ou la pluie.
 const SOAKED: u32 = 30 * SECOND;
 pub const WOUND: u32 = 60 * SECOND;
+/// Allure perdue tant qu'une plaie est ouverte, joueur ou bête, en pour cent.
+pub(crate) const WOUND_TOLL: i32 = 20;
 /// Après une mort rattrapée, le corps ne demande rien pendant tant de pas.
 pub(crate) const HUSH: u32 = 5 * SECOND;
 
@@ -61,6 +63,8 @@ pub(crate) const BITTER: u8 = 1;
 /// Sortes de nourriture après celles des plantes, dans [`Event::Ate`].
 pub const EGGS: u8 = 3;
 pub const CARRION: u8 = 4;
+/// Chair d'une bête tuée : fraîche, elle ne rend pas malade.
+pub const FLESH: u8 = 6;
 
 pub const REACH: i32 = 1_500;
 /// De la place du corps (son centre, sur le sol) à l'épaule, d'où se mesure la portée de la
@@ -203,9 +207,9 @@ impl Body {
         self.senses.as_ref()?.diet
     }
 
-    /// Ce régime prend-il cette sorte de nourriture ? Œufs et charogne : l'omnivore seul.
+    /// Ce régime prend-il cette sorte de nourriture ? Œufs, charogne et chair : l'omnivore seul.
     pub fn digests(&self, kind: u8) -> bool {
-        !matches!(kind, EGGS | CARRION) || self.diet() == Some(Diet::Omnivore)
+        !matches!(kind, EGGS | CARRION | FLESH) || self.diet() == Some(Diet::Omnivore)
     }
 
     /// Portée de la bouche autour du corps, en mm.
@@ -424,7 +428,7 @@ impl Vitals {
     pub fn pace(&self) -> i32 {
         let mut pace = 100;
         if self.wound > 0 {
-            pace -= 20;
+            pace -= WOUND_TOLL;
         }
         if self.starving > 0 {
             pace -= 20;
@@ -514,7 +518,7 @@ impl Vitals {
     /// Une bouchée : la même nourriture en tout, quel que soit le nombre de bouchées. Faim et soif
     /// rendues par tiers de plante ; `harvest` : ce que le jour ajoute aux plantes, en pour cent.
     pub(crate) fn swallow(&mut self, kind: u8, (food, water): (i32, i32), harvest: i32) {
-        let flesh = matches!(kind, EGGS | CARRION);
+        let flesh = matches!(kind, EGGS | CARRION | FLESH);
         let share = if flesh {
             100
         } else {
