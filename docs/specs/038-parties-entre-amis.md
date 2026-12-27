@@ -76,7 +76,11 @@ M6 (la cellule à deux) attend que Tom la demande.
 - L'hôte ne passe pas par les messages pour son propre corps dans « la rencontre » : il le donne directement, avec les mêmes bornes que les autres. La règle 4 est tenue pour le serveur de la cellule.
 - Un ami qui revient après un plantage peut apparaître deux fois pendant 10 s, ou être refusé si la partie est pleine : à régler avec Steam, qui prouve l'identité.
 - Une demande d'entrée de 20 octets reçoit jusqu'à 230 octets : acceptable sur un réseau local, à revoir avant Internet.
-- Une réapparition au loin (gîte, mort) est prise pour un saut et ignorée quelques secondes : M4 ajoute un message « je réapparais ».
+- Une réapparition au loin (gîte, mort) a son message, répété jusqu'à l'acquit. Une au plus toutes les 5 s : la suivante attend, et l'ami paraît immobile jusque-là. Sans l'annonce, la place est ignorée quelques secondes. Sans aucune réponse de l'hôte pendant 3 s, l'invité reprend ses places ordinaires. `PROTOCOL_VERSION` vaut 4 depuis ce message : deux copies d'avant et d'après se refusent.
+- La première place d'une session est libre : partir et revenir contourne la borne de saut.
+- L'invité ne borne pas les places venues de l'hôte. Godot doit borner `host_mm` avant d'y faire naître le joueur ; `host_mm` ne donne pas la hauteur, à lire sur le sol du pays.
+- Après un trou de places, la position se rattrape en douceur, mais le cap, l'assiette et l'inclinaison sautent d'un coup.
+- M4 n'est pas finie tant que l'essai « une visite n'écrit rien » (règle 22) n'existe pas côté Godot.
 - `world_stamp` reçoit la version des espèces en argument : elle vit dans `creature_mesh`, dont `server` ne dépend pas. Le pont la passe.
 
 ## Hors périmètre

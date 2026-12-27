@@ -6,6 +6,7 @@
 
 mod bot;
 mod client;
+pub mod follow;
 mod interest;
 mod pacer;
 pub mod party;

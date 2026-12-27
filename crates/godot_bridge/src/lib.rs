@@ -14,6 +14,7 @@ mod fauna;
 mod herds;
 mod lakes;
 mod one_world;
+mod party;
 mod planet_map;
 mod pond;
 mod pools;

@@ -81,6 +81,11 @@ fn guest_messages() -> Vec<GuestMessage> {
             token,
             report: report(),
         },
+        GuestMessage::Reappear {
+            token,
+            leap: 3,
+            report: report(),
+        },
         GuestMessage::Leave { token },
     ];
     let chunks = chunks(u32::MAX, MAX_TRANSFER_BYTES).into_iter();
@@ -118,6 +123,12 @@ fn host_messages() -> Vec<HostMessage> {
             player: 2,
             report: report(),
         },
+        HostMessage::Reappear {
+            player: 2,
+            leap: u32::MAX,
+            report: report(),
+        },
+        HostMessage::ReappearAck { leap: 3 },
         HostMessage::Ended,
         HostMessage::Unknown,
     ];
@@ -167,6 +178,19 @@ fn cut_or_padded_messages_are_refused() {
     let huge = vec![PROTOCOL_VERSION; MAX_HOST_MESSAGE + 1];
     assert_eq!(GuestMessage::decode(&huge), Err(DecodeError::TooLarge));
     assert_eq!(HostMessage::decode(&huge), Err(DecodeError::TooLarge));
+}
+
+#[test]
+fn a_reappearance_is_numbered_from_one() {
+    let refused = DecodeError::Invalid("leap");
+    let guest = GuestMessage::Reappear {
+        token: 1,
+        leap: 0,
+        report: report(),
+    };
+    assert_eq!(GuestMessage::decode(&guest.encode()), Err(refused));
+    let host = HostMessage::ReappearAck { leap: 0 };
+    assert_eq!(HostMessage::decode(&host.encode()), Err(refused));
 }
 
 #[test]

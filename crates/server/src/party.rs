@@ -53,6 +53,15 @@ const MAX_ALLOWANCE: Duration = Duration::from_secs(2);
 const HEIGHTS: RangeInclusive<i32> = -1_000_000..=3_000_000;
 /// Virage le plus vif admis, en millièmes de radian par seconde : huit tours par seconde.
 const MAX_TURN: u32 = 50_000;
+/// Après une réapparition, l'hôte l'annonce aux autres avec chaque place pendant ce temps : vingt
+/// fois, assez pour qu'aucune perte ordinaire ne la cache.
+const LEAP_ECHO: Duration = Duration::from_secs(1);
+/// Pendant ce temps, l'invité annonce sa réapparition sans aucune réponse de l'hôte ; au-delà, il
+/// reprend ses places ordinaires. Un hôte qui la juge trop proche répond quand même.
+const LEAP_PATIENCE: Duration = Duration::from_secs(3);
+/// Bornes par défaut de [`PartyLimits`], que [`crate::follow`] partage.
+pub(crate) const TOP_SPEED_MM_S: u32 = 120_000;
+pub(crate) const SLACK_MM: u32 = 20_000;
 /// Événements gardés pour un jeu qui ne les lit pas.
 const MAX_EVENTS: usize = 256;
 
@@ -90,15 +99,19 @@ pub struct PartyLimits {
     /// Entre deux corps acceptés du même invité. Un corps trop tôt n'est pas acquitté : l'invité le
     /// répète, et il passe une fois le délai écoulé.
     pub body_gap: Duration,
+    /// Entre deux réapparitions acceptées du même invité : sans elle, s'annoncer sans cesse ferait
+    /// sauter n'importe où. Trop tôt, l'invité la répète, et elle passe une fois le délai écoulé.
+    pub leap_gap: Duration,
 }
 
 impl Default for PartyLimits {
     fn default() -> Self {
         Self {
             players: MAX_PARTY,
-            speed_mm_s: 120_000,
-            slack_mm: 20_000,
+            speed_mm_s: TOP_SPEED_MM_S,
+            slack_mm: SLACK_MM,
             body_gap: Duration::from_secs(10),
+            leap_gap: Duration::from_secs(5),
         }
     }
 }
@@ -198,6 +211,11 @@ pub enum PartyEvent {
         player: u32,
         report: PlaceReport,
     },
+    /// Une place, comme `Place`, mais ce joueur vient de réapparaître là : ne pas l'y faire glisser.
+    Reappeared {
+        player: u32,
+        report: PlaceReport,
+    },
     Left {
         player: u32,
         reason: Departure,
@@ -220,6 +238,8 @@ pub struct PartyStats {
     pub stale_places: u64,
     /// Places plus loin que ne le permet [`PartyLimits`].
     pub jumped_places: u64,
+    /// Places d'une réapparition trop proche de la précédente ([`PartyLimits::leap_gap`]).
+    pub early_leaps: u64,
     /// Places hors du monde, ou aux vitesses impossibles ; celles de l'hôte comptent aussi.
     pub absurd_places: u64,
     /// Morceaux d'un corps envoyé avant [`PartyLimits::body_gap`].
@@ -268,7 +288,7 @@ fn wrapped(place: BodyPlace) -> BodyPlace {
     }
 }
 
-fn distance_mm(a: BodyPlace, b: BodyPlace) -> u64 {
+pub(crate) fn distance_mm(a: BodyPlace, b: BodyPlace) -> u64 {
     let east = unroll(i64::from(b.x) - i64::from(a.x)).unsigned_abs();
     let square = |v: u64| u128::from(v) * u128::from(v);
     let south = u64::from(b.y.abs_diff(a.y));
@@ -348,6 +368,24 @@ impl Retry {
     }
 }
 
+/// Dernière réapparition d'un joueur : son numéro, 0 s'il n'y en a pas eu, et quand.
+#[derive(Clone, Copy, Default)]
+struct Leap {
+    number: u32,
+    at: Option<Duration>,
+}
+
+impl Leap {
+    fn is_within(&self, now: Duration, time: Duration) -> bool {
+        self.at.is_some_and(|at| now.saturating_sub(at) < time)
+    }
+
+    /// Son numéro, tant que l'hôte doit l'annoncer aux autres.
+    fn echo(&self, now: Duration) -> Option<u32> {
+        self.is_within(now, LEAP_ECHO).then_some(self.number)
+    }
+}
+
 /// La place de notre propre corps. Elle est datée quand elle part, jamais avant.
 #[derive(Default)]
 struct OwnTrack {
@@ -363,9 +401,10 @@ impl OwnTrack {
         self.fresh = true;
     }
 
-    fn due(&mut self, now: Duration) -> Option<PlaceReport> {
+    /// `again` : la dernière place repart même si le jeu n'en a pas donné d'autre.
+    fn due(&mut self, now: Duration, again: bool) -> Option<PlaceReport> {
         let place = self.place?;
-        if !self.fresh || !self.cadence.due(now, PLACE_PERIOD) {
+        if !(self.fresh || again) || !self.cadence.due(now, PLACE_PERIOD) {
             return None;
         }
         self.fresh = false;
@@ -381,52 +420,78 @@ impl OwnTrack {
 /// La place d'un invité, vue de l'hôte.
 #[derive(Default)]
 struct Track {
-    /// La plus récente de cet appel, pas encore jugée.
-    pending: Option<PlaceReport>,
+    /// La plus récente de cet appel, pas encore jugée, et la réapparition qu'elle annonce, ou 0.
+    pending: Option<(PlaceReport, u32)>,
     /// Dernière acceptée, quand elle l'a été, et l'écart pardonné qui reste.
     last: Option<PlaceReport>,
     at: Duration,
     slack: u64,
+    leap: Leap,
     fresh: bool,
     cadence: Cadence,
 }
 
+/// Pourquoi une place est ignorée.
+enum Misplaced {
+    /// Plus loin que ne le permet la vitesse.
+    TooFar,
+    /// Réapparition trop proche de la précédente.
+    TooSoon,
+}
+
 impl Track {
     /// Faux si on en a déjà une plus récente. Sinon elle remplace celle qui attendait.
-    fn hear(&mut self, report: PlaceReport) -> bool {
-        let latest = self.pending.or(self.last);
+    fn hear(&mut self, report: PlaceReport, leap: u32) -> bool {
+        let latest = self.pending.map(|(report, _)| report).or(self.last);
         if latest.is_some_and(|latest| report.seq <= latest.seq) {
             return false;
         }
-        self.pending = Some(report);
+        // L'annonce ne se perd pas si une place ordinaire, plus récente, est lue dans le même appel.
+        let told = self.pending.map_or(0, |(_, leap)| leap);
+        self.pending = Some((report, leap.max(told)));
         true
     }
 
     /// Juge la place en attente, une fois tout lu : après un gel, celles du même paquet ne se
-    /// comparent pas entre elles, seule la dernière compte, avec tout le temps écoulé. `Err` : elle
-    /// saute trop loin. La première est libre.
-    fn judge(&mut self, now: Duration, limits: &PartyLimits) -> Result<Option<PlaceReport>, ()> {
-        let Some(report) = self.pending.take() else {
+    /// comparent pas entre elles, seule la dernière compte, avec tout le temps écoulé. La première
+    /// est libre, celle d'une nouvelle réapparition aussi : `true` avec elle.
+    fn judge(
+        &mut self,
+        now: Duration,
+        limits: &PartyLimits,
+    ) -> Result<Option<(PlaceReport, bool)>, Misplaced> {
+        let Some((report, leap)) = self.pending.take() else {
             return Ok(None);
         };
+        let leaps = leap > self.leap.number;
+        if leaps && self.leap.is_within(now, limits.leap_gap) {
+            return Err(Misplaced::TooSoon);
+        }
         let most = u64::from(limits.slack_mm);
         self.slack = match self.last {
-            None => most,
-            Some(last) => {
+            Some(last) if !leaps => {
                 let elapsed = now.saturating_sub(self.at).as_millis() as u64;
                 let reach = self.slack + u64::from(limits.speed_mm_s) * elapsed / 1_000;
                 let spare = reach.checked_sub(distance_mm(last.place, report.place));
-                spare.ok_or(())?.min(most)
+                spare.ok_or(Misplaced::TooFar)?.min(most)
             }
+            _ => most,
         };
+        if leaps {
+            self.leap = Leap {
+                number: leap,
+                at: Some(now),
+            };
+        }
         self.last = Some(report);
         self.at = now;
         self.fresh = true;
-        Ok(Some(report))
+        Ok(Some((report, leaps)))
     }
 
     fn due(&mut self, now: Duration) -> Option<PlaceReport> {
-        if !self.fresh || !self.cadence.due(now, PLACE_PERIOD) {
+        let again = self.leap.echo(now).is_some();
+        if !(self.fresh || again) || !self.cadence.due(now, PLACE_PERIOD) {
             return None;
         }
         self.fresh = false;
@@ -446,7 +511,7 @@ impl Events {
     fn push(&mut self, event: PartyEvent) {
         let weight = |event: &PartyEvent| match event {
             PartyEvent::Place { .. } => 0,
-            PartyEvent::Body { .. } => 1,
+            PartyEvent::Body { .. } | PartyEvent::Reappeared { .. } => 1,
             _ => 2,
         };
         if self.queue.len() >= MAX_EVENTS {
@@ -493,6 +558,8 @@ struct Session {
     roster: Retry,
     beat: Cadence,
     track: Track,
+    /// Il a parlé d'une réapparition : lui redire la dernière acceptée.
+    leap_ack_due: bool,
 }
 
 impl Session {
@@ -512,6 +579,7 @@ impl Session {
             roster: Retry::new(now),
             beat: Cadence::default(),
             track: Track::default(),
+            leap_ack_due: false,
         }
     }
 
@@ -541,6 +609,9 @@ pub struct PartyHost<T: Transport> {
     limits: PartyLimits,
     me: PartyMember,
     track: OwnTrack,
+    leap: Leap,
+    /// Réapparition demandée, à dater au prochain `update`.
+    leap_due: bool,
     sessions: BTreeMap<PeerId, Session>,
     /// Corps par joueur, fondateur compris : numéro d'envoi et charge encodée.
     bodies: BTreeMap<u32, (u32, Vec<u8>)>,
@@ -575,6 +646,8 @@ impl<T: Transport> PartyHost<T> {
                 identity: me.identity,
             },
             track: OwnTrack::default(),
+            leap: Leap::default(),
+            leap_due: false,
             sessions: BTreeMap::new(),
             bodies: BTreeMap::from([(FOUNDER, (1, founder))]),
             last_transfer: 1,
@@ -629,6 +702,13 @@ impl<T: Transport> PartyHost<T> {
         }
     }
 
+    /// Comme `set_place`, quand le corps de l'hôte réapparaît au loin : chez les autres, il y sera
+    /// d'un coup.
+    pub fn reappear(&mut self, place: BodyPlace) {
+        self.leap_due = true;
+        self.set_place(place);
+    }
+
     /// Lit ce qui est arrivé, oublie les muets, envoie ce qui est dû. `now` doit croître : tant qu'il
     /// n'avance pas, les messages sont lus sans rien coûter à leurs émetteurs ([`MAX_MESSAGES`] au
     /// plus), mais ni répétition ni délai n'avance.
@@ -637,6 +717,13 @@ impl<T: Transport> PartyHost<T> {
         let elapsed = now - self.now;
         self.ticking = !elapsed.is_zero();
         self.now = now;
+        // Datée d'ici et non de l'appel à `reappear` : l'image du voyage peut durer des secondes.
+        if std::mem::take(&mut self.leap_due) {
+            self.leap = Leap {
+                number: self.leap.number + 1,
+                at: Some(now),
+            };
+        }
         for session in self.sessions.values_mut() {
             session.allowance = (session.allowance + elapsed).min(MAX_ALLOWANCE);
         }
@@ -707,7 +794,17 @@ impl<T: Transport> PartyHost<T> {
             }
             Ok(GuestMessage::Place { token, report }) => {
                 if self.authenticate(peer, token).is_some() {
-                    self.receive_place(peer, report);
+                    self.receive_place(peer, report, 0);
+                }
+            }
+            Ok(GuestMessage::Reappear {
+                token,
+                leap,
+                report,
+            }) => {
+                if let Some(session) = self.authenticate(peer, token) {
+                    session.leap_ack_due = true;
+                    self.receive_place(peer, report, leap);
                 }
             }
             Ok(GuestMessage::Leave { token }) => match self.sessions.get(&peer) {
@@ -853,7 +950,7 @@ impl<T: Transport> PartyHost<T> {
         }
     }
 
-    fn receive_place(&mut self, peer: PeerId, report: PlaceReport) {
+    fn receive_place(&mut self, peer: PeerId, report: PlaceReport, leap: u32) {
         let Some(session) = self.sessions.get_mut(&peer) else {
             return;
         };
@@ -863,7 +960,7 @@ impl<T: Transport> PartyHost<T> {
         };
         if !is_sane(&report.place, &self.limits) {
             self.stats.absurd_places += 1;
-        } else if !session.track.hear(report) {
+        } else if !session.track.hear(report, leap) {
             self.stats.stale_places += 1;
         }
     }
@@ -872,9 +969,15 @@ impl<T: Transport> PartyHost<T> {
         for session in self.sessions.values_mut() {
             let player = session.member.player;
             match session.track.judge(self.now, &self.limits) {
-                Ok(Some(report)) => self.events.push(PartyEvent::Place { player, report }),
+                Ok(Some((report, true))) => {
+                    self.events.push(PartyEvent::Reappeared { player, report });
+                }
+                Ok(Some((report, false))) => {
+                    self.events.push(PartyEvent::Place { player, report });
+                }
                 Ok(None) => {}
-                Err(()) => self.stats.jumped_places += 1,
+                Err(Misplaced::TooFar) => self.stats.jumped_places += 1,
+                Err(Misplaced::TooSoon) => self.stats.early_leaps += 1,
             }
         }
     }
@@ -945,10 +1048,13 @@ impl<T: Transport> PartyHost<T> {
     fn send_due(&mut self) {
         let now = self.now;
         let mut places = Vec::new();
-        places.extend(self.track.due(now).map(|report| (HOST_PLAYER, report)));
+        let leap = self.leap.echo(now);
+        let own = self.track.due(now, leap.is_some());
+        places.extend(own.map(|report| (HOST_PLAYER, leap, report)));
         for session in self.sessions.values_mut() {
             let player = session.member.player;
-            places.extend(session.track.due(now).map(|report| (player, report)));
+            let leap = session.track.leap.echo(now);
+            places.extend(session.track.due(now).map(|report| (player, leap, report)));
         }
         let roster = self.roster();
         for (&peer, session) in &mut self.sessions {
@@ -965,6 +1071,10 @@ impl<T: Transport> PartyHost<T> {
             if !session.confirmed {
                 continue;
             }
+            let leap = session.track.leap.number;
+            if std::mem::take(&mut session.leap_ack_due) && leap > 0 {
+                to_guest(transport, peer, &HostMessage::ReappearAck { leap });
+            }
             if session.roster_acked < roster.revision && session.roster.due(now) {
                 to_guest(transport, peer, &HostMessage::Roster(roster.clone()));
             }
@@ -979,10 +1089,19 @@ impl<T: Transport> PartyHost<T> {
                     }
                 }
             }
-            for &(player, report) in &places {
-                if player != session.member.player {
-                    to_guest(transport, peer, &HostMessage::Place { player, report });
+            for &(player, leap, report) in &places {
+                if player == session.member.player {
+                    continue;
                 }
+                let message = match leap {
+                    None => HostMessage::Place { player, report },
+                    Some(leap) => HostMessage::Reappear {
+                        player,
+                        leap,
+                        report,
+                    },
+                };
+                to_guest(transport, peer, &message);
             }
             if session.beat.due(now, BEAT_PERIOD) {
                 to_guest(transport, peer, &HostMessage::Beat);
@@ -1004,6 +1123,8 @@ pub enum GuestState {
 struct Friend {
     member: PartyMember,
     last_place: u32,
+    /// Sa dernière réapparition connue.
+    leap: u32,
 }
 
 /// Un corps en route vers nous.
@@ -1034,6 +1155,11 @@ pub struct PartyGuest<T: Transport> {
     outbox: Option<Outbox>,
     last_transfer: u32,
     track: OwnTrack,
+    /// Nos réapparitions, et la dernière que l'hôte a acceptée.
+    leap: u32,
+    leap_acked: u32,
+    /// Depuis quand l'annonce en cours reste sans aucune réponse.
+    leap_unheard: Option<Duration>,
     join: Cadence,
     beat: Cadence,
     resend: Retry,
@@ -1059,6 +1185,9 @@ impl<T: Transport> PartyGuest<T> {
             outbox: None,
             last_transfer: 0,
             track: OwnTrack::default(),
+            leap: 0,
+            leap_acked: 0,
+            leap_unheard: None,
             join: Cadence::default(),
             beat: Cadence::default(),
             resend: Retry::new(Duration::ZERO),
@@ -1103,6 +1232,14 @@ impl<T: Transport> PartyGuest<T> {
     /// date.
     pub fn set_place(&mut self, place: BodyPlace) {
         self.track.set(wrapped(place));
+    }
+
+    /// Comme `set_place`, quand notre corps réapparaît au loin (gîte, mort) : sans cette annonce,
+    /// l'hôte prendrait la place pour un saut interdit. À appeler une fois ; la suite par `set_place`.
+    pub fn reappear(&mut self, place: BodyPlace) {
+        self.leap += 1;
+        self.leap_unheard = None;
+        self.set_place(place);
     }
 
     /// Lit ce qui est arrivé, puis envoie ce qui est dû. `now` doit croître.
@@ -1245,24 +1382,41 @@ impl<T: Transport> PartyGuest<T> {
                     self.events.push(PartyEvent::BodyRefused);
                 }
             }
-            HostMessage::Place { player, report } => {
-                let Some(friend) = self.friends.get_mut(&player) else {
-                    return;
-                };
-                if report.seq > friend.last_place {
-                    friend.last_place = report.seq;
-                    let report = PlaceReport {
-                        place: wrapped(report.place),
-                        ..report
-                    };
-                    self.events.push(PartyEvent::Place { player, report });
-                }
+            HostMessage::Place { player, report } => self.receive_place(player, report, 0),
+            HostMessage::Reappear {
+                player,
+                leap,
+                report,
+            } => self.receive_place(player, report, leap),
+            HostMessage::ReappearAck { leap } => {
+                self.leap_acked = self.leap_acked.max(leap.min(self.leap));
+                self.leap_unheard = None;
             }
             HostMessage::Ended => self.finish(EndReason::HostLeft),
             HostMessage::Unknown => self.finish(EndReason::Forgotten),
             // Le `Welcome` se répète tant que l'hôte reçoit nos demandes d'entrée.
             HostMessage::Welcome(_) | HostMessage::Refused(_) | HostMessage::Beat => {}
         }
+    }
+
+    fn receive_place(&mut self, player: u32, report: PlaceReport, leap: u32) {
+        let Some(friend) = self.friends.get_mut(&player) else {
+            return;
+        };
+        if report.seq <= friend.last_place {
+            return;
+        }
+        friend.last_place = report.seq;
+        let report = PlaceReport {
+            place: wrapped(report.place),
+            ..report
+        };
+        self.events.push(if leap > friend.leap {
+            friend.leap = leap;
+            PartyEvent::Reappeared { player, report }
+        } else {
+            PartyEvent::Place { player, report }
+        });
     }
 
     /// Déduit de la liste des présents qui est arrivé et qui est parti.
@@ -1293,6 +1447,7 @@ impl<T: Transport> PartyGuest<T> {
                 Friend {
                     member,
                     last_place: 0,
+                    leap: 0,
                 },
             );
         }
@@ -1363,8 +1518,23 @@ impl<T: Transport> PartyGuest<T> {
                         due.extend(chunks.map(|chunk| GuestMessage::Chunk { token, chunk }));
                     }
                 }
-                let report = self.track.due(now);
-                due.extend(report.map(|report| GuestMessage::Place { token, report }));
+                let leap = self.leap;
+                if leap != self.leap_acked {
+                    let since = *self.leap_unheard.get_or_insert(now);
+                    if now.saturating_sub(since) >= LEAP_PATIENCE {
+                        self.leap_acked = leap;
+                    }
+                }
+                let announced = leap == self.leap_acked;
+                let report = self.track.due(now, !announced);
+                due.extend(report.map(|report| match announced {
+                    true => GuestMessage::Place { token, report },
+                    false => GuestMessage::Reappear {
+                        token,
+                        leap,
+                        report,
+                    },
+                }));
             }
             GuestState::Ended(_) => {}
         }

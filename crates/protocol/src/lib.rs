@@ -27,7 +27,7 @@ pub use view::{
 pub use wire::DecodeError;
 
 /// À incrémenter à chaque changement du format.
-pub const PROTOCOL_VERSION: u8 = 3;
+pub const PROTOCOL_VERSION: u8 = 4;
 /// Taille maximale d'un message client accepté par le serveur.
 pub const MAX_CLIENT_MESSAGE: usize = 512;
 /// Taille maximale d'un message serveur accepté par le client.

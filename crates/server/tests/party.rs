@@ -358,6 +358,208 @@ fn old_and_impossible_places_are_ignored() {
     assert_eq!((stats.stale_places, stats.jumped_places), (2, 1));
 }
 
+/// Un corps immobile, à `x` mm.
+fn standing(x: i32) -> BodyPlace {
+    BodyPlace {
+        x,
+        speed: 0,
+        ..running(0, Duration::ZERO)
+    }
+}
+
+/// Où `player` a réapparu, d'après ce journal.
+fn leaps_of(log: &[PartyEvent], player: u32) -> Vec<i32> {
+    let leap = |e: &PartyEvent| match *e {
+        PartyEvent::Reappeared {
+            player: owner,
+            report,
+        } if owner == player => Some(report.place.x),
+        _ => None,
+    };
+    log.iter().filter_map(leap).collect()
+}
+
+#[test]
+fn a_body_may_reappear_far_away() {
+    let (mut party, _connector) = memory_party(2);
+    party.run(Duration::from_secs(1));
+    let player = party.player(0);
+    party.guests[0].set_place(standing(0));
+    party.host.set_place(standing(0));
+    party.run(Duration::from_secs(1));
+
+    // Une seule annonce, une seule fois lue par chacun ; la suite est une place ordinaire.
+    party.guests[0].reappear(standing(5_000_000));
+    party.host.reappear(standing(9_000_000));
+    party.run(Duration::from_millis(100));
+    party.guests[0].set_place(standing(5_001_000));
+    party.run(Duration::from_secs(2));
+    party.guests[0].set_place(standing(5_002_000));
+    party.run(Duration::from_secs(1));
+    for log in [&party.host_log, &party.logs[1]] {
+        assert_eq!(leaps_of(log, player), [5_000_000]);
+        let last = places_of(log, player).last().map(|r| r.place.x);
+        assert_eq!(last, Some(5_002_000));
+    }
+    for log in &party.logs {
+        assert_eq!(leaps_of(log, HOST_PLAYER), [9_000_000]);
+    }
+    assert_eq!(party.host.stats(), PartyStats::default());
+
+    // Trop tôt après la première, la suivante attend, puis passe sans être redemandée.
+    party.guests[0].reappear(standing(1_000_000));
+    party.run(Duration::from_secs(1));
+    assert_eq!(leaps_of(&party.logs[1], player), [5_000_000]);
+    party.run(Duration::from_secs(2));
+    assert_eq!(leaps_of(&party.logs[1], player), [5_000_000, 1_000_000]);
+    let stats = party.host.stats();
+    assert!(stats.early_leaps > 0);
+    let expected = PartyStats {
+        early_leaps: stats.early_leaps,
+        ..PartyStats::default()
+    };
+    assert_eq!(stats, expected);
+}
+
+#[test]
+fn a_host_reappearance_survives_a_long_frame() {
+    let (mut party, _connector) = memory_party(1);
+    party.run(Duration::from_secs(1));
+    party.host.set_place(standing(0));
+    party.run(Duration::from_secs(1));
+    // Le voyage de l'hôte tient dans une seule image de deux secondes.
+    party.host.reappear(standing(9_000_000));
+    party.step(party.now + Duration::from_secs(2));
+    party.run(Duration::from_millis(100));
+    assert_eq!(leaps_of(&party.logs[0], HOST_PLAYER), [9_000_000]);
+}
+
+#[test]
+fn a_frozen_host_still_learns_of_a_reappearance() {
+    let (mut party, _connector) = memory_party(2);
+    party.run(Duration::from_secs(1));
+    party.guests[0].set_place(standing(0));
+    party.run(Duration::from_secs(1));
+    // Cinq secondes de gel : l'invité a renoncé à l'annonce, et tout est lu d'un coup.
+    party.guests[0].reappear(standing(5_000_000));
+    let end = party.now + Duration::from_secs(5);
+    while party.now < end {
+        party.now += FRAME;
+        party.guests[0].set_place(standing(5_000_000));
+        party.guests.iter_mut().for_each(|g| g.update(party.now));
+    }
+    party.run(Duration::from_secs(1));
+    assert_eq!(leaps_of(&party.logs[1], party.player(0)), [5_000_000]);
+    assert_eq!(party.host.stats().jumped_places, 0);
+}
+
+#[test]
+fn a_reappearance_nobody_answers_gives_way_to_places() {
+    let (mut server, connector) = memory_link();
+    let mut guest = PartyGuest::new(connector.connect(), profile("Ada", 1), stamp());
+    let mut now = Duration::ZERO;
+    guest.update(now);
+    let (peer, _) = server.recv().unwrap();
+    let welcome = HostMessage::Welcome(PartyWelcome {
+        token: 7,
+        player: 2,
+        world: WORLD,
+        host_place: None,
+        roster: Roster::default(),
+    });
+    server.send(peer, &welcome.encode()).unwrap();
+    server.send(peer, &HostMessage::Beat.encode()).unwrap();
+    guest.reappear(standing(5_000_000));
+    // Un hôte qui vit, mais ne répond pas à l'annonce.
+    let mut sent = Vec::new();
+    for _ in 0..60 * 5 {
+        now += FRAME;
+        server.send(peer, &HostMessage::Beat.encode()).unwrap();
+        guest.set_place(standing(5_000_000));
+        guest.update(now);
+        while let Some((_, bytes)) = server.recv() {
+            match GuestMessage::decode(&bytes).unwrap() {
+                GuestMessage::Reappear { .. } => sent.push((now, true)),
+                GuestMessage::Place { .. } => sent.push((now, false)),
+                _ => {}
+            }
+        }
+    }
+    let told = sent.iter().take_while(|(_, leap)| *leap).count();
+    assert!((55..=62).contains(&told), "{told}");
+    let places = &sent[told..];
+    assert!(places.len() > 30 && places.iter().all(|(_, leap)| !leap));
+    assert!(places[0].0 < Duration::from_millis(3_200));
+}
+
+#[test]
+fn announcing_a_leap_again_does_not_allow_another() {
+    let (mut party, connector) = memory_party(1);
+    party.run(Duration::from_secs(1));
+    let (mut raw, token, player) = raw_join(&mut party, &connector);
+    // Le même numéro sert trois fois : seule la première est libre.
+    for (seq, x) in [(1, 0), (2, 5_000_000), (3, 9_000_000)] {
+        let report = PlaceReport {
+            seq,
+            at_ms: seq * 100,
+            place: standing(x),
+        };
+        let leap = 1;
+        let message = GuestMessage::Reappear {
+            token,
+            leap,
+            report,
+        };
+        raw.send(PeerId::SERVER, &message.encode()).unwrap();
+        party.run(Duration::from_millis(100));
+    }
+    assert_eq!(leaps_of(&party.logs[0], player), [0]);
+    assert!(places_of(&party.logs[0], player).is_empty());
+    assert_eq!(party.host.stats().jumped_places, 2);
+    let acks = received(&mut raw).into_iter();
+    let acks = acks.filter(|m| *m == HostMessage::ReappearAck { leap: 1 });
+    assert_eq!(acks.count(), 3);
+}
+
+#[test]
+fn a_reappearance_survives_losses() {
+    let conditions = LinkConditions {
+        latency: Duration::from_millis(20),
+        jitter: Duration::from_millis(20),
+        loss_per_mille: 300,
+        seed: 11,
+    };
+    let bind = (Ipv4Addr::LOCALHOST, 0).into();
+    let server = UdpTransport::server(bind, Some(conditions)).unwrap();
+    let address = server.local_addr().unwrap();
+    let mut party = Party::new(server);
+    for seed in [12, 13] {
+        let link = LinkConditions { seed, ..conditions };
+        let transport = UdpTransport::client(address, Some(link)).unwrap();
+        party.invite(transport, "Guest", stamp());
+    }
+    let origin = Instant::now();
+    let mut leapt = None;
+    let done = |party: &Party<_, _>, player| {
+        let host = leaps_of(&party.host_log, player);
+        host == [5_000_000] && leaps_of(&party.logs[1], player) == [5_000_000]
+    };
+    while !leapt.is_some_and(|player| done(&party, player)) {
+        assert!(origin.elapsed() < Duration::from_secs(20), "never told");
+        let met = party.guests.iter().all(|g| g.friends().count() == 2);
+        if leapt.is_none() && met && !places_of(&party.logs[1], party.player(0)).is_empty() {
+            party.guests[0].reappear(standing(5_000_000));
+            leapt = Some(party.player(0));
+        } else {
+            let x = if leapt.is_some() { 5_000_000 } else { 0 };
+            party.guests[0].set_place(standing(x));
+        }
+        party.step(origin.elapsed());
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(party.host.stats().jumped_places, 0);
+}
+
 #[test]
 fn departures_are_told_with_their_reason() {
     let (mut party, _connector) = memory_party(3);

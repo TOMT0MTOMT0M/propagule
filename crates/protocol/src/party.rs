@@ -8,6 +8,9 @@
 //! corps, en morceaux ([`Outbox`], [`Inbox`]), et la liste des présents ([`Roster`]), entière et
 //! numérotée, dont le destinataire déduit les arrivées et les départs. Une place n'est jamais
 //! répétée : la suivante la remplace.
+//!
+//! Une réapparition au loin (gîte, mort) a son message, `Reappear` : une place, avec un numéro qui
+//! croît à chaque réapparition. L'invité l'envoie à la place de `Place` jusqu'à l'acquit de l'hôte.
 
 use std::fmt;
 
@@ -602,6 +605,14 @@ pub enum GuestMessage {
         token: u32,
         report: PlaceReport,
     },
+    /// Une place, la mienne depuis ma réapparition `leap` : elle peut être loin de la précédente.
+    /// Tient lieu de `Place` jusqu'au [`HostMessage::ReappearAck`].
+    Reappear {
+        token: u32,
+        /// À partir de 1 ; croît à chaque réapparition.
+        leap: u32,
+        report: PlaceReport,
+    },
     Leave {
         token: u32,
     },
@@ -631,6 +642,17 @@ pub enum HostMessage {
     Place {
         player: u32,
         report: PlaceReport,
+    },
+    /// Une place de `player`, depuis sa réapparition `leap`. Tient lieu de `Place` un moment : en
+    /// perdre un ne perd pas la nouvelle.
+    Reappear {
+        player: u32,
+        leap: u32,
+        report: PlaceReport,
+    },
+    /// La dernière réapparition acceptée du destinataire.
+    ReappearAck {
+        leap: u32,
     },
     /// L'hôte ferme la partie.
     Ended,
@@ -664,6 +686,7 @@ const GUEST_CHUNK: u8 = 66;
 const GUEST_ACK: u8 = 67;
 const GUEST_PLACE: u8 = 68;
 const LEAVE: u8 = 69;
+const GUEST_REAPPEAR: u8 = 70;
 const WELCOME: u8 = 96;
 const REFUSED: u8 = 97;
 const HOST_BEAT: u8 = 98;
@@ -674,6 +697,15 @@ const BODY_REFUSED: u8 = 102;
 const HOST_PLACE: u8 = 103;
 const ENDED: u8 = 104;
 const UNKNOWN: u8 = 105;
+const HOST_REAPPEAR: u8 = 106;
+const REAPPEAR_ACK: u8 = 107;
+
+fn read_leap(r: &mut Reader) -> Result<u32, DecodeError> {
+    match r.var()? {
+        0 => Err(DecodeError::Invalid("leap")),
+        leap => Ok(leap),
+    }
+}
 
 impl GuestMessage {
     pub fn encode(&self) -> Vec<u8> {
@@ -719,6 +751,16 @@ impl GuestMessage {
                 report.write(&mut w);
                 w
             }
+            Self::Reappear {
+                token,
+                leap,
+                report,
+            } => {
+                let mut w = with_token(GUEST_REAPPEAR, *token);
+                w.var(*leap);
+                report.write(&mut w);
+                w
+            }
             Self::Leave { token } => with_token(LEAVE, *token),
         };
         debug_assert!(w.bytes.len() < MAX_CLIENT_MESSAGE);
@@ -748,6 +790,11 @@ impl GuestMessage {
             },
             GUEST_PLACE => Self::Place {
                 token: r.u32_fixed()?,
+                report: PlaceReport::read(&mut r)?,
+            },
+            GUEST_REAPPEAR => Self::Reappear {
+                token: r.u32_fixed()?,
+                leap: read_leap(&mut r)?,
                 report: PlaceReport::read(&mut r)?,
             },
             LEAVE => Self::Leave {
@@ -820,6 +867,22 @@ impl HostMessage {
                 report.write(&mut w);
                 w
             }
+            Self::Reappear {
+                player,
+                leap,
+                report,
+            } => {
+                let mut w = header(HOST_REAPPEAR);
+                w.var(*player);
+                w.var(*leap);
+                report.write(&mut w);
+                w
+            }
+            Self::ReappearAck { leap } => {
+                let mut w = header(REAPPEAR_ACK);
+                w.var(*leap);
+                w
+            }
             Self::Ended => header(ENDED),
             Self::Unknown => header(UNKNOWN),
         };
@@ -866,6 +929,14 @@ impl HostMessage {
             HOST_PLACE => Self::Place {
                 player: r.var()?,
                 report: PlaceReport::read(&mut r)?,
+            },
+            HOST_REAPPEAR => Self::Reappear {
+                player: r.var()?,
+                leap: read_leap(&mut r)?,
+                report: PlaceReport::read(&mut r)?,
+            },
+            REAPPEAR_ACK => Self::ReappearAck {
+                leap: read_leap(&mut r)?,
             },
             ENDED => Self::Ended,
             UNKNOWN => Self::Unknown,
