@@ -420,4 +420,4 @@ Tom est toujours absent et ne peut pas rallumer le PC. L'alerte à une seule fen
 
 **En cours** : « boire » et vasques (commit commun), puis ronde ; lot 1 de `dir-jeu` (perception, morsure, gueule, bestiaire, portées) ; lot 1 de `dir-creatures` (peaux R4, organes, nageoire, poil, pattes avant) ; lot 2 de `dir-monde` (huit morceaux, deux séances) ; sons de la première vague chez `dir-son`, en attente de leurs règles ; eau touchée en commit commun.
 
-**Attend Tom** : ses dix choix de gameplay ; le pilote de la carte à réinstaller ; Steam (ADR 0003, compte, dépendance) ; l'essai HEVC du film à trancher ; les arthropodes sortis du jeu (202) ; les douze plans de corps de `dir-creatures` (209, décision à elle).
+**Attend Tom** : ses dix choix de gameplay ; le pilote de la carte à réinstaller ; Steam (ADR 0003 et dépendance accordés par la décision 212 ; restent le compte Steamworks à ouvrir et son oui pour télécharger le SDK de Valve) ; l'essai HEVC du film à trancher ; les arthropodes sortis du jeu (202) ; les douze plans de corps de `dir-creatures` (209, décision à elle).

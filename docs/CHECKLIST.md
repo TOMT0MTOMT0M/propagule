@@ -1,12 +1,10 @@
 # Checklist des recherches et des idées
 
-État au commit `ee41f09`, le 23 décembre 2026. Des sessions écrivaient encore : le travail non commité (manger et boire : `feeding.gd`, pose de la bouche) est compté comme en cours.
+**Mise à jour le 27 décembre 2026 à 2 h 25**, au commit `c427ee4`. Le relevé complet précédent datait du 23 décembre (`ee41f09`) : le 25, une seule ligne avait bougé (`4bc5df3`). Cette mise à jour couvre donc aussi le monde ouvert, né entre les deux. Cinq directions commitent en continu : revérifier une ligne avant de s'y fier.
 
-Doublons retirés, annulations et optimisation regroupées en fin de fichier, comptes recalculés le 23 décembre. Le reste à faire par direction : [studio/reste-a-faire.md](studio/reste-a-faire.md).
+Établie en lisant l'historique, le code et les tableaux du [studio](studio/README.md). Ni Godot ni cargo n'ont été lancés : ✅ veut dire « commité et branché », pas « rejoué ». Une ligne dit quand la preuve manque. Une ligne du 23 décembre qu'aucun changement ne touchait n'a pas été relue. L'[état du jeu](ETAT.md) et le [reste à faire par direction](studio/reste-a-faire.md) ont été refaits la même nuit.
 
-Établie en lisant le code. Ni Godot ni cargo n'ont été lancés : ✅ veut dire « le code est là et branché dans le jeu ou dans une scène », pas « rejoué » ; un test cité n'a pas été relancé.
-
-**La version jouable est en retard** : la DLL du jeu et `out/jouable` (celle que lance `JOUER.cmd`) sont à `77e2deb`. Les corrections des retours de Tom commitées depuis n'y sont pas, et les changements Rust (pattes, vitesse, squelette) ne sont pas dans la DLL.
+**Version jouable** (`JOUER.cmd`) : `4ad71df`, ronde du 27/12 à 2 h 13, tout PASS. Dernière partie de Tom : le 26/12 à 11 h 45, sur `1e15c7d`. Tout ce qui est venu après n'a été joué par personne.
 
 ## Légende
 
@@ -15,42 +13,43 @@ Doublons retirés, annulations et optimisation regroupées en fin de fichier, co
 - ⬜ pas encore utilisé (document seulement)
 - ❌ écarté
 
-« Le jeu » = `scenes/game.tscn` (menu, globe, ouverture, cellule, bilan, rive). « La rive » = `godot/shore/`, l'âge de la créature. Chemins : `godot/` et `crates/` sont omis quand le nom suffit.
+« Le jeu » = `scenes/game.tscn` (menu, globe, ouverture, cellule, La Trame), puis le monde ouvert (`godot/world/`) depuis `a4d4de5`. « La rive » = `godot/shore/`, l'ancienne scène de la créature : encore au menu sous « Ancienne rive », appelée à disparaître (décisions 140 et 150). Une ligne ✅ prouvée sur la rive seule ne dit rien du monde ouvert. Chemins : `godot/` et `crates/` sont omis quand le nom suffit.
 
 ## Synthèse
 
-Nombre de lignes, compté après nettoyage : **99 lignes retirées comme doublons** (le sujet reste suivi par une seule ligne, avec ses renvois). Le tableau des fichiers 01 à 38 n'est pas compté. Les retours de Tom redisent parfois un sujet suivi ailleurs.
+Nombre de lignes, recompté le 27 décembre. Le tableau des fichiers 01 à 38 n'est pas compté. Un sujet peut être suivi à deux endroits : une ligne d'origine et un chantier.
 
 | Section | ✅ | 🟧 | ⬜ | ❌ | Total |
 |---|---|---|---|---|---|
-| 1. Sélection des idées | 33 | 33 | 9 | 0 | 75 |
-| 2. Études | 32 | 38 | 10 | 0 | 80 |
-| 3. Audits | 12 | 11 | 0 | 0 | 23 |
+| 1. Sélection des idées | 34 | 33 | 8 | 0 | 75 |
+| 2. Études | 32 | 43 | 5 | 0 | 80 |
+| 3. Audits | 13 | 10 | 0 | 0 | 23 |
 | 4. Propositions | 40 | 51 | 38 | 0 | 129 |
-| 5. Specs | 26 | 11 | 3 | 0 | 40 |
-| 6. Décisions | 9 | 7 | 0 | 0 | 16 |
-| 7. Demandes de Tom | 2 | 8 | 0 | 0 | 10 |
-| Ajouts de Tom du 22 décembre | 3 | 7 | 0 | 0 | 10 |
-| Retours de l'essai du 22 au soir | 2 | 17 | 8 | 0 | 27 |
-| **Total à suivre** | **159** | **183** | **68** | **0** | **410** |
-| Optimisation, reportée | 0 | 4 | 2 | 0 | 6 |
-| Annulées | 0 | 0 | 0 | 45 | 45 |
-| **Toutes les lignes** | **159** | **187** | **70** | **45** | **461** |
+| 5. Specs | 28 | 10 | 2 | 0 | 40 |
+| 6. Décisions | 8 | 8 | 0 | 0 | 16 |
+| 7. Demandes de Tom | 7 | 11 | 0 | 0 | 18 |
+| Ajouts de Tom du 22 décembre | 4 | 6 | 0 | 0 | 10 |
+| Retours de l'essai du 22 au soir | 6 | 20 | 1 | 0 | 27 |
+| Chantiers des 26 et 27 décembre | 17 | 29 | 12 | 0 | 58 |
+| **Total à suivre** | **189** | **221** | **66** | **0** | **476** |
+| Optimisation, reportée | 0 | 6 | 2 | 0 | 8 |
+| Annulées | 0 | 0 | 0 | 46 | 46 |
+| **Toutes les lignes** | **189** | **227** | **68** | **46** | **530** |
 
 ## Les éléments ⬜ ou 🟧 qui rapporteraient le plus
 
-1. **Version jouable à jour** : reconstruire la DLL et refiger `out/jouable` ; sans cela Tom n'essaie ni la vitesse corrigée, ni les pattes, ni la caméra, ni l'éditeur en quatre temps.
-2. **Trame, le squelette d'abord** (décision 90) : queue, pattes, taille, appuis réellement choisis ; puis muscles et peau.
-3. **Collisions du décor et passage sous la montagne** (décision 91) : règle écrite pour les premières, cause connue pour le second ; les chasseurs passent encore dessous.
-4. **Monde vivant** : carcasse visible, nids, troupeau, ciel et eau habités, puis des proies à attraper.
-5. **Manger et boire** : finir le geste en cours et l'appeler depuis la rive, avec ses sons.
-6. **Sons prêts, non branchés** : gestes du repas, sillage, déterrage, petites bêtes, frottement et choc.
-7. **Effets d'objectif** (spec 016) : en patch, jugés « à corriger ».
-8. **Placement libre des yeux et de la bouche, couleur** dans la Trame.
-9. **Se cacher dans l'herbe haute** : `ShoreSim.look` n'est jamais appelé, la règle écrite ne sert pas. Petit branchement.
-10. **Jouer à la main, manette comprise, et écouter** : la courbe des vingt premières minutes n'a jamais été jouée, aucun son n'a été entendu.
-11. **Chasseurs** : voir l'Affût et l'Aplomb en jeu, et rendre visibles les événements de la Donne.
-12. **Écosystème relié et espèces par site** (spec 012, tranche 4) : la faune tirée n'habite pas la rive.
+1. **Que Tom joue** : la version `4ad71df` porte tout le travail du 26 et de la nuit, personne ne l'a jouée. Ses dix réponses de gameplay ouvrent la suite.
+2. **Boire seulement où l'on voit de l'eau** : défaut joué par Tom, encore dans le jeu livré. Règle, vasques et repère sont écrits ; restent les preuves et le commit commun.
+3. **Mordre, tuer, manger** : aucun geste envers les bêtes aujourd'hui. Règle et corps mort écrits, à assembler.
+4. **La couvée dans le monde ouvert** : après La Trame, le corps ne change plus. C'est le cœur du genre.
+5. **Le pays vivant** : `eco_sim` n'est relié à rien. Sortir l'horloge de la vie du joueur, puis E7-1a et E7-1b.
+6. **Corps crédibles** : peaux, têtes (D2), pattes avant (R7), marche (R6). Tom, le 26/12 : « assemblage de pièces, pas une vraie bête ».
+7. **Naître en altitude** : au-dessus de 140 m, le corps est enfoui. Correction en cours.
+8. **Trente images par seconde** : 29 en toundra à la dernière mesure. L'herbe triée (spec 029) attend ses mesures, donc Tom.
+9. **Pause, signes avant une charge, messages** : une mort sans signe est injuste. Écrits ou prêts à écrire.
+10. **La Trame** : boutons de la queue et des appuis, places libres des yeux et de la bouche ; le Rust est là.
+11. **Rivières et météo du monde ouvert** : la carte et la règle existent, rien ne se voit.
+12. **Écouter** : aucun son n'a été entendu en jeu depuis la refonte ; extraits dans `out/studio/son/`.
 
 ---
 
@@ -96,13 +95,13 @@ Nombre de lignes, compté après nettoyage : **99 lignes retirées comme doublon
 | ✅ | P7 Ombres de nuages | `cloud_light.gdshaderinc`, inclus dans les matières du paysage |
 | ✅ | P8 Feuilles translucides (feuille vive à contre-jour) | `leaf_light.gdshaderinc` |
 | ✅ | P9 Ciel et heure dorée | `sky.gdshader`, `glsl_clouds.gd` |
-| ✅ | P10 Nuit étoilée et Voie lactée (ciel unique, audit monde n° 10) | étoiles, lune et voie lactée la nuit sur la rive (`landscape/shaders/sky.gdshader`, `shore/night_sky.gd`) |
+| ✅ | P10 Nuit étoilée et Voie lactée (ciel unique, audit monde n° 10) | rive (`landscape/shaders/sky.gdshader`, `shore/night_sky.gd`) ; monde ouvert : lune à phases et étoiles (`d213e31`, `b061b1d`), suite en fin de fichier ; aurore et étoiles filantes sur la rive seulement |
 | 🟧 | P11 Lumière du vivant | lueurs sur la rive : yeux de la chasseuse (`shore_shine.gd`), peau du chapelet (`skin_presets.gd`) ; aucune plante ni animalcule lumineux |
 | ✅ | P12 Végétation qui plie | `grass.gdshader` (`crush`), `foliage.gdshader` |
-| 🟧 | P13 Sillons et empreintes (trame et empreintes, audit monde n° 12) | un seul moteur de traces pour boue, terre, mousse, cendre et neige (`landscape/traces.gd`), ondes sous la créature (`shore_stage.gd` `_on_step`) ; lisibilité non jugée en jeu |
+| 🟧 | P13 Sillons et empreintes (trame et empreintes, audit monde n° 12) | un seul moteur de traces (`landscape/traces.gd`) ; vraie forme du pied, profondeur selon le poids, seize sols et plus, branché dans le monde ouvert (`49d2abd`, `7da8db9`, `b56f286`) ; galets et roche peu lisibles, nuit et neige du monde ouvert jamais vues ([page](systemes/empreintes.md)) |
 | ✅ | P14 Pas selon le sol | herbe, boue, neige, eau (`shore_stage.gd` `_on_step`, `world_ambience.gd` `footstep`) |
 | 🟧 | P15 Silence qui trahit | la faune et la vie de fond se taisent sous tension (`world_ambience.gd` `_update_life`) ; jamais écouté |
-| 🟧 | P16 Mousse et lichen | mousse (`solid.gdshader`) ; pas de lichen |
+| ✅ | P16 Mousse et lichen | mousse (`solid.gdshader`) ; lichen en buisson semé sur l'ancienne rive (`landscape/props_sow.gd`), taches de lichen dans la toundra du monde ouvert (`2498bce`) |
 | ⬜ | P17 Croûte calcaire | aucun code |
 | ⬜ | P20 Strate humaine dans la falaise | aucun code |
 | 🟧 | P21 Nuées d'insectes (essaim, monde procédural n° 29) | `undergrowth.gd` `_flying`, bourdonnements (`life_buzz`) ; pas de papillons ; jamais écouté |
@@ -121,10 +120,10 @@ Nombre de lignes, compté après nettoyage : **99 lignes retirées comme doublon
 | 🟧 | Rosée, ménisques | rosée en points (`landscape-proof.md`, code `cover.gd`) |
 | ✅ | Brins et feuilles mortes | couches `micro`, `litter` |
 | ✅ | Clignement et frissons des autres | la chasseuse cligne et regarde (`organs.gd`, `shore_stage.gd`) |
-| 🟧 | Branches et arbres qui plient | buissons seuls |
+| 🟧 | Branches et arbres qui plient | le vent fait bouger les arbres du monde ouvert (`trees/bark.gdshader`) ; ils ne plient pas au passage d'un corps |
 | ✅ | Nuages, horizon, relief lointain | `relief`, `canopy`, ombres de nuages (`cloud_light.gdshaderinc`) |
-| ⬜ | Grands vols, hordes au loin | aucun code |
-| 🟧 | Sons fins selon la taille | pas selon le sol et la masse, bruits de détail ; jamais écoutés ; `trail.gd` `matter_on` ne rend jamais « galets » |
+| 🟧 | Grands vols, hordes au loin | troupeaux de trois à huit bêtes dans le monde ouvert (`cacd4fd`) ; ni vols, ni hordes au loin |
+| 🟧 | Sons fins selon la taille | pas selon le sol et la masse, galets compris (`e018438`), pas des troupeaux (`60a5e92`) ; jamais écoutés |
 
 ### 1.4 « Plus tard » (20)
 
@@ -138,8 +137,8 @@ Nombre de lignes, compté après nettoyage : **99 lignes retirées comme doublon
 | 🟧 | L6 Halo de phase propre à chaque lieu | halo commun, pas par lieu |
 | 🟧 | L9 Lueur qui répond par espèce | lueurs par espèce dans les zones sombres (`cell_dusk.gd`) ; pas de réponse |
 | ⬜ | L10 Banc d'alevins | aucun code |
-| 🟧 | L13 Parade, sommeil, fuite de groupe | dormir au gîte est une règle, son du coucher ; aucune pose de sommeil, ni parade ni groupe |
-| 🟧 | L14 Sillage par carte de hauteur | ondes (`trail.gd`), carte d'écoulement (`river.gd`) |
+| 🟧 | L13 Parade, sommeil, fuite de groupe | un groupe donne l'alerte et fuit ensemble (`cacd4fd`, voix `e0ee956`) ; dormir au gîte est une règle ; ni pose de sommeil, ni parade |
+| 🟧 | L14 Sillage par carte de hauteur | vraie carte d'ondes autour du joueur dans les lacs (`landscape/water_stir.gd`, `ff408bd`), vue en jeu ; ni la mer, ni les vasques |
 | 🟧 | L15 Brume basse et vapeur | `mist.gdshader` ; pas de vapeur de source |
 | 🟧 | L17 Éboulement qui ouvre un passage | événement « éboulis » de la Donne : annonce et son (`shore_omens.gd`) ; aucun bloc à l'image, aucun passage |
 | 🟧 | L18 Marée et crue | crue et étiage selon la météo et la Donne (`water_shift`) ; aucun passage ouvert |
@@ -151,8 +150,8 @@ Nombre de lignes, compté après nettoyage : **99 lignes retirées comme doublon
 |---|---|---|
 | ⬜ | Pierre taillée, carrières, terrassements | aucun code |
 | 🟧 | Verre dépoli ou irisé | éclats au microscope et dans `abyss/` |
-| 🟧 | Bois et acier enfouis | objets faits (`godot/props/` : tôle rouillée, béton armé, bois flotté), pas semés : aucun appel depuis le jeu |
-| 🟧 | Silhouettes lisibles (bouteille, pile de pont) | piles de pont dans `opening/` ; goulot dans `props/verre_poli.gd`, pas semé |
+| 🟧 | Bois et acier enfouis | tôle rouillée et béton armé semés sur l'ancienne rive (`657d8f9`, `props/_sow_table.gd`) ; bois flotté à refaire avant de le semer ; rien dans le monde ouvert |
+| 🟧 | Silhouettes lisibles (bouteille, pile de pont) | piles de pont dans `opening/` ; verre poli semé sur l'ancienne rive (`657d8f9`) ; rien dans le monde ouvert |
 | ✅ | Éclats de plastique au microscope | `particles.gdshader` `shard` |
 | 🟧 | Rouille en trace brune | vide rouillé dans le béton (`landscape-proof.md`, `solid.gdshader`) |
 
@@ -187,8 +186,8 @@ Les fichiers **31 à 38** (descendants, mutations, voler, nager, prédateurs, vi
 | ✅ | Nombre de Froude et allures | `capabilities.rs` `gait`, `tuning.rs` |
 | ✅ | Coût du transport et endurance | `capabilities.rs` `run_cost`, `endurance` |
 | 🟧 | Squelette : articulations, amplitudes, posture | `tissue.rs`, `skeleton.rs` ; amplitudes peu animées |
-| 🟧 | Muscles : leviers, fibres, tendons | recette format 2 ; la Trame montre leur construction sans les laisser choisir (choix écrit en Rust, `bece3f5`, pas au pont) |
-| 🟧 | Marche à 0, 2, 4, 6, 8 pattes | `gait.gd` : bipède à dix pattes (chapelet) ; sans pattes non fait |
+| 🟧 | Muscles : leviers, fibres, tendons | recette format 2 ; le joueur choisit la force et la corpulence dans La Trame (`30d83ba`), avec un prix (`8f67580`) ; ni leviers, ni tendons au choix |
+| 🟧 | Marche à 0, 2, 4, 6, 8 pattes | `gait.gd` : bipède à dix pattes (chapelet) ; sans pattes : `rig` refuse le corps ; galop trop rapide, 4,0 foulées par seconde au lieu de 2,2 (lot R6, pas commité) |
 
 ### 2.2 Locomotion
 
@@ -208,7 +207,7 @@ Les fichiers **31 à 38** (descendants, mutations, voler, nager, prédateurs, vi
 | ✅ | Source-filtre d'après le corps | `audio/voice/voice_body.gd`, `voice_synth.gd` |
 | ✅ | Cordes, syrinx, stridulation, clics, sac | `voice_synth.gd` |
 | ✅ | Six émotions à contour tiré | `voice_gestures.gd`, `voice_proof.tscn` |
-| ✅ | Branchée sur la créature qui marche | cris de la joueuse et de la chasseuse sur la rive (`creature.gd` `cry`, touche V) |
+| ✅ | Branchée sur la créature qui marche | cris de la joueuse et de la chasseuse sur l'ancienne rive (`creature.gd` `cry`, touche V), voix des troupeaux dans le monde ouvert (`abd0da1`, `e0ee956`) ; dans le monde ouvert, « Crier » ne fait rien |
 
 ### 2.4 Passes de rendu retenues (§2.2)
 
@@ -217,7 +216,7 @@ Les fichiers **31 à 38** (descendants, mutations, voler, nager, prédateurs, vi
 | ✅ | 1 Tramage temporel | `tone.gdshaderinc` |
 | ✅ | 2 Teintes par touffes et zones | `ground.gdshaderinc`, `grass.gdshader` |
 | ✅ | 3 Occlusion analytique sous la créature | `terrain.gdshader` l. 204 |
-| 🟧 | 4 Vraies matières de créature avec LOD (audit monde n° 4) | `living_skin.gd` sur tout corps ; détails sous le pixel effacés et corps lointains allégés (`d72084e`), non mesuré ; pas de LOD de maillage trouvé |
+| 🟧 | 4 Vraies matières de créature avec LOD (audit monde n° 4) | `living_skin.gd` sur tout corps ; niveaux de détail du maillage, branchés dans le monde ouvert (`fbfd1d1`, `b23fbdf`), gain non mesuré ; les peaux « font jouet » (décision 186) |
 | ✅ | 5 Brume structurée | `mist.gdshader` |
 | 🟧 | 7 Transmittance et peau mouillée (P25, peau qui sèche) | `skin.gdshader`, `creature.gd` : mouillée par la pluie et la nage, sèche du dos au ventre ; fait et vu sur planche, stade à moitié sec peu lisible, non essayé en jeu |
 | 🟧 | 8 Absorption cumulée entre corps | alpha prémultiplié dans `cell.gdshader`, pas d'absorption vraie |
@@ -230,7 +229,7 @@ Les fichiers **31 à 38** (descendants, mutations, voler, nager, prédateurs, vi
 | État | Ajout | Preuve |
 |---|---|---|
 | 🟧 | 2 Macro-variation à trois échelles | sol : teinte, clarté et rugosité à 2, 20 et 200 m (`terrain.gdshader`, `macro_tint`, `macro_rough`) ; pas encore sur la roche |
-| 🟧 | 3 Kit de matériaux par biome | teintes du lieu sur le sol des dix lieux ; matières propres à quatre lieux (`ground_kit` : gravier, terre craquelée), les six autres partagent encore les mêmes |
+| 🟧 | 3 Kit de matériaux par biome | monde ouvert : un sol par pays (`ac50701`, `2498bce`), dix-huit types de sol (`world/soil.gd`) ; `juge` 5/10 le 25/12, retouché, pas rejugé ; maquis, glace, forêt humide et volcan jamais vus |
 | 🟧 | 4 Mouillé et flaques, un seul include | deux includes (`weather/common`, `landscape/weather`) ; la créature lit la météo de la scène (`creature.gd` `_weather_step`) mais avec son propre shader |
 | 🟧 | 5 Exposition, LUT, brouillard par heure ; nuit désaturée | exposition 1,22 et balance des blancs de jour (`DAY_EXPOSURE`, `DAY_BALANCE`) ; lumière, brouillard, exposition et nuit désaturée selon l'heure (`shore/day_light.gd`) ; pas de LUT |
 | 🟧 | 6 Contre-jour avec ambiante transmise | `leaf_light.gdshaderinc` |
@@ -245,7 +244,7 @@ Les fichiers **31 à 38** (descendants, mutations, voler, nager, prédateurs, vi
 | 🟧 | Roche (13 à 16) | idem, partiel |
 | 🟧 | Écorces (17 à 20) | idem, partiel |
 | 🟧 | Ruine (21 à 24) | béton calculé (`remains.gd`) |
-| 🟧 | Métal (25, 26) | tôle et fers rouillés dans `godot/props/`, pas semés ; au paysage, rouille calculée seulement |
+| 🟧 | Métal (25, 26) | rouille et béton refaits sur les ruines (`8f94f84`, `juge` 6,5), tôle et fers semés sur l'ancienne rive (`657d8f9`) ; rien dans le monde ouvert |
 | 🟧 | Mousse et neige (27, 28) | mousse et neige surtout procédurales |
 | 🟧 | Feuilles (29, 30) | `leaf_0` à `leaf_5` |
 
@@ -253,14 +252,14 @@ Les fichiers **31 à 38** (descendants, mutations, voler, nager, prédateurs, vi
 
 | État | Technique | Preuve |
 |---|---|---|
-| 🟧 | Densité par pente, humidité, eau ; associations | `cover.gd`, `undergrowth.gd` |
+| ✅ | Densité par pente, humidité, eau ; associations | semis en Rust d'après le biome, la température, l'eau et la pente (`core_sim/src/woods.rs`, `8c2ec60`), branché (`80eceab`) ; herbe par biome et par sol (`1451d77`) |
 | 🟧 | Galets roulés, éboulis par tassement | blocs de rivière (`river.gd`), gravats (`remains.gd`) |
 | ✅ | Carte d'écoulement | `river.gd` (32 × 768) |
 | ✅ | Radiers et vasques | `river.gd` |
-| ⬜ | Affluents, lacs, « priority flood » | aucun code |
+| 🟧 | Affluents, lacs, « priority flood » | écoulement par « priority flood » (`core_sim/src/planet/flow.rs`), lacs dessinés à leur vrai niveau (`d7f66fd`, `8483d33`) ; **rivières pas dessinées** : 74 % des tronçons remontaient sur le sol fini |
 | 🟧 | Pousseurs pour buissons, secousses, arbre abattu (lot 4 « Tout réagit ») | couchage seul |
 | ✅ | Bois mort, brindilles, litière | `undergrowth.gd` |
-| ⬜ | Table de rivière définie en Rust | aucun code |
+| 🟧 | Table de rivière définie en Rust | les rivières existent dans la carte en Rust (`planet/flow.rs`), entendues par le son (`planet/heard.rs`) ; ni ligne lissée, ni dessin |
 
 ### 2.8 Monde procédural : les 30 éléments interactifs
 
@@ -272,16 +271,16 @@ Aucune règle Rust d'objet interactif n'existe. 🟧 = le décor est là, sans i
 | ⬜ | 2 Pierre à retourner | aucun code |
 | 🟧 | 3 Brindille à casser | brindilles en décor |
 | 🟧 | 4 Arbuste à secouer | baies mangées sur la rive (règle Rust), buisson qui se vide ; pas de secousse |
-| 🟧 | 6 Hautes herbes pour se cacher | règle écrite (baissé dans l'herbe haute, on n'est plus vu) mais `ShoreSim.look` n'est appelé nulle part dans `godot/` : la règle reçoit une herbe rase ; à brancher |
+| 🟧 | 6 Hautes herbes pour se cacher | branché sur l'ancienne rive : `ShoreSim.look` à chaque pas (`8c65620`), non essayé à la main ; dans le monde ouvert, se tapir ne cache pas (correctif écrit, pas commité) |
 | ⬜ | 7 Sous-bois réservé aux petits | aucun code |
 | 🟧 | 9 Terrier | gîte de rochers ; mottes à creuser à côté (`shore_mounds.gd`), pas de terrier |
 | 🟧 | 10 Nid | règle et repas d'œufs prêts, mais `game/trame_passage.gd` envoie une liste de nids vide ; aucun nid à l'image |
 | 🟧 | 12 Gué | la profondeur décide qui passe (`landscape_stage.gd` `depth_at`) ; aucun gué garanti |
-| ✅ | 15 Boire | `core_sim/src/shore.rs`, invite « Boire » |
+| 🟧 | 15 Boire | marche sur la rive et aux lacs, mais Tom a bu sur un lit de rivière à sec le 26/12 : le jeu livré le permet encore ; vasques et règle « seulement où l'on voit de l'eau » (décision 155) écrites, pas commitées |
 | 🟧 | 16 Boue | son de pas dans la boue près de l'eau ; aucune règle |
 | ⬜ | 17 Arbre mort à pousser | aucun code |
 | 🟧 | 18 Tronc-passerelle | troncs en décor |
-| 🟧 | 19 Tronc creux | idem |
+| 🟧 | 19 Tronc creux | troncs couchés et souches semés dans le monde ouvert (`6934c3a`) ; on les traverse, aucun n'est creux |
 | ✅ | 21 Champignons à manger | mangeables (`undergrowth.gd` `edibles`, règle `shore.rs`) |
 | 🟧 | 23 Falaise et ascendance | `flight/` (démo) |
 | 🟧 | 27 Vestige creux, abri | collisions et couvert contre la vue de la Coureuse (`cover`) ; pas d'intérieur |
@@ -292,16 +291,16 @@ Aucune règle Rust d'objet interactif n'existe. 🟧 = le décor est là, sans i
 |---|---|---|
 | ✅ | 1 La rivière vit | courant, écume, caustiques, anneaux, son de rivière, sur la rive |
 | 🟧 | 2 Le sol raconte | `undergrowth.gd`, `splash.gd` ; non jugé à la main |
-| ⬜ | 3 De vraies forêts | aucun âge ni arbre mort sur pied |
+| 🟧 | 3 De vraies forêts | monde ouvert : forêts semées, jeunes feuillus, fougères de plusieurs âges, troncs couchés, souches (`80eceab`, `6934c3a`), pieds évasés (`da54721`, `juge` 7) ; arbres jugés 6/10, aucun arbre mort sur pied |
 | 🟧 | 5 Premières actions | manger, boire, dormir, creuser les mottes ; ni pousser ni casser |
-| ⬜ | 7 Eaux dormantes | aucun code |
+| 🟧 | 7 Eaux dormantes | lacs du monde ouvert (`d7f66fd`), reflet 7,5/10 (`493ebfd`) ; ni bande mouillée, ni sable de rive ; vasques acceptées en image, pas commitées |
 
 ### 2.10 Paysage (observations), polices, son, vol et nage
 
 | État | Élément | Preuve |
 |---|---|---|
 | ✅ | Couronne en paquets, rameaux de vraies feuilles | `shapes.gd` |
-| 🟧 | Lierre feuille par feuille, béton en éclats, terre au pied | `remains.gd` |
+| 🟧 | Lierre feuille par feuille, béton en éclats, terre au pied | `remains.gd` ; béton vieilli, gravats de brique et de mortier (`8f94f84`), `juge` 6,5 ; épaisseur des cassures à revoir |
 | ✅ | Polices Bricolage Grotesque et Atkinson (OFL, déc. 38) | `ui/fonts.gd`, OFL |
 | ✅ | Paires alternatives (Young Serif, Unbounded, Onest) | `ui/fonts/` |
 | ✅ | Variation à chaque son | `sound_director.gd` |
@@ -327,7 +326,7 @@ Aucune règle Rust d'objet interactif n'existe. 🟧 = le décor est là, sans i
 | ✅ | 6 Grains nets du cytoplasme | `cell.gdshader` (coût non mesuré) |
 | 🟧 | 7 Organites moins « schéma » | flou des organites ; crêtes réduites, à juger |
 | ✅ | 8 Rivales différentes | variation par individu (`v_rank`) |
-| 🟧 | 9 Dire qui est dangereux | paroi et liseré ; chevrons plus petits et plus tardifs, toujours là (`marks.gd`) |
+| ✅ | 9 Dire qui est dangereux | liseré de menace renforcé (`9790fbe`), `juge` : menace 9/10 sur la mare tirée ; chevrons toujours là |
 | 🟧 | 10 Calmer les effets « jeu mobile » | `food.gdshader` revu ; éclats et anneaux restent |
 | 🟧 | 12 Interface : épaisseur et choix lisibles | organite désigné sur les cartes, voile de mort allégé, capuchons ; non revu à l'image |
 
@@ -342,7 +341,7 @@ Aucune règle Rust d'objet interactif n'existe. 🟧 = le décor est là, sans i
 | ✅ | 6 Neige en relief | surface déplacée et congères (`godot/snow/`) |
 | ✅ | 7 Mousse sur trois axes | `solid.gdshader` |
 | ✅ | 8 Vraie rive | `water.gdshader` `edge` 0,12 |
-| 🟧 | 9 Nuit qui reste la nuit | lune et liseré (`day_light.gd`, `shore_shine.gd`), exposition 2,0 et ambiance 1,5 ; lisibilité choisie avant la noirceur |
+| 🟧 | 9 Nuit qui reste la nuit | rive : lune et liseré ; monde ouvert : nuages éteints avec le soleil, crépuscule continu (`d213e31`, `89cb78c`, `juge` 7,5/10) ; sous les arbres, pleine nuit plus claire que le crépuscule |
 | 🟧 | 11 Éclair depuis le nuage | énergie 1,2 ; forme non vérifiée |
 | 🟧 | 13 Écailles bombées | `plate_edge` 0,34 à 0,50 au lieu de 0,10 |
 | 🟧 | 14 Plans d'ouverture | commit `9c0a800` (goutte, éclat, vignettage) ; côte et étoiles non vérifiées |
@@ -353,6 +352,8 @@ Aucune règle Rust d'objet interactif n'existe. 🟧 = le décor est là, sans i
 ## 4. Propositions
 
 ### 4.1 Phase cellule
+
+Phase fermée par Tom le 25 décembre : plus de retouche. Les lignes ouvertes restent notées, aucune n'est au programme.
 
 | État | Élément | Preuve |
 |---|---|---|
@@ -379,8 +380,8 @@ Aucune règle Rust d'objet interactif n'existe. 🟧 = le décor est là, sans i
 | ✅ | Paliers et recul de vue (spec 001) | `TIER_RADIUS_UM`, `cell_proof.gd` |
 | ⬜ | Grappe pluricellulaire | aucun code |
 | 🟧 | Mort : vue vers une sœur, cause désignée | `lineage.rs`, `death_veil.gd` ; pas de kyste dormant |
-| 🟧 | 5 à 8 espèces à niches distinctes | quatre espèces sauvages, avec tempéraments tirés (spec 009 §4) |
-| 🟧 | Jeu de 1 à 12 joueurs (mis de côté, déc. 30) | `server`, `transport` ; mis de côté (décision 30) |
+| 🟧 | 5 à 8 espèces à niches distinctes | cellules sauvages tirées de la graine, rôles garantis à chaque palier, huit plans de corps (`cf22d99`, `8dfa9b7`, décisions 122 et 128) ; phase fermée par Tom le 25/12 |
+| 🟧 | Jeu à plusieurs (déc. 30, puis 211) | remplacé par des parties entre amis, deux à quatre joueurs (décisions 211 à 213) ; voir la section des 26 et 27 décembre |
 | ✅ | Héritage vers la créature | `CreatureBody.heir` : la forme de la cellule choisit le plan de corps (`families.rs`) |
 
 ### 4.2 Boucle de jeu
@@ -394,17 +395,17 @@ Aucune règle Rust d'objet interactif n'existe. 🟧 = le décor est là, sans i
 | ✅ | Frôlement | `graze_reward` |
 | ✅ | Division, surcroît (déc. 21, spec 004 ; sœurs dans le monde) | `lineage.rs` |
 | 🟧 | Perles près des dangers | perle isolée hors des amas (`forage.rs`) |
-| 🟧 | Découvertes (mise au point sur une espèce) | aucun code de découverte ; guide seul |
+| 🟧 | Découvertes (mise au point sur une espèce) | aucun code de découverte ; dans le monde ouvert, ce sera le bestiaire (spec 035), pas commité |
 | 🟧 | Règles de justice (1,5 s, répit) (tout s'annonce, règle des deux) | répit ; la chasseuse s'annonce puis avertit (`shore_senses.gd`), refus de manger dits ; en cellule, seule la raison du refus ; non rejoué à la main |
 | ✅ | La mort coûte ce qui n'est pas transmis (déc. 3 et 20) | `lineage_tier` |
 | ✅ | Première mort offerte | `Shore::spare` (`shore.rs`), testé |
 | 🟧 | Courbe des vingt premières minutes | réglée (`shore/curve.rs`), pas jouée à la main |
-| ✅ | Allures Calme, Vive, Rude | allure demandée à la nouvelle lignée (`lineage_pick.gd` `ask_temper`), passée à la rive (`state.temper`, `game.gd`) |
+| 🟧 | Allures Calme, Vive, Rude | demandée à la nouvelle lignée et passée à la rive ; dans le monde ouvert elle règle le corps (`open_world.gd`), pas les bêtes : `HerdSim` ne la reçoit pas |
 | 🟧 | Accessibilité | taille du texte, contraste, secousses, éclairs, touches, sensibilités, inversions, zones mortes (`ui/comfort_menu.gd`, `ui/bindings_menu.gd`, `ui/controls_menu.gd`) ; pas de vitesse du monde ; manette non essayée |
 | 🟧 | Arbre de lignée et bilan de fin | bilan de fin affiché (`game.gd` `_show_report`) ; pas d'arbre |
 | ✅ | Rivales (bots) et classement (déc. 23) | trois lignées et classement au bilan (`_ranking`) |
 | ⬜ | Dix moments : séparation, ombre, renversement mis en scène (dont le renversement) | non produits |
-| ✅ | Guide en jeu (ajout, décision 36) (déc. 36) | `guide.gd`, `guide_lines.gd` ; rive : `shore_lines.gd`, touches réassignées affichées |
+| ✅ | Guide en jeu (ajout, décision 36) (déc. 36) | `guide.gd`, `guide_lines.gd` ; rive : `shore_lines.gd` ; monde ouvert : premiers pas et leçons de vol et de plongée seulement (`99266a8`, `3879639`) |
 
 ### 4.3 Progression : les 72 déblocages (par famille)
 
@@ -453,11 +454,11 @@ Les six du premier lot, auxquels s'ajoutent trois dépôts de la rive (Anneaux d
 | ✅ | Saut (biomécanique) | sur la rive |
 | ✅ | Vol et plané (biomécanique ; échange hauteur-vitesse, battement, piqué) | sur la rive (`aloft.rs`) |
 | ✅ | Nage (biomécanique ; glisse, rythme, apnée, bond) | sur la rive (`walker.rs`) |
-| 🟧 | Fouissage (biomécanique ; terre à creuser, monde procédural n° 8) | mottes à tubercules creusées en jeu (`shore_mounds.gd`, force `dig_soft`) ; aucun geste des pattes ; non essayé à la main |
+| 🟧 | Fouissage (biomécanique ; terre à creuser, monde procédural n° 8) | mottes à tubercules creusées sur l'ancienne rive (`shore_mounds.gd`), son branché (`8c65620`) ; dans le monde ouvert, racines mangées sans geste ; non essayé à la main |
 | 🟧 | Grimpe (biomécanique ; grimper à un arbre, monde procédural n° 22) | calcul seul |
 | ⬜ | Phrase « pourquoi » chiffrée dans un éditeur | `FlightLimit` existe dans `capabilities.rs` ; la Trame montre les écarts, pas la raison d'une limite |
-| ✅ | Commandes de vol et de nage en jeu | tenir « bondir » pour voler ou remonter, « se baisser » pour piquer ou plonger (`shore_stage.gd`) |
-| 🟧 | Muscles visibles sous la peau (L11 : pas de fourrure au vent) | `creature_mesh/src/anatomy.rs` et tonus (`joint_drive.gd`) ; non jugé en jeu |
+| ✅ | Commandes de vol et de nage en jeu | rive, puis monde ouvert avec les mêmes touches (`open_moves.gd`, `3879639`) ; `juge` 5,5/10, à reprendre : suivi en fin de fichier |
+| 🟧 | Muscles visibles sous la peau (L11 : pas de fourrure au vent) | `anatomy.rs`, tonus ; fibres qui suivent la peau, ventres et tendons sur tout corps (`7af5f89`), dans la version jouable, vus dans le film ; ni `juge`, ni coût |
 
 Les 15 organes étranges :
 
@@ -480,9 +481,9 @@ Les 15 organes étranges :
 
 | État | Élément | Preuve |
 |---|---|---|
-| ✅ | Globe et choix du site | `globe/`, `game.gd` |
-| 🟧 | Terre vers 6200 (mer, glaces) (vraie Terre après les humains, déc. 13) | données du globe ; chronologie peu montrée |
-| 🟧 | 1 Les Rues-Basses | globe, son, accueil, règles (`SiteModifiers`), climat, rive propre (`place.gd`), jour tiré (`shore_deal.gd`) ; ni espèces ni dangers propres |
+| ✅ | Globe et choix du site | `globe/`, `game.gd` ; le globe montre la planète de la partie (`9fdb0f5`), dix lieux posés par règle (`706facf`) |
+| ✅ | Planète générée en entier à chaque partie (déc. 120, remplace la vraie Terre de la déc. 13) | continents, climat, reliefs et lieux tirés de la graine (`311308f`, `706facf`), dix graines en test ; plus aucune donnée de la vraie Terre (`1384a17`, `9e09966`) ; les textes de `monde.md` § 4 la nomment encore |
+| 🟧 | 1 Les Rues-Basses | rive propre à chaque lieu (`place.gd`) ; monde ouvert : naissance dans une région de la planète, espèces, plantes et climat du pays (`cacd4fd`, `97ec556`) ; ruines, relief et dangers propres au lieu seulement sur l'ancienne rive |
 | 🟧 | 2 La Mare de Fonte | idem |
 | 🟧 | 3 La Fosse Rouge | idem |
 | 🟧 | 4 Les Cheminées | idem |
@@ -492,7 +493,7 @@ Les 15 organes étranges :
 | 🟧 | 8 La Nappe Irisée | idem |
 | 🟧 | 9 Le Lac à Deux Eaux | idem |
 | ⬜ | Cinq organites de site | aucun code |
-| 🟧 | Famille de huit pièces de vestiges (béton en blocs et dalles encroûtés) | dalle, mur, semelle (`remains.gd`) ; les objets de `godot/props/` ne sont pas semés |
+| 🟧 | Famille de huit pièces de vestiges (béton en blocs et dalles encroûtés) | dalle, mur, semelle (`remains.gd`) ; tôle, béton et brique semés sur l'ancienne rive (`657d8f9`) ; aucune ruine dans le monde ouvert |
 | ✅ | Du site aux règles | `core_sim` `SiteModifiers`, passé par `start_game` |
 | ⬜ | Héritage selon le site | aucun code |
 | ⬜ | La Cuvette déclinée par site | aucun code |
@@ -501,7 +502,7 @@ Les 15 organes étranges :
 
 | État | Élément | Preuve |
 |---|---|---|
-| ✅ | Descente continue de l'orbite à la cellule | `opening/`, jouée par `game.gd` |
+| ✅ | Descente continue de l'orbite à la cellule | `opening/`, jouée par `game.gd` ; descend sur la planète de la partie (`a449646`, [spec 025](specs/025-ouverture-planete-generee.md)) |
 | ✅ | Trois lignes de texte | `opening_proof.gd` |
 | ✅ | Entière la première fois, puis courte ; passable | `game.gd` `_knows_opening` |
 | ✅ | Son de l'ouverture | `audio/ambience/opening_soundtrack.gd`, chargé par `opening_proof.gd` |
@@ -511,22 +512,22 @@ Les 15 organes étranges :
 | État | Élément | Preuve |
 |---|---|---|
 | 🟧 | Âge I, la Goutte | jouable avec fin, bilan, Étiage et Trame ; rythme adouci après l'essai de Tom, non rejoué à la main |
-| 🟧 | Âge II, le Souffle (première nuit, déc. 51) | première nuit et jours suivants, chasseurs, temps et événements tirés (`shore_deal.gd`) ; rien au-delà |
+| 🟧 | Âge II, le Souffle (première nuit, déc. 51) | se joue dans le monde ouvert, jour après jour (`6233fb3`, `a4d4de5`) ; après La Trame le corps ne change plus et il n'y a pas de fin ; proposition en trois vagues chez Tom |
 | ⬜ | Âge III, l'Écho (arc en cinq âges, provisoire, déc. 40) | aucun code |
 | ⬜ | Âge IV, l'Empreinte | aucun code |
 | ⬜ | Âge V, l'Autre (Lamelles, Legs) (déc. 46 et 47) | aucun code, pas même les Lamelles |
 | ⬜ | Trois souches, cinq milieux, Disette (déc. 41) | aucun code |
-| 🟧 | Couvée, choix de son petit, partenaire (ponte à l'aube ; déc. 42, spec 008 critère 8) | ponte et choix à l'aube (`brood.rs`, `brood_view.gd`) ; pas de partenaire |
-| 🟧 | Six chasseurs (Affût, Coureuse, Éventail, Aplomb, Pilleuse, Rivale) | Coureuse, Affût et Aplomb en règle et posés sur la rive (`shore_cast.gd`, `beast_motor.gd`) ; Affût et Aplomb jamais vus à l'image ; les trois autres absents |
+| 🟧 | Couvée, choix de son petit, partenaire (ponte à l'aube ; déc. 42, spec 008 critère 8) | ponte et choix à l'aube sur l'ancienne rive (`brood.rs`, `brood_view.gd`) ; **rien dans le monde ouvert** ; pas de partenaire |
+| 🟧 | Six chasseurs (Affût, Coureuse, Éventail, Aplomb, Pilleuse, Rivale) | trois sur l'ancienne rive ; dans le monde ouvert, ce sont des espèces tirées qui avertissent, chargent et frappent (`930443d`) ; Éventail, Pilleuse et Rivale sans code |
 | ✅ | Dangers : faim, soif, froid, chaleur | `core_sim/src/vitals.rs`, `shore.rs` |
-| 🟧 | Dangers du monde : tempête, froid, visibilité | froid, pluie, brume qui réduit la vue des chasseurs (`omens.rs`) ; tempête sans règle |
+| 🟧 | Dangers du monde : tempête, froid, visibilité | froid, pluie, brume sur l'ancienne rive (`omens.rs`) ; aucune météo dans le monde ouvert ; tempête sans règle |
 | 🟧 | Chute, noyade, maladie, zone irradiée, nuit | chute, noyade, maladie de plaie, nuit, eau croupie (mares passées à la règle quand l'Affût est tiré) ; pas de zone irradiée ; non essayé à la main |
-| ✅ | Menu principal (déc. 49) | `game/main_menu.gd` avec Crédits ; la première ouverture va droit au jeu (`game/first_run.gd`) |
+| ✅ | Menu principal (déc. 49) | `game/main_menu.gd` : Nouvelle lignée, Continuer, Monde ouvert, Ancienne rive, Crédits (`20823be`, `a4d4de5`) ; la première ouverture va droit au jeu |
 | 🟧 | Nouvelle lignée (globe, allure, nom) | globe et allure ; pas de nom |
-| 🟧 | Sauvegarde automatique, trois lignées, migrations (déc. 48, spec 008 critère 9 ; reprise complète sans test) | trois lignées au choix, une partie par lignée (`game/lineage_pick.gd`) ; reprise sans test, pas de migration |
+| ✅ | Sauvegarde automatique, trois lignées, migrations (déc. 48, spec 008 critère 9 ; reprise complète sans test) | trois lignées, une vie du monde ouvert par lignée, copies de secours, changement de version et de planète prévus (`a4d4de5`, `d0cbaa7`) ; `SAVE SAFETY: PASS` sur 556 pannes |
 | 🟧 | Options (image, son, commandes, accessibilité) (touches modifiables) | verre, taille, volume, guide, réduction, confort, touches réassignables, panneaux Commandes et Image ; guide de la rive aux touches réelles ; non essayé à la main ([page](systemes/options-commandes-image.md)) |
-| ✅ | Pause, fin, crédits | pause, bilan, fins de nuit, crédits (`ui/credits_menu.gd`) |
-| 🟧 | Musique : motif de quatre notes | `audio/music/` ; joue dès le menu, scène du globe, bascules sur la mesure ; à écouter |
+| 🟧 | Pause, fin, crédits | pause, bilan et crédits dans la cellule et sur la rive ; **pas de menu de pause dans le monde ouvert** : Échap deux fois rend au menu ; lot écrit, pas commité |
+| 🟧 | Musique : motif de quatre notes | `audio/music/` ; joue aussi dans le monde ouvert (`e6fb3c4`, `1bf31a3`), archet corrigé (`94d1357`) ; validée de confiance par Tom (décision 167), jamais écoutée en jeu |
 | 🟧 | Récompenses par âge | six dépôts en cellule, trois sur la rive (`progress/catalog.gd`) ; rien au-delà |
 
 ---
@@ -549,7 +550,7 @@ Les 15 organes étranges :
 |---|---|---|
 | ✅ | Déterminisme, conservation, 20 graines, évolution | `eco_sim/tests/ecosystem.rs` (non relancés) |
 | ✅ | Lieux de départ (dix sites) | `site.rs` |
-| ⬜ | Lien avec la partie (écosystème, mutation et extinction en partie) | aucune crate ne dépend d'`eco_sim` |
+| 🟧 | Lien avec la partie (écosystème, mutation et extinction en partie) | ordre de Tom (décision 168), plan écrit ([ADR 0008](adr/0008-le-pays-vit-dans-core-sim.md)), une partie garde ses espèces (`998869f`) ; **aucune crate ne dépend encore d'`eco_sim`** |
 
 ### 003 HUD « Membrane »
 
@@ -582,8 +583,8 @@ Les 15 organes étranges :
 | ✅ | État, directeur, rendu, `weather_proof` | `weather/` |
 | ✅ | Globaux `wx_*` dans `project.godot` | section `[shader_globals]` |
 | ✅ | Six événements rares | `director.gd` |
-| 🟧 | Règles portées en Rust | temps du jour tiré et froid en Rust (`core_sim::deal`, `omens.rs`) ; directeur de météo, sol glissant et pluie qui couvre les pas hors règle |
-| ✅ | Météo ajoutée aux autres scènes | dans le paysage et sur la rive (`landscape_proof.gd`, `shore_stage.gd` `_set_weather`) |
+| 🟧 | Règles portées en Rust | temps du jour tiré et froid en Rust ; règle de la météo du monde ouvert écrite ([spec 028](specs/028-meteo-du-monde-ouvert.md)), pas commitée |
+| ✅ | Météo ajoutée aux autres scènes | dans le paysage et sur l'ancienne rive ; **pas dans le monde ouvert**, toujours au sec |
 
 ### 007 Déblocages
 
@@ -595,15 +596,15 @@ Les 15 organes étranges :
 
 | État | Critère | Preuve |
 |---|---|---|
-| ✅ | 1 D'un seul tenant, du globe au bilan | `game/game.gd` : menu, globe, ouverture, cellule, bilan, passage, rive, fin |
+| ✅ | 1 D'un seul tenant, du globe au bilan | menu, globe, ouverture, cellule, Étiage, La Trame, monde ouvert (`a4d4de5`) ; rejoué par la ronde du 27/12 à 2 h 13 |
 | 🟧 | 2 Déterminisme | `core_sim/tests/shore.rs` sur 3 000 pas, pas sur 10 minutes |
 | ✅ | 3 Le corps décide | test `motion_reaches_what_the_body_allows` (`walker.rs`) |
 | ✅ | 4 La Coureuse est juste | avertissement et fuite testés sur 200 graines (`the_first_meeting_comes_early_and_can_be_fled`, non relancé) |
 | 🟧 | 5 Le courant porte (le courant porte joueuse et chasseuse ; monde procédural n° 11 et lot 6) | test `deep_water_carries_and_slows` ; traversée par le gué non testée |
 | ✅ | 6 La nuit compte | test `a_night_outside_kills_and_the_den_saves` |
-| 🟧 | 7 Toujours finissable | gîte cherché sur la rive d'en face (`den.gd`) ; aucun essai sur 200 graines, pas de ponte |
+| 🟧 | 7 Toujours finissable | ancienne rive : aucun essai sur 200 graines ; le monde ouvert n'a pas de fin de nuit, on se relève au gîte |
 | 🟧 | 10 Manette et clavier (HUD compris, spec 003) | commandes déclarées pour les deux (`shore/controls.gd`) ; manette jamais essayée |
-| 🟧 | 12 Plaisir (Tom) (test des cinq questions, boucle de jeu) | deux essais de Tom le 22/12 (« bonne ébauche », puis « on est sur la bonne voie ») ; le test des cinq questions n'est pas fait |
+| 🟧 | 12 Plaisir (Tom) (test des cinq questions, boucle de jeu) | deux essais le 22/12, puis quatre minutes de monde ouvert le 26/12 à 11 h 45 (`1e15c7d`) : quatre défauts ; rien joué depuis ; le test des cinq questions n'est pas fait |
 | ✅ | Passage depuis la cellule, `inherit` (Étiage court, déc. 52) | Étiage joué et première inspiration tenue (`game/ebb.gd`), puis héritage (`CreatureBody.heir`) ; pas d'essai à la manette réelle |
 
 ### 011 à 016 et chantiers ouverts depuis le 22 (hors retours de Tom, plus bas)
@@ -613,10 +614,10 @@ Les 15 organes étranges :
 | ✅ | 011 La Trame : écran à la sortie de l'eau, corps composé, sens et régime sur la rive | `game/trame_passage.gd`, `editor/trame.gd`, `set_build` |
 | ✅ | 012 La Donne : chasseurs, plantes, gîtes, temps et annonces tirés par partie | `shore/shore_deal.gd`, `set_cast` |
 | 🟧 | 012 Événements visibles (troupeau, carcasse, éboulis, éclosion) | phrase et son ; aucune image ([page](systemes/la-donne.md)) |
-| ⬜ | 013 Spec des branchements de la rive (pluie qui couvre les pas, temps sur le corps) | spec à écrire ; règle à écrire |
-| 🟧 | Sons prêts, non branchés : manger et boire en gestes, sillage, déterrage, petites bêtes, frottement et choc | dans `godot/audio/ambience/`, aucun appel depuis le jeu ; jamais écoutés |
-| 🟧 | Chargement : cache disque de la rive et chauffe des shaders à tous les âges | travail dans `out/essaim/dir-technique/` (arbres à part), pas dans le dépôt |
-| 🟧 | Pont et version jouable à jour avec HEAD | DLL et `out/jouable` à `77e2deb` : ni la caméra, ni les murs, ni le sillage, ni les petites bêtes, ni les mottes, ni la Trame en quatre temps, ni les pattes, ni la vitesse corrigées n'y sont |
+| ⬜ | 013 Spec des branchements de la rive (pluie qui couvre les pas, temps sur le corps) | spec jamais écrite ; la pluie qui couvre les pas est reprise par la proposition de gameplay, le reste tombera avec l'ancienne rive |
+| ✅ | Sons du repas, du sillage, du déterrage, des petites bêtes, des chocs | pas, déterrage, petites bêtes, chocs (`8c65620`), repas (`b3ccc35`), sillage (`22d0315`) : branchés et mesurés dans le mélange ; jamais écoutés |
+| 🟧 | Chargement : cache disque de la rive et chauffe des shaders à tous les âges | cache de la rive (`43564aa`), premier plouf et Étiage chauffés (`bddfd08`, `8efcad7`) ; monde ouvert : 22,5 s d'entrée mesurées le 26/12, préchargement pendant la planète (décision 137) écrit, jamais entré |
+| ✅ | Pont et version jouable à jour | `4ad71df`, ronde du 27/12 à 2 h 13, tout PASS, DLL posée ; il n'y manque que `b061b1d` (lune, aube, fougères) et `f57956f` (pose par le pont) |
 
 ---
 
@@ -627,55 +628,72 @@ Une décision absente de ce tableau est suivie par la ligne de son sujet, ailleu
 | État | N° | Décision | Preuve |
 |---|---|---|---|
 | ✅ | 1 | Commencer par la cellule | jeu |
-| 🟧 | 2 | Même lignée par défaut à plusieurs | pas de multijoueur jouable |
+| 🟧 | 2 | Même lignée par défaut à plusieurs | remplacée par les parties entre amis (décision 211) ; rien de jouable |
 | ✅ | 4 | Jalon 1 au quatrième palier | palier 6 : bilan puis sortie de l'eau (`game.gd`) |
 | ✅ | 7 | Pilotage par direction voulue | `motion.rs` |
 | ✅ | 8 | Godot 4.7.2, gdext 0.5.6 | remplacée pour Godot par l'ADR 0004 : 4.8 ; gdext 0.5.6 gardé |
 | ✅ | 9 | Aucun code de Thrive | aucun |
-| 🟧 | 10 | Aucune dépendance Steamworks ; programme séparé | `steam.rs` vide, pas de programme |
+| 🟧 | 10 | Aucune dépendance Steamworks ; programme séparé | remplacée par les décisions 212 et 213 : Steam lié dans `crates/transport` seule, option éteinte par défaut ; `steam.rs` toujours vide, dépendance pas ajoutée |
 | ✅ | 12 | Design dans `docs/propositions/` | dossier |
 | 🟧 | 16 | Explosion de 2200, vestiges | texte et quelques vestiges |
 | ✅ | 18 | Dessus puis troisième personne | dessus en cellule, troisième personne sur la rive |
 | 🟧 | 25 | Abysses : éclair adouci | option de démonstration non appliquée |
 | 🟧 | 28 | Recette format 2 et motifs par réaction-diffusion | recette oui ; motifs cuits (`bake_skin.py`), peu en jeu |
 | 🟧 | 35 | Corps étranges justifiés | document seulement, sauf six pattes |
-| 🟧 | 43 | Mort d'une créature | la mort ramène le même corps à la rive (décision 55) ; rien n'est perdu |
-| ✅ | 44 | Dureté, allures | avertissement de 1,8 s et trois allures au choix (`lineage_pick.gd`) |
-| ✅ | 45 | Souffle seul à l'écran | souffle en permanence, un anneau seulement sous 40 %, le corps le montre avant (`shore_hud.gd`, `shore_stage.gd`) |
+| 🟧 | 43 | Mort d'une créature | monde ouvert : retour au dernier gîte, même corps, le monde ne recule pas (`6233fb3`) ; rien n'est perdu ; choix 1 de Tom en attente |
+| 🟧 | 44 | Dureté, allures | trois allures au choix (`lineage_pick.gd`) et avertissement de 1,8 s sur la rive ; dans le monde ouvert, l'allure ne change rien aux bêtes |
+| ✅ | 45 | Souffle seul à l'écran | rive et monde ouvert (`shore_hud.gd`) : souffle toujours, les autres jauges sous 40 % |
 
 ---
 
-## 7. Demandes de Tom pas encore servies
+## 7. Demandes de Tom
 
 Les numéros renvoient aux décisions.
 
+### Pas encore servies
+
 | État | Demande | Ce qu'on trouve |
 |---|---|---|
-| 🟧 | Le lieu de naissance change eau, nourriture, dangers (14) (choix 8, déc. 14) | rive propre à chaque site (`landscape/place.gd`), places de nourriture tirées ; valeur nutritive et dangers identiques |
-| ✅ | Déblocages et écran de complétion (33) (Strate à cinq couches et carnet ; boucle de jeu, progression) | Strate à cinq couches, silhouettes et pourcentage global (`game/progress/finds.gd`, `ui/strate/`) ; pas de carnet |
-| 🟧 | L'ouverture suit le site choisi (29) | arrivée au bon point de la Terre avec nuages, sol, eau et relief du lieu (`place.gd`, `opening_proof.gd`) ; pas jouée de bout en bout à la main |
-| 🟧 | Chasseurs et espèces minimales par site (24) (spec 002 : aucun plancher dans `site.rs` ni `world.rs`) | la Donne garde un chasseur dehors et une nourriture atteignable (tests sur 200 graines) ; aucune espèce d'`eco_sim` par site |
+| 🟧 | Le lieu de naissance change eau, nourriture, dangers (14) (choix 8, déc. 14) | monde ouvert : plantes semées selon le sol et le biome, espèces et froid du pays (`97ec556`, `cacd4fd`) ; jamais comparé en jeu d'un lieu à l'autre ; dangers propres au lieu à écrire |
 | 🟧 | Abysses noirs, bioluminescence (25, 19) (lumière du vivant en cellule) | lueurs en zones sombres dans le jeu ; noir profond seulement dans `abyss/` |
-| ✅ | Faune étrange de l'an 6200 (32) (voiles, yeux en plus, dix pattes, antennes, leurre, branchies) | quatre plans de corps inédits ; organes hérités sur la créature jouée et la chasseuse ; tirage par graine à part (ligne « Faune tirée ») |
-| 🟧 | Voix des créatures (37) | déduite du corps, de l'état et du genre du chasseur (`voice_body.gd`) ; régime et bouche pas passés ; jamais écoutée |
-| 🟧 | Météo par région avec conséquences (39) (déc. 39, spec 006 ; aurore, étoiles filantes, météorite visibles la nuit) | climat du site, temps du jour tiré, événements annoncés ; froid et pluie dans la règle ; non essayé en jeu de bout en bout |
+| 🟧 | Voix des créatures (37) | déduite du corps ; chaque espèce a ses quatre cris (`abd0da1`, `e0ee956`) ; régime et bouche pas passés ; jamais écoutée |
+| 🟧 | Météo par région avec conséquences (39) (déc. 39, spec 006 ; aurore, étoiles filantes, météorite visibles la nuit) | ancienne rive seulement : climat du site, temps tiré, froid et pluie dans la règle ; **rien dans le monde ouvert**, règle écrite (spec 028), pas commitée |
 | 🟧 | Détail selon la taille (27) (déc. 27) | paysage réglé sur la taille de la créature ; décor de la cellule |
-| 🟧 | Lieu caché (17) (l'Anneau Muet) | lueur de nuit au sud-ouest de la baie d'Hudson sur le globe, fiche « Sans nom », rive irradiée (`silent_ring`) ; jamais cliqué à la main, pas de règle d'irradiation ni de mémoire dans la sauvegarde |
+| 🟧 | Lieu caché (17) (l'Anneau Muet) | l'Anneau Muet est l'un des lieux posés par règle (`planet/births.rs`) ; rive irradiée d'avant (`silent_ring`) ; ni règle d'irradiation, ni mémoire dans la sauvegarde ; jamais cliqué à la main |
+| 🟧 | Un seul monde : le monde ouvert, l'ancienne rive supprimée (140, 25/12) | premier temps fait (`a4d4de5`) ; la rive reste au menu tant que manquent la couvée, la pause, les signes de charge et la météo ([liste](systemes/rive-vers-monde-ouvert.md)) |
+| 🟧 | Des créatures crédibles, d'après les études d'anatomie (130, 154 ; retours des 25 et 26/12) | chair, pieds et têtes de la faune (`04f7f98`, `3fa0ab7`, `4d5c0e4`), organes aux teintes de la robe (`4c1a219`) ; le film les montre encore « jouet » ; peaux, têtes et marche en cours |
+| 🟧 | Boire là où l'eau se voit (155, retour du 26/12) | écrit chez `dir-jeu` et `dir-monde`, commit commun attendu |
+| 🟧 | Profiter de la création de la planète pour précharger (137) | écrit, jamais entré ; la chaîne de chargement a été retirée faute de gain |
+| 🟧 | Bestiaire (172), écosystème (168), parties entre amis (211) | ouverts : voir « Chantiers ouverts les 26 et 27 décembre » |
+
+### Servies
+
+| État | Demande | Ce qu'on trouve |
+|---|---|---|
+| ✅ | Déblocages et écran de complétion (33) (Strate à cinq couches et carnet ; boucle de jeu, progression) | Strate à cinq couches, silhouettes et pourcentage global (`game/progress/finds.gd`, `ui/strate/`) ; pas de carnet |
+| ✅ | L'ouverture suit le site choisi (29) | le film descend sur la planète de la partie, de l'orbite au lieu choisi (`a449646`, `juge` 7/10 avant reprise), joué par la ronde |
+| ✅ | Chasseurs et espèces minimales par site (24) (spec 002 : aucun plancher dans `site.rs` ni `world.rs`) | garanties du tirage par province tenues sur cent tirages (`core_sim/src/fauna.rs`, `cc652cc`, `d24da46`) ; troupeaux et bêtes fortes en jeu (`cacd4fd`, `930443d`) |
+| ✅ | Faune étrange de l'an 6200 (32) (voiles, yeux en plus, dix pattes, antennes, leurre, branchies) | quatre plans de corps inédits ; organes hérités sur la créature jouée et la chasseuse ; tirage par graine à part (ligne « Faune tirée ») |
+| ✅ | Plus de sons de bactéries ni de dessous de l'eau dans le monde ouvert (retour du 26/12) | c'était la houle, entendue de trop loin (`0822029`) ; mesuré, pas réécouté par Tom |
+| ✅ | Collisions entre créatures (retour du 26/12) | `5b5f3ad`, `ddb7eaa` ; détail dans les chantiers des 26 et 27 décembre |
+| ✅ | Film de présentation (164 à 166) | livré et accepté par Tom le 26/12 (« Parfait ») |
 
 ---
 
 ## Optimisation, reportée
 
-Décision de Tom : après l'intégration complète. Hors des comptes « à faire ».
+Reportée par Tom à la fin (décision 119), rouverte par lui le 26/12 pour une campagne (décision 145), mesures en attente de son retour. Hors des comptes « à faire ».
 
 | État | Origine | Élément | Preuve |
 |---|---|---|---|
 | ⬜ | 2.4 | 12 Géants en demi-résolution | aucun code |
 | 🟧 | 2.4 | 13 Indirect en demi-résolution et mesure | GI en demi-résolution faite (`project.godot`) ; son gain seul n'est pas mesuré (`optimisation/mesures.md`) |
 | ⬜ | 2.5 | 1 BC7 et couverture alpha dans les mips | `gpu_bake.gd` : `generate_mipmaps` sans `compress` |
-| 🟧 | 4.4 | Niveaux d'animation selon la distance | corps lointains allégés et corps hors champ sautés (`d72084e`, `c6c61d3`) ; non mesuré en jeu |
+| 🟧 | 4.4 | Niveaux d'animation selon la distance | corps lointains allégés et corps hors champ sautés (`d72084e`, `c6c61d3`), niveaux de détail du maillage (`b23fbdf`) ; non mesuré en jeu |
 | 🟧 | spec 003 | Coût sous 1 ms à chaque niveau | niveaux allégé et minimal non mesurés |
-| 🟧 | déc. 11, déc. 85 | Photoréaliste à 30 images/s au moins (33,3 ms ; 60 n'est plus un critère de refus) | mesurée le 22/12 à 19 h 07 (`10c48f0`) : « moyen » 14,7 ms, « élevé » 21,0 ms ; 28 ms au parcours en « ultra », réglage de Tom ; au calme le 23/12 à 6 h 29 (`2811b3a`), banc de la rive : 11,1, 15,1 et 22,2 ms en « ultra » (5 images sur 453 au-dessus de 33,3) ; vrai jeu en « élevé » : 18 à 23 ms, à-coups de 100 à 340 ms (`studio/perf.md`) |
+| 🟧 | déc. 11, déc. 85 | Photoréaliste à 30 images/s au moins (33,3 ms ; 60 n'est plus un critère de refus) | **plancher pas tenu dans le monde ouvert** : toundra 34,4 ms, 29 images/s, « élevé », 1080p, le 26/12 à 4 h 13 sur `04e7cc7` ([mesures](optimisation/mesures.md)) ; herbe 13,9 ms, sol 8,3, ombre du soleil 5,2 ; rien de mesuré après les lots de la campagne. Ancienne rive au calme le 23/12 : 11,1, 15,1 et 22,2 ms |
+| 🟧 | déc. 145 | Campagne du 26/12 : herbe, sol, bêtes, sons, chargement | lots commités à image égale, sans mesure finale ; semis des troupeaux hors du fil principal retiré après des gels de 4 à 6 s (`4c19e3a`) |
+| 🟧 | spec 029 | Herbe triée puis cuite sur la carte graphique | [ADR 0007](adr/0007-herbe-triee-et-cuite.md) ; hors de la branche tant que les sept mesures ne sont pas faites |
 
 ---
 
@@ -689,9 +707,9 @@ Décision de Tom : après l'intégration complète. Hors des comptes « à faire
 | 🟧 | Voiles et peaux simulées comme un tissu : tension, plis, flottement au vent et à la vitesse, inertie au battement | ailes : fait et vu sur planche (`veil_cloth.gd`, `veil_rig.gd`, `wing.gdshader`) ; atterrissage et piqué à finir ; nageoires non simulées ; vent fort sur la rive à juger |
 | 🟧 | Peau souple : glissement sur les muscles, plis aux articulations, tremblement des chairs à l'impact | fait et vu sur planche pour les plis (`soft_flesh.gd`, `skin.gdshader`) ; chair à l'impact trop discrète, à juger en film ; non essayé en jeu |
 | ✅ | Recette format 3 : bouche, yeux, régime, `compose`, sens mesurés | la Trame appelle `TrameSim.compose` (`game/trame_passage.gd`, `editor/trame.gd`) et la rive reçoit les sens (`set_build`) |
-| 🟧 | Faune tirée par graine : chasseurs, espèces, robes | chasseurs tirés et teints en jeu (`shore_cast.gd`) ; `species_body` (les espèces) n'est appelé nulle part en jeu ([page](systemes/creatures-faune.md)) |
-| 🟧 | Yeux crédibles : paupières, éclat de nuit, une orbite par œil | fait, en jeu sur la rive ; vu sur planche (`e8f7826`), pas jugé en jeu ([page](systemes/creatures-peau.md)) |
-| 🟧 | Pattes traînées en vol, genoux sans à-coups | vol et pas vus sur planche (`431a2bc`) ; galop et nage en chantier ([page](systemes/creatures-pose-et-allures.md)) |
+| ✅ | Faune tirée par graine : chasseurs, espèces, robes | 56 espèces au plus par planète, corps, robe et niveau tirés de la graine (`d24da46`, `24a53cc`), vivantes dans le monde ouvert (`cacd4fd`, `930443d`) ; `juge` jamais passé sur les troupeaux |
+| 🟧 | Yeux crédibles : paupières, éclat de nuit, une orbite par œil | en jeu ; œil posé à la place montrée au joueur (`07cf3a6`) ; vu sur planche, pas jugé en jeu ([page](systemes/creatures-peau.md)) |
+| 🟧 | Pattes traînées en vol, genoux sans à-coups | vol et pas vus sur planche ; nage refaite, le corps est assis dans l'eau (`54a45aa`) ; galop trop rapide, lot R6 pas commité ([page](systemes/creatures-pose-et-allures.md)) |
 | ✅ | Animation de construction du corps | `creature/build/body_build.gd`, jouée dans la Trame (`trame_stage.gd`, `trame_breath.gd`), vue sur les captures |
 
 ## Retours de l'essai de Tom du 22 décembre au soir
@@ -700,33 +718,148 @@ Source : `docs/propositions/retours-tom-2212-soir.md`. Une ligne par retour.
 
 | État | Retour | Où on en est |
 |---|---|---|
-| 🟧 | Trame : le squelette d'abord (queue, pattes, taille, bipède ou quadrupède) | quatre temps à l'écran (`c2e8c28`), os au temps 1 sans aucun choix ; taille, pattes, muscles, chair, cuir écrits en Rust (`bece3f5`), pas au pont ; queue, appuis, forme des jambes à écrire |
-| 🟧 | Trame : muscles et peau construits ensuite sur ce squelette | construction jouée au temps 2 ; choix de chair pas au pont ni à l'écran ; non essayé à la main |
+| 🟧 | Trame : le squelette d'abord (queue, pattes, taille, bipède ou quadrupède) | taille, pattes, muscles et corpulence choisis pour de vrai, avec prix (`30d83ba`, `8f67580`) ; `juge` : à reprendre (5 à 6/10) ; queue (`b95a4b8`) et deux ou quatre pattes (`bbd2269`) codées, **sans bouton** |
+| 🟧 | Trame : muscles et peau construits ensuite sur ce squelette | choix de chair à l'écran (`30d83ba`) ; `juge` 5/10, à reprendre ; image figée 0,3 à 0,5 s à la pose d'une chair ; non essayé à la main |
 | 🟧 | Trame : plus rien à travers le corps | repères du côté caché non dessinés (`c2e8c28`) ; vu sur captures, non essayé à la main |
-| ⬜ | Trame : placer librement les yeux et la bouche | quatre lignes à crans ; zones libres (`senses.rs`), `TrameSim.spots` et visée à écrire ([plan](systemes/trame-squelette-dabord.md)) |
-| ⬜ | Trame : couleur et personnalisation | temps « Robe » sans choix ; essai rangé hors dépôt (`out/essaim/dir-jeu/robe`) |
+| 🟧 | Trame : placer librement les yeux et la bouche | zones libres écrites en Rust (`bec0e20`, décision 101), œil posé juste (`07cf3a6`) ; l'écran n'offre toujours que les lignes à crans : `TrameSim.spots` et la visée manquent |
+| 🟧 | Trame : couleur et personnalisation | six teintes, cinq motifs, duvet et iris, gardés avec la lignée (`efdd96c`, `12fde8a`) et jusque dans le monde ouvert ; `juge` : robe 6/10, à reprendre |
 | 🟧 | Trame : éditeur jugé buggé | refait en quatre temps ; aucun défaut nommé confirmé ni rejoué à la main |
-| 🟧 | Quadrupède trop rapide (13,8 m/s) | plafond à 9,5 m/s en Rust (`077582b`) ; pas dans la DLL du jeu |
-| 🟧 | On passe sous la montagne (joueur) | plus de blessure (`aa60b76`, garde-fou) ; la cause (rayons du sol, `creature.gd` `_floor_under`) n'est pas corrigée |
-| ⬜ | Les chasseurs passent sous la montagne | rien de fait : même cause |
-| ⬜ | Collisions sur tout le décor (enjamber, monter, être arrêté) | règle écrite (décision 91) ; `landscape/obstacles.gd` et le déplacement à écrire |
-| 🟧 | Murs invisibles | pierres dégagées autour du gîte corrigées (`drop_cleared`) ; rayons des ruines et `features.clear` non revus |
-| 🟧 | Pattes qui tressautent à l'arrêt | règle écrite en Rust et GDScript (`4c4f186`) ; la pose Rust par défaut attend la DLL |
-| 🟧 | Un son de pas à chaque tressautement | garde-fous (`27f13fd`) ; `shore_stage.gd` `_on_step` ne passe pas le point de pose ; `footfall` vrai pas attend la DLL |
-| 🟧 | Sons de mouvement aigus et saturés | aigus et voix plafonnés, mesurés ; jamais écoutés |
-| 🟧 | La caméra traverse le décor | jamais sous le terrain ni à travers pierres et gîte (`113ae8b`, `05d6c0a`) ; vu au pilote, non essayé à la main |
-| 🟧 | Sortie de l'eau : une petite ombre et son sillage | image en jeu (`game/ebb.gd`, `669eec4`), non jugée à la main ; son du sillage pas branché |
-| 🟧 | Effets d'objectif absents ou invisibles en « ultra » | profondeur de champ, halo, vignettage, grain présents et discrets ; flou de mouvement, franges, reflets et réglage par effet en patch non commité (spec 016, jugé « à corriger ») |
+| ✅ | Quadrupède trop rapide (13,8 m/s) | plafond à 9,5 m/s (`077582b`), dans la version jouable ; pas encore rejugé par Tom |
+| 🟧 | On passe sous la montagne (joueur) | corrigé (`7b7a5eb`, `b49b103`) : 0 image sous le relief au banc, huit corps, pentes de 30 à 65° ; jamais vu sur une vraie pente. **Défaut neuf** : né au-dessus de 140 m d'altitude, le corps est enfoui (correction en cours) |
+| 🟧 | Les chasseurs passent sous la montagne | même correction, par les mêmes rayons du sol (`7b7a5eb`) ; jamais vu en jeu |
+| 🟧 | Collisions sur tout le décor (enjamber, monter, être arrêté) | ancienne rive : enjamber, monter, glisser (`379b76e`), 166 essais sans traversée ; monde ouvert : troncs (`e540260`) ; on y traverse encore le gîte, le bois mort |
+| 🟧 | Murs invisibles | plus d'arrêt sans objet sur 166 essais (`379b76e`) ; un seul arrêt sans objet nommé à la série suivante ; à confirmer à la main |
+| ✅ | Pattes qui tressautent à l'arrêt | chaque patte se range une fois (`4c4f186`), dans la DLL et la version jouable ; aucun écart au repos, film regardé |
+| 🟧 | Un son de pas à chaque tressautement | garde-fous (`27f13fd`), point de pose passé (`8c65620`), un `footfall` est un vrai pas ; il ne dit pas encore quelle patte ; pas écouté |
+| 🟧 | Sons de mouvement aigus et saturés | aigus et voix plafonnés, mesurés, pas du sable adoucis (`a9d6059`) ; Tom valide de confiance (décision 167), sans avoir écouté |
+| 🟧 | La caméra traverse le décor | terrain, pierres, gîte et troncs du monde ouvert (`113ae8b`, `e540260`) ; petits corps cadrés (`1248050`) ; intérieur du gîte 6/10 ; gros troncs et fougères devant l'œil dans le monde ouvert |
+| 🟧 | Sortie de l'eau : une petite ombre et son sillage | vrai sillage en V, ombre floue et son branché (`22d0315`) ; `juge` 6,5/10, à corriger ; non jugé à la main |
+| ✅ | Effets d'objectif absents ou invisibles en « ultra » | profondeur de champ, halo, vignettage, grain, franges, flou de bougé, un réglage par effet (`b364bb9`, `46dd4f8`, `d8a6949`, `3d5e354`, `8cae61e`), nets en cas de danger (`febe358`) ; `juge` 8,5/10 |
 | ⬜ | Rendu réaliste : dresser depuis les fiches la liste fait / manquant, avec coût | la liste d'ensemble n'est pas dressée |
-| 🟧 | Monde trop vide : bêtes et choses à faire (première tranche) | petites bêtes (`shore_critters.gd`) et mottes (`shore_mounds.gd`) branchées, non essayées à la main |
-| ⬜ | Monde trop vide : carcasse visible, nids, troupeau, volées, poissons, libellules | plan écrit ([page](systemes/rive-monde-vivant.md)), rien de codé |
-| ⬜ | Monde trop vide : proies, happer en vol, découvertes, rivaux, congénère | spec puis règle à écrire (tranche 2) |
-| 🟧 | Manger et boire à refaire | geste, pose de la bouche et peau en cours (`feeding.gd`, non commité) ; la rive n'appelle pas `feed` |
+| 🟧 | Monde trop vide : bêtes et choses à faire (première tranche) | ancienne rive : petites bêtes et mottes ; monde ouvert : troupeaux paisibles et bêtes fortes (`cacd4fd`, `930443d`), mais aucun geste envers elles |
+| 🟧 | Monde trop vide : carcasse visible, nids, troupeau, volées, poissons, libellules | troupeaux en jeu dans le monde ouvert (`cacd4fd`) ; ni carcasse, ni nids, ni volées, ni poissons, ni libellules |
+| 🟧 | Monde trop vide : proies, happer en vol, découvertes, rivaux, congénère | spec des proies écrite (spec 026, règles 18 à 40), règle écrite hors de la branche ; congénère, rivaux et happer en vol : rien |
+| 🟧 | Manger et boire à refaire | geste branché sur la rive (`b3ccc35`, `4417df4`) et dans le monde ouvert (`6233fb3`) ; au banc la bouche ne lape jamais en buvant, cause inconnue |
 | ✅ | Console inondée par l'herbe | lot annulé (`45d8812`) |
 | ✅ | Écrire la console dans un fichier | `JOUER.cmd` écrit `out/console/` (`9faee4c`) |
-| ⬜ | Sauvegarde de la rive écrite très souvent | cause trouvée (`game/save_file.gd` récrit un contenu identique) ; rien de corrigé |
-| 🟧 | Objets non libérés à la fermeture | `bake/video.gd` corrigé ; un `Node2D` orphelin reste à nommer |
-| 🟧 | D'abord finir la passe d'optimisation | lots de nuit commités ou retirés ; mesure finale au calme faite le 23/12 à 6 h 29 : un quart de temps d'image en moins (`studio/perf.md`) ; restent les à-coups de script et de shader |
+| ✅ | Sauvegarde de la rive écrite très souvent | un contenu identique n'est plus récrit (`b7c980d`) |
+| 🟧 | Objets non libérés à la fermeture | le nœud orphelin de la Strate est libéré (`b7c980d`) ; restent des objets du moteur à la fermeture, notés sans bloquer (`3a02c70`) |
+| 🟧 | D'abord finir la passe d'optimisation | campagne relancée par Tom le 26/12 (décision 145), lots commités ; mesures finales à faire à son retour |
+
+---
+
+## Chantiers ouverts les 26 et 27 décembre
+
+Le socle du monde ouvert (23 au 25 décembre), jamais inscrit ici avant, est compris. « Écrit » veut dire hors de la branche, dans une copie de travail : rien n'est acquis tant que ce n'est pas commité.
+
+### Vivre dans le monde ouvert
+
+| État | Élément | Où on en est |
+|---|---|---|
+| ✅ | « Nouvelle lignée » mène au monde ouvert, avec le corps de La Trame | `a4d4de5` ; du menu au monde et retour, trois `reviewer` ; les réserves promises par La Trame n'y valent pas encore |
+| ✅ | Faim, soif, nuit, gîte, mort et reprise | `6233fb3` ; `LIFE: PASS` ; une vie survit à un changement de planète (`d0cbaa7`) ; la mort par une bête et la manette pas essayées |
+| ✅ | Menu de debug du monde ouvert (décision 140) | `24a53cc` à `ef4a31a`, `MONDE-OUVERT-DEBUG.cmd` ([page](systemes/debug-monde-ouvert.md)) |
+| 🟧 | Voler et plonger | `3879639`, `MOVES: PASS` ; `juge` 5,5/10, à reprendre ; à bout de souffle, la créature monte encore |
+| 🟧 | Premiers pas : une phrase, un repère | `99266a8`, `STEPS: PASS` ; `juge` 6,5/10, à reprendre ; suite dans le lot « messages et repères », écrit, pas joué |
+| ✅ | Collisions entre créatures (décision 203) | `5b5f3ad`, clos par `ddb7eaa` : charge, troupeau, vol et nage prouvés en jeu, `juge` 8/10, trois `reviewer`, ronde ; pattes, cous et queues se croisent encore |
+| 🟧 | Boire et vasques (décision 155) | en cours : règle, dessin et repère écrits, image acceptée par le `juge` (7 à 8/10) ; preuves en jeu et commit commun à faire |
+| 🟧 | Mordre, tuer, manger (spec 026, règles 18 à 40) | sept lots ; la règle (T1) est écrite, rien n'est commité ni joué |
+| 🟧 | Corps mort ([spec 034](specs/034-corps-mort.md)) | pose écrite, bonne sur coureur, bipède et tortue ; aile, chute et arthropodes à finir ; pas commité |
+| 🟧 | Bestiaire ([spec 035](specs/035-bestiaire.md), décision 172) | spec commitée (`ff44c57`), premiers lots écrits ; rien dans le jeu |
+| 🟧 | Menu de pause, signes avant une charge | pause écrite, pas commitée ; signes : consigne seule |
+| ⬜ | Couvée dans le monde ouvert | première planche de portées seulement : les petits se ressemblent trop |
+| 🟧 | Naître au-dessus de 140 m d'altitude | le corps est enfoui, sous -60 m il flotte ; prouvé sans fenêtre, correction en cours (`9f0965a`) |
+
+### Écosystème branché au jeu (décisions 168 et 173 à 184)
+
+| État | Étape | Où on en est |
+|---|---|---|
+| ✅ | E7-1c, une partie garde ses espèces | `998869f`, dans la version jouable ; `SPECIES KEPT: PASS` dans le vrai monde, trois relectures ; pas prouvé : la planète suivante, une lignée rouverte en fenêtre |
+| 🟧 | E7-1a, le pays simulé à terre | écrit ; 30 faunes sur 100 jours, aucune population perdue sur 3 216 ; dernier passage et commit à faire (décision 204) |
+| ⬜ | L'horloge du pays, sortie de la vie du joueur | heure, jour et plantes mangées sont encore dans la vie ; préalable à E7-1b et au jeu à plusieurs ; après « boire » |
+| ⬜ | E7-1b, brancher le pays | pas commencé |
+| ⬜ | E7-3b, E7-2, E7-4, E7-5 : mémoire du pays, prédation, dérive, espèces nouvelles | plan seulement (spec 018, section 5 bis) ; la dérive attend `species_kin` |
+
+### Le monde
+
+| État | Élément | Où on en est |
+|---|---|---|
+| 🟧 | Nuit ([spec 037](specs/037-nuit-du-monde-ouvert.md)) | étape 1 `d213e31`, corrections `89cb78c` (`juge` 7,5/10), lune et aube `b061b1d` (pas dans la version jouable) ; restent les étoiles, la mer, la nuit trop claire sous les arbres |
+| ✅ | Vue sous l'eau, grains en suspension | `a815932`, `0bbdeef`, `e240a4b` ; `juge` 8/10, accepté ; restent l'herbe de prairie au fond des lacs et l'interface presque illisible en mer |
+| ✅ | Reflet des lacs | `493ebfd` ; `juge` 7,5/10, contre 4 avant ; éclats blancs près des bois, bords en escalier la nuit |
+| 🟧 | Eau touchée ([spec 032](specs/032-eau-qui-reagit.md)) | étape 1 `ff408bd` : sillage, gouttes, ronds et sons, vus en jeu dans un lac ; jamais vus : troupeau dans l'eau, vasque, mer ; étapes 3 et 4 à faire |
+| 🟧 | Nuages qui avancent ([spec 036](specs/036-nuages-qui-avancent.md)) | grain corrigé (`7f35385`), `juge` pas passé ; ils sont encore immobiles, le mouvement est écrit et en preuve |
+| ✅ | Traces de pas des petits corps et sur le sable sec | `740aa03`, `ae45a4a`, vues en jeu ; `juge` pas passé ; à 4 kg, rien de visible sur le sable sec |
+| 🟧 | Herbe et sols par pays | `1451d77`, `ac50701`, `2498bce` ; `juge` 5/10 le 25/12, à reprendre ; touffes en rangs, galets étirés au ras du sol |
+| 🟧 | Fond des lacs et des vasques, galets, boue (lot 2) | vus en images, pas commités ; attendent la règle des vasques |
+| 🟧 | Météo du monde ouvert ([spec 028](specs/028-meteo-du-monde-ouvert.md)) | règle écrite, pas commitée ; rien à l'image |
+
+### Les créatures
+
+| État | Élément | Où on en est |
+|---|---|---|
+| 🟧 | Joueur et bêtes posés par le pont Rust (K3) | `f57956f`, branché, pas encore dans la version jouable ; même pose que l'ancien moteur à 3 mm près, recentrage vu en jeu ; pas vu : un corps retenu contre un arbre en pente |
+| 🟧 | Sept arthropodes de 1 à 50 kg (décisions 200 et 202) | codés (`b4bd7f7`), masses corrigées et **sortis du tirage** (`1cee20d`) : le `juge` refuse les sept ; retour un par un |
+| 🟧 | Cuirasse et matière (R4), pièces d'arthropode (R11) | R4 assemblé, pas commité ; R11 en spec seulement (`46d94a6`) |
+| 🟧 | Têtes (D2) | écrites, refusées en partie par le `juge`, en reprise ; pas commitées |
+| 🟧 | Pattes avant du joueur (R7) | en reprise, pas commitées |
+| 🟧 | Marche (R6) : cuisse, foulée, cadence | cause trouvée, code pas commité |
+| 🟧 | Peaux qui font jouet (décisions 186 et 207) | règles 21 à 23 de la spec 023 ; lot écrit, pas commité |
+| 🟧 | Douze plans de corps de plus (décision 209) | décidés, en cours ; chacun naît **fermé au tirage**, ouvert après un regard |
+
+### Les sons
+
+Personne n'a écouté ces lots : tout est mesuré. Tom les valide de confiance (décision 167) et corrigera en jouant.
+
+| État | Élément | Où on en est |
+|---|---|---|
+| ✅ | Pas des troupeaux | `60a5e92`, preuve `3162a4d` ; la fuite boite, à cause de la foulée (R6) |
+| ✅ | Niveaux d'une scène à l'autre ([spec 030](specs/030-niveaux-d-une-scene-a-l-autre.md)) | `6485165`, mesurés dans le vrai jeu ; l'écart entre musique et eau n'est pas mesuré |
+| 🟧 | La planète s'entend ([spec 033](specs/033-la-planete-s-entend.md)) | `3199553`, branchée sur « Où naître ? » ; jamais essayée avec l'image |
+| ✅ | Archet de la musique | `94d1357` : seconde attaque, ré 3 remis à sa note |
+| 🟧 | Sons de la première vague de gameplay | se montrer, réponses, morsure, nuit dehors, petits : cinq agents ; attendent leurs règles |
+
+### La technique
+
+| État | Élément | Où on en est |
+|---|---|---|
+| ✅ | File des compilations (décision 205), ronde devant tout | `92768de`, `6818e44` ; 3 min d'attente en moyenne, contre 31 au pire avant |
+| ✅ | Garde du disque, une copie par lot assemblé | `5f04327` : plus de compilation sous 80 Go ; copies au-dessus de la limite à 1 h 25 |
+| 🟧 | Image bloquée 1 à 6 s en course (décision 206) | cause trouvée (`8ab1f7f`), réglage `134f84e` dans la version jouable : 7 gels en 302 s sans lui, aucun en 438 s avec ; deux arrêts de 26 et 44 s inexpliqués |
+| 🟧 | Une seule fenêtre depuis l'erreur du pilote du 26/12 à 22 h 04 | seul Tom lève l'alerte ; gels du PC non expliqués, pilote à réinstaller par lui |
+| ✅ | Fichiers `.uid` suivis | `21172d8`, `3e23dc5` ; `uid.sh` les écrit (`ffbd4eb`) |
+| ✅ | Outils de tournage et de contrôle ([spec 031](specs/031-outils-de-tournage.md)) | `1923a4c`, `19295a9` ; quelques options pas essayées en fenêtre |
+| ⬜ | Film : garder ou non l'essai HEVC | film clos ; à trancher par Tom |
+
+### L'organisation
+
+| État | Élément | Où on en est |
+|---|---|---|
+| ✅ | Dix agents par direction, un lot assemblé, une seule séance d'images (décision 208) | en service dans les cinq directions depuis le 27/12 |
+| ✅ | Le `juge` sur les images déjà prises, six nouveautés par séance, un `reviewer` par lot (décision 210) | en service ; provisoire |
+
+### Parties entre amis (décisions 211 à 213)
+
+Mené par le producteur seul. Deux à quatre amis, l'un héberge, aucun serveur en ligne. [Spec 038](specs/038-parties-entre-amis.md), [page](systemes/parties-entre-amis.md).
+
+| État | Étape | Où on en est |
+|---|---|---|
+| 🟧 | M1 à M3 : lien, processus séparés, rencontre | `9a686f3` : 68 tests, `NET-AMIS: PASS` à trois processus ; rien à l'écran, jamais essayé entre deux machines |
+| ⬜ | M4 : le corps d'un ami dans le monde ouvert | à faire ; 58 appels directs aux règles à faire passer par un serveur |
+| ⬜ | M5 : « Héberger, Rejoindre » | à faire |
+| ⬜ | M6 : la cellule à deux | attend une demande de Tom |
+| ⬜ | M7 : Steam | [ADR 0003](adr/0003-gpl-et-steamworks.md) validé (`36c64bf`) ; compte Steamworks et contrat du SDK chez Tom ; avis juridique avant la vente |
+
+### Proposition de gameplay
+
+[gameplay-complet.md](propositions/gameplay-complet.md) (`bc32ab6`). **Rien n'y est une règle tant que Tom n'a pas répondu.**
+
+| État | Élément | Où on en est |
+|---|---|---|
+| ⬜ | Dix choix de Tom | en attente ; seul le choix 1 (mourir coûte) touche la première vague |
+| 🟧 | Première vague : mon corps change et j'ai des gestes | lancée chez `dir-jeu` pour ce qui ne dépend pas de lui : perception, morsure, bestiaire, portées ; rien de commité |
+| ⬜ | Deuxième vague : le pays vit et se souvient | ne s'ouvre pas avant que Tom ait joué la première |
+| ⬜ | Troisième vague : les formes divergent, et ça finit | plus tard |
 
 ---
 
@@ -778,6 +911,7 @@ Source : `docs/propositions/retours-tom-2212-soir.md`. Une ligne par retour.
 | ❌ | 4.4 | 10 Fil et toile (monde procédural n° 25) | aucun code — annulé le 22 déc. : gadget |
 | ❌ | 4.4 | 14 Colonie attelée | aucun code — annulé le 22 déc. : trop loin du reste du corps |
 | ❌ | 4.4 | 15 Corps de pression | aucun code — annulé le 22 déc. : sans objet tant que les abysses ne se jouent pas |
+| ❌ | 4.5 | Vraie Terre de l'an 6200 (déc. 13) | remplacée le 23 déc. par une planète générée en entier (décision 120) |
 | ❌ | 7 | Outil 3D « bob » | non installé (exécutable Linux seul) — annulé le 22 déc. : irréalisable ici (exécutable Linux seul) |
 
 Voir [ETAT.md](ETAT.md) pour la vue d'ensemble et [ROADMAP.md](ROADMAP.md) pour les jalons.

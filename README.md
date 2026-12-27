@@ -1,7 +1,7 @@
 # PROPAGULE
 
 Jeu original d'évolution, de la cellule aux étoiles (Godot 4.8, règles en Rust).
-Vers l'an 6200, sur la vraie Terre, on choisit où naître et l'on mène sa lignée.
+Sur une planète tirée de la graine de la partie, on choisit où naître et l'on mène sa lignée.
 Aujourd'hui : un jeu solo d'un seul tenant, de la cellule (contre des bots) à la première créature sur la rive ; encore une ébauche.
 Aucun contenu repris d'un autre jeu. Open source sous [GPL v3](LICENSE), emprunts dans [THIRD_PARTY.md](THIRD_PARTY.md).
 
