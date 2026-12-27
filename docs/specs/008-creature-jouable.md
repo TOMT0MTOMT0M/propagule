@@ -143,7 +143,7 @@ Le résultat reste entre 3 et 6 kg, avec un sprint d'au moins 5 m/s et une nage 
 5. **Le courant porte :** un corps immobile en eau profonde dérive vers l'aval ; un bot traverse par le gué et à la nage.
 6. **La nuit compte :** dehors et sec, on meurt de froid en 90 à 110 s ; au gîte, la chaleur ne baisse pas (test).
 7. **Toujours finissable :** sur 200 graines, un bot simple atteint le gîte et pond avant la nuit au moins 8 fois sur 10 ; gîte et gué toujours accessibles.
-8. **Le choix change le jeu :** chaque petit diffère du parent d'au moins 10 % sur la capacité annoncée, avec un coût réel ailleurs (test).
+8. **Le choix change le jeu :** une portée a toujours trois petits. Chacun gagne au moins 10 % sur la capacité annoncée, 5 % ou moins si la lignée est au bout de ses formes, ou ressemble à sa mère sans rien gagner ni perdre (test).
 9. **Sauvegarde :** quitter puis reprendre à chaque point rend la même empreinte ; un fichier tronqué ne fait pas planter et la copie est reprise (tests).
 10. **Manette et clavier :** la tranche se finit avec l'un comme avec l'autre, sans toucher l'autre.
 11. **Image :** `scripts/verify.sh` rend PASS, dont `SMOKE: PASS` ; 60 images/s en 1080p mesurées sur la RTX 3060 Ti au moment de la charge et au crépuscule ; captures : premiers pas, avertissement, traversée, gîte de nuit, choix du petit, passées une fois devant le `juge`.

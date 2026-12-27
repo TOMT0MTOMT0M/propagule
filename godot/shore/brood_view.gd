@@ -22,6 +22,7 @@ const NATURES: Array[String] = [
 	"Queue en lame",
 	"Fortes griffes",
 	"Corps fin",
+	"Comme toi",
 ]
 ## Mesures : nom, ce qu'un gain change en jeu. Montrées en pour cent seulement.
 const MEASURES: Array = [
@@ -35,6 +36,20 @@ const MEASURES: Array = [
 	["Creuser", "Tes griffes ouvrent mieux la terre."],
 	["Sobriété", "Tu manges et bois moins souvent."],
 ]
+## Ce que l'on dit d'un petit qui a perdu, dans l'ordre de `MEASURES`.
+const LOSSES: Array[String] = [
+	"Plus lent",
+	"Vite essoufflé",
+	"Saute moins haut",
+	"Nage moins vite",
+	"Plonge moins vite",
+	"Vole moins longtemps",
+	"Plane moins loin",
+	"Creuse moins bien",
+	"Mange davantage",
+]
+## Sous cet écart, une perte ne se sent pas : on n'en parle pas.
+const FELT := 0.025
 const CARD := Vector2(430.0, 424.0)
 const PORTRAIT := Vector2i(400, 176)
 ## Un calque par petit : chaque portrait ne voit que le sien.
@@ -201,8 +216,12 @@ func _fill(slot: Control, young: Dictionary) -> void:
 	var gain: Dictionary = young["gain"]
 	var cost: Dictionary = young["cost"]
 	_line(slot, NATURES[young["nature"]], &"CardTitle", Rect2(0.0, 196.0, CARD.x, 40.0), 1)
+	# Un petit fidèle ne gagne ni ne perd rien.
+	if gain.is_empty():
+		return
 	_measure(slot, gain, 246.0, true)
-	_measure(slot, cost, 312.0, false)
+	if not cost.is_empty() and float(cost["share"]) <= -FELT:
+		_measure(slot, cost, 312.0, false)
 	var says: String = MEASURES[gain["measure"]][1]
 	_line(slot, says, &"Detail", Rect2(14.0, 376.0, CARD.x - 28.0, 28.0), 1)
 
@@ -211,9 +230,10 @@ func _fill(slot: Control, young: Dictionary) -> void:
 func _measure(slot: Control, change: Dictionary, top: float, better: bool) -> void:
 	var left := (CARD.x - BAR.x) * 0.5
 	var share := absf(change["share"])
-	var measure: Array = MEASURES[change["measure"]]
+	var index: int = change["measure"]
+	var word: String = MEASURES[index][0] if better else LOSSES[index]
 	var share_words := "%s%d %%" % ["+" if better else "−", maxi(roundi(share * 100.0), 1)]
-	_line(slot, measure[0], &"Value", Rect2(left + 26.0, top, BAR.x, 32.0), 0)
+	_line(slot, word, &"Value", Rect2(left + 26.0, top, BAR.x, 32.0), 0)
 	var tall := 34 if better else 27
 	var big := _line(slot, share_words, &"CardTitle", Rect2(left, top - 6.0, BAR.x, 38.0), 2)
 	big.add_theme_font_size_override("font_size", tall)

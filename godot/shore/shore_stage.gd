@@ -109,6 +109,8 @@ const CAUSES := [
 ## Taille des petits à côté de leur mère, et calque des corps de `shore_shine.gd`.
 const YOUNG := 0.5
 const BODIES := 1 << 10
+## Ce qu'on attend au plus une portée, puis les peaux des petits, en ms.
+const LITTER_LATEST := 30_000
 ## Repos avant de poser le premier petit, puis entre deux, en secondes.
 const NEST_FIRST := 2.0
 const NEST_GAP := 1.5
@@ -479,7 +481,16 @@ func _lay() -> void:
 		recipe = CreatureBody.heir(cell)
 		if options.has("family"):
 			recipe = CreatureBody.sample(3 + _family)
-	_litter = CreatureBody.litter(recipe, _sim.habits(), int(state.get("seed", "1")) + _day)
+	# Le fil vit dans `nest` : la rive quittée, il s'arrête avec lui.
+	var nest := CreatureBody.new()
+	nest.lay_litter(recipe, _sim.habits(), int(state.get("seed", "1")) + _day)
+	var born: Variant = null
+	var late := Time.get_ticks_msec() + LITTER_LATEST
+	while born == null and Time.get_ticks_msec() < late:
+		await get_tree().process_frame
+		born = nest.litter_ready()
+	# Rien n'est venu : pas de portée ce matin, la mère reste.
+	_litter = born if born != null else []
 	for young: Dictionary in _litter:
 		var small := Creature.new()
 		small.grow(young["recipe"], _coat())
@@ -496,9 +507,11 @@ func _brood() -> void:
 		await get_tree().process_frame
 	if _litter.is_empty():
 		return
+	# Au-delà, `_place_young` attend lui-même la peau.
+	var late := Time.get_ticks_msec() + LITTER_LATEST
 	for small in _young:
 		# Posé pendant la nuit, il a déjà pris sa peau et `is_grown` est redevenu faux.
-		while not (small.is_inside_tree() or small.is_grown()):
+		while not (small.is_inside_tree() or small.is_grown()) and Time.get_ticks_msec() < late:
 			await get_tree().process_frame
 	land.clear_brush(den.place + den.mouth * 4.2, 3.4)
 	# Ceux que la nuit n'a pas eu le temps de préparer.

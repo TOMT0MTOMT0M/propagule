@@ -803,7 +803,7 @@ Le socle du monde ouvert (23 au 25 décembre), jamais inscrit ici avant, est com
 | 🟧 | Corps mort ([spec 034](specs/034-corps-mort.md)) | pose et chute commitées le 27/12, bonnes sur coureur, bipède et tortue (images regardées dans Godot) ; DLL à poser ; aile et bête à dix pattes reprises le 27/12 ; le corps à longues pattes reste en arche au-dessus du sol ; personne ne tue encore une bête (dir-jeu) |
 | 🟧 | Bestiaire ([spec 035](specs/035-bestiaire.md), décision 172) | spec commitée (`ff44c57`) ; bête en 3D et silhouettes commitées le 27/12 (B2, `creature/sheet_stage.gd`, `outline.gd`), aucun écran ne les appelle encore : B4, dir-jeu |
 | 🟧 | Menu de pause, signes avant une charge | pause écrite, pas commitée ; signes : consigne seule (tri 27/12 : fusion, « pause, noms, gîte », dir-jeu) |
-| ⬜ | Couvée dans le monde ouvert | [spec 040](specs/040-couvee-du-monde-ouvert.md) écrite (`e60c8b3`), aucun code ; première planche de portées : les petits se ressemblent trop (tri 27/12 : en cours, spec 040 ; code après P7 et P8) |
+| ⬜ | Couvée dans le monde ouvert | [spec 040](specs/040-couvee-du-monde-ouvert.md) écrite (`e60c8b3`), aucun code de la scène ; la règle des petits est refaite et commitée le 27/12, trois petits distincts ([page](systemes/portees.md)) (tri 27/12 : en cours, spec 040 ; code après P7 et P8) |
 | 🟧 | Naître au-dessus de 140 m d'altitude | le corps est enfoui, sous -60 m il flotte ; prouvé sans fenêtre, correction en cours (`9f0965a`) (tri 27/12 : en cours, dir-technique) |
 
 ### Écosystème branché au jeu (décisions 168 et 173 à 184)

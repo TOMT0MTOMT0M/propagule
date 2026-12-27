@@ -47,7 +47,7 @@ Elle part après ce qui est déjà ouvert : sauvegarde des espèces (E7-1c), boi
 | 8 | Une bête que tu as vue entre dans ton bestiaire, avec sa fiche | premier lot du bestiaire (spec 035), demandé par Tom (172) ; lit les fiches gardées par E7-1c | petit |
 
 - **Deux files de front, pas plus** : les bêtes (1, 4, 5) et la vie (2, 3, 6). Le 7 et le 8 se glissent à côté, dès que possible. Le reste du bestiaire vient en deuxième vague.
-- **Premier essai avant d'écrire la scène des petits** : une planche de portées des quatre familles. Aujourd'hui, un petit n'est tenu de gagner que 10 % sur une capacité (`GAIN_PM`, `brood.rs`) : les trois risquent de se ressembler. Viser 25 %. Si la planche est ratée, on corrige les corps d'abord.
+- **Premier essai avant d'écrire la scène des petits** : une planche de portées des quatre familles. Fait le 27/12 : 25 % visés, 10 % au moins, 5 % ou moins au dernier tour ; les trois se distinguent à l'œil sur planche ([portees.md](../systemes/portees.md)). Si la planche est ratée, on corrige les corps d'abord.
 - **Avec le lot 1** : le départ direct du menu donne un corps d'essai de 230 kg, alors qu'une vraie lignée en pèse 15 à 20. Il recevra un corps normal, pour que Tom juge le vrai jeu.
 
 **À la fin de cette vague**, deux demi-heures ne se ressemblent plus. On s'arrête là, Tom joue, et la suite se décide après.
@@ -98,7 +98,7 @@ Aucune de ces lignes n'est appliquée. Les premières attendent les réponses de
 | « Rester calme une minute » pour être accepté | spec 018, règle 27 | provisoire | annuler, c'est une attente. Reculer quand la bête menace compte à la place |
 | La mort guérit et ramène en arrière ; l'œuf dormant | 43, 55, 133 ; spec 026, règle 13 | provisoires | changer (choix 1) ; œuf annulé |
 | Trois souches, puis la Disette | 41 | provisoire | annuler : aucun but obligatoire |
-| Portée : 8 à 45 kg, 10 % de gain, aucune perte admise | `brood.rs` ; spec 008 | provisoire | poids et gain en première vague, la perte en troisième |
+| Portée : 2,5 à 170 kg, 25 % de gain visés, 15 % de perte au plus hors creuser | `brood.rs` ; spec 008 | provisoire | poids et gain en première vague, la perte en troisième |
 | Une chasseuse ne chasse qu'à 60 m | spec 018, règle 63 | provisoire | 130 m : les groupes naissent à 80 m les uns des autres au moins |
 | « Le décor ne change pas » les bonnes et mauvaises années | spec 018, règle 56 | provisoire | changer : les plantes et les files d'abord, la couleur ensuite |
 | Une à quatre espèces nouvelles par heure | 181 ; spec 018, règles 72 et 76 | provisoire | moins souvent, plus franc, plus près du joueur |

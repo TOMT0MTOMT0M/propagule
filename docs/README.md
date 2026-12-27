@@ -161,6 +161,7 @@ Comment marche le son, comment l'essayer et le brancher. Tout est calculé par l
 | [creatures-pose-rust.md](systemes/creatures-pose-rust.md) | La pose des corps portée en Rust (`creature_mesh::rig`), rejouée contre des traces | écrit et rejoué hors ligne ; pas encore branché au pont ni au jeu |
 | [creatures-voix.md](systemes/creatures-voix.md) | Voix : branchement côté corps | à jour au 22/12/2026 |
 | [creatures-construction.md](systemes/creatures-construction.md) | Animation de construction du corps (os, muscles, bouche et yeux, peau, souffle) | écrit ; pas branché dans la Trame |
+| [portees.md](systemes/portees.md) | Trois petits à choisir : la règle, ses chiffres, ses limites | à jour au 27/12/2026 |
 | [creatures-bancs-et-planches.md](systemes/creatures-bancs-et-planches.md) | Scènes d'essai, arguments, planches | à jour (état commité) |
 
 ## `adr/` : décisions techniques

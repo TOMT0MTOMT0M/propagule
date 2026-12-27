@@ -163,6 +163,56 @@ fn body_of(recipe: &Recipe, pattern: &Pattern, stop: &Stop) -> Option<Arc<Grown>
     })
 }
 
+/// Ce que la mère a fait de sa vie.
+fn life(habits: &VarDictionary) -> brood::Habits {
+    let use_of = |key: &str| {
+        let value = habits.get(key).unwrap_or_default();
+        value.try_to::<i64>().unwrap_or(0).clamp(0, 1 << 30) as u32
+    };
+    brood::Habits {
+        run: use_of("run"),
+        swim: use_of("swim"),
+        jump: use_of("jump"),
+        fly: use_of("fly"),
+    }
+}
+
+/// Une portée telle que Godot la lit : voir `CreatureBody.litter`.
+fn told_litter(young: Vec<brood::Hatchling>) -> Array<VarDictionary> {
+    let told = |c: &Option<brood::Change>| {
+        let Some(c) = c else {
+            return VarDictionary::new();
+        };
+        vdict! {
+            "measure" => c.measure as i64,
+            "before" => c.before as f64 / 1_000.0,
+            "after" => c.after as f64 / 1_000.0,
+            "share" => c.share_pm() as f64 / 1_000.0,
+        }
+    };
+    let mut out = Array::new();
+    for h in young {
+        let shown: Array<VarDictionary> = (h.shown.iter())
+            .map(|s| {
+                vdict! {
+                    "feature" => s.feature as i64,
+                    "before" => f64::from(s.before_mm) / 1_000.0,
+                    "after" => f64::from(s.after_mm) / 1_000.0,
+                }
+            })
+            .collect();
+        out.push(&vdict! {
+            "nature" => h.nature as i64,
+            "recipe" => &packed(Some(h.recipe)),
+            "gain" => &told(&h.gain),
+            "cost" => &told(&h.cost),
+            "shown" => &shown,
+            "shade" => (h.shade.unwrap_or(0) >> 1) as i64,
+        });
+    }
+    out
+}
+
 #[derive(GodotClass)]
 #[class(base = RefCounted, init)]
 pub(crate) struct CreatureBody {
@@ -175,6 +225,9 @@ pub(crate) struct CreatureBody {
     terrain: Option<(Gd<WorldGround>, Vector2i)>,
     lift: f32,
     work: Option<JoinHandle<Skin>>,
+    /// La portée en cours, et ce que lit son fil.
+    laid: Option<JoinHandle<Option<Vec<brood::Hatchling>>>>,
+    laid_stop: Stop,
     /// Ce que lit le fil de `work` : levé quand plus personne n'attend cette peau.
     stop: Stop,
     /// Os de chaque œil de la dernière peau prise.
@@ -189,6 +242,14 @@ impl CreatureBody {
     fn give_up(&mut self) {
         self.stop.raise();
         if let Some(work) = self.work.take() {
+            let _ = work.join();
+        }
+    }
+
+    /// De même pour la portée : son fil s'arrête au cran suivant.
+    fn leave_litter(&mut self) {
+        self.laid_stop.raise();
+        if let Some(work) = self.laid.take() {
             let _ = work.join();
         }
     }
@@ -214,6 +275,7 @@ impl CreatureBody {
 impl Drop for CreatureBody {
     fn drop(&mut self) {
         self.give_up();
+        self.leave_litter();
     }
 }
 
@@ -272,45 +334,50 @@ impl CreatureBody {
         packed(families::plunger().ok())
     }
 
-    /// La portée : trois petits de ce corps, chacun avec une différence. `habits` : `run`, `swim`,
-    /// `jump`, `fly` (voir `ShoreSim.habits`). Par petit : `nature` (0 pattes, 1 palmures, 2 bond,
-    /// 3 torse, 4 voiles, 5 vessie, 6 lame, 7 griffes, 8 corps affiné), `recipe`, puis `gain` et
-    /// `cost` : `measure` (0 pointe m/s, 1 durée du sprint s, 2 bond m, 3 nage m/s, 4 sous l'eau
-    /// m/s, 5 vol battu s, 6 finesse, 7 creuser m/s, 8 frugalité), `before`, `after`, `share`
-    /// (écart, 0,1 = 10 %). Même parent, même graine : même portée.
+    /// La portée : toujours trois petits de ce corps. `habits` : `run`, `swim`, `jump`, `fly` (voir
+    /// `ShoreSim.habits`). Par petit : `nature` (0 pattes, 1 palmures, 2 bond, 3 torse, 4 voiles,
+    /// 5 vessie, 6 lame, 7 griffes, 8 corps affiné, 9 fidèle à sa mère), `recipe`, puis `gain` et
+    /// `cost` : `measure` (0 pointe m/s, 1 durée du sprint s, 2 bond m, 3 nage m/s, 4 sous l'eau m/s,
+    /// 5 vol battu s, 6 finesse, 7 creuser m/s, 8 frugalité), `before`, `after`, `share` (écart,
+    /// 0,1 = 10 %). Les durées s'arrêtent à quatre minutes, « sans limite ». `gain` est vide pour un
+    /// fidèle, `cost` si rien ne perd. `shown` : ce qui se voit d'abord, le plus grand écart en tête :
+    /// `feature` (0 pattes, 1 cou, 2 queue, 3 lame,
+    /// 4 tronc, 5 poitrail, 6 ventre, 7 taille, 8 cuisse, 9 épaule, 10 main, 11 pied, 12 bas de patte,
+    /// 13 aile, 14 tête), `before`, `after` (m). `shade` : graine de la nuance de robe d'un fidèle, 0
+    /// pour les autres. Même parent, même graine : même portée.
+    ///
+    /// Bloque de 0,1 à 1 s : en jeu, `lay_litter`. Jamais depuis un autre fil de Godot.
     #[func]
     fn litter(recipe: PackedByteArray, habits: VarDictionary, seed: i64) -> Array<VarDictionary> {
-        let mut out = Array::new();
-        let Ok(parent) = decode(recipe.as_slice()) else {
-            return out;
-        };
-        let use_of = |key: &str| {
-            let value = habits.get(key).unwrap_or_default();
-            value.try_to::<i64>().unwrap_or(0).clamp(0, 1 << 30) as u32
-        };
-        let habits = brood::Habits {
-            run: use_of("run"),
-            swim: use_of("swim"),
-            jump: use_of("jump"),
-            fly: use_of("fly"),
-        };
-        let told = |c: &brood::Change| {
-            vdict! {
-                "measure" => c.measure as i64,
-                "before" => c.before as f64 / 1_000.0,
-                "after" => c.after as f64 / 1_000.0,
-                "share" => c.share_pm() as f64 / 1_000.0,
+        let young =
+            decode(recipe.as_slice()).map(|m| brood::litter(&m, life(&habits), seed as u64));
+        told_litter(young.unwrap_or_default())
+    }
+
+    /// Lance le calcul de `litter` sur un fil. Une portée encore en cours est abandonnée.
+    #[func]
+    fn lay_litter(&mut self, recipe: PackedByteArray, habits: VarDictionary, seed: i64) {
+        self.leave_litter();
+        let (mother, habits) = (decode(recipe.as_slice()), life(&habits));
+        let stop = Stop::default();
+        self.laid_stop = stop.clone();
+        self.laid = Some(std::thread::spawn(move || {
+            let rules = brood::Rules::default();
+            brood::litter_until(&mother.ok()?, habits, seed as u64, &rules, &stop)
+        }));
+    }
+
+    /// La portée de `lay_litter`, une seule fois : `null` tant qu'elle n'est pas prête ou si rien n'est
+    /// lancé, vide si la recette est illisible. N'attend jamais.
+    #[func]
+    fn litter_ready(&mut self) -> Variant {
+        match self.laid.take_if(|work| work.is_finished()) {
+            Some(work) => {
+                let young = work.join().ok().flatten();
+                told_litter(young.unwrap_or_default()).to_variant()
             }
-        };
-        for h in brood::litter(&parent, habits, seed as u64) {
-            out.push(&vdict! {
-                "nature" => h.nature as i64,
-                "recipe" => &packed(Some(h.recipe)),
-                "gain" => &told(&h.gain),
-                "cost" => &told(&h.cost),
-            });
+            None => Variant::nil(),
         }
-        out
     }
 
     /// La même recette à une autre taille : toutes les longueurs et tous les rayons à `permille`

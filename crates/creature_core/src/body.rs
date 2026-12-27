@@ -132,6 +132,15 @@ fn limbs(segments: &[PlacedSegment], is_leaf: &[bool]) -> Vec<Limb> {
 
 impl Body {
     pub fn of(recipe: &Recipe) -> Self {
+        Self::measured(recipe, true)
+    }
+
+    /// Le même bilan, `senses` laissé à zéro : pour qui pèse des milliers de corps à la suite.
+    pub fn without_senses(recipe: &Recipe) -> Self {
+        Self::measured(recipe, false)
+    }
+
+    fn measured(recipe: &Recipe, senses: bool) -> Self {
         let layout = Layout::of(recipe);
         let placed = layout.segments();
         let count = placed.len();
@@ -387,7 +396,9 @@ impl Body {
         if clawed_limbs > 1 {
             body.claw_grip_mn /= 2;
         }
-        body.senses = Senses::measure(recipe, &layout, &feet, body.mass_g);
+        if senses {
+            body.senses = Senses::measure(recipe, &layout, &feet, body.mass_g);
+        }
         body
     }
 

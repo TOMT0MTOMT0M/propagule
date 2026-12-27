@@ -127,7 +127,10 @@ pub fn shaped(body: &Recipe, shape: &Shape) -> Result<Recipe, RecipeError> {
 
 /// Une bête lourde a des os plus gros : ceux qui portent suivent la charge.
 pub(crate) fn braced(body: Recipe) -> Result<Recipe, RecipeError> {
-    let load = Body::of(&body).bone_stress_kpa;
+    // Au-delà, l'os est au plus épais de toute façon.
+    let load = Body::without_senses(&body)
+        .bone_stress_kpa
+        .min(BONE_LOAD_KPA * 1_000_000);
     if load <= BONE_LOAD_KPA {
         return Ok(body);
     }
@@ -170,34 +173,54 @@ fn half(pm: u32) -> u32 {
 }
 
 /// Une patte d'appui.
-struct Leg {
+pub(crate) struct Leg {
     /// Os soudé qui écarte la patte du tronc.
-    hip: Option<usize>,
+    pub hip: Option<usize>,
     /// Os articulés, de la hanche au pied.
-    bones: Vec<usize>,
+    pub bones: Vec<usize>,
     /// Du haut du premier os articulé au bout du pied, en mm.
-    drop: i32,
+    pub drop: i32,
     /// Hauteur du bout du pied, en mm.
-    sole: i32,
+    pub sole: i32,
+    /// Os du tronc qui la porte.
+    pub root: Option<usize>,
+    /// Place de son attache le long du corps, en mm, tête vers les valeurs hautes.
+    pub along: i32,
+}
+
+/// Ce que ces pattes peuvent perdre de hauteur avant que le ventre ne gêne, en mm.
+fn spare(layout: &Layout, parts: &Parts, legs: &[Leg]) -> i32 {
+    let lowest = |of: &dyn Fn(usize) -> bool| {
+        let own = layout.segments().iter().filter(|s| of(s.source));
+        let bottom = own.map(|s| (s.start[1] - s.radius_start).min(s.end[1] - s.radius_end));
+        bottom.min().unwrap_or(0)
+    };
+    let walks = |i: usize| {
+        legs.iter()
+            .any(|l| l.hip == Some(i) || l.bones.contains(&i))
+    };
+    let clearance = lowest(&|i| !walks(i) && !parts.wing[i]) - lowest(&|i| parts.foot[i]);
+    let (low, high) = layout.bounds();
+    (clearance - (high[1] - low[1]) / CLEARANCE_SHARE).max(0)
 }
 
 /// Rôle des segments, lu sur l'arbre.
-struct Plan {
+pub(crate) struct Plan {
     /// De la racine à la tête, tête comprise.
-    spine: Vec<usize>,
+    pub spine: Vec<usize>,
     /// Du bassin vers le bout.
-    tail: Vec<usize>,
-    legs: Vec<Leg>,
+    pub tail: Vec<usize>,
+    pub legs: Vec<Leg>,
     /// Chair soudée sur les flancs du tronc ; ce qui pousse sur la tête n'en est pas.
-    lobes: Vec<usize>,
+    pub lobes: Vec<usize>,
     /// Os du tronc d'où partent les ailes : ils logent les muscles du vol.
-    chests: Vec<usize>,
+    pub chests: Vec<usize>,
     /// Ce que les pattes peuvent perdre de hauteur, en mm.
     spare: i32,
 }
 
 impl Plan {
-    fn of(body: &Recipe) -> Self {
+    pub fn of(body: &Recipe) -> Self {
         let segments = body.segments();
         let parent = |i: usize| segments[i].parent.map(usize::from);
         let axis = |i: usize| segments[i].kind == SegmentKind::Axis;
@@ -217,7 +240,11 @@ impl Plan {
                 let limb = std::iter::successors(Some(foot), |i| parent(*i).filter(|p| !axis(*p)));
                 let (hip, mut bones): (Vec<_>, Vec<_>) = limb.partition(|i| fused(*i));
                 bones.reverse();
+                let top = hip.last().copied().unwrap_or(bones[0]);
+                let placed = layout.segments().iter().find(|s| s.source == top);
                 Leg {
+                    root: parent(top),
+                    along: placed.map_or(0, |s| s.start[2]),
                     hip: hip.first().copied(),
                     drop: height(bones[0], false) - height(foot, true),
                     sole: height(foot, true),
@@ -233,18 +260,7 @@ impl Plan {
         let chests = (spine.iter().copied())
             .filter(|i| (0..segments.len()).any(|w| parts.wing[w] && parent(w) == Some(*i)))
             .collect();
-        let lowest = |of: &dyn Fn(usize) -> bool| {
-            let own = layout.segments().iter().filter(|s| of(s.source));
-            let bottom = own.map(|s| (s.start[1] - s.radius_start).min(s.end[1] - s.radius_end));
-            bottom.min().unwrap_or(0)
-        };
-        let walks = |i: usize| {
-            legs.iter()
-                .any(|l| l.hip == Some(i) || l.bones.contains(&i))
-        };
-        let clearance = lowest(&|i| !walks(i) && !parts.wing[i]) - lowest(&|i| parts.foot[i]);
-        let (low, high) = layout.bounds();
-        let spare = (clearance - (high[1] - low[1]) / CLEARANCE_SHARE).max(0);
+        let spare = spare(&layout, &parts, &legs);
         Self {
             spine,
             tail,
@@ -253,6 +269,18 @@ impl Plan {
             chests,
             spare,
         }
+    }
+
+    /// Retire des pattes d'appui celles qui ne touchent pas le sol, les bras d'un bipède, et les
+    /// rend. Ce que les pattes peuvent perdre de hauteur se remesure sans elles.
+    pub fn part_arms(&mut self, body: &Recipe) -> Vec<Leg> {
+        let low = self.legs.iter().map(|l| l.sole).min().unwrap_or(0);
+        let tall = self.legs.iter().map(|l| l.drop).max().unwrap_or(0);
+        let all = std::mem::take(&mut self.legs);
+        let (arms, legs) = all.into_iter().partition(|l| l.sole > low + tall / 3);
+        self.legs = legs;
+        self.spare = spare(&Layout::of(body), &Parts::of(body.segments()), &self.legs);
+        arms
     }
 
     /// Le tronc grossit, la tête non : l'os qui la porte fait le raccord, comme la queue de sa
@@ -309,7 +337,7 @@ impl Plan {
 
     /// Toutes les pattes finissent sur le même sol, d'où qu'elles partent. Une patte ne grossit que
     /// de la moitié de ce qu'elle gagne.
-    fn stretch(&self, segments: &mut [Segment], pm: u32) {
+    pub fn stretch(&self, segments: &mut [Segment], pm: u32) {
         if pm == 1_000 || self.legs.is_empty() {
             return;
         }

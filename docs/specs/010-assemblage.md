@@ -110,7 +110,7 @@ qui passe (`day_light.gd`, `apply(hour, rise)`). Au gîte, la lueur d'appoint du
 - La créature pond en entrant au gîte ; à l'aube, trois petits se tiennent devant (`brood_view.gd`).
   Stick ou flèches comparent (1, 2, 3 directement), « agir » ou « bondir » garde. Le petit gardé est le
   corps du jour suivant et reste dans la sauvegarde (`body`).
-- Règle `creature_mesh::brood` : neuf natures ; un gain d'au moins 10 %, un prix d'au moins 2,5 %,
+- Règle `creature_mesh::brood` : neuf natures (chiffres revus le 27/12, qui remplacent ceux d'ici : [portees.md](../systemes/portees.md)) ; un gain d'au moins 10 %, un prix d'au moins 2,5 %,
   trois gains différents. Le premier petit répond à ce que la vie a demandé (courir, nager, bondir,
   voler). Bornes : 8 à 45 kg, pointe 17 m/s, bond 1,8 m ; qui vole vole encore.
 - À l'écran, les écarts sont en pour cent, la valeur brute en petit.

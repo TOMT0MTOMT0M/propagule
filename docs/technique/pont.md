@@ -184,7 +184,8 @@ Une instance par corps : `load`, puis `grow_skin`, puis `take_skin`.
 | `heir(cell: PackedByteArray) -> PackedByteArray` | corps hérité d'une cellule | cellule invalide : corps de la cellule de départ |
 | `heir_family(cell) -> int` | 0 éventail, 1 dalle, 2 échasses, 3 chapelet | 0 |
 | `hunter()`, `ambusher()`, `plunger()` | la Coureuse, l'Affût, l'Aplomb fixes | vide |
-| `litter(recipe, habits: Dictionary, seed: int) -> Array` | trois petits | tableau vide |
+| `litter(recipe, habits: Dictionary, seed: int) -> Array` | trois petits ; bloque de 0,1 à 1 s, pour les essais seulement | tableau vide |
+| `lay_litter(recipe, habits: Dictionary, seed: int)`, puis `litter_ready() -> Variant` | la même portée, calculée sur un fil ; `null` tant qu'elle n'est pas prête | tableau vide |
 
 `habits` : `run`, `swim`, `jump`, `fly` (entiers, voir `ShoreSim.habits`). Par petit : `nature` (0 pattes, 1 palmures, 2 bond, 3 torse, 4 voiles, 5 vessie, 6 lame, 7 griffes, 8 corps affiné), `recipe`, `gain` et `cost`. Chacun des deux : `measure` (0 pointe m/s, 1 durée du sprint s, 2 bond m, 3 nage m/s, 4 sous l'eau m/s, 5 vol battu s, 6 finesse, 7 creuser m/s, 8 frugalité), `before`, `after`, `share` (0,1 = 10 %). Même parent, même graine : même portée.
 
