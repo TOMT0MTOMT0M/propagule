@@ -137,8 +137,12 @@ func clouds(res: int, sun: Vector3) -> ImageTexture:
 		var pipeline := _own(_rd.compute_pipeline_create(shader))
 		var buffer := _own(_rd.storage_buffer_create(res * res * 8))
 		var uniform_set := _buffers(shader, [buffer])
-		var rows := 16
+		# Une bande de lignes par envoi : trop long, un envoi ferait redémarrer le pilote.
+		var rows := 8
+		var slowest := 0
+		var began := Time.get_ticks_usec()
 		for start in range(0, res, rows):
+			var sent := Time.get_ticks_usec()
 			var push := PackedByteArray()
 			push.resize(32)
 			push.encode_float(0, sun.x)
@@ -154,6 +158,9 @@ func clouds(res: int, sun: Vector3) -> ImageTexture:
 			_rd.compute_list_end()
 			_rd.submit()
 			_rd.sync()
+			slowest = maxi(slowest, Time.get_ticks_usec() - sent)
+		var took := (Time.get_ticks_usec() - began) / 1000.0
+		print("LANDSCAPE: cloud dome %.0f ms, %d bands, longest %.1f ms" % [took, ceili(float(res) / rows), slowest / 1000.0])
 		data = _rd.buffer_get_data(buffer)
 		_forget("_clouds.bin")
 		var file := FileAccess.open(name, FileAccess.WRITE)

@@ -23,8 +23,12 @@ float puff(vec3 x) {
 	return 1.0 - sqrt(d);
 }
 const float BASE = 1.15, TOP = 3.1;
+const int SEEK = 88; // pas de recherche, d'un bout à l'autre de la couche ; moins : des traits horizontaux
+const float CUT = 0.045; // dans un nuage, pas le plus long (km) ; plus : le tirage par point se voit en grain
+const float NEAR = 0.06; // marge de la recherche : ce que le détail fin peut ajouter à la forme
 // Kilomètres. Base plate, sommets bourgeonnants, champs de nuages séparés par de grands trous.
-float density(vec3 q, bool fine) {
+// `extra` gonfle la forme : la recherche, sans détail fin, ne manque pas un bord.
+float density(vec3 q, bool fine, float extra) {
 	float t = (q.y - BASE) / (TOP - BASE);
 	if (t < 0.0 || t > 1.0) return 0.0;
 	float field = fbm(vec3(q.xz * 0.075, 3.0), 3);
@@ -34,10 +38,11 @@ float density(vec3 q, bool fine) {
 	float shape = grow - t * 0.95 - 0.02;
 	if (shape < -0.30) return 0.0;
 	float bulge = puff(q * vec3(1.5, 1.9, 1.5)) * 0.60 + puff(q * 3.6 + 3.0) * 0.27;
-	shape += (bulge - 0.52) * 0.62 * smoothstep(0.0, 0.12, t);
+	shape += (bulge - 0.52) * 0.62 * smoothstep(0.0, 0.12, t) + extra;
 	if (fine) shape -= (0.55 - puff(q * 8.5 + 7.0)) * 0.16 + (fbm(q * 14.0, 3) - 0.45) * 0.14;
 	return smoothstep(0.0, 0.10, shape) * smoothstep(0.0, 0.05, t) * smoothstep(0.05, 0.13, grow);
 }
+vec3 at(vec3 o, vec3 dir, float t) { vec3 w = o + dir * t; return vec3(w.x, length(w) - PLANET, w.z); }
 void main() {
 	ivec2 c = ivec2(gl_GlobalInvocationID.xy) + ivec2(0, p.start);
 	if (c.x >= p.res || c.y >= p.res) return;
@@ -45,28 +50,34 @@ void main() {
 	vec2 s = vec2(e.x + e.y, e.x - e.y) * 0.5;
 	vec3 dir = normalize(vec3(s.x, 1.0 - abs(s.x) - abs(s.y), s.y));
 	vec3 light = vec3(0.0); float through = 1.0, reach = 0.0;
-	if (dir.y > 0.012) {
+	if (dir.y > 0.065) { // plus bas, `fade` efface tout
 		vec3 o = vec3(0.0, PLANET + 0.05, 0.0);
 		float t0 = exit_distance(o, dir, PLANET + BASE), t1 = min(exit_distance(o, dir, PLANET + TOP), t0 + 16.0);
 		vec3 glow = sun_through(vec3(0.0, PLANET + 2.2, 0.0), p.sun) * SUN_POWER;
 		vec3 zenith = sky_light(vec3(0.0, 1.0, 0.0), p.sun, 10), low = sky_light(normalize(vec3(-p.sun.x, 0.12, -p.sun.z)), p.sun, 10);
-		float mu = dot(dir, p.sun); int steps = 88; float len = (t1 - t0) / float(steps); float seen = 0.0;
+		float mu = dot(dir, p.sun); float len = (t1 - t0) / float(SEEK); float seen = 0.0;
 		float jitter = hash(ivec3(c, 5));
-		for (int i = 0; i < steps && through > 0.01; i++) {
-			float t = t0 + (float(i) + jitter) * len; vec3 w = o + dir * t; vec3 q = vec3(w.x, length(w) - PLANET, w.z);
-			float d = density(q, true);
-			if (d < 0.005) continue;
-			float shade = 0.0, stride = 0.07; vec3 l = q;
-			for (int k = 0; k < 7; k++) { l += p.sun * stride; shade += density(l, k < 3) * stride; stride *= 1.55; }
-			float sum = 0.0, a = 1.0, b = 1.0, g = 0.72;
-			for (int k = 0; k < 4; k++) { // diffusion multiple : octaves de plus en plus douces
-				float f = 0.0796 * (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * mu, 1.5), h = 0.0796 * (1.0 - 0.09) / pow(1.09 + 0.6 * mu, 1.5);
-				sum += a * mix(h, f, 0.65) * exp(-shade * 16.0 * b); a *= 0.55; b *= 0.38; g *= 0.6;
+		int cuts = max(1, int(ceil(len / CUT))); bool inside = false;
+		for (int i = 0; i < SEEK && through > 0.01; i++) {
+			if (cuts > 1 && !inside && density(at(o, dir, t0 + float(i) * len), false, NEAR) <= 0.0 && density(at(o, dir, t0 + (float(i) + 0.5) * len), false, NEAR) <= 0.0) continue;
+			inside = false;
+			for (int n = 0; n < cuts && through > 0.01; n++) {
+				float t = t0 + (float(i) + (float(n) + jitter) / float(cuts)) * len; vec3 q = at(o, dir, t);
+				float d = density(q, true, 0.0);
+				if (d < 0.005) continue;
+				inside = true;
+				float shade = 0.0, stride = 0.07; vec3 l = q;
+				for (int k = 0; k < 7; k++) { l += p.sun * stride; shade += density(l, k < 3, 0.0) * stride; stride *= 1.55; }
+				float sum = 0.0, a = 1.0, b = 1.0, g = 0.72;
+				for (int k = 0; k < 4; k++) { // diffusion multiple : octaves de plus en plus douces
+					float f = 0.0796 * (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * mu, 1.5), h = 0.0796 * (1.0 - 0.09) / pow(1.09 + 0.6 * mu, 1.5);
+					sum += a * mix(h, f, 0.65) * exp(-shade * 16.0 * b); a *= 0.55; b *= 0.38; g *= 0.6;
+				}
+				float up = clamp((q.y - BASE) / (TOP - BASE), 0.0, 1.0);
+				vec3 lit = glow * sum * 1.55 + mix(low * 0.22, zenith * 0.8, up) * (0.45 + 0.4 * up);
+				float opaque = 1.0 - exp(-d * 17.0 * len / float(cuts));
+				light += through * opaque * lit; reach += through * opaque * t; seen += through * opaque; through *= 1.0 - opaque;
 			}
-			float up = clamp((q.y - BASE) / (TOP - BASE), 0.0, 1.0);
-			vec3 lit = glow * sum * 1.55 + mix(low * 0.22, zenith * 0.8, up) * (0.45 + 0.4 * up);
-			float opaque = 1.0 - exp(-d * 17.0 * len);
-			light += through * opaque * lit; reach += through * opaque * t; seen += through * opaque; through *= 1.0 - opaque;
 		}
 		// Perspective aérienne : les nuages lointains rejoignent la couleur de l'horizon.
 		float far = seen > 0.0 ? reach / seen : 0.0; float veil = 1.0 - exp(-far * 0.045);
