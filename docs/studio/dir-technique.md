@@ -8,14 +8,15 @@ Fait foi avant tout ce qui suit. Note de reprise complète : `out/essaim/dir-tec
 - **Version jouable : `f189c0a`**, ronde PASS (23 h 50), 28 captures regardées, rien de cassé, DLL posée (`c987c2baed67`). Dedans : arthropodes corrigés et hors du tirage (`1cee20d`), collisions (`5b5f3ad`), nuit du monde ouvert (`d213e31`), vue sous l'eau (`a815932`), reflet (`493ebfd`). **Aucune capture de la ronde ne montre ces cinq points** : elle prouve seulement que le jeu tourne avec eux, l'image reste à la direction de chacun. Pas des troupeaux et musiques : jamais écoutés.
 - **Fenêtres : une seule depuis 22 h 04**, jusqu'au retour de Tom (erreur du pilote de la carte : [verifier-et-lancer.md](../technique/verifier-et-lancer.md), « Alerte du 26/12 »). Une seule file aussi, par ordre d'arrivée (`d9cab90`).
 - **File des compilations** (décision 205, `92768de`, `6818e44`) : un tour par direction, passages courts d'abord, ronde devant tout, dépassement du double écrit au journal. De 23 h 34 à 23 h 39 : 14 passages, 3 min d'attente en moyenne, 6 min 25 au plus (31 min avant). La troisième place à côté d'une fenêtre n'a pas encore été vue en vrai.
-- **Prochaine ronde**, au prochain lot du jeu : le réglage du gel (`134f84e`) et le son de la planète (`3199553`).
-- **Image bloquée en course** : réglage posé (décision 206), utilité pas prouvée ; retiré s'il ne sert à rien. Nouveau relevé sans lui à 23 h 52 : 26 et 44 s d'arrêt, une suite Rust tournant à côté. Étude reprise : [image-bloquee.md](../technique/image-bloquee.md).
+- **Prochaine ronde**, quand E7-1c et boire sont commités : le réglage du gel (`134f84e`), le son de la planète (`3199553`), le lot 3 des bêtes s'il est prêt.
+- **Image bloquée en course** : cause trouvée (verrou du tri partagé entre fils), réglage `134f84e` gardé : 7 gels en 302 s sans lui, aucun en 438 s avec, sous charge. Pas expliqués : deux arrêts de 26 et 44 s. [image-bloquee.md](../technique/image-bloquee.md).
+- **Dix agents par direction** (décision 208) : une copie par lot assemblé, plancher de disque dans la file Rust (80 Go), `COPIE: OUI|NON` dans `machine.sh` (`5f04327`).
 - **Antivirus mesuré** : moins d'une seconde sur une petite compilation, 15 à 45 s sur une copie neuve. Pas le goulot ; exclure des dossiers est à Tom, rien n'est touché.
 - **Rangement** : les deux copies du 25/12 de `.claude/worktrees` sont retirées, leur contenu étant déjà dans la branche (vérifié par `dir-jeu` et `dir-monde` ; leurs branches locales `worktree-agent-…` restent). Les 238 `.uid` et 6 `.import` manquants sont suivis (`21172d8`).
 - **Outils de tournage et de contrôle : lot fini** ([spec 031](../specs/031-outils-de-tournage.md), `1923a4c`, `19295a9`). Pas essayé en fenêtre : voie A, `--rail`, `--betes`, autres allures, `--mode=peau|muscles|os`, plans `depart` et `sous-bois`, 1080p « ultra » depuis les dernières corrections.
 - **Suite** : lot 3 des bêtes, d'accord avec `dir-creatures` (K3). Stries du joueur en course : `dir-creatures` soupçonne `down.gdshader`.
 - **À venir de `dir-jeu`** : une ronde après ses collisions, la clé `country` dans `open_world.gd`. **Au retour de Tom** : les mesures d'images par seconde.
-- **Non résolu** : gels du PC (pilote de la carte à réinstaller par Tom, sa décision) ; image bloquée 4 à 6 s en course (le lot 3 des bêtes attend).
+- **Non résolu** : gels du PC (pilote de la carte à réinstaller par Tom, sa décision) .
 - **Pas commencé** : cache de terrain commun aux essais, `compresser.sh` appelé par `vue.sh`, liste des dossiers orphelins de `out/essaim`.
 - **Ménage** : environ 14 Go rendus, plus aucune copie de travail. Les chemins `perf-betes/tree` et `perf-globe/tree` n'existent plus.
 
