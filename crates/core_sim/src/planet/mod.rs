@@ -19,6 +19,7 @@ mod passages;
 mod places;
 mod relief;
 mod shore;
+pub mod sky;
 pub mod tectonics;
 mod trails;
 mod view;

@@ -18,12 +18,12 @@ Le temps change dans le monde ouvert. On voit la pluie arriver, elle mouille le 
 ## Règles
 
 **Le temps qu'il fait**
-1. Le temps est une fonction de la graine, du lieu et de l'heure du monde (`core_sim::planet::sky`, neuf). Il ne garde aucun état : une sauvegarde n'a que l'horloge à écrire, et l'on peut lire le temps d'ailleurs ou de tout à l'heure.
-2. Des fronts traversent la carte avec le vent dominant de leur latitude. Un front mesure de 3 à 12 km et se déplace assez pour passer sur un joueur immobile en une à trois minutes réelles. La carte est ronde d'est en ouest : aucune couture.
-3. La règle rend, en entiers : couverture du ciel, chute (pluie ou neige selon la température du lieu et de l'heure, seuil 1 °C), brouillard, vent (force et sens), orage.
-4. Le climat décide de la part du temps : la pluie tombe de moins de 2 % du temps au désert à 30 % en forêt humide. Un orage demande la chaleur et l'eau ; le brouillard, une nuit calme près de l'eau.
+1. Le temps est une fonction de la graine, du lieu, de l'heure du monde et des naissances des joueurs (`core_sim::planet::sky`, neuf). Les naissances sont une liste, une par joueur, vide pour un monde sans joueur (spec 038, règle 2) ; elles ne servent qu'à la trêve de la règle 6. Le temps ne garde aucun état : une sauvegarde n'a que l'horloge et le lieu de naissance à écrire, et l'on peut lire le temps d'ailleurs ou de tout à l'heure.
+2. Des fronts traversent la carte avec le vent dominant de leur latitude, celui du climat de la carte : vents d'ouest au-delà de 32,5° environ, alizés entre les deux, pas de vent d'est polaire. La pluie d'un front mesure de 4 à 11 km d'ouest en est en pays arrosé ; vers un pays sec, elle se resserre jusqu'à rien ; il se déplace assez pour passer sur un joueur immobile en une à trois minutes réelles. La carte est ronde d'est en ouest : aucune couture.
+3. La règle rend, en entiers : couverture du ciel, chute (pluie ou neige selon la température du lieu et de l'heure, seuil 1 °C, les deux mêlées de 0,5 à 1,5 °C), brouillard, vent (force et sens), orage.
+4. Le climat décide de la part du temps : la pluie tombe de moins de 2 % du temps au désert à 25 à 33 % en forêt humide, vérifié graine par graine. Un orage demande la chaleur et l'eau ; le brouillard, une nuit calme près de l'eau.
 5. Ce qui reste au sol (mouillé, flaques, neige, gel) se calcule sur les chutes des dernières heures du monde, par la même fonction. Il ne dépend pas du chemin du joueur.
-6. Le premier jour à la naissance commence sans pluie ni orage pendant trois minutes.
+6. Le premier jour à la naissance commence sans pluie ni orage pendant trois minutes. À plusieurs, chacun a sa trêve, autour de son lieu de naissance ; où deux se recouvrent, la plus forte l'emporte.
 7. Le temps ne coupe jamais le jeu : pas de pluie de plus de six minutes réelles d'affilée, sauf mousson et blizzard, huit au plus.
 
 **Ce qu'il change en jeu** : rien de neuf dans ce lot. Le froid, le vent et l'eau passent par `core_sim::vitals` comme sur la rive ; les plantes, les bêtes et les cris n'y réagissent pas encore.
@@ -36,7 +36,7 @@ Le temps change dans le monde ouvert. On voit la pluie arriver, elle mouille le 
 
 ## Étapes, un commit chacune
 
-1. **La règle** (`sim-dev`) : `planet/sky.rs`, tests, page `docs/systemes/meteo-du-monde.md`. Accès par le pont : `WorldGround.weather(at, clock)`, demandé à `dir-technique`.
+1. **La règle** (`sim-dev`) : `planet/sky.rs`, tests, page `docs/systemes/meteo-du-monde.md`. Accès par le pont : `WildSim.weather(at)`, l'appel de la vie du monde, qui a déjà l'heure et le lieu de naissance ; sans vie ouverte (pilote, preuves), `WorldGround.weather(at, day, clock)`, la même lecture sans trêve de naissance. `next_rain`, des deux côtés, dit dans combien de secondes vient la prochaine averse.
 2. **Le ciel, la pluie et le sol mouillé** (`render-dev`) : un nœud `godot/weather/open_weather.gd` lit la règle deux fois par seconde, lisse, écrit les `wx_*` seulement quand ils changent. Repris à neuf, relevés dans `out/essaim/dir-monde/perf/eau-ciel-meteo.md`, partie 5 : un seul tampon pour les gouttes au lieu de 104 030 appels ; hauteur du sol lue dans les cartes déjà sur la carte graphique, pas 65 536 lectures en GDScript.
 3. **Orage et brouillard.**
 4. **Neige au sol**, puis la neige qui se creuse (`godot/snow`). À part si l'étape 2 prend plus d'un lot.
