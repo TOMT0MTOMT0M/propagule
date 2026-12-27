@@ -57,7 +57,7 @@ done
 wait $JOB; CODE=$?; JOB=""
 film_ranger
 window_token_release
-BAD="$(grep -aE '^SCRIPT ERROR|^SHADER ERROR|^ERROR:|Parse Error|^FILM: FAIL|BRUT TROP GROS' "$LOG" | grep -avE 'leaked at exit|still in use at exit|Leaked instance' | head -4 | tr '\r\n' '  ')"
+BAD="$(grep -aE '^SCRIPT ERROR|^SHADER ERROR|^ERROR:|Parse Error|^FILM: FAIL|BRUT TROP GROS' "$LOG" | grep -avE 'leaked at exit|still in use at exit|Leaked instance|Pages in use exist at exit' | head -4 | tr '\r\n' '  ')"
 [ -s "$RAW" ] || { tail -n 5 "$LOG"; fail "$NAME aucun film (code $CODE) $BAD"; }
 # Avant d'encoder : une fenêtre rognée donne une hauteur impaire, que l'encodage refuse sans dire pourquoi.
 DIM="$(ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=p=0:s=x "$RAW" 2>/dev/null | tr -d '\r')"

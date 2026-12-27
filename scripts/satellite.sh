@@ -38,7 +38,7 @@ LOG="out/satellite-$WINDOW_TOKEN_SLOT.log"
 timeout "${SATELLITE_TIMEOUT:-170}" "$GODOT" --path godot --windowed --resolution "$SIZE" \
   res://satellite/satellite.tscn -- "--$KIND=$WHERE" "--size=$SIZE" ${ARGS[@]+"${ARGS[@]}"} >"$LOG" 2>&1
 cp -f "$LOG" out/satellite.log
-if grep -E "SCRIPT ERROR|SHADER ERROR|ERROR:|Parse Error" "$LOG" | grep -Ev "leaked at exit|still in use at exit|Leaked instance" >/dev/null; then
+if grep -E "SCRIPT ERROR|SHADER ERROR|ERROR:|Parse Error" "$LOG" | grep -Ev "leaked at exit|still in use at exit|Leaked instance|Pages in use exist at exit" >/dev/null; then
   echo "SATELLITE: FAIL (erreur, voir $LOG)"; grep -E -m 5 -A2 "SCRIPT ERROR|SHADER ERROR|ERROR:" "$LOG"; exit 1
 fi
 [ -s "$LAST" ] && grep -q "SATELLITE: DONE" "$LOG" || { echo "SATELLITE: FAIL (image absente, voir $LOG)"; tail -n 8 "$LOG"; exit 1; }

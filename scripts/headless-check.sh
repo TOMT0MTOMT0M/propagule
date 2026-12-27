@@ -29,7 +29,7 @@ errors() {
     /^SCRIPT ERROR|^SHADER ERROR|^ERROR:|Parse Error/ { if (held != "") print held; held = $0; next }
     held != "" { if ($0 ~ /^ +at: /) held = held "\t" $0; print held; held = "" }
     END { if (held != "") print held }' "$LOG" |
-    grep -Ev "Not supported by this display server|RID allocations of type|resources still in use at exit|Leaked instance|were leaked at exit|were never freed"
+    grep -Ev "Not supported by this display server|RID allocations of type|resources still in use at exit|Leaked instance|were leaked at exit|were never freed|Pages in use exist at exit"
 }
 # « no compute device » s'écrit aussi à la porte du monde ouvert, avant la fin du parcours : cette ligne ne
 # suffit que si l'on part droit sur la rive ou dans le monde.

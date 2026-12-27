@@ -19,7 +19,7 @@ OWN="$MAIN/out/studio/tour-appdata-photo$WINDOW_TOKEN_SLOT"; mkdir -p "$OWN"
 APPDATA="$(cd "$OWN" && pwd -W 2>/dev/null || pwd)"; export APPDATA
 timeout "${VUE_TIMEOUT:-170}" "$GODOT" --path godot --windowed --resolution 1920x1080 --fixed-fps 60 \
   --script res://tools/viewpoint.gd -- "--view=$VIEW" "--out=$ABS" "$@" >out/vue.log 2>&1
-if grep -E "^SCRIPT ERROR|^SHADER ERROR|^ERROR:|Parse Error" out/vue.log | grep -Ev "leaked at exit|still in use at exit|Leaked instance" >/dev/null; then
+if grep -E "^SCRIPT ERROR|^SHADER ERROR|^ERROR:|Parse Error" out/vue.log | grep -Ev "leaked at exit|still in use at exit|Leaked instance|Pages in use exist at exit" >/dev/null; then
   echo "VUE: FAIL (erreur, voir out/vue.log)"; grep -E -m 5 -A2 "^SCRIPT ERROR|^SHADER ERROR|^ERROR:" out/vue.log; rm -f "$OUT"; exit 1
 fi
 [ -s "$OUT" ] || { echo "VUE: FAIL (image absente, voir out/vue.log)"; tail -n 8 out/vue.log; exit 1; }

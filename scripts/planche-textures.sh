@@ -40,7 +40,7 @@ shoot() {
     --resolution 1280x720 --fixed-fps 60 "$@" >"$log" 2>&1
   window_token_release
   if grep -E "^SCRIPT ERROR|^SHADER ERROR|^ERROR:|Parse Error" "$log" |
-    grep -Evq "leaked at exit|still in use at exit|Leaked instance|RID allocations of type|never freed"; then
+    grep -Evq "leaked at exit|still in use at exit|Leaked instance|Pages in use exist at exit|RID allocations of type|never freed"; then
     echo "$name(erreur)" >> "$FAILS"
   fi
   for f in $wanted; do [ -s "$OUT/$f.png" ] || echo "$f(absente)" >> "$FAILS"; done

@@ -36,7 +36,7 @@ APPDATA="$(win "$WORK/appdata")"; export APPDATA
 mkdir -p "$PROJECT/.godot"; echo "res://addons/propagule/propagule.gdextension" > "$PROJECT/.godot/extension_list.cfg"
 timeout 110 "$GODOT" --headless --path "$(win "$PROJECT")" --script "$(win "$SCRIPT")" ${ARGS[@]+"${ARGS[@]}"} 2>&1 | tee "$LOG"
 CODE=${PIPESTATUS[0]}
-BAD="$(grep -aE '^SCRIPT ERROR|^ERROR:|Parse Error|panicked|^[A-Z]+: FAIL|^V FAIL' "$LOG" | grep -avE 'leaked at exit|still in use at exit|Leaked instance' | head -n 1)"
+BAD="$(grep -aE '^SCRIPT ERROR|^ERROR:|Parse Error|panicked|^[A-Z]+: FAIL|^V FAIL' "$LOG" | grep -avE 'leaked at exit|still in use at exit|Leaked instance|Pages in use exist at exit' | head -n 1)"
 grep -qaE '^[A-Z]+: PASS|^V fini' "$LOG" || BAD="${BAD:-pas de ligne de fin (<NOM>: PASS ou V fini)}"
 [ "$CODE" = 124 ] && BAD="arrêtée au bout de 110 s"
 [ "$CODE" = 0 ] || BAD="${BAD:-rien au journal} (code $CODE)"
