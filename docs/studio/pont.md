@@ -6,6 +6,8 @@ Une ligne = qui demande, ce qu'il faut (entrées, sorties), pourquoi, et l'état
 
 ## Reconstructions de la DLL
 
+**DLL posée : `f38983d`, 27/12/2026 à 7 h 08.** Tout ce qui est commité jusque-là est dedans, même si sa ligne dit encore « par la ronde » ou « à refaire ». La ronde pose la DLL : une ligne n'est utile que pour un besoin particulier.
+
 | Date | Raison | Profil | État |
 |---|---|---|---|
 | 22/12/2026 | Intégration après les quatre agents de l'ancienne organisation | release | attend le feu vert |
