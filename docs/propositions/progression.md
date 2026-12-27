@@ -6,6 +6,8 @@ Prolonge `boucle-de-jeu.md`, `phase-cellule.md`, `monde.md` et la décision 33. 
 
 **Le principe en une phrase : on devient ce qu'on fait.** Manger du plastique finit par proposer l'estomac à plastique ; échapper aux chasseuses finit par donner de quoi leur échapper autrement. Rien ne s'achète, rien ne se tire au sort, et chaque déblocage se rattache à un geste que le joueur se souvient d'avoir fait.
 
+> **Amendé le 27/12 (décisions 221 et 227 à 234)** : une exception, la couvée. Ce qu'on a fait décide quelles pièces la lignée peut transmettre ; le petit qui la porte, lui, est tiré au sort. Rien ne s'achète. Voir la [spec 040](../specs/040-couvee-du-monde-ouvert.md) et les [pièces et traits](../specs/pieces-et-traits.md).
+
 ## 1. Les deux étages
 
 ### La Lignée : ce qui vit dans la partie
