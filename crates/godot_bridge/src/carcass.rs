@@ -221,7 +221,10 @@ fn ground(
 
 /// L'os que chaque point de peau suit le plus. Vide si les listes ne vont pas ensemble.
 fn main_bones(points: usize, bones: &[i32], weights: &[f32]) -> Vec<usize> {
-    if points == 0 || bones.len() != weights.len() || bones.len() % points != 0 || bones.is_empty()
+    if points == 0
+        || bones.len() != weights.len()
+        || !bones.len().is_multiple_of(points)
+        || bones.is_empty()
     {
         return Vec::new();
     }

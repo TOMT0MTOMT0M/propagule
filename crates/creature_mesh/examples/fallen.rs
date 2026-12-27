@@ -13,6 +13,7 @@ use creature_mesh::species::{draw, species_of, Climate, Habitat, Reference, Spec
 use creature_mesh::{build, dress, families, veil, Dressed, Pattern, Quality, Skeleton};
 use std::collections::HashMap;
 use std::error::Error;
+use std::f64::consts::PI;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
@@ -114,7 +115,7 @@ fn table(count: usize) {
             (15.0, 1.57, 1.0),
             (15.0, 1.57, -1.0),
             (35.0, 0.0, 1.0),
-            (35.0, 3.14, 1.0),
+            (35.0, PI, 1.0),
             (35.0, 1.57, 1.0),
         ] {
             let rest = Rest {
