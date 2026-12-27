@@ -22,6 +22,8 @@ const MOON_LAMP := -2.5
 var runs := false
 ## `--dawn=off`, pour comparer : l'aube d'avant, plus brusque et par paliers.
 var _slow := not "--dawn=off" in OS.get_cmdline_user_args()
+## `--night-bounce=off`, pour comparer : l'éclairage global coupé la nuit, comme sur la rive.
+var _bounced := not "--night-bounce=off" in OS.get_cmdline_user_args()
 ## Le ciel de nuit (`weather/open_sky.gd`), s'il y en a un, et le jour qu'il est.
 var sky: Node
 var day := 1
@@ -45,6 +47,8 @@ func apply(hour: float, rise := 0.0) -> void:
 		_seen = INF
 	if runs:
 		_land._environment.ambient_light_energy = _air_power
+	# L'étalonnage lit l'heure sur le ciel : la lampe devient lune à −2,5°, et l'image faisait un cran.
+	_land._grade.set(&"sky_sun", _way(height_at(hour), _course()) if runs else Vector3.ZERO)
 	super(hour, rise)
 	if sky != null and height_at(hour) < MOON_LAMP:
 		_land._sun.light_energy *= sky.moon_light(sky.moon_age(sky._seed, day), hour)
@@ -60,6 +64,12 @@ func height_at(hour: float) -> float:
 	if hour >= 2.0:
 		return -9.0 + DAWN_PACE * pow(maxf(hour - DAWN_STEADY + DAWN_EASE, 0.0), 2.0) / (2.0 * DAWN_EASE)
 	return lerpf(5.0, 3.0, hour) + NOON * sin(PI * hour)
+
+
+## L'éclairage global reste allumé toute la nuit : `open_sky.gd` met l'air de nuit dans la carte qu'il lit.
+## Coupé, l'ambiance entrait sous les arbres sans que rien ne la cache.
+func _set_bounce(air: Environment, dark: float) -> void:
+	super(air, 0.0 if runs and _bounced and sky != null else dark)
 
 
 func _course() -> float:

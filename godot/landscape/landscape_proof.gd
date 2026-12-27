@@ -523,7 +523,7 @@ func _process(delta: float) -> void:
 		_sky_bake.follow(toward)
 	var night: Variant = _dome.get_shader_parameter("night")
 	_focus.night = float(night) if night != null else 0.0
-	var high := rad_to_deg(asin(clampf(_sun.global_basis.z.y, -1.0, 1.0)))
+	var high := rad_to_deg(asin(clampf(_grade.sun_way().y, -1.0, 1.0)))
 	var by_day := lerpf(GLINT.y, GLINT.x, smoothstep(3.0, 14.0, high))
 	_water.set_shader_parameter("glint_gain", lerpf(by_day, GLINT.z, float(night) if night != null else 0.0))
 	undergrowth.follow(walker.camera.global_position)

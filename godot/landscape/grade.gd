@@ -31,6 +31,9 @@ var taps := 9
 var subject := Vector4.ZERO
 ## Couverture du ciel, de 0 à 1, dite par la météo.
 var cloud := 0.0
+## Vers le soleil du ciel, posé par la lumière du monde ouvert : la lampe y devient lune la nuit, et l'heure
+## ne se lit plus sur elle. Nul ailleurs.
+var sky_sun := Vector3.ZERO
 
 var _sun: DirectionalLight3D
 var _dome: ShaderMaterial
@@ -72,6 +75,11 @@ func refresh() -> void:
 	_paint.set_shader_parameter("taps", taps if motion_blur else 0)
 
 
+## Vers le soleil dont dépend l'étalonnage.
+func sun_way() -> Vector3:
+	return _sun.global_basis.z if sky_sun == Vector3.ZERO else sky_sun
+
+
 func _process(delta: float) -> void:
 	if _sun == null:
 		return
@@ -79,7 +87,7 @@ func _process(delta: float) -> void:
 	if _optics.taken != _optics.version:
 		_paint.set_shader_parameter("path", _optics.path)
 		_optics.taken = _optics.version
-	var toward := _sun.global_basis.z
+	var toward := sun_way()
 	var night_value: Variant = _dome.get_shader_parameter("night")
 	var day := 1.0 - (float(night_value) if night_value != null else 0.0)
 	var high := rad_to_deg(asin(clampf(toward.y, -1.0, 1.0)))

@@ -28,17 +28,38 @@ const SHADE: Array[float] = [0.0, 0.012, 0.04, 0.13, 0.28, 0.42, 0.54, 0.68, 0.9
 ## Hauteurs du soleil (degrés) où percent les premières étoiles, les plus vives, et où toutes y sont.
 const STARS_FROM := -2.0
 const STARS_FULL := -6.0
-## L'éclairage global ne lit l'ambiance que dans la carte du ciel, et la lumière le garde jusqu'à cette part
-## de nuit (`_set_bounce`). Sans l'air de nuit dans cette carte, le sol est noir entre soleil et lune.
-const BOUNCED := 0.85
+## L'éclairage global ne lit l'ambiance que dans la carte du ciel, et il reste allumé toute la nuit
+## (`open_light.gd`, `_set_bounce`) : lui seul la cache sous les arbres. Sans l'air de nuit dans cette carte,
+## le sol est noir.
 ## Par part de nuit : `NEED`, combien l'air doit être plus fort dans la carte pour que le sol en garde assez
-## (l'éclairage global en perd dans l'herbe et sous les arbres) ; `FAR`, ce que la couleur d'ambiance donne
+## (l'éclairage global le compte deux fois à l'énergie du fond, voir `HELD`) ; `FAR`, ce que la couleur d'ambiance donne
 ## hors de portée de l'éclairage global, donc aux collines, et partout quand il est coupé. Calés en jeu et
 ## par le calcul de `open_sky_proof.gd` : le sol ne fait que s'assombrir du coucher à la lune, et une colline
 ## reste sous le ciel derrière elle.
 const NIGHTS: Array[float] = [0.0, 0.19, 0.35, 0.47, 0.62, 0.78, 0.91, 1.0]
-const NEED: Array[float] = [1.0, 1.24, 1.70, 1.90, 2.50, 3.10, 3.10, 3.0]
-const FAR: Array[float] = [0.0, 0.176, 0.29, 0.49, 0.72, 0.74, 0.80, 1.66]
+const NEED: Array[float] = [1.0, 1.24, 1.70, 1.90, 2.50, 3.10, 2.50, 2.10]
+const FAR: Array[float] = [0.0, 0.176, 0.29, 0.49, 0.72, 0.74, 0.74, 1.56]
+## À l'aube, l'air de nuit s'en va moins vite que le soir : le sol baissait d'un sixième avant le soleil.
+const DAWN_KEEP: Array[float] = [1.0, 2.2, 2.1, 1.6, 1.25, 1.0, 1.0, 1.0]
+## Ce qui reste de l'air de nuit sans lune, à découvert : le corps se lit encore.
+const MOONLESS := 0.55
+## Sous les arbres, une fois la nuit faite : ce que la couleur d'ambiance donne au plus (sans éclairage global,
+## rien ne la cache et les troncs luisent), et ce qui reste de l'air de nuit sans lune : elle y entrait peu.
+## Couvert, de 0 à 1, entre lesquels cela vient, et part de nuit où la lune et le couvert se mettent à compter.
+const UNDER := 0.76
+const UNDER_MOONLESS := 0.9
+const COVER_FROM := 0.35
+const COVER_FULL := 0.85
+const NIGHT_MADE := 0.85
+## Énergie du fond gardée la nuit : celle de h = 1,5. Le moteur la met dans la carte du ciel, puis l'éclairage
+## global multiplie la carte par elle une seconde fois. À 0,075, l'air de nuit n'arrivait plus qu'au quart, et
+## le sol sans lune était noir. Le ciel qu'on voit n'en change pas : `night_gain` la défait. Sous la lune, à
+## découvert, elle descend comme avant : la lampe éclaire, et les ombres restent profondes.
+const HELD := 0.275
+const HELD_NIGHT := 0.77
+## Hauteurs du soleil (degrés) entre lesquelles la lampe devient lune (`day_light.gd`).
+const LAMP_FROM := -2.5
+const LAMP_FULL := -7.0
 ## Parts de nuit entre lesquelles la brume de distance cesse de lire la carte du ciel, très floue, où l'air
 ## de nuit est bien plus fort que le ciel qu'on voit ; et sa clarté, sous celle du ciel à l'horizon : au
 ## crépuscule, puis de nuit.
@@ -72,6 +93,9 @@ const MOON_DROWNS := 0.65
 ## `--moon=off`, pour comparer : la lune d'avant, fixe et pleine, et ses nuages gris.
 static var still := "--moon=off" in OS.get_cmdline_user_args()
 
+## `--night-floor=off`, pour comparer : l'énergie du fond descend à 0,075 partout.
+static var sinks := "--night-floor=off" in OS.get_cmdline_user_args()
+
 var _seed := 1
 var _dome: ShaderMaterial
 var _light: RefCounted
@@ -91,20 +115,30 @@ func _init(world_seed: int, dome: ShaderMaterial, light: RefCounted) -> void:
 ## Une image, juste après la lumière.
 func follow(day: int, hour: float) -> void:
 	var air: Environment = _light._land._environment
+	var high: float = _light.height_at(hour)
+	var moon := moon_light(moon_age(_seed, day), hour)
+	var cover := _cover()
 	var energy := air.background_energy_multiplier
+	if not sinks:
+		var moonlit := moon * smoothstep(LAMP_FROM, LAMP_FULL, high) * (1.0 - cover)
+		energy = lerpf(maxf(energy, HELD), energy, moonlit)
+		air.background_energy_multiplier = energy
 	_put(&"night", _light.night)
 	_put(&"night_gain", 1.0 / maxf(energy, 0.01))
 	_follow_moon(moon_age(_seed, day), hour)
-	var high: float = _light.height_at(hour)
 	_put(&"cloud_day", cloud_day(high))
 	_put(&"cloud_shade", cloud_shade(high))
 	_put(&"cloud_turn", cloud_turn(high, _light._course()))
 	_put(&"cloud_hides", 1.0)
 	_put(&"star_light", star_light(high))
-	_put(&"dusk_air", dusk_air(_light.night, energy))
+	var made := smoothstep(NIGHT_MADE, 1.0, _light.night)
+	var dim := lerpf(1.0, moonless(moon, cover), made)
+	if hour > 2.3 and _light.runs and _light._slow:
+		dim *= _along(DAWN_KEEP, _light.night)
+	_put(&"dusk_air", dusk_air(_light.night, energy) * dim)
 	# Heure figée : la lumière ne rend pas l'ambiance à chaque image, on n'y touche pas.
 	if _light.runs:
-		air.ambient_light_energy *= far_share(_light.night, air.ambient_light_sky_contribution)
+		air.ambient_light_energy *= far_share(_light.night, air.ambient_light_sky_contribution, cover * made) * dim
 		var alone := smoothstep(HAZE_FROM, HAZE_ALONE, _light.night)
 		air.fog_aerial_perspective = _haze_sky * (1.0 - alone)
 		var bright := air.fog_light_color.srgb_to_linear().get_luminance() * air.fog_light_energy
@@ -138,21 +172,38 @@ static func star_light(high: float) -> float:
 	return smoothstep(STARS_FROM, STARS_FULL, high)
 
 
-## L'air de nuit de la lumière, pour la carte du ciel, tant que l'éclairage global tourne ; `energy` :
+## L'air de nuit de la lumière, pour la carte du ciel que lit l'éclairage global ; `energy` :
 ## celle du fond, qui multiplie cette carte.
 static func dusk_air(night: float, energy: float) -> Vector3:
 	var air := DayLight.NIGHT_AIR.srgb_to_linear()
 	return Vector3(air.r, air.g, air.b) * _dusk(night) * _need(night) / maxf(energy, 0.01)
 
 
-## Ce qu'il faut garder de la couleur d'ambiance pour qu'elle donne `FAR`.
-static func far_share(night: float, from_sky: float) -> float:
+## Ce qu'il faut garder de la couleur d'ambiance pour qu'elle donne `FAR`, ou `UNDER` au plus à couvert.
+static func far_share(night: float, from_sky: float, cover := 0.0) -> float:
 	var plain := (1.0 - from_sky) * lerpf(1.0, DayLight.NIGHT_POWER, night)
-	return minf(_along(FAR, night) / plain, 1.0) if plain > 0.0 and night < 1.0 else 1.0
+	var far := _along(FAR, night)
+	return minf(lerpf(far, minf(far, UNDER), cover) / plain, 1.0) if plain > 0.0 else 1.0
+
+
+## Part de l'air de nuit que laisse une lune qui éclaire de `moon` (0 à 1).
+static func moonless(moon: float, cover: float) -> float:
+	return lerpf(lerpf(MOONLESS, UNDER_MOONLESS, cover), 1.0, moon)
+
+
+## Couvert des arbres autour du joueur, de 0 à 1, sur une quinzaine de mètres : il vient et s'en va en marchant.
+func _cover() -> float:
+	var shade: Variant = _light._land.ground.get("shade")
+	if shade == null or _light.night <= HELD_NIGHT:
+		return 0.0
+	var sum := 0.0
+	for k in 9:
+		sum += shade.canopy_at(shade.eye + Vector2(k % 3 - 1, int(k / 3.0) - 1) * 6.0)
+	return smoothstep(COVER_FROM, COVER_FULL, sum / 9.0)
 
 
 static func _dusk(night: float) -> float:
-	return DayLight.NIGHT_POWER * night * (1.0 - smoothstep(BOUNCED, 1.0, night))
+	return DayLight.NIGHT_POWER * night
 
 
 static func _need(night: float) -> float:

@@ -12,6 +12,7 @@ extends SceneTree
 
 const Light := preload("res://world/open_light.gd")
 const OpenSky := preload("res://weather/open_sky.gd")
+const Grade := preload("res://landscape/grade.gd")
 const LAKE := preload("res://world/shaders/open_lake.gdshader")
 const KEYS: Array[StringName] = [
 	&"night", &"night_gain", &"moon_dir", &"cloud_day", &"cloud_shade", &"dusk_air",
@@ -59,6 +60,9 @@ const SLOPE := 0.155
 const FOGGED := 0.3
 const FOG_BLUR := 0.3
 const DOME_SEEN := 0.1
+## Sans éclairage global, ce qu'un tronc à couvert reçoit de la carte. Calé sur les images du lot 2 : h 1,5,
+## 1,6 et 2,2 sous les mêmes arbres.
+const TRUNK_DOME := 0.3
 ## Part de l'écart clair-sombre d'un gros nuage que l'aube doit garder, par heure.
 const RELIEF := {2.795: 0.5, 2.873: 0.8, 2.938: 0.8, 2.98: 0.8}
 const LIMIT := 3.5
@@ -72,7 +76,16 @@ var _bad := 0
 class Holder:
 	var near_material := ShaderMaterial.new()
 	var sun := Vector3.ZERO
-	var cloud := 0.0
+	var shade: Woods
+
+
+## Un bois, tel que `open_shade.gd` le dit.
+class Woods:
+	var eye := Vector2.ZERO
+	var cover := 1.0
+
+	func canopy_at(_at: Vector2) -> float:
+		return cover
 
 
 class Stand:
@@ -82,10 +95,15 @@ class Stand:
 	var _dome := ShaderMaterial.new()
 	var _water := ShaderMaterial.new()
 	var _contact := Holder.new()
-	var _grade := Holder.new()
+	var _grade := Grade.new()
+	var _profile := {"sdfgi": true}
 	var ground := Holder.new()
 
 	func _init() -> void:
+		_environment.sdfgi_enabled = true
+		_grade._sun = _sun
+		_grade._dome = _dome
+		add_child(_grade)
 		_sun.light_energy = 4.4
 		_environment.fog_light_color = Color(0.62, 0.66, 0.72)
 		_environment.fog_light_energy = 0.55
@@ -126,6 +144,8 @@ func _initialize() -> void:
 	_check("règle 11 : la fin d'un jour est le début du suivant", _near(ends, _read(land)))
 	_moons(land, light)
 	_dawn(land, light)
+	_notch(land, light)
+	_wooded(land, light)
 
 	var days := 0
 	var changed := 0
@@ -402,6 +422,126 @@ func _dawn(land: Stand, light: Light) -> void:
 			var sent: Vector3 = land._dome.get_shader_parameter("sun_dir")
 			behind = maxf(behind, absf(rad_to_deg(asin(sent.y)) - high))
 	_check("aube : %.2f° par seconde au plus, ciel en retard de %.3f°" % [pace * 60.0, behind], pace * 60.0 < 0.2 and behind < 0.05)
+
+
+## Du coucher à la nuit et de la nuit au lever, à la vitesse du jeu : l'étalonnage ne fait pas de cran quand
+## la lampe devient lune. Même calcul que `lift` dans `grade.gd`, qui éclaircit les ombres.
+func _notch(land: Stand, light: Light) -> void:
+	for span: Vector3 in [Vector3(1.0, 2.0, 3600.0), Vector3(2.0, 3.0, 9000.0)]:
+		var worst := 0.0
+		var at := 0.0
+		var before := -1.0
+		var toward := Vector3.ZERO
+		var power := 0.0
+		var swap := 0.0
+		for i in int((span.y - span.x) * span.z):
+			var hour := span.x + i / span.z
+			light.apply(hour)
+			var way: Vector3 = land._sun.basis.z
+			if land._grade.has_method(&"sun_way"):
+				way = land._grade.call(&"sun_way")
+			var day := 1.0 - light.night
+			var low := (1.0 - smoothstep(4.0, 16.0, rad_to_deg(asin(clampf(way.y, -1.0, 1.0))))) * day
+			var lift := 0.45 * low + 0.18 * (1.0 - low) * day
+			if before >= 0.0 and absf(lift - before) > worst:
+				worst = absf(lift - before)
+				at = hour
+			before = lift
+			# La lampe change de place d'un coup : elle doit être éteinte avant et après.
+			if toward != Vector3.ZERO and toward.angle_to(land._sun.basis.z) > 0.1:
+				swap = maxf(swap, maxf(power, land._sun.light_energy))
+			toward = land._sun.basis.z
+			power = land._sun.light_energy
+		var when := "soir" if span.x < 2.0 else "aube"
+		_check("%s : l'étalonnage bouge de %.4f par image au plus (h %.3f)" % [when, worst, at], worst < 0.004)
+		_check("%s : lampe à %.4f quand elle passe de l'un à l'autre" % [when, swap], swap < 0.01)
+
+
+## Sous les arbres : l'éclairage global ne se coupe pas, la nuit n'est jamais plus claire que le crépuscule,
+## et sans lune elle est plus sombre que sous la pleine lune, sans tomber au noir.
+func _wooded(land: Stand, light: Light) -> void:
+	var full := 1
+	var bare := 1
+	for day in range(1, 9):
+		var share: float = OpenSky.moon_share(OpenSky.moon_age(1, day))
+		full = day if share > OpenSky.moon_share(OpenSky.moon_age(1, full)) else full
+		bare = day if share < OpenSky.moon_share(OpenSky.moon_age(1, bare)) else bare
+	land.ground.shade = Woods.new()
+	for bounced: bool in [true, false]:
+		land._profile.sdfgi = bounced
+		light.day = full
+		light.apply(1.2)
+		land._environment.sdfgi_enabled = bounced
+		var cut := 0
+		var dusk := 0.0
+		var worst := 0.0
+		var least := INF
+		var kept := []
+		for day: int in [full, bare]:
+			light.day = day
+			for i in range(120, 281):
+				light.apply(i * 0.01)
+				cut += int(land._environment.sdfgi_enabled != bounced)
+				if i < 150 or i > 265:
+					continue
+				var lit := _under_trees(land)
+				if day == full and i == 150:
+					dusk = lit
+				worst = maxf(worst, lit / dusk)
+				least = minf(least, lit / dusk)
+				if i == 220:
+					kept.append(lit / dusk)
+		var how := "avec" if bounced else "sans"
+		_check("bois %s éclairage global : coupé à %d pas" % [how, cut], cut == 0)
+		_check("bois %s : la nuit monte à %.2f fois le crépuscule, et descend à %.2f" % [how, worst, least], worst <= 1.03 and least > 0.6)
+		_check("bois %s : à minuit, %.2f sous la pleine lune, %.2f sans lune" % [how, kept[0], kept[1]], kept[1] < kept[0] * 0.95)
+	land.ground.shade = null
+	# À découvert : sans lune, l'air de nuit tombe de moitié environ ; à l'aube, il ne lâche pas le sol.
+	light.day = full
+	light.apply(2.2)
+	var moonlit := _under_trees(land)
+	light.day = bare
+	light.apply(2.2)
+	var left := _under_trees(land) / moonlit
+	_check("à découvert, à minuit : %.2f fois l'air de la pleine lune sans elle" % left, left > 0.4 and left < 0.65)
+	# Avec éclairage global, sans lune, le sol du premier plan garde un fond : il tombait à un huitième.
+	land._profile.sdfgi = true
+	land._environment.sdfgi_enabled = true
+	light.apply(1.5)
+	var evening := _under_trees(land)
+	light.apply(2.2)
+	var floor_left := _under_trees(land) / evening
+	_check("à découvert, sans lune : %.2f fois l'air de h 1,5 sous l'éclairage global" % floor_left, floor_left > 0.4 and floor_left < 0.65)
+	light.apply(2.74)
+	var early := _far_ground(land)
+	light.apply(2.8)
+	var kept_far := _far_ground(land) / early
+	_check("aube : le sol garde %.2f de son air de h 2,74 à 2,80" % kept_far, kept_far > 0.75)
+	light.day = 1
+	land._profile.sdfgi = true
+	light.apply(0.0)
+	land._environment.sdfgi_enabled = true
+
+
+## Ce que la couleur d'ambiance donne au sol, hors de portée de l'éclairage global.
+func _far_ground(land: Stand) -> float:
+	var air := land._environment
+	return (1.0 - air.ambient_light_sky_contribution) * air.ambient_light_energy * air.tonemap_exposure
+
+
+## Ce qu'un tronc reçoit sous un couvert plein, hors lumière directe : par la carte si l'éclairage global
+## tourne, sinon par la couleur d'ambiance, que rien ne cache.
+func _under_trees(land: Stand) -> float:
+	var air := land._environment
+	var energy := air.background_energy_multiplier
+	var dusk: float = (land._dome.get_shader_parameter("dusk_air") as Vector3).dot(LUMA) * energy
+	if air.sdfgi_enabled:
+		# Une fois dans la carte, une fois dans l'éclairage global : mesuré sur les images de nuit-2.
+		return dusk * energy * air.tonemap_exposure
+	var from_sky := air.ambient_light_sky_contribution
+	var tone := air.ambient_light_color.srgb_to_linear().get_luminance()
+	var given := (1.0 - from_sky) * air.ambient_light_energy * tone + from_sky * dusk * TRUNK_DOME
+	return given * air.tonemap_exposure
 
 
 func _check(what: String, good: bool) -> void:

@@ -131,6 +131,8 @@ vec3 night_sky(vec3 dir, float spread, float moon_gain) {
 	float bare = min(open, mix(1.0, heap.a, cloud_hides));
 
 	float above = smoothstep(0.0, 0.10, dir.y) * (1.0 - wx_fog * 0.8);
+	// L'air mange les étoiles basses : un quart de magnitude par épaisseur d'air, dix épaisseurs à 5 degrés.
+	float clear_air = exp(-0.23 * (1.0 / (up + 0.025) - 1.0));
 	vec3 axis = normalize(vec3(0.50, 0.42, 0.76));
 	float off = dot(dir, axis);
 	float band = exp(-off * off * 16.0);
@@ -139,7 +141,7 @@ vec3 night_sky(vec3 dir, float spread, float moon_gain) {
 	vec3 milky = mix(vec3(0.016, 0.024, 0.052), vec3(0.052, 0.040, 0.042), dust * band) * band * (0.35 + 1.5 * dust * dust) * (1.0 - 0.7 * lane);
 	float wink = 0.85 + 0.15 * sin(TIME * 2.3 + dot(floor(dir * 330.0), vec3(1.7, 3.1, 2.3)));
 	vec3 stars = wide_stars(dir, spread) * wink + wide_stars(dir.zxy * 1.63, spread * 1.63) * (0.12 + 0.5 * band);
-	color += (stars * 1.1 + milky * milky_light * star_light) * star_light * above * bare * bare;
+	color += (stars * 1.1 + milky * milky_light * star_light) * star_light * above * clear_air * bare * bare;
 
 	// La lune, grossie pour qu'on la lise : mers sombres, bord adouci, halo.
 	float away = acos(clamp(mu, -1.0, 1.0));
