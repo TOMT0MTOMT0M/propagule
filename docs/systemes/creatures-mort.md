@@ -58,5 +58,6 @@ Preuve : `godot --headless --path godot --script res://locomotion/carcass_proof.
 - Le lit refermé des arthropodes laisse des bouts de patte en l'air. Ces corps ne sont plus tirés dans le jeu.
 - **Corps ailé : raté.** Dans Godot, les voiles restent dressées en l'air une fois le corps couché (vu le 27/12), et le corps repose sur ses pattes. À reprendre avec le lot de l'aile ; d'ici là, ne pas tuer un corps ailé en gros plan.
 - Longue bête à dix pattes : deux pieds passent sous le sol, de 19 cm au plus sur un sol plat (`carcass_proof.gd` le dit à chaque passage, `KNOWN DEFECT`).
+- **Corps à longues pattes (`sample(5)`) : raté.** Le ventre reste en l'air sur les cuisses, la tête perchée, l'œil ouvert (vu dans Godot le 27/12). En reprise.
 - Une tortue morte peut passer pour une bête affalée : seules la gueule et les paupières la distinguent.
 - Le banc et les tests ne prouvent ni l'étoffe des ailes, ni le duvet, ni les paupières, ni le jeu lui-même.
