@@ -220,7 +220,14 @@ rust_token_take() {
     if [ ! -e "$ticket" ]; then printf '%s\n%s %s\n' "$who" "$_dir" "$short" > "$ticket"
     elif [ $((waited % 30)) -eq 0 ]; then touch -c "$ticket"; fi
     _rust_next
-    if [ "$_next" != "${ticket##*/}" ]; then _why="mon tour"
+    if [ "$_next" != "${ticket##*/}" ]; then
+      _why="mon tour"
+      # Ticket de tête vivant mais figé (27/12 : quatre minutes perdues pour onze demandes) : on le retire. S'il se
+      # réveille, son propriétaire le récrit sous le même nom, donc à la même place.
+      if [ $((waited % 30)) -eq 0 ] && [ -n "$_next" ] &&
+        [ -n "$(find "$_rust_studio/rust.queue/$_next" -mmin +2 -delete -print 2>/dev/null)" ]; then
+        _rust_note "! ticket de tête figé depuis deux minutes, passé : $_next ($who)"
+      fi
     else
       _rust_disk
       if [ -n "$_room" ] && [ "$_room" -lt "$RUST_DISK_MIN" ]; then
