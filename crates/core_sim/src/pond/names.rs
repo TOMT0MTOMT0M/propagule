@@ -1,4 +1,5 @@
-//! Noms des lignées rivales : des syllabes, jamais une liste (règle 10).
+//! Noms des lignées rivales : des syllabes, jamais une liste (règle 10). Les espèces du monde s'en
+//! servent aussi, avec leurs propres finales (`fauna/names.rs`).
 
 use crate::Rng;
 
@@ -17,7 +18,7 @@ const INNER: [&str; 16] = [
 const VOWELS: [&str; 5] = ["a", "e", "i", "o", "u"];
 /// Voyelles après un « g », pour qu'il reste dur.
 const OPEN: [&str; 3] = ["a", "o", "u"];
-const ENDINGS: [&str; 12] = [
+pub(crate) const ENDINGS: [&str; 12] = [
     "a", "o", "ia", "ys", "or", "une", "ane", "ule", "ume", "io", "elle", "ore",
 ];
 
@@ -34,9 +35,9 @@ const BANNED: [&str; 46] = [
 pub fn draw(rng: &mut Rng, count: usize) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
     while names.len() < count {
-        let name = one(rng);
+        let name = one(rng, &ENDINGS);
         let taken = names.iter().any(|n| n.as_bytes()[0] == name.as_bytes()[0]);
-        if LETTERS.contains(&name.len()) && !taken && !BANNED.iter().any(|b| name.contains(b)) {
+        if !taken && is_fit(&name) {
             names.push(name);
         }
     }
@@ -46,12 +47,17 @@ pub fn draw(rng: &mut Rng, count: usize) -> Vec<String> {
     names
 }
 
+/// De la bonne longueur, et sans suite interdite.
+pub(crate) fn is_fit(name: &str) -> bool {
+    LETTERS.contains(&name.len()) && !BANNED.iter().any(|b| name.contains(b))
+}
+
 fn pick(rng: &mut Rng, from: &[&'static str]) -> &'static str {
     from[rng.below(from.len() as u32) as usize]
 }
 
-/// Une attaque ou une voyelle, une ou deux syllabes, une finale.
-fn one(rng: &mut Rng) -> String {
+/// Une attaque ou une voyelle, une ou deux syllabes, une finale. En minuscules.
+pub(crate) fn one(rng: &mut Rng, endings: &[&'static str]) -> String {
     let mut name = String::new();
     if rng.below(4) > 0 {
         name += pick(rng, &FIRST);
@@ -63,6 +69,6 @@ fn one(rng: &mut Rng) -> String {
         name += pick(rng, &VOWELS);
     }
     name += pick(rng, &INNER);
-    name += pick(rng, &ENDINGS);
+    name += pick(rng, endings);
     name
 }

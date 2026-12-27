@@ -705,14 +705,14 @@ func _die(cause: int, by: int) -> void:
 	_news = ""
 	_veil.fall(told, "%s : te relever à ton gîte" % _key())
 	_veil._title.text = "Morte au jour %d" % _sim.call("day")
+	_world._write()  # On peut partir d'ici : la partie reprend sur cette mort, pas avant.
 
 
 func _lie(_delta: float) -> void:
 	if _dead_since < 0.0:
-		# Une partie relue après une mort.
-		_die(now["cause"], now["killer"])
-	var pressed := Input.is_action_just_pressed("creature_act")
-	if _time - _dead_since > FALLEN and not _rising and pressed:
+		_die(now["cause"], now["killer"])  # Une partie relue après une mort.
+	var act: bool = Input.is_action_just_pressed("creature_act") and _world.hears("creature_act")
+	if _time - _dead_since > FALLEN and not _rising and act:
 		rise()
 
 

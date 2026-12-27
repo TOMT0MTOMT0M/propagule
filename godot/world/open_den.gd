@@ -7,6 +7,7 @@ const Den := preload("res://shore/den.gd")
 const Matter := preload("res://landscape/matter.gd")
 const OpenGround := preload("res://world/open_ground.gd")
 const Remains := preload("res://landscape/remains.gd")
+const OpenDenRoom := preload("res://world/open_den_room.gd")
 const Shapes := preload("res://landscape/shapes.gd")
 const Shelter := preload("res://landscape/shelter.gd")
 const STEP_MM := int(OpenGround.STEP) * 1000
@@ -32,6 +33,7 @@ func _init(land: Node3D, wanted: Den) -> void:
 	_land = land
 	ground = land.ground
 	den = wanted
+	den.room = OpenDenRoom.new()
 	_remains._ground = ground
 	_remains._layers = land._solids[0]
 	_remains._detail = land._solids[1]

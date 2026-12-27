@@ -32,6 +32,10 @@ const GROUPS := {
 		["creature_call", "Crier"],
 	],
 }
+## Gestes que le menu « Touches » ne propose pas : le monde ouvert n'écoute pas encore « Crier ».
+## L'action, sa touche et le réglage déjà enregistré restent, et l'ancienne rive l'entend. À vider
+## avec le lot S6 de `docs/specs/041-se-montrer.md`, où le geste devient « Se montrer ».
+const UNOFFERED: Array[String] = ["creature_call"]
 const PAD_NAMES := {
 	JOY_BUTTON_A: "A",
 	JOY_BUTTON_B: "B",

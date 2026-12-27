@@ -51,6 +51,10 @@ func _draw() -> void:
 			_seed()
 		&"climb":
 			_climb()
+		&"keep":
+			_keep()
+		&"alert":
+			_alert()
 		&"credits":
 			_credits()
 		_:
@@ -231,6 +235,23 @@ func _back() -> void:
 		_curve(Vector2(0.75, 0.5), Vector2(0.75, -0.3), Vector2(0.1, -0.3), Vector2(-0.7, -0.15))
 	)
 	_stroke(PackedVector2Array([Vector2(-0.25, -0.62), Vector2(-0.75, -0.15), Vector2(-0.2, 0.28)]))
+
+
+## Garder : une goutte descend dans la coque ouverte.
+func _keep() -> void:
+	_stroke(_arc(Vector2(0.0, 0.05), 0.78, 0.0, PI))
+	_stroke(PackedVector2Array([Vector2(0.0, -0.85), Vector2(0.0, 0.3)]), 0.06, 0.11)
+	_stroke(PackedVector2Array([Vector2(-0.32, 0.02), Vector2(0.0, 0.36), Vector2(0.32, 0.02)]))
+
+
+## Attention : un trait et son point dans une paroi à trois côtés.
+func _alert() -> void:
+	var wall := PackedVector2Array(
+		[Vector2(0.0, -0.8), Vector2(0.88, 0.7), Vector2(-0.88, 0.7), Vector2(0.0, -0.8)]
+	)
+	_stroke(wall)
+	_stroke(PackedVector2Array([Vector2(0.0, -0.28), Vector2(0.0, 0.2)]), 0.14)
+	_dot(Vector2(0.0, 0.45), 0.09)
 
 
 ## Trois gouttes reliées : ceux sur qui le jeu s'appuie.

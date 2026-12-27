@@ -522,8 +522,8 @@ impl HerdSim {
 
     /// Le corps d'une espèce, aux clés de `FaunaSim.species`, avec `diet` (0 broute, 1 petite proie,
     /// 2 chasse, 3 charogne, 4 de tout) et `temperament` (0 craintive, 1 territoriale, 2 chasseuse,
-    /// 3 sociable), `gap`, son écart, de -2 à 2, et `player_g`, la masse du joueur de référence, figée avec
-    /// la partie. Vide si elle n'en a pas.
+    /// 3 sociable), `gap`, son écart, de -2 à 2, `player_g`, la masse du joueur de référence, figée avec
+    /// la partie, et `name`, le nom de l'espèce. Vide si elle n'en a pas.
     #[func]
     fn body(&mut self, species: i64) -> VarDictionary {
         self.told(species, World::body)
@@ -538,12 +538,15 @@ impl HerdSim {
             return VarDictionary::new();
         };
         let (seed, known) = (world.fauna.seed, world.fauna.species.get(number as usize));
-        let nature = known.map(|s| (s.diet, s.temperament, gap_at(seed, s, RUNG)));
+        // Le nom vient de la règle, pas du corps : une bête relue de sa fiche garde le sien.
+        let nature = known.map(|s| (s.name(), s.diet, s.temperament, gap_at(seed, s, RUNG)));
         let player_g = world.book.player().mass_g;
-        let (Some((diet, temperament, gap)), Some(body)) = (nature, find(world, number)) else {
+        let (Some((name, diet, temperament, gap)), Some(body)) = (nature, find(world, number))
+        else {
             return VarDictionary::new();
         };
         let mut out = species_dictionary(body);
+        out.set("name", name.as_str());
         out.set("player_g", player_g as i64);
         out.set("diet", diet as i64);
         out.set("temperament", temperament as i64);

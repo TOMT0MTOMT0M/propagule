@@ -4,7 +4,7 @@
 //! [`Pond::draw`] tire, [`Pond::furnish`] pose le résultat dans un [`WorldConfig`]. Les bornes
 //! sont provisoires, à régler en jouant : on corrige le tirage, pas les règles de la phase.
 
-mod names;
+pub(crate) mod names;
 
 use creature_core::cell::{
     encode, planned_cell, resized, rim_distance, varied_cell, BodyPlan, CellRecipe, CellStats,

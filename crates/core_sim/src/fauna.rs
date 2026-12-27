@@ -11,6 +11,7 @@
 //! source (lot E7d), pas l'interface. Toutes les valeurs sont à régler en jouant.
 
 mod atlas;
+mod names;
 mod react;
 mod spread;
 
@@ -171,6 +172,11 @@ pub struct Species {
 }
 
 impl Species {
+    /// Son nom, unique dans son monde. Se recalcule, jamais sauvegardé.
+    pub fn name(&self) -> String {
+        name_of(self.body_seed, self.number)
+    }
+
     pub fn lives_in(&self, province: usize) -> bool {
         (self.range >> province) & 1 == 1
     }
@@ -198,6 +204,12 @@ impl Species {
     }
 }
 
+/// Le nom de l'espèce `number`, dont le corps se tire avec `body_seed` : de quoi retrouver la graine
+/// des corps de son monde, d'où partent tous ses noms.
+pub fn name_of(body_seed: u64, number: u32) -> String {
+    names::draw(body_seed.wrapping_sub(u64::from(number)), number)
+}
+
 /// La faune d'une partie.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Fauna {
@@ -220,6 +232,7 @@ enum Topic {
     Bodies = 4,
     Nature = 5,
     Drift = 6,
+    Names = 7,
 }
 
 fn topic_seed(seed: u64, topic: Topic, number: u32) -> u64 {

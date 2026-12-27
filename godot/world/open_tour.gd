@@ -253,9 +253,12 @@ static func _stays_deep(source: Object, spot: Vector2, way: Vector2, level: floa
 	return true
 
 
-## La course droite la plus unie qui coupe, à `RUN` / 2 mètres, une limite de recentrage : `at` et
+## La course droite la plus unie, longue de `run`, qui coupe
+## en son milieu une limite de recentrage : `at` et
 ## `way` (un axe). L'origine comptée un pas (`step`) derrière, le jeu recentre à `leash` mètres.
-static func crossing(source: Object, from: Vector2, step: float, leash: float) -> Dictionary:
+static func crossing(
+	source: Object, from: Vector2, step: float, leash: float, run := RUN
+) -> Dictionary:
 	var lakes: Array = by_distance(source.call("lakes"), from)
 	var near := lakes.filter(func(lake: Dictionary) -> bool: return lake["gap"] < 4000.0)
 	var best := {}
@@ -270,21 +273,24 @@ static func crossing(source: Object, from: Vector2, step: float, leash: float) -
 				var middle := from
 				middle[axis] = edge
 				middle[1 - axis] += k * 30.0
-				var rough := _roughness(source, middle, way, near)
+				var rough := _roughness(source, middle, way, near, run)
 				if rough < least:
 					least = rough
-					best = {"at": middle - way * RUN * 0.5, "way": way}
+					best = {"at": middle - way * run * 0.5, "way": way}
 	return best
 
 
 ## Le plus fort dénivelé par mètre le long de la course ; infini si elle touche l'eau.
-static func _roughness(source: Object, middle: Vector2, way: Vector2, lakes: Array) -> float:
+static func _roughness(
+	source: Object, middle: Vector2, way: Vector2, lakes: Array, run: float
+) -> float:
 	var worst := 0.0
-	var last := _height(source, middle - way * RUN * 0.5)
-	for i in range(1, 31):
-		var at := middle + way * RUN * (i / 30.0 - 0.5)
+	var last := _height(source, middle - way * run * 0.5)
+	var steps := ceili(run / 3.0)
+	for i in range(1, steps + 1):
+		var at := middle + way * run * (float(i) / steps - 0.5)
 		var tall := _height(source, at)
-		worst = maxf(worst, absf(tall - last) / (RUN / 30.0))
+		worst = maxf(worst, absf(tall - last) / (run / steps))
 		last = tall
 		if tall < 0.5:
 			return INF

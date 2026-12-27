@@ -4,7 +4,7 @@ extends SceneTree
 ##   godot --path godot --script res://game/world_passage_proof.gd -- --passage=… --out=<dossier>
 ##
 ## `resume` : « Continuer » mène au monde ouvert ; marche, note où elle est, revient au menu par
-## Échap, y retourne et compare. `shore` : « Ancienne rive », puis retour au menu. `again` : la
+## la pause, y retourne et compare. `shore` : « Ancienne rive », puis retour au menu. `again` : la
 ## lignée en cours est recommencée. `menu` : l'image du menu. `refused` : une rive d'avant, le
 ## disque refuse la vie, la porte reste fermée, puis s'ouvre. `unsaved` : une cellule qui ne s'écrit plus
 ## retient la croix de la fenêtre, une fois. Rend `PASSAGE: PASS`.
@@ -67,7 +67,7 @@ func _resume() -> void:
 	print("PASSAGE: walked %.1f m" % (Vector2(left["at"] - first["at"]).length() / 1000.0))
 	_check("it walks", Vector2(left["at"] - first["at"]).length() > 1000.0)
 	await _press(KEY_ESCAPE)
-	await _press(KEY_ESCAPE)
+	await _choose("Menu principal")
 	await _menu()
 	await _shot("menu-apres")
 	var back := await _through("Continuer")

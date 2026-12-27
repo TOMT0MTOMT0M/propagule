@@ -6,7 +6,7 @@
 
 Une bête barre l'eau. On appuie une fois : le corps se dresse et crie. Plus faible, elle cède ; égale, elle hésite ; plus forte, elle vient. Un geste envers les bêtes qui n'est ni fuir ni mordre. **Jalon :** phase créature (5).
 
-La touche « Crier » (V, Y), proposée dans les réglages et sans effet ici, devient **« Se montrer »**. L'action garde son nom (`creature_call`) et sa touche.
+La touche « Crier » (V, Y), proposée dans les réglages et sans effet ici, devient **« Se montrer »**. Depuis le 27/12, les menus ne la proposent plus (`Bindings.UNOFFERED`, `godot/ui/bindings.gd`) : le lot S6 vide cette liste. L'action garde son nom (`creature_call`) et sa touche.
 
 ## Règles
 

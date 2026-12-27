@@ -82,7 +82,7 @@ func open() -> void:
 
 func close() -> void:
 	if _left > 0.0:
-		_answer(false)
+		_answer(false, false)
 	super()
 
 
@@ -321,7 +321,8 @@ func _recenter() -> void:
 		position.y = roundf((room.size.y - size.y) * 0.5)
 
 
-func _answer(keep: bool) -> void:
+## `stay` : faux quand le menu se ferme ; l'écran suivant a déjà pris le focus.
+func _answer(keep: bool, stay := true) -> void:
 	_left = 0.0
 	if not keep:
 		Video.put("fullscreen", _previous)
@@ -329,4 +330,5 @@ func _answer(keep: bool) -> void:
 	refresh()
 	if visible:
 		show_page(0)
-		_screen.grab_focus()
+		if stay:
+			_screen.grab_focus()

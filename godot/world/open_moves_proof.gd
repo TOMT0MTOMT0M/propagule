@@ -9,6 +9,7 @@ extends SceneTree
 ## à travers un recentrage. Rend `MOVES: PASS` ; un contrôle qui n'a pas pu se faire est un échec,
 ## avec sa raison. La vie d'essai est `RECORD`, jamais une partie de joueur.
 
+const Tour := preload("res://world/open_tour.gd")
 const WORLD := "res://world/open_world.tscn"
 const RECORD := "user://essai-vol.sav.monde"
 ## Leçons réservées aux corps à voiles.
@@ -23,6 +24,8 @@ const WIDE := 3.0
 const ROOM := 35.0
 ## Relevés de la toile demandés avant puis après le recentrage.
 const READINGS := 30
+## Sol sec et uni demandé sous ce vol, la limite de recentrage au milieu (m).
+const FLIGHT := 200.0
 
 var _open_world: Variant
 var _options := {}
@@ -286,8 +289,7 @@ func _bed(world: Node3D) -> float:
 func _far() -> void:
 	_new_life(CreatureBody.sample(3))
 	var world := await _enter()
-	await _runway(world)
-	var room := _near_the_edge(world)
+	var room := await _near_the_edge(world)
 	var close := room > 45.0 and room < 160.0
 	if not _able_to("the sail through a move", close, "the edge is %.0f m away" % room):
 		return
@@ -350,20 +352,22 @@ func _far() -> void:
 		_check("sail, %s" % key, after[key] <= usual * 1.5 + 0.02)
 
 
-## Compte l'origine un pas plus loin, par le décalage du jeu, et tourne le corps vers le bord où
-## elle bougera d'elle-même : un vol ne dure pas les centaines de mètres qu'il faudrait sinon.
-## Rend la distance à ce bord (m).
+## Pose le corps devant une limite de recentrage, face à elle, et compte l'origine un pas derrière :
+## c'est ensuite le jeu, et lui seul, qui la bouge. Un vol ne dure pas les centaines de mètres qu'il
+## faudrait depuis un plat pris au hasard. Rend la distance à cette limite (m) ; `INF` si aucun sol
+## sec et uni n'y mène.
 func _near_the_edge(world: Node3D) -> float:
-	var at: Vector2 = _motor().position
-	var axis := int(absf(at.y) > absf(at.x))
-	var by := Vector2i.ZERO
-	by[axis] = 1 if at[axis] >= 0.0 else -1
-	world.shift_origin(by)
-	at = _motor().position
-	var way := Vector2.ZERO
-	way[axis] = signf(at[axis])
-	world._camera.face(atan2(way.x, way.y))
-	return _open_world.LEASH - absf(at[axis])
+	var source: RefCounted = world.land.ground.source
+	var here := Vector2(world.place_mm()) / 1000.0
+	var line: Dictionary = Tour.crossing(source, here, world.STEP, world.LEASH, FLIGHT)
+	if line.is_empty():
+		return INF
+	var way: Vector2 = line["way"]
+	await world.travel(line["at"], atan2(way.x, way.y))
+	world.shift_origin(Vector2i(-way))
+	var room: float = world.LEASH - (_motor().position as Vector2).dot(way)
+	print("MOVES: from %s towards %s, the edge is %.0f m away" % [line["at"], way, room])
+	return room
 
 
 func _tell(when: String) -> void:

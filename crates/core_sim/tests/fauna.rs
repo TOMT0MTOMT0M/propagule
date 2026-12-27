@@ -842,3 +842,20 @@ fn trust_moves_by_deeds_within_bounds() {
     assert_eq!(trust_after(Hunting, 25, Deed::DroveHunterOff), 30);
     assert_eq!(trust_after(Hunting, -90, Deed::Killed), -100);
 }
+
+/// Le nom part de la graine du monde et du numéro ; le tirage de la faune n'en sait rien.
+#[test]
+fn every_species_of_a_world_has_its_own_name() {
+    for seed in 1..=20 {
+        let names = |fauna: &Fauna| fauna.species.iter().map(Species::name).collect::<Vec<_>>();
+        let (map, fauna) = drawn(ORDINARY, seed);
+        let first = names(&fauna);
+        let again = Fauna::draw(seed, &map, fauna.birth).unwrap();
+        assert_eq!(first, names(&again));
+        println!("{seed}: {}", first.join(" "));
+        let mut heads: Vec<_> = first.iter().map(|n| &n[..3]).collect();
+        heads.sort_unstable();
+        heads.dedup();
+        assert_eq!(heads.len(), first.len(), "{seed}: {first:?}");
+    }
+}

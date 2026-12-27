@@ -30,7 +30,7 @@ La planète à plat, aux teintes du satellite (`satellite/tints.gd`). Ma positio
 
 ## Créature
 
-Les espèces de la faune de la partie et les corps du jeu, avec masse, milieu et façons de se déplacer. Filtre terrestres / aquatiques / volantes. Taille de ×0,25 à ×4 : la recette est refaite en Rust (`CreatureBody.resized`), la masse et les allures en découlent. Une recette hors bornes à cette taille est refusée avec un message.
+Les espèces de la faune de la partie, par leur nom ([la règle](especes-du-monde.md#le-nom-dune-espèce) ; leur numéro est dans le détail), et les corps du jeu, avec masse, milieu et façons de se déplacer. Filtre terrestres / aquatiques / volantes. Taille de ×0,25 à ×4 : la recette est refaite en Rust (`CreatureBody.resized`), la masse et les allures en découlent. Une recette hors bornes à cette taille est refusée avec un message.
 
 Vol et plongée se pilotent comme en jeu ([vivre-dans-le-monde.md](vivre-dans-le-monde.md), « Voler et plonger »). La liste n'a pas de nageur pur : les « aquatiques » sont les espèces du bord de l'eau ou plus rapides dans l'eau qu'à pied.
 

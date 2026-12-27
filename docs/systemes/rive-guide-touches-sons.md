@@ -4,7 +4,7 @@
 
 ## Ce que ça fait
 
-- **Touches réassignables** (options, « Touches », onglets « Dans l'eau » et « Sur la rive ») : clavier et manette. Une touche déjà prise dans le même groupe est échangée. « Rétablir par défaut ». Échap ou Start annule l'attente (décision 49).
+- **Touches réassignables** (options, « Touches », onglets « Dans l'eau » et « Sur la rive ») : clavier et manette. Une touche déjà prise dans le même groupe est échangée. « Rétablir par défaut ». Échap ou Start annule l'attente (décision 49). « Crier » n'y est plus proposé jusqu'à la [spec 041](../specs/041-se-montrer.md) ; sa touche (V, Y) et le réglage enregistré marchent encore sur la rive.
 - **Guide de la rive** : les phrases et les pastilles montrent la touche réellement assignée, clavier ou manette selon le dernier périphérique utilisé.
 - **Sons** branchés sur l'ambiance : faune selon la graine, neige creusée et projetée, plongeon et première inspiration, atterrissage, s'ébrouer, ailes (claquement, battement, plané), souffle selon l'effort, mâcher, boire, se coucher, pas sur la pierre.
 - Aussi dans ce commit : réglages d'image appliqués à la rive, cadrage plus stable en virage, nuits d'aurore plus claires.

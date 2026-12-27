@@ -88,6 +88,8 @@ func _show_group(group: String) -> void:
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		head.add_child(label)
 	for entry: Array in Bindings.GROUPS[group]:
+		if entry[0] in Bindings.UNOFFERED:
+			continue
 		var line := _line(_rows, entry[1])
 		for kind: String in ["key", "pad"]:
 			var cell := Button.new()

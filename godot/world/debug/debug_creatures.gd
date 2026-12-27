@@ -165,7 +165,8 @@ func _process(_delta: float) -> void:
 			_rows
 			. append(
 				{
-					"name": "Espèce %d" % _next_species,
+					# Une DLL d'avant les noms n'en donne pas.
+					"name": entry.get("name", "Espèce %d" % _next_species),
 					"number": _next_species,
 					"sample": -1,
 					"recipe": entry["recipe"],
@@ -256,7 +257,11 @@ func _tell(row: Dictionary) -> void:
 				% [able.get("swim_mode", "?"), able.get("swim", 0.0), able.get("dive", 0.0)]
 			),
 			"vol : %s (limite : %s)" % [able.get("flight", "?"), able.get("flight_limit", "?")],
-			"(tailles à ×1)",
+			(
+				"(tailles à ×1)"
+				if int(row["number"]) < 0
+				else "(tailles à ×1 ; espèce n° %d)" % row["number"]
+			),
 			"En l'air : Espace bat des ailes, Ctrl pique. Dans l'eau : Espace monte, Ctrl plonge.",
 		]
 	)

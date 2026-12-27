@@ -52,6 +52,21 @@ Conséquence : une partie rechargée refait la même faune depuis sa graine, sau
 - `react` : ce qu'une espèce fait selon son tempérament, l'écart, la confiance et la scène (ignore, approche, menace, charge, chasse, fuit). `may_press` limite les menaces simultanées, `trust_after` tient la confiance.
 - Au lieu de naissance, à tout cran : une espèce plus faible, une plus forte et dangereuse, une sociable. Lesquelles, la graine le dit.
 
+## Le nom d'une espèce
+
+Chaque espèce a un nom, le même partout où on la rencontre. Décision provisoire, à inscrire par `dir-jeu`.
+
+1. **Tiré de la graine, jamais dans une liste.** Les syllabes, la longueur (5 à 8 lettres, sans accent) et les suites interdites sont celles des rivales de la mare ([spec 021](../specs/021-mare-tiree.md), règle 10) : même module, `pond/names.rs`.
+2. **Des finales à elles** (`-ande`, `-erne`, `-inthe`, `-ombe`…), toutes en « e » : on dit « une Dalminde » sans hésiter, et une espèce ne porte jamais le nom d'une rivale, dans aucun monde.
+3. **Uniques dans leur monde.** Deux espèces d'un même monde ne commencent jamais par les trois mêmes lettres : on les distingue dès le début du mot. (Les rivales, elles, n'ont pas la même initiale ; à 56 espèces, c'est impossible.) D'un monde à l'autre, un nom peut revenir.
+4. **Un tirage à part.** Il part de la graine des corps de ce monde et du numéro de l'espèce ; il ne prend aucun dé à un autre tirage. Le nom d'une espèce ne dépend que de celles qui la précèdent, jamais de leur nombre.
+5. **Pas sauvegardé.** Il se recalcule, de la graine de la partie et du numéro : une espèce relue de sa fiche garde donc son nom. Changer une syllabe, une finale ou un mot interdit rebaptise les espèces des parties en cours : un test fige une liste.
+6. **Originaux et faciles à dire.** Sont écartés : les mots, prénoms et lieux connus (`WORDS`, comparés à l'oreille : « Kazerne » vaut « caserne »), les suites gênantes (`BANNED`, `AVOID`), les noms lourds (une paire de lettres redite, plus de deux « r », deux fois « nd » ou « ld »).
+
+Où on le lit : clé `name` de `HerdSim.body(espèce)` et de `adopt`, à côté de `habitat`, et le menu de debug. `FaunaSim.species`, un corps sans monde, n'en a pas.
+
+Question ouverte (provisoire) : le joueur apprend-il le nom d'une espèce avant d'avoir été tué par elle ? Pour l'instant non : seule la phrase de mort le dit (`open_life.gd`, `_cause`), « Une Dalminde t'a eue : 4 pattes, 80 kg. »
+
 ## Voir le résultat
 
 `cargo run --release -p core_sim --example fauna -- low_streets 1 2` écrit `out/qui-vit-ou.md` : deux parties au même lieu, qui vit là où l'on naît, chez deux voisines, puis une bête par paysage. Dans l'ordre : le lieu (`SITE_KEYS`), deux graines, et si l'on veut un autre fichier. Une carte se fait en 10 à 20 secondes.
@@ -134,6 +149,7 @@ Le défaut restant venait de la règle : une glace à deux espèces touchait tro
 | Part des régimes et des tempéraments | `DIET_WEIGHTS`, `manners` |
 | Distances de menace, de charge, de fuite ; paliers de confiance | `fauna/react.rs` |
 | Répartition sur la carte | `fauna/spread.rs` |
+| Noms : finales, mots écartés | `fauna/names.rs` ; syllabes et suites interdites communes aux rivales : `pond/names.rs` (y toucher change aussi les rivales) |
 
 La porte vers la carte est dans `fauna/atlas.rs`. Tout changement de tirage ou de table augmente `FAUNA_VERSION` et refait l'empreinte figée du test.
 
@@ -212,6 +228,7 @@ Une province compte si une espèce y change d'un tiers entre le premier et le si
 - Mode terre, règle 70 : chasseuses tenues au refuge, l'herbe perd un dixième au moins après le jour où les proies montent, dans 1 006 provinces sur 1 112 à 18 kg (1 001 ou 1 002 à 50 kg et plus), mais dans 851 seulement à 2,7 kg, sous les 80 % demandés. L'essai y échoue. Face au même pays laissé en paix, l'herbe y baisse pourtant dans 1 100 provinces : ces petites faunes vont vite, et l'essentiel de la baisse tombe sans doute dès le premier jour (pas vérifié).
 - Le mode terre d'`eco_sim` (section ci-dessus) n'est essayé que seul, sans le semis, la chasse ni une sauvegarde ; il attend E7-1b. L'eau garde ses propres règles, 40 espèces au plus.
 - `species_from` ne garde pas toujours le même animal quand un trait bouge un peu : ne pas y brancher de mutation (règle 74).
+- Noms : les mots écartés ont été relus à la main sur un bon millier de noms, sans dictionnaire. Un mot rare ou un nom de lieu peut passer : l'ajouter à `WORDS`.
 - Les dix lieux de naissance vont encore changer de place : relancer alors le compte et la page.
 - Deux lieux de naissance dans la même province ont la même faune à graine égale.
 - La glace, le désert et le marais font la moitié des provinces ; le maquis n'en a qu'une sur 287. La page le montre : c'est la carte, pas la faune.

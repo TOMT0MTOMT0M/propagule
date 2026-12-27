@@ -82,6 +82,7 @@ func focus_first(control: Control) -> void:
 
 
 func open() -> void:
+	_answer_hands(true)
 	show()
 	_first.grab_focus()
 	_fade(0.0, 1.0)
@@ -90,8 +91,16 @@ func open() -> void:
 func close() -> void:
 	if not visible:
 		return
+	_answer_hands(false)
 	_fade(1.0, 0.0)
 	_tween.tween_callback(hide)
+
+
+## Un menu qui s'efface se voit encore un instant : sans cela, une flèche pressée dans le menu
+## suivant y ramènerait la main, et elle se perdrait quand il disparaît.
+func _answer_hands(on: bool) -> void:
+	focus_behavior_recursive = FOCUS_BEHAVIOR_INHERITED if on else FOCUS_BEHAVIOR_DISABLED
+	mouse_behavior_recursive = MOUSE_BEHAVIOR_INHERITED if on else MOUSE_BEHAVIOR_DISABLED
 
 
 func _fade(from: float, to: float) -> void:

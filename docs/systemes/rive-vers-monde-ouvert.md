@@ -71,7 +71,7 @@ Conventions : les chemins partent de `T:\propagule`. `SS` = `godot/shore/shore_s
 | Première inspiration hors de l'eau | SS:1118 | déménager | Le passage de l'eau à l'air est le moment fort du jeu | S |
 | Sauteurs et filantes (petites bêtes qui fuient) | SS:662, `godot/shore/shore_critters.gd:10` | déménager | Vie à peu de frais, sans règle | M |
 | Lueur, yeux, éclairage d'appoint des corps | `godot/shore/shore_shine.gd` | refaire autrement | À juger en image : le monde ouvert a sa propre lumière | S |
-| Pause, options, Strate en jeu | `G:977` ; en face, Échap deux fois rend au menu `OW:477` | déménager | Lot D déjà écrit | M |
+| Pause, options, Strate en jeu | `G:977` ; en face, `godot/world/open_pause.gd` | pause et options faites ; Strate à déménager | [La pause du monde ouvert](menu-et-ecrans.md#la-pause-du-monde-ouvert) | S |
 | Secousses et éclairs réduits | `godot/game/comfort.gd:16` | déménager | Ne lit que `_shore` : réglage sans effet ailleurs | S |
 
 ## Tableau 2. Ce que le monde ouvert emprunte à la rive

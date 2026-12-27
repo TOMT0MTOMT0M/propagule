@@ -28,6 +28,7 @@ const OpenHerds := preload("res://world/open_herds.gd")
 const OpenLand := preload("res://world/open_land.gd")
 const OpenLife := preload("res://world/open_life.gd")
 const OpenMoves := preload("res://world/open_moves.gd")
+const OpenPause := preload("res://world/open_pause.gd")
 const Rebase := preload("res://world/rebase.gd")
 const SaveFile := preload("res://game/save_file.gd")
 const RibbonPilot := preload("res://world/ribbon_pilot.gd")
@@ -54,6 +55,9 @@ const SAVE_EVERY := 45.0
 ## L'âge écrit dans la vie d'une lignée.
 const AGE := "world"
 ## Ce qu'une naissance porte toujours (`game/open_door.gd`, `settle`).
+## Options qui jouent à la place du joueur.
+const PILOTED: Array[String] = ["ribbon", "autoplay", "shots", "life", "debug-shots", "debug-keys"]
+const LOST := "La partie n'a pas pu être gardée."
 const BIRTH: Array[String] = ["seed", "site", "cell", "born", "body", "trame"]
 const GAME := "res://scenes/game.tscn"
 const PASSAGE := "res://game/trame_passage.gd"
@@ -72,7 +76,7 @@ const SKIN_SIZE := 0.44
 const NOWHERE := Vector2(1.0e7, 1.0e7)
 
 ## Posé par le menu (`game/open_door.gd`) : `seed`, `site`, `fresh` (une vie neuve), `menu` (on y
-## retourne par Échap), `record` (le fichier d'une lignée). Les arguments de la ligne de commande
+## retourne par la pause), `record` (le fichier d'une lignée). Les arguments de la ligne de commande
 ## passent devant, sauf devant ce fichier.
 static var launch := {}
 ## Ce qui passe devant la ligne de commande au prochain chargement (changement de graine du debug).
@@ -88,6 +92,14 @@ var is_open := false
 ## Ce que la Trame a donné au corps, avec les clés de `WildSim.open` (`senses`, `upkeep`,
 ## `temper`) ; vide sans lignée. `open_life.gd` le lit.
 var build := {}
+## Un menu est ouvert (`show_menu`). Ce n'est pas « le monde attend » : un pays partagé
+## continuerait derrière.
+var in_menu := false
+## Le monde attend (`set_paused`) ; la musique baisse en le lisant.
+var paused := false
+## Un joueur est devant : quitter la fenêtre met en pause. Faux pour un parcours automatique ou une
+## preuve (`--script`), dont la fenêtre perd la main dès qu'une autre s'ouvre.
+var watched := false
 ## Recentrages faits, et durée du plus long (µs).
 var moves := 0
 var move_cost := 0
@@ -122,6 +134,8 @@ var _since_save := 0.0
 var _time := 0.0
 ## Le menu de debug ; nul sans `--debug`, et rien n'en est alors chargé.
 var _debug: CanvasLayer
+## Le menu de pause ; nul devant un pilote et tant que le monde n'est pas ouvert.
+var _pause: OpenPause
 var _save := SAVE
 ## La vie de la lignée ; vide pour la vie sans lignée et les pilotes.
 var _record := {}
@@ -136,8 +150,10 @@ var _old_life := ""
 var _old_species := ""
 ## Propre à cette vie : une version d'avant ne l'écrit pas, et sa vie se distingue ainsi de `.bak`.
 var _id := ""
-## Le joueur sait que sa partie n'a pas pu être écrite : il peut partir quand même.
+## La croix de la fenêtre a été retenue une fois : la seconde part, gardé ou non.
 var _warned := false
+## La dernière écriture a raté.
+var _unkept := false
 
 
 func _ready() -> void:
@@ -153,6 +169,8 @@ func _ready() -> void:
 		options.erase("at")
 		options.merge(again, true)
 		again = {}
+	var led := func(one: String) -> bool: return options.has(one)
+	watched = get_tree().get_script() == null and not PILOTED.any(led)
 	if options.has("ribbon"):
 		var kind: GDScript = {"walk": RibbonWalk, "lake": RibbonLake, "trunk": RibbonTrunk}.get(
 			options["ribbon"], RibbonPilot
@@ -199,6 +217,8 @@ func _ready() -> void:
 			_leave_blind()
 		return
 	await _wake(saved)
+	if _pilot == null:
+		_add_pause()
 
 
 ## Le corps de la lignée, avec sa robe ; sans lignée, celui d'essai.
@@ -340,7 +360,7 @@ func _wake(saved: Dictionary) -> void:
 	is_open = true
 	print("OPEN WORLD: open, top speed %.1f m/s" % player.motor.top_speed)
 	if options.has("menu") and _pilot == null and not options.has("autoplay"):
-		# Venu du jeu, comme sur la rive : la caméra tourne tout de suite, Échap rend la souris.
+		# Venu du jeu, comme sur la rive : la caméra tourne tout de suite.
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if not _record.is_empty() and options.has("autoplay"):
 		_end_tour()
@@ -454,7 +474,65 @@ func swap_body(fresh: Creature) -> void:
 	_moves.settle()
 
 
+# --- La pause ---
+
+
+## Derrière le rideau : bâtir ces menus prend du temps.
+func _add_pause() -> void:
+	_pause = OpenPause.new(self)
+	add_child(_pause)
+	for child in get_children():
+		if child is Conductor:
+			# La musique baisse sans se couper.
+			child.process_mode = PROCESS_MODE_ALWAYS
+
+
+## Le menu peut s'ouvrir : ni pendant un voyage, ni sous le menu de debug, qu'Échap ferme d'abord.
+func can_show_menu() -> bool:
+	return is_open and (_debug == null or not _debug.is_menu_open())
+
+
+## Le monde peut s'arrêter. La mort, elle, suit son cours derrière le menu.
+func can_pause() -> bool:
+	return can_show_menu() and _moves.can_act()
+
+
+## Une commande que le menu a rendue muette, ou un menu ouvert : la mort n'écoute pas.
+func hears(action: String) -> bool:
+	return not in_menu and (_pause == null or not _pause.is_mute(action))
+
+
+## Arrête ou relance l'arbre entier : heure, besoins, bêtes, corps, sons, compteur de sauvegarde.
+## Le sol solide reste en place et tout compte en temps de jeu : rien ne se rattrape.
+func set_paused(on: bool) -> void:
+	paused = on
+	get_tree().paused = on
+
+
+## Un menu s'ouvre ou se ferme devant ce joueur, que le monde attende ou non : sa souris, son
+## affichage. L'ouvrir garde la vie.
+func show_menu(on: bool) -> void:
+	in_menu = on
+	_life._layer.visible = not on
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if on else Input.MOUSE_MODE_CAPTURED
+	if not on:
+		return
+	if not write_now():
+		# Dit dans le menu, puis à la reprise, sans attendre la fin du message d'avant.
+		_life._told_until = 0.0
+		_pause.tell(LOST)
+
+
+## Écrit la partie à la demande du joueur ; faux si elle n'a pas pu l'être.
+func write_now() -> bool:
+	var kept := _write()
+	if kept:
+		_since_save = 0.0
+	return kept
+
+
 func _exit_tree() -> void:
+	get_tree().paused = false
 	get_tree().auto_accept_quit = true
 	# D'abord : la suite libère le corps, dont la sauvegarde lit la place.
 	_write()
@@ -706,11 +784,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			_camera.zoom(0.9)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			_camera.zoom(1.1)
-	elif event.is_action_pressed("ui_cancel"):
-		var free := Input.mouse_mode == Input.MOUSE_MODE_VISIBLE
-		if options.has("menu") and free and _may_leave():
-			get_tree().change_scene_to_file(GAME)
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event.is_action_pressed("creature_jump") and _moves.can_act():
 		player.jump()
 
@@ -795,13 +868,23 @@ func _know(saved: Dictionary) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST and _may_leave():
 		get_tree().quit()
+	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_open:
+		# Alt+Tab : la pause, ou au moins la souris, qu'un clic dans la fenêtre reprend.
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		if watched and _pause != null and can_pause():
+			_pause.show_pause()
 
 
-## Avant de rendre la place au menu. Si la vie ne s'écrit pas, le dire et rester, une fois.
-func _may_leave() -> bool:
-	if _write() or _warned:
+## Avant de rendre la place au menu : la vie s'écrit. Si elle ne peut pas, on reste et le menu le
+## dit, sauf si le bouton pressé annonçait un départ sans garder (`anyway`).
+func _may_leave(anyway := false) -> bool:
+	if _write() or anyway or _warned:
 		return true
 	_warned = true
+	if in_menu:
+		_pause.tell(LOST)
+	elif _pause != null and can_show_menu():
+		_pause.show_pause()
 	return false
 
 
@@ -885,8 +968,14 @@ func _keep(told: Dictionary) -> bool:
 	var clear := not _crowded or (_file.put_aside() and _file.put_aside(SaveFile.ASIDE, ".bak"))
 	if not clear or not _file.write(told):
 		push_error("OPEN WORLD: cannot write " + _save)
-		_life._say_words("La partie n'a pas pu être gardée. Réessaie, ou pars sans elle.")
+		_life._say_words(LOST)
+		_unkept = true
 		return false
+	if _unkept:
+		# Ce n'est plus vrai : la phrase ne se lit pas à la reprise.
+		_life._queue.erase(LOST)
+		_life._told_until = 0.0
+	_unkept = false
 	_crowded = false
 	_warned = false
 	return true

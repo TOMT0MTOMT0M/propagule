@@ -14,7 +14,9 @@
 - **Manger ou boire.** Un repas et de l'eau douce à portée : le besoin le plus bas, à égalité manger. Touche tenue, on finit d'abord ce qu'on a commencé, jusqu'à 95 % (`SATED`). `Wild::needs_water`, `need` dans l'état du pont : le besoin le plus bas (0 manger, 1 boire).
 - **Assez bu.** « Boire » n'est proposé que sous 95 % d'eau à pied (`SATED`) et sous 70 % à la nage (`AFLOAT`), où l'eau est toujours à portée. Touche tenue, la gorgée continue au-delà ; lâchée, il faut redescendre sous le seuil. La mer suit la même règle.
 - **Au gîte.** Le jour, manger et boire ce qui est à portée passent d'abord ; dès le crépuscule, dormir. On est à l'abri dans les deux cas.
-- **Mourir.** La cause est toujours dite, avec le numéro de l'espèce si une bête a tué. On se relève au dernier gîte où l'on dormait quand l'aube est venue ; y passer ne suffit pas. Réserves à moitié au moins, l'heure ramenée une minute et demie avant le crépuscule si elle était plus tardive, le jour gardé, 30 s de répit (60 s en Calme). La première mort est rattrapée sur place, une fois.
+- **Voir son corps au gîte.** La caméra est celle de la rive (`shore_camera.gd`), à quelques écarts près. L'œil posé compte les racines fines, qui n'arrêtent rien mais cachent le corps, et peut se mettre dehors, face à l'entrée, si le corps remplit l'abri (`open_den_room.gd`). Autour du corps, il se rapproche avant qu'une racine ne passe entre eux, et reprend son recul doucement ; un corps qui part vers l'œil posé dehors le mène devant lui au lieu de le dépasser (`open_camera.gd`). Au réveil, s'il n'y a pas de place derrière le corps, la vue et les commandes partent du côté où l'œil est : sortir, c'est alors venir vers soi. S'endormir juge les places de l'œil sur une dizaine d'images. Se retourner au fond prend sept à dix secondes à un corps de 730 kg à 1,7 t : mesuré au banc sans affichage (sol plat, pattes de 0,3 à 2 m), pas en jeu. Preuve : `godot/world/den_camera_proof.gd` (`--into=<dossier>` obligatoire), `DEN CAMERA: PASS`. En fenêtre le 27/12 : le petit corps (5,8 kg) passe.
+- **Limite : le gîte est trop petit pour un grand corps.** Au banc, la vue reste nette jusqu'à 186 kg (patte de 0,95 m). Au-delà, l'œil n'a plus la place de se tenir entre le corps et les parois : à 217 kg, en fenêtre, il entre dans la paroi une à six images à chaque passage de l'entrée, et ne se pose pas devant le corps au réveil. C'est l'abri qu'il faudra agrandir, pas la caméra (lot à part). `--body=grand` rend `DEN CAMERA: LIMIT` avec le poids, et non un échec, si rien d'autre que la vue ne manque.
+- **Mourir.** La cause est toujours dite, avec le nom de l'espèce si une bête a tué ([la règle](especes-du-monde.md#le-nom-dune-espèce)). La mort s'écrit aussitôt : on peut quitter devant son voile. On se relève au dernier gîte où l'on dormait quand l'aube est venue ; y passer ne suffit pas. Réserves à moitié au moins, l'heure ramenée une minute et demie avant le crépuscule si elle était plus tardive, le jour gardé, 30 s de répit (60 s en Calme). La première mort est rattrapée sur place, une fois.
 - **Dehors la nuit.** Tapi, au sec et sous un couvert, le froid du lieu est plafonné à 100 % : qui a chaud au crépuscule finit la nuit avec 10 % de chaleur, partout. Debout ou mouillé, on meurt de froid avant l'aube, même au froid ordinaire ; tapi au sec mais à découvert, on ne survit qu'à moins de 110 %.
 
 ## En jeu
@@ -70,7 +72,7 @@ Les touches de la rive, sans menu de debug. Code : `godot/world/open_moves.gd` ;
 - **Sons** : battements, toile, plané, surface passée, retombée, étouffement sous l'eau ; ceux de la rive, préparés par `open_world_sound.gd` (`TRAVELS`). En vol, la musique continue ; sous l'eau, elle se tait (`conductor.gd`).
 - **Survoler un lac** ne mouille pas : la règle reçoit alors une profondeur nulle (`open_life.gd`).
 - **Caméra** : sous l'eau d'un lac, l'œil reste entre le fond et la surface de ce lac (`open_camera.gd`).
-- **Preuve** : `godot/world/open_moves_proof.gd`, vraies touches, `--moves=wings`, `bare` ou `far`, `MOVES: PASS`. Un contrôle qui n'a pas pu se faire est un échec, avec sa raison. Lancés le 26/12 : les trois passent, `LIFE` et `DEBUG KEYS` aussi. Pas vu en pleine qualité, ni joué par Tom.
+- **Preuve** : `godot/world/open_moves_proof.gd`, vraies touches, `--moves=wings`, `bare` ou `far`, `MOVES: PASS`. Un contrôle qui n'a pas pu se faire est un échec, avec sa raison. Lancés le 26/12 : les trois passent, `LIFE` et `DEBUG KEYS` aussi. Le 27/12, `wings` et `bare` passent ; `far` cherche maintenant lui-même 200 m secs et unis en travers d'une limite de recentrage (`open_tour.gd`, `crossing`), et passe. Pas vu en pleine qualité, ni joué par Tom.
 
 Manque :
 
@@ -94,13 +96,13 @@ Manque :
 - **Recommencer** (« Laisser vivre sans toi », [page de lignée](menu-et-ecrans.md)) copie les deux fichiers sous `.ancienne`, puis `.ancienne-2`…, à la première écriture de la vie neuve. Rien n'est recouvert ; une copie identique ne se répète pas. Un fichier ne s'efface que si sa copie est la même à l'octet près. Si la copie échoue, la vie neuve ne s'écrit pas et l'ancienne reste en place.
 - **Graine différente** : si une version d'avant a recommencé la lignée entre-temps, le `.monde` d'une autre graine n'est pas repris ; il est copié `.ancienne` à la naissance suivante.
 - **Départ par argument** (`--start=` autre que `menu`) : la partie d'essai (`partie-essai…`), jamais celle du joueur.
-- **Souris** : prise à l'ouverture, comme sur la rive ; Échap la rend, Échap encore revient au menu.
+- **Souris** : prise à l'ouverture, comme sur la rive. Échap ouvre la pause, où tout s'arrête : [menu-et-ecrans.md](menu-et-ecrans.md), « La pause du monde ouvert ».
 - **`--debug`** : la vie d'une lignée est lue, jamais écrite.
 - **Sans carte graphique** : retour au menu ; en `--autoplay` sans écran, la ligne « GAME: end of the tour ».
 - **Preuves** : `godot/game/save_safety_proof.gd` (pannes, sans affichage), `SAVE SAFETY: PASS` ; `godot/game/world_passage_proof.gd` (vraies touches, menu compris), `PASSAGE: PASS`.
 - **Limites** : les réserves au départ que promet La Trame (étoffe non dépensée) ne valent que sur la rive ; les dépôts de la Strate gagnés au passage ne sont pas annoncés ; une machine sans calcul graphique revient au menu sans explication.
 
-Manque en jeu : les parois du gîte n'arrêtent pas le corps, creuser une racine n'a pas de geste, boiterie sans animation propre, ciel de nuit, météo (toujours clair), menu de pause.
+Manque en jeu : creuser une racine n'a pas de geste, boiterie sans animation propre, ciel de nuit, météo (toujours clair).
 
 ## Pour le pont
 

@@ -4,7 +4,137 @@ extends "res://shore/shore_camera.gd"
 
 const OpenLakes := preload("res://world/open_lakes.gd")
 
+## L'œil qui tourne autour du corps, au gîte : secondes d'avance avec lesquelles il voit une racine
+## arriver, puis vitesses auxquelles son bras se raccourcit et se rallonge (par seconde).
+const ROUND_AHEAD := 0.2
+const ROUND_IN := 12.0
+const ROUND_OUT := 3.0
+## Recherches de `den_room.gd` par image quand on s'endort sans avoir attendu.
+const SEEKS := 3
+## Secondes d'avance avec lesquelles l'œil cherche sa place autour d'un corps qui marche au gîte.
+const DEN_AHEAD := 0.3
+
 var lakes: OpenLakes
+## Durée de l'image, bras lissé de `_go_round` (négatif : rien à suivre), et s'il a servi.
+var _step := 0.0
+var _round_arm := -1.0
+var _went_round := false
+## Au départ du gîte : où l'œil posé était autour du corps, à plat, et de combien on l'a mené.
+var _parted := Vector2.ZERO
+var _led := 0.0
+## On dort, et la place de l'œil est trouvée.
+var _found := false
+## Où le corps sera dans `DEN_AHEAD` secondes, depuis là où il est, sans passer les parois.
+var _ahead := Vector3.ZERO
+
+
+func follow(
+	delta: float,
+	player: Creature,
+	resting: bool,
+	brooding: bool,
+	autopilot: bool,
+	clock: float,
+	jolt: float
+) -> void:
+	_step = delta
+	_went_round = false
+	var asleep := resting and _find_bed(player.motor.speed)
+	_found = asleep
+	super(delta, player, asleep, brooding, autopilot, clock, jolt)
+	if not _went_round:
+		_round_arm = -1.0
+
+
+## S'endormir : les places de l'œil se jugent sur une dizaine d'images, pas en une seule. Jusque-là,
+## la vue reste celle d'avant.
+func _find_bed(speed: float) -> bool:
+	# Corps qu'on vient de poser là : le cadrage est dû tout de suite, comme sur la rive.
+	if _found or not _anchor.is_finite():
+		return true
+	# Tant qu'il glisse encore, la recherche serait à refaire.
+	if speed < REST_LEAVE:
+		for i in SEEKS:
+			if _find_inside():
+				return true
+	return false
+
+
+## Le corps qui part vers l'œil posé le mène devant lui : s'il le dépassait, la vue se
+## retournerait.
+func _frame_still(
+	delta: float, player: Creature, brooding: bool, resting: bool, fresh: bool
+) -> void:
+	super(delta, player, brooding, resting, fresh)
+	var gap := Vector2(_still_eye.x - _anchor.x, _still_eye.z - _anchor.z)
+	if fresh or brooding or resting or _settled or _still <= 0.0:
+		_parted = gap
+		_led = 0.0
+		return
+	var way := _parted.normalized()
+	var by := _parted.length() - gap.dot(way)
+	if by > 0.0:
+		var shift := Vector3(way.x, 0.0, way.y) * by
+		_still_eye += shift
+		_still_at += shift
+		_led += by
+
+
+## Une racine franchie en tournant autour d'un grand corps ne fait pas bondir l'œil d'un mètre : il
+## la voit venir, se rapproche avant elle, et ne reprend du champ que doucement.
+func _go_round(eye: Vector3, target: Vector3, still: float) -> Vector3:
+	var arm := super(eye, target, still) - target
+	var length := arm.length()
+	var goal := length
+	# `_left` n'est posé que tant que le corps se repose.
+	var pace := DEN_SETTLE if _left.is_finite() else -DEN_LEAVE
+	for part: float in [0.5, 1.0]:
+		# 1,5 : la pente la plus raide de `smoothstep`.
+		var then := clampf(still + pace * 1.5 * ROUND_AHEAD * part, 0.0, 1.0)
+		goal = minf(goal, (super(eye, target, then) - target).length())
+	# Mené par le corps, l'œil a quitté la place qu'on savait bonne.
+	var led := smoothstep(0.0, 0.3, _led)
+	if led > 0.0:
+		var held := minf(length, maxf(_arm_free(target, arm, length), _need() * 0.7))
+		goal = minf(goal, lerpf(length, held, led))
+	_went_round = true
+	if _round_arm < 0.0:
+		_round_arm = goal
+	else:
+		var rate := ROUND_IN if goal < _round_arm else ROUND_OUT
+		_round_arm = lerpf(_round_arm, goal, _ease(rate, _step))
+	var between := maxf(1.0 - smoothstep(0.7, 1.0, still), led) * smoothstep(0.0, 0.3, still)
+	return target + arm * lerpf(1.0, _round_arm / maxf(length, 0.001), between)
+
+
+## Corps posé d'un coup là où l'œil n'a pas de place derrière lui : la main commande du côté que
+## l'image montre. Sinon l'œil, devant, ferait le tour du corps dès qu'il sort.
+func _keep_off(eye: Vector3, target: Vector3, delta: float, fresh: bool) -> Vector3:
+	_ahead = Vector3(_pace.x, 0.0, _pace.z) * DEN_AHEAD
+	_ahead = _ahead.limit_length(_arm_free(target, _ahead, _ahead.length()))
+	eye = super(eye, target, delta, fresh)
+	if fresh and _swing != 0.0:
+		yaw -= _swing
+		_swing = 0.0
+	return eye
+
+
+## La place autour d'un corps qui marche se juge aussi là où il va : l'œil met du temps à tourner.
+func _room_along(target: Vector3, way: Vector2, up: float) -> float:
+	var free := super(target, way, up)
+	if _ahead.length_squared() < 0.0025:
+		return free
+	return minf(free, super(target + _ahead, way, up))
+
+
+## En quittant le gîte, l'œil rend peu à peu la place où il glissait : la rive la lâche d'un coup,
+## et la vue d'un grand corps y saute d'un demi-mètre.
+func _glide(eye: Vector3, target: Vector3, delta: float, fresh: bool) -> Vector3:
+	# Parti avant la fin du fondu : la vue repart d'où il l'avait prise. Le regard a tourné depuis,
+	# et la rive reprend l'œil derrière lui, d'un bond.
+	if _left.is_finite() and not _settled and not _found and not fresh:
+		_cradle = Basis(Vector3.UP, yaw + _peek).inverse() * _left
+	return eye.lerp(super(eye, target, delta, fresh), smoothstep(0.0, 1.0, _nest))
 
 
 func _above_grass(_eye: Vector3, _delta: float, _share: float, _fresh: bool) -> float:
