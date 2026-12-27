@@ -1441,19 +1441,22 @@ fn the_same_seed_sows_the_same_groups_on_firm_ground() {
     println!("{groups} groupes sur {squares} carrés, empreinte {print:#x}");
     assert!(groups * 10 > squares * 3, "{groups} sur {squares}");
     assert_eq!(
-        print, 0x0993_5e10_5a50_b3b0,
+        print, 0x5621_19e4_5bda_94c0,
         "nouvelle empreinte : monter HERDS_VERSION"
     );
 }
 
-/// Faux dans la mer, même gelée, ou sur une pente de 40° : on ne va pas plus loin tout droit.
+/// Faux dans la mer, même gelée, dans un lac ou sur une pente de 40° : on ne va pas plus loin tout droit.
 fn walkable(ground: &Ground<WorldMap>, at: Vec2) -> bool {
     let height =
         |i: i64, j: i64| ground.height_mm(i64::from(at.x) + i * 750, i64::from(at.y) + j * 750);
     let east = f64::from(height(1, 0) - height(-1, 0)) / 1_500.0;
     let south = f64::from(height(0, 1) - height(0, -1)) / 1_500.0;
-    let sea = ground.map().waters()[cell_at(at)] == Water::Sea;
-    !(sea || height(0, 0) < 500 || east.hypot(south) > 0.839)
+    let cell = cell_at(at);
+    let sea = ground.map().waters()[cell] == Water::Sea;
+    let lake = ground.map().lake_level_mm(cell);
+    let drowned = lake.is_some_and(|level| height(0, 0) < level);
+    !(sea || drowned || height(0, 0) < 500 || east.hypot(south) > 0.839)
 }
 
 /// Une naissance : son nom, sa place, la faune tirée pour elle.

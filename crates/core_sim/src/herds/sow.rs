@@ -15,7 +15,7 @@ use crate::wild::water::basin_within;
 use crate::{Rng, Vec2};
 
 /// À incrémenter dès que le semis change : l'empreinte figée des tests change avec lui.
-pub const HERDS_VERSION: u32 = 3;
+pub const HERDS_VERSION: u32 = 4;
 
 /// Côté d'un carré. Il divise les deux côtés du monde, un nombre pair de fois. Justifié par la
 /// mesure de la règle 19 (`docs/systemes/troupeaux.md`).
@@ -26,12 +26,23 @@ pub const ROWS: i32 = DEPTH_MM / SIDE_MM;
 pub const MOST: u32 = 8;
 
 /// Aucun groupe plus près du bord de son carré : entre deux rangées, une ligne droite passe à 88 m
-/// au plus de l'une ou de l'autre. En montagne, après [`CENTRAL`] essais, tout le carré sert.
+/// au plus de l'une ou de l'autre. Après [`CENTRAL`] refus, tout le carré sert, à [`EDGE_MM`] près :
+/// deux groupes voisins gardent donc le double entre leurs milieux.
 const MARGIN_MM: i32 = 40_000;
 const EDGE_MM: i32 = 8_000;
-/// Places essayées dans un carré, puis places de bêtes essayées autour du milieu d'un groupe.
+/// Aucune bête plus près du bord du carré de son groupe : deux bêtes de deux groupes se posent à
+/// 8 m l'une de l'autre au moins.
+const ASIDE_MM: i32 = 4_000;
+/// Places tirées vers le milieu du carré ; puis places voisines, en spirale depuis ce milieu : la
+/// première qui convient est la plus visible. Le pas de la spirale, et assez de places pour couvrir
+/// le carré jusqu'à ses coins.
 const CENTRAL: u32 = 12;
-const TRIES: u32 = 36;
+const NEARBY: u32 = 44;
+const STRIDE_MM: i64 = 12_000;
+const _: () = assert!(
+    NEARBY as i64 * STRIDE_MM * STRIDE_MM >= 2 * (SIDE_MM as i64 / 2 - EDGE_MM as i64).pow(2)
+);
+/// Places de bêtes essayées autour du milieu d'un groupe.
 const SLOTS: u32 = 20;
 /// Hauteur au-dessus de la mer, au moins : la même marge que les arbres.
 const DRY_MM: i32 = 1_200;
@@ -142,8 +153,7 @@ impl Sowing {
     pub fn around_birth(mut self, ground: &Ground<WorldMap>, at: Vec2) -> Self {
         self.birth = Some(at);
         self.strong.clear();
-        // Les bêtes d'un groupe débordent un peu de leur carré.
-        let near: Vec<Group> = (squares_around(at, SHELTERED_MM + EDGE_MM).iter())
+        let near: Vec<Group> = (squares_around(at, SHELTERED_MM).iter())
             .filter_map(|(_, square)| self.sow(ground, *square))
             .filter(|group| (STRONG_FROM_MM..SHELTERED_MM).contains(&closest(group, at)))
             .collect();
@@ -161,7 +171,7 @@ impl Sowing {
     }
 
     /// Le groupe d'un carré, s'il en porte un. Ne lit que la carte et le sol : l'ordre des appels ne
-    /// change rien. Compter 0,4 ms, davantage en montagne ; peut
+    /// change rien. Compter 2 ms à la première lecture du sol, 0,2 ensuite ; peut
     /// se faire sur un autre fil.
     pub fn sow(&self, ground: &Ground<WorldMap>, square: u32) -> Option<Group> {
         let (column, row) = (square as i32 % COLUMNS, square as i32 / COLUMNS);
@@ -183,12 +193,15 @@ impl Sowing {
         let first = Rng::new(self.fauna.seed ^ 0x4845_5244_5300_0000).next_u64();
         let mut rng = Rng::new(first ^ u64::from(square).wrapping_mul(0x9E37_79B9_7F4A_7C15));
         let seed = rng.next_u64();
-        (0..TRIES).find_map(|turn| {
-            let margin = if turn < CENTRAL { MARGIN_MM } else { EDGE_MM };
-            let mut place = |from: i32| from + rng.range(margin, SIDE_MM - margin);
-            let at = Vec2 {
-                x: place(corner[0]),
-                y: place(corner[1]),
+        (0..CENTRAL + NEARBY).find_map(|turn| {
+            let at = if turn < CENTRAL {
+                let mut place = |from: i32| from + rng.range(MARGIN_MM, SIDE_MM - MARGIN_MM);
+                Vec2 {
+                    x: place(corner[0]),
+                    y: place(corner[1]),
+                }
+            } else {
+                nearby(middle, seed as u32, turn - CENTRAL)?
             };
             let (pick, crowd, turn) = (rng.next_u64(), rng.next_u64(), rng.next_u64());
             if self
@@ -213,7 +226,8 @@ impl Sowing {
                 let (least, most) = numbers(species.diet);
                 let count = Rng::new(crowd).range(least as i32, most as i32) as usize;
                 while places.len() < count {
-                    let Some(at) = slots.find(|at| firm(ground, lakes, *at)) else {
+                    let fits = |at: &Vec2| inside(corner, *at) && firm(ground, lakes, *at);
+                    let Some(at) = slots.find(fits) else {
                         break;
                     };
                     places.push(at);
@@ -378,6 +392,24 @@ pub fn squares_around(at: Vec2, radius: i32) -> Vec<(i32, u32)> {
     squares
 }
 
+/// Cette place de bête est-elle dans le carré, à [`ASIDE_MM`] du bord au moins ?
+fn inside([x, y]: [i32; 2], at: Vec2) -> bool {
+    let kept = ASIDE_MM..=SIDE_MM - ASIDE_MM;
+    kept.contains(&(at.x - x).rem_euclid(WIDTH_MM)) && kept.contains(&(at.y - y))
+}
+
+/// La place voisine de ce rang autour du milieu d'un carré ; `None` hors du carré, ou trop près de son
+/// bord. `turn` : d'où part la spirale.
+fn nearby(middle: Vec2, turn: u32, rank: u32) -> Option<Vec2> {
+    let far = (STRIDE_MM * STRIDE_MM * i64::from(rank)).isqrt() as i32;
+    let by = Vec2 { x: far, y: 0 }.rotated(turn.wrapping_add(rank * GOLDEN) as u16);
+    let most = SIDE_MM / 2 - EDGE_MM;
+    (by.x.abs() <= most && by.y.abs() <= most).then(|| Vec2 {
+        x: middle.x + by.x,
+        y: middle.y + by.y,
+    })
+}
+
 /// La terre ferme, hors de la mer, des lacs, des vasques et des cases de rivière de la carte, sur une
 /// pente où l'on se tient.
 fn firm(ground: &Ground<WorldMap>, lakes: &Lakes, at: Vec2) -> bool {
@@ -409,7 +441,59 @@ fn firm(ground: &Ground<WorldMap>, lakes: &Lakes, at: Vec2) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fauna::{births, provinces};
     use crate::planet::basins_near;
+    use std::collections::BTreeMap;
+
+    /// Un groupe refusé vers le milieu cherche une place voisine : un carré dont le quart est ferme en
+    /// porte un, dans ses limites, et jamais collé à celui d'à côté.
+    #[test]
+    fn a_refused_group_finds_a_place_in_its_square() {
+        let ground = Ground::world(1);
+        let map = ground.map();
+        let lakes = Lakes::shared(map);
+        let places = map.birthplaces();
+        let fauna = Fauna::draw(1, &provinces(map), births(map)[1].1).expect("une naissance");
+        let sowing = Sowing::new(&fauna);
+        let (mut moved, mut groups) = (0, BTreeMap::<u32, Group>::new());
+        for (_, square) in
+            (places.iter().take(5)).flat_map(|(_, at)| squares_around(*at, 1_000_000))
+        {
+            let (column, row) = (square as i32 % COLUMNS, square as i32 / COLUMNS);
+            let point = |i: i32, j: i32| Vec2 {
+                x: column * SIDE_MM + i,
+                y: row * SIDE_MM + j,
+            };
+            let Some(group) = sowing.sow(&ground, square) else {
+                let half = SIDE_MM / 2;
+                let biome = map.climate_at(point(half, half)).biome;
+                let bare = matches!(biome, Biome::Desert | Biome::Ice);
+                let grid =
+                    (0..196).map(|k| point(12_000 + k % 14 * 8_000, 12_000 + k / 14 * 8_000));
+                let kept = grid.filter(|at| firm(&ground, &lakes, *at)).count();
+                assert!(
+                    bare || kept < 196 / 4,
+                    "carré {square} : {kept} places fermes sur 196"
+                );
+                continue;
+            };
+            let away = [group.at.x - column * SIDE_MM, group.at.y - row * SIDE_MM];
+            assert!(away
+                .iter()
+                .all(|v| (EDGE_MM..=SIDE_MM - EDGE_MM).contains(v)));
+            moved += u32::from(
+                away.iter()
+                    .any(|v| !(MARGIN_MM..SIDE_MM - MARGIN_MM).contains(v)),
+            );
+            for other in groups.values().filter(|other| other.id != square) {
+                let gap = (group.places.iter()).map(|at| closest(other, *at)).min();
+                assert!(gap >= Some(2 * ASIDE_MM), "carrés {square} et {}", other.id);
+            }
+            groups.insert(square, group);
+        }
+        println!("{} groupes, dont {moved} déplacés", groups.len());
+        assert!(moved > 20 && groups.len() > 500, "{moved} {}", groups.len());
+    }
 
     /// Aucune bête ne se sème dans une vasque ni à moins de `RIM_MM` de son cercle ; plus loin, si.
     #[test]
