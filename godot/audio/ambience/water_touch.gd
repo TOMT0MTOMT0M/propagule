@@ -3,7 +3,8 @@ extends Node
 ## `docs/son/eau-touchee.md`) : l'écoute du signal `touched` de `landscape/water_stir.gd`, joueur et
 ## bêtes. Aucun rythme inventé ici, aucune recette neuve. `open_world_sound.gd` le crée si
 ## `water_heard`, et relaie `moved` et `clear`. Au-dessus de la force 1, une grande chute : un choc
-## plus grave, la cavité qui se referme, la pluie qui retombe, aux instants de l'image.
+## plus grave, la cavité qui se referme, la pluie qui retombe, aux instants de l'image, et presque
+## plus de bulles.
 ##   setup(ambience)                  une fois : le nœud `world_ambience`
 ##   touched(kind, at, force, body)   relié au signal ; `step` n'est pas écouté
 ##   dive(entering, speed)            la tête du joueur passe la surface (m/s)
@@ -40,48 +41,76 @@ const SPRAY_S := 0.7
 const HEFT_DB := 5.0
 const PITCH := Vector2(0.65, 1.2)
 const MOST_DB := -9.5
+## Le plafond d'une entrée, plus bas pour laisser sa place à une grande chute, et rejoint en
+## arrondi à partir de `x` : un corps plus lourd n'est jamais plus discret. Au-dessus de la force 1,
+## il remonte à `MOST_DB` sur `LEAP_FADE`.
+const LEAP_DB := Vector2(-14.0, -13.1)
+const LEAP_FADE := 0.31
 ## Une brasse est plus basse que les remous dont elle est faite.
 const STROKE_PITCH := 0.78
 
-# --- Une grande chute : force 1 à 2, à l'entrée seulement ---
-## La loi de l'image (`landscape/water_stir_burst.gd`), recopiée pour que chaque son tombe avec ce
-## qu'on voit ; `water_touch_proof.gd` compare les deux. Force : v / `FULL_MS`, 1 au plus, plus les
+# --- Une grande chute : l'image ---
+## La loi de `landscape/water_stir_burst.gd`, recopiée pour que chaque son tombe avec ce qu'on
+## voit ; `water_touch_proof.gd` compare les deux. Force : v / `FULL_MS`, 1 au plus, plus les
 ## décades d'énergie au-delà de `OVER_J`, sur `OVER_SPAN`.
 const FULL_MS := 5.0
 const OVER_J := 1000.0
 const OVER_SPAN := 1.5
 ## Nappe : part de v²/2g, au plus tant de fois la taille du corps. Colonne : tant de fois la nappe,
-## plus ce que la force dépasse, et au plus tant de v²/2g.
+## plus tant selon ce que la force dépasse.
 const CROWN := Vector2(0.68, 3.2)
-const COLUMN := Vector2(0.6, 0.9)
+const COLUMN := Vector2(0.35, 0.25)
 const CROWN_J := Vector2(120.0, 900.0)
 const CROWN_MS := Vector2(3.2, 5.0)
+## Les gouttes les plus hautes volent tant de fois plus longtemps que la nappe, que la colonne.
+const LAST_DROP := Vector2(1.12, 1.02)
 ## Rayon de la boule d'eau du même poids, en tailles du corps ; la cavité se referme après tant de
 ## √(rayon / g) : selon la taille du corps, presque pas la hauteur (Glasheen et McMahon 1996).
 const BALL := 0.62
 const SEAL := 2.2
 const G := 9.81
-## Le choc : à force 2, tant de fois plus grave, jamais plus fort. La nappe qui se déchire l'élargit
-## (`TORN_DB` au-dessus de la pluie) : un choc sur l'eau n'est pas une note, il couvre deux octaves.
+
+# --- Une grande chute : le son, dosé par ce que la force dépasse 1, à l'entrée seulement ---
+## Ce qui s'ajoute ou se retire le fait en fondu sur ce début : pas de marche à force 1.
+const OVER_FADE := 0.15
+## D'un bond un peu fort (`x`) à une vraie chute (`y`).
+const GROWN := Vector2(0.25, 0.7)
+## Le choc : à force 2, tant de fois plus grave.
 const SLAM_PITCH := 0.7
-const TORN_DB := 4.0
+## `dive_in` claque pendant `STRIKE_S` (à sa hauteur d'origine), un bruit large ; puis il
+## glougloute, et chaque bulle est une note. Le claquement monte de `STRIKE_DB` ; les bulles tombent
+## à `GURGLE_DB.x`, puis à `y` quand la pluie culmine, et s'arrêtent avec elle.
+const STRIKE_DB := 2.0
+const STRIKE_S := 0.075
+const STRIKE_FADE_S := 0.06
+const GURGLE_DB := Vector2(-9.0, -17.0)
+const SILENT_DB := -60.0
 ## La cavité qui se referme : une succion, d'autant plus grave que la bulle est grosse (fréquence
 ## propre en 1 / rayon, et plus basse quand la chute est rapide : Liu et coll. 2026). Le son gonfle
-## pendant `SEAL_LEAD_S` à sa hauteur d'origine : il part d'autant plus tôt.
-const SEAL_DB := Vector2(-15.0, -6.0)
+## pendant `SEAL_LEAD_S` à sa hauteur d'origine : il part d'autant plus tôt. Il gonfle deux fois ;
+## `SEAL_CUT_S` ne garde que la première.
+const SEAL_DB := Vector2(-14.0, -6.0)
 const SEAL_PITCH := Vector2(0.3, 0.7)
 const SEAL_BALL_M := 0.153
 const SEAL_DROP := 0.8
 const SEAL_LEAD_S := 0.12
+const SEAL_CUT_S := Vector2(0.16, 0.25)
 ## La nappe déchirée, puis les gouttes qui retombent en pluie : l'averse de la rive, ralentie, sous
-## une enveloppe.
+## une enveloppe. La déchirure (`TORN_DB`, contre la pluie) élargit le choc d'un corps léger ; un
+## lourd est déjà au plafond, elle n'y ferait que travailler le limiteur.
 const RAIN := "downpour"
-const RAIN_DB := Vector2(-13.0, -6.0)
+const RAIN_DB := Vector2(-4.5, -1.0)
 const RAIN_PITCH := Vector2(0.75, 0.5)
 const RAIN_FLOOR_DB := -40.0
 const RAIN_DIP_DB := -16.0
-## Ces deux-là entrent en fondu sur ce début de dépassement : pas de marche à force 1.
-const OVER_FADE := 0.15
+const TORN_DB := Vector2(5.5, -14.0)
+## Les gouttes s'arrêtent avec l'image ; l'eau brassée continue, une mousse qui pétille et
+## s'éteint : la même averse, tant de dB sous la pluie, jusqu'à `x` secondes pour un corps de `KG`
+## kg à la force 1, `y` fois plus à la force 2, et plus pour un gros corps, comme les bulles d'un
+## bond.
+const FOAM_DB := -17.0
+const FOAM := Vector2(2.1, 1.2)
+const FOAM_LEAST_S := 0.3
 
 # --- Ne pas faire une machine ---
 ## Écarts tirés à chaque son : niveau (dB), hauteur ; puis ceux d'une brasse, et son retard (s).
@@ -152,7 +181,8 @@ func setup(ambience: Node) -> void:
 
 
 ## Une voix : ses lecteurs, un par couche d'un même événement, et le dernier pour la pluie d'une
-## grande chute. `late` : ceux qui attendent leur heure, [heure, lecteur]. `rain` : {at, curve, db}.
+## grande chute. `late` : ceux qui attendent leur heure, [heure, lecteur]. `shaped` : ceux dont le
+## niveau suit une courbe, {player, at, curve, db}.
 func _new_slot(bus: StringName) -> Dictionary:
 	var players: Array[AudioStreamPlayer] = []
 	for i in PARTS + 1:
@@ -160,7 +190,7 @@ func _new_slot(bus: StringName) -> Dictionary:
 		player.bus = bus
 		add_child(player)
 		players.append(player)
-	var slot := {"players": players, "late": [], "rain": {}, "leaving": false}
+	var slot := {"players": players, "late": [], "shaped": [], "leaving": false}
 	return slot.merged({"at": Vector3.ZERO, "reach": 1.0, "db": -80.0, "since": -INF})
 
 
@@ -212,8 +242,7 @@ func follow(delta: float, ear: Transform3D, own: Node3D) -> void:
 			if part[0] <= _time:
 				part[1].play()
 		slot["late"] = slot["late"].filter(func(part: Array) -> bool: return part[0] > _time)
-		if not slot["rain"].is_empty():
-			_rain(slot)
+		slot["shaped"] = slot["shaped"].filter(_shape)
 	var others: Array[Dictionary] = []
 	for event in _queue:
 		if event["id"] == own.get_instance_id():
@@ -240,7 +269,7 @@ func clear() -> void:
 	_pass = {}
 	for slot in _own + _herd:
 		slot["late"] = []
-		slot["rain"] = {}
+		slot["shaped"] = []
 		slot["leaving"] = true
 
 
@@ -260,6 +289,7 @@ func _process(delta: float) -> void:
 
 
 ## Les couches d'un événement : [famille, niveau (dB), hauteur, retard (s)], la plus forte d'abord.
+## Une grande chute y ajoute une courbe à certaines : [secondes après le choc, dB].
 static func parts_of(kind: StringName, blow: float, mass_kg: float) -> Array[Array]:
 	var force := minf(blow, 1.0)
 	var ratio := maxf(mass_kg, 0.05) / KG
@@ -282,20 +312,70 @@ static func parts_of(kind: StringName, blow: float, mass_kg: float) -> Array[Arr
 		&"stroke":
 			var db := lerpf(STROKE_DB.x, STROKE_DB.y, force)
 			parts.append(["wake_eddy", db, pitch * STROKE_PITCH, 0.0])
+	var top := -INF
 	for part in parts:
-		part[1] = minf(part[1] + heft, MOST_DB)
-	if blow > 1.0:
-		var fall := fall_of(blow, mass_kg)
-		var over: float = fall["over"]
-		var deep := clampf(SEAL_PITCH.y * SEAL_BALL_M / fall["ball"], SEAL_PITCH.x, SEAL_PITCH.y)
-		for part in parts:
-			if part[0] == "dive_in":
-				part[2] *= lerpf(1.0, SLAM_PITCH, over)
-		var db := lerpf(SEAL_DB.x, SEAL_DB.y, over) + _fade_in(over)
-		deep = maxf(deep * lerpf(1.0, SEAL_DROP, over), SEAL_PITCH.x)
-		parts.append(["boue", db, deep, maxf(fall["seal"] - SEAL_LEAD_S / deep, 0.0)])
+		top = maxf(top, part[1] + heft)
+	var most := minf(top, MOST_DB)
+	if kind == &"enter":
+		most = lerpf(_leap_db(top), most, smoothstep(0.0, LEAP_FADE, blow - 1.0))
+	for part in parts:
+		part[1] += heft
+		if most < top:
+			part[1] += most - top
+	if kind == &"enter" and blow > 1.0:
+		parts = _big_fall(parts, blow, mass_kg)
 	parts.sort_custom(func(a: Array, b: Array) -> bool: return a[1] > b[1])
 	return parts
+
+
+static func _leap_db(db: float) -> float:
+	var room := LEAP_DB.y - LEAP_DB.x
+	return db if db <= LEAP_DB.x else LEAP_DB.y - room * exp((LEAP_DB.x - db) / room)
+
+
+## 0 pour un bond, 1 pour une vraie chute.
+static func _grown(blow: float) -> float:
+	return smoothstep(GROWN.x, GROWN.y, blow - 1.0)
+
+
+## Les couches d'un bond, changées en celles d'une chute de cette force : le claquement plus
+## grave et plus fort, les bulles qui s'effacent, plus de gouttes isolées (de pures
+## notes), et la cavité.
+static func _big_fall(parts: Array[Array], blow: float, mass_kg: float) -> Array[Array]:
+	var over := minf(blow - 1.0, 1.0)
+	var fall := fall_of(blow, mass_kg)
+	var part_in := smoothstep(0.0, OVER_FADE, over)
+	var found: Array[Array] = []
+	for part in parts:
+		if part[0] == "dive_in":
+			var strike := STRIKE_DB * _grown(blow)
+			part[1] += strike
+			part[2] *= lerpf(1.0, SLAM_PITCH, over)
+			var till: float = STRIKE_S / part[2]
+			var full := maxf(fall["full"], till + 0.1)
+			part.append(
+				[
+					[0.0, 0.0],
+					[till, 0.0],
+					[till + STRIKE_FADE_S, part_in * (GURGLE_DB.x - strike)],
+					[full, part_in * (GURGLE_DB.y - strike)],
+					[maxf(fall["end"], full + 0.05), part_in * SILENT_DB]
+				]
+			)
+		elif part[0] == "mouth_drip":
+			if part_in >= 1.0:
+				continue
+			part[1] += linear_to_db(sqrt(1.0 - part_in))
+		found.append(part)
+	var deep := clampf(SEAL_PITCH.y * SEAL_BALL_M / fall["ball"], SEAL_PITCH.x, SEAL_PITCH.y)
+	deep = maxf(deep * lerpf(1.0, SEAL_DROP, over), SEAL_PITCH.x)
+	var db := lerpf(SEAL_DB.x, SEAL_DB.y, over) + _fade_in(over)
+	var late := maxf(fall["seal"] - SEAL_LEAD_S / deep, 0.0)
+	var cut := [
+		[0.0, 0.0], [late + SEAL_CUT_S.x / deep, 0.0], [late + SEAL_CUT_S.y / deep, SILENT_DB]
+	]
+	found.append(["boue", db, deep, late, cut])
+	return found
 
 
 static func _fade_in(over: float) -> float:
@@ -304,7 +384,8 @@ static func _fade_in(over: float) -> float:
 
 ## Ce que l'image montre d'une grande chute, retrouvé de sa force et de la masse du corps : `over`,
 ## ce que la force doit à l'énergie ; `ball` (m) ; `seal`, la cavité se referme (s) ; `crown` et
-## `column`, durées de vol de la nappe et de la colonne (s) ; `landed`, tout est retombé (s).
+## `column`, durées de vol de la nappe et de la colonne (s) ; `landed`, tout est retombé (s) ;
+## `full` et `end`, la pluie culmine puis se tait (s).
 static func fall_of(force: float, mass_kg: float) -> Dictionary:
 	# La vitesse d'entrée : la seule qui donne cette force à cette masse.
 	var low := 0.0
@@ -320,15 +401,17 @@ static func fall_of(force: float, mass_kg: float) -> Dictionary:
 	var size := pow(mass_kg / 1000.0, 1.0 / 3.0)
 	var drop := high * high / (2.0 * G)
 	var tall := minf(CROWN.x * drop, CROWN.y * size)
-	var jet := minf(tall * (COLUMN.x + over), COLUMN.y * drop) if over > 0.0 else 0.0
+	var jet := tall * (COLUMN.x + COLUMN.y * over) if over > 0.0 else 0.0
 	var whole := smoothstep(CROWN_J.x, CROWN_J.y, joules) * smoothstep(CROWN_MS.x, CROWN_MS.y, high)
 	var tempo := sqrt(BALL * size / G)
 	var crown := 2.0 * sqrt(2.0 * tall * lerpf(0.6, 1.0, whole) / G)
 	var column := 2.0 * sqrt(2.0 * jet / G)
 	var seal := SEAL * tempo
-	var landed := maxf(1.12 * crown + tempo, seal + tempo + 1.02 * column)
+	var landed := maxf(LAST_DROP.x * crown + tempo, seal + tempo + LAST_DROP.y * column)
 	var found := {"over": over, "ball": BALL * size, "seal": seal, "landed": landed}
-	return found.merged({"crown": crown, "column": column})
+	found.merge({"crown": crown, "column": column, "full": 0.9 * crown})
+	found["end"] = maxf(landed, maxf(seal + column, found["full"] + 0.1)) + 0.1
+	return found
 
 
 static func _over(joules: float) -> float:
@@ -337,31 +420,35 @@ static func _over(joules: float) -> float:
 
 ## La pluie d'une chute : son niveau et sa hauteur, et sa courbe, [secondes après le choc, dB].
 ## D'abord la nappe qui se déchire ; puis, à `from`, ses premières gouttes retombent : la pluie
-## culmine avec les plus hautes, tient avec celles de la colonne et s'éclaircit jusqu'à la dernière.
+## culmine avec les plus hautes, tient avec celles de la colonne et s'éclaircit jusqu'à la dernière,
+## à `end` ; la mousse, elle, s'éteint après.
 static func rain_of(force: float, mass_kg: float) -> Dictionary:
 	var fall := fall_of(force, mass_kg)
-	var over: float = fall["over"]
+	var over := clampf(force - 1.0, 0.0, 1.0)
 	var crown: float = fall["crown"]
-	var column: float = fall["seal"] + fall["column"]
-	var full := 0.9 * crown
+	var full: float = fall["full"]
 	var held := maxf(fall["seal"] + 0.7 * fall["column"], full + 0.05)
-	var late := maxf(column, held + 0.05)
-	var end := maxf(fall["landed"], late) + 0.1
+	var late := maxf(fall["seal"] + fall["column"], held + 0.05)
+	var torn := lerpf(TORN_DB.x, TORN_DB.y, over)
+	var end := maxf(fall["end"], late + 0.05)
+	var foam := FOAM.x * pow(mass_kg / KG, 0.15) * lerpf(1.0, FOAM.y, over)
 	return {
 		"db": lerpf(RAIN_DB.x, RAIN_DB.y, over) + _fade_in(over),
 		"pitch": lerpf(RAIN_PITCH.x, RAIN_PITCH.y, over),
 		"curve":
 		[
-			[0.0, TORN_DB - 6.0],
-			[0.03, TORN_DB],
-			[0.12, TORN_DB - 3.0],
+			[0.0, torn - 6.0],
+			[0.03, torn],
+			[0.12, torn - 3.0],
 			[0.55 * crown, RAIN_DIP_DB],
 			[full, 0.0],
 			[held, -3.0],
 			[late, -13.0],
-			[end, RAIN_FLOOR_DB]
+			[end, FOAM_DB],
+			[maxf(foam, end + FOAM_LEAST_S), RAIN_FLOOR_DB]
 		],
 		"from": 0.55 * crown,
+		"end": end,
 	}
 
 
@@ -428,7 +515,7 @@ func _sound_other(event: Dictionary, ear: Transform3D) -> void:
 static func _busy(slot: Dictionary) -> bool:
 	return (
 		not slot["late"].is_empty()
-		or not slot["rain"].is_empty()
+		or not slot["shaped"].is_empty()
 		or slot["players"].any(func(player: AudioStreamPlayer) -> bool: return player.playing)
 	)
 
@@ -443,7 +530,7 @@ func _strike(slot: Dictionary, event: Dictionary, fall: float, own: bool) -> voi
 	var tune := _rng.randf_range(1.0 - bend, 1.0 + bend)
 	var parts := parts_of(event["kind"], event["force"], event["mass"])
 	slot["late"] = []
-	slot["rain"] = {}
+	slot["shaped"] = []
 	slot["players"][PARTS].stop()
 	slot["leaving"] = false
 	slot["since"] = _time
@@ -460,6 +547,11 @@ func _strike(slot: Dictionary, event: Dictionary, fall: float, own: bool) -> voi
 		player.volume_db = part[1] + fall + shift
 		player.pitch_scale = part[2] * tune
 		slot["db"] = maxf(slot["db"], player.volume_db)
+		if part.size() > 4:
+			var curve: Array = part[4]
+			slot["shaped"].append(
+				{"player": player, "at": _time, "curve": curve, "db": player.volume_db}
+			)
 		if part[3] + wait > 0.0:
 			slot["late"].append([_time + part[3] + wait, player])
 		else:
@@ -477,27 +569,29 @@ func _start_rain(slot: Dictionary, event: Dictionary, db: float, tune: float) ->
 		return
 	var rain := rain_of(event["force"], event["mass"])
 	player.pitch_scale = rain["pitch"] * tune
-	slot["rain"] = {"at": _time, "curve": rain["curve"], "db": rain["db"] + db}
-	_rain(slot)
+	var layer := {"player": player, "at": _time, "curve": rain["curve"], "db": rain["db"] + db}
+	slot["shaped"].append(layer)
+	_shape(layer)
+	# Jamais deux fois le même morceau de l'averse.
+	player.play(_rng.randf() * player.stream.get_length())
 
 
-## Une image de pluie : le niveau suit la courbe ; jamais deux fois le même morceau de l'averse.
-func _rain(slot: Dictionary) -> void:
-	var player: AudioStreamPlayer = slot["players"][PARTS]
-	var rain: Dictionary = slot["rain"]
-	var curve: Array = rain["curve"]
-	var now: float = _time - rain["at"]
+## Une image d'une couche qui suit sa courbe ; faux quand la courbe est finie. Une couche presque
+## intacte (force à peine au-dessus de 1) garde alors son niveau et finit seule.
+func _shape(layer: Dictionary) -> bool:
+	var player: AudioStreamPlayer = layer["player"]
+	var curve: Array = layer["curve"]
+	var now: float = _time - layer["at"]
 	if now >= curve[-1][0]:
-		player.stop()
-		slot["rain"] = {}
-		return
+		if curve[-1][1] <= RAIN_FLOOR_DB:
+			player.stop()
+		return false
 	var next := 1
 	while now >= curve[next][0]:
 		next += 1
 	var way := inverse_lerp(curve[next - 1][0], curve[next][0], now)
-	player.volume_db = rain["db"] + lerpf(curve[next - 1][1], curve[next][1], way)
-	if not player.playing:
-		player.play(_rng.randf() * player.stream.get_length())
+	player.volume_db = layer["db"] + lerpf(curve[next - 1][1], curve[next][1], way)
+	return true
 
 
 ## Jamais celle d'avant.

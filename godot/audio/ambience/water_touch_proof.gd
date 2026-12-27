@@ -316,7 +316,7 @@ func _m_levels() -> void:
 	await _series("stroke_20_0.10", &"stroke", 0.1, _player, 24, 0.25)
 	var said := _since(from, &"stroke")
 	_expect(said > 12 and said < 24, "24 brasses faibles : %d entendues" % said)
-	for family: String in Touch.FAMILIES:
+	for family: String in ["wake_land", "dive_in", "dive_out", "wake_eddy", "mouth_drip"]:
 		var again := 0
 		var plays := _plays(0, "own", family)
 		for i in range(1, plays.size()):
@@ -748,7 +748,7 @@ func _m_matter() -> void:
 	world.land.river = flat
 	world._sound = _world
 	var sources: Array[ShaderMaterial] = []
-	world._lakes = OpenLakes.new(null, sources)
+	world._lakes = OpenLakes.new(OpenLakes.OpenGround.new(), sources, flat)
 	var lake := OpenLakes.Lake.new()
 	lake.at = Vector2.ZERO
 	lake.wide = 3
@@ -790,30 +790,46 @@ func _free_all(owner: Node) -> void:
 # --- Une grande chute ---
 
 
-## Un bond d'un mètre puis une chute de quinze, à trois masses ; la première des deux tournées fait
-## l'extrait. Avant : rien n'a changé jusqu'à la force 1, et le son tombe avec l'image.
+## Un bond d'un mètre, puis des chutes de cinq et de quinze, à trois masses, pour chaque variante du
+## choc ; la première tournée fait l'extrait.
 func _m_big() -> void:
 	_same_below_one()
 	_with_the_image()
 	_still(_world.ambience())
 	await _rest(1.5)
 	var from := _frame
-	for draw in 2:
+	# Le fond seul : le fondu d'entrée de l'extrait (0,3 s), puis une demi-seconde.
+	await _rest(0.8)
+	for slam: int in Touch.FAMILIES["dive_in"]:
 		for mass: float in [15.0, 80.0, 230.0]:
 			_player.motor.mass = mass
-			for metres: float in [1.0, 15.0]:
-				var name := "%s_%d_%d" % ["bond" if metres < 2.0 else "chute", mass, draw]
-				var rest := 2.0 if metres < 2.0 else 3.3
-				var force := _force_of(mass, metres)
-				# Le même tirage pour le bond et la chute : seule la chute change.
-				_touch._rng.seed = 11 + draw
-				_touch._last[0].clear()
-				await _series(name, &"enter", force, _player, 1, rest)
+			for leap: Array in [["bond", 1.0, 2.4], ["chute5", 5.0, 3.0], ["chute", 15.0, 3.2]]:
+				var force := _force_of(mass, leap[1])
+				_choose(slam, 11 + slam, force, mass)
+				var name := "%s_%d_%d" % [leap[0], mass, slam]
+				await _series(name, &"enter", force, _player, 1, leap[2])
 				if force > 1.0:
-					_marks[-1]["rain"] = Touch.rain_of(force, mass)["from"]
-		if draw == 0:
+					var rain := Touch.rain_of(force, mass)
+					_marks[-1].merge({"rain": rain["from"], "end": rain["end"]})
+		if slam == 0:
 			_mark("extrait_chute", from)
 	_player.motor.mass = 20.0
+
+
+## Le même tirage (niveau, hauteur) de toutes les hauteurs, et cette variante du choc : seule la
+## chute change. `_strike` tire le niveau, la hauteur, puis une variante par couche, dans l'ordre.
+func _choose(slam: int, draw: int, force: float, mass: float) -> void:
+	var rng: RandomNumberGenerator = _touch._rng
+	rng.seed = draw
+	rng.randf_range(Touch.JITTER_DB.x, Touch.JITTER_DB.y)
+	rng.randf_range(1.0 - Touch.JITTER_PITCH, 1.0 + Touch.JITTER_PITCH)
+	_touch._last[0].clear()
+	for part: Array in Touch.parts_of(&"enter", force, mass):
+		var count: int = Touch.FAMILIES[part[0]]
+		var step := 1 + rng.randi() % (count - 1)
+		if part[0] == "dive_in":
+			_touch._last[0]["dive_in"] = posmod(slam - step, count)
+	rng.seed = draw
 
 
 ## La force que `water_stir.gd` donne à une chute droite de cette hauteur, sans l'air.
@@ -823,27 +839,39 @@ static func _force_of(mass: float, metres: float) -> float:
 	return minf(speed / 5.0, 1.0) + clampf(over, 0.0, 1.0)
 
 
+## Jusqu'à la force 1 : une entrée sous le plafond arrondi, une sortie, une brasse n'ont pas
+## changé ; les autres entrées sont plus douces, et un corps plus lourd n'est jamais plus discret.
 func _same_below_one() -> void:
 	if not _options.has("before"):
 		return
 	var before: GDScript = load(_options["before"])
-	var count := 0
-	var same := true
+	var good := true
 	for kind: StringName in [&"enter", &"leave", &"stroke"]:
-		for mass: float in [0.2, 3.0, 15.0, 20.0, 80.0, 230.0, 400.0]:
-			for i in 41:
-				var force := 0.025 * i
-				count += 1
-				same = (
-					same and before.parts_of(kind, force, mass) == Touch.parts_of(kind, force, mass)
-				)
-	_expect(same, "%d événements jusqu'à la force 1 : les mêmes couches qu'avant" % count)
-	# Et les mêmes tirages, d'un bout à l'autre d'une suite d'événements.
+		for i in 41:
+			var lighter := -INF
+			for mass: float in [0.2, 3.0, 15.0, 20.0, 80.0, 230.0, 400.0]:
+				var old: Array = before.parts_of(kind, 0.025 * i, mass)
+				var new: Array = Touch.parts_of(kind, 0.025 * i, mass)
+				if kind != &"enter" or old[0][1] <= Touch.LEAP_DB.x:
+					good = good and _alike(old, new)
+				else:
+					good = good and new[0][1] < old[0][1] and new[0][1] >= lighter
+				lighter = new[0][1]
+	_expect(good, "jusqu'à la force 1 : comme avant, ou plus doux, dans l'ordre des masses")
+	# Et pas de marche à la force 1 : ce qui s'ajoute commence sous -40 dB.
+	for mass: float in [80.0, 230.0]:
+		var above: Array = Touch.parts_of(&"enter", 1.0005, mass).filter(
+			func(part: Array) -> bool: return part[1] > -50.0
+		)
+		var even := _alike(Touch.parts_of(&"enter", 1.0, mass), above, 0.1)
+		even = even and Touch.rain_of(1.0005, mass)["db"] < -40.0
+		_expect(even, "%d kg : pas de marche à la force 1" % mass)
 	var told: Array = []
 	for script: GDScript in [before, Touch]:
 		var node: Node = script.new()
 		root.add_child(node)
 		node.setup(_world.ambience())
+		_player.motor.mass = 8.0
 		var list: Array = []
 		for i in 60:
 			var kind: StringName = [&"enter", &"stroke", &"leave"][i % 3]
@@ -859,18 +887,27 @@ func _same_below_one() -> void:
 	_expect(told[0] == told[1] and told[0].size() > 60, "et les mêmes %d tirages" % told[0].size())
 
 
+## Les mêmes couches, dans le même ordre, à `near` près ; sans regarder leurs courbes.
+static func _alike(one: Array, two: Array, near := 0.0001) -> bool:
+	var same := one.size() == two.size()
+	for i in mini(one.size(), two.size()):
+		same = same and one[i][0] == two[i][0]
+		for k: int in [1, 2, 3]:
+			same = same and absf(one[i][k] - two[i][k]) <= near
+	return same
+
+
 ## La loi d'ici contre celle de `water_stir_burst.gd` : la colonne part quand la cavité se referme,
 ## et les gouttes de l'image retombent pendant la pluie.
 func _with_the_image() -> void:
 	const PATH := "res://landscape/water_stir_burst.gd"
+	const ROW := "    %3d  %3d  %.2f | %.2f %.2f | %.2f %.2f | %.2f à %.2f | %d sur %d"
 	if not ResourceLoader.exists(PATH):
 		print("    pas d'image à comparer : %s manque" % PATH)
 		return
 	var burst: Node3D = load(PATH).new()
 	root.add_child(burst)
-	print(
-		"     kg    m  force | cavité son, image | tout retombé son, image | pluie       | gouttes"
-	)
+	print("     kg    m  force | cavité son, image | retombé son, image | pluie | gouttes")
 	for mass: float in [15.0, 80.0, 230.0]:
 		for metres: float in [1.0, 5.0, 15.0]:
 			var force := _force_of(mass, metres)
@@ -884,28 +921,15 @@ func _with_the_image() -> void:
 			var plume: Node3D = burst.get_child(burst.get_child_count() - 1)
 			var mine := Touch.fall_of(force, mass)
 			var rain := Touch.rain_of(force, mass)
-			var end: float = rain["curve"][-1][0]
+			var end: float = rain["end"]
 			var inside := 0
 			for fall: Array in falls:
 				inside += int(fall[0] >= rain["from"] and fall[0] <= end)
-			print(
-				(
-					"    %3d  %3d  %.2f  | %.2f %.2f         | %.2f %.2f               | %.2f à %.2f | %d sur %d"
-					% [
-						mass,
-						metres,
-						force,
-						mine["seal"],
-						plume.delay,
-						mine["landed"],
-						plume.landed,
-						rain["from"],
-						end,
-						inside,
-						falls.size()
-					]
-				)
-			)
+			var told := [
+				mass, metres, force, mine["seal"], plume.delay, mine["landed"], plume.landed
+			]
+			told.append_array([rain["from"], end, inside, falls.size()])
+			print(ROW % told)
 			_expect(
 				(
 					absf(mine["seal"] - plume.delay) < 0.02

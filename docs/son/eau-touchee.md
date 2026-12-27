@@ -34,17 +34,23 @@ Aucune recette neuve : tout vient de la rive et de la sortie de l'eau, sans rien
 
 ## Une grande chute
 
-Au-dessus de la force 1 (`enter` seulement, 2 au plus), ce qui grandit est d'abord la matière et la durée. Jusqu'à 1, rien n'a changé.
+Au-dessus de la force 1 (`enter` seulement, 2 au plus), ce qui grandit est d'abord le claquement et la matière : l'eau ne glougloute presque plus.
+
+**Le plafond des bonds est plus bas** (`LEAP_DB`, rejoint en arrondi), pour laisser sa place à la chute ; il remonte à celui d'avant entre les forces 1 et 1,31 (`LEAP_FADE`). Un corps plus lourd n'est jamais plus discret. Pour un bond d'un mètre, rien ne change jusqu'à 15 kg ; 20 kg perd 0,2 dB, 30 kg 0,8, 50 kg 1,8, 80 kg 2,8, 150 kg 3,6. À la force 1 juste, rien ne change jusqu'à 10 kg ; 20 kg perd 0,8 dB, 80 kg et plus 3,6. Sorties et brasses n'ont pas bougé.
 
 | Moment | Son | Ce qui change avec la chute |
 |---|---|---|
-| le choc | `dive_in`, et `downpour` ralentie : la nappe qui se déchire | plus grave (`SLAM_*`) et plus large, pas plus fort |
-| la cavité se referme, 0,27 s après à 15 kg, 0,36 à 80, 0,43 à 230 | `boue`, une succion très ralentie | plus forte et plus basse (`SEAL_*`) |
-| l'eau retombe en pluie, de 0,4 à 2,4 s selon le corps | la même averse, sous une enveloppe | plus longue, plus forte, plus grosse (`RAIN_*`) |
+| le choc | les 75 premières millisecondes de `dive_in`, un claquement large, et `downpour` ralentie : la nappe qui se déchire | claque plus fort (`STRIKE_DB`) et plus grave (`SLAM_PITCH`) ; la déchirure élargit surtout le choc d'un corps léger (`TORN_DB`) |
+| juste après | la suite de `dive_in`, ses bulles | 9 dB plus bas, puis 17 quand la pluie culmine, et rien après elle (`GURGLE_DB`) |
+| la cavité se referme, 0,27 s après à 15 kg, 0,36 à 80, 0,43 à 230 | `boue`, une succion très ralentie, coupée après son premier gonflement (`SEAL_CUT_S`) | plus forte et plus basse (`SEAL_*`) |
+| l'eau retombe en pluie, de 0,4 à 1,7 s selon le corps | la même averse, sous une enveloppe | plus longue, plus forte, plus grosse (`RAIN_*`) |
+| l'eau brassée continue, une mousse qui pétille et s'éteint | la même averse encore, 17 dB sous la pluie, puis de moins en moins | plus longue avec la masse et la chute (`FOAM*`) : un peu plus que les bulles du bond |
 
-**Un choc sur l'eau n'est pas une note.** Seule la cavité a une hauteur. `life_plop` avait été essayé pour elle, et écarté : 83 à 95 % de son énergie dans un tiers d'octave, un tom une fois ralenti.
+Les gouttes isolées (`mouth_drip`, 95 % de l'énergie dans un tiers d'octave) disparaissent en fondu de la force 1 à 1,15. Toutes les doses suivent ce que la force dépasse 1 : pas de marche. La version d'avant en avait une pour un corps de plus de 100 kg, dont l'énergie passe 1 kJ avant que sa force ne passe 1.
 
-**Calé sur l'image.** `fall_of` retrouve la vitesse d'entrée à partir de la force et de la masse, puis refait le calcul de `landscape/water_stir_burst.gd` : la cavité sonne quand la colonne part, la pluie commence avec les premières gouttes de la nappe, culmine avec les plus hautes, et finit quand tout est retombé. Si cette loi change, changer aussi les constantes d'ici ; la preuve compare les deux.
+**Un choc sur l'eau n'est pas une note**, et une bulle en est une, de 30 ms. La part du tiers d'octave le plus fort se mesure donc par tranche de 43 ms (`leading` de `water_touch_measure.py`) : 13 à 26 % dans de l'eau réelle (mesures du juge, enregistrements non gardés), **30 % au plus ici**. Sur le son entier, l'ancienne chute paraissait large (20 %) alors qu'elle gargouillait (41 à 50 % par tranche). `life_plop` avait été essayé pour la cavité, et écarté : 83 à 95 %.
+
+**Calé sur l'image.** `fall_of` retrouve la vitesse d'entrée à partir de la force et de la masse, puis refait le calcul de `landscape/water_stir_burst.gd` : la cavité sonne quand la colonne part, la pluie commence avec les premières gouttes de la nappe, culmine à 90 % de son vol, tombe de 13 dB quand la colonne est retombée, et finit avec la dernière goutte ; seule la mousse dure après, comme l'écume de l'image. Ces constantes sont groupées sous « Une grande chute : l'image ». Si la loi change, les changer aussi ; la preuve compare les deux.
 
 **Ce que disent les études**, idées seulement :
 
@@ -54,44 +60,45 @@ Au-dessus de la force 1 (`enter` seulement, 2 au plus), ce qui grandit est d'abo
 
 Aucune des études lues ne mesure le son d'un gros corps dans l'air.
 
-**Bond d'un mètre contre chute de 15 m**, joueur, même tirage, dans le moteur (27/12) :
+**Bond d'un mètre, chutes de 5 et de 15 m**, joueur, moyenne de six tirages. relevé dans le moteur le 27/12 :
 
-| Masse | Force | Volume (400 ms) | Durée au-dessus de -52 dBFS | Centre du choc seul | Centre de tout | Limiteur à la chute |
-|---|---|---|---|---|---|---|
-| 15 kg | 0,89 puis 1,23 | -28,0 puis -25,7 dBFS : **+2,3 dB** | 1,41 puis 1,55 s | 479 puis 427 Hz | 490 puis 545 Hz | 0 dB |
-| 80 kg | 0,89 puis 1,71 | -23,8 puis -21,9 dBFS : **+1,9 dB** | 1,98 puis 2,58 s | 377 puis 306 Hz | 386 puis 415 Hz | 2,6 dB |
-| 230 kg | 1,12 puis 2,00 | -22,4 puis -21,4 dBFS : **+1,0 dB** | 2,00 puis 3,26 s | 308 puis 248 Hz | 361 puis 415 Hz | 3,5 dB |
+| Masse, hauteur | Force | 50 ms les plus forts | Claquement seul | 400 ms | Énergie, dB(A), contre le bond | Durée au-dessus de -52 dBFS | Tiers d'octave par tranche | Limiteur, moyen et pire |
+|---|---|---|---|---|---|---|---|---|
+| 15 kg, 1 m | 0,89 | -23,9 dBFS | -27,6 | -28,2 | | 1,45 s | 61 % | 0 |
+| 15 kg, 5 m | 1,00 | -23,3 | -27,0 | -27,6 | +0,6 | 1,49 s | 61 % | 0 |
+| 15 kg, 15 m | 1,23 | -23,7 | -23,6 | -27,2 | +3,0 | 1,57 s | 25 % | 0,4 et 1,2 dB |
+| 80 kg, 1 m | 0,89 | -22,7 | -26,1 | -26,6 | | 1,72 s | 60 % | 0 |
+| 80 kg, 5 m | 1,40 | -21,6 | -21,4 | -25,2 | +3,8 | 2,12 s | 26 % | 1,5 et 3,2 dB |
+| 80 kg, 15 m | 1,71 | **-20,6** | -20,4 | **-24,0** | +4,7 | 2,26 s | 25 % | 1,4 et 3,1 dB |
+| 230 kg, 1 m | 1,12 | -22,2 | -22,1 | -26,1 | | 2,04 s | 23 % | 0,7 et 1,3 dB |
+| 230 kg, 5 m | 1,70 | -20,2 | -20,1 | -23,9 | +2,0 | 2,71 s | 25 % | 1,1 et 2,1 dB |
+| 230 kg, 15 m | 2,00 | **-20,0** | -19,9 | **-23,2** | +2,6 | 2,95 s | 28 % | 1,6 et 2,0 dB |
 
-Le choc descend, mais le centre de l'ensemble monte de 7 à 15 % : la pluie apporte des aigus. Crête à -12 dBFS, tenue par le limiteur de `WorldMoves`.
+La chute de 15 m contre le bond, sur 50 puis 400 ms : +0,2 et +1,0 dB à 15 kg, +2,1 et +2,5 à 80, +2,2 et +2,9 à 230. À 15 kg, le bond est sous le plafond et n'a pas baissé : la chute s'y distingue surtout par le claquement (+4,0 dB). Un bond de 80 kg garde sa note de bulle sur ses 50 ms les plus fortes ; une grande chute, non. Le limiteur dépend du morceau d'averse et du niveau tirés au sort ; 3,5 dB au pire sont admis. Au-delà, baisser d'abord `TORN_DB`.
 
-| Chute de 15 m | Choc | Cavité | Pluie |
-|---|---|---|---|
-| part du tiers d'octave le plus fort | 20 à 22 % | 30 à 32 % | 9 à 11 % |
-| largeur qui porte 80 % de l'énergie, 15 / 80 / 230 kg | 2,6 / 2,8 / 3,1 octaves | 2,1 / 2,3 / 2,4 octaves | 4,2 à 4,5 octaves |
-
-La preuve compare aussi les temps à ceux de l'image : cavité et fin de retombée au centième de seconde, et 8 à 10 des 10 plus grosses gouttes retombent pendant la pluie.
+Avant cette reprise, le bond de 230 kg durait 2,55 s ; une mesure coupée à 2 s l'avait écrit 2,00.
 
 ## Régler
 
-Constantes en tête du fichier. Niveaux : `SLIP_DB`, `SPLASH_DB`, `LEAVE_DB`, `STROKE_DB` (à force 0, puis 1) ; masse : `HEFT_DB`, `PITCH`. Plongée depuis la nage : `DIVE_DB`.
+Constantes en tête du fichier. Niveaux : `SLIP_DB`, `SPLASH_DB`, `LEAVE_DB`, `STROKE_DB` (à force 0, puis 1) ; masse : `HEFT_DB`, `PITCH`. Plongée depuis la nage : `DIVE_DB`. Une grande chute : `LEAP_DB` pour l'écart avec un bond, `STRIKE_DB` pour un claquement plus fort, `GURGLE_DB` pour plus ou moins de bulles, `RAIN_DB` pour la pluie, `FOAM_DB` et `FOAM` pour la mousse ; surveiller la part par tranche et le limiteur.
 
 ## Mesures
 
-Dans le moteur, sans fenêtre, le 26/12/2026 : ce que chaque lecteur a joué est relevé à chaque image, puis remixé hors ligne avec les mêmes filtres et limiteurs. Émergence au-dessus du fond calme de la rive (-30,8 dBFS), et entre parenthèses au-dessus du fond calme d'un lac du monde ouvert (-44,5 dBFS) :
+Dans le moteur, sans fenêtre, le 27/12/2026 : ce que chaque lecteur a joué est relevé à chaque image, puis remixé hors ligne avec les mêmes filtres et limiteurs. Émergence au-dessus du fond calme de la rive (-30,5 dBFS), et entre parenthèses au-dessus du fond calme d'un lac du monde ouvert (-44,2 dBFS) :
 
 | Son du joueur | Émergence | Crête | Visé |
 |---|---|---|---|
-| entrée, 20 kg, force 0,2 | +12,4 dB (+25,6) | -20,1 dBFS | |
-| entrée, 20 kg, force 0,5 | +14,1 dB (+27,3) | -17,5 dBFS | |
-| entrée, 20 kg, force 1 | **+20,2 dB** (+32,6) | -14,4 dBFS | 12 à 20 : dépassé de 0,2 |
-| entrée, 3 kg, force 1 | +13,8 dB (+26,5) | -14,8 dBFS | |
-| entrée, 400 kg, force 1 | +25,6 dB (+36,8) | -12,0 dBFS | crête : -12 |
-| sortie, 20 kg, force 0,2 | **+6,0 dB** (+21,4) | -20,1 dBFS | 6 à 12 : manqué de moins de 0,1 |
-| sortie, 20 kg, force 0,7 | +10,4 dB (+25,8) | -17,1 dBFS | 6 à 12 |
-| brasse, force 0,35 | +5,5 dB (+21,4) | -22,0 dBFS | 4 à 10 |
-| brasse, force 1 | +9,3 dB (+24,7) | -18,3 dBFS | 4 à 10 |
+| entrée, 20 kg, force 0,2 | +11,9 dB (+25,9) | -20,1 dBFS | |
+| entrée, 20 kg, force 0,5 | +13,4 dB (+27,7) | -18,3 dBFS | |
+| entrée, 20 kg, force 1 | +18,7 dB (+32,4) | -15,2 dBFS | 12 à 20 |
+| entrée, 3 kg, force 1 | +13,1 dB (+26,8) | -16,7 dBFS | |
+| entrée, 400 kg, force 1 | +21,6 dB (+33,3) | -14,9 dBFS | crête : -12 |
+| sortie, 20 kg, force 0,2 | **+5,8 dB** (+20,8) | -20,1 dBFS | 6 à 12 : manqué de 0,2 |
+| sortie, 20 kg, force 0,7 | +10,1 dB (+25,6) | -17,1 dBFS | 6 à 12 |
+| brasse, force 0,35 | +5,2 dB (+21,4) | -22,0 dBFS | 4 à 10 |
+| brasse, force 1 | +9,1 dB (+25,0) | -18,3 dBFS | 4 à 10 |
 
-Les deux valeurs en gras sont aux bornes et le contrôle les compte ratées. Au passage d'avant, avec les mêmes réglages et les mêmes crêtes, elles valaient +19,4 et +6,1 : c'est le fond, vivant, qui bouge d'un passage à l'autre. Rien n'a plus de 0,4 % de son énergie au-dessus de 4 kHz.
+La valeur en gras est à la borne et le contrôle la compte ratée. Avec les mêmes réglages et la même crête, elle a valu +6,1, puis +6,0 : c'est le fond, vivant, qui bouge d'un passage à l'autre. Rien n'a plus de 0,4 % de son énergie au-dessus de 4 kHz. Le plafond des bonds a baissé les entrées à force 1 : +20,2 dB avant lui à 20 kg, +25,6 à 400.
 
 **Dans un lac calme du monde ouvert, l'eau ressort donc 11 à 16 dB de plus qu'au bord de la mer.** C'est un choix : un simple pas dans l'eau y dépasse déjà le fond de 21 dB, et des sons calés sur ce fond-là mettraient un plongeon plus bas qu'un pas.
 
@@ -109,10 +116,11 @@ godot --headless --fixed-fps 60 --path godot -s res://audio/ambience/water_touch
 python godot/audio/ambience/water_touch_measure.py check <dossier>
 ```
 
-`--only=levels`, puis `far,under,moved,travel,matter`, puis `twice,herd,real,fall`, puis `big` (les grandes chutes), chacun dans son dossier ; `--mode=extract`, puis `extract <dossier> <x.mp3>`, pour l'extrait. `matter` appelle `open_world._water_over` et demande `WaterStir` branché dans `open_world.gd`.
+`--only=levels`, puis `far,under,moved,travel,matter`, puis `twice,herd,real,fall`, puis `big` (les grandes chutes, avec `--before=<water_touch.gd d'avant>` : 1, 5 et 15 m, trois masses, les trois variantes du choc), chacun dans son dossier ; `--mode=extract`, puis `extract <dossier> <x.mp3>`, pour l'extrait. `matter` appelle `open_world._water_over` et demande `WaterStir` branché dans `open_world.gd`.
 
 ## Limites
 
+- **Le « pschitt » d'une grande chute** (`juge`, 7/10, 27/12) : après le choc, le son se creuse de 12 à 16 dB, puis la pluie remonte presque au niveau du choc et retombe en 0,2 s. Il peut passer pour un second plouf. Piste non essayée : `RAIN_DIP_DB` de -16 vers -10, et une descente plus lente après le sommet.
 - Jamais écouté, jamais essayé en jeu.
 - **Au loin, l'eau faiblit bien plus qu'elle ne s'assourdit.** Le filtre est bien appliqué (3 844, 2 890 puis 1 614 Hz à 5, 15 et 35 m), mais ces sons sont déjà sourds au départ : leur centre ne descend que de 491 à 441 Hz.
 - Une grande chute : le joueur seul est mesuré, pas une bête ni une harde qui saute ; au-delà de 32 kJ (force 2), la force ne dit plus la vitesse et la pluie d'un corps très lourd peut finir un peu avant l'image.
