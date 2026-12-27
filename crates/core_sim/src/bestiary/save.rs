@@ -266,7 +266,7 @@ impl Entry {
         let gap = i32::from(from.byte()? as i8).clamp(-MOST_GAP, MOST_GAP);
         let mut first = Moment {
             day: from.whole()?,
-            hour_pm: from.short()?,
+            hour_pm: Some(from.short()?).filter(|hour| *hour <= LAST_HOUR_PM)?,
             province: from.byte()?,
             biome: from.byte()?,
             date: from.whole()?,
@@ -364,7 +364,8 @@ impl Form {
     fn read(from: &mut Reader) -> Option<Self> {
         Some(Self {
             look: from.long()?,
-            sheet: from.bytes()?,
+            // Aucune fiche ne s'ouvre sans corps.
+            sheet: Some(from.bytes()?).filter(|sheet| !sheet.is_empty())?,
         })
     }
 }

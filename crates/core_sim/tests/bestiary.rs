@@ -464,6 +464,17 @@ fn an_entry_without_a_body_is_refused() {
     }
 }
 
+/// Une heure que la journée n'a pas se ramène à la dernière : ce qui s'écrit se relit.
+#[test]
+fn an_hour_past_the_day_is_its_last_one() {
+    let mut book = fresh();
+    let mut late = met(kind(7), 1);
+    late.moment.hour_pm = u16::MAX;
+    book.note(Sign::Fought, &late);
+    assert_eq!(only(&book).first.hour_pm, 999);
+    assert_eq!(open(&book.save()), Ok(book));
+}
+
 #[test]
 fn a_long_name_is_cut_between_two_letters() {
     // Onze lettres d'un octet, puis une de deux : le douzième octet tombe au milieu.
@@ -834,6 +845,7 @@ fn what_makes_no_sense_comes_from_a_newer_game() {
         (HUNTER + 33, 5, "diet"),
         (HUNTER + 34, 4, "temperament"),
         (HUNTER + 35, 3, "gap"),
+        (HUNTER + 41, 4, "hour past the end of the day"),
         (HUNTER + 56, 0b0111_0111, "unknown bit"),
         (HUNTER + 108, 2, "extinct or not"),
         (CARCASS + 61, 1, "day of nothing learned"),
@@ -846,6 +858,11 @@ fn what_makes_no_sense_comes_from_a_newer_game() {
         odd[at] = value;
         check(&odd, what);
     }
+    let mut bare = body.clone();
+    let sheet = HUNTER + 126;
+    assert_eq!(&bare[sheet..sheet + 5], b"\x03\x00one");
+    bare.splice(sheet..sheet + 5, [0, 0]);
+    check(&bare, "no body");
     let mut never_met = body.clone();
     (never_met[CARCASS + 56], never_met[CARCASS + 57]) = (0, 0);
     check(&never_met, "never met");

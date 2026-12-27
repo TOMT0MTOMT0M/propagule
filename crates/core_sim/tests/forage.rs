@@ -1091,7 +1091,7 @@ fn fresh_water_around() {
 }
 
 /// La partie de Tom (graine 137488, `white_lagoon`) : de l'eau près de la naissance d'aujourd'hui, et
-/// rien au lieu sec où il a bu en décembre, sauf si une vasque y est venue.
+/// rien à boire au lieu sec où il a bu en décembre, sauf si une vasque y est venue.
 #[test]
 #[ignore = "une autre planète"]
 fn the_dry_place_of_december_gives_nothing() {
@@ -1109,7 +1109,9 @@ fn the_dry_place_of_december_gives_nothing() {
         springs.at_hand(&ground, dry, 1_500)
     );
     let pool = !basins_near(&ground, dry, 12_000).is_empty();
-    assert!(pool || springs.at_hand(&ground, dry, 1_500).is_none());
+    // La mer y est venue avec la planète 8 : elle n'est jamais proposée à boire.
+    let hand = springs.at_hand(&ground, dry, 1_500);
+    assert!(pool || matches!(hand, None | Some(Water::Salt)), "{hand:?}");
     assert!(found.is_some_and(|(far, _)| far <= 500_000), "{found:?}");
 }
 

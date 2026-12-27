@@ -439,6 +439,13 @@ impl Stage {
         panic!("elle n'a pas chargé");
     }
 
+    /// Nous voilà à tant de mètres à l'est de la bête la plus avancée.
+    fn keep_ahead(&mut self, metres: f32) {
+        let far = |body: &Puppet| offset(STAGE, body.at)[0];
+        let first = self.bodies.values().map(far).fold(f32::MIN, f32::max);
+        self.me = Puppet::new(place([first + metres, 4.0]), -FRAC_PI_2);
+    }
+
     /// Nous voilà à tant de mètres à l'est de cette bête.
     fn stand_off(&mut self, rank: u32, metres: f32) {
         let at = self.bodies[&(self.first + rank)].at;
@@ -849,6 +856,27 @@ fn a_weaker_one_flees_as_long_as_it_bleeds() {
     }
 }
 
+/// Une sauvegarde d'un jour d'avant : la bête tuée ensuite n'est pas morte. Son corps disparaît, et elle
+/// revient avec le réveil suivant de son groupe, prête à venir nous voir.
+#[test]
+fn a_day_that_goes_back_gives_the_dead_back() {
+    let mut s = Stage::new(Sociable, 0, &[[0.0, 0.0], [4.0, 4.0]], flat);
+    s.herds.set_day(5);
+    let id = s.kill(0, 1.0).id;
+    s.herds.set_day(2);
+    s.play(1.0);
+    assert!(s.beasts.len() == 1 && s.beasts[0].id != id);
+    for far in [250.0, 110.0] {
+        s.me = Puppet::new(place([far, 0.0]), -FRAC_PI_2);
+        s.play(1.0);
+    }
+    assert_eq!(s.beasts.len(), 2);
+    let back = s.beast(0).expect("back");
+    assert!(back.posture != Posture::Down && !back.wounded);
+    s.stand_off(1, 20.0);
+    assert!(s.shows(20.0, |b| b.comes));
+}
+
 /// Un groupe qui nous a vus blesser ou tuer l'une des siennes ne vient plus nous voir avant l'aube.
 #[test]
 fn a_group_that_saw_blood_does_not_come_until_dawn() {
@@ -876,25 +904,50 @@ fn a_group_that_saw_blood_does_not_come_until_dawn() {
 }
 
 /// Règle 24 : la rancune finit. À toute allure, une morsure vaut une charge de la mordue et une de sa
-/// voisine, puis plus personne ne menace ; une morsure de plus, après elles, en vaut une de plus.
+/// voisine, puis plus personne ne menace ; une morsure de plus, après elles, en vaut une de plus. Une
+/// territoriale plus forte menace encore qui reste à moins de quinze mètres, mais ne charge plus.
 #[test]
 fn the_grudge_ends() {
     let two = [[0.0, 0.0], [0.0, 8.0]];
     for (temper, (temperament, gap)) in PACES
-        .map(|t| [(t, (Hunting, 0)), (t, (Sociable, 1))])
+        .map(|t| {
+            [
+                (Hunting, 0),
+                (Sociable, 1),
+                (Territorial, 1),
+                (Territorial, 2),
+            ]
+            .map(|k| (t, k))
+        })
         .concat()
     {
+        let fierce = temperament == Territorial;
         let told = format!("{temper:?} {temperament:?} {gap}");
         let mut s = Stage::paced(temper, temperament, gap, &two, flat, 8.0, 77);
-        for _ in 0..gap + 1 {
+        for _ in 0..if fierce { 1 } else { gap + 1 } {
             for (rank, at) in two.iter().enumerate() {
                 s.put(rank as u32, *at, 0.0, 0.0);
             }
-            assert_eq!(s.bite(0, 1.0), Outcome::Wounded, "{told}");
+            let slips = if gap == 2 {
+                Outcome::Slipped
+            } else {
+                Outcome::Wounded
+            };
+            assert_eq!(s.bite(0, 1.0), slips, "{told}");
             s.stand_off(0, 6.0);
             let (mut charges, mut was) = ([0; 2], [Posture::Graze; 2]);
-            for _ in 0..(15.5 / DT) as u32 {
+            let grudge = (15.5 / DT) as u32;
+            for image in 0..grudge + 450 {
+                let late = image.checked_sub(grudge);
+                if fierce {
+                    // Hors des six mètres où elle charge d'elle-même.
+                    s.keep_ahead(10.0);
+                } else if late.is_some_and(|n| n % 90 == 0) {
+                    s.stand_off(1, 14.0);
+                }
                 s.tick();
+                let still = s.any(|b| presses(b.posture));
+                assert!(fierce || late.is_none() || !still, "{told}");
                 for rank in 0..2 {
                     let now = s.beasts[rank].posture;
                     let starts = now == Posture::Charge && was[rank] != now;
@@ -903,10 +956,6 @@ fn the_grudge_ends() {
                 }
             }
             assert_eq!(charges, [1, 1], "{told}");
-            for _ in 0..5 {
-                s.stand_off(1, 14.0);
-                assert!(!s.shows(3.0, |b| presses(b.posture)), "{told}");
-            }
         }
     }
 }
@@ -935,10 +984,20 @@ fn a_third_one_bitten_flees_instead_of_waiting_her_turn() {
     assert!(fled && s.herds.hunt().is_wounded(id, 0));
 }
 
-/// Une chasse partie se paie de son repos, même arrêtée par la distance ou par l'eau.
+/// Une chasse partie se paie de son repos, même arrêtée par la distance, l'eau, un abri ou un autre joueur.
 #[test]
 fn a_hunt_that_started_is_always_followed_by_its_rest() {
-    let stops: [fn(&mut Stage); 2] = [|s| s.stand_off(0, 41.0), |s| s.player.in_water = true];
+    let stops: [fn(&mut Stage); 4] = [
+        |s| s.stand_off(0, 41.0),
+        |s| s.player.in_water = true,
+        |s| s.player.sheltered = true,
+        |s| {
+            // Un ami, en vue, quand nous n'y sommes plus.
+            let at = shifted(s.bodies[&s.first].at, [-20.0, 0.0]);
+            s.friend = Some(second(at));
+            s.player.sheltered = true;
+        },
+    ];
     for (rank, stop) in stops.into_iter().enumerate() {
         let mut s = Stage::new(Hunting, 1, &[[0.0, 0.0]], flat);
         s.stand_off(0, 39.0);
@@ -951,7 +1010,7 @@ fn a_hunt_that_started_is_always_followed_by_its_rest() {
         assert_eq!(s.beasts[0].posture, Posture::Hunt);
         stop(&mut s);
         s.play(0.5);
-        s.player.in_water = false;
+        (s.player.in_water, s.player.sheltered) = (false, false);
         for _ in 0..28 {
             s.stand_off(0, 39.0);
             assert!(!s.shows(1.0, |b| presses(b.posture)), "arrêt {rank}");
@@ -959,6 +1018,29 @@ fn a_hunt_that_started_is_always_followed_by_its_rest() {
         s.stand_off(0, 39.0);
         assert!(s.shows(4.0, |b| presses(b.posture)), "arrêt {rank}");
     }
+}
+
+/// De même quand la mort d'une compagne l'arrête : après la fuite, elle ne repart pas aussitôt.
+#[test]
+fn a_hunt_stopped_by_a_death_is_followed_by_its_rest() {
+    let three = [[0.0, 0.0], [1.0, 0.0], [4.0, 0.0]];
+    let mut s = Stage::new(Hunting, 0, &three, flat);
+    s.herds.hunt_mut().set_deadly(true);
+    // De nuit, à égalité, elles chassent.
+    s.player.night = true;
+    s.me = Puppet::new(place([17.3, 0.0]), -FRAC_PI_2);
+    let killer = s.first + 1;
+    s.put(1, three[1], -FRAC_PI_2, 0.0);
+    assert_eq!(s.bite_by(killer).outcome, Outcome::Wounded);
+    s.hold(2.0);
+    assert_eq!(s.beast(2).map(|b| b.posture), Some(Posture::Hunt));
+    assert_eq!(s.bite_by(killer).outcome, Outcome::Killed);
+    for second in 0..28 {
+        s.stand_off(2, 14.0);
+        assert!(!s.shows(1.0, |b| presses(b.posture)), "après {second} s");
+    }
+    s.stand_off(2, 14.0);
+    assert!(s.shows(5.0, |b| presses(b.posture)));
 }
 
 /// Une bête vient de tuer l'une des leurs : que le joueur, plus loin, les fasse fuir aussi ne les ramène pas
@@ -1110,6 +1192,50 @@ fn a_bite_beside_does_not_turn_the_wounded_one_away() {
         }
     }
     assert_eq!(pressed.len(), 2);
+}
+
+/// Elle court après nous ; un ami la mord au passage, puis s'écarte. Rend vrai si elle se retourne contre lui
+/// et lui rend sa charge (l'annonce entière, elle, se vérifie à chaque image).
+fn turns_on_the_biter(temperament: Temperament, gap: i32, metres: f32) -> bool {
+    let mut s = Stage::new(temperament, gap, &[[0.0, 0.0]], flat);
+    s.stand_off(0, metres);
+    let rushes = |b: &Beast| matches!(b.posture, Posture::Charge | Posture::Hunt);
+    for _ in 0..(4.0 / DT) as u32 {
+        s.tick();
+        if s.any(rushes) {
+            break;
+        }
+    }
+    assert!(s.any(|b| rushes(b) && b.gaze == Some(s.me.at)));
+    let at = s.bodies[&s.first].at;
+    let mut friend = second(shifted(at, [0.0, 1.0]));
+    friend.1.heading = PI;
+    s.friend = Some(friend);
+    assert_eq!(s.bite_by(FRIEND).outcome, Outcome::Wounded);
+    let theirs = shifted(at, [-12.0, 0.0]);
+    s.friend = Some(second(theirs));
+    s.shows(4.0, |b| rushes(b) && b.gaze == Some(theirs))
+}
+
+#[test]
+fn one_bitten_while_charging_another_still_owes_its_charge() {
+    assert!(turns_on_the_biter(Territorial, 0, 5.0));
+}
+
+#[test]
+fn a_hunter_bitten_on_the_run_turns_on_the_biter() {
+    assert!(turns_on_the_biter(Hunting, 1, 25.0));
+}
+
+/// À même distance, le numéro départage, pas l'ordre de la liste.
+#[test]
+fn between_two_players_as_near_the_number_decides() {
+    let mut s = Stage::new(Hunting, 1, &[[0.0, 0.0]], flat);
+    s.me = Puppet::new(place([10.0, 0.0]), -FRAC_PI_2);
+    s.friend = Some(second(place([-10.0, 0.0])));
+    s.tick();
+    assert_eq!(s.beasts[0].posture, Posture::Threaten);
+    assert_eq!(s.beasts[0].gaze, Some(s.me.at));
 }
 
 /// L'ami mord, puis quitte la partie ; un autre prend sa place dans la liste. On ne lui reproche rien, et sa
@@ -1287,12 +1413,54 @@ fn the_day_that_counts_is_the_prey_s() {
     assert!((warned - 2.6_f32).abs() < 0.1, "{warned}");
 }
 
+/// La portée se juge avant l'annonce, une fois : lente, elle part quand même après un joueur qui s'éloigne au
+/// pas pendant qu'elle dure.
+#[test]
+fn a_slow_hunter_still_goes_after_one_who_walks_away() {
+    let mut s = Stage::paced(Temper::Calm, Hunting, 1, &[[0.0, 0.0]], flat, 3.0, 77);
+    (s.player.day, s.player.noise_mm) = (1, WALK);
+    s.stand_off(0, 10.0);
+    let mut hunted = false;
+    for _ in 0..(5.0 / DT) as u32 {
+        s.me.at = shifted(s.me.at, [2.5 * DT, 0.0]);
+        s.tick();
+        hunted |= s.beasts[0].posture == Posture::Hunt;
+    }
+    assert!(hunted);
+}
+
+/// Un joueur qui va et vient à la limite de cette portée ne la fait pas menacer en boucle ; et mordue, elle
+/// répond d'où que ce soit.
+#[test]
+fn a_calm_hunter_does_not_waver_at_the_edge_of_her_reach() {
+    let mut s = Stage::paced(Temper::Calm, Hunting, 1, &[[0.0, 0.0]], flat, 8.0, 77);
+    let (mut threats, mut was) = (0, Posture::Graze);
+    for image in 0..(40.0 / DT) as u32 {
+        s.stand_off(0, 26.7 + 0.6 * (image as f32 * DT * TAU).sin());
+        s.tick();
+        let now = s.beasts[0].posture;
+        threats += u32::from(now == Posture::Threaten && was != now);
+        was = now;
+    }
+    assert_eq!(threats, 1);
+
+    let mut s = Stage::paced(Temper::Calm, Hunting, 1, &[[0.0, 0.0]], flat, 8.0, 77);
+    assert_eq!(s.bite(0, 1.0), Outcome::Wounded);
+    s.stand_off(0, 35.0);
+    assert!(s.shows(4.0, |b| b.posture == Posture::Hunt));
+}
+
 /// En Calme, une chasse ne part que si elle peut aboutir : à 30 m, une chasseuse nous laisse ; à 25 m, elle
-/// vient jusqu'à nous. Une lente, qui se lasse avant 27 m, attend qu'on soit plus près encore.
+/// vient jusqu'à nous. Une lente, qui se lasse avant 27 m, attend qu'on soit plus près encore. En Vive aussi
+/// les premiers jours : au premier, sa chasse dure 7 s.
 #[test]
 fn a_calm_hunter_starts_only_what_she_can_finish() {
-    let hunt = |temper: Temper, metres: f32, sprint: f32| {
+    let from = |day: u32, temper: Temper, metres: f32, sprint: f32| {
         let mut s = Stage::paced(temper, Hunting, 1, &[[0.0, 0.0]], flat, sprint, 77);
+        s.player.day = day;
+        // Hors de vue d'abord : la scène s'ouvre au quatrième jour, à 40 m, et l'annonce d'alors est lancée.
+        s.stand_off(0, 60.0);
+        s.play(0.5);
         s.stand_off(0, metres);
         let (mut pressed, mut struck) = (false, false);
         for _ in 0..(15.0 / DT) as u32 {
@@ -1302,6 +1470,9 @@ fn a_calm_hunter_starts_only_what_she_can_finish() {
         }
         (pressed, struck)
     };
+    assert_eq!(from(1, Temper::Brisk, 30.0, 4.0), (false, false));
+    assert_eq!(from(1, Temper::Brisk, 20.0, 4.0), (true, true));
+    let hunt = |temper: Temper, metres: f32, sprint: f32| from(4, temper, metres, sprint);
     assert_eq!(hunt(Temper::Calm, 30.0, 8.0), (false, false));
     assert_eq!(hunt(Temper::Calm, 25.0, 8.0), (true, true));
     assert_eq!(hunt(Temper::Calm, 26.0, 3.0), (false, false));

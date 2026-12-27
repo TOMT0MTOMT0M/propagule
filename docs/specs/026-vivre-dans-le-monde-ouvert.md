@@ -53,9 +53,9 @@ Les besoins sont déjà réglés et joués sur la rive. Ils sortent de `Shore` d
 
     **Les trois premiers jours sont plus doux.** En Vive, comme sur la rive : annonce de 2,6 s, 2,2 s puis 1,9 s ; une chasse dure 7 s, 10 s puis 12 s au plus ; repos d'une chasse de 40 s, 34 s puis 30 s, et celui d'une charge dans la même proportion. Les autres allures gardent leur rapport à Vive. À partir du quatrième jour, le tableau, pour toujours : ensuite la difficulté vient du monde (espèces, climat, distance), pas des durées. Ni la nourriture ni un répit du matin ne suivent le jour. Le jour est celui de la vie du joueur visé, pas celui du monde (spec 038).
 
-    **Une chasse raccourcie doit pouvoir aboutir** : quand elle dure moins qu'en Vive au quatrième jour (en Calme toujours, et les premiers jours), une chasseuse ne part que si sa proie est à portée de sa course, 27 m au plus en Calme, moins si elle est lente. Plus loin, elle se comporte comme si elle ne l'avait pas vue.
+    **Une chasse raccourcie doit pouvoir aboutir** : quand elle dure moins qu'en Vive au quatrième jour (en Calme toujours, et les premiers jours), une chasseuse ne part que si sa proie est à portée de sa course, 27 m au plus en Calme, moins si elle est lente. Plus loin, elle se comporte comme si elle ne l'avait pas vue. La portée se juge une seule fois, au début de l'annonce ; mordue, une chasseuse répond d'où que ce soit.
 
-    **Une chasse partie se paie toujours de son repos**, quoi qui l'arrête : la durée, la distance, l'eau, un abri, un autre joueur. Seul un coup porté ne demande que le repos d'une charge.
+    **Une chasse partie se paie toujours de son repos**, quoi qui l'arrête : la durée, la distance, l'eau, un abri, un autre joueur. La mort d'une compagne aussi. Seul un coup porté ne demande que le repos d'une charge, et une morsure ne demande rien : elle répond tout de suite.
 
     Le semis ne change pas : dans une partie entre amis, chacun voit les mêmes plantes.
 11. Au gîte, les bêtes s'arrêtent dehors. Dans l'eau, celles d'écart +1 ou moins renoncent (règle 24 de la spec 018). Une territoriale y menace au plus : ni charge ni poursuite, même provoquée ou attaquée.
@@ -93,9 +93,9 @@ Les besoins sont déjà réglés et joués sur la rive. Ils sortent de `Shore` d
 **Ce que fait la bête**
 
 23. Craintive ou d'écart −2 : elle fuit. Les autres répondent par leur charge ou leur chasse ordinaire, avec son annonce entière (1,6 s, 2,2 s en Calme) : aucun coup sans signe avant. À 0 ou moins, une blessée charge une fois, puis fuit dès qu'elle nous entend ou nous a à 15 m, tant que la plaie est ouverte ; plus loin, elle ne s'occupe pas de nous. **Son tempérament ne la ramène jamais** : ni la nuit, ni un joueur blessé, ni la curiosité, ni une charge qu'elle n'a pas pu faire. Au gîte ou dans l'eau, on ne la chargera pas : elle fuit celui qui l'a mordue, et perd sa charge, même s'il ressort aussitôt. S'éloigner, l'endormir ou rouvrir la plaie ne lui rend pas de charge (la plaie la retient). À +1 et +2, la plaie ne retient rien : une plus forte oublie sa charge dès qu'on s'éloigne, comme sans plaie. Celle qui doit encore sa charge ne change pas de cible si un autre joueur mord sa voisine. Elle répond même quand son groupe s'enfuit. Une bête mordue en veut 10 s à celui qui l'a mordue, et à lui seul. Une charge ne porte pas sur un joueur plus haut que 0,3 m au-dessus d'elle.
-24. **Entraide.** Dans le même groupe, à 15 m au plus [E], celles qui ne sont pas craintives et dont l'écart est 0 ou plus répondent aussi. **Une morsure vaut une charge** de la mordue et une de chaque voisine, à toute allure ; une nouvelle morsure n'en rend une que si la première est finie. Jamais plus de deux menaces à la fois, sauf en Rude, sans limite (règle 10) : une blessée d'écart 0 ou moins qui ne peut pas presser parce que deux autres pressent déjà fuit, et perd sa charge. Quand une bête meurt, les craintives et celles d'écart 0 ou moins fuient ensemble ; les plus fortes la défendent. Un groupe dont un joueur a blessé ou tué une bête ne vient plus voir personne jusqu'à l'aube suivante, même endormi entre-temps. **Ce qu'une autre bête fait n'est jamais reproché au joueur** : tuée par une bête, tout le groupe fuit celle-ci, plus fortes comprises ; mordue par une bête, rien ne répond avant la règle 68 de la spec 018.
+24. **Entraide.** Dans le même groupe, à 15 m au plus [E], celles qui ne sont pas craintives et dont l'écart est 0 ou plus répondent aussi. **Une morsure vaut une charge** de la mordue et une de chaque voisine, à toute allure ; une nouvelle morsure n'en rend une que si la première est finie. Une territoriale plus forte qui a répondu ne poursuit pas pour autant : au-delà de six mètres, elle menace, sans plus. Jamais plus de deux menaces à la fois, sauf en Rude, sans limite (règle 10) : une blessée d'écart 0 ou moins qui ne peut pas presser parce que deux autres pressent déjà fuit, et perd sa charge. Quand une bête meurt, les craintives et celles d'écart 0 ou moins fuient ensemble ; les plus fortes la défendent. Un groupe dont un joueur a blessé ou tué une bête ne vient plus voir personne jusqu'à l'aube suivante, même endormi entre-temps. **Ce qu'une autre bête fait n'est jamais reproché au joueur** : tuée par une bête, tout le groupe fuit celle-ci, plus fortes comprises ; mordue par une bête, rien ne répond avant la règle 68 de la spec 018.
 
-    Face à plusieurs joueurs, une bête juge chacun et garde la plus forte des réactions ; à égalité, celui qu'elle menace déjà, puis le plus proche. Changer de joueur demande une annonce entière.
+    Face à plusieurs joueurs, une bête juge chacun et garde la plus forte des réactions ; à égalité, celui qui vient de la mordre, puis celui qu'elle menace déjà, puis le plus proche. Changer de joueur demande une annonce entière. Mordue pendant qu'elle court après un autre, elle laisse sa course et se retourne contre celui qui l'a mordue : sa charge reste due.
 25. Au gîte et dans l'eau, la règle 11 tient, même après une attaque. Le refuge et l'interdiction de mordre ont la **même** limite : 0,55 m. Aujourd'hui les bêtes renoncent dès 2 cm (`WET`, `open_herds.gd`) : on mordrait sans risque depuis une flaque.
 
 **Ce que l'on voit et entend**
@@ -173,14 +173,13 @@ pub struct Sight<'a> { pub players: &'a [Vec2], pub reach_mm: i32 }
 pub struct Carcass { pub id: u32, pub species: u32, pub seed: u64, pub at: Vec2,
     pub heading_mrad: i32, pub side: i8, pub grams: u64, pub day: u32, pub by: u32 }
 
-pub fn caught(jaws: &Shape, near: &[Quarry]) -> Option<u32>;
-pub fn mouthful_g(eater_g: u64, bites_per_meal: u8) -> u64;
-
 impl Hunt {
     pub fn new() -> Self;
     pub fn set_deadly(&mut self, on: bool);
     /// L'intention. Faux si la gueule n'est pas prête.
     pub fn open_jaws(&mut self, by: u32) -> bool;
+    /// `open_jaws` l'ouvrirait. Se lit sans rien changer.
+    pub fn is_ready(&self, by: u32) -> bool;
     /// À chaque image : fait passer les gueules ouvertes, rend celles qui se ferment. `day` : celui
     /// d'une bête tuée.
     pub fn snap(&mut self, delta: f32, day: u32, jaws: &[Shape], near: &[Quarry]) -> Vec<Bite>;
@@ -209,6 +208,10 @@ pub const FLESH: u8 = 6;                      // `digests` et `swallow` : comme 
 // Beast gagne `wounded` (plaie ouverte, allure déjà réduite) et `comes` (curieuse, elle vient vers nous).
 impl Herds {
     pub fn see(&mut self, bodies: &Bodies);   // à chaque image, entre `Bodies::part` et `step`
+    /// Sa gueule est prête. À lire avant `Wild::provoke`.
+    pub fn can_bite(&self, by: u32) -> bool;
+    /// Chair d'une bouchée à l'allure de la partie, à donner à `Hunt::eat`.
+    pub fn mouthful_g(&self, eater_g: u64, bites_per_meal: u8) -> u64;
     pub fn bite(&mut self, by: u32) -> bool;  // `Player::id` : `PLAYER`, ou le numéro stable d'un autre joueur
     pub fn bites(&mut self) -> Vec<Bite>;     // depuis le dernier appel, les 64 dernières au plus
     pub fn species_of(&self, id: u32) -> Option<u32>;
@@ -244,14 +247,14 @@ func snap(at: Vector3) -> void          # lance le geste ; `at` : vers où va la
 func follow(delta: float) -> void
 # open_herds.gd
 signal bitten(outcome: int, species: int, id: int)
-func bite() -> void                     # demande à WildSim.may_bite, puis HerdSim.bite
+func bite() -> void                     # WildSim.may_bite et HerdSim.can_bite, puis provoke, puis HerdSim.bite
 func nearest_ahead(within: float) -> int
 func carcass(id: int) -> Creature       # pour feeding_point ; null si aucun corps
 # open_life.gd
 func _on_bitten(outcome: int, species: int, id: int) -> void
 ```
 
-Ordre dans une image : à l'appui, `WildSim.may_bite`, `WildSim.provoke` (fin du répit), `HerdSim.set_prey` relu, puis `HerdSim.bite` ; ensuite le joueur avance, `part` (collisions), `see`, `step` (qui appelle `snap`), `bites()`, puis les corps. Les corps de `snap` sont ceux que `part` vient de recevoir : aucun second calcul des places.
+Ordre dans une image : à l'appui, `WildSim.may_bite` **et** `HerdSim.can_bite` (sinon rien : un appui trop tôt ne coûte pas le répit), `WildSim.provoke` (fin du répit), `HerdSim.set_prey` relu, puis `HerdSim.bite` ; ensuite le joueur avance, `part` (collisions), `see`, `step` (qui appelle `snap`), `bites()`, puis les corps. Les corps de `snap` sont ceux que `part` vient de recevoir : aucun second calcul des places.
 
 ### Vérifié, supposé
 

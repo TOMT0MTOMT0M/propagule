@@ -288,6 +288,9 @@ pub struct Moment {
     pub mass_g: u64,
 }
 
+/// La plus tardive qui s'écrive.
+const LAST_HOUR_PM: u16 = 999;
+
 /// L'heure de `Wild::clock` en millièmes de la journée.
 pub fn hour_pm(clock: u32) -> u16 {
     (clock.min(DAWN - 1) * 1_000 / DAWN) as u16
@@ -662,7 +665,10 @@ impl Journey {
                 ..met.kind
             },
             name: cut(met.name, MOST_NAME).to_owned(),
-            first: met.moment,
+            first: Moment {
+                hour_pm: met.moment.hour_pm.min(LAST_HOUR_PM),
+                ..met.moment
+            },
             planet_version: PLANET_VERSION,
             fauna_version: FAUNA_VERSION,
             alive: alive || sign == Sign::Fought,

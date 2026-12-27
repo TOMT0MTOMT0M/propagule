@@ -281,6 +281,8 @@ struct Mind {
     /// Temps qui reste à en vouloir à qui l'a mordue, elle ou une voisine ; et à quel joueur.
     struck: f32,
     struck_by: u32,
+    /// Plus forte que nous, elle rend une morsure : cette charge-là n'en ouvre pas d'autres.
+    answers: bool,
     /// Blessée et pas plus forte : après sa charge, elle fuit celui qui l'a mordue.
     cowed: bool,
     strikes: bool,
@@ -414,6 +416,7 @@ impl Mind {
             rest: 0.0,
             struck: 0.0,
             struck_by: PLAYER,
+            answers: false,
             cowed: false,
             strikes: false,
             above: false,
@@ -451,6 +454,11 @@ impl Mind {
         self.hurt && self.struck > 0.0 && !self.charged && gap <= 0
     }
 
+    /// Ce joueur vient de la mordre, elle ou une voisine.
+    fn resents(&self, id: u32) -> bool {
+        self.struck > 0.0 && self.struck_by == id
+    }
+
     /// Ce qu'elle ferait face à ce joueur, seul.
     fn meet(
         &self,
@@ -480,13 +488,16 @@ impl Mind {
                 crouching: player.crouched(),
                 chasing: self.pressing > 0.0 && self.foe_id == id,
                 young: player.young,
-                attacked: self.struck > 0.0 && self.struck_by == id,
+                attacked: self.resents(id),
                 charged: self.charged,
                 hurt: self.hurt,
             },
         );
         let tired = self.rest > 0.0 && reaction.presses();
-        let starts = reaction == Reaction::Hunt && self.pressing <= 0.0;
+        // La portée se juge une fois, avant l'annonce : ni un joueur qui s'éloigne pendant qu'elle dure, ni
+        // un joueur à la limite ne la font hésiter. Mordue, elle ne compte pas.
+        let begun = self.foe_id == id && (self.warned > 0.0 || self.pressing > 0.0);
+        let starts = reaction == Reaction::Hunt && !begun && !self.resents(id);
         let too_far = starts && !zeal.reaches(far, kind.build);
         if tired || too_far || (soured && reaction == Reaction::Approach) {
             Reaction::Ignore
@@ -518,10 +529,11 @@ impl Mind {
     }
 
     /// La charge s'arrête là. Même interrompue, c'était sa charge : une morsure n'en vaut qu'une, à celle
-    /// qui l'a reçue comme à chaque voisine, même si une autre morsure est venue entre-temps.
+    /// qui l'a reçue comme à chaque voisine, même si une autre morsure est venue entre-temps. Une plus forte
+    /// l'oublie aussitôt : avoir chargé d'elle-même la lance jusqu'à sa limite, avoir répondu, non.
     fn give_up(&mut self) {
         if self.pressing > 0.0 {
-            self.charged = true;
+            self.charged = !self.answers;
             self.struck = if self.cowed { self.struck } else { 0.0 };
         }
         self.pressing = 0.0;
@@ -848,7 +860,7 @@ impl Herd {
             return self.call(id, HELP, by, kind.gap);
         }
         for mind in self.up_mut() {
-            mind.give_up();
+            mind.break_off();
             (mind.struck, mind.warned) = (0.0, 0.0);
         }
         (self.quiet, self.used) = (0.0, f32::MAX);
@@ -953,6 +965,7 @@ impl Herd {
             .collect();
         let was = (self.foe, self.far);
         self.far = f32::MAX;
+        let mut closest = 0;
         for mind in self.minds.iter_mut().filter(|m| m.is_up()) {
             mind.shunned.iter_mut().for_each(|s| s.1 -= delta);
             mind.shunned.retain(|s| s.1 > 0.0);
@@ -965,8 +978,9 @@ impl Herd {
                 }
                 let far = length(sub(*at, mind.at));
                 nearest = nearest.min(far);
-                if far < self.far {
-                    (self.far, self.foe) = (far, *at);
+                // À même distance, le plus grand numéro : l'ordre de la liste ne décide de rien.
+                if far < self.far || (far == self.far && *id > closest) {
+                    (self.far, self.foe, closest) = (far, *at, *id);
                     self.noise = player.noise_mm as f32 / 1_000.0;
                 }
             }
@@ -980,24 +994,32 @@ impl Herd {
             let faced = seen.iter().map(|(id, at, player, zeal)| {
                 let far = length(sub(*at, mind.at));
                 let reaction = mind.meet(kind, zeal, *id, far, player, soured);
-                // À égalité, celui qu'elle menace déjà, puis le plus proche.
+                // À égalité, celui qui vient de la mordre, puis celui qu'elle menace déjà, puis le plus proche.
                 let kept = mind.foe_id == *id && (mind.warned > 0.0 || mind.pressing > 0.0);
-                (reaction, kept, far, *id, *at, (*player, *zeal))
+                let first = (mind.resents(*id), kept);
+                (reaction, first, far, *id, *at, (*player, *zeal))
             });
             let strongest = faced.max_by(|a, b| {
                 let first = (a.0, a.1).cmp(&(b.0, b.1));
-                first.then(b.2.total_cmp(&a.2))
+                first.then(b.2.total_cmp(&a.2)).then(a.3.cmp(&b.3))
             });
             let Some((mut reaction, _, far, id, at, (player, zeal))) = strongest else {
                 continue;
             };
             if mind.foe_id != id {
-                // Un autre joueur a droit à une annonce entière, et au repos d'une chasse arrêtée.
-                mind.break_off();
-                (mind.foe_id, mind.warned) = (id, 0.0);
-                if mind.rest > 0.0 && reaction.presses() {
-                    reaction = Reaction::Ignore;
+                // Un autre joueur a droit à une annonce entière.
+                mind.warned = 0.0;
+                if mind.resents(id) {
+                    // Il vient de la mordre : elle laisse là sa course et lui doit sa charge entière.
+                    mind.pressing = 0.0;
+                } else {
+                    // Et au repos d'une chasse arrêtée.
+                    mind.break_off();
+                    if mind.rest > 0.0 && reaction.presses() {
+                        reaction = Reaction::Ignore;
+                    }
                 }
+                mind.foe_id = id;
             }
             (mind.foe, mind.far, mind.reaction) = (at, far, reaction);
             mind.zeal = zeal;
@@ -1718,6 +1740,7 @@ fn press<T: Terrain>(m: &mut Mind, kind: &Kind, allowed: &[u32], on: &mut Turn<T
         m.from = m.at;
         m.think = 0.0;
         m.start_from_here();
+        m.answers = kind.gap >= 1 && m.resents(m.foe_id);
     }
     m.pressing += on.delta;
     // À +1 et au-delà, `react` poursuit dès qu'elle a chargé. À égalité, une seule charge : elle ne
