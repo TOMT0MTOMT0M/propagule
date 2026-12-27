@@ -1,6 +1,25 @@
 # 0003 — GPL v3 et Steamworks
 
-**Statut :** proposé (22/12/2026). À valider par Tom. **Un avis juridique reste nécessaire avant toute sortie commerciale** : ce document est une analyse technique, pas un conseil juridique.
+**Statut :** validé par Tom le 27/12/2026 (décision 212 : « Oui à tout »), dans la version allégée décrite ci-dessous. **Un avis juridique reste nécessaire avant toute sortie commerciale** : ce document est une analyse technique, pas un conseil juridique.
+
+## Mise à jour du 27/12/2026 : la version retenue
+
+Tom a décidé que le jeu se vend sur Steam et que le multijoueur sera des parties entre amis hébergées par un joueur (décisions 211 et 212). Il a accordé la dépendance Steam et validé cet ADR.
+
+Depuis la rédaction, le contexte a changé : **aucun code de Thrive ni d'un autre tiers sous GPL n'est repris**, et `CLAUDE.md` l'interdit. L'option E est donc acquise, et la recommandation « B comme architecture » ne se justifie plus.
+
+**Retenu (provisoire sur la voie technique, décision 213 du producteur) : A et E.**
+
+1. **Exception de liaison sur notre propre code** (texte ci-dessous, dans `LICENSE-EXCEPTION.md`), posée avant de lier le SDK et avant toute contribution extérieure.
+2. **Steam est lié directement, dans `crates/transport` seule**, par la crate `steamworks` (MIT ou Apache-2.0), derrière l'option de compilation `steam`, **éteinte par défaut**. La version jouable, les tests et la ronde tournent sans Steam et sans compte. Remplace la décision 10 (« aucune crate du jeu ne dépend de Steamworks »).
+3. **Le programme séparé (option B) devient le repli**, si l'avis juridique refuse l'exception.
+4. **Ce que cette voie ferme** : tout code GPL d'un tiers, dont Thrive. En reprendre un jour demanderait l'accord de ses auteurs, ou le retour à l'option B.
+
+**Vérifié le 27/12** : `git shortlog` ne montre qu'un auteur ; `THIRD_PARTY.md` ne cite aucun code GPL ; les 21 dépendances Cargo sont sous MIT, Apache-2.0, MPL-2.0 ou Unicode-3.0 (`cargo metadata`).
+
+**Reste à Tom, et à lui seul** : ouvrir le compte Steamworks (100 $ par jeu ; identité, banque et impôts, jusqu'à 30 jours de vérification) ; accepter en son nom le contrat d'accès au SDK de Valve, que l'usage du SDK suppose ; l'avis juridique avant la vente, avec en premier la question des droits sur le code écrit avec une IA.
+
+Sources et détail : `out/essaim/producteur/multi/steam.md` et `audit.md` (27/12).
 
 ## Contexte
 
