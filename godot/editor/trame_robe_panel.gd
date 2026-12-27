@@ -125,7 +125,7 @@ func _dot(key: String, value: int) -> Control:
 	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	dot.set_anchors_preset(Control.PRESET_FULL_RECT)
 	var color: Color = (
-		Robe.TINTS[value - 1]["base"] if key == "tint" else Robe.IRISES[value - 1]["inner"]
+		Robe.TINTS[value - 1]["chip"] if key == "tint" else Robe.IRISES[value - 1]["inner"]
 	)
 	dot.draw.connect(
 		func() -> void:

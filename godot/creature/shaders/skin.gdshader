@@ -862,9 +862,9 @@ void fragment() {
 
 	col *= mix(1.0, 0.72, film * (1.0 - soaked)); // une surface mouillée est plus sombre
 	col *= mix(1.0, 0.8, bead);
-	// Trempée, la peau fonce franchement et sa couleur se sature.
+	// Trempée, la peau perd la moitié de sa clarté et sa couleur se sature.
 	float grey = dot(col, vec3(0.25, 0.65, 0.10));
-	col = mix(col, max(mix(vec3(grey), col, 1.35), vec3(0.0)) * 0.36, soaked);
+	col = mix(col, max(mix(vec3(grey), col, 1.35), vec3(0.0)) * 0.5, soaked);
 	rough = mix(rough, mix(0.30, 0.15, pool) + 0.04 * abs(mid.x), soaked * (1.0 - crust));
 	rough = mix(rough, 0.08, run);
 	// Sous l'eau, l'absorption écrase tout : on relève la peau sans la faire luire.

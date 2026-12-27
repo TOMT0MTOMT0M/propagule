@@ -101,6 +101,19 @@ Sur un même corps sec, compter 0,3 d'écart au moins entre la zone la plus liss
 | [Crapaud commun](https://commons.wikimedia.org/wiki/File:Bufo_bufo_on_grass2.JPG) | CC BY-SA 3.0 | peau mate, œil brillant |
 | [Hippopotame sortant de l'eau](https://commons.wikimedia.org/wiki/File:Hippo_(Hippopotamus_amphibius)_going_out_of_the_water.jpg) | CC BY-SA 4.0 | où l'eau brille, où la peau reste mate |
 
+## Clarté des robes (ajouté le 27/12)
+
+Part de la lumière visible rendue (400 à 700 nm), donc clarté linéaire, à comparer au fond d'une robe et non à sa valeur sRGB.
+
+| Robe | Clarté | Source |
+|---|---|---|
+| Bovin noir | 3,8 % | [L23], sphère intégrante ; écrit « 3 77% » dans la page |
+| Bovin brun | 11,7 % | [L23] |
+| Bovin blanc | 65,8 % | [L23] |
+| Souris agouti, dos | 7,4 sur 100 | [L24], résultat de recherche, autre échelle |
+
+Aucune mesure trouvée sur l'ours ni la loutre : le brun de la Trame (fond 11 %, marques 2,5 %) est calé sur le bovin brun [E].
+
 ## Vu sur les photos (26/12, direction, dans le navigateur, rien de copié)
 
 Douze sur quatorze ; l'okapi et la truffe de chien ne se sont pas affichés. Vues en taille réduite : bon pour les masses et les couleurs, pas pour le grain fin.
@@ -140,5 +153,5 @@ Rugosité ou brillant mesurés sur peau animale ; hauteur du passage dos-ventre 
 
 ## Sources
 
-Lues, en partie pour les longues : [L1](https://en.wikipedia.org/wiki/Countershading) · [L2](https://plus.maths.org/content/how-leopard-got-its-spots) · [L3](https://en.wikipedia.org/wiki/Cheetah) · [L4](https://en.wikipedia.org/wiki/Zebra) · [L5](https://en.wikipedia.org/wiki/Giraffe) · [L6, prépublication](https://www.biorxiv.org/content/10.1101/647727v1.full) · [L7](https://en.wikipedia.org/wiki/Mandrill) · [L8](https://pmc.ncbi.nlm.nih.gov/articles/PMC10450850) · [L9](https://en.wikipedia.org/wiki/Patagium) · [L10](https://en.wikipedia.org/wiki/Bird_anatomy) · [L11](https://en.wikipedia.org/wiki/Insect_wing) · [L12](https://en.wikipedia.org/wiki/Insect_morphology) · [L13](https://en.wikipedia.org/wiki/Arthropod_leg) · [L14](https://en.wikipedia.org/wiki/Arachnid) · [L15](https://en.wikipedia.org/wiki/Cervical_vertebrae) · [L16, cite Rayner 1988 et Weis-Fogh 1973](https://journals.biologists.com/jeb/article/208/9/1645/9370/Models-and-the-scaling-of-energy-costs-for) · [L17, extraits, cite Norberg et Rayner 1987](https://sites.usc.edu/drydenwt/files/2022/06/HJS_BB_09.pdf) · [L18](https://en.wikipedia.org/wiki/Giant_golden-crowned_flying_fox) · [L19](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0013982) · [L20](https://en.wikipedia.org/wiki/List_of_largest_insects) · [L21](https://www.frontiersin.org/articles/10.3389/fimmu.2018.03128/full) · [L22](https://en.wikipedia.org/wiki/Hippopotamus)
-Résultat seul : [R1](https://en.wikipedia.org/wiki/Plains_zebra) · [R2](https://en.wikipedia.org/wiki/Argentavis) · [R3](https://groups.csail.mit.edu/graphics/pubs/wet_materials_egwr99.pdf) · [R4](https://minerva-access.unimelb.edu.au/server/api/core/bitstreams/f71f6a6b-bafe-40fa-adb7-5480e422758e/content)
+Lues, en partie pour les longues : [L23](https://zenodo.org/records/7092838) · [L1](https://en.wikipedia.org/wiki/Countershading) · [L2](https://plus.maths.org/content/how-leopard-got-its-spots) · [L3](https://en.wikipedia.org/wiki/Cheetah) · [L4](https://en.wikipedia.org/wiki/Zebra) · [L5](https://en.wikipedia.org/wiki/Giraffe) · [L6, prépublication](https://www.biorxiv.org/content/10.1101/647727v1.full) · [L7](https://en.wikipedia.org/wiki/Mandrill) · [L8](https://pmc.ncbi.nlm.nih.gov/articles/PMC10450850) · [L9](https://en.wikipedia.org/wiki/Patagium) · [L10](https://en.wikipedia.org/wiki/Bird_anatomy) · [L11](https://en.wikipedia.org/wiki/Insect_wing) · [L12](https://en.wikipedia.org/wiki/Insect_morphology) · [L13](https://en.wikipedia.org/wiki/Arthropod_leg) · [L14](https://en.wikipedia.org/wiki/Arachnid) · [L15](https://en.wikipedia.org/wiki/Cervical_vertebrae) · [L16, cite Rayner 1988 et Weis-Fogh 1973](https://journals.biologists.com/jeb/article/208/9/1645/9370/Models-and-the-scaling-of-energy-costs-for) · [L17, extraits, cite Norberg et Rayner 1987](https://sites.usc.edu/drydenwt/files/2022/06/HJS_BB_09.pdf) · [L18](https://en.wikipedia.org/wiki/Giant_golden-crowned_flying_fox) · [L19](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0013982) · [L20](https://en.wikipedia.org/wiki/List_of_largest_insects) · [L21](https://www.frontiersin.org/articles/10.3389/fimmu.2018.03128/full) · [L22](https://en.wikipedia.org/wiki/Hippopotamus)
+Résultat seul : [L24](https://scholarsarchive.byu.edu/cgi/viewcontent.cgi?article=6403&context=facpub) · [R1](https://en.wikipedia.org/wiki/Plains_zebra) · [R2](https://en.wikipedia.org/wiki/Argentavis) · [R3](https://groups.csail.mit.edu/graphics/pubs/wet_materials_egwr99.pdf) · [R4](https://minerva-access.unimelb.edu.au/server/api/core/bitstreams/f71f6a6b-bafe-40fa-adb7-5480e422758e/content)

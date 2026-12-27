@@ -64,7 +64,7 @@ void fragment() {
 	vec3 col = mix(root_color, tip_color, smoothstep(0.05, 0.95, along)) * (1.0 + n.x * 0.5);
 	col *= 1.0 - 0.6 * max(rib, vein);
 	float grey = dot(col, vec3(0.25, 0.65, 0.10));
-	ALBEDO = mix(col, max(mix(vec3(grey), col, 1.5), vec3(0.0)) * 0.3, damp_here);
+	ALBEDO = mix(col, max(mix(vec3(grey), col, 1.5), vec3(0.0)) * 0.5, damp_here);
 	if (kind > 0.5) {
 		// Vraie normale, tournée vers l'œil : la face arrière d'une matière à deux côtés est
 		// retournée par le moteur, dans un sens qui dépend du triangle.

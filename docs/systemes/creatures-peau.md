@@ -69,7 +69,7 @@ leur vraie normale dans `TANGENT`, car `NORMAL` y porte la pousse. Un tube bouge
 Aucun script commité n'appelle ces deux fonctions : la rive passe par sa météo, que le corps trouve seul.
 
 - `soak` monte vite dans l'eau, lentement sous la pluie, redescend ensuite. Le dos et ce qui regarde le ciel sèchent d'abord, le ventre, les plis et les creux en dernier.
-- Peau trempée (`skin.gdshader`) : couleur × 0,36 et saturée à 1,35, vernis 0,15 à 0,70 par nappes, grain noyé, filets qui ruissellent sur les flancs ; ce qui regarde le ciel prend une lueur douce, éteinte la nuit.
+- Peau trempée (`skin.gdshader`) : couleur × 0,5 et saturée à 1,35 (`pelage-et-cuir-mouilles.md` : la moitié de la clarté reste), vernis 0,15 à 0,70 par nappes, grain noyé, filets qui ruissellent sur les flancs ; ce qui regarde le ciel prend une lueur douce, éteinte la nuit.
 - Duvet, crins et appendices : collés en mèches (`CUSTOM1` / `CUSTOM0`), raccourcis de 20 % environ, couchés, sombres. Paupières : couleur × 0,45 ; duvet : × 0,55.
 - Ailes (`wing.gdshader`) : couleur × 0,45, saturation 0,9, de l'attache (sèche d'abord) au bord libre ; `ROUGHNESS` 0,34, `SPECULAR` 0,18, reflet du soleil resserré. Un reflet large blanchissait la toile.
 - La buée part en une bouffée par expiration (deux émetteurs en alternance, 12 particules, 1,3 s), restée dans l'air derrière le corps ; taille `hip_height` × 0,28, opacité 0,5 à 0,65, à moins de 15 m, hors de l'eau.
@@ -83,6 +83,16 @@ Aucun script commité n'appelle ces deux fonctions : la rive passe par sa mété
 - Iris plafonné à 0,62.
 - Rayons et longerons d'aile (`ray_at`, rempli dans `LivingSkin.dress`) : le motif du corps s'efface sur le premier tiers depuis la racine, puis le tube reste uni (il faisait un pointillé).
 
+### Plancher de clarté
+
+Rien sur un corps n'est plus noir que ce qui existe : un pelage noir réel rend 3 à 4 % de la lumière, un brun 11 à 12 % (`robes-et-raccords.md`, « Clarté des robes »). Plus bas, un corps à l'ombre n'est plus qu'une silhouette.
+
+- `coat_tones.gd` (`legible`) remonte une apparence entière : fond, ventre, touche vive, visage et pointe du duvet à 4 % de clarté linéaire au moins ; marques, bords, voile et pied du duvet à 2 %. Les yeux et les creux dessinés par le shader gardent leurs noirs.
+- Appelée aux deux seules portes par où une couleur entre dans une matière : `LivingSkin.dress` (peau, duvet, paupières, pièces) et `VeilSheet._color`. Préréglages, robes de la Trame et bêtes tirées y passent donc toutes ; un corps nouveau n'a rien à faire.
+- La teinte est gardée. Sous une fois et demie le plancher, les clartés sont resserrées au tiers, sans être coupées : deux sombres distincts le restent.
+- **Contrôle** : `robe_check.gd`, sur toutes les robes de tous les corps et 400 bêtes à graine fixe, dont une sur quatre presque noire.
+- **La nuit**, le plancher ne fait pas de lumière : le corps se détache par la lune et ses lueurs.
+
 ## Une pièce prend la robe (spec 023, règles 13 et 14)
 
 Une seule fonction, `coat_tones.gd` (`of`), déduit les teintes de la peau (`look["skin"]`). `LivingSkin.dress` la donne aux organes (`Organs.wear`) avant de les poser ; une robe choisie passe par `Robe.apply`, qui change la peau, et le corps repousse avec ses organes. Une pièce nouvelle lit `_tones` et n'écrit aucune couleur.
@@ -90,7 +100,7 @@ Une seule fonction, `coat_tones.gd` (`of`), déduit les teintes de la peau (`loo
 | Teinte | Ce que c'est | Qui s'en sert |
 |---|---|---|
 | `base` | le fond, donc la peau au pied de la pièce | racine de toutes les pièces, bulbes |
-| `dark` | le fond × 0,62, plus saturé, jamais sous 0,2 de clarté | bout de la crête, veines, bord du visage du mât |
+| `dark` | le fond × 0,62, plus saturé, jamais sous 0,2 de clarté ni sous le plancher des marques | bout de la crête, veines, bord du visage du mât |
 | `light` | le fond aux 55 % vers le ventre | bout des antennes, tige, filaments, perle |
 | `throat` | le ventre, mêlé à la touche vive selon sa force | poche de gorge et pied des branchies du bas, qui prolongent la touche ; celles du haut glissent vers `base` |
 | `flesh` | le ventre aux 65 % vers le sang de la peau, saturation 0,5 et clarté 0,6 au plus | bout des branchies, sans lueur |

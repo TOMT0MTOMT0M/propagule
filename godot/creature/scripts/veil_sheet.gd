@@ -5,6 +5,7 @@ extends MeshInstance3D
 
 const VEIL := preload("res://creature/shaders/veil.gdshader")
 const WING := preload("res://creature/shaders/wing.gdshader")
+const Tones := preload("res://creature/scripts/coat_tones.gd")
 const ROWS := 10
 const COLS := 5
 ## Mailles d'un panneau d'aile : en travers (six plis), puis de l'attache au bord.
@@ -121,17 +122,18 @@ func _dress_fins(data: Dictionary, skeleton: Skeleton3D, look: Dictionary, winge
 
 
 func _color(paint: ShaderMaterial, look: Dictionary) -> void:
-	var coat: Dictionary = look["skin"]
+	var worn := Tones.legible(look)
+	var coat: Dictionary = worn["skin"]
 	paint.set_shader_parameter("root_color", coat.get("color_base", Color(0.1, 0.09, 0.08)))
 	paint.set_shader_parameter("edge_color", coat.get("color_belly", Color(0.5, 0.35, 0.3)))
 	paint.set_shader_parameter("mark_color", coat.get("color_mark", Color(0.05, 0.04, 0.05)))
 	# La peau voisine de l'attache : la voile en part.
 	paint.set_shader_parameter("hide_color", coat.get("color_base", Color(0.1, 0.08, 0.06)))
-	var own: Dictionary = look.get("veil", {})
+	var own: Dictionary = worn.get("veil", {})
 	# La toile suit la peau (robe choisie, ou voile sans couleurs à soi) : le shader l'y ramène.
-	# Une lignée aux couleurs propres les garde.
-	var base: Color = coat.get("color_base", Color(0.1, 0.08, 0.06))
-	var root: Color = own.get("root_color", base.darkened(0.2))
+	# Une lignée aux couleurs propres les garde. Lu avant le plancher, qui remonte les deux à part.
+	var base: Color = look["skin"].get("color_base", Color(0.1, 0.08, 0.06))
+	var root: Color = look.get("veil", {}).get("root_color", base.darkened(0.2))
 	paint.set_shader_parameter(
 		"hide_pull", 1.0 if root.is_equal_approx(base.darkened(0.2)) else 0.0
 	)

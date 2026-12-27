@@ -8,42 +8,50 @@ const Tones := preload("res://creature/scripts/coat_tones.gd")
 const KEYS: Array[String] = ["tint", "pattern", "down", "iris"]
 
 ## Peau, marques, ventre : des robes d'animaux réels (lion, renard, loutre, héron, iguane, lièvre
-## blanc). Rang 1 et suivants. Claires exprès : mouillée, la peau perd les quatre cinquièmes de sa
-## clarté, et la rive est souvent à l'ombre. Marques et fond sont toujours loin l'un de l'autre.
+## blanc). Rang 1 et suivants. Claires exprès : mouillée, la peau perd la moitié de sa clarté, et la
+## rive est souvent à l'ombre. Le brun est à 11 % de clarté linéaire, ses marques à 2,5 %. Marques et
+## fond sont toujours loin l'un de l'autre. `chip` : la pastille de l'éditeur, mesurée sur le flanc
+## sec au soleil de midi ; à reprendre quand `base` change.
 const TINTS: Array[Dictionary] = [
 	{
 		"name": "Sable",
 		"base": Color(0.80, 0.64, 0.40),
+		"chip": Color(0.95, 0.81, 0.62),
 		"mark": Color(0.30, 0.17, 0.08),
 		"belly": Color(0.94, 0.88, 0.74),
 	},
 	{
 		"name": "Roux",
 		"base": Color(0.66, 0.35, 0.18),
+		"chip": Color(0.95, 0.58, 0.34),
 		"mark": Color(0.19, 0.08, 0.05),
 		"belly": Color(0.95, 0.84, 0.68),
 	},
 	{
 		"name": "Brun",
-		"base": Color(0.31, 0.24, 0.22),
-		"mark": Color(0.07, 0.05, 0.05),
-		"belly": Color(0.62, 0.55, 0.50),
+		"base": Color(0.42, 0.35, 0.29),
+		"chip": Color(0.71, 0.55, 0.41),
+		"mark": Color(0.20, 0.165, 0.145),
+		"belly": Color(0.64, 0.56, 0.48),
 	},
 	{
 		"name": "Ardoise",
 		"base": Color(0.40, 0.51, 0.65),
+		"chip": Color(0.67, 0.73, 0.79),
 		"mark": Color(0.09, 0.12, 0.18),
 		"belly": Color(0.86, 0.89, 0.90),
 	},
 	{
 		"name": "Olive",
 		"base": Color(0.60, 0.64, 0.28),
+		"chip": Color(0.84, 0.80, 0.49),
 		"mark": Color(0.17, 0.20, 0.07),
 		"belly": Color(0.92, 0.88, 0.60),
 	},
 	{
 		"name": "Givre",
 		"base": Color(0.88, 0.86, 0.80),
+		"chip": Color(0.95, 0.91, 0.85),
 		"mark": Color(0.24, 0.22, 0.23),
 		"belly": Color(0.97, 0.95, 0.90),
 	},

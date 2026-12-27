@@ -109,6 +109,7 @@ func dress(
 	if data.is_empty():
 		push_error("LivingSkin: no surface")
 		return
+	look = Organs.Tones.legible(look)
 	var marks := _marks(data)
 	_data = data
 	_kit = _kit_of(data, look, marks)
