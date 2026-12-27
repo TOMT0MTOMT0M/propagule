@@ -2,9 +2,14 @@
 
 Périmètre d'écriture : `godot/landscape/**` (dont `cover.gd`), `godot/weather/**`, `godot/snow/**`, `godot/opening/**`, `godot/globe/**`, `godot/abyss/**`, `godot/props/**`, rendu de la cellule. Charte : [README.md](README.md). Historique : [archives/dir-monde-2212.md](archives/dir-monde-2212.md).
 
-## Où en est la direction (27/12, 7 h 45) : lire ceci d'abord
+## Où en est la direction (27/12, 9 h 20, journée arrêtée) : lire ceci d'abord
 
-Note complète, écrite pour repartir de zéro : `out/essaim/dir-monde/REPRISE.md`. Ordre du producteur : **règle des vasques, nuit, vue sous l'eau, reflet, nuages**. Une seule fenêtre pour tout le studio depuis l'erreur du pilote graphique de 22 h 04 ; deux demandes de compilation en attente au plus.
+Note complète, écrite pour repartir de zéro : `out/essaim/dir-monde/REPRISE.md`, entrée « ARRÊT DU JOUR ». Rien ne tourne, copies de travail rendues.
+
+- **Fait le 27/12** : sols et mares (`6cd051e`), eau, ciel et herbe (`d647948`), nuit (`7a542a1`), règle de la météo et son pont (`e070ebb`, `76091a8`), pluie visible (`c2010e0`), air de chaque pays (`573346f`).
+- **Pas prouvé** : la brume du matin et la vapeur de forêt humide avec la vraie météo (vues par temps clair seulement, avant l'assemblage ; sous ciel gris elles ne se lisent presque pas) ; le sol du gîte sous l'averse ; le passage complet d'un pays à l'autre ; le marais le soir ; le coût de la pluie et de l'air (aucune mesure) ; aucun des deux n'a encore passé une ronde.
+- **Rangé, pas commité** (`out/essaim/dir-monde/lot2/rendu/`) : petits objets, ruines R1, faux reflet près d'un corps qui boit, colonne de la gerbe. Leurs preuves sans fenêtre passent pour les deux premiers ; aucun n'a été vu en jeu.
+- **Reprendre ici** : images et `juge` des petits objets, puis du banc des ruines, puis la prise du reflet et la prise commune avec `dir-son` (chute de 15 m).
 
 | Lot | État | Limites connues |
 |---|---|---|
@@ -25,7 +30,7 @@ Note complète, écrite pour repartir de zéro : `out/essaim/dir-monde/REPRISE.m
 | **Herbe devant l'œil** (27/12) | **Commitée** dans le même lot : brins et joncs proches arrondis, ils s'écartent devant le corps. `juge` : 8,5. | Fougères et arbustes : pas commencé, prochain lot. Coût non mesuré |
 | **Galets étirés au ras du sol** (vu par le producteur, 26/12) | Pas commencé, après les lots en cours. Image : `out/essaim/dir-jeu/corps/world/1-lourde-profil-b.jpg`. | Cause probable, pas prouvée : le relief creusé dans `terrain_body.gdshaderinc` (`relief_depth`) lit la couleur vue de dessus ; au ras du sol, les flancs raides des pierres l'étirent en traînées, avec des marches. Gêne surtout les petits corps |
 
-- **Météo** (spec 028) : **la règle, le pont et la pluie visible sont commités** (`e070ebb`, `76091a8`, puis la pluie). `juge` : flaques 8, arbres au loin 8, ensemble 7 avant l'éclaircissement du sol. Le corps ne se mouille pas encore (étape 5) ; ni neige, ni orage, ni carte du sol mouillé (étapes 3 et 4). **Air de chaque pays : commité** (`docs/systemes/air-des-pays.md`), `juge` : matins 8, midis 8 ; restes dans sa page. **M5, M6** : écrits, jamais lancés, à reporter sur la branche.
+- **Météo** (spec 028) : **la règle, le pont et la pluie visible sont commités** (`e070ebb`, `76091a8`, `c2010e0`). `juge` : flaques 8, arbres au loin 8, ensemble 7 avant l'éclaircissement du sol. Le corps ne se mouille pas encore (étape 5) ; ni neige, ni orage, ni carte du sol mouillé (étapes 3 et 4). **Air de chaque pays : commité** (`docs/systemes/air-des-pays.md`), `juge` : matins 8, midis 8 ; restes dans sa page. **M5, M6** : écrits, jamais lancés, à reporter sur la branche.
 - **Tri de l'herbe** : attend le retour de Tom ; gardé en correctif (`m7-triangles/attente-16h20-tree.patch`), copie vidée.
 
 ## Où part le temps de la carte graphique (`dir-technique`, 26/12, 4 h 23, à lire avant de choisir un lot)
