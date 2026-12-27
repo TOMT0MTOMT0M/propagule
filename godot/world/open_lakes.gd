@@ -45,6 +45,9 @@ var _matter := ShaderMaterial.new()
 var _mirrored := 0
 ## Faux avec `--water-stir=off` : l'eau d'avant la spec 032.
 var _whole := not "--water-stir=off" in OS.get_cmdline_user_args()
+## L'eau que les corps remuent, et la variante du shader qui la montre ; nuls avec `--water-stir=off`.
+var _stir: Node3D
+var _stirred: Shader
 var _shared := PackedStringArray()
 var _window := PackedInt32Array()
 var _corner := Vector2.INF
@@ -63,6 +66,30 @@ func _init(ground: OpenGround, sources: Array[ShaderMaterial]) -> void:
 	_matter.set_shader_parameter("drawn_whole", _whole)
 
 
+## Les ondes des corps (`landscape/water_stir.gd`). À appeler avant `under_water.gd`, qui tire sa
+## variante de celle que porte la matière : la surface remuée se voit aussi d'en dessous.
+func wear(stir: Node3D) -> void:
+	_stir = stir
+	_stirred = Shader.new()
+	_stirred.code = SHADER.code.replace("shader_type spatial;", "shader_type spatial;\n#define STIR")
+	_matter.shader = _stirred
+	stir.bind(_matter)
+
+
+## Au chargement : les deux variantes, pour que l'une prenne la place de l'autre sans attendre.
+func warm(warmup: Node) -> void:
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3.ZERO, Vector3.RIGHT, Vector3.BACK])
+	arrays[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2])
+	var plain := ArrayMesh.new()
+	plain.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	for shader: Shader in [SHADER, _stirred]:
+		var matter := ShaderMaterial.new()
+		matter.shader = shader
+		warmup.add(plain, matter)
+
+
 ## Une image, après le sol. `eye` : le joueur vu de dessus, dans le repère de Godot.
 func follow(eye: Vector2) -> void:
 	if lakes.is_empty():
@@ -77,6 +104,7 @@ func follow(eye: Vector2) -> void:
 			lake.node.visible = gap < SEEN
 	_take()
 	_tell_body(eye)
+	_change()
 	_mirror_bodies()
 	for key in _shared:
 		var value: Variant = null
@@ -174,6 +202,16 @@ func _take() -> void:
 	lake.node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	add_child(lake.node)
 	lake.node.position = Vector3(lake.at.x, lake.level, lake.at.y)
+
+
+## Personne dans l'eau ni juste au-dessus : la nappe d'avant. Sous l'eau, la matière porte un autre
+## shader, qui n'est pas à nous : on attend qu'il s'en aille.
+func _change() -> void:
+	if _stir == null or not _matter.shader in [SHADER, _stirred]:
+		return
+	var wanted: Shader = _stirred if _stir.awake else SHADER
+	if _matter.shader != wanted:
+		_matter.shader = wanted
 
 
 ## L'eau s'ouvre autour du corps : sa place, sa vitesse, et ce qu'il a d'eau sous lui.

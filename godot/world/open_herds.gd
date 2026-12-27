@@ -96,6 +96,8 @@ var at_once := 0.0
 var witness := Callable()
 ## Les pas des bêtes posées ; muets tant que le monde ne leur a pas donné ses sons (`setup`).
 var steps: HerdSteps
+## L'eau que les bêtes remuent (`landscape/water_stir.gd`), posée avant `open` ; nul : sans ondes.
+var stir: Node3D
 
 var _land: OpenLand
 var _hero: Creature
@@ -285,6 +287,8 @@ func _exit_tree() -> void:
 func _drop(id: int) -> void:
 	steps.forget(id)
 	var body: Creature = _beasts[id].body
+	if stir != null:
+		stir.remove_body(body)
 	if body.is_inside_tree():
 		body.queue_free()
 	else:
@@ -538,6 +542,8 @@ func _settle(beast: Beast, order: Dictionary) -> void:
 	beast.frame = OpenBodies.measure(beast.body)
 	_place(beast.body, _to_local(order["at"]), order["heading"])
 	steps.watch(order["id"], beast.body)
+	if stir != null:
+		stir.add_body(beast.body)
 	beast.stance.fit(beast.body)
 	beast.body.fed.connect(beast.swallow)
 	beast.downy = _kinds[order["species"]].entry["cover"] == "down"

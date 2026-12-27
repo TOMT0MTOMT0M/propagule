@@ -42,13 +42,15 @@ func _init() -> void:
 	_spray.material = mist
 
 
-## `at` : point de la surface ; `force` : de 0 (un pas) à 1 (un plongeon).
-func burst(at: Vector3, force: float) -> void:
+## `at` : point de la surface ; `force` : de 0 (un pas) à 1 (un plongeon). `tune` : reçoit chaque
+## émetteur pour le retoucher avant qu'il parte. Après, changer son nombre de gouttes refait son tampon
+## sans le remplir : une image peut montrer des gouttes de taille et de place quelconques.
+func burst(at: Vector3, force: float, tune := Callable()) -> void:
 	force = clampf(force, 0.05, 1.0)
 	# Colonne centrale, couronne plus évasée, puis les embruns.
-	_jet(at, _drop, int(80.0 + 620.0 * force), 0.55 + 0.4 * force, 0.08 + 0.14 * force, 26.0, 1.4 + 2.4 * force)
-	_jet(at, _drop, int(60.0 + 500.0 * force), 0.4 + 0.3 * force, 0.16 + 0.24 * force, 62.0, 1.0 + 1.7 * force)
-	_jet(at, _spray, int(40.0 + 260.0 * force), 0.4 + 0.45 * force, 0.10 + 0.20 * force, 50.0, 0.7 + 1.3 * force)
+	_jet(at, _drop, int(80.0 + 620.0 * force), 0.55 + 0.4 * force, 0.08 + 0.14 * force, 26.0, 1.4 + 2.4 * force, tune)
+	_jet(at, _drop, int(60.0 + 500.0 * force), 0.4 + 0.3 * force, 0.16 + 0.24 * force, 62.0, 1.0 + 1.7 * force, tune)
+	_jet(at, _spray, int(40.0 + 260.0 * force), 0.4 + 0.45 * force, 0.10 + 0.20 * force, 50.0, 0.7 + 1.3 * force, tune)
 	if trail != null:
 		trail.ripple(Vector2(at.x, at.z), 0.07 + 0.18 * force, -0.5 - 0.6 * force)
 
@@ -64,8 +66,10 @@ func warm(warmup: Node) -> int:
 	return 2
 
 
-func _jet(at: Vector3, mesh: Mesh, amount: int, life: float, radius: float, spread: float, speed: float) -> void:
+func _jet(at: Vector3, mesh: Mesh, amount: int, life: float, radius: float, spread: float, speed: float, tune: Callable) -> void:
 	var drops := _drops(mesh, amount, life, radius, spread, speed)
+	if tune.is_valid():
+		tune.call(drops)
 	add_child(drops)
 	drops.global_position = at
 	drops.finished.connect(drops.queue_free)

@@ -12,6 +12,10 @@ render_mode ambient_light_disabled, cull_disabled, specular_schlick_ggx, depth_d
 #ifdef UNDER
 #include "res://world/shaders/under_surface.gdshaderinc"
 #endif
+// Les ondes des corps, bêtes comprises : `open_lakes.gd` pose cette variante dès que l'un d'eux est à l'eau.
+#ifdef STIR
+#include "res://landscape/shaders/water_stir.gdshaderinc"
+#endif
 
 const float OPEN_STEP = 1536.0;
 
@@ -168,6 +172,7 @@ vec2 swell(vec2 p) {
 	return texture(ripples, p).xy * 2.0 - 1.0;
 }
 
+#ifndef STIR
 // Pente de l'onde que laisse le corps : des ronds émis en chemin, chacun autour de la place où il
 // était alors. À 2,4 m/s ils se resserrent d'eux-mêmes en sillage. `back` : l'âge du rond qui passe ici.
 vec2 body_wave(vec2 at) {
@@ -189,6 +194,7 @@ vec2 body_wave(vec2 at) {
 	float tall = 0.24 * drawn_body_wave * ridge * exp(-back * 0.7) * smoothstep(0.05, 0.3, back);
 	return way / max(length(way), 1e-3) * tall * sin(TAU * 3.0 * (back - mod(TIME, 5.0)));
 }
+#endif
 
 void fragment() {
 	ivec2 part = ivec2(floor((world.xz - drawn_corner) / 768.0));
@@ -203,7 +209,12 @@ void fragment() {
 	gust = smoothstep(0.46, 0.60, gust);
 	vec2 r = swell(world.xz / 3.0 + TIME * vec2(0.021, 0.013)) * 0.6 + swell(world.xz / 12.0 - TIME * vec2(0.006, 0.009)) * 0.4;
 	float path = distance(view_at(SCREEN_UV, INV_PROJECTION_MATRIX), VERTEX);
-	vec2 lean = r * mix(0.025, 0.075, gust) / (1.0 + dist * 0.01) + body_wave(world.xz);
+	vec2 lean = r * mix(0.025, 0.075, gust) / (1.0 + dist * 0.01);
+#ifdef STIR
+	lean += water_stir(world.xz, glint_foot);
+#else
+	lean += body_wave(world.xz);
+#endif
 	// Contre le corps, l'eau remonte : un liseré qui prend la lumière d'ailleurs.
 	vec2 off = world.xz - drawn_body;
 	float brim = drawn_body_wave * smoothstep(0.09, 0.02, path) * smoothstep(2.5, 1.5, length(off));

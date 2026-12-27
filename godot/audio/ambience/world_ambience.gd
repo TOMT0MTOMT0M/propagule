@@ -562,11 +562,12 @@ func set_glide(level: float) -> void:
 	_glide = clampf(level, 0.0, 1.0)
 
 
-## Passage de la surface : `entering` vrai en entrant, `speed` en m/s.
-func dive(entering: bool, speed: float) -> void:
+## Passage de la surface : `entering` vrai en entrant, `speed` en m/s. `least_db` : le niveau d'une
+## entrée sans vitesse, relevé par le monde ouvert (`water_touch.gd`).
+func dive(entering: bool, speed: float, least_db := -19.0) -> void:
 	var hit := clampf(speed / 8.0, 0.0, 1.0)
 	var family := "dive_in" if entering else "dive_out"
-	_play(family, BODY, lerpf(-19.0, -7.0, hit), lerpf(1.12, 0.9, hit))
+	_play(family, BODY, lerpf(least_db, -7.0, hit), lerpf(1.12, 0.9, hit))
 
 
 ## Immersion de la tête, 0..1 : passe-bas sur l'air et la rivière, boucle sourde.

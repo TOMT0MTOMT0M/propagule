@@ -39,6 +39,14 @@ const BURST_FROM := 2.1
 const FLAT_SHARE := 0.85
 const BURST_SHARE := 0.68
 const BURST_MASS := 15.0
+## Part de la vitesse du corps que gardent les gouttes : elles partent avec lui, pas sur place.
+const CARRIED := 0.55
+## Un corps lourd ouvre une gerbe plus large, jamais plus haute : `WIDEST` fois au plus.
+const WIDEST := 2.2
+## Hauteur d'un rond de nage, en parts de son rayon. Un corps long en cache le premier mètre.
+const SWELL := 0.42
+## Ce qui reste de la matière des gouttes sous un ciel noir.
+const DARK := 0.35
 const G := 9.81
 ## Après une pose, un voyage ou un nouveau corps, rien ne part pendant ce temps (s).
 const QUIET := 0.4
@@ -122,6 +130,8 @@ var awake := false
 ## Clarté du ciel, de 0 à 1 : la gerbe luit un peu d'elle-même et ferait des points blancs la nuit.
 var daylight := 1.0:
 	set(value):
+		if value == daylight:
+			return
 		daylight = clampf(value, 0.0, 1.0)
 		_dim()
 ## Envois à la carte graphique depuis le début, pour la preuve.
@@ -191,6 +201,7 @@ func follow(eye: Vector2, delta: float) -> void:
 		elif body.is_inside_tree():
 			near = _observe(body, delta) or near
 	_fade(delta)
+	_carry(delta)
 	near = near or not _stirs.is_empty()
 	if near != awake:
 		awake = near
@@ -273,11 +284,13 @@ func _cross(body: Node3D, held: Held, at: Vector3, sunk: float, delta: float) ->
 	var force := clampf(pace / 5.0, 0.05, 1.0)
 	if not held.wet:
 		at.y = at.y if sunk > -INF else body.motor.height
-		_push(Vector2(at.x, at.z), radius, radius * 0.25 * force)
+		_push(Vector2(at.x, at.z), radius, radius * (0.1 + 0.4 * force))
+		# L'eau qu'il emporte retombe : la moitié de ce qu'une entrée ferait gicler.
+		_burst(at, 0.6 * held.pace, body.motor)
 		touched.emit(&"leave", at, force, body)
 		return
 	_push(Vector2(at.x, at.z), radius, radius * (0.12 + 0.6 * force))
-	_burst(at, held.pace, body.motor.mass)
+	_burst(at, held.pace, body.motor)
 	touched.emit(&"enter", at, force, body)
 
 
@@ -300,26 +313,42 @@ static func size_of(mass: float) -> float:
 
 
 ## La gerbe de `splash.gd`, ramenée à la taille du corps avant que sa première goutte parte : hauteur
-## et largeur suivent la taille, donc vitesse et durée sa racine.
-func _burst(at: Vector3, pace: Vector2, mass: float) -> void:
-	var size := size_of(mass)
+## et largeur suivent la taille, donc vitesse et durée sa racine. Elle avance avec lui (`_carry`).
+func _burst(at: Vector3, pace: Vector2, able: Object) -> void:
+	var size := size_of(able.mass)
 	var force := burst_of(pace.x, pace.y, size)
 	if force <= 0.0:
 		return
-	var before := splash.get_child_count()
-	splash.burst(at, force)
+	splash.burst(at, force, _tune.bind(size, pace.x, able))
+
+
+## Un émetteur, avant qu'il parte.
+func _tune(drops: CPUParticles3D, size: float, flat: float, able: Object) -> void:
+	drops.local_coords = true
+	drops.set_meta(&"drift", Vector3(sin(able.heading), 0.0, cos(able.heading)) * flat * CARRIED)
+	var wide := clampf(pow(able.mass / BURST_MASS, 1.0 / 3.0), 1.0, WIDEST)
+	if wide > 1.0:
+		var half := drops.emission_sphere_radius
+		drops.rotation.y = able.heading
+		drops.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+		drops.emission_box_extents = Vector3(half * wide, half, half * wide * 1.5)
+		drops.amount = roundi(drops.amount * wide)
 	if size == 1.0:
 		return
-	for i in range(before, splash.get_child_count()):
-		var drops := splash.get_child(i) as CPUParticles3D
-		drops.amount = maxi(roundi(drops.amount * pow(size, 1.5)), 4)
-		drops.emission_sphere_radius *= size
-		drops.initial_velocity_min *= sqrt(size)
-		drops.initial_velocity_max *= sqrt(size)
-		drops.lifetime *= sqrt(size)
-		var fine := maxf(size, 0.35)
-		drops.scale_amount_min *= fine
-		drops.scale_amount_max *= fine
+	drops.amount = maxi(roundi(drops.amount * pow(size, 1.5)), 4)
+	drops.emission_sphere_radius *= size
+	drops.initial_velocity_min *= sqrt(size)
+	drops.initial_velocity_max *= sqrt(size)
+	drops.lifetime *= sqrt(size)
+	var fine := maxf(size, 0.35)
+	drops.scale_amount_min *= fine
+	drops.scale_amount_max *= fine
+
+
+## Les gouttes volent d'un bloc avec l'élan du corps ; leur chute, elle, est celle de l'émetteur.
+func _carry(delta: float) -> void:
+	for child in splash.get_children():
+		child.position += child.get_meta(&"drift", Vector3.ZERO) * delta
 
 
 ## Le sillage : des ronds rapprochés, posés là où le corps était à leur instant.
@@ -330,7 +359,8 @@ func _swim(body: Node3D, held: Held, top: float, sunk: float, delta: float) -> v
 	var every := STROKE if fast else IDLE
 	# Sous l'eau, la surface ne sent plus rien à une demi-hauteur de hanche de profondeur.
 	var felt := exp(-maxf(sunk - able.draft, 0.0) / (0.4 * hip))
-	held.stroke += delta
+	# Un corps qui flottait a attendu plus longtemps que cela : il ne rattrape rien en se mettant à nager.
+	held.stroke = minf(held.stroke, every) + delta
 	while held.stroke >= every:
 		held.stroke -= every
 		if held.quiet > 0.0 or felt < 0.1:
@@ -342,7 +372,7 @@ func _swim(body: Node3D, held: Held, top: float, sunk: float, delta: float) -> v
 		var radius := clampf(0.18 * hip, 0.06, 0.4)
 		var force := felt * (clampf(able.speed / 2.0, 0.1, 1.0) if fast else 0.1)
 		var push := clampf(able.speed / 0.9, 0.5, 1.4) if fast else 0.35
-		_push(at, radius, 0.2 * radius * push * felt, held.stroke)
+		_push(at, radius, SWELL * radius * push * felt, held.stroke)
 		held.beat += 1
 		if held.beat % HEARD == 1:
 			touched.emit(&"stroke", Vector3(at.x, top, at.y), force, body)
@@ -406,7 +436,10 @@ func _dim() -> void:
 	for part: StringName in [&"_drop", &"_spray"]:
 		var mesh: Variant = splash.get(part)
 		if mesh is PrimitiveMesh:
-			(mesh.material as StandardMaterial3D).emission_energy_multiplier = daylight
+			var matter: StandardMaterial3D = mesh.material
+			matter.emission_energy_multiplier = daylight
+			# Éclairées par la lune sur une eau noire, elles paraissaient allumées.
+			matter.albedo_color.a = (0.6 if part == &"_drop" else 1.0) * lerpf(DARK, 1.0, daylight)
 
 
 # --- La carte ---

@@ -1,0 +1,359 @@
+extends Node
+## Les corps qui entrent dans l'eau, en sortent et nagent dans le monde ouvert (spec 032,
+## `docs/son/eau-touchee.md`) : l'écoute du signal `touched` de `landscape/water_stir.gd`, joueur et
+## bêtes. Aucun rythme inventé ici, aucune recette neuve. `open_world_sound.gd` le crée si
+## `water_heard`, et relaie `moved` et `clear`.
+##   setup(ambience)                  une fois : le nœud `world_ambience`
+##   touched(kind, at, force, body)   relié au signal ; `step` n'est pas écouté
+##   dive(entering, speed)            la tête du joueur passe la surface (m/s)
+##   follow(delta, ear, own)          à chaque image, après l'eau : c'est ici que tout sonne
+
+## Un son vient de partir. `id` : le numéro d'objet du corps ; `db` : au départ du lecteur ; `own` :
+## c'est le joueur.
+signal heard(kind: StringName, id: int, at: Vector3, db: float, own: bool)
+
+const HerdSteps := preload("res://audio/voice/herd_steps.gd")
+const Mix := preload("res://audio/ambience/ambience_mix.gd")
+const World := preload("res://audio/ambience/world_ambience.gd")
+
+## Les sons d'ici et leur nombre de variantes, pris à la rive et à la sortie de l'eau.
+const FAMILIES := {"wake_land": 3, "dive_in": 3, "dive_out": 3, "wake_eddy": 4, "mouth_drip": 4}
+
+# --- Niveau (dB au départ du lecteur, corps de `KG` kg) ---
+const KG := 20.0
+## À force 0, puis à force 1.
+const SLIP_DB := Vector2(-18.0, -10.5)
+const SPLASH_DB := Vector2(-20.0, -12.5)
+const LEAVE_DB := Vector2(-18.3, -11.7)
+const STROKE_DB := Vector2(-17.5, -12.0)
+## Le glissement d'un petit corps (`x`) devient un plongeon (`y`) : force × (masse / `KG`)^(1/6).
+const PLUNGE := Vector2(0.2, 0.6)
+## Au-delà de cette force, des gouttes retombent : tant de dB sous le plongeon, et tant de secondes
+## après, à pleine force (une goutte lancée à 3,4 m/s retombe en 0,7 s).
+const SPRAY_FROM := 0.5
+const SPRAY_DB := -4.0
+const SPRAY_S := 0.7
+## dB par décade de masse, et hauteur du plus lourd au plus léger.
+const HEFT_DB := 5.0
+const PITCH := Vector2(0.65, 1.2)
+const MOST_DB := -9.5
+## Une brasse est plus basse que les remous dont elle est faite.
+const STROKE_PITCH := 0.78
+
+# --- Ne pas faire une machine ---
+## Écarts tirés à chaque son : niveau (dB), hauteur ; puis ceux d'une brasse, et son retard (s).
+const JITTER_DB := Vector2(-1.5, 1.0)
+const JITTER_PITCH := 0.05
+const STROKE_JITTER_DB := Vector2(-3.0, 1.0)
+const STROKE_JITTER_PITCH := 0.1
+const STROKE_LATE_S := 0.12
+## Une brasse du joueur sous cette force se tait une fois sur tant, jamais deux de suite.
+const FAINT := 0.3
+const FAINT_ODDS := 0.4
+
+# --- Une entrée, un son ---
+## Le corps et la tête qui passent la surface à moins de tant de secondes ne font qu'un son.
+const TWICE_S := 1.0
+## Le plus bas de `dive` ici (dB) : à -19, il se perdait sous la boucle sourde de l'immersion.
+const DIVE_DB := -9.0
+
+# --- Nombre ---
+## Voix du joueur : la plus vieille cède, un son du joueur n'est jamais sauté.
+const OWN_SLOTS := 4
+## Voix des bêtes, toutes ensemble ; au-delà, seul un son bien plus fort prend une place.
+const SLOTS := 5
+const PARTS := 3
+## Secondes entre deux brasses de bêtes, toutes confondues : un troupeau à la nage se devine.
+const STROKE_EVERY := Vector2(0.15, 0.45)
+## Vitesse (dB/s) à laquelle un son parti s'éteint de lui-même, pour savoir lequel céder.
+const DECAY_DB_S := 20.0
+const BUS := "WorldHerdWater%d"
+
+var _ambience: Node
+var _rng := RandomNumberGenerator.new()
+var _time := 0.0
+## Événements de l'image : {kind, at, force, mass, id, seen}.
+var _queue: Array[Dictionary] = []
+var _own: Array[Dictionary] = []
+var _herd: Array[Dictionary] = []
+## Dernière variante de chaque famille : celles du joueur, puis celles des bêtes.
+var _last: Array[Dictionary] = [{}, {}]
+var _hushed := false
+var _next_stroke := 0.0
+## Le dernier passage de la surface par le joueur : {entering, head, at}.
+var _pass := {}
+
+
+func setup(ambience: Node) -> void:
+	_ambience = ambience
+	_rng.seed = hash("water touch")
+	# Le bus des pas des troupeaux : même limiteur, même recul devant un cri. `herd_steps.gd` le
+	# termine ; créé ici d'abord, car un bus ne se déverse que dans un bus né avant lui.
+	Mix.bus(HerdSteps.ALL)
+	AudioServer.set_bus_send(AudioServer.get_bus_index(HerdSteps.ALL), World.AIR)
+	for i in OWN_SLOTS:
+		_own.append(_new_slot(World.MOVES))
+	for i in SLOTS:
+		var bus := StringName(BUS % i)
+		var filter := Mix.bus(bus)
+		var index := AudioServer.get_bus_index(bus)
+		AudioServer.set_bus_send(index, HerdSteps.ALL)
+		if AudioServer.get_bus_effect_count(index) < 2:
+			AudioServer.add_bus_effect(index, AudioEffectPanner.new())
+		var slot := _new_slot(bus)
+		slot["filter"] = filter
+		slot["pan"] = AudioServer.get_bus_effect(index, 1)
+		_herd.append(slot)
+
+
+## Une voix : ses lecteurs, un par couche d'un même événement. `late` : ceux qui attendent leur
+## heure, [heure, lecteur].
+func _new_slot(bus: StringName) -> Dictionary:
+	var players: Array[AudioStreamPlayer] = []
+	for i in PARTS:
+		var player := AudioStreamPlayer.new()
+		player.bus = bus
+		add_child(player)
+		players.append(player)
+	var slot := {"players": players, "late": [], "leaving": false}
+	return slot.merged({"at": Vector3.ZERO, "reach": 1.0, "db": -80.0, "since": -INF})
+
+
+# --- Ce qu'on lui dit ---
+
+
+func touched(kind: StringName, at: Vector3, force: float, body: Node3D) -> void:
+	if kind == &"step" or not at.is_finite():
+		return
+	(
+		_queue
+		. append(
+			{
+				"kind": kind,
+				"at": at,
+				"force": clampf(force, 0.0, 1.0),
+				"mass": maxf(body.motor.mass, 0.05),
+				"id": body.get_instance_id(),
+				"seen": body.is_visible_in_tree(),
+			}
+		)
+	)
+
+
+## La tête du joueur passe la surface. Muet si son corps vient de le faire entendre.
+func dive(entering: bool, speed: float) -> void:
+	if not _passes(entering, true):
+		_ambience.dive(entering, speed, DIVE_DB)
+
+
+## Vrai si l'autre moitié de ce passage, la tête ou le corps, vient de sonner.
+func _passes(entering: bool, head: bool) -> bool:
+	var twin: bool = (
+		not _pass.is_empty()
+		and _pass["entering"] == entering
+		and _pass["head"] != head
+		and _time - _pass["at"] < TWICE_S
+	)
+	_pass = {"entering": entering, "head": head, "at": _time}
+	return twin
+
+
+func follow(delta: float, ear: Transform3D, own: Node3D) -> void:
+	_time += delta
+	for slot in _herd:
+		_place(slot, ear)
+	for slot in _own + _herd:
+		for part: Array in slot["late"]:
+			if part[0] <= _time:
+				part[1].play()
+		slot["late"] = slot["late"].filter(func(part: Array) -> bool: return part[0] > _time)
+	var others: Array[Dictionary] = []
+	for event in _queue:
+		if event["id"] == own.get_instance_id():
+			_sound_own(event)
+		elif event["seen"]:
+			event["db"] = _far_db(event, ear)
+			others.append(event)
+	_queue.clear()
+	others.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["db"] > b["db"])
+	for event in others:
+		_sound_other(event, ear)
+
+
+func moved(by: Vector3) -> void:
+	for slot in _herd:
+		slot["at"] -= by
+	for event in _queue:
+		event["at"] -= by
+
+
+## Voyage : ce qui sonne s'éteint en fondu, ce qui attendait ne viendra pas.
+func clear() -> void:
+	_queue.clear()
+	_pass = {}
+	for slot in _own + _herd:
+		slot["late"] = []
+		slot["leaving"] = true
+
+
+## Hors de `follow`, que personne n'appelle pendant un voyage.
+func _process(delta: float) -> void:
+	for slot in _own + _herd:
+		if not slot["leaving"]:
+			continue
+		for player: AudioStreamPlayer in slot["players"]:
+			if player.playing:
+				player.volume_db -= HerdSteps.RAMP_DB_S * delta
+				if player.volume_db < -70.0:
+					player.stop()
+
+
+# --- La loi ---
+
+
+## Les couches d'un événement : [famille, niveau (dB), hauteur, retard (s)], la plus forte d'abord.
+static func parts_of(kind: StringName, force: float, mass_kg: float) -> Array[Array]:
+	var ratio := maxf(mass_kg, 0.05) / KG
+	var heft := HEFT_DB * log(ratio) / log(10.0)
+	var pitch := clampf(pow(ratio, -0.15), PITCH.x, PITCH.y)
+	var parts: Array[Array] = []
+	match kind:
+		&"enter":
+			var plunge := smoothstep(PLUNGE.x, PLUNGE.y, force * pow(ratio, 1.0 / 6.0))
+			if plunge > 0.0:
+				var db := lerpf(SPLASH_DB.x, SPLASH_DB.y, force) + linear_to_db(sqrt(plunge))
+				parts.append(["dive_in", db, pitch * lerpf(1.1, 0.9, force), 0.0])
+				if force > SPRAY_FROM:
+					parts.append(["mouth_drip", db + SPRAY_DB, pitch, SPRAY_S * force])
+			if plunge < 1.0:
+				var db := lerpf(SLIP_DB.x, SLIP_DB.y, force) + linear_to_db(sqrt(1.0 - plunge))
+				parts.append(["wake_land", db, pitch, 0.0])
+		&"leave":
+			parts.append(["dive_out", lerpf(LEAVE_DB.x, LEAVE_DB.y, force), pitch, 0.0])
+		&"stroke":
+			var db := lerpf(STROKE_DB.x, STROKE_DB.y, force)
+			parts.append(["wake_eddy", db, pitch * STROKE_PITCH, 0.0])
+	for part in parts:
+		part[1] = minf(part[1] + heft, MOST_DB)
+	parts.sort_custom(func(a: Array, b: Array) -> bool: return a[1] > b[1])
+	return parts
+
+
+## Le niveau d'une bête à cette distance : la loi du joueur, puis le recul et la portée des pas.
+static func _far_db(event: Dictionary, ear: Transform3D) -> float:
+	var parts := parts_of(event["kind"], event["force"], event["mass"])
+	if parts.is_empty():
+		return -INF
+	return parts[0][1] + _fall(event, ear)
+
+
+static func _fall(event: Dictionary, ear: Transform3D) -> float:
+	var away := ear.origin.distance_to(event["at"])
+	var reach := HerdSteps.reach_of(event["mass"]).y
+	return HerdSteps.BASE_DB + HerdSteps.fall_db(away, reach, HerdSteps.SCUFF_FALL_DB)
+
+
+# --- Sonner ---
+
+
+func _sound_own(event: Dictionary) -> void:
+	var kind: StringName = event["kind"]
+	if kind == &"stroke":
+		_hushed = not _hushed and event["force"] < FAINT and _rng.randf() < FAINT_ODDS
+		if _hushed:
+			return
+	elif _passes(kind == &"enter", false):
+		return
+	var found := _own[0]
+	for slot in _own:
+		if not _busy(slot):
+			found = slot
+			break
+		if slot["since"] < found["since"]:
+			found = slot
+	_strike(found, event, 0.0, true)
+
+
+func _sound_other(event: Dictionary, ear: Transform3D) -> void:
+	var db: float = event["db"]
+	var stroke: bool = event["kind"] == &"stroke"
+	if db < HerdSteps.HUSH_DB or stroke and _time < _next_stroke:
+		return
+	var found := {}
+	var lowest := db - HerdSteps.STEAL_DB
+	for slot in _herd:
+		if not _busy(slot):
+			found = slot
+			break
+		var left: float = slot["db"] - DECAY_DB_S * (_time - slot["since"])
+		if left < lowest:
+			lowest = left
+			found = slot
+	if found.is_empty():
+		return
+	if stroke:
+		_next_stroke = _time + _rng.randf_range(STROKE_EVERY.x, STROKE_EVERY.y)
+	found["at"] = event["at"]
+	found["reach"] = HerdSteps.reach_of(event["mass"]).y
+	_place(found, ear)
+	_strike(found, event, _fall(event, ear), false)
+
+
+static func _busy(slot: Dictionary) -> bool:
+	return (
+		not slot["late"].is_empty()
+		or slot["players"].any(func(player: AudioStreamPlayer) -> bool: return player.playing)
+	)
+
+
+## Muet tant que la banque n'a pas les sons.
+func _strike(slot: Dictionary, event: Dictionary, fall: float, own: bool) -> void:
+	var stroke: bool = event["kind"] == &"stroke"
+	var spread := STROKE_JITTER_DB if stroke else JITTER_DB
+	var bend := STROKE_JITTER_PITCH if stroke else JITTER_PITCH
+	var shift := _rng.randf_range(spread.x, spread.y)
+	var wait := _rng.randf_range(0.0, STROKE_LATE_S) if stroke else 0.0
+	var tune := _rng.randf_range(1.0 - bend, 1.0 + bend)
+	var parts := parts_of(event["kind"], event["force"], event["mass"])
+	slot["late"] = []
+	slot["leaving"] = false
+	slot["since"] = _time
+	slot["db"] = -80.0
+	for i in PARTS:
+		var player: AudioStreamPlayer = slot["players"][i]
+		player.stop()
+		if i >= parts.size():
+			continue
+		var part: Array = parts[i]
+		player.stream = _ambience._bank.fetch(_variant(part[0], own))
+		if player.stream == null:
+			continue
+		player.volume_db = part[1] + fall + shift
+		player.pitch_scale = part[2] * tune
+		slot["db"] = maxf(slot["db"], player.volume_db)
+		if part[3] + wait > 0.0:
+			slot["late"].append([_time + part[3] + wait, player])
+		else:
+			player.play()
+	if slot["db"] > -80.0:
+		heard.emit(event["kind"], event["id"], event["at"], slot["db"], own)
+
+
+## Jamais celle d'avant.
+func _variant(family: String, own: bool) -> String:
+	var last := _last[0 if own else 1]
+	var count: int = FAMILIES[family]
+	last[family] = (int(last.get(family, -1)) + 1 + _rng.randi() % (count - 1)) % count
+	return "%s_%d" % [family, last[family]]
+
+
+## Plus sourd au loin, du côté de l'événement, comme un pas (`herd_steps.gd`).
+func _place(slot: Dictionary, ear: Transform3D) -> void:
+	var to: Vector3 = slot["at"] - ear.origin
+	var away := to.length()
+	var far := clampf(away / float(slot["reach"]), 0.0, 1.0)
+	var top: float = World.MOVE_TOP_HZ
+	slot["filter"].cutoff_hz = top * pow(HerdSteps.FAR_HZ / top, far)
+	var side := to.dot(ear.basis.x.normalized()) / maxf(away, 0.01)
+	var wide := lerpf(HerdSteps.PAN.x, HerdSteps.PAN.y, far)
+	slot["pan"].pan = side * wide * smoothstep(1.0, 8.0, away)

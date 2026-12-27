@@ -9,6 +9,8 @@ extends Node
 ##                                     `mass`, `night`
 ##   step(matière, masse, impact, patte, place)   un pas
 ##   moved(by) au recentrage ; quiet() au voyage (le silence tient jusqu'au prochain `follow`)
+##   dive(entering, speed)             la tête du joueur passe la surface
+##   water                             les corps dans l'eau (`water_touch.gd`), si `water_heard`
 
 const World := preload("res://audio/ambience/world_ambience.tscn")
 const Mix := preload("res://audio/ambience/ambience_mix.gd")
@@ -16,6 +18,7 @@ const Bank := preload("res://audio/ambience/ambience_bank.gd")
 const Biomes := preload("res://audio/ambience/open_biomes.gd")
 const Voices := preload("res://audio/ambience/ambience_voices.gd")
 const Conductor := preload("res://audio/music/conductor.gd")
+const WaterTouch := preload("res://audio/ambience/water_touch.gd")
 
 ## Les rivières sonnent quand on les verra : le ruban ne les dessine pas encore.
 const RIVERS_SHOWN := false
@@ -108,10 +111,15 @@ const WEATHER: Array[String] = [
 	"thunder",
 ]
 
-## Les deux se posent avant `setup` : ils décident des sons à préparer. Une météo branchée vaut
-## `weather_heard` ; seul, il sert à qui règle pluie et neige à la main.
+## Les trois se posent avant `setup` : ils décident des sons à préparer. Une météo branchée vaut
+## `weather_heard` ; seul, il sert à qui règle pluie et neige à la main. `water_heard` : quelqu'un
+## reliera `landscape/water_stir.gd` à `water`.
 var rivers_shown := RIVERS_SHOWN
 var weather_heard := false
+var water_heard := false
+
+## Nul sans `water_heard` : l'eau sonne alors comme avant la spec 032.
+var water: WaterTouch
 
 var _ambience: Node
 var _bank := Bank.new()
@@ -171,6 +179,10 @@ func setup(weather: Node, world_seed: int) -> void:
 	# Avant `add_child` : le nœud de la rive ne prépare que sa liste, et derrière la nôtre.
 	_bank.start(_queue())
 	add_child(_ambience)
+	if water_heard:
+		water = WaterTouch.new()
+		add_child(water)
+		water.setup(_ambience)
 	if weather != null:
 		_ambience.connect_weather(weather)
 	_ambience.extra_steps = EXTRA_STEPS
@@ -196,6 +208,9 @@ func _queue() -> Array[String]:
 	for layer: String in PLANTS:
 		names.append(_sound(layer))
 	names.append_array(_ambience.sounds_of(CALLERS))
+	if water_heard:
+		for family: String in WaterTouch.FAMILIES:
+			names.append_array(_variants(family, WaterTouch.FAMILIES[family]))
 	for layer: String in GLIDES:
 		names.append(_sound(layer))
 	names.append_array(_variants("ouvert-caillou", PEBBLES))
@@ -231,6 +246,14 @@ func is_ready() -> bool:
 ## Le nœud de la rive, pour ce qu'il sait déjà faire (atterrir, plonger, manger…).
 func ambience() -> Node:
 	return _ambience
+
+
+## La tête du joueur passe la surface : un seul son avec son entrée ou sa sortie.
+func dive(entering: bool, speed: float) -> void:
+	if water == null:
+		_ambience.dive(entering, speed)
+	else:
+		water.dive(entering, speed)
 
 
 ## Le résultat de `WorldGround.heard`. Vide : on garde ce qu'on savait.
@@ -295,6 +318,8 @@ func surface_of(matter: StringName) -> String:
 ## L'origine de Godot s'est rapprochée de `by` : ce qui a une place suit, rien ne sonne.
 func moved(by: Vector3) -> void:
 	_ambience.shift_steps(by)
+	if water != null:
+		water.moved(by)
 
 
 ## Voyage : les couches s'effacent sans clic et le restent jusqu'au prochain `follow`.
@@ -310,6 +335,8 @@ func quiet() -> void:
 	_river_goal = NONE_M
 	_force_goal = 0.0
 	_ambience.forget_places()
+	if water != null:
+		water.clear()
 
 
 ## Ce qui fait qu'une eau douce s'entend plus qu'une autre : `√débit × (1 − d/300)² / (d + 12)`.

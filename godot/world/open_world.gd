@@ -36,6 +36,7 @@ const OpenSky := preload("res://weather/open_sky.gd")
 const OpenSound := preload("res://audio/ambience/open_world_sound.gd")
 const Soil := preload("res://world/soil.gd")
 const OpenLakes := preload("res://world/open_lakes.gd")
+const WaterStir := preload("res://landscape/water_stir.gd")
 const RibbonLake := preload("res://world/ribbon_lake.gd")
 const OpenTrunks := preload("res://world/open_trunks.gd")
 const RibbonTrunk := preload("res://world/ribbon_trunk.gd")
@@ -92,6 +93,9 @@ var _camera: OpenCamera
 var _herds := OpenHerds.new()
 var _sea := OpenSea.new()
 var _lakes: OpenLakes
+## L'eau que les corps remuent (`docs/systemes/eau-qui-reagit.md`) ; nul avec `--water-stir=off` :
+## tout se voit et sonne comme avant.
+var _stir: WaterStir
 ## L'eau devant l'œil, quand il est dessous (`docs/systemes/sous-l-eau.md`).
 var _under := UnderWater.new()
 ## Ce qui arrête le corps et l'œil ; nul devant un pilote qui veut un terrain nu.
@@ -255,9 +259,15 @@ func _wake(saved: Dictionary) -> void:
 	_sea.wear(land._water)
 	land.add_child(_sea)
 	_sea.follow(local)
+	if options.get("water-stir", "") != "off":
+		_stir = WaterStir.new()
+		_stir.level = _water_over
+		add_child(_stir)
+		_lakes.wear(_stir)
 	_under.setup(land, [land._water, _lakes._matter], _water_over, _water_kind)
 	add_child(_under)
 	await _under.warm()
+	await _warm_stir()
 	add_child(player)
 	_camera.fit(player)
 	if saved.has("x_mm") and not options.has("at"):
@@ -280,9 +290,14 @@ func _wake(saved: Dictionary) -> void:
 		add_child(_light.sky)
 	# Un tour à blanc : le premier recentrage n'aura pas à découvrir les propriétés.
 	Rebase.new(Vector3.ZERO, Vector3.INF).apply(player)
+	if _stir != null:
+		_stir.add_body(player)
 	_sound = OpenSound.new()
+	_sound.water_heard = _stir != null
 	add_child(_sound)
 	_sound.setup(land.weather.sky, _seed)
+	if _stir != null:
+		_stir.touched.connect(_sound.water.touched)
 	add_child(_moves)
 	player.rig.footfall.connect(_on_step)
 	add_child(_herds)
@@ -292,6 +307,7 @@ func _wake(saved: Dictionary) -> void:
 		var senses: Dictionary = player.body.capabilities().get("senses", {})
 		build = load(PASSAGE).build_of(_record["trame"], senses)
 		build["temper"] = int(_record.get("temper", 1))
+	_herds.stir = _stir
 	_herds.open(land, player, _seed, _site, born)
 	_herds.steps.setup(_sound.ambience(), _ground_sound)
 	add_child(_life)
@@ -348,6 +364,18 @@ func _grow_around(local: Vector2) -> void:
 	land.woods.whole = false
 
 
+## La gerbe et les nappes remuées, compilées derrière le rideau du chargement.
+func _warm_stir() -> void:
+	if _stir == null or DisplayServer.get_name() == "headless":
+		return
+	# Le nœud reste : un shader libéré perd ce qu'il a compilé.
+	var warmup := ShaderWarmup.new()
+	_stir.add_child(warmup)
+	_stir.warm(warmup)
+	_lakes.warm(warmup)
+	await warmup.run()
+
+
 ## La règle de pente mène le corps, sur les hauteurs de ce sol. À redire quand l'origine bouge.
 func _tread() -> void:
 	if _pilot == null or _pilot.ruled:
@@ -359,6 +387,8 @@ func travel(at: Vector2, heading: float) -> void:
 	is_open = false
 	_under.clear()
 	_sound.quiet()
+	if _stir != null:
+		_stir.clear()
 	_moves.settle()
 	var by: Vector2i = Vector2i((at / STEP).round()) - land.ground.anchor
 	if by != Vector2i.ZERO:
@@ -395,6 +425,9 @@ func swap_body(fresh: Creature) -> void:
 	_camera.fit(player)
 	_camera.snap()
 	land.trail.add_body(player)
+	if _stir != null:
+		_stir.remove_body(old)
+		_stir.add_body(player)
 	player.rig.footfall.connect(_on_step)
 	_herds._hero = player
 	_life.wear(player)
@@ -454,6 +487,10 @@ func _process(delta: float) -> void:
 	if land.woods != null:
 		land.woods.follow(land.walker.camera.global_position)
 	_herds.follow(step)
+	if _stir != null:
+		_stir.daylight = 1.0 - _light.night
+		_stir.follow(player.motor.position, step)
+		_sound.water.follow(step, land.walker.camera.global_transform, player)
 	land.ground.follow(player.motor.position, player.motor.forward() * player.motor.speed, step)
 	_listen(step)
 	_lakes.follow(player.motor.position)
@@ -499,6 +536,9 @@ func _listen(delta: float) -> void:
 
 ## Ce qu'on foule : l'eau, la neige, la cendre et la boue de pluie d'abord, puis le sol qui domine.
 func _matter(at: Vector3) -> StringName:
+	# Un sol sec rend `-INF`.
+	if _stir != null and _water_over(Vector2(at.x, at.z)) - land.ground.height(at.x, at.z) > 0.02:
+		return &"eau"
 	var found: StringName = land.trail.matter_at(at)
 	if found in [&"eau", &"neige", &"cendre"]:
 		return found
@@ -587,6 +627,8 @@ func shift_origin(by: Vector2i) -> void:
 	player.body.shift_to(player.motor.position)
 	moved.apply(_camera)
 	_sound.moved(shift)
+	if _stir != null:
+		_stir.recentre(Vector2(shift.x, shift.z))
 	land.recentre(by, moved)
 	_herds.recentre(by)
 	_lakes.place(player.motor.position)

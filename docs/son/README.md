@@ -17,6 +17,7 @@ Tout le son du jeu (musique, ambiance, voix, gestes, menus) est **calculé par l
 | les cris des créatures | [voix-des-creatures.md](voix-des-creatures.md) |
 | les voix des troupeaux | [voix-des-troupeaux.md](voix-des-troupeaux.md) |
 | les pas des troupeaux | [pas-des-troupeaux.md](pas-des-troupeaux.md) |
+| les corps qui entrent dans l'eau, en sortent et nagent | [eau-touchee.md](eau-touchee.md) |
 | les sons de la rive | [ambiance-de-la-rive.md](ambiance-de-la-rive.md) |
 | le son du monde ouvert | [monde-ouvert.md](monde-ouvert.md) |
 | le son de la planète vue de haut | [planete.md](planete.md) |

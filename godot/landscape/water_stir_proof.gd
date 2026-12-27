@@ -62,7 +62,7 @@ class Bursts:
 	extends Node3D
 	var asked: Array[float] = []
 
-	func burst(_at: Vector3, force: float) -> void:
+	func burst(_at: Vector3, force: float, _tune := Callable()) -> void:
 		asked.append(force)
 
 
@@ -231,6 +231,17 @@ func _events() -> void:
 	_go(0.1, 12.0)
 	rings = _born.size() - rings
 	_expect(absi(rings - 10) <= 1, "à l'arrêt : %d ronds en 12 s (10)" % rings)
+	# Flotter juste moins qu'un rond d'arrêt, puis partir : rien à rattraper.
+	_fresh(9.0)
+	_go(0.0, 1.5)
+	var held: Object = _stir._bodies[_body]
+	while held.stroke < 1.1:
+		_go(0.0, TICK)
+	_heard.clear()
+	rings = _stir._stirs.size()
+	_go(0.9, TICK)
+	rings = _stir._stirs.size() - rings
+	_expect(rings == 1 and _count(&"stroke") <= 1, "flotter 1,1 s puis nager : %d rond (1), %d `stroke` (1 au plus) à la première image" % [rings, _count(&"stroke")])
 	# Un galop dans l'eau basse : bien plus de 64 appuis dans la vie d'une onde.
 	_fresh(1.0)
 	_body.motor.heading = 0.0
@@ -431,7 +442,9 @@ func _small() -> void:
 	for case: Array in [[0.38, 1.2, 0.0], [0.38, 2.4, 0.0], [0.38, 0.0, -3.0], [3.0, 2.4, 0.0], [15.0, 2.4, 0.0], [200.0, 0.0, -8.0]]:
 		var stir := WaterStir.new()
 		root.add_child(stir)
-		stir._burst(Vector3.ZERO, Vector2(case[1], case[2]), case[0])
+		var able := Motor.new()
+		able.mass = case[0]
+		stir._burst(Vector3.ZERO, Vector2(case[1], case[2]), able)
 		var size := WaterStir.size_of(case[0])
 		var force := WaterStir.burst_of(case[1], case[2], size)
 		var tall := _drops(force, size) if force > 0.0 else Vector2.ZERO

@@ -307,11 +307,13 @@ func _voice() -> void:
 	var ambience: Node = _world._sound.ambience()
 	var in_air := able.air == Creature.Motor.Air.FLIGHT
 	if able.under != _was_under:
-		ambience.dive(able.under, maxf(_was_pace, absf(able.rise)))
+		_world._sound.dive(able.under, maxf(_was_pace, absf(able.rise)))
 		ambience.set_submerged(1.0 if able.under else 0.0)
 	elif _was_air and not in_air and able.swimming:
-		var force := clampf(_was_pace / 5.0, 0.1, 1.0)
-		ambience.footstep("eau", able.mass * (1.0 + 3.0 * force))
+		# `water_touch.gd`, s'il est là, joue déjà cette entrée.
+		if _world._sound.water == null:
+			var force := clampf(_was_pace / 5.0, 0.1, 1.0)
+			ambience.footstep("eau", able.mass * (1.0 + 3.0 * force))
 	elif _was_air and not in_air:
 		ambience.land(able.mass, _was_sink)
 	var pulled_out := able.flying and _was_tuck > 0.5 and able.tuck <= 0.5
