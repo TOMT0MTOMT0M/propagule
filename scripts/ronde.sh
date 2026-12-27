@@ -50,6 +50,7 @@ if [ -z "$FROM" ]; then
   FROM=out/verif/tree/target/release/godot_bridge.dll
 fi
 cp -f "$FROM" "$DLL" || { note "$SHA copie de la DLL impossible"; exit 2; }
+ls -t "$RONDE"/dll-*.dll | tail -n +6 | while read -r old; do rm -f "$old"; done # cinq gardées, comme out/verif
 if [ ! -e "$TREE/.git" ]; then
   git worktree prune
   git worktree add --detach "$TREE" "$SHA" >/dev/null 2>&1 || { note "$SHA arbre de ronde impossible"; exit 2; }
