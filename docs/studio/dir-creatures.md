@@ -2,7 +2,24 @@
 
 Session `dir-creatures`. Périmètre : `godot/locomotion/**`, `godot/creature/**`, `godot/flight/**`, `crates/creature_core/**`, `crates/creature_mesh/**`. Tenu à jour à chaque lot ; une session coupée repart d'ici.
 
-## À lire en premier (26/12, soir)
+## À lire en premier : arrêt du 27/12, par où reprendre
+
+Tom a arrêté la journée le 27/12 au matin. Rien ne tourne, aucune copie de travail ouverte. Notes et correctifs : `out/essaim/dir-creatures/A-REPRENDRE.md` ; constats du `juge` : `juge/2026-12-27-matin.md`, dans le même dossier.
+
+**Fait et commité le 27/12** : marche (`4059ab7`), peaux et organes (`21e2feb`), bestiaire (`85e4404`, `fd92768`), corps morts (`12130e4`), clarté des robes (`0d6c9f6`), pelage (`c94f7d1`), portées (`5f5c3c9`), lueur du bulbe (`7a95430`). Le `juge` renvoie les cinq lots du matin (3,5 à 6,5 sur 10).
+
+**Pas prouvé** : le pelage et la course jamais vus en mouvement dans le jeu ; nuit sans lune ; bestiaire à la souris et à la manette ; nuance de robe du petit « Comme toi » pas posée.
+
+**À reprendre, dans cet ordre** (rien de commité pour les trois premiers) :
+
+1. Une seule robe pour toutes les pièces, et l'aile qui se plie : `teintes/tout.patch`, contrôle des couleurs encore en échec. Dire aussi au roux de ne plus être un orange de jouet, et au dos replié de faire des voiles, pas des lames.
+2. Peau de la hanche et de l'épaule : `hanche/en-cours.patch` ne tient que R7 (pattes avant) ; le défaut est mesuré, la correction pas commencée.
+3. Oreilles des mammifères et cornes : `oreilles/en-cours.patch`, jamais compilé.
+4. Corps morts : poser le tronc au sol d'abord ; pédoncules, œil, ailes, points encore allumés.
+5. Pelage au contour, puis pupilles et museaux, puis pieds au trot et dans la pente.
+6. Portées : trop de petits fidèles après la cinquième génération (`portees/suite.md`).
+
+## Lots du 26 et du 27/12
 
 Cinq lots en cours depuis 21 h 20 (décision 170), fichiers disjoints. Détail de chaque lot, correctifs et prochain geste : `out/essaim/dir-creatures/REPRISE.md`.
 
@@ -18,8 +35,8 @@ Cinq lots en cours depuis 21 h 20 (décision 170), fichiers disjoints. Détail d
 | Peaux (font jouet) | cause trouvée (`peaux/diagnostic.md`) ; pelage C5a refusé, refait, **commité** le 27/12, vu au studio seulement ; **dû** : une bête à poil vue en jeu, mouillé, `juge` ; ensuite R2 et C5 | `pelage/` |
 | Corps presque noir (Producteur, 27/12) | **commité** le 27/12 : plancher de clarté, vrai brun, mouillé à la moitié, pastilles à la couleur de midi ; `robe_check.gd` PASS sur 694 apparences, planche regardée (`clarte/planche.jpg`, 1080p, « élevé ») ; **dû** : `juge`, nuit sans lune | R2 : lumière du corps la nuit |
 | Corps mort (spec 034) | **commité** le 27/12 : pose et chute bonnes sur coureur, bipède et tortue (images regardées, banc Godot, plein écran seul) ; **dû** : corps à longues pattes en arche (tronc versé à 64°, deux essais ratés, `mort/reprise-godot.jpg`), points lumineux encore allumés, arthropodes jusqu'à R11 ; appelé par personne tant que `dir-jeu` ne tue pas | |
-| R7, pattes avant du joueur | en cours dans `pattes/tree`, remise sur la branche | `pattes/R7-provisoire.patch` |
-| R6a, repli de l'aile | quatrième essai à regarder | `aile/essai4.patch` |
+| R7, pattes avant du joueur | rangé, pas commité ; essais en partie verts | `hanche/en-cours.patch` |
+| R6a, repli de l'aile | rangé, pas commité, jamais vu dans le monde | `teintes/aile.patch` |
 | K3, pose en Rust | correctifs jamais empilés ni compilés sur la branche | `k3/`, notice `k3/branchement.md` |
 | Muscles du jeu | commité (`7af5f89`) ; `juge` du 27/12 : **refusé** (fibres 6, ventres 4, tendons 5, matière 6, trois corps 4) ; deuxième version acceptée au banc, à voir dans Godot | `muscles/muscles.patch` |
 | K1, K2, K4, R1 | commités | |
