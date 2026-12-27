@@ -76,7 +76,7 @@ python godot/audio/ambience/open_world_measure.py film <x.avi> <x.json> <dossier
 
 ## Extraits et mesures
 
-Dans `out/studio/son/ouvert/` (MP3 et spectrogramme). Les lieux des extraits par milieu viennent de la graine 1, carte d'avant la version 6 (`ecoute/lieux-graine1.txt` du dossier de `dir-son`) ; chaque milieu y est pur, les valeurs restent représentatives. Vent moyen, de jour, 25 s.
+Dans `out/studio/son/ouvert/` (MP3, la dernière version de chaque milieu). Les lieux des extraits par milieu viennent de la graine 1, carte d'avant la version 6 (`ecoute/lieux-graine1.txt` du dossier de `dir-son`) ; chaque milieu y est pur, les valeurs restent représentatives. Vent moyen, de jour, 25 s.
 
 | Milieu | LUFS | crête (dBFS) | énergie > 8 kHz |
 |---|---|---|---|

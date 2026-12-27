@@ -42,4 +42,4 @@ Le monde ouvert entier (bus `World`, désert, voix et pas des troupeaux) : valid
 
 ## Preuves
 
-Mêmes scènes, mêmes graines, avant et après, mesurées hors ligne ou sans affichage : un tableau par règle. `headless-check.sh` PASS. Extraits pour Tom dans `out/studio/son/niveaux/`, au niveau du jeu : cellule avant puis après, construction avant puis après, et un parcours cellule, sortie, construction, forêt, à la suite. **Personne n'écoute avant Tom.**
+Mêmes scènes, mêmes graines, avant et après, mesurées hors ligne ou sans affichage : un tableau par règle. `headless-check.sh` PASS. Extraits pour Tom dans `out/studio/son/niveaux/`, au niveau du jeu : cellule et construction après (les « avant » ont été supprimés le 27/12), et un parcours cellule, sortie, construction, forêt, à la suite. **Personne n'écoute avant Tom.**

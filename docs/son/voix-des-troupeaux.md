@@ -164,7 +164,7 @@ Extrait (`--only=scene`, `--fixed-fps 60`) : bêtes à 6 à 8 m dans le vrai son
 
 Les quatre appels d'origine :
 
-Fichiers jetables (faune tirée, traces d'un vrai troupeau) : `out/essaim/dir-son/voix/` (`dump/`, `trace/`).
+La faune tirée et les traces du vrai troupeau ont été supprimées le 27/12 ; leurs scripts sont dans `out/essaim/dir-son/vieux-lots-textes.zip` (`dir-son/voix/`).
 
 ```bash
 godot --headless --path godot -s res://audio/voice/herd_proof.gd -- --mode=calls --fauna=<faune.json> --out=<dossier>

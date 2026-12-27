@@ -37,7 +37,7 @@ ffmpeg -y -i son.wav -b:a 128k son.mp3
 ffmpeg -y -i son.wav -lavfi "showspectrumpic=s=1600x600:legend=1:scale=log:drange=90" son.png
 ```
 
-Les montages des extraits (plusieurs sons à la suite, parfois avec un gain d'écoute de +18 à +22 dB) ont été faits par des scripts jetables dans `out/studio/son/tmp/`. Il n'existe pas de script unique.
+Les montages des extraits (plusieurs sons à la suite, parfois avec un gain d'écoute de +18 à +22 dB) ont été faits par des scripts jetables, rangés dans `out/essaim/dir-son/vieux-lots-textes.zip`. Il n'existe pas de script unique.
 
 ## Mesurer le niveau
 
@@ -93,7 +93,7 @@ Une relecture « juge » a analysé le signal avec `out/studio/son/tmp/juge_a.py
 
 Ce sont des valeurs qui ont été **rejetées**, pas des seuils officiels : aucun seuil chiffré n'est écrit dans le tableau.
 
-## Les extraits (`out/studio/son/`, MP3 et PNG)
+## Les extraits (`out/studio/son/`, MP3)
 
 | N° | Contenu |
 |---|---|
@@ -104,7 +104,6 @@ Ce sont des valeurs qui ont été **rejetées**, pas des seuils officiels : aucu
 | 08 | plongée et première inspiration |
 | 09 | orage et ciel (tonnerre, rafales, aurore, étoile filante) |
 | 10, 11, 12, 13 | voix : cinq corps ; chasseurs ; états ; portée |
-| 14 | pas : matières |
 | 15 | gestes du corps |
 | 16 | souffle |
 | 17 | petits détails (gouttes, glace, insecte) |
@@ -113,11 +112,11 @@ Ce sont des valeurs qui ont été **rejetées**, pas des seuils officiels : aucu
 | 24, 25, 26 | cellule : détails ; calme et énergie ; poursuite |
 | 27, 28 | musique : signatures ; sous la pluie |
 | 29 | Trame : construction sur la vraie animation |
-| 30, 31, 32 | vie sonore de fond ; manger et boire ; sillage (gain d'écoute de +16 à +18 dB) |
+| 31, 32 | manger et boire ; sillage (gain d'écoute de +16 à +18 dB) |
 | 33, 34, 35 | déterrer ; petites bêtes ; frottement et chocs (gain 0 ; niveaux d'avant le 36) |
 | 36 | les gestes dans le mélange complet de jour, au niveau du jeu (28 s, -24,8 LUFS, crête -5,4 dBFS) |
 
-Dépassés : 14 (pas d'avant les garde-fous et sans les galets) et 30 (niveau remonté de 8 dB depuis). Pour les autres, regarder leur date.
+Supprimés le 27/12, car dépassés : 14 (pas d'avant les garde-fous) et 30 (niveau remonté de 8 dB depuis). Pour les autres, regarder leur date.
 
 ## Ce que la mesure ne peut pas dire
 
