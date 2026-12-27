@@ -20,6 +20,8 @@ global uniform float moon_gaps;
 global uniform float leaf_dull;
 // Le toit du gîte (`world/open_den.gd`) : centre x et z, rayon, hauteur du dessus. Rayon nul : aucun.
 global uniform vec4 moon_roof;
+// Déchirure du bord des taches de lune : 0, un bord rond et lisse.
+global uniform float moon_torn;
 
 // La couleur d'une feuille, la nuit : `greyed` de sa teinte en moins (la nuit, l'œil ne voit plus les couleurs), vers un
 // gris chaud que l'air bleu rend neutre ; et d'autant plus sombre qu'elle est claire, selon `dimmed`.
@@ -59,7 +61,13 @@ float moon_gap(vec3 at) {
 		return 0.0;
 	}
 	vec2 p = at.xz - vec2(0.60, 0.35) * at.y;
-	return smoothstep(0.66, 0.73, moon_noise(p, 1.0 / 2.2, 5.0) * 0.65 + moon_noise(p, 1.0 / 0.9, 17.0) * 0.35);
+	float gap_sum = moon_noise(p, 1.0 / 2.2, 5.0) * 0.65 + moon_noise(p, 1.0 / 0.9, 17.0) * 0.35;
+	// Des feuilles de 26 cm mordent le bord ; ailleurs, ce bruit ne changerait rien, on ne le lit pas. 0,53 et non 0,5 :
+	// la part éclairée reste de 12 %.
+	if (moon_torn > 0.0 && gap_sum > 0.56 && gap_sum < 0.85) {
+		gap_sum += (moon_noise(p, 1.0 / 0.26, 29.0) - 0.53) * moon_torn;
+	}
+	return smoothstep(0.66, 0.73, gap_sum);
 }
 
 // Part gardée d'un éclat de lune rasant, au loin. De près, brins, feuilles et grains se cachent l'un l'autre ; de loin,

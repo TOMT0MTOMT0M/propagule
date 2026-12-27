@@ -11,6 +11,8 @@ extends Node3D
 const SHADER := preload("res://world/shaders/open_lake.gdshader")
 const OpenBanks := preload("res://world/open_banks.gd")
 const OpenGround := preload("res://world/open_ground.gd")
+## Ce que l'eau proche rend la nuit : plongée où cela commence, où c'est entier, force, part du fond (`drawn_night_glow`).
+const NIGHT_GLOW := Vector4(0.18, 0.46, 1.4, 1.0)
 const CELL := 48
 ## Tour du monde, en mètres : la carte s'y referme d'est en ouest.
 const TURN := 64512
@@ -92,6 +94,9 @@ func _init(ground: OpenGround, sources: Array[ShaderMaterial], cover: Node3D) ->
 	_matter.set_shader_parameter("drawn_fade", not "--bank-fade=off" in asked)
 	# L'eau proche toute noire la nuit, comme avant.
 	_matter.set_shader_parameter("drawn_night_body", 0.0 if "--night-body=off" in asked else 1.0)
+	# Un trou noir là où un nuage sombre s'y reflète, comme avant (réglage d'origine du shader).
+	if not "--night-water=off" in asked:
+		_matter.set_shader_parameter("drawn_night_glow", NIGHT_GLOW)
 	# Le disque de la lune en plus de son chemin, comme avant (`MOON_SIZE` d'`open_sky.gd`) ; négatif : aucun disque.
 	_matter.set_shader_parameter("drawn_moon_size", 0.625 if "--lake-moon=on" in asked else -1.0)
 	# Le soleil sur l'eau en rubans, comme avant.

@@ -49,6 +49,9 @@ uniform bool drawn_bank = true;
 uniform bool drawn_fade = true;
 // Part de la lumière que l'eau profonde rend de nuit : 1, ou 0 pour l'eau d'avant, noire de près (`--night-body=off`).
 uniform float drawn_night_body = 1.0;
+// Où, et de combien : sinus de la plongée du regard où elle commence, où elle est entière, sa force, et la part du
+// fond, qui rend ce que l'eau mince ne rend pas. Ici, l'eau d'avant (`--night-water=off`) ; `open_lakes.gd` la règle.
+uniform vec4 drawn_night_glow = vec4(0.34, 0.60, 1.0, 0.0);
 // Faux : le soleil d'avant sur l'eau, en rubans (`--sun-path=off`).
 uniform bool drawn_facets = true;
 // Faux : un pas du reflet ne lit qu'un point, et saute une fois sur deux une feuille mince (`--thin-mirror=off`).
@@ -64,8 +67,8 @@ const vec3 SILT = vec3(1.10, 0.98, 0.70);
 // Mètres sous un bois au bout desquels il ne reste qu'un tiers du ciel dans le reflet.
 const float SHADE_RUN = 8.0;
 // Ce que l'eau profonde rend de nuit, sous la lune : `MURK` ne lit que le zénith, le plus noir du ciel, et l'écran met
-// à zéro le plus sombre. Choisi pour l'œil, au-dessus de la mesure : environ 3, 12 et 22 sur 255 à l'écran, près de
-// l'œil (calé sur deux images, `docs/systemes/sol-du-monde.md`).
+// à zéro le plus sombre (sous 0,005 de bleu). Choisi pour l'œil, au-dessus de la mesure. Seul, il ne fait que 0, 2 et 8
+// sur 255 à l'écran : il faut `drawn_night_glow` pour qu'un nuage noir s'y reflète sans trou (`docs/systemes/sol-du-monde.md`).
 const vec3 NIGHT_BODY = vec3(0.0018, 0.0036, 0.0064);
 // Le plus clair qu'un corps paraisse dans l'eau, de jour, contre le ciel du zénith.
 const float BELLY = 0.8;
@@ -490,10 +493,12 @@ void fragment() {
 	}
 	vec3 below = floor_ * kept + MURK * above * (1.0 - kept);
 	// La lune éclaire aussi l'eau elle-même ; une ride tournée vers elle en prend un peu plus. Seulement sous un regard
-	// plongeant (de 20 à 37 degrés) : plus loin l'eau rend déjà le ciel, et ce terme y mettrait un voile gris.
+	// plongeant (de 10 à 27 degrés) : plus loin l'eau rend déjà le ciel, et ce terme y mettrait un voile gris. Le réglage
+	// neuf vient dès que le soleil est à 1 degré sous l'horizon : au lever et au coucher, rien ne change.
 	float plunge = abs(CAMERA_POSITION_WORLD.y - world.y) / max(dist, 1e-3);
-	float moonlit = night * drawn_night_body * mix(0.6, 1.0, moon_light * (1.0 - 0.6 * wx_cloud)) * smoothstep(0.34, 0.60, plunge);
-	below += NIGHT_BODY * moonlit * (1.0 - kept) * clamp(1.0 + 8.0 * dot(lean, moon_dir.xz), 0.7, 1.3);
+	vec4 night_glow = mix(vec4(0.34, 0.60, 1.0, 0.0), drawn_night_glow, smoothstep(0.5, 0.85, night));
+	float moonlit = night * drawn_night_body * mix(0.6, 1.0, moon_light * (1.0 - 0.6 * wx_cloud)) * night_glow.z * smoothstep(night_glow.x, night_glow.y, plunge);
+	below += NIGHT_BODY * moonlit * (1.0 - kept * mix(vec3(1.0), kept, night_glow.w)) * clamp(1.0 + 8.0 * dot(lean, moon_dir.xz), 0.7, 1.3);
 
 	// Les rives dans l'eau : lancer de rayon dans l'image, sinon le ciel.
 	vec3 ray = reflect(normalize(VERTEX), vn);

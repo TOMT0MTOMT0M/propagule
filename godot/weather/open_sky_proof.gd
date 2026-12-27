@@ -14,6 +14,9 @@ const Light := preload("res://world/open_light.gd")
 const OpenSky := preload("res://weather/open_sky.gd")
 const Grade := preload("res://landscape/grade.gd")
 const LAKE := preload("res://world/shaders/open_lake.gdshader")
+const OpenLakes := preload("res://world/open_lakes.gd")
+## Le bleu de `NIGHT_BODY`, dans ce shader.
+const NIGHT_BLUE := 0.0064
 const KEYS: Array[StringName] = [
 	&"night", &"night_gain", &"moon_dir", &"cloud_day", &"cloud_shade", &"dusk_air",
 	&"star_light", &"cloud_turn", &"cloud_hides", &"moon_sun", &"moon_size", &"moon_tone",
@@ -263,6 +266,12 @@ func _initialize() -> void:
 		names.append(uniform.name)
 	var told := KEYS.filter(func(key: StringName) -> bool: return String(key) in names)
 	_check("les lacs recopient tout, sauf l'air (%d)" % told.size(), told.size() == KEYS.size() - 1)
+	# Sous un nuage noir, à 27 degrés de plongée : le bleu doit passer le seuil où l'écran le met à zéro (0,005).
+	var near_glow := OpenLakes.NIGHT_GLOW
+	var near_blue := NIGHT_BLUE * near_glow.z * smoothstep(near_glow.x, near_glow.y, 0.454) * (1.0 - 0.16)
+	_check("eau proche : %.4f de bleu sous la lune, %.4f sans" % [near_blue, near_blue * 0.6], near_blue > 0.005 and near_blue * 0.6 > 0.003)
+	_check("eau proche : le shader seul garde l'eau d'avant", LAKE.code.count("vec4(0.34, 0.60, 1.0, 0.0)") == 2)
+	_check("eau proche : ce bleu est bien celui du shader", "NIGHT_BODY = vec3(0.0018, 0.0036, %.4f);" % NIGHT_BLUE in LAKE.code)
 	land.free()
 	bare.free()
 	print("OPEN-SKY: %s" % ("PASS" if _bad == 0 else "FAIL (%d)" % _bad))

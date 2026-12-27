@@ -61,6 +61,8 @@ const LEAF_NIGHT := 0.5
 const LEAF_DULL := Vector2(0.5, 0.85)
 ## Éclat d'une tache de lune sous les arbres, en part de la lumière de la lune à découvert.
 const GAPS := 0.8
+## Déchirure de leur bord (`moon_gap`), au plus 0,2 : au-delà, la fenêtre où le shader la lit serait trop étroite.
+const TORN := 0.2
 ## Énergie du fond gardée la nuit : celle de h = 1,5. Le moteur la met dans la carte du ciel, puis l'éclairage
 ## global multiplie la carte par elle une seconde fois. À 0,075, l'air de nuit n'arrivait plus qu'au quart, et
 ## le sol sans lune était noir. Le ciel qu'on voit n'en change pas : `night_gain` la défait. Sous la lune, à
@@ -135,6 +137,9 @@ static var bare_low := "--low-sky=off" in OS.get_cmdline_user_args()
 static var glows := "--leaf-sky=off" in OS.get_cmdline_user_args()
 static var closed := "--moon-gaps=off" in OS.get_cmdline_user_args()
 
+## `--moon-torn=off`, pour comparer : des taches de lune au bord rond et lisse.
+static var smooth := "--moon-torn=off" in OS.get_cmdline_user_args()
+
 ## `--dusk-belt=off`, pour comparer : le ciel orange dos au soleil, à l'aube et le soir.
 static var orange := "--dusk-belt=off" in OS.get_cmdline_user_args()
 
@@ -161,6 +166,7 @@ func _init(world_seed: int, dome: ShaderMaterial, light: RefCounted) -> void:
 func _exit_tree() -> void:
 	_share(&"leaf_sky", leaf_sky(0.0))
 	_share(&"moon_gaps", 0.0)
+	_share(&"moon_torn", 0.0)
 	_share(&"leaf_dull", 0.0)
 
 
@@ -192,6 +198,7 @@ func follow(day: int, hour: float) -> void:
 	var made := smoothstep(NIGHT_MADE, 1.0, _light.night)
 	_share(&"leaf_sky", leaf_sky(0.0 if glows else _light.night))
 	_share(&"moon_gaps", 0.0 if closed else GAPS * cover * made)
+	_share(&"moon_torn", 0.0 if smooth else TORN)
 	_share(&"leaf_dull", 0.0 if glows else leaf_dull(_light.night))
 	var dim := lerpf(1.0, moonless(moon, cover, air.sdfgi_enabled), made)
 	if hour > 2.3 and _light.runs and _light._slow:

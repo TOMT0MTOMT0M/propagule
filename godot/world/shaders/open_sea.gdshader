@@ -54,6 +54,7 @@ const float SEA_CHUNK = 768.0; // côté d'un morceau, trois par côté, comme `
 const float SEA_SHORE = 0.46;
 // D'ici à là (m), mer et terre s'effacent devant le ciel, qui garde sous l'horizon la couleur qu'il y a (`sky_rim`).
 const vec2 SEA_FADE = vec2(5000.0, 9000.0);
+const float LAND_DULL = 5.0; // ce que la nuit retire aux sols pâles du lointain
 const float SEA_NEAR = 1536.0; // demi-côté du carré d'avant (`HALF`)
 // Au-delà, un sommet est ramené vers l'œil à cette distance, sans bouger à l'écran : la caméra ne porte qu'à
 // 6 000 m. La brume du moteur s'arrête donc là, et la nuit s'y compense.
@@ -251,12 +252,17 @@ void fragment() {
 	if (open < 0.99) {
 		// Éclairée comme le sol dessiné : le soleil ou la lune par le moteur, l'air par ce que l'environnement en dit.
 		vec3 tint = land_tint(at, beach);
+		// Soleil bas ou couché, matin et soir (dès 2 degrés), un sol pâle et sans relief brillerait plus que le vrai,
+		// creusé d'ombres : du sable à 0,3 est ramené à 0,12, un bois ne perd qu'un sixième. Plus haut, rien ne change.
+		float low = smoothstep(0.12, 0.32, night);
+		tint /= 1.0 + low * LAND_DULL * dot(tint, vec3(0.2126, 0.7152, 0.0722));
 		vec3 lit = tint * (land_air.rgb + sky_above * 1.4 * land_air.a);
-		// Soleil bas et nuit, la brume du moteur est cinq fois plus sombre que le ciel à l'horizon
+		// La nuit, la brume du moteur est cinq fois plus sombre que le ciel à l'horizon
 		// (`weather/open_sky.gd`, `HAZE`) : une terre lointaine y ferait une tache noire. Rien au pied du sol dessiné.
+		// Ni à l'aube ni au coucher : la brume y est encore claire, et ce voile rose rendait la terre plus claire que la mer.
 		float veil = (exp(min(drawn, SEA_DRAWN) * AIR) - 1.0) * 0.8 * smoothstep(500.0, 1800.0, drawn);
-		float thick = 0.75 - 0.25 * night + 0.5 * night * smoothstep(1500.0, 3500.0, drawn);
-		lit += above * veil * smoothstep(0.12, 0.32, night) * thick * sea_sky;
+		float thick = smoothstep(0.35, 0.65, night) * (0.5 + 0.5 * smoothstep(1500.0, 3500.0, drawn));
+		lit += above * veil * thick * sea_sky;
 		ALBEDO = mix(tint, ALBEDO, open);
 		EMISSION = mix(lit, EMISSION, open);
 		ROUGHNESS = mix(1.0, ROUGHNESS, open);
