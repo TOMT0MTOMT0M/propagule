@@ -50,6 +50,15 @@ const SCENE_TRIM_DB := {
 	&"open_night": 3.0,
 	&"open_den": 3.0,
 }
+## En plus, dans la cellule seule : `danger`, `death` et les signatures servent aussi ailleurs.
+## Elles suivent l'eau, comme `germ` (spec 030, règle 8) : -4 au calme, -9 sous une poursuite.
+const CELL_TRIM_DB := {
+	&"danger": -7.0,
+	&"death": -5.0,
+	&"signature": -5.0,  # division, organite, gisement
+}
+## En plus, dans le monde ouvert seul : le coup de peau reste sous les pas de la bête.
+const OPEN_TRIM_DB := {&"open_alarm": -13.0}
 const NOTE_DB := 2.0  # ajouté à chaque note de la partition
 const SIGNATURE_DB := -9.0  # signatures (division, organite, gisement)
 const PAUSE_DB := -8.0  # musique en pause et dans les options

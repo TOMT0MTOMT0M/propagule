@@ -961,10 +961,12 @@ func _lie_down(_variant: int, random_seed: int) -> AudioStreamWAV:
 	var c := Canvas.new(2.2, 32000, random_seed)
 	var second := c.rng.randf_range(0.26, 0.38)
 	for hit: Array in [[0.006, 0.7], [second, 1.0]]:
-		c.noise(hit[0], 0.5, 145.0, _pluck(0.04, 0.1, 0.8 * hit[1]), 0.4)
-		c.ping(hit[0], c.rng.randf_range(96.0, 116.0), 0.07, 0.25 * hit[1], 0.0, -0.15, 0.025)
-		c.ping(hit[0], c.rng.randf_range(160.0, 190.0), 0.045, 0.14 * hit[1], 0.0, 0.0, 0.018)
-		c.noise(hit[0], 0.2, 260.0, _pluck(0.02, 0.04, 0.2 * hit[1]), 0.2)
+		var give := c.wander(0.5, 0.03, 0.5, 1.0)
+		var weight := _pluck(0.03, 0.08, 0.7 * hit[1])
+		var press := func(t: float) -> float: return weight.call(t) * give.call(t)
+		c.noise(hit[0], 0.5, c.rng.randf_range(300.0, 400.0), press, 0.0)
+		var skin := _pluck(0.02, 0.05, 0.9 * hit[1])
+		c.noise(hit[0], 0.3, c.rng.randf_range(420.0, 620.0), skin, 0.1, true)
 	for i in 70:
 		var at := clampf(c.rng.randfn(second, 0.14), 0.01, 0.75)
 		var level := 0.12 * pow(c.rng.randf(), 2.0)
@@ -1178,9 +1180,9 @@ static func _breathe(c: Canvas, length: float, from: float, to: float, envelope:
 func _breath_in(_variant: int, random_seed: int) -> AudioStreamWAV:
 	var c := Canvas.new(0.75, 32000, random_seed)
 	var envelope := func(t: float) -> float:
-		return smoothstep(0.0, 0.45, t) * (1.0 - smoothstep(0.52, 0.73, t))
-	_breathe(c, 0.75, c.rng.randf_range(430.0, 520.0), c.rng.randf_range(780.0, 920.0), envelope)
-	_soften(c, 2600.0)
+		return smoothstep(0.0, 0.36, t) * (1.0 - smoothstep(0.42, 0.73, t))
+	_breathe(c, 0.75, c.rng.randf_range(870.0, 1030.0), c.rng.randf_range(1380.0, 1610.0), envelope)
+	_soften(c, 4800.0)
 	return c.to_stream(false, 0.45, 1.0, 0.0)
 
 

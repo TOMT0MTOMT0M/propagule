@@ -1,9 +1,11 @@
 """Mesure les prises de `levels_proof.gd` (ou n'importe quel WAV) avec ffmpeg `ebur128`.
 
   python godot/audio/levels_measure.py <dossier ou .wav> [<dossier « après »>] [--marks]
+  python godot/audio/levels_measure.py --gap <dossier> [<dossier « après »>]
 
 Par prise : LUFS intégrés, médiane et maximum sur 400 ms, crête vraie. `--marks` ajoute une ligne par
 nom de repère du .json voisin, mesuré jusqu'au repère suivant. Avec deux dossiers : avant -> après.
+`--gap` : musique moins eau (LUFS intégrés, silences exclus) des prises `musique-*`.
 """
 import json
 import math
@@ -54,8 +56,21 @@ def rows(wav, with_marks):
     return found
 
 
+def gap(places):
+    print(f"{'prise':26s} " + " ".join(f"{'musique':>8s} {'eau':>7s} {'écart':>7s}" for _ in places))
+    for path in sorted(places[0].glob("*.musique.wav")):
+        cells = []
+        for place in places:
+            music = measure(place / path.name)["I"]
+            water = measure(place / path.name.replace(".musique", ".eau"))["I"]
+            cells.append(f"{music:8.1f} {water:7.1f} {music - water:+7.1f}")
+        print(f"{path.name[:-12]:26s} " + " ".join(cells))
+
+
 def main():
     places = [Path(a) for a in sys.argv[1:] if not a.startswith("--")]
+    if "--gap" in sys.argv:
+        return gap(places)
     with_marks = "--marks" in sys.argv
     wavs = [places[0]] if places[0].is_file() else sorted(places[0].glob("*.wav"))
     print(f"{'prise':32s} {'intégré':>15s} {'médiane':>15s} {'maximum':>15s} {'crête':>15s}")

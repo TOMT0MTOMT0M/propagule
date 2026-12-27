@@ -5,13 +5,17 @@ extends SceneTree
 ## Une prise par situation : `<situation>.wav` et ses repères `<situation>.json` ([seconde, nom]),
 ## à lire par `levels_measure.py`. `--fixed-fps 60` est obligatoire : le jeu avance alors au pas du
 ## son enregistré, une machine chargée ralentit la prise sans la déformer, et la même graine
-## rejoue la même chose.
+## rejoue la même chose. Les prises `musique-*` jouent la vraie partition dans la cellule et gardent
+## à part la musique et l'eau (`<prise>.musique.wav`, `<prise>.eau.wav`) : leur écart se lit par
+## `levels_measure.py --gap`.
 
 const Buses := preload("res://audio/sound_buses.gd")
+const Conductor := preload("res://audio/music/conductor.gd")
 const Director := preload("res://audio/sound_director.gd")
 const Soundtrack := preload("res://audio/ambience/opening_soundtrack.gd")
 const BENCH := "res://creature/build/build_proof.tscn"
-const Breath := preload("res://editor/trame_breath.gd")
+## Chargé à la demande : il lui faut le pont, dont les autres prises se passent.
+const BREATH := "res://editor/trame_breath.gd"
 ## Fin de l'étape des os sur `t` (`body_build.gd`, `EDGES`).
 const BONES_END := 0.299
 ## Constructions d'affilée : une étape ne dure qu'une seconde, chaque passage part d'un autre
@@ -25,7 +29,18 @@ const DEPTH := 0.25
 const SETTLE := 6.0
 const WATER_SECONDS := 24.0
 const LIFE_SECONDS := 24.0
-const TAKES: Array[String] = ["eau", "vie", "evenements", "poursuite", "goutte", "construction"]
+const TAKES: Array[String] = [
+	"eau",
+	"vie",
+	"evenements",
+	"poursuite",
+	"goutte",
+	"construction",
+	"musique-calme",
+	"musique-danger",
+	"musique-mort",
+	"musique-signatures",
+]
 ## Une vie abrégée : [seconde, sorte de bouchée, série] ou [seconde, événement, force]. Les
 ## rencontres serrées (proie, frôlement et effort ; palier, puis division) sont celles du film.
 const LIFE := [
@@ -89,6 +104,9 @@ class Tape:
 	var _due := 0.0
 	var _began := 0.0
 
+	## Enregistreurs à part : nom -> [effet, bus lus, leur bus].
+	var _taps := {}
+
 	func _init() -> void:
 		_clock.buffer_length = 4.0
 		AudioServer.add_bus_effect(0, _record)
@@ -106,11 +124,26 @@ class Tape:
 			slipped += late
 			_due = _heard
 
+	## Garde à part ce que versent ces bus, volume compris. Un bus ne se déverse que dans un bus né
+	## avant lui : celui-ci s'insère juste après `Game`. À appeler une fois les bus créés.
+	func tap(name: String, buses: Array) -> void:
+		if not _taps.has(name):
+			AudioServer.add_bus(2)
+			AudioServer.set_bus_name(2, "Tap_" + name)
+			AudioServer.set_bus_send(2, Buses.GAME)
+			var effect := AudioEffectRecord.new()
+			AudioServer.add_bus_effect(2, effect)
+			_taps[name] = effect
+		for bus: StringName in buses:
+			AudioServer.set_bus_send(AudioServer.get_bus_index(bus), "Tap_" + name)
+
 	func start() -> void:
 		marks = []
 		slipped = 0.0
 		_began = _due
 		_record.set_recording_active(true)
+		for name: String in _taps:
+			_taps[name].set_recording_active(true)
 
 	func mark(what: String) -> void:
 		marks.append([snappedf((_due - _began) / _rate, 0.001), what])
@@ -119,6 +152,9 @@ class Tape:
 		mark("end")
 		_record.set_recording_active(false)
 		DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+		for name: String in _taps:
+			_taps[name].set_recording_active(false)
+			_taps[name].get_recording().save_to_wav("%s.%s.wav" % [path, name])
 		var error := _record.get_recording().save_to_wav(path + ".wav")
 		var file := FileAccess.open(path + ".json", FileAccess.WRITE)
 		file.store_string(JSON.stringify(marks))
@@ -169,9 +205,12 @@ func _run() -> void:
 			"goutte":
 				await _opening()
 			"construction":
-				var pace := [Breath.BONES_SECONDS, Breath.FLESH_SECONDS]
-				await _build("construction", BUILDS, Breath.FROM, pace)
+				var breath: GDScript = load(BREATH)
+				var pace := [breath.BONES_SECONDS, breath.FLESH_SECONDS]
+				await _build("construction", BUILDS, breath.FROM, pace)
 				await _build("construction-lente", 1, 0.0, [6.0, 14.0])
+			_:
+				await _score(take)
 	Director.shutdown()
 	print("LEVELS: done")
 	quit()
@@ -263,6 +302,70 @@ func _chase() -> void:
 		director.play_event(event, 0.7 if event == "hit" else 1.0)
 		await _wait(2.5)
 	await _close(host, "poursuite-g%d" % _seed)
+
+
+## Ce que le chef d'orchestre lit du jeu, dans la cellule.
+class CellScreen:
+	extends RefCounted
+	var screen := &"play"
+
+
+class CellWorld:
+	extends Node
+	signal happened(event: Dictionary)
+	var me := {"tier": 3}
+	var danger := 0.0
+
+
+class CellGame:
+	extends Node
+	var _ui := CellScreen.new()
+	var _passage: CanvasItem
+	var _shore: Node
+	var _stage: Node
+	var _world := CellWorld.new()
+	var _sound: Node
+	var _progress: Node
+
+
+## La musique de la cellule sur son eau, l'une et l'autre gardées à part.
+func _score(take: String) -> void:
+	var host := _open()
+	var director := await _cell(host, HOME)
+	var game := CellGame.new()
+	game._sound = director
+	game.add_child(game._world)
+	host.add_child(game)
+	var conductor := Conductor.new(game)
+	host.add_child(conductor)
+	while not conductor._bank.is_complete():
+		await process_frame
+	_tape.tap("musique", [&"Score"])
+	_tape.tap("eau", [Buses.AMBIENCE])
+	var threat := 1.0 if take == "musique-danger" else 0.0
+	game._world.danger = threat
+	director.set_danger(threat)
+	# Les signatures sonnent sur une partition muette : sans elle, on ne mesure qu'elles.
+	if take == "musique-signatures":
+		conductor._silent = INF
+	await _wait(SETTLE)
+	_tape.start()
+	_tape.mark(take)
+	match take:
+		"musique-calme":
+			await _wait(24.0)
+		"musique-danger":
+			for i in 16:
+				_tape.mark("tension %.2f" % director._danger)
+				await _wait(1.0)
+		"musique-mort":
+			game._world.happened.emit({"type": Conductor.DIED})
+			await _wait(12.0)
+		"musique-signatures":
+			for name: String in ["sig_organelle", "sig_division", "sig_deposit"]:
+				conductor._sing({"name": name})
+				await _wait(3.5)
+	await _close(host, "%s-g%d" % [take, _seed])
 
 
 ## La fin de l'ouverture au pas du jeu, la cellule dans la goutte, puis la partie sans ses portes.

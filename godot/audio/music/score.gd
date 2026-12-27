@@ -26,6 +26,7 @@ const CYCLES := {
 	&"open_dusk": 32,
 	&"open_night": 40,
 	&"open_den": 28,
+	&"open_alarm": 2,
 }
 
 ## Signatures écrites en notes de la partition (les quatre courtes sont dans `instruments.gd`).
@@ -139,6 +140,8 @@ static func bar(scene: StringName, index: int, turn: int, tier: int, roam: bool)
 			return _loosen(_open_night(at), at + 100 * turn)
 		&"open_den":
 			return _loosen(_open_den(at), at + 100 * turn)
+		&"open_alarm":
+			return _open_alarm(at, turn)
 	return []
 
 
@@ -443,6 +446,15 @@ static func _open_den(at: int) -> Array:
 		17:
 			return [Motif.note("wood", 0.0, -3, -19.0), Motif.note("wood", 2.0, -5, -20.0)]
 	return []
+
+
+## Une bête charge : un seul coup de peau par mesure, jamais le double battement d'un cœur. Le
+## premier vient 1,25 s après le départ : on entend d'abord la bête.
+static func _open_alarm(at: int, turn: int) -> Array:
+	var out := [Motif.note("skin", 1.5, -24, -12.0)]
+	if at == 1 and turn % 2 == 1:
+		out.append_array(Motif.phrase("wood", 2.5, -17.0, -12, 1.0, Motif.NOTES, 2))
+	return out
 
 
 ## Le jeu d'une main : chaque note un peu en retard et un peu moins forte, toujours pareil pour la

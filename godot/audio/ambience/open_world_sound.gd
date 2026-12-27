@@ -8,6 +8,9 @@ extends Node
 ##   follow(delta, yaw, corps)         à chaque image : `speed`, `sliding`, `slide_speed`, `matter`,
 ##                                     `mass`, `night`
 ##   step(matière, masse, impact, patte, place)   un pas
+##   danger(level)                     0 calme, 0,5 une bête annonce sa charge, 1 elle charge ;
+##                                     à rappeler à chaque image, oublié après 1 s
+##   sleep                             dormir dehors ou au gîte (`night_out.gd`)
 ##   moved(by) au recentrage ; quiet() au voyage (le silence tient jusqu'au prochain `follow`)
 ##   dive(entering, speed)             la tête du joueur passe la surface
 ##   water                             les corps dans l'eau (`water_touch.gd`), si `water_heard`
@@ -16,8 +19,10 @@ extends Node
 const World := preload("res://audio/ambience/world_ambience.tscn")
 const Mix := preload("res://audio/ambience/ambience_mix.gd")
 const Bank := preload("res://audio/ambience/ambience_bank.gd")
+const FineSize := preload("res://audio/ambience/fine_size.gd")
 const Biomes := preload("res://audio/ambience/open_biomes.gd")
 const Voices := preload("res://audio/ambience/ambience_voices.gd")
+const NightOut := preload("res://audio/ambience/night_out.gd")
 const Conductor := preload("res://audio/music/conductor.gd")
 const WaterTouch := preload("res://audio/ambience/water_touch.gd")
 const BiteSound := preload("res://audio/ambience/bite_sound.gd")
@@ -86,6 +91,48 @@ const SEA_PLACED := Vector2(12.0, 40.0)
 ## Glissade : montée et retombée (1/s). La retombée perd 40 dB en 0,3 s.
 const GLIDE_IN := 10.0
 const GLIDE_OUT := 16.0
+# --- Le silence qui trahit (`docs/son/danger-et-taille.md`) ---
+## Dès qu'il y a danger, la vie se tait. Le vent et l'eau ne reculent qu'à partir de ce niveau.
+const HUSH_FROM := 0.25
+## Leur retrait pendant une annonce, en part de celui d'une charge ; sa durée, de rien à tout (s).
+const HUSH_WARNED := 0.8
+const HUSH_S := 0.35
+## Retrait entier (dB) : le vent et ce qui pousse, en plus des 6 dB de `set_tension`, qui viennent
+## trop tard pour l'annonce ; la mer et l'eau douce.
+const HUSH_BED_DB := -16.0
+const HUSH_WATER_DB := -7.0
+## La tension qui suffit à taire la vie proche (`LIFE_TENSE`) : elle ne prend que 2 dB au vent.
+const LIFE_TENSION := 0.32
+## Le retour, en secondes de calme : le fond remonte entre `x` et `y`, les appels, la vie proche et
+## l'insecte près de l'oreille reviennent ensuite. Un calme plus court ne rend rien.
+const BED_BACK := Vector2(1.5, 10.0)
+const LIFE_BACK_S := 7.0
+## Remontée du retrait au plus vite (s, de tout à rien) : un voyage le lève d'un coup.
+const HUSH_BACK_S := 0.5
+## La plus forte rafale jusqu'à la fin du retour : la première vague d'herbe reste sage.
+const GUST_AFTER := 1.0
+## Sans appel depuis tant de secondes, le danger est oublié.
+const DANGER_FORGET_S := 1.0
+## Les insectes s'essaient : [seconde, part de leur niveau], puis plus rien ne les retient.
+const CHORUS_BACK := [
+	[0.0, 0.0],
+	[5.0, 0.3],
+	[6.4, 0.0],
+	[8.0, 0.55],
+	[10.5, 0.12],
+	[12.0, 0.5],
+	[14.5, 0.75],
+	[17.0, 1.0]
+]
+## Les sauterelles repartent après les cigales (s).
+const CHORUS_LATE := {"cigales": 0.0, "sauterelles": 2.5}
+## Aucun retour ne ressemble au précédent : son temps s'étire d'autant.
+const CHORUS_PACE := Vector2(0.8, 1.25)
+## Le retour le plus lent est fini (17 / 0,8 + 2,5 s) : les insectes reprennent leurs fondus lents.
+const CALM_DONE_S := 24.0
+## Vitesse (1/s) à laquelle un insecte se tait, puis reprend.
+const CHORUS_OUT := 14.0
+const CHORUS_IN := 4.0
 const EXTRA_STEPS := {"litiere": "ouvert-litiere", "cailloutis": "ouvert-cailloutis"}
 ## Ce que le monde ouvert prend à la rive, avec les pas de `Voices.SURFACES`. **Un geste de la rive
 ## branché ici (atterrir, voler, plonger, creuser, annoncer…) s'ajoute à ces listes** : sinon il
@@ -133,9 +180,23 @@ var water_heard := false
 ## Nul sans `water_heard` : l'eau sonne alors comme avant la spec 032.
 var water: WaterTouch
 var bites: BiteSound
+## Dormir loin du gîte, ou au gîte (`night_out.gd`).
+var sleep: NightOut
+
+## Le danger reçu ; la musique le lit aussi.
+var danger_level := 0.0
 
 var _ambience: Node
 var _bank := Bank.new()
+## Ce que le fond retient (0 à 1), secondes de calme pour lui, puis pour la vie, allure de ce
+## retour-ci, ouverture des appels lointains.
+var _hush := 0.0
+var _bed_calm := INF
+var _calm := INF
+## Secondes depuis le dernier appel de `danger`.
+var _untold := 0.0
+var _chorus_pace := 1.0
+var _far_calls := 1.0
 var _players := {}
 var _heard := false
 var _counted := false
@@ -208,6 +269,10 @@ func setup(weather: Node, world_seed: int) -> void:
 	_stream_filter = _far_bus(STREAM)
 	_stream_pan = _panner(STREAM)
 	_apply_life()
+	sleep = NightOut.new()
+	add_child(sleep)
+	sleep.setup(_ambience, world_seed)
+	_ambience.rain_on_steps = true
 
 
 ## Tous les sons du monde ouvert, dans l'ordre où on risque de les entendre : à cache vide, ils se
@@ -308,6 +373,16 @@ func follow(_delta: float, yaw: float, body: Dictionary) -> void:
 	_body = body
 	_held = false
 	_ambience.set_night(float(body.get("night", 0.0)))
+	_ambience.body_kg = float(body.get("mass", 0.0))
+
+
+## Une bête nous a repérés (0,2) : la vie se tait. Elle annonce (0,5), charge (1) : le vent et l'eau
+## s'effacent aussi, et la musique change. Puis tout revient lentement.
+## Ni les voix, ni les pas, ni l'eau que l'on remue ne passent par ce qui baisse ici.
+## **À appeler à chaque image** tant qu'il dure : après 1 s sans appel, il retombe à 0.
+func danger(level: float) -> void:
+	danger_level = clampf(level, 0.0, 1.0)
+	_untold = 0.0
 
 
 func step(matter: StringName, mass_kg: float, impact := -1.0, leg := -1, at := Vector3.INF) -> void:
@@ -345,9 +420,14 @@ func quiet() -> void:
 	_held = true
 	_heard = false
 	_counted = false
+	if sleep != null:
+		sleep.quiet()
 	_body = {}
 	_pending.clear()
 	_plants_goal = Vector3.ZERO
+	danger_level = 0.0
+	_bed_calm = INF
+	_calm = INF
 	Conductor.forget_calls()
 	_sea_goal = NONE_M
 	_river_goal = NONE_M
@@ -383,6 +463,8 @@ func goals() -> Dictionary:
 	var rock := clampf(Biomes.mix(_shares, Biomes.BARE) + high, 0.0, 1.0)
 	out["herbe"] = Biomes.mix(_shares, Biomes.GRASS) * open * (1.0 - 0.7 * rock)
 	out["herbe"] *= (0.03 + 0.97 * pow(wind, 1.4)) * hold
+	var mass := float(_body.get("mass", 0.0))
+	out["herbe"] *= db_to_linear(FineSize.of(mass, &"leaf").x)
 	rock *= (1.0 - 0.7 * cover) * (0.65 + 0.6 * _ridge)
 	out["roche"] = rock * (0.08 + 0.92 * pow(wind, 1.6)) * hold
 	out["sable"] = Biomes.mix(_shares, Biomes.SAND) * open * smoothstep(0.1, 0.8, wind) * hold
@@ -398,6 +480,8 @@ func goals() -> Dictionary:
 	var meadow := _shares[Biomes.PRAIRIE] + 0.5 * _shares[Biomes.SAVANNA]
 	meadow += 0.3 * _shares[Biomes.MARSH]
 	out["sauterelles"] = meadow * (1.0 - cover) * warm * (1.0 - 0.6 * night)
+	for layer: String in INSECTS:
+		out[layer] *= db_to_linear(FineSize.of(mass, &"insect").x) * _chorus(layer)
 	# Débits de la carte : 220 au moins, 677 au milieu, 22 800 au plus.
 	var thread := 1.0 - smoothstep(150.0, 260.0, _flow)
 	var river := smoothstep(log(500.0), log(2500.0), log(maxf(_flow, 1.0)))
@@ -444,6 +528,7 @@ func _process(delta: float) -> void:
 	if _ambience == null:
 		return
 	_blend(1.0 - exp(-delta / BLEND_S))
+	_update_hush(delta)
 	Conductor.duck_for_calls(delta)
 	_settle -= delta
 	if _settle <= 0.0:
@@ -474,6 +559,58 @@ func _blend(t: float) -> void:
 	_plants = _plants.lerp(_plants_goal, t)
 
 
+## Le silence sous le danger. Le bus du fond ne porte ni les voix ni les pas : on y écrit sans rien
+## leur ôter, et sans attendre les fondus des couches.
+func _update_hush(delta: float) -> void:
+	_untold += delta
+	if _untold > DANGER_FORGET_S:
+		danger_level = 0.0
+	if danger_level > 0.0:
+		if _calm > 0.0:
+			_chorus_pace = randf_range(CHORUS_PACE.x, CHORUS_PACE.y)
+		_calm = 0.0
+	else:
+		_calm += delta
+		if _calm > CALM_DONE_S:
+			_calm = INF
+	if danger_level >= HUSH_FROM:
+		_bed_calm = 0.0
+		var goal := lerpf(HUSH_WARNED, 1.0, clampf(2.0 * danger_level - 1.0, 0.0, 1.0))
+		_hush = move_toward(_hush, goal, delta / (HUSH_S if goal > _hush else BED_BACK.y))
+	else:
+		_bed_calm += delta
+		if _bed_calm > CALM_DONE_S:
+			_bed_calm = INF
+		var left := 1.0 - smoothstep(BED_BACK.x, BED_BACK.y, _bed_calm)
+		_hush = move_toward(_hush, minf(_hush, left), delta / HUSH_BACK_S)
+	_ambience.gust_top = _ambience.GUST_TOP if _bed_calm == INF else GUST_AFTER
+	var shut := _calm < LIFE_BACK_S
+	_ambience.set_tension(maxf(_hush, LIFE_TENSION if shut else 0.0))
+	_far_calls = move_toward(_far_calls, 0.0 if shut else 1.0, delta / HUSH_S)
+	for i: int in _ambience.CALL_SLOTS:
+		_gain(StringName("WorldFauna%d" % i), linear_to_db(maxf(_far_calls, Mix.SILENT)))
+	_gain(_ambience.NEAR, linear_to_db(maxf(_far_calls, Mix.SILENT)))
+	_gain(_ambience.BED, HUSH_BED_DB * _hush)
+	_gain(SEA, HUSH_WATER_DB * _hush)
+	_gain(STREAM, HUSH_WATER_DB * _hush)
+
+
+static func _gain(bus: StringName, db: float) -> void:
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index(bus), db)
+
+
+## Part de son niveau qu'un insecte ose, après un danger : deux essais, puis il reprend.
+func _chorus(layer: String) -> float:
+	if _calm == INF:
+		return 1.0
+	var since := (_calm - float(CHORUS_LATE[layer])) * _chorus_pace
+	var part := 0.0
+	for step: Array in CHORUS_BACK:
+		if since >= float(step[0]):
+			part = step[1]
+	return part
+
+
 ## Les bêtes et les petits sons de l'endroit, et le fond de vent sous les arbres ou à nu.
 func _apply_life() -> void:
 	var thin := 1.0 - smoothstep(Biomes.THIN_AIR.x, Biomes.THIN_AIR.y, _altitude)
@@ -491,7 +628,7 @@ func _apply_life() -> void:
 			scale[family] = 0.0
 	_ambience.life_scale = scale
 	_ambience.life_spacing = 1.0 / clampf(life, 0.12, 1.6)
-	_ambience.fly_rate = Biomes.mix(_shares, Biomes.FLY) * thin
+	_ambience.fly_rate = 0.0 if _calm < LIFE_BACK_S else Biomes.mix(_shares, Biomes.FLY) * thin
 	var cover := clampf(_plants.x + _plants.y + _plants.z, 0.0, 1.0)
 	var still: float = _shares[Biomes.DESERT] + _shares[Biomes.ICE]
 	var wind := lerpf(0.55, 0.25, cover) * (1.0 - 0.5 * clampf(still, 0.0, 1.0))
@@ -544,6 +681,8 @@ func _hold(layer: String, goal: float, delta: float) -> void:
 	var speed := 3.0 if _held else 1.6
 	if GLIDES.has(layer):
 		speed = GLIDE_IN if goal > db_to_linear(player.volume_db) else GLIDE_OUT
+	elif INSECTS.has(layer) and _calm < INF:
+		speed = CHORUS_IN if goal > db_to_linear(player.volume_db) else CHORUS_OUT
 	Mix.glide(player, goal, delta, speed)
 	if goal < 0.002 and db_to_linear(player.volume_db) < 0.001:
 		player.stop()

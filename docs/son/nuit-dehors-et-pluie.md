@@ -1,6 +1,6 @@
 # Dormir dehors, et la pluie sur les pas
 
-Écrit le 27/12/2026. **Préparé, pas branché, jamais écouté.** Règles : [spec 026](../specs/026-vivre-dans-le-monde-ouvert.md) (12 à 15), [spec 028](../specs/028-meteo-du-monde-ouvert.md), et la première vague de `docs/propositions/gameplay-complet.md`. Retour à [la vue d'ensemble](README.md).
+Écrit le 27/12/2026. **Jamais écouté, jamais essayé en jeu.** La pluie sur les pas joue dans le monde ouvert. Le sommeil est prêt (`open_world_sound.gd`, `sleep`), mais **le jeu ne l'appelle pas encore** : il manque `lie_down`, `set_night` et `wake` dans `world/open_life.gd`. Règles : [spec 026](../specs/026-vivre-dans-le-monde-ouvert.md) (12 à 15), [spec 028](../specs/028-meteo-du-monde-ouvert.md), et la première vague de `docs/propositions/gameplay-complet.md`. Retour à [la vue d'ensemble](README.md).
 
 Deux fichiers de `godot/audio/ambience/` : `night_out.gd` (un nœud) et `rain_cover.gd` (une fonction). Aucune règle dedans : ils reçoivent des nombres.
 
@@ -159,7 +159,7 @@ python godot/audio/ambience/night_rain_measure.py nuit <nuits>/nuit_arbre.wav
 python godot/audio/ambience/night_rain_measure.py sourdine <nuits>
 ```
 
-La sonde pose en mémoire les lignes de branchement (`_wire`) et s'arrête si elles ne s'accrochent plus. L'émergence des pas est calculée hors ligne : vraies recettes, vraie loi, vrais fonds, mais ni limiteur ni panoramique.
+La sonde joue les scripts du jeu tels quels. L'émergence des pas est calculée hors ligne : vraies recettes, vraie loi, vrais fonds, mais ni limiteur ni panoramique.
 
 ## Limites
 

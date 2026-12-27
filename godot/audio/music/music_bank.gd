@@ -42,7 +42,9 @@ const SHORE: Array[StringName] = [
 	&"chosen",
 	&"sig_night",
 ]
-const OPEN: Array[StringName] = [&"open_day", &"open_dusk", &"open_night", &"open_den", &"death"]
+const OPEN: Array[StringName] = [
+	&"open_day", &"open_dusk", &"open_night", &"open_den", &"open_alarm", &"death"
+]
 
 ## Tout est partagé et gardé jusqu'à `shutdown()` : aller du menu au monde ouvert et en revenir ne
 ## relit ni ne reparcourt rien.

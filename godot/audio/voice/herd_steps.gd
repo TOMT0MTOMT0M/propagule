@@ -16,6 +16,7 @@ signal heard(id: int, at: Vector3, family: String, db: float, rolled: bool)
 const Buses := preload("res://audio/sound_buses.gd")
 const HerdVoices := preload("res://audio/voice/herd_voices.gd")
 const Mix := preload("res://audio/ambience/ambience_mix.gd")
+const RainCover := preload("res://audio/ambience/rain_cover.gd")
 const Voices := preload("res://audio/ambience/ambience_voices.gd")
 ## Pour sa loi de masse et ses constantes : celles des pas du joueur, jamais recopiées.
 const World := preload("res://audio/ambience/world_ambience.gd")
@@ -383,6 +384,19 @@ static func levels(mass_kg: float, effort: float, metres: float) -> Vector2:
 	)
 
 
+## `levels`, sous la pluie du moment.
+func _heard(mass_kg: float, effort: float, metres: float) -> Vector2:
+	var reach := reach_of(mass_kg)
+	var rain: float = _ambience._rain
+	return (
+		levels(mass_kg, effort, metres)
+		+ Vector2(
+			RainCover.cover(rain, metres, reach.x, RainCover.SCUFF).x,
+			RainCover.cover(rain, metres, reach.y, RainCover.THUD).x
+		)
+	)
+
+
 static func _log10(value: float) -> float:
 	return log(value) / log(10.0)
 
@@ -399,7 +413,7 @@ func _sound(listener: Transform3D) -> void:
 	var near: Array[Dictionary] = []
 	for step in _queue:
 		var away: float = listener.origin.distance_to(step["at"])
-		if _weigh(step, levels(step["mass"], step["effort"], away)) >= HUSH_DB:
+		if _weigh(step, _heard(step["mass"], step["effort"], away)) >= HUSH_DB:
 			near.append(step)
 	_queue.clear()
 	near.sort_custom(_louder)
@@ -617,6 +631,7 @@ func _place(slot: Dictionary, listener: Transform3D) -> void:
 	var away := to.length()
 	var far := clampf(away / float(slot["reach"]), 0.0, 1.0)
 	var top: float = slot["top"]
-	slot["filter"].cutoff_hz = top * pow(minf(FAR_HZ / top, 1.0), far)
+	var wet := RainCover.cover(_ambience._rain, away, float(slot["reach"]), RainCover.SCUFF).y
+	slot["filter"].cutoff_hz = top * pow(minf(FAR_HZ / top, 1.0), far) * wet
 	var side := to.dot(listener.basis.x.normalized()) / maxf(away, 0.01)
 	slot["pan"].pan = side * lerpf(PAN.x, PAN.y, far) * smoothstep(1.0, 8.0, away)

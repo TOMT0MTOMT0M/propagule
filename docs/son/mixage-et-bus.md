@@ -1,6 +1,6 @@
 # Mixage et bus
 
-Mis à jour le 26/12/2026.
+Mis à jour le 27/12/2026.
 
 Un **bus** est un canal de mixage : on y règle le niveau et les effets de tout ce qui le traverse. Les bus sont créés par le code (`godot/audio/sound_buses.gd`), sans toucher à `project.godot`. Retour à [la vue d'ensemble](README.md).
 
@@ -40,7 +40,9 @@ Réglé par le chef d'orchestre (`music/conductor.gd`, `_mix`) :
 
 Descente en `DUCK_ATTACK_S` = 0,2 s, retour en `DUCK_RELEASE_S` = 1,5 s. Seuls les cris joués par `creature_voice.gd` comptent : le chef les repère et les range sur le bus `Voice`.
 
-Sous les cris d'un troupeau du monde ouvert (alerte, fuite, menace, jamais un contact), même effacement : `Score` de -5 dB, `World` et `WorldRiver` de -2,5 dB, entiers sous 15 m du joueur, nuls au-delà de 60 m. Descente en 0,2 s, tenue 2,5 s après le dernier cri proche, retour en 3,5 s (`CALL_HOLD_S`, `CALL_RELEASE_S`). Une salve ne fait que prolonger. `herd_voices.gd` appelle `Conductor.heard_call` ; le chef du monde ouvert fait le reste ; sans chef (`--no-music`, pilotes), `open_world_sound.gd` appelle `Conductor.duck_for_calls` et seule l'ambiance recule. Preuve : `open_world_proof.gd -- --mode=cri`.
+Sous les cris d'un troupeau du monde ouvert (alerte, fuite, menace, charge, douleur, blessure rouverte, mort ; jamais un contact), même effacement : `Score` de -5 dB, `World` et `WorldRiver` de -2,5 dB, entiers sous 15 m du joueur, nuls au-delà de 60 m. Descente en 0,2 s, tenue 2,5 s après le dernier cri proche, retour en 3,5 s (`CALL_HOLD_S`, `CALL_RELEASE_S`). Une salve ne fait que prolonger. `herd_voices.gd` appelle `Conductor.heard_call` ; le chef du monde ouvert fait le reste ; sans chef (`--no-music`, pilotes), `open_world_sound.gd` appelle `Conductor.duck_for_calls` et seule l'ambiance recule. Preuve : `open_world_proof.gd -- --mode=cri`.
+
+Dans le monde ouvert, sous un danger, la vie, puis le vent et la mer se retirent par leurs propres bus ([danger-et-taille.md](danger-et-taille.md)) : les cris et les pas n'y perdent rien. Pas encore appelé par le jeu au 27/12/2026.
 
 Dans la cellule, sous le danger, les événements reculent de `DANGER_DUCK` = 7 dB et l'eau de `AMBIENCE_DANGER_DB` = -9 dB, pour que `hit` et `graze` gardent leur avance (voir [cellule.md](cellule.md)).
 
@@ -122,14 +124,29 @@ Mesuré avec les réglages finaux, avant puis après (LUFS sur 400 ms à l'insta
 | Vrai jeu : manger, médiane ; diviser, plus fort | - | -20,7 ; -8,8 | -27,5 ; -16,4 |
 | Crête la plus haute | -4 dBFS au plus | -0,9 | -4,9 |
 
-**Pas tenu** : le frôlement au calme, 1 dB trop fort ; au-dessus de l'eau, le frôlement, la renaissance et le palier perdent 2,6 à 3,4 dB, au lieu de 2 au plus (ce sont les trois sons baissés à part) ; à un pas de construction très lent, les muscles restent 11 dB sous les os et la peau 7. **Pas mesuré** : l'écart entre la musique et l'eau. La musique de danger, celle de la mort et les signatures ne lisent pas `SCENE_TRIM_DB` : elles ressortent donc plus qu'avant.
+**Pas tenu** : le frôlement au calme, 1 dB trop fort ; au-dessus de l'eau, le frôlement, la renaissance et le palier perdent 2,6 à 3,4 dB, au lieu de 2 au plus (ce sont les trois sons baissés à part) ; à un pas de construction très lent, les muscles restent 11 dB sous les os et la peau 7. **Pas mesuré** : l'écart entre la musique et l'eau. La musique : section suivante.
 
 ```bash
 godot --headless --fixed-fps 60 --path godot -s res://audio/levels_proof.gd -- --out=<dossier> --only=vie --seed=1
 python godot/audio/levels_measure.py <dossier avant> <dossier après> --marks
 ```
 
-Situations : `eau` (`--sites=` pour en choisir), `vie`, `evenements`, `poursuite`, `goutte`, `construction`. Le jeu avance au pas du son enregistré : deux passes de même graine concordent à 0,6 dB sur les événements (2 dB au pire, sur un choc isolé). `--write-movie` plante sans affichage, d'où ce script.
+Situations : `eau` (`--sites=` pour en choisir), `vie`, `evenements`, `poursuite`, `goutte`, `construction`, et `musique-calme`, `-danger`, `-mort`, `-signatures` (musique et eau à part, à lire avec `--gap`). Le jeu avance au pas du son enregistré : deux passes de même graine concordent à 0,6 dB sur les événements (2 dB au pire, sur un choc isolé). `--write-movie` plante sans affichage, d'où ce script.
+
+### La musique de la cellule contre son eau (règle 8)
+
+`danger`, `death` et les signatures servent aussi ailleurs. Une table par lieu les règle, sans toucher à la rive : `CELL_TRIM_DB` et `OPEN_TRIM_DB` de `sound_buses.gd`, lues par `music/conductor.gd` selon l'endroit (`_place_trim`), en plus de `SCENE_TRIM_DB`.
+
+Mesuré le 27/12/2026, vraie partition et vraie eau gardées à part, lagon blanc, graine 1 ; musique moins eau, LUFS intégrés. « Avant la spec 030 » est calculé : seuls des gains ont changé.
+
+| Scène | Réglage | Avant la spec 030 | Depuis, sans ce réglage | Maintenant | Écart à l'avant |
+|---|---|---|---|---|---|
+| calme (`germ`) | -4, inchangé | -5,4 | -5,4 | -5,4 | 0 |
+| poursuite (`danger`) | -7 | -6,8 | -0,3 | -7,3 | -0,5 |
+| mort (`death`) | -5 | +1,8 | +5,8 | +0,8 | -1 |
+| signatures | -5 | -11 | -7 | -12 | -1 |
+
+Règle 8 tenue. Sous une poursuite, l'eau s'efface de 9 dB au plus fort de la tension, puis de 4 quand l'oreille s'habitue : au premier instant, l'écart à l'avant va jusqu'à +2 dB, la limite. Une autre phrase du calme donne -2,0 au lieu de -5,4 : l'écart dépend de ce qui tombe dans la prise, pas du réglage. La mort reste seule devant l'eau, comme avant. La rive n'a pas bougé.
 
 ## Les gestes dans le mélange (mesure du 23/12/2026)
 
@@ -180,6 +197,5 @@ Deux passes identiques concordent à 0,5 dB en niveau et 0,35 dB en moyenne en �
 ## Limites connues
 
 - Les niveaux de la Trame ne sont pas calés contre la musique.
-- Musique de la cellule : seul `germ` suit la baisse. `danger` et `death` servent aussi à la rive et les signatures ignorent `SCENE_TRIM_DB` : les baisser dans la cellule seule demande `music/conductor.gd`.
 - Le curseur général des options agit directement sur le bus 0, sans passer par `set_volume`.
 - Aucun équilibre n'a été jugé à l'oreille.

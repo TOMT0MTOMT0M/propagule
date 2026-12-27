@@ -34,7 +34,7 @@ LUFS sur 400 ms : médiane, puis instant le plus fort.
 
 ## Résultat (26/12/2026, 23 h 30)
 
-Chiffres : [mixage-et-bus.md](../son/mixage-et-bus.md#la-cellule-la-goutte-et-la-construction). Tenues : règles 3, 4, 5 (au pas normal), 6 et 7 ; règle 1 par calcul. Règle 2 en partie : le frôlement au calme reste à -15, et les trois sons baissés à part (frôlement, renaissance, palier) perdent 2,6 à 3,4 dB au-dessus de l'eau. Règle 8 pas mesurée.
+Chiffres : [mixage-et-bus.md](../son/mixage-et-bus.md#la-cellule-la-goutte-et-la-construction). Tenues : règles 3, 4, 5 (au pas normal), 6 et 7 ; règle 1 par calcul. Règle 2 en partie : le frôlement au calme reste à -15, et les trois sons baissés à part (frôlement, renaissance, palier) perdent 2,6 à 3,4 dB au-dessus de l'eau. Règle 8 tenue (27/12) : -0,5 dB sous une poursuite, -1 dB à la mort et aux signatures, 0 au calme.
 
 ## Hors périmètre
 

@@ -11,12 +11,9 @@ extends SceneTree
 ## centaines de bruits proches dans le souffle, en temps simulé, écrite dans `bruits.txt` ;
 ## `fins` : toutes les façons de cesser de dormir, écrites dans `fins.txt` ;
 ## `nuit` : la sourdine, puis les nuits de `NIGHTS` (avec `--only`, elles seules).
-## Les lignes de branchement ne sont pas encore dans le jeu : `_wire` les pose en mémoire, dans
-## les scripts chargés, sans toucher aux fichiers.
 
 const Buses := preload("res://audio/sound_buses.gd")
 const Cover := preload("res://audio/ambience/rain_cover.gd")
-## Chargés après `_wire` : ils entraînent avec eux les scripts à brancher.
 const NIGHT := "res://audio/ambience/night_out.gd"
 const VOICES := "res://audio/ambience/ambience_voices.gd"
 const WORLD := "res://audio/ambience/world_ambience.gd"
@@ -54,135 +51,8 @@ const NIGHTS := {
 	"leger": [4.0, 1.0, false, 0.3, 24.0, 1.0],
 }
 const NIGHTS_FIRST: Array[String] = ["sursaut", "arbre", "gite"]
-const WORLD_LINES := [
-	[
-		"const Voices := preload(",
-		'const RainCover := preload("res://audio/ambience/rain_cover.gd")\nconst Voices := preload('
-	],
-	[
-		"var fly_rate := 1.0",
-		(
-			"var fly_rate := 1.0\nvar breath_pitch := 1.0\nvar rain_on_steps := false\n"
-			+ "var lull_share := 1.0"
-		)
-	],
-	["= fit * (1.0 + 0.22 * _cold)", "= fit * breath_pitch * (1.0 + 0.22 * _cold)"],
-	[
-		"var _breath_inward := true",
-		"""var _breath_inward := true
-## Part de l'inspiration rendue à la pause d'après l'expiration (s).
-var _breath_spare := 0.0
-var _gasping := false"""
-	],
-	[
-		"func _heft_pitch(mass_kg: float)",
-		"""## Frappé : le cycle est coupé, une inspiration part aussitôt, déjà lancée et sans retrait.
-func gasp() -> void:
-	_breath_left = 0.0
-	_breath_inward = true
-	_gasping = true
-
-
-func _heft_pitch(mass_kg: float)"""
-	],
-	[
-		"- (3.0 if _breath_inward else 0.0)",
-		"- (3.0 if _breath_inward and not _gasping else 0.0)",
-	],
-	[
-		"""	player.play()
-	_breather = player
-	_breath_left = slot * randf_range(0.9, 1.12)
-""",
-		"""	var from := 0.12 if _gasping else 0.0
-	_gasping = false
-	player.play(from)
-	_breather = player
-	slot *= randf_range(0.9, 1.12)
-	_breath_left = slot
-	if _breath_inward:
-		# Poumons pleins, on n'attend pas : la longue pause vient après l'expiration.
-		var lasts := (stream.get_length() - from) / player.pitch_scale
-		_breath_left = minf(slot, lasts + randf_range(0.1, 0.15))
-		_breath_spare = slot - _breath_left
-	else:
-		_breath_left += _breath_spare
-"""
-	],
-	[
-		"	var law := step_law(mass_kg)\n	var pitch := law[0]",
-		"""	var law := step_law(mass_kg)
-	if rain_on_steps:
-		soft += RainCover.cover(_rain, 0.0, 1.0, RainCover.OWN).x
-	var pitch := law[0]"""
-	],
-	["(NIGHT_DB[layer] + _lull)", "(NIGHT_DB[layer] + _lull * lull_share)"],
-	['(float(NIGHT_DB["leaves"]) + _lull)', '(float(NIGHT_DB["leaves"]) + _lull * lull_share)'],
-	["MOVES, law[1] + soft, pitch)", "MOVES, minf(law[1] + soft, STEP_MAX_DB), pitch)"],
-	["MOVES, law[2] + soft, pitch)", "MOVES, minf(law[2] + soft, STEP_MAX_DB), pitch)"],
-	[
-		"		_breath_inward = true\n		return",
-		"		_breath_inward = true\n		_gasping = false\n		return"
-	],
-]
-const HERD_LINES := [
-	[
-		"const Voices := preload(",
-		'const RainCover := preload("res://audio/ambience/rain_cover.gd")\nconst Voices := preload('
-	],
-	[
-		'if _weigh(step, levels(step["mass"], step["effort"], away)) >= HUSH_DB:',
-		'if _weigh(step, _heard(step["mass"], step["effort"], away)) >= HUSH_DB:'
-	],
-	[
-		"static func _log10(value: float)",
-		"""## `levels`, sous la pluie du moment.
-func _heard(mass_kg: float, effort: float, metres: float) -> Vector2:
-	var reach := reach_of(mass_kg)
-	var rain: float = _ambience._rain
-	return levels(mass_kg, effort, metres) + Vector2(
-		RainCover.cover(rain, metres, reach.x, RainCover.SCUFF).x,
-		RainCover.cover(rain, metres, reach.y, RainCover.THUD).x
-	)
-
-
-static func _log10(value: float)"""
-	],
-	[
-		'	slot["filter"].cutoff_hz = top * pow(minf(FAR_HZ / top, 1.0), far)',
-		"""	var wet := RainCover.cover(_ambience._rain, away, float(slot["reach"]), RainCover.SCUFF).y
-	slot["filter"].cutoff_hz = top * pow(minf(FAR_HZ / top, 1.0), far) * wet"""
-	],
-]
-## Le corps qui se couche : 98 % de son énergie tenait sous 250 Hz (deux coups de tambour). Le même
-## poids en deux temps, porté par du bruit large. L'inspiration : plus claire que l'expiration.
-const VOICE_LINES := [
-	[
-		"""		c.noise(hit[0], 0.5, 145.0, _pluck(0.04, 0.1, 0.8 * hit[1]), 0.4)
-		c.ping(hit[0], c.rng.randf_range(96.0, 116.0), 0.07, 0.25 * hit[1], 0.0, -0.15, 0.025)
-		c.ping(hit[0], c.rng.randf_range(160.0, 190.0), 0.045, 0.14 * hit[1], 0.0, 0.0, 0.018)
-		c.noise(hit[0], 0.2, 260.0, _pluck(0.02, 0.04, 0.2 * hit[1]), 0.2)""",
-		"""		var give := c.wander(0.5, 0.03, 0.5, 1.0)
-		var weight := _pluck(0.03, 0.08, 0.7 * hit[1])
-		var press := func(t: float) -> float: return weight.call(t) * give.call(t)
-		c.noise(hit[0], 0.5, c.rng.randf_range(300.0, 400.0), press, 0.0)
-		var skin := _pluck(0.02, 0.05, 0.9 * hit[1])
-		c.noise(hit[0], 0.3, c.rng.randf_range(420.0, 620.0), skin, 0.1, true)"""
-	],
-	[
-		"""		return smoothstep(0.0, 0.45, t) * (1.0 - smoothstep(0.52, 0.73, t))
-	_breathe(c, 0.75, c.rng.randf_range(430.0, 520.0), c.rng.randf_range(780.0, 920.0), envelope)
-	_soften(c, 2600.0)""",
-		"""		return smoothstep(0.0, 0.36, t) * (1.0 - smoothstep(0.42, 0.73, t))
-	_breathe(c, 0.75, c.rng.randf_range(870.0, 1030.0), c.rng.randf_range(1380.0, 1610.0), envelope)
-	_soften(c, 4800.0)"""
-	],
-]
 const AWAKE_S := 3.0
 const AFTER_S := 5.0
-
-## Les scripts branchés : personne d'autre ne les garde.
-static var _held: Array[GDScript] = []
 
 var _options := {"mode": "nuit", "out": "user://dehors", "seed": "1", "only": ""}
 var _tape: Tape
@@ -270,7 +140,6 @@ func _run() -> void:
 		_options[parts[0]] = parts[1] if parts.size() > 1 else ""
 	DirAccess.make_dir_recursive_absolute(_options["out"])
 	Buses.ensure()
-	var wired := _wire()
 	match _options["mode"]:
 		"bits":
 			_bits()
@@ -302,9 +171,7 @@ func _run() -> void:
 			if _options["only"] == "":
 				await _muffled()
 			await _nights()
-	print("NIGHT-RAIN: %s, branchement %s" % [_options["mode"], "posé" if wired else "ABSENT"])
-	if _sleeper != null:
-		_sleeper.free()
+	print("NIGHT-RAIN: %s, fini" % _options["mode"])
 	if _sound != null:
 		_sound.queue_free()
 		_sound = null
@@ -314,25 +181,6 @@ func _run() -> void:
 
 func _wants(name: String) -> bool:
 	return _options["only"] == "" or name in _options["only"].split(",")
-
-
-## Les lignes de `BRANCHEMENT.md`, posées en mémoire. Faux si une ligne d'accroche a changé.
-func _wire() -> bool:
-	return _patch(VOICES, VOICE_LINES) and _patch(WORLD, WORLD_LINES) and _patch(HERD, HERD_LINES)
-
-
-static func _patch(path: String, lines: Array) -> bool:
-	var source := FileAccess.get_file_as_string(path)
-	for pair: Array in lines:
-		if source.count(pair[0]) != 1:
-			print("NIGHT-RAIN: accroche introuvable dans %s : %s" % [path, pair[0]])
-			return false
-		source = source.replace(pair[0], pair[1])
-	var script := GDScript.new()
-	script.source_code = source
-	script.take_over_path(path)
-	_held.append(script)
-	return script.reload() == OK
 
 
 func _bits() -> void:
@@ -381,13 +229,10 @@ func _open(asleep := false) -> void:
 	_sound.weather_heard = true
 	root.add_child(_sound)
 	_sound.setup(null, 1)
-	_sound.ambience().rain_on_steps = true
 	# Les morsures se placent depuis la caméra.
 	root.add_child(Camera3D.new())
 	if asleep:
-		_sleeper = load(NIGHT).new()
-		root.add_child(_sleeper)
-		_sleeper.setup(_sound.ambience(), int(_options["seed"]))
+		_sleeper = _sound.sleep
 	_place("foret")
 	var from := Time.get_ticks_msec()
 	while not (_sound.is_ready() and (_sleeper == null or _sleeper.is_ready())):

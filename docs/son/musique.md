@@ -1,6 +1,6 @@
 # La musique
 
-Mis à jour le 26/12/2026.
+Mis à jour le 27/12/2026.
 
 La musique est une partition écrite en code autour d'un motif de quatre notes (ré, mi, si, la, à 72 à la noire). Un chef d'orchestre regarde l'état du jeu et choisit une **scène** ; il ne modifie jamais le jeu. La notation du motif et ses variantes sont dans [references/musique.md](../references/musique.md). Retour à [la vue d'ensemble](README.md).
 
@@ -43,9 +43,12 @@ Sur la rive, l'ordre de priorité est : portée, fin de partie, `charge`, `dange
 | `open_dusk` | 0,85 à 1,8 | le motif deux fois plus lent à l'archet grave ; plus tard fa puis mi, et un ré à la harpe | 32 mesures, 107 s |
 | `open_night` | dès 1,8 | l'ombre du motif (si bémol) sur les cordes les plus graves ; deux coups de peau seuls ; un archet au plancher sous deux pas de bois | 40 mesures, 133 s |
 | `open_den` | à l'abri dès 0,85 | le motif lent à la harpe ; plus tard un archet, puis deux bois | 28 mesures, 93 s |
+| `open_alarm` | une bête nous charge | un seul coup de peau par mesure, le premier 1,25 s après le départ ; de loin en loin, deux notes de bois | 2 mesures, 6,7 s |
 | `death` | la créature est morte | la scène de la cellule : le motif brisé, une fois | une fois |
 
-**Elle se tait** : pendant un voyage et le chargement (ce qui sonne s'éteint à 30 dB par seconde, l'horloge est remise à neuf : même après un court voyage, la musique repart par du silence), sous l'eau, sous une forte pluie (au-delà de 0,55, retour sous 0,4), et entre les passages. Chaque scène s'ouvre sur 3 à 13 s de silence. Elle recule de 5 dB sous un cri d'alerte, de fuite ou de menace proche ([mixage-et-bus.md](mixage-et-bus.md)). Il n'y a **pas de musique de danger** : la règle du monde ouvert ne donne pas d'état de danger, on n'en invente pas.
+**Elle se tait** : pendant un voyage et le chargement (ce qui sonne s'éteint à 30 dB par seconde, l'horloge est remise à neuf : même après un court voyage, la musique repart par du silence), sous l'eau, sous une forte pluie (au-delà de 0,55, retour sous 0,4), et entre les passages. Chaque scène s'ouvre sur 3 à 13 s de silence. Elle recule de 5 dB sous un cri d'alerte, de fuite ou de menace proche ([mixage-et-bus.md](mixage-et-bus.md)).
+
+**Le danger enlève** (pas encore appelé par le jeu au 27/12/2026). Une bête nous a repérés (0,2) : rien ne bouge. Une bête annonce une charge (`danger_level` d'`open_world_sound.gd` à 0,5) : ce qui sonne s'éteint, rien ne le remplace. Elle charge (1) : la scène `open_alarm`, 13 dB plus bas que `danger` sur la rive (`OPEN_TRIM_DB`) ; un double battement ferait cœur de film. On monte d'un cran tout de suite, on n'en redescend qu'après 2,5 s puis 6 s de calme, et la musique repart par du silence, sans le motif à la harpe. Mort, l'alarme tombe aussitôt et la phrase de mort va au bout ; sous l'eau, le battement s'arrête. Détail : [danger-et-taille.md](danger-et-taille.md).
 
 Chaque note est un peu en retard et un peu moins forte que l'écriture (`LOOSE_BEATS`, `LOOSE_DB`), toujours pareil pour la même mesure du même tour.
 
@@ -72,7 +75,7 @@ Aucun clic, aucun échantillon à fond. LUFS ne compte que les passages. Au nive
 
 - Par défaut, à la **prochaine barre de mesure** (une mesure dure environ 3,3 s).
 - Au **prochain temps** (0,83 s) pour `danger` et `charge`, ou quand on part du silence.
-- `danger`, `charge` et `death` éteignent ce qui résonne (30 dB par seconde). En sortant du danger, le motif revient d'un coup à la harpe.
+- `danger`, `charge` et `death` éteignent ce qui résonne (30 dB par seconde). En sortant du danger, le motif revient d'un coup à la harpe, sauf dans le monde ouvert.
 - Une scène n'est demandée que lorsque les notes de sa première mesure sont prêtes.
 - La toute première phrase entre en fondu.
 
@@ -106,7 +109,7 @@ Quand la pluie du son de la rive dépasse 0,55 (retour sous 0,4), les scènes `d
 |---|---|---|
 | `START` : menu, globe, germe, sortie de l'eau, danger, mort, première inspiration, trois signatures courtes | au départ | 45 notes, 21,9 Mo (81 notes et 42,1 Mo avant le 26/12/2026) |
 | `SHORE` : les scènes et signatures que seule la rive joue | dès l'Étiage, ou dès que la rive existe | le reste des 91 notes, 47,3 Mo en tout |
-| `OPEN` : les quatre scènes du monde ouvert et la mort | à l'ouverture du monde ouvert | 21 notes, 12,0 Mo si l'on y entre directement ; 11 notes et 6,2 Mo de plus en venant du menu |
+| `OPEN` : les quatre scènes du monde ouvert, la charge et la mort | à l'ouverture du monde ouvert | 21 notes, 12,0 Mo si l'on y entre directement ; 11 notes et 6,2 Mo de plus en venant du menu |
 
 Une note demandée reste en mémoire jusqu'à la fermeture du jeu (`shutdown`, par le nœud `MusicKeeper` sous la racine) : changer de scène ne relit rien. Sur disque, la banque garde son empreinte et la plus récente des autres. Avec `--music-trace`, une note jouée avant d'être prête s'annonce : `MUSIC: … is not ready`.
 
@@ -136,7 +139,7 @@ godot --headless --path godot --script res://audio/music/render.gd -- --out=T:/p
 
 1. `score.gd` : l'ajouter dans `CYCLES`, écrire sa fonction, l'appeler dans `bar()`.
 2. `conductor.gd` : la renvoyer depuis `_scene()` (ou `_shore_scene`, `_cell_scene`, `_open_scene`). L'ajouter aussi à la liste `START`, `SHORE` ou `OPEN` de `music_bank.gd` : elle est alors prête à l'arrivée ; oubliée, elle est demandée au moment où le chef la veut, et entre en retard.
-3. Si elle est urgente ou doit couper : `URGENT`, `CUTS` de `sequencer.gd`. Niveau : `SCENE_TRIM_DB` de `sound_buses.gd`.
+3. Si elle est urgente ou doit couper : `URGENT`, `CUTS` de `sequencer.gd`. Niveau : `SCENE_TRIM_DB` de `sound_buses.gd` ; pour un seul lieu, `CELL_TRIM_DB` ou `OPEN_TRIM_DB`.
 4. Ajouter une démo dans `render.gd`.
 
 La banque découvre les notes d'une scène en parcourant la partition (au moins 12 mesures, deux tours) : une note qui n'apparaîtrait qu'à partir du troisième tour ne serait jamais calculée.

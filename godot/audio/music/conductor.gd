@@ -43,16 +43,25 @@ const PAUSE_DB := Buses.PAUSE_DB
 const RAIN_ON := 0.55
 const RAIN_OFF := 0.4
 ## Scènes où la musique se retire d'elle-même.
-const ALARMS: Array[StringName] = [&"danger", &"charge"]
+const ALARMS: Array[StringName] = [&"danger", &"charge", &"open_alarm"]
 ## Bus de la rive qui reculent sous la voix.
 const SHORE_BUSES: Array[StringName] = [&"World", &"WorldRiver"]
-## Cris du monde ouvert qui effacent le son : alerte, fuite, menace. Un contact ne compte pas.
-const URGENT_CALLS: Array[String] = ["alert", "flight", "threat"]
+## Cris du monde ouvert qui effacent le son : alerte, fuite, menace, charge, et les réponses d'une
+## bête touchée. Un contact ne compte pas.
+const URGENT_CALLS: Array[String] = [
+	"alert", "flight", "threat", "charge", "hurt", "reopened", "death"
+]
 ## Effacement entier sous `x` m, nul au-delà de `y` m.
 const CALL_M := Vector2(15.0, 60.0)
 ## Tenue après le dernier cri, puis retour (s) : plus lent que sur la rive, pour ne pas pomper.
 const CALL_HOLD_S := 2.5
 const CALL_RELEASE_S := 3.5
+## Danger du monde ouvert (`open_world_sound.gd`, `danger_level`) : au-delà du premier seuil une
+## bête annonce, et la musique se tait ; au-delà du second elle charge, et le coeur de peau bat.
+const OPEN_ALARM := Vector2(0.25, 0.75)
+## On monte d'un cran tout de suite ; on n'en redescend qu'après tant de secondes plus bas (de la
+## charge à l'annonce, puis de l'annonce au calme) : deux charges de suite ne font qu'une alarme.
+const OPEN_ALARM_FALL_S := Vector2(2.5, 6.0)
 
 ## L'effacement en cours sous les cris (0 à 1), sa profondeur visée et le temps qu'il reste tenu.
 static var call_env := 0.0
@@ -83,6 +92,11 @@ var _logged := false
 var _silent := 0.0
 var _mourning := 0.0
 var _in_danger := false
+## Monde ouvert : 0 calme, 1 une bête annonce, 2 elle charge ; et depuis quand c'est retombé.
+var _alarm := 0
+var _alarm_low := 0.0
+## La correction de niveau du lieu (`Buses.CELL_TRIM_DB`, `OPEN_TRIM_DB`), vide ailleurs.
+var _place_trim := {}
 var _was_passing := false
 var _was_dawn := false
 var _transpose := 0
@@ -127,6 +141,9 @@ func _ready() -> void:
 		get_tree().node_added.connect(_on_node_added)
 	Bank.close_with.call_deferred(get_tree().root)
 	_bank.start(_open)
+	if _open:
+		_place_trim = Buses.OPEN_TRIM_DB
+		_bank.want([&"danger"])
 	if not _open and _game.get("_shore") != null:
 		_bank.want(Bank.SHORE)
 
@@ -154,6 +171,7 @@ func _process(delta: float) -> void:
 	_hush = maxf(_hush - delta, 0.0)
 	if _open:
 		_follow_rain(_game.get("_sound").ambience())
+		_follow_danger(delta)
 	else:
 		_follow_ebb()
 		_follow_shore()
@@ -233,6 +251,38 @@ func _follow_shore() -> void:
 func _follow_rain(ambience: Node) -> void:
 	var rain: float = ambience.get("_rain") if ambience != null else 0.0
 	_sequencer.heavy_rain = rain > (RAIN_OFF if _sequencer.heavy_rain else RAIN_ON)
+
+
+## Le danger du monde ouvert, avec sa mémoire. Mort, plus d'alarme : la phrase de mort va au bout.
+func _follow_danger(delta: float) -> void:
+	if _game.get("_life").now.get("over", false):
+		_alarm = 0
+		_alarm_low = 0.0
+		return
+	var told: Variant = _game.get("_sound").get("danger_level")
+	var level: float = told if told is float else 0.0
+	var now := int(level >= OPEN_ALARM.x) + int(level >= OPEN_ALARM.y)
+	if now >= _alarm:
+		if _alarm == 0 and now > 0:
+			_fall_silent()
+		_alarm = now
+		_alarm_low = 0.0
+		return
+	_alarm_low += delta
+	if _alarm_low >= (OPEN_ALARM_FALL_S.x if _alarm == 2 else OPEN_ALARM_FALL_S.y):
+		if _alarm == 2:
+			_fall_silent()
+		_alarm -= 1
+		_alarm_low = 0.0
+
+
+## Tout s'éteint et l'horloge est neuve : la musique repart par du silence, sans le motif à la harpe
+## que `sequencer.gd` ramène d'un coup après un danger. Ici, le monde revient d'abord.
+func _fall_silent() -> void:
+	_fade_all()
+	var rain := _sequencer.heavy_rain
+	_sequencer = Sequencer.new()
+	_sequencer.heavy_rain = rain
 
 
 ## Fondu d'entrée, pause, et effacement sous un cri ou en danger.
@@ -369,6 +419,7 @@ func _ask(scene: StringName) -> void:
 func _scene() -> StringName:
 	if _open:
 		return _open_scene()
+	_place_trim = {}
 	var screen: StringName = _game.get("_ui").screen
 	var passage: CanvasItem = _game.get("_passage")
 	var shore: Node = _game.get("_shore")
@@ -417,6 +468,7 @@ func _front_scene(screen: StringName, stage: Node) -> StringName:
 
 
 func _cell_scene() -> StringName:
+	_place_trim = Buses.CELL_TRIM_DB
 	var sound: Node = _game.get("_sound")
 	if sound != null and sound.get("_root") != null:
 		# La tonique change à chaque palier (décision 26) : la musique suit les sons accordés.
@@ -471,20 +523,26 @@ func _shore_scene(shore: Node) -> StringName:
 
 
 ## Le monde ouvert : l'heure, l'abri et la mort (`_life.now`), l'eau (`player.motor`), la pluie.
-## Un voyage éteint tout. Pas d'état de danger ici : la règle n'en donne pas, les cris effacent.
+## Un voyage éteint tout, une bête qui annonce aussi ; une charge laisse la scène de danger.
 func _open_scene() -> StringName:
 	if not _game.get("is_open"):
+		_alarm = 0
 		_fade_all()
 		if _sequencer.scene != &"silence":
-			# Une horloge neuve : même après un court voyage, la musique repart par du silence.
-			_sequencer = Sequencer.new()
+			_fall_silent()
 			if _trace:
 				print("MUSIC: %.1f s, silence for a journey" % (Time.get_ticks_msec() / 1000.0))
 		return &"silence"
 	var now: Dictionary = _game.get("_life").now
 	if now.get("over", false):
 		return &"death"
-	if _game.get("player").motor.under or _sequencer.heavy_rain:
+	var under: bool = _game.get("player").motor.under
+	if _alarm == 2 and not under:
+		return &"open_alarm"
+	# Plonger sous la charge : le battement s'arrête net, sans attendre la barre de mesure.
+	if under and _sequencer.scene == &"open_alarm":
+		_fall_silent()
+	if _alarm > 0 or under or _sequencer.heavy_rain:
 		return &"silence"
 	var hour: float = now.get("hour", 0.0)
 	if now.get("sheltered", false) and hour >= DUSK_HOUR:
@@ -545,8 +603,11 @@ func _sing(note: Dictionary) -> void:
 		return
 	var db: float = (Mixing.SIGNATURE_DB if short else note.db) + Mixing.MASTER_DB
 	var kept: bool = short or note.get("keep", false)
-	if not kept:
-		db += Buses.SCENE_TRIM_DB.get(_sequencer.scene, 0.0)
+	if short:
+		db += _place_trim.get(&"signature", 0.0)
+	elif not kept:
+		var scene := _sequencer.scene
+		db += Buses.SCENE_TRIM_DB.get(scene, 0.0) + _place_trim.get(scene, 0.0)
 	var id := _playback.play_stream(
 		stream, 0.0, db, pow(2.0, _transpose / 12.0), AudioServer.PLAYBACK_TYPE_DEFAULT, BUS
 	)

@@ -32,12 +32,16 @@ extends Node
 
 const Mix := preload("res://audio/ambience/ambience_mix.gd")
 const Bank := preload("res://audio/ambience/ambience_bank.gd")
+const RainCover := preload("res://audio/ambience/rain_cover.gd")
 const Voices := preload("res://audio/ambience/ambience_voices.gd")
+const FineSize := preload("res://audio/ambience/fine_size.gd")
 
 const AIR := &"World"
 const RIVER := &"WorldRiver"
 ## Le fond d'air : filtré à part pour que la nuit et le danger l'assombrissent sans les voix.
 const BED := &"WorldBed"
+## La bête tout près de l'oreille, à part de l'air pour que le danger du monde ouvert la coupe.
+const NEAR := &"WorldNear"
 ## Le corps dans l'eau : hors des filtres de l'air, sinon la plongée s'étoufferait elle-même.
 const BODY := &"WorldBody"
 const LOOPS := {
@@ -103,6 +107,7 @@ const NIGHT_DB := {"wind": -6.0, "leaves": -6.5, "river": -5.5}
 const TENSE_DB := -6.0
 ## La pluie recule moins que le vent sous le danger : elle reste présente.
 const TENSE_RAIN_DB := -4.0
+const GUST_TOP := 1.4
 ## Nuit : retraits (dB) entre deux accalmies, et creux d'une accalmie.
 const SWELLS: Array[float] = [0.0, -1.0]
 const LULL_DB := -15.0
@@ -208,6 +213,10 @@ const LIFE_WEIGHTS := {
 const LIFE_DB := Vector2(-15.0, -24.0)
 const LIFE_HZ := Vector2(9000.0, 2800.0)
 const LIFE_PAN := 0.75
+## Ce que chaque famille est pour `fine_size.gd`.
+const LIFE_KIND := {
+	"life_peep": &"insect", "life_buzz": &"insect", "life_rustle": &"leaf", "life_plop": &"drop"
+}
 const LIFE_SLOTS := 2
 # --- Manger et boire ---
 ## Déterrer : délai minimal entre deux coups de patte, niveaux (dB) à force 0 et 1, puis
@@ -256,6 +265,16 @@ var life_spacing := 1.0
 var life_scale := {}
 ## Vitesse à laquelle l'insecte près de l'oreille approche ; 0 : jamais.
 var fly_rate := 1.0
+## Hauteur du souffle, selon la masse (`night_out.gd`) ; 1 : comme avant.
+var breath_pitch := 1.0
+## La pluie couvre nos pas (`rain_cover.gd`) : le monde ouvert seul le demande.
+var rain_on_steps := false
+## Part des accalmies de nuit gardée (`night_out.gd` : 0,3 pendant le sommeil).
+var lull_share := 1.0
+## Masse (kg) de celui qui écoute : les bruits fins s'entendent selon elle ; 0 : sans effet.
+var body_kg := 0.0
+## La plus forte rafale tirée ; le monde ouvert la baisse après un danger.
+var gust_top := GUST_TOP
 ## Sols de pas de plus : surface → préfixe des sons dans la banque (`<préfixe>_<variante>`).
 var extra_steps := {}
 ## Les seules familles de sons à préparer, dans cet ordre (voir `sounds_of`) ; vide : toutes. À
@@ -315,6 +334,9 @@ var _breath_depth := 0.0
 var _cold := 0.0
 var _breath_left := 0.0
 var _breath_inward := true
+## Part de l'inspiration rendue à la pause d'après l'expiration (s).
+var _breath_spare := 0.0
+var _gasping := false
 var _breath_db := 0.0
 var _breather: AudioStreamPlayer
 var _shiver_time := 0.0
@@ -365,6 +387,7 @@ func _ready() -> void:
 		_scurry_filters.append(_far_bus(bus))
 		_scurry_panners.append(_panner(bus))
 	_bed = _far_bus(BED)
+	_far_bus(NEAR).cutoff_hz = 20000.0
 	_far_bus(MOVES).cutoff_hz = MOVE_TOP_HZ
 	var index := AudioServer.get_bus_index(MOVES)
 	if AudioServer.get_bus_effect_count(index) < 2:
@@ -497,12 +520,16 @@ func footstep(
 		surface = "herbe"
 	_last_step = (_last_step + 1 + randi() % (STEP_VARIANTS - 1)) % STEP_VARIANTS
 	var law := step_law(mass_kg)
+	if rain_on_steps:
+		soft += RainCover.cover(_rain, 0.0, 1.0, RainCover.OWN).x
 	var pitch := law[0]
 	var family := "neige_mouillee" if surface == "neige" and _snow_wet > 0.5 else surface
 	family = extra_steps.get(family, family)
-	_move(_bank.fetch("%s_%d" % [family, _last_step]), MOVES, law[1] + soft, pitch)
+	_move(
+		_bank.fetch("%s_%d" % [family, _last_step]), MOVES, minf(law[1] + soft, STEP_MAX_DB), pitch
+	)
 	if is_finite(law[2]):
-		_move(_bank.fetch("thud"), MOVES, law[2] + soft, pitch)
+		_move(_bank.fetch("thud"), MOVES, minf(law[2] + soft, STEP_MAX_DB), pitch)
 
 
 ## La loi de masse d'un pas, joueur et bêtes : [hauteur, frottement (dB), coup sourd (dB)]. Plus
@@ -653,7 +680,7 @@ func _process(delta: float) -> void:
 	_boom = maxf(_boom - delta / 6.0, 0.0)
 	_gust_left -= delta
 	if _gust_left <= 0.0:
-		_gust_goal = randf_range(0.5, 1.4)
+		_gust_goal = randf_range(0.5, gust_top)
 		_gust_left = randf_range(1.5, 5.0)
 		# Par vent soutenu, les fortes poussées s'entendent passer.
 		if _gust_goal > 1.05 and _wind > 0.45 and randf() < 0.7:
@@ -686,7 +713,7 @@ func _process(delta: float) -> void:
 	_tension = lerpf(_tension, _tension_goal, 1.0 - exp(-delta * 2.0))
 	_update_lull(delta)
 	for layer: String in NIGHT_DB:
-		var held: float = (NIGHT_DB[layer] + _lull) * _night + TENSE_DB * _tension
+		var held: float = (NIGHT_DB[layer] + _lull * lull_share) * _night + TENSE_DB * _tension
 		goals[layer] *= db_to_linear(held)
 	for layer: String in ["drizzle", "downpour"]:
 		goals[layer] *= db_to_linear(TENSE_RAIN_DB * _tension)
@@ -814,7 +841,7 @@ func _sound_fallback() -> void:
 	var name: String = names[randi() % names.size()]
 	var variant := "%s_%d" % [name, randi() % int(ANIMALS[name][0])]
 	var db: float = ANIMALS[name][1] - randf_range(0.0, 8.0) - 4.0 * _night
-	Mix.shot(self, _bank.fetch(variant), AIR, db, randf_range(0.9, 1.1))
+	Mix.shot(self, _bank.fetch(variant), NEAR, db, randf_range(0.9, 1.1))
 
 
 func _species(kind: String) -> int:
@@ -900,7 +927,9 @@ func wind_now() -> float:
 
 ## Ce que la nuit, ses accalmies et le danger laissent au fond (gain linéaire).
 func bed_hold() -> float:
-	return db_to_linear((float(NIGHT_DB["leaves"]) + _lull) * _night + TENSE_DB * _tension)
+	return db_to_linear(
+		(float(NIGHT_DB["leaves"]) + _lull * lull_share) * _night + TENSE_DB * _tension
+	)
 
 
 ## Un son de mouvement d'un autre hôte, sous les mêmes garde-fous.
@@ -985,7 +1014,8 @@ func land(mass_kg: float, speed: float) -> void:
 func brush(speed: float) -> void:
 	if speed < 0.2 or _brush_wait > 0.0:
 		return
-	if _play("brush", MOVES, lerpf(-36.0, -28.0, clampf(speed / 5.0, 0.0, 1.0)), 1.0, true):
+	var db := lerpf(-36.0, -28.0, clampf(speed / 5.0, 0.0, 1.0))
+	if _play("brush", MOVES, db, FineSize.answer(body_kg), true):
 		_brush_wait = randf_range(0.25, 0.45)
 
 
@@ -1015,9 +1045,10 @@ func scurry(distance_m := 3.0, pan := 0.0, size := 0.5) -> void:
 	var far := clampf(inverse_lerp(SCURRY_M.x, SCURRY_M.y, distance_m), 0.0, 1.0)
 	var heavy := clampf(size, 0.0, 1.0)
 	var slot := (_scurry_slot + 1) % SCURRY_SLOTS
-	_scurry_filters[slot].cutoff_hz = lerpf(SCURRY_HZ.x, SCURRY_HZ.y, far)
+	var fine := FineSize.of(body_kg, &"scratch")
+	_scurry_filters[slot].cutoff_hz = minf(lerpf(SCURRY_HZ.x, SCURRY_HZ.y, far), fine.y)
 	_scurry_panners[slot].pan = clampf(pan, -1.0, 1.0)
-	var db := lerpf(SCURRY_DB.x, SCURRY_DB.y, far) + SCURRY_HEAVY_DB * heavy
+	var db := lerpf(SCURRY_DB.x, SCURRY_DB.y, far) + SCURRY_HEAVY_DB * heavy + fine.x
 	var pitch := lerpf(SCURRY_PITCH.x, SCURRY_PITCH.y, heavy) * randf_range(0.95, 1.05)
 	if _play("scurry", StringName("WorldScurry%d" % slot), db, pitch):
 		_scurry_slot = slot
@@ -1071,6 +1102,13 @@ func set_night(level: float) -> void:
 	_night_goal = clampf(level, 0.0, 1.0)
 
 
+## Frappé : le cycle est coupé, une inspiration part aussitôt, déjà lancée et sans retrait.
+func gasp() -> void:
+	_breath_left = 0.0
+	_breath_inward = true
+	_gasping = true
+
+
 func _heft_pitch(mass_kg: float) -> float:
 	return clampf(pow(maxf(mass_kg, 0.05) / 30.0, -0.14), 0.7, STEP_MAX_PITCH)
 
@@ -1080,6 +1118,7 @@ func _update_breath(delta: float) -> void:
 	if _breath_depth <= 0.001 or _submerged > 0.5:
 		_breath_left = 0.0
 		_breath_inward = true
+		_gasping = false
 		return
 	if is_instance_valid(_breather):
 		# Le froid fait trembler l'air : deux battements qui ne tombent jamais ensemble.
@@ -1095,19 +1134,31 @@ func _update_breath(delta: float) -> void:
 	var stream := _bank.fetch("%s_%d" % [family, variant])
 	if stream == null:
 		return
-	_breath_db = lerpf(-28.0, -17.0, _breath_depth) - (3.0 if _breath_inward else 0.0)
+	_breath_db = (
+		lerpf(-28.0, -17.0, _breath_depth) - (3.0 if _breath_inward and not _gasping else 0.0)
+	)
 	_breath_db += randf_range(-1.5, 1.0)
 	var player := AudioStreamPlayer.new()
 	player.stream = stream
 	player.bus = BODY
 	player.volume_db = _breath_db
 	var fit := clampf(stream.get_length() / slot, 0.85, 1.5)
-	player.pitch_scale = fit * (1.0 + 0.22 * _cold) * randf_range(0.95, 1.05)
+	player.pitch_scale = fit * breath_pitch * (1.0 + 0.22 * _cold) * randf_range(0.95, 1.05)
 	player.finished.connect(player.queue_free)
 	add_child(player)
-	player.play()
+	var from := 0.12 if _gasping else 0.0
+	_gasping = false
+	player.play(from)
 	_breather = player
-	_breath_left = slot * randf_range(0.9, 1.12)
+	slot *= randf_range(0.9, 1.12)
+	_breath_left = slot
+	if _breath_inward:
+		# Poumons pleins, on n'attend pas : la longue pause vient après l'expiration.
+		var lasts := (stream.get_length() - from) / player.pitch_scale
+		_breath_left = minf(slot, lasts + randf_range(0.1, 0.15))
+		_breath_spare = slot - _breath_left
+	else:
+		_breath_left += _breath_spare
 	_breath_inward = not _breath_inward
 
 
@@ -1125,7 +1176,8 @@ func _update_details(delta: float) -> void:
 		if _next_drip <= 0.0:
 			_next_drip = randf_range(0.25, 2.2) * (1.0 + _drip_age / 30.0)
 			if heard and _snow < 0.3:
-				_play("drip", AIR, randf_range(-33.0, -26.0))
+				var drop := FineSize.of(body_kg, &"drop").x
+				_play("drip", AIR, randf_range(-33.0, -26.0) + drop)
 		if _drip_age > DRIP_SPAN * _soaked:
 			_soaked = 0.0
 	if _temperature < ICE_BELOW and _water < 25.0:
@@ -1139,7 +1191,7 @@ func _update_details(delta: float) -> void:
 		_next_fly -= delta * fly_rate
 		if _next_fly <= 0.0:
 			_next_fly = randf_range(70.0, 200.0)
-			_play("fly_by", AIR, randf_range(-31.0, -26.0))
+			_play("fly_by", NEAR, randf_range(-31.0, -26.0) + FineSize.of(body_kg, &"insect").x)
 
 
 ## Petites bêtes proches et remous : un son de temps à autre, jamais pendant qu'un chasseur charge.
@@ -1196,10 +1248,11 @@ func _sound_life(family: String) -> void:
 		return
 	var far := randf()
 	_life_slot = (_life_slot + 1) % LIFE_SLOTS
-	_life_filters[_life_slot].cutoff_hz = lerpf(LIFE_HZ.x, LIFE_HZ.y, far)
+	var fine := FineSize.of(body_kg, LIFE_KIND[family])
+	_life_filters[_life_slot].cutoff_hz = minf(lerpf(LIFE_HZ.x, LIFE_HZ.y, far), fine.y)
 	_life_panners[_life_slot].pan = randf_range(-LIFE_PAN, LIFE_PAN)
 	var bus := StringName("WorldLife%d" % _life_slot)
-	var db := lerpf(LIFE_DB.x, LIFE_DB.y, far)
+	var db := lerpf(LIFE_DB.x, LIFE_DB.y, far) + fine.x
 	if _play(family, bus, db, randf_range(0.92, 1.1)):
 		_life_count += 1
 		if _trace:
