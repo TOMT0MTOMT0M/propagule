@@ -10,7 +10,9 @@ Fait foi avant tout ce qui suit. Note de reprise complète : `out/essaim/dir-tec
 - **Défauts vus aux captures** : de nuit, corps du joueur presque noir et étoiles dans la brume de l'horizon (`dir-monde` corrige les deux).
 - **Fenêtres : une seule depuis 22 h 04**, jusqu'au retour de Tom (erreur du pilote de la carte : [verifier-et-lancer.md](../technique/verifier-et-lancer.md), « Alerte du 26/12 »). Une seule file aussi, par ordre d'arrivée (`d9cab90`).
 - **File des compilations** (décision 205, `92768de`, `6818e44`) : un tour par direction, passages courts d'abord, ronde devant tout, dépassement du double écrit au journal. De 23 h 34 à 23 h 39 : 14 passages, 3 min d'attente en moyenne, 6 min 25 au plus (31 min avant). La troisième place à côté d'une fenêtre n'a pas encore été vue en vrai.
-- **Prochaine ronde** : boire (`dir-jeu`), puis mort et R6 (`dir-creatures`).
+- **Prochaine ronde** : boire (`dir-jeu`), corps mort (`166b747`) et têtes (`f373f62`, `dir-creatures`), une fois leur lint passé ; R6 ensuite.
+- **Bêtes qui tournent sur place** : `everywhere_ten_minutes` échoue au Puits rouge, planète 2 (1 cas sur 20). Un agent cherche la cause.
+- **Consigne à tout agent** : ne jamais afficher l'environnement du terminal, ni une variable en KEY, TOKEN, SECRET ou PASSWORD, y compris dans un journal.
 - **En cours** : tests longs (`f024769`), la faune sur dix planètes passe (69 s), le reste continue par morceaux.
 - **Emprunts déclarés** (`27571df`) : huit sources de plus dans `THIRD_PARTY.md`, avis livrés avec le jeu (`godot/THIRD_PARTY_NOTICES.txt`), trois hachages remplacés. Restent : les en-têtes de `godot/landscape/` après le lot de `dir-monde` ; la licence de nimitz (bruit de la houle), que l'écran des crédits dit « à confirmer » ; à l'export Steam, embarquer le `.txt` et ajouter les avis des composants de Godot.
 - **Grain sur les corps en course : aucun réglage d'ombre n'y suffit**, rien n'est posé. Mesures et correctif de côté dans `out/essaim/dir-technique/grain-ombre/`. Piste transmise à `dir-creatures` : la voile est posée par une texture, FSR 2 ne la voit pas bouger.
