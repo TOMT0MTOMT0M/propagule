@@ -91,6 +91,8 @@ fn motion(v: &[f64]) -> (f64, Motion, Option<[f32; 3]>) {
         load: v[24],
         altitude: v[25],
         under: v[26] != 0.0,
+        // Absent des traces d'avant le cou réparti.
+        crest: v.get(43).copied().unwrap_or(0.0),
         ..Motion::default()
     };
     (v[0], motion, look.is_finite().then(|| look.to_array()))
@@ -223,6 +225,7 @@ fn body(records: &[Record]) -> Result<Rig, Box<dyn Error>> {
         jump_speed: h[5],
         dive_speed: h[7],
         paddles: h[10] != 0.0,
+        mass: h[6],
     };
     if able != recorded {
         return Err(format!("abilities differ: {able:?} {recorded:?}").into());

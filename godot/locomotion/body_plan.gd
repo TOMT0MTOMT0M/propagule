@@ -52,6 +52,9 @@ class Leg:
 	var safe_reach := 1.0
 	## Ce que l'épaule ou la hanche s'écarte de sa place de recette quand le tronc la recouvre.
 	var widen := 0.0
+	## De la hanche à l'articulation des doigts quand la patte pousse : os longs presque tendus,
+	## canon redressé, jarret encore un peu ouvert.
+	var stretch := 1.0
 
 
 class Wing:
@@ -351,9 +354,11 @@ func _add_leg(chain: PackedInt32Array) -> void:
 	leg.pole = ((knee - hip) - line * (knee - hip).dot(line)).normalized()
 	leg.reach = bones[leg.upper].length() + bones[leg.lower].length()
 	leg.safe_reach = leg.reach * 0.955
+	leg.stretch = leg.safe_reach
 	if leg.metapod >= 0:
 		leg.reach += bones[leg.metapod].length()
 		leg.safe_reach += bones[leg.metapod].length() * 0.93
+		leg.stretch = (leg.stretch + bones[leg.metapod].length()) * 0.985
 	if girdles.is_empty() or legs[girdles[-1].legs[0]].side == leg.side:
 		var girdle := Girdle.new()
 		# Une paire peut tenir à un os hors du tronc (avant, base de queue), que la pose de la colonne

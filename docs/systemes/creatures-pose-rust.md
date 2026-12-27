@@ -23,6 +23,8 @@ Entrée : [creatures.md](creatures.md). Pourquoi : [creatures-optimisations.md](
 
 Mêmes constantes et même ordre que le GDScript. **Tant que les deux existent, un réglage se change des deux côtés**, puis on rejoue les traces. Scalaires en `f64`, vecteurs et repères en `f32`, comme Godot. Aucun hasard dans le module.
 
+Foulée, hauteur de marche, cuisse bornée, course du pied et pentes (27/12/2026) : écrites des deux côtés. Traces refaites avec `film.tscn --headless` (film et `--cut=others`, 14 fichiers) : `RIG: PASS`, écart au pire 0,40 mm et 0,08°. Six de ces corps seulement bougent (marche pour les six, galop pour trois, saut pour cinq), les huit autres restent sur place. Cou, nuque du nageur et doigts levés (27/12/2026) : traces refaites, avec un nageur de `flight_film.tscn` au cou relevé (21 fichiers), `RIG: PASS`. La trace porte maintenant le cou relevé (`crest`). **Pas comparé depuis ce changement : la pente et la bouche au sol.** Les traces d'avant ne valent plus pour la marche. L'en-tête des traces donne déjà la masse, que `Ability` porte maintenant.
+
 ## API
 
 ```rust
@@ -48,7 +50,7 @@ Tout ce que le jeu lit dans `rig` en dehors de `rig.gd` :
 | `pose`, `shown` (une seule et même liste) | `creature.gd`, `veil_rig.gd`, `soft_flesh.gd`, `snow.gd`, `trame_stage.gd`, `shore_*`, `brood_view.gd`, `air_feel.gd`, bancs | `pose()` |
 | `feet[i].planted`, `.spot` | `snow.gd` | `feet()` |
 | `feet` (panneau du banc), `steps`, `worst_*`, `clip_*`, `knee_spikes`, `overreach_frames`, `frames` | `locomotion_proof.gd` | pieds oui ; **compteurs de défauts non portés** |
-| signal `footfall(at, normal, yaw, radius)`, dont `get_connections()` | `creature.gd`, `trail.gd`, `traces_shot.gd`, `shore_stage.gd` | `footfalls()` après chaque image, à émettre par le script |
+| signal `footfall(at, normal, yaw, radius)`, dont `get_connections()` ; la patte dans `footfall_leg` pendant le signal | `creature.gd`, `trail.gd`, `traces_shot.gd`, `shore_stage.gd` | `footfalls()` après chaque image, à émettre par le script |
 | `look_target` (écrit et lu) | `creature.gd`, `shore_stage.gd`, `shore_cast.gd`, `trame_stage.gd`, bancs | argument `look` de `advance` |
 | `drive.tone` | `creature.gd` | `tone()` |
 | `drive` remplacé | `orphan_drive.gd` | rien : voir plus bas |
@@ -184,6 +186,7 @@ rust.write(skeleton, position)
 | `write(skeleton: Skeleton3D, at: Vector3) -> void` | écrit les `bone_count()` premiers os ; `at` : origine du squelette dans le monde |
 | `tone() -> PackedFloat32Array` | tonus de 0 à 1, par os |
 | `footfalls() -> PackedFloat32Array` | 8 valeurs par pas de la dernière image : point xyz, normale xyz, lacet, rayon |
+| `footfall_legs() -> PackedInt32Array` | la patte de chacun de ces pas, dans l'ordre du plan |
 | `feet() -> Array[Dictionary]` | par patte : `planted` (bool), `spot` (Vector3), `load` (float), `normal` (Vector3) |
 | `folds() -> Array[Dictionary]` | par aile, dans l'ordre de `wings.folds` : `open`, `rate`, `fan`, `arm` (float), `spar`, `inner`, `outer` (PackedVector3Array), `frame` (Basis). Se recopie par `fold.set(clé, valeur)` |
 | `flesh_from()`, `flesh_axis() -> PackedVector3Array` | capsules par os ; suivies chez un corps ailé seulement, zéro sinon (comme `rig.gd`) |
@@ -249,7 +252,8 @@ Le monde ouvert rapproche son origine du joueur au-delà de 1 024 m, d'un pas de
 
 - Le cycle des pas s'arrête. Les pieds restent au sol et glissent avec le corps.
 - Le tronc se couche sur le versant, ventre bas. Face à l'aval, la croupe est plus basse que les épaules.
-- Les pattes s'étalent, genoux ouverts, griffes plantées. Celles d'aval sont tendues en frein, celles d'amont pliées.
+- Les pattes s'étalent, genoux ouverts, griffes plantées. Celles d'aval sont tendues en frein. Celles d'amont tiennent : le pied se tourne vers l'amont par le dehors du corps, griffes vers le haut, et son métapode se couche sur la roche. Dressé d'équerre au versant, il montait la cheville si haut que le tibia était à l'horizontale et que le pied semblait pendre.
+- Chaque pied suit la normale de la roche qu'il touche, pas celle du versant moyen.
 - Deux pattes : l'une freine devant, l'autre plie dessous ; le corps se rejette vers l'amont, assis bas.
 - La queue se relève et fouette ; de flanc, elle se porte vers l'amont. Les bras s'ouvrent.
 - La tête vise l'aval. Dos à la pente, le cou se couche et la tête s'aligne sur le versant.
@@ -268,6 +272,7 @@ Tout grandit avec la vitesse. À la fin, le corps se relève et les pattes se ra
 | `FULL` | 5 | m/s, tout est au plus fort |
 | `BELLY` | 0,34 puis 0,16 | part du vide sous le ventre d'un corps debout |
 | `SPLAY`, `BRAKE`, `HOLD_ON` | 0,42 ; 0,88 ; 0,34 | part de ce que la patte permet : dehors, aval, amont |
+| `CLAW_TURN`, `SOLE_LAID` | 1,9 ; 0,45 | rad, patte d'amont : doigts tournés au plus depuis l'axe du corps, angle du métapode au versant (estimés à l'image) |
 | `SQUAT`, `CLAWS` | 0,16 ; 0,28 | rad |
 | `LOOSE`, `LOOSE_S` | 1,2 puis 2,8 ; 0,27 | décrochages par seconde ; durée en s, corps de 1 m |
 | `RAKE`, `RAKE_RATE` | 0,11 ; 1,1 | part de la patte ; tours par seconde, corps de 1 m |
@@ -281,10 +286,11 @@ Tout grandit avec la vitesse. À la fin, le corps se relève et les pattes se ra
 - Un corps sans patte n'a pas de pose du tout (`RigError::NoLegs`) : rien à montrer.
 - Le versant est lu comme un plan sous le corps. Le ventre peut toucher une bosse entre les pieds.
 - Un corps posé debout de flanc sur 60° part d'une pose déjà tordue : ses genoux d'amont sautent au départ. Arrivé par un bord moins raide, il ne saute pas.
+- Pied posé d'amont, corps de flanc sur 55° : l'articulation des doigts quitte la roche de 36 mm au pire (47 mm sur roche bosselée), sur 104 espèces ; la médiane est à 0 mm. Cause non trouvée. Six espèces environ, dont des bipèdes, gardent des griffes d'amont vers l'aval quand elles glissent face à la pente.
 - Aucune poussière ni éboulis : ce n'est que la pose.
 - Le trébuchement (`Walker.slope.wobble`) n'est pas lu par la pose.
 
-**Banc.** `godot --path godot --fixed-fps 60 res://locomotion/slide_shot.tscn -- --out=<dossier> [--angle=50] [--only=0,1] [--ways=down,up,flank] [--at=0,0.5,1.5]` : un plan incliné, une image par instant. Tests : `a_sliding_body_skids_instead_of_walking`, `a_run_or_a_flight_is_not_a_slide`.
+**Banc.** `godot --path godot --fixed-fps 60 res://locomotion/slide_shot.tscn -- --out=<dossier> [--angle=50] [--only=0,1] [--ways=down,up,flank] [--at=0,0.5,1.5]` : un plan incliné, une image par instant. Tests : `a_sliding_paw_lies_on_the_rock` (distance du pied à la roche, griffes d'amont), `a_sliding_body_skids_instead_of_walking`, `a_run_or_a_flight_is_not_a_slide`.
 
 ## Ceintures
 

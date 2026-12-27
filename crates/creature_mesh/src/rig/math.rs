@@ -228,6 +228,11 @@ pub(crate) fn about_up(angle: f64) -> Mat3 {
     Mat3::from_rotation_y(angle as f32)
 }
 
+/// De combien monte un sol de normale `normal` sur ce trajet à plat.
+pub(crate) fn climb(normal: Vec3, way: Vec3) -> f32 {
+    -(normal.x * way.x + normal.z * way.z) / normal.y.max(0.2)
+}
+
 pub(crate) fn about_side(angle: f64) -> Mat3 {
     Mat3::from_rotation_x(angle as f32)
 }
@@ -253,6 +258,13 @@ pub(crate) fn arc(from: Vec3, to: Vec3) -> Mat3 {
     let axis = from.cross(to);
     let s = ((1.0 + dot) * 2.0).sqrt();
     Mat3::from_quat(Quat::from_xyzw(axis.x / s, axis.y / s, axis.z / s, s * 0.5))
+}
+
+/// Part de la rotation `turn` qui se fait autour de `axis`, de -PI à PI.
+pub(crate) fn twist_about(turn: Mat3, axis: Vec3) -> f64 {
+    let q = Quat::from_mat3(&turn);
+    let angle = 2.0 * f64::from(q.xyz().dot(axis)).atan2(f64::from(q.w));
+    wrap(angle, -std::f64::consts::PI, std::f64::consts::PI)
 }
 
 /// Repère d'un os : son sens en Y, sa charnière tirée de `hint`.

@@ -8,6 +8,60 @@ extends RefCounted
 ##   3 paires et plus : vague, puis tétrapode, puis tripode.
 
 const GRAVITY := 9.81
+## Hauteur des hanches en marche, en part de la hauteur debout. Nos angles au repos sont ceux d'un
+## mi-appui en marche lente (`anatomie-mammiferes`, § 2) : une bête qui marche ne s'accroupit pas.
+## Le plus bas ne sert qu'à gagner de la portée, lancée. Les deux valeurs sont estimées.
+const HIGHEST := 0.97
+const LOWEST := 0.86
+## Appui le plus bref, en part du cycle : galop, puis course à deux pattes. Estimés.
+const BRIEFEST := [0.17, 0.24]
+## Au grand trot, part de ce raccourcissement déjà permise.
+const BRISK := 0.4
+## Part du chemin de la loi qu'une patte en colonne garde au moins, au pas.
+const COLUMN_PATH := 0.92
+
+
+## Ce que balaie une paire de pattes dressées, en mètres.
+class Span:
+	## De la hanche à l'articulation des doigts, patte presque tendue.
+	var reach := 1.0
+	## Hauteur de la hanche au-dessus de cette articulation, debout.
+	var height := 1.0
+	var spread := 0.0
+	## Avancée du pied devant la hanche, au repos.
+	var ahead := 0.0
+	## Ce que l'omoplate glisse, dans chaque sens.
+	var slide := 0.0
+	## Part de la patte en colonne : au pas, elle reste tendue et la foulée est courte.
+	var column := 0.0
+
+	## Distance à plat où une patte de portée `square` (au carré) touche un sol qui descend de `fall`
+	## par mètre, sa hanche à `high` au-dessus de lui. Négatif : il monte.
+	static func farthest(square: float, high: float, fall: float) -> float:
+		var whole := 1.0 + fall * fall
+		return (sqrt(maxf(square * whole - high * high, 0.0)) - fall * high) / whole
+
+	## Chemin du corps au-dessus du pied posé, à cette hauteur de marche, sur un sol qui descend de
+	## `grade` par mètre d'un côté.
+	func travel(at: float, grade: float, centred: float) -> float:
+		var square := reach * reach - spread * spread
+		var half := maxf(farthest(square, height * at, grade), 0.1 * reach)
+		return 2.0 * maxf(half - absf(ahead) * (1.0 - centred) + slide, 0.1 * reach)
+
+	## Hauteur la plus basse admise, en part de celle debout. Une colonne reste tendue, mais descend
+	## s'il le faut pour garder presque tout le chemin que veut la loi, `path`.
+	func floor_at(speed_number: float, grade: float, centred: float, path: float) -> float:
+		var slack := column * (1.0 - smoothstep(0.25, 0.9, speed_number))
+		slack *= 1.0 - smoothstep(0.0, 0.2, grade)
+		var enough := maxf(lowest(COLUMN_PATH * path, grade, centred), LOWEST)
+		return minf(lerpf(LOWEST, HIGHEST, slack), enough)
+
+	## Hauteur, en part de celle debout, qui laisse faire ce chemin.
+	func lowest(path: float, grade: float, centred: float) -> float:
+		var half := maxf(path * 0.5 + absf(ahead) * (1.0 - centred) - slide, 0.0)
+		var square := reach * reach - spread * spread - half * half
+		return (sqrt(maxf(square, 0.0)) - grade * half) / height
+
 
 var pairs := 1
 var hip_height := 1.0
@@ -35,6 +89,17 @@ var run := 0.0
 ## 0 sauf chez les quadrupèdes lancés.
 var gallop := 0.0
 
+## Pattes dressées : la foulée, l'appui et la hauteur se règlent ensemble. Vide : pattes étalées ou
+## trois paires et plus, qui gardent leur loi. Train arrière, puis train avant.
+var spans: Array[Span] = []
+var mass := 1.0
+
+## Pente du sol sous le corps, dans son sens de marche, sans signe : une des deux moitiés de l'appui
+## est en contrebas.
+var grade := 0.0
+## De 0 à 1 : l'appui se centre sous la hanche dès que le corps avance.
+var centred := 0.0
+
 var _lag := 0.25
 ## Retard du flanc droit, train arrière puis train avant.
 var _flank := PackedFloat32Array([0.5, 0.5])
@@ -48,6 +113,39 @@ func setup(pair_count: int, height: float, leg_reach: float, leg_spread: float) 
 	_lag = 0.5 / pairs
 	var room := pow(reach * 0.96, 2.0) - spread * spread - pow(0.55 * hip_height, 2.0)
 	low = clampf(sqrt(maxf(room, 0.0)) / hip_height, 0.78, 0.89)
+
+
+## Règle la marche sur la masse, en kilogrammes, et sur ce que chaque paire atteint.
+func fit(kilograms: float, pair_spans: Array[Span]) -> void:
+	if pairs < 3 and not sprawled():
+		low = HIGHEST
+		mass = kilograms
+		spans = pair_spans
+
+
+func fitted() -> bool:
+	return not spans.is_empty()
+
+
+## Place de reste devant la hanche à la pose, au-delà d'un appui centré.
+func room(pair: int) -> float:
+	if spans.is_empty():
+		return INF
+	return maxf(spans[mini(pair, 1)].travel(low, grade, centred) - stride * duty, 0.0) * 0.5
+
+
+## Où en est le va-et-vient de l'omoplate : 1 à la pose, -1 au lever.
+func sway(pair: int, side: int) -> float:
+	var at := phase(pair, side)
+	if spans.is_empty():
+		return cos(TAU * at)
+	return cos(PI * (at / duty if at < duty else 1.0 + (at - duty) / (1.0 - duty)))
+
+
+## Cadence d'un animal de cette masse au passage du trot au galop, en foulées par seconde :
+## 4,19 M^-0,15 (Heglund et Taylor 1988, dans `science-du-vivant`).
+static func passage(kilograms: float) -> float:
+	return 4.19 * pow(maxf(kilograms, 0.001), -0.15)
 
 
 ## Pattes écartées sur le côté, genoux plus hauts que le corps.
@@ -76,6 +174,23 @@ func advance(speed: float, delta: float) -> void:
 	# membres tendus, long membres groupés).
 	goal_duty = lerpf(goal_duty, 0.21, gallop)
 	var blend := 1.0 - exp(-5.0 * delta)
+	# Longueur de foulée selon le nombre de Froude (Alexander).
+	var law := 2.3 * hip_height * pow(maxf(froude, 0.01), 0.3)
+	var wish := law
+	var most := INF
+	var wanted := 0.0
+	if fitted():
+		wish = maxf(law, speed / passage(mass))
+		centred = lerpf(centred, smoothstep(0.005, 0.08, froude), blend)
+		wanted = law * goal_duty
+		most = minf(
+			spans[0].travel(spans[0].floor_at(froude, grade, centred, wanted), grade, centred),
+			spans[1].travel(spans[1].floor_at(froude, grade, centred, wanted), grade, centred)
+		)
+		# Une foulée plus longue que ce que la patte balaie : l'appui raccourcit, le corps vole.
+		var least: float = minf(BRIEFEST[1] if pairs == 1 else BRIEFEST[0], goal_duty)
+		var fast := smoothstep(1.0, 3.2, froude) if pairs == 1 else maxf(gallop, BRISK * run)
+		goal_duty = clampf(most / wish, lerpf(goal_duty, least, fast), goal_duty)
 	duty = lerpf(duty, goal_duty, blend)
 	run = lerpf(run, smoothstep(0.4, 1.0, froude) if pairs < 3 else 0.0, blend)
 	var bound := (
@@ -89,19 +204,28 @@ func advance(speed: float, delta: float) -> void:
 	# l'autre.
 	_flank[0] = lerpf(0.5, 0.09, gallop)
 	_flank[1] = lerpf(0.5, 0.17, gallop)
-	# Longueur de foulée selon le nombre de Froude (Alexander), bornée par ce que la patte atteint.
-	stride = 2.3 * hip_height * pow(maxf(froude, 0.01), 0.3)
-	var travel := (
-		1.65
-		* sqrt(
-			maxf(
-				pow(reach * 0.96, 2.0) - pow(hip_height * low, 2.0) - spread * spread,
-				0.01 * reach * reach
+	# Bornée par ce que la patte atteint.
+	if fitted():
+		stride = minf(wish, most / duty)
+		var path := stride * duty
+		var height := minf(spans[0].lowest(path, grade, centred), spans[1].lowest(path, grade, centred))
+		var bottom := minf(
+			spans[0].floor_at(froude, grade, centred, wanted),
+			spans[1].floor_at(froude, grade, centred, wanted)
+		)
+		low = lerpf(low, clampf(height, bottom, HIGHEST), blend)
+	else:
+		var travel := (
+			1.65
+			* sqrt(
+				maxf(
+					pow(reach * 0.96, 2.0) - pow(hip_height * low, 2.0) - spread * spread,
+					0.01 * reach * reach
+				)
 			)
 		)
-	)
-	travel = minf(travel, 1.25 * reach)
-	stride = minf(stride, travel / duty)
+		travel = minf(travel, 1.25 * reach)
+		stride = minf(law, travel / duty)
 	frequency = speed / maxf(stride, 0.0001)
 	cycle = fposmod(cycle + frequency * delta, 1.0)
 
@@ -131,7 +255,9 @@ func phase(pair: int, side: int) -> float:
 
 func swing_time() -> float:
 	var scale := sqrt(hip_height)
-	return clampf((1.0 - duty) / maxf(frequency, 0.05), 0.16 * scale, 0.55 * scale)
+	# Une foulée longue laisse la patte plus longtemps en l'air.
+	var most := 0.90 if fitted() else 0.55
+	return clampf((1.0 - duty) / maxf(frequency, 0.05), 0.16 * scale, most * scale)
 
 
 func stance_time() -> float:

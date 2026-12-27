@@ -747,6 +747,7 @@ impl Rig {
             }
             let frame = about_up(grasp.heading + fit.yaw) * about_side(fit.pitch);
             self.turned[tip] = slerp_basis(self.turned[tip], frame, weight);
+            self.roll_neck(plan, grasp.chain, self.turned[tip]);
         }
         // Le reste du cou et la tête, au-delà de la bouche, gardent leur assiette.
         for &i in &plan.neck[grasp.chain.len()..] {

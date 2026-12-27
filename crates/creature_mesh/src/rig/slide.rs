@@ -6,10 +6,11 @@
 //! change la pose. Aucun hasard : secousses et décrochages viennent du temps écoulé.
 
 use super::feet::{bend_rate, Foot};
+use super::legs::TAUT_FROM;
 use super::math::*;
 use super::{quickened, Air, BodyPlan, Footfall, Ground, Leg, Motion, Rig};
 use fast_surface_nets::glam::{Mat3, Vec2, Vec3};
-use std::f64::consts::{PI, TAU};
+use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
 /// Vitesse de glissade qui déclenche la pose, puis sous laquelle elle cesse, en m/s ; et les mêmes
 /// en part de la vitesse des pattes : une course en descente reste une course.
@@ -35,6 +36,11 @@ const HOLD_ON: f64 = 0.34;
 const SQUAT: f64 = 0.16;
 /// Griffes plantées : bout du pied enfoncé, en radians.
 const CLAWS: f64 = 0.28;
+/// Patte d'amont, qui tient : ses doigts tournent vers l'amont, d'au plus cet angle depuis l'axe du
+/// corps (la hanche s'ouvre, la cheville vrille), et son métapode se couche à cet angle du versant.
+/// Radians, estimés à l'image.
+const CLAW_TURN: f64 = 1.9;
+const SOLE_LAID: f64 = 0.45;
 /// Décrochages par seconde pour tout le corps : départ, puis pleine vitesse. Durée, en secondes
 /// pour un corps de 1 m.
 const LOOSE: [f64; 2] = [1.2, 2.8];
@@ -126,6 +132,15 @@ struct Lie {
     extent: f64,
 }
 
+/// Le pied d'amont couché sur le versant.
+struct Laid {
+    heel: f64,
+    /// De la cheville aux doigts, le long du versant.
+    toes: Vec3,
+    /// Plus grand écart de la cheville à l'aplomb de la hanche.
+    room: f64,
+}
+
 impl Slide {
     /// Décale ce qui est une place du monde. Sans `..` : un champ neuf doit dire ici ce qu'il est.
     pub(super) fn shift(&mut self, by: Vec3) {
@@ -160,9 +175,7 @@ impl Slide {
 
     /// Tangage et roulis d'un corps à plat sur le versant.
     fn flat(&self, heading: f64) -> [f64; 2] {
-        let n = about_up(-heading) * self.normal;
-        let [x, y, z] = [n.x, n.y, n.z].map(f64::from);
-        [z.atan2(y), -clamp(x, -1.0, 1.0).asin()]
+        lay_on(self.normal, heading)
     }
 
     fn downhill(&self) -> Vec2 {
@@ -173,6 +186,13 @@ impl Slide {
             self.way
         }
     }
+}
+
+/// Tangage et roulis qui mettent à plat, sur un sol de cette normale, ce qui est tourné vers `heading`.
+fn lay_on(normal: Vec3, heading: f64) -> [f64; 2] {
+    let n = about_up(-heading) * normal;
+    let [x, y, z] = [n.x, n.y, n.z].map(f64::from);
+    [z.atan2(y), -clamp(x, -1.0, 1.0).asin()]
 }
 
 impl Rig {
@@ -351,8 +371,9 @@ impl Rig {
         }
     }
 
-    /// Où ce pied dérape, et sa part d'aval : 1 tout en bas, -1 tout en haut.
-    fn skid_place(&self, plan: &BodyPlan, leg: &Leg, lie: &Lie) -> (Vec3, Vec3, f64) {
+    /// Où ce pied dérape, l'aplomb de sa hanche sur le versant, sa hanche ; le dehors ; et sa part
+    /// d'aval : 1 tout en bas, -1 tout en haut.
+    fn skid_place(&self, plan: &BodyPlan, leg: &Leg, lie: &Lie) -> ([Vec3; 3], Vec3, f64) {
         let socket = plan.bones[leg.upper].head;
         let wide = vec3(leg.widen * leg.side, 0.0, 0.0);
         let hip = lie.center + lie.turned * (socket + wide - plan.center);
@@ -381,7 +402,7 @@ impl Rig {
         let splay = splay * (1.0 - 0.85 * up);
         let share = if low > 0.0 { BRAKE } else { HOLD_ON };
         let way = rest * 0.7 + (out * splay as f32 + lie.down * (low * share) as f32) * room as f32;
-        (foot + limit(way, 0.95 * room), out, low)
+        ([foot + limit(way, 0.95 * room), foot, hip], out, low)
     }
 
     /// Une patte à la fois perd sa prise, toujours dans le même ordre pour un même temps écoulé.
@@ -412,14 +433,42 @@ impl Rig {
         self.lose_grip(plan, delta);
         let lie = self.lie(plan, motion);
         let (heat, free) = (self.slide.heat, self.slide.free);
-        let [pitch, roll] = self.slide_attitude(plan, motion);
         let hip_height = plan.hip_height;
+        let uphill = wrap(
+            f64::from(-lie.down.x).atan2(f64::from(-lie.down.z)) - motion.heading,
+            -PI,
+            PI,
+        );
         let small_paws = plan.legs[0].metapod.is_none();
         let [x, z] = motion.position;
         for (i, leg) in plan.legs.iter().enumerate() {
             let mut foot = self.feet[i];
-            let (mut goal, out, low) = self.skid_place(plan, leg, &lie);
+            let ([mut goal, under, hip], out, low) = self.skid_place(plan, leg, &lie);
             let mut skid = foot.skid;
+            // D'amont, le pied se plante griffes vers l'amont, par le dehors du corps ; la cheville
+            // reste où elle serait, à portée d'une patte qui plie encore, et les doigts vont plus haut.
+            let grip = smoothstep(0.0, 0.5, -low);
+            let mut turn = uphill * leg.side;
+            if turn < 0.5 * CLAW_TURN - PI {
+                turn += TAU;
+            }
+            let ahead = if small_paws { 0.0 } else { 0.32 };
+            let yaw = motion.heading + leg.side * lerp(ahead, clamp(turn, 0.0, CLAW_TURN), grip);
+            let laid = leg.metapod.map(|i| {
+                let up = plan.bones[i].head - plan.bones[i].tail;
+                let toes = about_up(yaw) * Vec3::Z;
+                let toes = unit(toes - lie.normal * toes.dot(lie.normal));
+                let long = plan.bones[i].length;
+                let most =
+                    TAUT_FROM * (plan.bones[leg.upper].length + plan.bones[leg.lower].length);
+                let high = f64::from((hip - under).dot(lie.normal)) - SOLE_LAID.sin() * long;
+                let room = (most * most - high * high).max(0.04 * most * most).sqrt();
+                Laid {
+                    heel: SOLE_LAID - FRAC_PI_2 - f64::from(up.z).atan2(f64::from(up.y)),
+                    toes: toes * (grip * SOLE_LAID.cos() * long) as f32,
+                    room: room + (1.0 - grip) * leg.reach,
+                }
+            });
             // La griffe broute : le pied accroche, puis saute un peu plus bas.
             let chatter = (self.time * 31.0 + 2.4 * i as f64).sin()
                 * (self.time * 12.7 + 1.7 * i as f64).sin();
@@ -428,6 +477,9 @@ impl Rig {
             let turn = TAU * (self.time * quickened(RAKE_RATE, plan) + 0.382 * i as f64);
             let rake = turn.sin() + 0.35 * (2.0 * turn).sin();
             goal += lie.down * (rake * RAKE * (0.6 + 0.4 * heat) * free * leg.reach) as f32;
+            if let Some(laid) = &laid {
+                goal = under + limit(goal - under, laid.room) + laid.toes;
+            }
             let mut kick = 0.0;
             if skid.loose > 0.0 {
                 skid.loose += delta / (LOOSE_S * hip_height.sqrt());
@@ -474,10 +526,10 @@ impl Rig {
             (foot.contact, foot.level) = (foot.spot, f64::from(at.y));
             foot.rested = false;
             foot.normal = unit(mix(foot.normal, normal, ease(14.0, delta)));
-            let yaw = motion.heading + leg.side * if small_paws { 0.0 } else { 0.32 };
             foot.yaw = lerp_angle(foot.yaw, yaw, ease(10.0, delta));
-            // Le pied et son métapode se tiennent d'équerre au versant, comme le corps.
-            let tilt = Vec2::new(pitch as f32, roll as f32) * 0.85;
+            // Le pied et son métapode se tiennent d'équerre à la roche qu'ils touchent.
+            let [pitch, roll] = lay_on(foot.normal, foot.yaw);
+            let tilt = Vec2::new(pitch as f32, roll as f32);
             foot.tilt = mix2(foot.tilt, tilt, ease(12.0, delta));
             let mut heel = lerp(0.30, -0.10, 0.5 + 0.5 * low) + 0.55 * kick;
             if small_paws {
@@ -485,6 +537,11 @@ impl Rig {
             } else if leg.girdle > 0 {
                 heel *= 0.65;
             }
+            heel = lerp(
+                heel,
+                laid.map_or(heel, |laid| laid.heel),
+                grip * (1.0 - kick),
+            );
             let curl = CLAWS + 0.65 * kick;
             foot.bend(heel, curl, bend_rate(plan), delta);
             let load = (0.75 + 0.25 * low) * (1.0 - kick);

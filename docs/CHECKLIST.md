@@ -221,9 +221,9 @@ Les fichiers **31 à 38** (descendants, mutations, voler, nager, prédateurs, vi
 | ✅ | Lois d'échelle en entiers (masse, puissance) | `creature_core/src/capabilities.rs` |
 | ✅ | Nombre de Froude et allures | `capabilities.rs` `gait`, `tuning.rs` |
 | ✅ | Coût du transport et endurance | `capabilities.rs` `run_cost`, `endurance` |
-| 🟧 | Squelette : articulations, amplitudes, posture | `tissue.rs`, `skeleton.rs` ; amplitudes peu animées (tri 27/12 : fusion, marche R6, dir-creatures) |
+| 🟧 | Squelette : articulations, amplitudes, posture | `tissue.rs`, `skeleton.rs` ; la recette porte une seule amplitude pour toute la patte : il en manque une par articulation (hanche, genou, cheville), à écrire par espèce |
 | 🟧 | Muscles : leviers, fibres, tendons | recette format 2 ; le joueur choisit la force et la corpulence dans La Trame (`30d83ba`), avec un prix (`8f67580`) ; les deux gènes, leviers et tendons, sont dans la recette et comptent déjà dans la course (`capabilities.rs`) ; manque le choix du joueur (tri 27/12 : fusion, La Trame, dir-jeu) |
-| 🟧 | Marche à 0, 2, 4, 6, 8 pattes | `gait.gd` : bipède à dix pattes (chapelet) ; sans pattes : `rig` refuse le corps ; galop trop rapide, 4,0 foulées par seconde au lieu de 2,2 (lot R6, pas commité) (tri 27/12 : fusion, marche R6, dir-creatures) |
+| 🟧 | Marche à 0, 2, 4, 6, 8 pattes | `gait.gd` : bipède à dix pattes (chapelet) ; sans pattes : `rig` refuse le corps ; cadence du galop refaite à quatre pattes (R6, 27/12) ; à six et dix pattes elle reste trop haute pour la masse (2,72 contre 1,66 ; 4,58 contre 2,14) |
 
 ### 2.2 Locomotion
 
@@ -745,7 +745,7 @@ Reportée par Tom à la fin (décision 119), rouverte par lui le 26/12 pour une 
 | ✅ | Recette format 3 : bouche, yeux, régime, `compose`, sens mesurés | la Trame appelle `TrameSim.compose` (`game/trame_passage.gd`, `editor/trame.gd`) et la rive reçoit les sens (`set_build`) |
 | ✅ | Faune tirée par graine : chasseurs, espèces, robes | 56 espèces au plus par planète, corps, robe et niveau tirés de la graine (`d24da46`, `24a53cc`), vivantes dans le monde ouvert (`cacd4fd`, `930443d`) ; `juge` jamais passé sur les troupeaux |
 | 🟧 | Yeux crédibles : paupières, éclat de nuit, une orbite par œil | en jeu ; œil posé à la place montrée au joueur (`07cf3a6`) ; vu sur planche, pas jugé en jeu ([page](systemes/creatures-peau.md)) (tri 27/12 : fusion, lot 1, dir-creatures) |
-| 🟧 | Pattes traînées en vol, genoux sans à-coups | vol et pas vus sur planche ; nage refaite, le corps est assis dans l'eau (`54a45aa`) ; galop trop rapide, lot R6 pas commité ([page](systemes/creatures-pose-et-allures.md)) (tri 27/12 : fusion, marche R6, dir-creatures) |
+| 🟧 | Pattes traînées en vol, genoux sans à-coups | vol et pas vus sur planche ; nage refaite, le corps est assis dans l'eau (`54a45aa`) ; galop refait (R6, 27/12) ([page](systemes/creatures-pose-et-allures.md)) (tri 27/12 : fusion, marche R6, dir-creatures) |
 | ✅ | Animation de construction du corps | `creature/build/body_build.gd`, jouée dans la Trame (`trame_stage.gd`, `trame_breath.gd`), vue sur les captures |
 
 ## Retours de l'essai de Tom du 22 décembre au soir
@@ -766,7 +766,7 @@ Source : `docs/propositions/retours-tom-2212-soir.md`. Une ligne par retour.
 | 🟧 | Collisions sur tout le décor (enjamber, monter, être arrêté) | ancienne rive : enjamber, monter, glisser (`379b76e`), 166 essais sans traversée ; monde ouvert : troncs (`e540260`) ; on y traverse encore le gîte, le bois mort (tri 27/12 : fusion, « pause, noms, gîte », dir-jeu) |
 | 🟧 | Murs invisibles | plus d'arrêt sans objet sur 166 essais (`379b76e`) ; un seul arrêt sans objet nommé à la série suivante ; à confirmer à la main (tri 27/12 : attend que Tom joue) |
 | ✅ | Pattes qui tressautent à l'arrêt | chaque patte se range une fois (`4c4f186`), dans la DLL et la version jouable ; aucun écart au repos, film regardé |
-| 🟧 | Un son de pas à chaque tressautement | garde-fous (`27f13fd`), point de pose passé (`8c65620`), un `footfall` est un vrai pas ; il ne dit pas encore quelle patte ; pas écouté (tri 27/12 : fusion, marche R6, dir-creatures) |
+| 🟧 | Un son de pas à chaque tressautement | garde-fous (`27f13fd`), point de pose passé (`8c65620`), un `footfall` est un vrai pas et dit quelle patte (`footfall_leg`, à lire pendant le signal) ; le son ne s'en sert pas encore ; pas écouté (tri 27/12 : fusion, marche R6, dir-creatures) |
 | ✅ | Sons de mouvement aigus et saturés | aigus et voix plafonnés, mesurés, pas du sable adoucis, clos (`a9d6059`) ; Tom valide de confiance (décision 167), sans avoir écouté |
 | 🟧 | La caméra traverse le décor | terrain, pierres, gîte et troncs du monde ouvert (`113ae8b`, `e540260`) ; petits corps cadrés (`1248050`) ; intérieur du gîte 6/10 ; fougères qui s'écartent (`b061b1d`, `4ad3819`) ; pied des gros troncs encore devant l'œil dans le monde ouvert (tri 27/12 : fusion, « pause, noms, gîte », dir-jeu) |
 | 🟧 | Sortie de l'eau : une petite ombre et son sillage | vrai sillage en V, ombre floue et son branché (`22d0315`) ; `juge` 6,5/10, à corriger ; non jugé à la main (tri 27/12 : à lancer, dir-jeu, sillage à la sortie de l'eau) |
@@ -839,7 +839,7 @@ Le socle du monde ouvert (23 au 25 décembre), jamais inscrit ici avant, est com
 | 🟧 | Cuirasse et matière (R4), pièces d'arthropode (R11) | R4 assemblé, pas commité ; R11 écrit (`arthropodes.patch`, spec `46d94a6`), pas commité (tri 27/12 : en cours, lots 1 et 2 de dir-creatures) |
 | 🟧 | Têtes (D2) | commitées le 27/12, acceptées sur planches du banc ; DLL à poser, puis à voir dans le jeu (yeux trop petits sur un corps grandi à revérifier) |
 | 🟧 | Pattes avant du joueur (R7) | en reprise, pas commitées (tri 27/12 : en cours, lot 2 de dir-creatures) |
-| 🟧 | Marche (R6) : cuisse, foulée, cadence | code rendu, accepté sur planches, pas commité ; attend la correction au-dessus de 140 m (tri 27/12 : en cours, marche R6 de dir-creatures) |
+| 🟧 | Marche (R6) : cuisse, foulée, cadence | commitée le 27/12 avec le cou en fuite et la patte d'amont ; vue sur planches fixes, pas encore en mouvement dans le jeu |
 | 🟧 | Peaux qui font jouet (décisions 186 et 207) | règles 21 à 23 de la spec 023 ; lot écrit, pas commité (tri 27/12 : en cours, lot 1 de dir-creatures, puis R2 et C5) |
 | 🟧 | Douze plans de corps de plus (décision 209) | dix rendus sur douze, pas commités ; chacun naît **fermé au tirage**, ouvert après un regard (tri 27/12 : en cours, lot 2 de dir-creatures) |
 

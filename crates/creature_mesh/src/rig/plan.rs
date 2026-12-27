@@ -4,7 +4,8 @@
 //! Repère : +Z vers l'avant, +Y vers le haut, +X vers la gauche. L'axe Y de chaque os le suit. Le
 //! corps est debout sur `y = 0` ([`Skeleton::ground_lift`] déjà ajouté).
 
-use super::math::{arc, clamp, distance, flat_length, lerp, unit, Frame};
+use super::gait::Span;
+use super::math::{arc, clamp, distance, flat_length, lerp, smoothstep, unit, Frame};
 use super::RigError;
 use crate::Skeleton;
 use creature_core::{Recipe, SegmentKind, Side};
@@ -52,6 +53,31 @@ pub struct Leg {
     pub safe_reach: f64,
     /// Ce que l'épaule ou la hanche s'écarte de sa place de recette quand le tronc la recouvre.
     pub widen: f64,
+}
+
+/// Ce que l'omoplate glisse dans chaque sens, en hauteurs de hanche.
+pub(super) const SHOULDER_SLIDE: f64 = 0.045;
+
+impl Leg {
+    /// Patte en colonne, de 0 à 1, selon la grosseur du pied rapportée à la hauteur de hanche. Un très
+    /// gros animal marche presque tendu : il ne peut pas porter son poids sur des articulations
+    /// pliées. Nulle, au bit près, pour toute patte ordinaire ou étalée.
+    pub(super) fn columnar(&self, plan: &BodyPlan) -> f64 {
+        if self.metapod.is_none() {
+            return 0.0;
+        }
+        let stout = plan.bones[self.paw].radius_head / plan.hip_height;
+        let under = f64::from(-plan.bones[self.upper].direction.y);
+        smoothstep(0.095, 0.125, stout) * smoothstep(0.5, 0.75, under)
+    }
+
+    /// De la hanche à l'articulation des doigts quand la patte pousse : os longs presque tendus,
+    /// canon redressé, jarret encore un peu ouvert.
+    pub(super) fn stretch(&self, plan: &BodyPlan) -> f64 {
+        let long = plan.bones[self.upper].length + plan.bones[self.lower].length;
+        let shank = self.metapod.map_or(0.0, |i| plan.bones[i].length);
+        (long * 0.955 + shank) * if shank > 0.0 { 0.985 } else { 1.0 }
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -376,6 +402,25 @@ impl BodyPlan {
             f64::from(feet.sum::<f32>()) / girdle.legs.len() as f64
         };
         foot(front) - foot(rear)
+    }
+
+    /// Ce que balaie cette paire de pattes.
+    pub(super) fn span(&self, pair: usize) -> Span {
+        let girdle = &self.girdles[pair];
+        let leg = &self.legs[girdle.legs[0]];
+        let hip = self.bones[leg.upper].head;
+        Span {
+            reach: leg.stretch(self),
+            height: girdle.stand - 0.85 * self.bones[leg.paw].radius_head,
+            spread: f64::from((leg.contact.x - hip.x).abs()) - leg.widen,
+            ahead: f64::from(leg.contact.z - hip.z),
+            slide: if pair > 0 && leg.metapod.is_some() {
+                SHOULDER_SLIDE * self.hip_height
+            } else {
+                0.0
+            },
+            column: leg.columnar(self),
+        }
     }
 
     /// Angle d'un os d'aile vu de dessus : 0 vers le côté, PI/2 vers l'arrière.

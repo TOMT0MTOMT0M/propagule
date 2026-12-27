@@ -25,18 +25,6 @@ fn rest_offset(plan: &BodyPlan, leg: &Leg) -> f64 {
 /// de la hauteur.
 const REST_SINK: f64 = 0.25;
 
-/// Patte en colonne, de 0 à 1, selon la grosseur du pied rapportée à la hauteur de hanche. Un très gros
-/// animal marche presque tendu : il ne peut pas porter son poids sur des articulations pliées.
-/// Nulle, au bit près, pour toute patte ordinaire ou étalée.
-fn columnar(plan: &BodyPlan, leg: &Leg) -> f64 {
-    if leg.metapod.is_none() {
-        return 0.0;
-    }
-    let stout = plan.bones[leg.paw].radius_head / plan.hip_height;
-    let under = f64::from(-plan.bones[leg.upper].direction.y);
-    smoothstep(0.095, 0.125, stout) * smoothstep(0.5, 0.75, under)
-}
-
 /// Ce dont la hanche, à `flat` du pied à plat, peut s'écarter à l'arrêt sans tendre la patte à
 /// bout : presque rien pour une patte étalée ou en contrebas, dont le pied serait tiré.
 fn sway_room(leg: &Leg, flat: f64, low: f64) -> f64 {
@@ -76,16 +64,23 @@ impl Rig {
         // Un peu en avance : le corps descend avant que la patte arrière ne se tende.
         let soon = Vec2::new(self.velocity.x, self.velocity.z) * 0.07;
         let soon = limit2(soon, 0.10 * hip_height);
+        // Le sol lissé traînerait derrière une pente prise vite : il avance avec elle.
+        let rising = if self.gait.is_fitted() {
+            f64::from(climb(self.normals(), self.velocity)) * self.gait.centred
+        } else {
+            0.0
+        };
         for (i, girdle) in plan.girdles.iter().enumerate() {
             let mut support = self.supports[i];
             let height = girdle.stand;
             let before = support.ground;
-            let mut under = self.ground_under(plan, i);
+            support.ground += rising * delta;
+            let mut under = self.ground_under(plan, i, motion);
             let laid = (slide > 0.0).then(|| self.slide_support(plan, motion, i));
             if let Some([floor, _]) = laid {
                 under = lerp(under, floor, slide);
             }
-            support.ground = lerp(before, under, ease(9.0 + 9.0 * slide, delta));
+            support.ground = lerp(support.ground, under, ease(9.0 + 9.0 * slide, delta));
             let rate = (support.ground - before) / delta;
             support.ground_velocity = lerp(support.ground_velocity, rate, blend);
             let (mut carried, mut vault, mut excess) = (0.0, 0.0, 0.0_f64);
@@ -95,7 +90,7 @@ impl Rig {
             let mut column = 1.0_f64;
             for k in &girdle.legs {
                 let (foot, leg) = (&self.feet[*k], &plan.legs[*k]);
-                let pillar = columnar(plan, leg);
+                let pillar = leg.columnar(plan);
                 column = column.min(pillar);
                 let phase = self.gait.phase(i, leg.side);
                 carried += foot.load;
@@ -103,19 +98,30 @@ impl Rig {
                 twist -= leg.side * (TAU * phase).cos() * self.moving;
                 excess = excess.max(foot.excess);
                 // Pendule inversé : au pas, le corps culmine quand la patte est verticale.
-                let hip = self.motor_point(motion, plan.bones[leg.upper].head);
+                let fitted = self.gait.is_fitted();
+                let mut joint = plan.bones[leg.upper].head;
+                if fitted {
+                    joint += self.shoulder_slide(plan, leg, foot);
+                }
+                let hip = self.motor_point(motion, joint);
                 let way = Vec2::new(hip.x - foot.spot.x, hip.z - foot.spot.z);
                 let out = (f64::from(way.length()) - rest_offset(plan, leg)).max(0.0);
                 let low = support.ground + (1.0 - REST_SINK) * height - f64::from(foot.spot.y);
                 room = room.min(sway_room(leg, f64::from(way.length()), low));
                 if foot.planted {
                     // Hauteur au-delà de laquelle cette patte serait tendue à bout.
-                    let limit = leg.safe_reach * leg.safe_reach;
+                    let reach = if fitted {
+                        leg.stretch(plan)
+                    } else {
+                        leg.safe_reach
+                    };
+                    let limit = reach * reach;
                     let flat = f64::from((way + soon).length());
                     let high = (limit - flat * flat).max(0.01 * limit).sqrt();
                     // La portée va jusqu'à l'articulation des doigts : sous une colonne, l'épaisseur du
                     // pied la hausse d'autant.
-                    let sole = 0.85 * pillar * plan.bones[leg.paw].radius_head;
+                    let sole = if fitted { 0.85 } else { 0.85 * pillar };
+                    let sole = sole * plan.bones[leg.paw].radius_head;
                     ceiling = ceiling.min(f64::from(foot.spot.y) + sole + high);
                 }
                 let whole = height * height;
@@ -133,7 +139,11 @@ impl Rig {
                 let tall = lerp(0.985, 0.95, clamp(froude * 0.6, 0.0, 1.0));
                 // Au pas, une colonne ne se plie pas pour garder de la portée : sa foulée est courte.
                 let slack = column * (1.0 - smoothstep(0.25, 0.9, froude));
-                lerp(tall.min(self.gait.low + 0.07), tall, slack)
+                if self.gait.is_fitted() {
+                    tall.min(self.gait.low)
+                } else {
+                    lerp(tall.min(self.gait.low + 0.07), tall, slack)
+                }
             };
             let mut goal = support.ground + height * crouch + breath - excess * 1.2;
             goal += lerp(vault, bounce, self.gait.run);
@@ -181,11 +191,12 @@ impl Rig {
     fn advance_attitude(&mut self, plan: &BodyPlan, motion: &Motion, delta: f64) {
         // Pente et dévers lus sur les pieds, jamais sur le terrain directement.
         let (mut right, mut left, mut width) = (0.0, 0.0, 0.0);
-        for (foot, leg) in self.feet.iter().zip(&plan.legs) {
+        for (i, leg) in plan.legs.iter().enumerate() {
+            let floor = self.floor_under(plan, i, motion);
             if leg.side > 0.0 {
-                left += foot.floor();
+                left += floor;
             } else {
-                right += foot.floor();
+                right += floor;
             }
             width += f64::from(leg.contact.x.abs()) * 2.0;
         }
@@ -281,7 +292,7 @@ impl Rig {
             let middle = (f64::from(bone.head.z) + f64::from(bone.tail.z)) * 0.5;
             let twist = self.twist_at(plan, middle);
             let turned = about_up(motion.heading + f64::from(twist.y))
-                * about_side(self.pitch + rock + f64::from(twist.x))
+                * about_side(self.pitch + rock + f64::from(twist.x) - self.crested(plan, middle))
                 * about_ahead(self.roll + f64::from(twist.z));
             let at = match bone.parent {
                 Some(parent) if i != plan.trunk[0] => self.on_bone(plan, parent, bone.head),

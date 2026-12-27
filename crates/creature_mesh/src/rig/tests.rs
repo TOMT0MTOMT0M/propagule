@@ -752,6 +752,241 @@ fn a_mantis_never_gallops() {
     });
 }
 
+// --- Cuisse prise dans le flanc ---
+
+/// Cuisse dans le plan du tronc : 0 à la verticale sous lui, positif vers l'avant, en degrés.
+fn thigh_angle(way: Vec3) -> f64 {
+    f64::from(way.z).atan2(f64::from(-way.y)).to_degrees()
+}
+
+/// Les mammifères du banc et des espèces tirées. Peu de ces dernières ont des pattes dressées à quatre
+/// ou deux appuis : le reste de la faune se contrôle au banc, hors des tests.
+fn striders() -> Vec<Recipe> {
+    use crate::mammals::{digger, heavy, runner, stalker};
+    let drawn = (0..60_u64).map(|seed| {
+        let traits = SpeciesTraits {
+            size: 10 + (seed % 25) as u8,
+            speed: (seed * 7 % 64) as u8,
+            ..SpeciesTraits::default()
+        };
+        species_body(&traits, seed)
+    });
+    let bench = [runner(), heavy(), stalker(), digger()];
+    bench.into_iter().flatten().chain(drawn).collect()
+}
+
+/// Dépassement admis au pas, au trot et à la course, en degrés, le temps d'un poser : patte presque
+/// tendue vers son appui, la cuisse ne peut pas descendre plus sans que le pied le manque. Mesuré au
+/// pire : 12, 17 et 29.
+const THIGH_SPARE: [f64; 3] = [18.0, 22.0, 34.0];
+
+/// Au pas, au trot et à la course, la cuisse d'une patte dressée, genou devant, reste dans la peau
+/// du flanc : sous son plafond, le genou sous la hanche. Le pied posé ne bouge pas pour autant et
+/// aucun os ne s'allonge.
+#[test]
+fn a_thigh_stays_in_the_flank() {
+    let (mut seen, mut beyond) = ([0; 3], [0; 3]);
+    for (body, recipe) in striders().iter().enumerate() {
+        let Ok(probe) = rig_of(recipe) else {
+            continue;
+        };
+        // Trois paires et plus, ou pattes étalées : elles gardent leur loi.
+        if !probe.gait.is_fitted() {
+            continue;
+        }
+        let plan = Arc::clone(probe.plan());
+        let able = Capabilities::of(recipe).ground;
+        let top = able.sprint_mm_s as f64 / 1_000.0;
+        for (k, froude) in [0.12, 0.5, f64::INFINITY].into_iter().enumerate() {
+            let (mut rig, mut motion) = settled(recipe);
+            motion.speed = rig.gait.speed_at(froude).min(top);
+            go(&mut rig, &mut motion, 0.0, 240, |_| {});
+            let mut before: Vec<Option<Vec3>> = vec![None; plan.legs.len()];
+            go(&mut rig, &mut motion, 0.0, 180, |rig| {
+                for (i, leg) in plan.legs.iter().enumerate() {
+                    let rest = plan.bones[leg.upper].direction;
+                    let upright = -rest.y > 0.75 && rest.x.abs() < 0.35 && leg.pole.z > 0.75;
+                    if leg.metapod.is_none() || plan.shelled || !upright {
+                        continue;
+                    }
+                    let case = format!("body {body}, leg {i}, froude {froude}");
+                    let [hip, knee, paw] =
+                        [leg.upper, leg.lower, leg.paw].map(|b| rig.pose()[b].origin);
+                    let base = rig.turned[leg.trunk].transpose();
+                    let angle = thigh_angle(base * (knee - hip));
+                    let most = (thigh_angle(rest) + 20.0).max(55.0) + 15.0 * rig.gait.gallop;
+                    let over = angle - most;
+                    beyond[k] += usize::from(over > 3.0);
+                    assert!(over < THIGH_SPARE[k], "{case}: {angle:.0} over {most:.0}");
+                    assert!(knee.y < hip.y, "{case}: knee over the hip");
+                    let long = plan.bones[leg.upper].length;
+                    assert!((math::distance(hip, knee) - long).abs() < 1e-3, "{case}");
+                    let planted = rig.feet()[i].planted;
+                    if let (true, Some(was)) = (planted, before[i]) {
+                        assert!(was.distance(paw) < 1e-3, "{case}: planted paw moved");
+                    }
+                    before[i] = planted.then_some(paw);
+                    seen[k] += 1;
+                }
+            });
+        }
+    }
+    assert!(seen.iter().all(|n| *n > 1_400), "{seen:?}");
+    // La borne tient le plus souvent.
+    for (beyond, seen) in beyond.iter().zip(seen) {
+        assert!(beyond * 4 < seen, "{beyond} of {seen}");
+    }
+}
+
+/// En fuite, la cadence vient au plus à cette part de la cadence du passage au galop.
+const FLEEING: f64 = 1.5;
+
+/// Foulées comptées sur les poses de pied, pas lues dans la loi.
+fn strides_per_second(rig: &mut Rig, motion: &mut Motion) -> f64 {
+    let legs = rig.plan().legs.len();
+    let images = 600;
+    let mut falls = 0;
+    go(rig, motion, 0.0, images, |rig| {
+        falls += rig.footfalls().len()
+    });
+    falls as f64 / legs as f64 / (images as f64 / 60.0)
+}
+
+/// Une grande bête court à grandes foulées lentes : au pas et au trot, la cadence ne dépasse pas
+/// celle d'un animal de cette masse au passage au galop, et en fuite elle monte à peine plus haut.
+#[test]
+fn the_cadence_follows_the_mass() {
+    use crate::mammals::{heavy, runner, stalker};
+    for recipe in [runner(), heavy(), stalker()].into_iter().flatten() {
+        let able = Ability::of(&Capabilities::of(&recipe));
+        let natural = Gait::passage(able.mass);
+        let top = Capabilities::of(&recipe).ground.sprint_mm_s as f64 / 1_000.0;
+        for (speed, most) in [
+            (0.6 * able.gallop_from, 1.0),
+            (able.gallop_from, 1.0),
+            (top, FLEEING),
+        ] {
+            let (mut rig, mut motion) = settled(&recipe);
+            motion.speed = speed;
+            go(&mut rig, &mut motion, 0.0, 240, |_| {});
+            let counted = strides_per_second(&mut rig, &mut motion);
+            assert!(
+                counted < 1.12 * most * natural,
+                "{:.0} kg at {speed:.1} m/s: {counted:.2} strides per second, {natural:.2} in life",
+                able.mass
+            );
+        }
+    }
+}
+
+/// En montée et en descente, au trot et lancé : le pied posé ne glisse pas, et aucun pied en l'air ne
+/// passe sous le sol.
+#[test]
+fn a_running_foot_follows_the_slope() {
+    use crate::mammals::{heavy, runner, stalker};
+    for (body, recipe) in [runner(), heavy(), stalker()]
+        .into_iter()
+        .flatten()
+        .enumerate()
+    {
+        let top = Capabilities::of(&recipe).ground.sprint_mm_s as f64 / 1_000.0;
+        for slope in [-0.2_f32, 0.2] {
+            for froude in [0.55, f64::INFINITY] {
+                let case = format!("body {body}, slope {slope}, froude {froude}");
+                let (mut rig, mut motion) = settled(&recipe);
+                let plan = Arc::clone(rig.plan());
+                motion.speed = rig.gait.speed_at(froude).min(0.95 * top);
+                go(&mut rig, &mut motion, slope, 240, |_| {});
+                let mut before: Vec<Option<Vec3>> = vec![None; plan.legs.len()];
+                go(&mut rig, &mut motion, slope, 300, |rig| {
+                    for (i, leg) in plan.legs.iter().enumerate() {
+                        let paw = rig.pose()[leg.paw].origin;
+                        let over = f64::from(paw.y + slope * paw.z);
+                        let thick = plan.bones[leg.paw].radius_head;
+                        assert!(over > 0.5 * thick - 0.004, "{case}: paw {i} at {over:.3}");
+                        let toes = &plan.bones[leg.paw];
+                        let tip = paw + rig.turned[leg.paw] * (toes.tail - toes.head);
+                        let clear = f64::from(tip.y + slope * tip.z) - toes.radius_tail;
+                        let planted = rig.feet()[i].planted;
+                        assert!(planted || clear > -0.01, "{case}: toes {i} at {clear:.3}");
+                        if let (true, Some(was)) = (planted, before[i]) {
+                            let slip = was.distance(paw);
+                            assert!(slip < 0.004, "{case}: paw {i} slips {slip:.3}");
+                        }
+                        before[i] = planted.then_some(paw);
+                    }
+                });
+            }
+        }
+    }
+}
+
+/// Pattes étalées, articulées, ou trois paires et plus : ni la foulée ni la cuisse ne changent de loi.
+#[test]
+fn spread_legs_keep_their_own_gait() {
+    let spread = [
+        ("slab", families::slab().unwrap()),
+        ("beads", families::beads().unwrap()),
+    ];
+    for (name, recipe) in beasts(&JOINTED).into_iter().chain(spread) {
+        let (rig, _) = settled(&recipe);
+        assert!(!rig.gait.is_fitted(), "{name}");
+    }
+}
+
+/// Vrille la plus forte entre deux os voisins, du garrot à la tête, en degrés : autour de l'os du cou,
+/// et pour la tête autour de celui qui la porte.
+fn neck_twist(rig: &Rig) -> f64 {
+    let plan = rig.plan();
+    let chain = plan.neck.iter().chain([&plan.head]);
+    let twists = chain.filter_map(|&i| {
+        let parent = plan.bones[i].parent?;
+        let own = rig.turned[parent].transpose() * rig.turned[i];
+        let held = if i == plan.head { parent } else { i };
+        Some(math::twist_about(own, plan.bones[held].direction).abs())
+    });
+    twists.fold(0.0, f64::max).to_degrees()
+}
+
+/// Un cou qui passe par la verticale ne se retourne pas : de l'arrêt à la course, en virage, bouche au
+/// sol et à la nage, aucun os n'y vrille de plus de 30° contre son voisin.
+#[test]
+fn a_neck_never_wrings() {
+    let mut necks = 0;
+    for (body, recipe) in samples().iter().chain(&striders()).enumerate() {
+        if !rig_of(recipe).is_ok_and(|rig| !rig.plan().neck.is_empty()) {
+            continue;
+        }
+        necks += 1;
+        let top = Capabilities::of(recipe).ground.sprint_mm_s as f64 / 1_000.0;
+        for (froude, turn_rate) in [(0.12, 0.0), (0.5, 0.8), (f64::INFINITY, 0.0)] {
+            let (mut rig, mut motion) = settled(recipe);
+            motion.speed = rig.gait.speed_at(froude).min(top);
+            motion.turn_rate = turn_rate;
+            go(&mut rig, &mut motion, 0.0, 180, |rig| {
+                let twist = neck_twist(rig);
+                assert!(twist < 30.0, "body {body}, froude {froude}: {twist:.0}");
+            });
+        }
+        let (mut rig, mut motion) = settled(recipe);
+        for image in 0..60 {
+            let weight = math::smoothstep(0.0, 45.0, f64::from(image));
+            rig.reach(bite(&rig, &motion, -0.15, weight));
+            go(&mut rig, &mut motion, 0.0, 1, |_| {});
+            let twist = neck_twist(&rig);
+            assert!(twist < 30.0, "body {body}, mouth down: {twist:.0}");
+        }
+        let (mut rig, mut motion) = settled(recipe);
+        (motion.swimming, motion.speed) = (true, 0.8);
+        (motion.pitch, motion.crest) = (20_f64.to_radians(), 55_f64.to_radians());
+        go(&mut rig, &mut motion, 0.0, 120, |rig| {
+            let twist = neck_twist(rig);
+            assert!(twist < 30.0, "body {body}, swimming: {twist:.0}");
+        });
+    }
+    assert!(necks > 20, "{necks}");
+}
+
 // --- Appuis choisis ---
 
 /// Deux ou quatre pattes choisies, courtes ou longues, avec et sans queue : la bouche touche le sol,
@@ -1026,6 +1261,63 @@ fn a_body_held_on_a_steep_face_stops_skidding() {
         assert!(falls[0] > 0 && falls[2] > 0, "{falls:?}");
     }
 }
+
+/// Couché sur un versant de 45 et de 55°, face à l'aval, de flanc et de dos : le pied affiché touche la
+/// roche, de l'articulation au bout des doigts, et la patte d'amont tient griffes vers l'amont.
+#[test]
+fn a_sliding_paw_lies_on_the_rock() {
+    use std::f64::consts::{FRAC_PI_2, PI};
+    let mut upward = 0;
+    for (body, recipe) in sliders().iter().enumerate() {
+        for degrees in [45.0_f32, 55.0] {
+            for heading in [0.0, FRAC_PI_2, PI] {
+                let case = format!("body {body}, {degrees} deg, heading {heading:.1}");
+                let tan = degrees.to_radians().tan();
+                let far = f32::INFINITY;
+                let hill = Hill { top: tan, tan, far };
+                let normal = Vec3::new(0.0, 1.0, tan).normalize();
+                let uphill = Vec3::new(0.0, tan, -1.0).normalize();
+                let mut rig = rig_of(recipe).unwrap();
+                // Une patte qui vient de décrocher se tourne encore : la règle vaut en moyenne.
+                let mut climbs: Vec<f32> = Vec::new();
+                slither(&mut rig, hill, heading, 240, |rig, _| {
+                    if rig.slide.share() < 1.0 {
+                        return;
+                    }
+                    let plan = rig.plan();
+                    let high = |leg: &plan::Leg| rig.pose()[leg.upper].origin.dot(uphill);
+                    let mean = plan.legs.iter().map(high).sum::<f32>() / plan.legs.len() as f32;
+                    for (leg, foot) in plan.legs.iter().zip(rig.feet()) {
+                        if !foot.planted || leg.metapod.is_none() {
+                            continue;
+                        }
+                        let paw = &plan.bones[leg.paw];
+                        let joint = rig.pose()[leg.paw].origin;
+                        let toes = rig.turned[leg.paw] * (paw.tail - paw.head);
+                        let off = |at: Vec3| f64::from((at.y - hill.height(at.z)) * normal.y);
+                        let gap = off(joint) - 0.85 * paw.radius_head;
+                        assert!(gap.abs() < PAW_OFF, "{case}: paw {gap:.3} m off the rock");
+                        let tip = off(joint + toes) - paw.radius_tail;
+                        assert!(tip < PAW_OFF, "{case}: toes {tip:.3} m off the rock");
+                        if high(leg) > mean + 0.2 * plan.hip_height as f32 {
+                            climbs.push(toes.normalize().dot(uphill));
+                        }
+                    }
+                });
+                upward += climbs.len();
+                let climb = climbs.iter().sum::<f32>() / climbs.len().max(1) as f32;
+                assert!(
+                    climbs.is_empty() || climb > 0.1,
+                    "{case}: claws point down, {climb:.2}"
+                );
+            }
+        }
+    }
+    assert!(upward > 1_000, "{upward}");
+}
+
+/// Jour admis entre la roche et le pied qui glisse, en mètres.
+const PAW_OFF: f64 = 0.03;
 
 /// Un corps qui glisse à peine en courant court encore ; un corps en l'air ne glisse pas.
 #[test]

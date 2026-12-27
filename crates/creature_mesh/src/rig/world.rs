@@ -35,6 +35,8 @@ pub struct Ability {
     pub dive_speed: f64,
     /// Il nage en ramant des pattes, et non de la queue.
     pub paddles: bool,
+    /// En kilogrammes : la cadence des pattes en dépend.
+    pub mass: f64,
 }
 
 impl Ability {
@@ -45,6 +47,7 @@ impl Ability {
             jump_speed: si(able.jump.speed_mm_s),
             dive_speed: si(able.swim.dive_mm_s).max(0.1),
             paddles: able.swim.mode == SwimMode::Paddle,
+            mass: si(able.mass_g),
         }
     }
 }

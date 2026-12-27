@@ -2,7 +2,7 @@
 
 use super::math::*;
 use super::{quickened, BodyPlan, Motion, Rig, Whim};
-use fast_surface_nets::glam::{Vec2, Vec3};
+use fast_surface_nets::glam::{Mat3, Vec2, Vec3};
 use std::f64::consts::{PI, TAU};
 
 const HEAD_YAW: f64 = 1.25;
@@ -10,6 +10,11 @@ const HEAD_YAW: f64 = 1.25;
 const MAST_BODY_SHARE: f32 = 0.12;
 /// Cou relevé d'où la nuque du nageur suit tout à fait le tronc penché, en radians.
 const CREST_FULL: f64 = 0.1;
+/// Le cou relevé du nageur se partage : part prise par le haut du dos, part rendue par la tête, qui
+/// lève un peu le nez, et creux du cou en S (0 : droit). Sinon tout casse au garrot et à la nuque.
+const CREST_BACK: f64 = 0.35;
+const CREST_SKULL: f64 = 0.20;
+const CREST_CURVE: f64 = 0.60;
 
 impl Rig {
     pub(super) fn pose_tail(&mut self, plan: &BodyPlan, motion: &Motion, delta: f64) {
@@ -171,10 +176,6 @@ impl Rig {
         // À bout de souffle, le cou tombe et la tête hoche au rythme du halètement.
         let spent = clamp((0.85 - motion.breath) / 0.6, 0.0, 1.0);
         self.gasp = lerp(self.gasp, spent, ease(3.0, delta));
-        if !plan.neck.is_empty() {
-            self.pose_neck(plan, motion, root, chest, look);
-        }
-        let at = self.on_bone(plan, skull.parent.unwrap_or(chest), skull.head);
         // La tête garde son assiette dans le monde : ni le tangage ni le roulis du corps n'y
         // arrivent.
         let slide = self.slide.share();
@@ -182,24 +183,37 @@ impl Rig {
             + self.pitch * lerp(0.15, 0.6, self.wet.max(self.soaring).max(slide))
             // Dos à la pente, la tête s'aligne sur le versant.
             + 0.35 * self.pitch.min(0.0) * slide
-            + self.gasp * (0.16 + 0.09 * (self.time * 9.0).sin());
+            + self.gasp * (0.16 + 0.09 * (self.time * 9.0).sin())
+            - CREST_SKULL * self.crest;
         // Au calme, la tête se penche de temps en temps, comme pour écouter.
         let listen = (self.time * 0.29).sin().powi(7) * 0.30 * (1.0 - self.moving) * (1.0 - slide);
         let steady = about_up(motion.heading + f64::from(look.x))
             * about_side(nod)
             * about_ahead(self.roll * 0.25 - f64::from(look.x) * 0.10 + listen);
+        if !plan.neck.is_empty() {
+            self.pose_neck(plan, motion, [root, plan.bones[chest].tail], chest, look);
+            self.roll_neck(plan, &plan.neck, steady);
+        }
+        let at = self.on_bone(plan, skull.parent.unwrap_or(chest), skull.head);
         self.place(plan, plan.head, steady, at);
     }
 
+    /// De combien le dos se relève à la cote `z` du repos pour porter la tête du nageur.
+    pub(super) fn crested(&self, plan: &BodyPlan, z: f64) -> f64 {
+        let rear = f64::from(plan.bones[plan.trunk[0]].head.z);
+        let front = f64::from(plan.bones[plan.trunk[plan.trunk.len() - 1]].tail.z);
+        CREST_BACK * self.crest * smoothstep(0.4, 1.0, (z - rear) / (front - rear))
+    }
+
+    /// Place les os du cou, sans leur roulis. `root` : le garrot posé, puis au repos.
     fn pose_neck(
         &mut self,
         plan: &BodyPlan,
         motion: &Motion,
-        root: Vec3,
+        [root, rest_root]: [Vec3; 2],
         chest: usize,
         look: Vec2,
     ) {
-        let rest_root = plan.bones[chest].tail;
         let arm = plan.bones[plan.head].head - rest_root;
         let reach = length(arm);
         // Position voulue de la nuque : celle du corps sans ses secousses, un peu tournée vers la
@@ -223,7 +237,12 @@ impl Rig {
             frame = slerp_basis(frame, self.turned[chest] * about_side(raise), slide);
             stable = mix(stable, root + frame * arm, slide);
         }
-        let rigid = root + self.turned[chest] * about_side(-self.crest) * arm;
+        let bone = &plan.bones[chest];
+        let carried = self.crested(
+            plan,
+            (f64::from(bone.head.z) + f64::from(bone.tail.z)) * 0.5,
+        );
+        let rigid = root + self.turned[chest] * about_side(carried - self.crest) * arm;
         // La nuque reste à portée du garrot : au saut, la tête part avec le corps.
         let slack = reach * lerp(0.30, 0.48, self.gait.gallop);
         let line = rigid + limit((stable - rigid) * 0.78, slack) - root;
@@ -234,10 +253,21 @@ impl Rig {
         points.clear();
         points.push(root);
         let bone = |k: usize| &plan.bones[plan.neck[k]];
+        let mut curved = Vec3::ZERO;
         for k in 0..plan.neck.len() {
-            points.push(root + frame * (bone(k).tail - rest_root));
+            // Nageur : le cou part bas, se relève en son milieu et revient vers la tête.
+            let along = (k as f64 + 0.5) / plan.neck.len() as f64;
+            let curl = CREST_CURVE * self.crest * (0.5 * PI * (PI * along).sin() - 1.0);
+            let own = bone(k).tail - bone(k).head;
+            curved += about_side(-curl) * own - own;
+            points.push(root + frame * (bone(k).tail - rest_root + curved));
         }
+        // La chaîne vise d'abord sa cible d'un bloc : sinon ses derniers os, courts, se replient seuls.
         let last = points.len() - 1;
+        let toward = arc(points[last] - root, goal - root);
+        for point in &mut points {
+            *point = root + toward * (*point - root);
+        }
         for _ in 0..4 {
             points[last] = goal;
             for k in (0..last).rev() {
@@ -251,8 +281,31 @@ impl Rig {
             }
         }
         for (k, &i) in plan.neck.iter().enumerate() {
-            self.aim(plan, i, [points[k], points[k + 1]], frame.y_axis, Vec3::Y);
+            let way = arc(plan.bones[i].direction, points[k + 1] - points[k]);
+            self.place(plan, i, way, points[k]);
         }
         self.neck = points;
+    }
+
+    /// Le roulis passe d'un os du cou au suivant, sans repère fixe : un cou dressé franchit la
+    /// verticale sans se retourner. Ce qui manque pour rejoindre l'assiette `steady` de ce que porte
+    /// `chain` se partage entre toutes les articulations. Aucun os ne change de direction.
+    pub(super) fn roll_neck(&mut self, plan: &BodyPlan, chain: &[usize], steady: Mat3) {
+        let Some(&last) = chain.last() else {
+            return;
+        };
+        let mut turned = self.turned[plan.trunk[plan.trunk.len() - 1]];
+        for &i in chain {
+            let along = plan.bones[i].direction;
+            turned = arc(turned * along, self.turned[i] * along) * turned;
+            self.place(plan, i, turned, self.pose[i].origin);
+        }
+        let left = twist_about(turned.transpose() * steady, plan.bones[last].direction);
+        let joints = (chain.len() + 1) as f64;
+        for (k, &i) in chain.iter().enumerate() {
+            let way = unit(self.turned[i] * plan.bones[i].direction);
+            let turned = about(way, left * (k + 1) as f64 / joints) * self.turned[i];
+            self.place(plan, i, turned, self.pose[i].origin);
+        }
     }
 }

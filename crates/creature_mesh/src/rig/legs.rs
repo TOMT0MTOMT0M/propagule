@@ -2,13 +2,13 @@
 
 use super::feet::Foot;
 use super::math::*;
+use super::plan::SHOULDER_SLIDE;
 use super::{BodyPlan, Leg, Rig};
 use fast_surface_nets::glam::{Mat3, Vec2, Vec3};
-use std::f64::consts::TAU;
 
 /// Une patte réelle ne se tend jamais tout à fait et ne se replie pas à plat. Entre le début de la
 /// zone et sa borne, la distance hanche-cheville est amortie : ni butée ni claquement du genou.
-const TAUT_FROM: f64 = 0.84;
+pub(super) const TAUT_FROM: f64 = 0.84;
 const TAUT: f64 = 0.955;
 const FOLD_FROM: f64 = 0.74;
 const FOLD: f64 = 0.58;
@@ -21,6 +21,18 @@ const KNEE_RAISE: f64 = 2.5;
 const KNEE_DROP: f64 = 0.8;
 /// Instant du pas où le genou est le plus plié.
 const PEAK_AT: f64 = 0.42;
+/// Cuisse d'une patte dressée, genou devant, dans le plan du tronc : angle depuis la verticale, vers
+/// l'avant, au plus haut. Chez un chat au pas, 52 à 54° (à confirmer). Un corps qui la porte déjà
+/// haute au repos (l'oiseau) garde une marge au-dessus de ce repos ; le galop en ajoute.
+const THIGH_MOST: f64 = 55.0;
+const THIGH_OVER_REST: f64 = 20.0;
+const THIGH_GALLOP: f64 = 15.0;
+/// L'amorti commence d'autant sous la borne.
+const THIGH_SOFT: f64 = 20.0;
+/// Pli du genou gardé sous une cuisse retenue, puis de combien le canon se couche pour elle, en
+/// radians : l'amorti commence, et s'arrête.
+const THIGH_FLEX: f64 = 0.45;
+const HOCK_LAID: [f64; 2] = [0.45, 0.95];
 
 /// Un os du tronc vu par les pattes : un tube à section ovale, le même que celui de la peau.
 #[derive(Clone, Copy, Debug)]
@@ -92,6 +104,24 @@ pub(super) fn ball(plan: &BodyPlan, leg: &Leg, foot: &Foot) -> Vec3 {
     foot.spot + foot.normal * plan.bones[leg.paw].radius_head as f32 * 0.85
 }
 
+/// Pli des doigts d'un pied levé, articulés en `at` : retenu juste assez pour que leur bout ne passe
+/// pas sous le sol visé. Près du sol ils restent à plat ; plus haut ils pendent, et une fois
+/// l'articulation à plus de leur longueur ils se replient librement.
+fn toes_up(plan: &BodyPlan, leg: &Leg, foot: &Foot, at: Vec3) -> f64 {
+    let paw = &plan.bones[leg.paw];
+    let high = f64::from((at - foot.goal).dot(foot.normal)) - paw.radius_tail;
+    let high = (high / paw.length).max(-0.5);
+    // Un angle égal au sinus permis reste au-dessus du sol, sans l'à-coup d'un arc sinus.
+    let most = if high < 0.0 {
+        high.asin()
+    } else {
+        high + 2.0 * (high - 1.0).max(0.0)
+    };
+    let way = about_side(foot.curl) * paw.direction;
+    let down = f64::from(-way.y).atan2(f64::from(way.z));
+    foot.curl - (down - most).max(0.0)
+}
+
 /// Cheville voulue pour un pied dont les doigts s'articulent en `ball`.
 pub(super) fn ankle(plan: &BodyPlan, leg: &Leg, foot: &Foot, hip: Vec3, ball: Vec3) -> Vec3 {
     let Some(shank) = leg.metapod.map(|i| &plan.bones[i]) else {
@@ -149,6 +179,31 @@ fn unfolded(ankle: Vec3, hip: Vec3, whole: f64) -> f64 {
     (f64::from(ankle.y) - f64::from(hip.y) + high).max(0.0)
 }
 
+/// Angle d'un os dans le plan du tronc : 0 sous lui, positif vers l'avant.
+fn forward_angle(way: Vec3) -> f64 {
+    f64::from(way.z).atan2(f64::from(-way.y))
+}
+
+/// De 0 à 1 : cette patte se tient-elle sous le corps, genou devant ? Une patte étalée, un coude ou
+/// une patte articulée ne sont pas des cuisses de flanc.
+fn thigh_share(plan: &BodyPlan, leg: &Leg) -> f64 {
+    let rest = plan.bones[leg.upper].direction;
+    smoothstep(0.35, 0.75, f64::from(leg.pole.z))
+        * (1.0 - smoothstep(0.35, 0.60, f64::from(rest.x.abs())))
+}
+
+/// Point à `r` de `p` et à `s` de `q`, le plus proche de `near`. Trop loin ou trop près : sur la
+/// ligne, à `r` de `p`.
+fn meet([p, q]: [Vec3; 2], [r, s]: [f64; 2], near: Vec3) -> Vec3 {
+    let span = q - p;
+    let d = length(span).max(1e-6);
+    let axis = span / d as f32;
+    let along = clamp((d * d + r * r - s * s) / (2.0 * d), -r, r);
+    let off = near - p;
+    let side = unit(off - axis * off.dot(axis));
+    p + axis * along as f32 + side * (r * r - along * along).max(0.0).sqrt() as f32
+}
+
 /// Membre à deux os : `line`, sens de la hanche à la cheville ; où le genou se place sur elle
 /// (`along`) et de combien il s'en écarte (`bow`).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -194,7 +249,7 @@ impl Rig {
 
     /// L'épaule n'est pas soudée au tronc : elle glisse vers l'avant avec la patte et remonte sous
     /// la charge. Le bassin, lui, ne bouge qu'avec la colonne.
-    fn shoulder_slide(&self, plan: &BodyPlan, leg: &Leg, foot: &Foot) -> Vec3 {
+    pub(super) fn shoulder_slide(&self, plan: &BodyPlan, leg: &Leg, foot: &Foot) -> Vec3 {
         let wide = vec3(leg.widen * leg.side, 0.0, 0.0);
         if leg.girdle == 0 || leg.metapod.is_none() {
             return wide;
@@ -202,9 +257,9 @@ impl Rig {
         let swing = if self.flying {
             0.0
         } else {
-            (TAU * self.gait.phase(leg.girdle, leg.side)).cos() * self.moving
+            self.gait.sway(leg.girdle, leg.side) * self.moving
         };
-        wide + vec3(0.0, 0.030 * (foot.load - 0.4), 0.045 * swing) * plan.hip_height as f32
+        wide + vec3(0.0, 0.030 * (foot.load - 0.4), SHOULDER_SLIDE * swing) * plan.hip_height as f32
     }
 
     pub(super) fn pose_legs(&mut self, plan: &BodyPlan, delta: f64) {
@@ -269,6 +324,13 @@ impl Rig {
         foot.aside = mix(foot.aside, aside, ease(16.0, delta));
         ball += foot.aside * free as f32;
         ankle += foot.aside * free as f32;
+        // Le pied suit la cuisse retenue presque tout le temps qu'il est en l'air.
+        let loose = if stepping {
+            smoothstep(0.0, 0.15, t) * (1.0 - smoothstep(0.80, 1.0, t))
+        } else {
+            free
+        };
+        (ankle, ball) = self.tucked(plan, leg, [hip, ankle, ball], base, (loose, foot.normal));
         let limb = two_bones(a, b, ankle - hip);
         let excess = (distance(hip, ankle) - (a + b) * 0.985).max(0.0);
         foot.excess = if foot.planted { excess } else { 0.0 };
@@ -321,7 +383,86 @@ impl Rig {
         }
         let upright = if slide > 0.0 { yaw.y_axis } else { Vec3::Y };
         let level = arc(upright, foot.normal) * yaw;
-        self.place(plan, leg.paw, level * about_side(foot.curl), toes);
+        let curl = if stepping {
+            toes_up(plan, leg, &foot, toes)
+        } else {
+            foot.curl
+        };
+        self.place(plan, leg.paw, level * about_side(curl), toes);
+    }
+
+    /// La cuisse reste prise dans la peau du flanc : au-delà de sa borne, elle descend, et la cheville
+    /// recule avec le genou. Pied posé, l'appui ne bouge pas : c'est le canon qui se couche. Pied levé
+    /// (`free`), il suit la cheville. Rend la cheville et l'articulation des doigts.
+    fn tucked(
+        &self,
+        plan: &BodyPlan,
+        leg: &Leg,
+        limb: [Vec3; 3],
+        base: Mat3,
+        (free, normal): (f64, Vec3),
+    ) -> (Vec3, Vec3) {
+        let [hip, ankle, ball] = limb;
+        // Bouche au sol, glissade, nage et vol ont leur propre pli.
+        if plan.shelled || self.gait.sprawled() {
+            return (ankle, ball);
+        }
+        let share = thigh_share(plan, leg)
+            * (1.0 - self.crouch)
+            * (1.0 - self.slide.share())
+            * (1.0 - self.wet)
+            * (1.0 - self.soaring);
+        let (a, b) = (plan.bones[leg.upper].length, plan.bones[leg.lower].length);
+        let two = two_bones(a, b, ankle - hip);
+        let pole = base * leg.pole;
+        let pole = unit(pole - two.line * pole.dot(two.line));
+        let thigh = two.line * two.along as f32 + pole * two.bow as f32;
+        let inward = base.transpose();
+        let angle = forward_angle(inward * thigh);
+        let rest = forward_angle(plan.bones[leg.upper].direction).to_degrees();
+        let most = (rest + THIGH_OVER_REST).max(THIGH_MOST) + THIGH_GALLOP * self.gait.gallop;
+        let from = (most - THIGH_SOFT).to_radians();
+        if share <= 0.0 || angle <= from {
+            return (ankle, ball);
+        }
+        let wanted = lerp(angle, soft_cap(angle, from, most.to_radians()), share);
+        let lower = |way: Vec3, by: f64| base * (about_side(by) * (inward * way));
+        let knee = hip + lower(thigh, angle - wanted);
+        // La jambe garde sa pente, mais le genou reste plié : la cheville ne passe pas devant.
+        let mut shin = unit(ankle - knee) * b as f32;
+        let ahead = forward_angle(inward * shin) - (wanted - THIGH_FLEX);
+        // Part nulle au seuil : la retenue commence sans à-coup.
+        let held = 1.0 - (-(angle - wanted) / 0.1).exp();
+        shin = lower(shin, ahead.max(0.0) * held);
+        let near = knee + shin;
+        // Le pied levé suit, sans redescendre vers le sol, qui peut monter derrière lui.
+        let mut moved = (near - ankle) * free as f32;
+        moved.y = moved.y.max(0.0).max(climb(normal, moved));
+        let ball_now = ball + moved;
+        let shank = ankle - ball;
+        if leg.metapod.is_none() {
+            return (ankle + moved, ball_now);
+        }
+        let met = meet([knee, ball_now], [b, length(shank)], near);
+        let leaned = unit(met - ball_now) * length(shank) as f32;
+        let turn = angle_between(shank, leaned);
+        let kept = soft_cap(turn, HOCK_LAID[0], HOCK_LAID[1]) / turn.max(1e-6);
+        let laid = |part: f64| ball_now + slerp(shank, leaned, part);
+        // Jamais au bout de la patte : le pied posé serait tiré.
+        let (mut least, mut most) = (0.0, kept.min(1.0));
+        let reach = (0.965 * (a + b)).max(distance(hip, ankle));
+        if distance(hip, laid(most)) > reach {
+            for _ in 0..10 {
+                let half = 0.5 * (least + most);
+                if distance(hip, laid(half)) > reach {
+                    most = half;
+                } else {
+                    least = half;
+                }
+            }
+            most = least;
+        }
+        (laid(most), ball_now)
     }
 
     /// Cheville d'une patte pliée à fond sous un tronc descendu : le métapode se couche, juste ce
@@ -412,7 +553,11 @@ impl Rig {
         let mut at = hip + unit(ankle - hip) * long as f32;
         // Le pied dégage le sol et ses pierres : il remonte s'il le faut, sans cassure.
         let [ball_y, at_y, ankle_y, spot_y] = [ball.y, at.y, ankle.y, foot.spot.y].map(f64::from);
-        let under = foot.clear + ball_y - spot_y - (ball_y + at_y - ankle_y);
+        let mut under = foot.clear + ball_y - spot_y - (ball_y + at_y - ankle_y);
+        if self.gait.is_fitted() {
+            // Repoussé en amont, il trouve le sol plus haut.
+            under += f64::from(climb(foot.normal, at - ankle));
+        }
         let soft = (0.002 + 0.08 * start) * plan.hip_height;
         at.y = (at_y + above(0.0, under, soft)) as f32;
         let mut held = 1.0 - smoothstep(0.60, 1.0, t);

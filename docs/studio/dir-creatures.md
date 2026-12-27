@@ -10,7 +10,7 @@ Cinq lots en cours depuis 21 h 20 (décision 170), fichiers disjoints. Détail d
 |---|---|---|
 | D1, plans de corps | commité, dans la version jouable depuis la ronde de 21 h 36 ; vu au pas dans le monde ouvert (« élevé », 1080p) : `juge` **à reprendre**, trois tiennent presque (araignée, fourmi, mante), quatre non ; suites : masse bornée (décision 200), cuirasse (R4), pièces (R11 de la spec 023) | |
 | Masse des arthropodes (décision 200) et retrait du tirage (décision 202) | **commité** (`1cee20d`), dans la version jouable depuis la ronde de 23 h 50 (`f189c0a`, PASS) ; **dû** : petit relevé des graines refusées (`monde 12`), film pour le `juge` après R11 | |
-| R6, marche : hauteur, fémur, foulée et cadence selon la masse | cause trouvée (`cuisse/diagnostic.md`), code en cours dans `cuisse/tree` | |
+| R6 : marche, cou en fuite, patte d'amont, numéro de patte | **commité** le 27/12 : 151 essais, pose du pont égale à `rig.gd` à 2 mm sur les sept corps, planches regardées (`cuisse/planche-cou-fuite.jpg`, `sc-versant.jpg`, `sc-nage.jpg`) ; **dû** : le mouvement vu en jeu, `juge` | dir-jeu enchaîne avec « boire » (`rig/drink.rs`) ; dir-son peut lire la patte de chaque pas |
 | D2, têtes, bouches en étoile comprises | **commité** le 27/12, accepté sur planches du banc ; **dû** : le jeu, après la DLL (yeux d'un corps grandi, famille Dalle) | |
 | R4, matière, cuticule des arthropodes, carapace de la tortue | matière : tests en cours ; cuticule qui suit les segments : deuxième planche regardée, une prise de finition puis commit ; carapace écrite, pas compilée | `matiere/` |
 | Peaux (font jouet) | cause trouvée (`peaux/diagnostic.md`), règles 21 à 23 de la spec 023 ; prochains lots : R2 complété, puis C5a | |

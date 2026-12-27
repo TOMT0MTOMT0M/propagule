@@ -8,6 +8,84 @@ use std::f64::consts::PI;
 
 pub const GRAVITY: f64 = 9.81;
 
+/// Hauteur des hanches en marche, en part de la hauteur debout. Nos angles au repos sont ceux d'un
+/// mi-appui en marche lente (`anatomie-mammiferes`, § 2) : une bête qui marche ne s'accroupit pas.
+/// Le plus bas ne sert qu'à gagner de la portée, lancée. Les deux valeurs sont estimées.
+const HIGHEST: f64 = 0.97;
+const LOWEST: f64 = 0.86;
+/// Cadence au passage du trot au galop : 4,19 M^-0,15 par seconde (Heglund et Taylor 1988, dans
+/// `science-du-vivant`). Au galop elle ne monte presque plus : c'est la foulée qui s'allonge.
+const PASSAGE: [f64; 2] = [4.19, -0.15];
+/// Appui le plus bref, en part du cycle : galop, puis course à deux pattes. Estimés.
+const BRIEFEST: [f64; 2] = [0.17, 0.24];
+/// Au grand trot, part de ce raccourcissement déjà permise.
+const BRISK: f64 = 0.4;
+/// Part du chemin de la loi qu'une patte en colonne garde au moins, au pas.
+const COLUMN_PATH: f64 = 0.92;
+
+/// Ce que balaie une paire de pattes dressées, en mètres.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Span {
+    /// De la hanche à l'articulation des doigts, patte presque tendue.
+    pub reach: f64,
+    /// Hauteur de la hanche au-dessus de cette articulation, debout.
+    pub height: f64,
+    pub spread: f64,
+    /// Avancée du pied devant la hanche, au repos.
+    pub ahead: f64,
+    /// Ce que l'omoplate glisse, dans chaque sens.
+    pub slide: f64,
+    /// Part de la patte en colonne : au pas, elle reste tendue et la foulée est courte.
+    pub column: f64,
+}
+
+impl Span {
+    /// Ce que le pied atteint à plat, à cette hauteur de marche, du côté où le sol descend de `grade`
+    /// par mètre.
+    fn half(self, low: f64, grade: f64) -> f64 {
+        let square = self.reach.powi(2) - self.spread.powi(2);
+        farthest(square, self.height * low, grade).max(0.1 * self.reach)
+    }
+
+    /// Chemin du corps au-dessus du pied posé, à cette hauteur.
+    fn travel(self, low: f64, grade: f64, centred: f64) -> f64 {
+        let half = self.half(low, grade) - self.ahead.abs() * (1.0 - centred) + self.slide;
+        2.0 * half.max(0.1 * self.reach)
+    }
+
+    /// Hauteur la plus basse admise, en part de celle debout. Une colonne reste tendue, mais descend
+    /// s'il le faut pour garder presque tout le chemin que veut la loi, `path`.
+    fn floor(self, froude: f64, grade: f64, centred: f64, path: f64) -> f64 {
+        let slack = self.column * (1.0 - smoothstep(0.25, 0.9, froude));
+        let slack = slack * (1.0 - smoothstep(0.0, 0.2, grade));
+        let enough = self.low(COLUMN_PATH * path, grade, centred);
+        lerp(LOWEST, HIGHEST, slack).min(enough.max(LOWEST))
+    }
+
+    /// Hauteur, en part de celle debout, qui laisse faire ce chemin.
+    fn low(self, travel: f64, grade: f64, centred: f64) -> f64 {
+        let half = travel * 0.5 + self.ahead.abs() * (1.0 - centred) - self.slide;
+        let half = half.max(0.0);
+        let square = self.reach.powi(2) - self.spread.powi(2) - half.powi(2);
+        (square.max(0.0).sqrt() - grade * half) / self.height
+    }
+}
+
+/// Distance à plat où une patte de portée `square` (au carré) touche un sol qui descend de `grade`
+/// par mètre, sa hanche à `height` au-dessus de lui. Négatif : il monte.
+pub(super) fn farthest(square: f64, height: f64, grade: f64) -> f64 {
+    let whole = 1.0 + grade * grade;
+    ((square * whole - height * height).max(0.0).sqrt() - grade * height) / whole
+}
+
+/// Pattes dressées d'un corps à une ou deux paires, et sa masse en kilogrammes.
+#[derive(Clone, Copy, Debug)]
+struct Fit {
+    mass: f64,
+    /// Train arrière, puis train avant.
+    spans: [Span; 2],
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Gait {
     pub pairs: usize,
@@ -34,6 +112,13 @@ pub struct Gait {
     lag: f64,
     /// Retard du flanc droit, train arrière puis train avant.
     flank: [f32; 2],
+    /// Pente du sol sous le corps, dans son sens de marche, sans signe : une des deux moitiés de
+    /// l'appui est en contrebas.
+    pub grade: f64,
+    /// De 0 à 1 : l'appui se centre sous la hanche dès que le corps avance.
+    pub centred: f64,
+    /// Aucun : pattes étalées ou trois paires et plus, qui gardent leur loi.
+    fit: Option<Fit>,
 }
 
 impl Gait {
@@ -55,7 +140,54 @@ impl Gait {
             gallop: 0.0,
             lag: 0.5 / pairs as f64,
             flank: [0.5; 2],
+            grade: 0.0,
+            centred: 0.0,
+            fit: None,
         }
+    }
+
+    /// Pattes dressées sous le corps : la foulée, l'appui et la hauteur se règlent ensemble, sur la
+    /// masse et sur ce que chaque paire atteint.
+    pub(super) fn fitted(mut self, mass: f64, spans: Option<[Span; 2]>) -> Self {
+        if self.pairs < 3 && !self.sprawled() {
+            self.fit = spans.map(|spans| Fit { mass, spans });
+        }
+        if self.fit.is_some() {
+            self.low = HIGHEST;
+        }
+        self
+    }
+
+    pub(super) fn is_fitted(&self) -> bool {
+        self.fit.is_some()
+    }
+
+    /// Portée d'une paire et place de reste devant la hanche à la pose, au-delà d'un appui centré.
+    pub(super) fn room(&self, pair: usize) -> f64 {
+        self.fit.map_or(f64::INFINITY, |fit| {
+            let span = fit.spans[pair.min(1)];
+            (span.travel(self.low, self.grade, self.centred) - self.stride * self.duty).max(0.0)
+                * 0.5
+        })
+    }
+
+    /// Où en est le va-et-vient de l'omoplate : 1 à la pose, -1 au lever.
+    pub(super) fn sway(&self, pair: usize, side: f64) -> f64 {
+        let phase = self.phase(pair, side);
+        if self.fit.is_none() {
+            return (2.0 * PI * phase).cos();
+        }
+        let part = if phase < self.duty {
+            phase / self.duty
+        } else {
+            1.0 + (phase - self.duty) / (1.0 - self.duty)
+        };
+        (PI * part).cos()
+    }
+
+    /// Cadence d'un animal de cette masse au passage du trot au galop, en foulées par seconde.
+    pub fn passage(mass: f64) -> f64 {
+        PASSAGE[0] * mass.max(0.001).powf(PASSAGE[1])
     }
 
     /// Pattes écartées sur le côté, genoux plus hauts que le corps.
@@ -87,6 +219,29 @@ impl Gait {
         // Galop : les postérieurs presque ensemble, puis les antérieurs, et deux temps de vol.
         duty = lerp(duty, 0.21, self.gallop);
         let blend = ease(5.0, delta);
+        // Longueur de foulée selon le nombre de Froude (Alexander).
+        let law = 2.3 * self.hip_height * froude.max(0.01).powf(0.3);
+        let wish = self
+            .fit
+            .map_or(law, |fit| law.max(speed / Self::passage(fit.mass)));
+        self.centred = lerp(self.centred, smoothstep(0.005, 0.08, froude), blend);
+        let (grade, centred, path) = (self.grade, self.centred, law * duty);
+        let floor = |span: Span| span.floor(froude, grade, centred, path);
+        let most = self.fit.map(|fit| {
+            let [rear, front] = fit
+                .spans
+                .map(|span| span.travel(floor(span), grade, centred));
+            rear.min(front)
+        });
+        if let Some(most) = most {
+            // Une foulée plus longue que ce que la patte balaie : l'appui raccourcit, le corps vole.
+            let (least, fast) = if self.pairs == 1 {
+                (BRIEFEST[1], smoothstep(1.0, 3.2, froude))
+            } else {
+                (BRIEFEST[0], self.gallop.max(BRISK * self.run))
+            };
+            duty = clamp(most / wish, lerp(duty, least.min(duty), fast), duty);
+        }
         self.duty = lerp(self.duty, duty, blend);
         let run = if self.pairs < 3 {
             smoothstep(0.4, 1.0, froude)
@@ -105,13 +260,25 @@ impl Gait {
         let lag = lerp(lerp(0.5 / pairs, tight, quick), 0.45, self.gallop);
         self.lag = lerp(self.lag, lag, blend);
         self.flank = [0.09, 0.17].map(|side| lerp(0.5, side, self.gallop) as f32);
-        // Longueur de foulée selon le nombre de Froude (Alexander), bornée par la portée.
-        let stride = 2.3 * self.hip_height * froude.max(0.01).powf(0.3);
+        // Bornée par ce que la patte atteint.
+        if let (Some(most), Some(fit)) = (most, self.fit) {
+            self.stride = wish.min(most / self.duty);
+            let travel = self.stride * self.duty;
+            let low = fit
+                .spans
+                .map(|span| span.low(travel, self.grade, self.centred));
+            let floor = floor(fit.spans[0]).min(floor(fit.spans[1]));
+            let low = clamp(low[0].min(low[1]), floor, HIGHEST);
+            self.low = lerp(self.low, low, blend);
+            self.frequency = speed / self.stride.max(0.0001);
+            self.cycle = wrap_unit(self.cycle + self.frequency * delta);
+            return;
+        }
         let room = (self.reach * 0.96).powi(2)
             - (self.hip_height * self.low).powi(2)
             - self.spread * self.spread;
         let travel = 1.65 * room.max(0.01 * self.reach * self.reach).sqrt();
-        self.stride = stride.min(travel.min(1.25 * self.reach) / self.duty);
+        self.stride = law.min(travel.min(1.25 * self.reach) / self.duty);
         self.frequency = speed / self.stride.max(0.0001);
         self.cycle = wrap_unit(self.cycle + self.frequency * delta);
     }
@@ -147,7 +314,9 @@ impl Gait {
     pub fn swing_time(&self) -> f64 {
         let scale = self.hip_height.sqrt();
         let time = (1.0 - self.duty) / self.frequency.max(0.05);
-        clamp(time, 0.16 * scale, 0.55 * scale)
+        // Une foulée longue laisse la patte plus longtemps en l'air.
+        let most = if self.fit.is_some() { 0.90 } else { 0.55 };
+        clamp(time, 0.16 * scale, most * scale)
     }
 
     pub fn stance_time(&self) -> f64 {

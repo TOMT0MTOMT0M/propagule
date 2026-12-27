@@ -46,7 +46,7 @@ pub use wings::{Fold, Wings};
 pub use world::{Ability, Air, Glance, Ground, Motion, Whim};
 
 use fast_surface_nets::glam::{Mat3, Vec2, Vec3};
-use math::{clamp, move_toward};
+use math::{clamp, climb, ease, lerp, move_toward};
 use std::fmt;
 use std::sync::Arc;
 
@@ -276,8 +276,11 @@ impl Rig {
         } else {
             able.gallop_from
         };
+        // Patte articulée d'arthropode : elle garde sa loi.
+        let spans = (!plan.shelled).then(|| [0, girdles - 1].map(|pair| plan.span(pair)));
         Self {
-            gait: Gait::new(girdles, plan.hip_height, reach, spread, gallop_from),
+            gait: Gait::new(girdles, plan.hip_height, reach, spread, gallop_from)
+                .fitted(able.mass, spans),
             feet: vec![Foot::default(); legs],
             footfalls: Vec::with_capacity(legs),
             pose: vec![Frame::IDENTITY; bones],
@@ -394,7 +397,7 @@ impl Rig {
             }
         }
         for i in 0..self.supports.len() {
-            let under = self.ground_under(&plan, i);
+            let under = self.ground_under(&plan, i, motion);
             self.supports[i].ground = under;
             self.supports[i].height = under + plan.girdles[i].stand;
         }
@@ -450,6 +453,10 @@ impl Rig {
         let walking = pace > 0.12 && !motion.flying && !afloat;
         self.moving = move_toward(self.moving, share(walking), delta * 4.0);
         if !self.flying {
+            let way = motion.forward();
+            let grade = climb(self.normals(), Vec3::new(way.x, 0.0, way.y));
+            let grade = f64::from(grade.abs()).min(0.6);
+            self.gait.grade = lerp(self.gait.grade, grade, ease(4.0, delta));
             self.gait.advance(pace, delta);
         }
         self.feel_landing(plan, motion, delta);

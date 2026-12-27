@@ -144,4 +144,4 @@ Les éjectas sont des mottes rondes posées une par case, au hasard : un bruit s
 | 12 cendre | cendre |
 | 13 neige | neige |
 
-Côté Rust, il serait utile d'exposer : la vitesse d'impact à la réception, la part de la masse portée par chaque patte, et la patte dans `footfalls`.
+Côté Rust, il serait utile d'exposer : la vitesse d'impact à la réception, et la part de la masse portée par chaque patte. La patte de chaque pas est exposée : `footfall_legs`, ou `rig.footfall_leg` pendant le signal.

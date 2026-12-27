@@ -1,6 +1,6 @@
 //! Les pieds au sol : où chacun se pose, quand il part, l'arc de son pas.
 
-use super::gait::GRAVITY;
+use super::gait::{farthest, GRAVITY};
 use super::math::*;
 use super::slide::Skid;
 use super::{quickened, BodyPlan, Footfall, Ground, Leg, Motion, Rig};
@@ -211,6 +211,28 @@ const CAST_REACH: f64 = 100.0;
 pub(super) const BIRTH_TOP: f64 = 40.0;
 const SKY_REACH: f64 = 9_000.0;
 
+/// Course d'un pied dressé en l'air. Il part de l'arrêt et y revient ; plus la foulée est longue,
+/// plus il dépasse la hanche en route : lancé, ses rampes sont brèves (part du pas), et il ne
+/// s'écarte guère plus que son appui (en demi-appuis).
+const RAMP: f64 = 0.16;
+const ASTRIDE: f64 = 1.25;
+
+/// De 0 à 1 à vitesse constante, sauf une rampe de `ramp` à chaque bout.
+fn fetch(t: f64, ramp: f64) -> f64 {
+    let rise = |t: f64| {
+        if t < ramp {
+            t * t / (2.0 * ramp * (1.0 - ramp))
+        } else {
+            (t - 0.5 * ramp) / (1.0 - ramp)
+        }
+    };
+    if t < 0.5 {
+        rise(t)
+    } else {
+        1.0 - rise(1.0 - t)
+    }
+}
+
 impl Rig {
     /// Où la patte voudrait se poser, `ahead` secondes plus tard, pour un appui de durée
     /// `stance`.
@@ -230,7 +252,13 @@ impl Rig {
         }
         // Au galop, les postérieurs se posent loin sous le ventre, les antérieurs loin devant.
         let throw = if leg.girdle == 0 { 0.28 } else { 0.12 };
-        local.z = (f64::from(local.z) + self.gait.gallop * plan.hip_height * throw) as f32;
+        let throw = (throw * plan.hip_height).min(self.gait.room(leg.girdle));
+        local.z = (f64::from(local.z) + self.gait.gallop * throw) as f32;
+        if self.gait.is_fitted() {
+            // En marche, l'appui se centre sous la hanche : la patte balaie autant devant que derrière.
+            let ahead = f64::from(leg.contact.z - plan.bones[leg.upper].head.z);
+            local.z = (f64::from(local.z) - ahead * self.gait.centred) as f32;
+        }
         let yaw = motion.heading + motion.turn_rate * time;
         let middle = motion.heading + motion.turn_rate * time * 0.5;
         let travel = vec3(middle.sin(), 0.0, middle.cos()) * motion.speed as f32 * time as f32;
@@ -297,10 +325,37 @@ impl Rig {
         (found, hit.is_some())
     }
 
-    pub(super) fn ground_under(&self, plan: &BodyPlan, girdle: usize) -> f64 {
+    /// Normale moyenne du sol sous les pieds.
+    pub(super) fn normals(&self) -> Vec3 {
+        unit(self.feet.iter().map(|foot| foot.normal).sum())
+    }
+
+    pub(super) fn ground_under(&self, plan: &BodyPlan, girdle: usize, motion: &Motion) -> f64 {
         let legs = &plan.girdles[girdle].legs;
-        let share = |i: &usize| self.feet[*i].floor() / legs.len() as f64;
+        let share = |i: &usize| self.floor_under(plan, *i, motion) / legs.len() as f64;
         legs.iter().map(share).sum()
+    }
+
+    /// Sol que cette patte connaît, sous sa hanche. En marche sur une pente, un pied se pose loin
+    /// devant, donc plus bas ou plus haut : le tronc ne doit pas y aller d'avance.
+    pub(super) fn floor_under(&self, plan: &BodyPlan, index: usize, motion: &Motion) -> f64 {
+        let foot = &self.feet[index];
+        let floor = foot.floor();
+        if !self.gait.is_fitted() {
+            return floor;
+        }
+        let hip = self.motor_point(motion, plan.bones[plan.legs[index].upper].head);
+        let below = if foot.planted {
+            f64::from(foot.spot.y + climb(foot.normal, hip - foot.spot))
+        } else {
+            let way = foot.goal - foot.from;
+            let flat = f64::from(way.x * way.x + way.z * way.z).max(1e-6);
+            let off = hip - foot.from;
+            let at = f64::from(off.x * way.x + off.z * way.z) / flat;
+            let [from, goal] = [foot.from.y, foot.goal.y].map(f64::from);
+            lerp(from, goal, clamp(at, 0.0, 1.0))
+        };
+        lerp(floor, below, self.gait.centred)
     }
 
     pub(super) fn advance_feet(
@@ -327,6 +382,8 @@ impl Rig {
         };
         let scale = plan.hip_height.min(1.0);
         let duty = self.gait.duty;
+        // Pied posé un peu tôt : il passe derrière la hanche bien avant la fin de l'appui.
+        let soon = if self.gait.is_fitted() { 0.2 } else { 0.55 };
         let settled = |foot: &Foot| foot.planted && foot.skid.wait <= 0.0;
         let all_down = self.feet.iter().all(settled);
         let stray = if !walking && all_down {
@@ -354,7 +411,7 @@ impl Rig {
                     lift = (into > 0.0 && into < 0.6)
                         || (foot.excess > 0.015 * scale && behind)
                         || late
-                        || (behind && taut && phase > duty * 0.55);
+                        || (behind && taut && phase > duty * soon);
                 }
                 // Fin de glissade : la patte étalée revient sous le corps.
                 let catches = Self::catches(&mut foot, delta);
@@ -482,7 +539,10 @@ impl Rig {
             foot.clearance = (f64::from(probe.y) - highest).max(0.0);
         }
         // Le pied part de l'arrêt et y revient : aucune cassure de vitesse au lever ni à la pose.
-        let along = smoothstep(0.0, 1.0, t.powf(0.94));
+        let mut along = smoothstep(0.0, 1.0, t.powf(0.94));
+        let striding = self.gait.is_fitted() && foot.brief == 0.0 && foot.skid.hasty == 0.0;
+        let fast = if striding { self.gait.run } else { 0.0 };
+        along = lerp(along, fetch(t, RAMP), fast);
         let arc = (PI * t.powf(0.86)).sin().powi(2);
         let froude = self.gait.froude;
         let mut lift = plan.hip_height * lerp(0.11, 0.18, clamp(froude, 0.0, 1.0));
@@ -497,6 +557,13 @@ impl Rig {
         let goal_y = f64::from(foot.goal.y);
         foot.level = lerp(foot.level, goal_y, ease(4.0, delta / duration));
         let over = lerp(foot.level, goal_y, smoothstep(0.6, 1.0, t));
+        // Une longue foulée traverse la pente : le pied suit le sol, sans retard.
+        let follow = if striding {
+            fast.max(smoothstep(0.02, 0.1, self.gait.grade))
+        } else {
+            0.0
+        };
+        let over = lerp(over, goal_y, follow);
         foot.spot.y = lerp(f64::from(foot.from.y), over, along) as f32;
         let gallop = self.gait.gallop;
         let low = f64::from(foot.spot.y);
@@ -512,10 +579,22 @@ impl Rig {
             } else {
                 0.14 * (PI * clamp((t - 0.3) / 0.7, 0.0, 1.0)).sin().powi(2)
             };
-            foot.spot += ahead * (throw * gallop * plan.hip_height) as f32;
+            foot.spot += ahead * (throw * gallop * (1.0 - fast) * plan.hip_height) as f32;
             // En plein vol, les pieds quittent franchement le sol avec le corps.
             let rise = self.gait.flight() * 0.20 * plan.hip_height * (PI * t).sin().powi(2);
             foot.spot.y = (f64::from(foot.spot.y) + rise) as f32;
+        }
+        if fast > 0.0 {
+            let ahead = vec3(motion.heading.sin(), 0.0, motion.heading.cos());
+            let hip = self.pose[leg.upper].origin + self.velocity * delta as f32;
+            let off = f64::from((foot.spot - hip).dot(ahead));
+            let half = (0.5 * self.gait.stride * self.gait.duty).max(0.1 * leg.reach);
+            let near = soft_cap(off.abs(), half, ASTRIDE * half).copysign(off);
+            let held = fast * smoothstep(0.0, 0.2, t) * (1.0 - smoothstep(0.8, 1.0, t));
+            let mut back = ahead * ((near - off) * held) as f32;
+            back.y = climb(foot.normal, back);
+            foot.spot += back;
+            foot.clear += f64::from(back.y);
         }
         foot.normal = unit(mix(foot.normal, foot.goal_normal, ease(12.0, delta)));
         if t >= 1.0 {
@@ -562,7 +641,18 @@ impl Rig {
         let hip = now + self.velocity * ahead as f32;
         let drop = f64::from(now.y) - foot.level;
         let far = (leg.safe_reach * 0.93).powi(2) - drop * drop;
-        let most = far.max(0.01 * leg.reach * leg.reach).sqrt();
+        let mut most = far.max(0.01 * leg.reach * leg.reach).sqrt();
+        if self.gait.is_fitted() {
+            // Hanche au-dessus de son propre sol ; le pied se pose devant, plus bas en descente.
+            let last = if foot.planted { foot.spot } else { foot.from };
+            let under = last.y + climb(foot.normal, now - last);
+            let sole = 0.85 * plan.bones[leg.paw].radius_head;
+            let high = f64::from(now.y - under) - sole;
+            let out = unit(Vec3::new(at.x - hip.x, 0.0, at.z - hip.z));
+            let grade = -f64::from(climb(foot.normal, out));
+            let reach = leg.stretch(plan);
+            most = farthest(reach * reach, high, grade).max(0.1 * leg.reach);
+        }
         let span = limit2(Vec2::new(at.x - hip.x, at.z - hip.z), most);
         Vec3::new(hip.x + span.x, at.y, hip.z + span.y)
     }

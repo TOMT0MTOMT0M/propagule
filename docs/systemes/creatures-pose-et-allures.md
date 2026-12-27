@@ -34,11 +34,103 @@ Une seule loi pour tous les corps : une vague qui remonte de l'arrière vers l'a
 
 La vitesse est lue en nombre de Froude : même allure à toutes les tailles. Le galop n'existe que si le corps en est capable (`gallop_from`, des capacités) et avec deux paires, jamais sur des pattes articulées (la mante).
 
+### Foulée, cadence et hauteur de marche
+
+Pour un corps à une ou deux paires de pattes dressées sous lui (`Gait.fit`). Les pattes étalées, articulées et les trois paires et plus gardent leur loi d'avant.
+
+1. **Foulée voulue** : la plus longue de deux lois, `2,3·h·Fr^0,3` et `vitesse ÷ 4,19·M^-0,15`. La seconde donne la cadence d'un animal de cette masse au passage du trot au galop ; au-delà la cadence ne monte presque plus, c'est la foulée qui s'allonge.
+2. **Chemin que la patte balaie** pendant l'appui (`Span`) : patte presque tendue, canon redressé, plus le glissement de l'omoplate, pour la hanche la plus basse admise (`LOWEST`). La paire la plus courte décide.
+3. **Appui** : si la foulée voulue dépasse ce chemin, l'appui se raccourcit et le corps vole, jamais sous `BRIEFEST` ; au grand trot, une part seulement (`BRISK`). La foulée est rognée seulement après.
+4. **Hauteur** : la plus haute qui laisse faire ce chemin, entre `LOWEST` et `HIGHEST`. Une patte en colonne (très gros animal, tatou) reste tendue au pas, mais descend s'il le faut pour garder `COLUMN_PATH` du chemin de la loi : sinon elle trottine. En marche, l'appui se centre sous la hanche, qui a donc moins à descendre.
+5. **Pente** : `Gait.grade`, lue sur les pieds, sans signe. Une moitié de l'appui est en contrebas : la portée se calcule sur le sol incliné (`farthest`), et la hanche descend d'autant. Le tronc se tient au-dessus du sol **sous la hanche**, pas sous le pied posé loin devant (`floor_under`), et il avance avec la pente au lieu de traîner derrière. Un pied en l'air suit la pente, et ce qui le déplace le remonte d'autant.
+
+### Cuisse prise dans le flanc
+
+Le haut de la cuisse d'un mammifère est dans la peau du tronc : au-delà d'un certain angle, le genou sort du flanc en boule. `_tucked` (`rig.gd`) et `tucked` (`legs.rs`) bornent en douceur l'angle du fémur vers l'avant, dans le plan du tronc : 55° ou 20° de plus qu'au repos, le plus grand des deux, et 15° de plus au galop. Pied posé, l'appui ne bouge pas et c'est le canon qui se couche ; pied levé, il suit. Au poser, une patte tendue au bout de ses os ne laisse pas la cuisse descendre plus : le pied glisserait. Elle peut alors dépasser sa borne. La règle vaut pour toute patte dressée, genou devant ; pas pour une patte étalée, articulée ou un coude.
+
+### Pied en l'air, lancé
+
+Un pied part de l'arrêt et y revient. Avec une foulée longue, il dépassait beaucoup la hanche devant et derrière, et la jambe se tordait. Lancé, ses rampes sont plus brèves (`RAMP`) et il ne s'écarte guère plus que son appui (`ASTRIDE`), dans `feet.rs` et `rig.gd`.
+
+| Valeur | Réglage | D'où |
+|---|---|---|
+| Cadence au passage trot-galop | 4,19·M^-0,15 Hz | [science du vivant](../references/science-du-vivant.md), « Fréquence de foulée à ce passage », l. 107 |
+| Foulée selon Froude | 2,3·h·Fr^0,3 | [biomécanique](../references/biomecanique.md), l. 45, citée [C] : coefficient non vérifié à la source |
+| `HIGHEST` | 0,97 | estimé : les angles de repos de la fiche [anatomie des mammifères](../references/anatomie-mammiferes.md), § 2, l. 56, sont pris à mi-appui en marche lente |
+| `LOWEST` | 0,86 | estimé |
+| `BRIEFEST` | 0,17 et 0,24 (bipède) | estimé |
+| `BRISK`, `COLUMN_PATH` | 0,4 et 0,92 | estimés |
+| `THIGH_MOST` | 55° | estimé, d'après 52 à 54° chez un chat au pas (extrait, à confirmer) |
+| `THIGH_OVER_REST`, `THIGH_GALLOP`, `HOCK_LAID` | 20°, 15°, 0,95 rad | estimés |
+| `RAMP`, `ASTRIDE` | 0,16 du pas, 1,25 demi-appui | estimés |
+
+### Avant et après (26/12/2026)
+
+Banc hors écran, sol plat. Hanche : part de la hauteur debout. Cadence en foulées par seconde ; « comptée » sur les poses de pied. `4,19·M^-0,15` vaut au passage du trot au galop : au pas et au trot, une cadence plus basse est normale. Vitesses inchangées.
+
+| Corps | Allure | Vitesse (m/s) | Hanche moyenne | Foulée (m) | Cadence réglée | Cadence comptée | 4,19·M^-0,15 | Appui | Fémur au plus haut |
+|---|---|---|---|---|---|---|---|---|---|
+| 32, 250 kg | pas | 0,95 | 0,87 → 0,93 | 0,93 → 0,93 | 1,02 → 1,02 | 1,02 → 1,02 | 1,83 | 0,68 → 0,68 | 105° → 70° |
+| 32, 250 kg | trot | 2,03 | 0,87 → 0,87 | 1,29 → 1,47 | 1,58 → 1,38 | 1,77 → 1,50 | 1,83 | 0,54 → 0,54 | 105° → 75° |
+| 32, 250 kg | passage | 5,33 | 0,91 → 0,96 | 2,62 → 2,91 | 2,03 → 1,83 | 2,23 → 2,02 | 1,83 | 0,22 → 0,22 | 110° → 78° |
+| 32, 250 kg | fuite | 7,01 | 0,92 → 0,93 | 3,09 → 3,83 | 2,27 → 1,83 | 2,50 → 1,98 | 1,83 | 0,21 → 0,21 | 114° → 89° |
+| 45, 169 kg | pas | 0,72 | 0,84 → 0,91 | 0,50 → 0,54 | 1,46 → 1,34 | 1,45 → 1,35 | 1,94 | 0,68 → 0,68 | 88° → 57° |
+| 45, 169 kg | trot | 1,55 | 0,83 → 0,84 | 0,63 → 0,85 | 2,47 → 1,81 | 2,45 → 2,00 | 1,94 | 0,54 → 0,54 | 76° → 61° |
+| 45, 169 kg | passage | 4,40 | 0,87 → 0,90 | 1,51 → 2,27 | 2,92 → 1,94 | 3,12 → 2,10 | 1,94 | 0,22 → 0,20 | 87° → 67° |
+| 45, 169 kg | fuite | 6,70 | 0,87 → 0,91 | 1,60 → 2,71 | 4,17 → 2,47 | 4,55 → 2,62 | 1,94 | 0,21 → 0,17 | 91° → 70° |
+| 7, 520 kg | pas | 0,97 | 0,83 → 0,90 | 0,88 → 0,96 | 1,10 → 1,00 | 1,07 → 1,07 | 1,64 | 0,68 → 0,68 | 90° → 60° |
+| 7, 520 kg | trot | 2,07 | 0,82 → 0,83 | 1,11 → 1,52 | 1,86 → 1,36 | 1,85 → 1,50 | 1,64 | 0,54 → 0,53 | 88° → 67° |
+| 7, 520 kg | passage | 5,48 | 0,86 → 0,90 | 2,67 → 3,34 | 2,05 → 1,64 | 2,20 → 1,82 | 1,64 | 0,22 → 0,22 | 98° → 69° |
+| 7, 520 kg | fuite | 6,64 | 0,87 → 0,88 | 2,85 → 4,05 | 2,33 → 1,64 | 2,55 → 1,75 | 1,64 | 0,21 → 0,20 | 96° → 71° |
+| 37, 485 kg | pas | 1,05 | 0,82 → 0,90 | 1,13 → 1,14 | 0,93 → 0,92 | 0,93 → 0,97 | 1,66 | 0,68 → 0,68 | 89° → 57° |
+| 37, 485 kg | trot | 2,24 | 0,82 → 0,84 | 1,43 → 1,79 | 1,57 → 1,25 | 1,55 → 1,38 | 1,66 | 0,54 → 0,54 | 89° → 66° |
+| 37, 485 kg | passage | 5,83 | 0,86 → 0,93 | 3,18 → 3,52 | 1,83 → 1,66 | 2,00 → 1,82 | 1,66 | 0,22 → 0,22 | 98° → 68° |
+| 37, 485 kg | fuite | 8,09 | 0,87 → 0,89 | 3,67 → 4,88 | 2,21 → 1,66 | 2,42 → 1,80 | 1,66 | 0,21 → 0,20 | 105° → 73° |
+| 48 (graine 2), bipède, 37 kg | pas | 0,65 | 0,95 → 0,96 | 0,43 → 0,43 | 1,49 → 1,49 | 1,45 → 1,45 | 2,44 | 0,69 → 0,69 | 100° → 81° |
+| 48 (graine 2), bipède, 37 kg | trot | 1,39 | 0,94 → 0,95 | 0,69 → 0,69 | 2,02 → 2,02 | 2,00 → 2,00 | 2,44 | 0,57 → 0,57 | 96° → 65° |
+| 48 (graine 2), bipède, 37 kg | fuite | 6,72 | 0,94 → 0,89 | 1,50 → 2,62 | 4,48 → 2,56 | 5,05 → 2,95 | 2,44 | 0,32 → 0,24 | 87° → 79° |
+| runner, 51 kg | pas | 0,85 | 0,84 → 0,93 | 0,75 → 0,75 | 1,13 → 1,13 | 1,12 → 1,12 | 2,32 | 0,68 → 0,68 | 108° → 70° |
+| runner, 51 kg | trot | 1,83 | 0,83 → 0,87 | 1,04 → 1,19 | 1,75 → 1,54 | 1,75 → 1,62 | 2,32 | 0,54 → 0,54 | 108° → 74° |
+| runner, 51 kg | passage | 4,76 | 0,87 → 0,97 | 2,11 → 2,11 | 2,26 → 2,26 | 2,38 → 2,50 | 2,32 | 0,22 → 0,22 | 117° → 83° |
+| runner, 51 kg | fuite | 9,85 | 0,88 → 0,90 | 2,67 → 4,03 | 3,69 → 2,44 | 4,05 → 2,60 | 2,32 | 0,21 → 0,17 | 120° → 103° |
+| stalker, 17 kg | pas | 0,69 | 0,83 → 0,90 | 0,46 → 0,49 | 1,48 → 1,41 | 1,48 → 1,55 | 2,74 | 0,68 → 0,68 | 89° → 60° |
+| stalker, 17 kg | trot | 1,47 | 0,82 → 0,83 | 0,59 → 0,77 | 2,51 → 1,91 | 2,50 → 2,10 | 2,74 | 0,54 → 0,54 | 91° → 66° |
+| stalker, 17 kg | passage | 3,71 | 0,86 → 0,95 | 1,34 → 1,36 | 2,77 → 2,73 | 2,98 → 2,98 | 2,74 | 0,22 → 0,22 | 101° → 67° |
+| stalker, 17 kg | fuite | 7,62 | 0,84 → 0,89 | 1,50 → 2,46 | 5,08 → 3,10 | 5,45 → 3,33 | 2,74 | 0,21 → 0,17 | 107° → 83° |
+| heavy (colonne), 1057 kg | pas | 0,99 | 0,96 → 0,93 | 0,71 → 0,94 | 1,39 → 1,06 | 2,05 → 1,07 | 1,47 | 0,68 → 0,68 | 51° → 48° |
+| heavy (colonne), 1057 kg | trot | 2,13 | 0,89 → 0,87 | 0,90 → 1,55 | 2,36 → 1,37 | 2,75 → 1,55 | 1,47 | 0,54 → 0,52 | 48° → 53° |
+| heavy (colonne), 1057 kg | passage | 5,66 | 0,87 → 0,89 | 2,17 → 3,84 | 2,60 → 1,47 | 2,73 → 1,57 | 1,47 | 0,22 → 0,22 | 66° → 62° |
+| heavy (colonne), 1057 kg | fuite | 7,14 | 0,88 → 0,90 | 2,31 → 4,84 | 3,09 → 1,47 | 3,27 → 1,57 | 1,47 | 0,21 → 0,17 | 77° → 64° |
+
+**À la plus vive allure, de 2 à 10 pattes** (95 % de la pointe, à plat, 27/12/2026). Seuls les corps à quatre pattes galopent ; les autres courent. Huit pattes : pas mesuré, aucun corps du banc n'en a. À six et dix pattes, l'ancienne loi reste : la cadence dépasse celle de leur masse, faute de foulée assez longue.
+
+| Pattes | Corps | Vitesse (m/s) | Foulée (m) | Cadence réglée | Cadence comptée | 4,19·M^-0,15 | Appui |
+|---|---|---|---|---|---|---|---|
+| 2 | bipède du film, 449 kg | 9,42 | 5,62 | 1,68 | 1,85 | 1,68 | 0,28 |
+| 4 | quadrupède du film, 494 kg | 8,95 | 5,41 | 1,65 | 1,88 | 1,65 | 0,21 |
+| 4 | runner, 51 kg | 9,85 | 4,03 | 2,44 | 2,60 | 2,33 | 0,17 |
+| 4 | heavy (colonne), 1057 kg | 7,14 | 4,84 | 1,47 | 1,57 | 1,47 | 0,17 |
+| 4 | échasses, 270 kg | 11,82 | 6,81 | 1,74 | 1,90 | 1,81 | 0,21 |
+| 6 | six pattes du film, 483 kg | 7,07 | 2,60 | 2,72 | 2,73 | 1,66 | 0,38 |
+| 10 | chapelet, 89 kg | 9,38 | 2,05 | 4,58 | 4,63 | 2,14 | 0,38 |
+
+Contrôle large : les 104 espèces des graines 1 et 2, quatre allures, à plat, en montée et en descente de 20 %. À 1 mm près, aucun pied posé ne glisse plus qu'avant, aucune articulation des doigts n'est plus enfoncée, aucun os n'est plus étiré. Médianes : cuisse au plus haut 103° → 69° au pas, 106° → 84° en fuite ; cadence en fuite 1,64 → 1,00 fois la loi. Au pas, aucune cadence ne monte.
+
+Limites connues :
+
+- **Cadence en fuite au-dessus de la loi de plus de 15 %** : 30 espèces sur 104 (102 avant). Leurs pattes sont trop courtes pour leur vitesse de pointe : corps 45 (+27 %, accepté), tatous, tortues (+74 %), belettes, blaireau, loutres. Monitors et tritons ont les pattes étalées et gardent leur loi (plus de deux fois la cadence).
+- Au poser, patte presque tendue, la cuisse dépasse encore sa borne : l'abaisser plus ferait manquer l'appui (au pire 12° au pas, 17° au trot, 29° en fuite sur les corps du test, genou sous la hanche).
+- **Trois paires de pattes et plus : inchangées**, donc non corrigées. Un petit corps tiré à six pattes (3 kg) marche hanche à 60 % de sa hauteur, genou au-dessus de la hanche.
+- Un renflement reste au genou du corps 45, au pas.
+- Dalle et chapelet : mêmes mesures qu'avant, à plat et en pente. Leurs poses avaient été comparées au bit près sur la première version, pas sur celle-ci.
+
 ## Pose
 
 - **Pieds** : posés par lancer de rayon ; cinématique à deux os ; une patte tendue à bout part en avance. L'extension et le repli sont amortis (`TAUT`, `FOLD`).
 - **Tronc** : porté par des ressorts au-dessus des appuis ; il descend puis remonte à la réception.
 - **Repos** : le poids passe d'un côté à l'autre, la tête fait des saccades, la patte déchargée se détend.
+- **Doigts d'un pied levé** (`toes_up`, `_toes_up`) : ils se redressent juste assez pour que leur bout ne passe pas sous le sol visé.
+- **Cou** : la chaîne vise d'abord sa cible d'un bloc, puis FABRIK ajuste. Sans cela, les derniers os, courts, se repliaient seuls (jusqu'à 165° entre deux voisins). Son **roulis** ne vient d'aucun repère fixe (`roll_neck`, `_roll_neck`) : il passe d'un os au suivant, et ce qui manque pour rejoindre l'assiette de la tête se partage entre toutes les articulations. Avant, il était réglé sur la verticale, et un os qui la franchissait se retournait de 180° : c'était le cou pincé des corps 45 et 48. La prise à la bouche passe par la même fonction.
 - **Tête** : garde son assiette, regarde la cible (`look_target`), tombe quand le souffle manque.
 - **Os portés** (`plan.carried`, `_pose_carried`) : mât, pédoncules, rayons d'étoile, croissant, et tout os que rien d'autre ne pose. Ils suivent leur parent d'un bloc, avec un léger ballant borné (`CARRIED_SWAY`), et leurs yeux avec eux.
 - Une chair soudée d'un bout à l'autre n'est ni un bras ni une charge : elle ne raccourcit pas le cou (`_is_carried_limb`).
@@ -54,6 +146,7 @@ Un quadrupède qui nage (cerf, chien, tapir) est presque tout entier dans l'eau 
 - **Tirant d'eau** (`draft`) : des pieds d'un corps debout à la surface. 16 % de l'épaisseur du tronc dépasse, au plus haut du dos (`BACK_OUT`). L'épaisseur est celle de la peau (`flesh.gd`), sinon le rayon des os.
 - **Assiette** : si la tête serait noyée, le nez se lève (`TRIM_LOW` à `TRIM_MOST`, 5 à 20°) et le cou se redresse (`NECK_MOST`, 55°), juste ce qu'il faut. Si cela ne suffit pas, le corps flotte plus haut, jamais noyé à moins de 55 % (`LEAST_SUNK`). Un corps à mât regarde et respire par son mât.
 - **Où l'on perd pied** (`Walker::sunk`) : à 79 % du tirant d'eau, donc d'après la forme, et non plus à 75 % de la longueur des os de patte. Le courant prend dans la même mesure. De là jusqu'au tirant d'eau entier, les pieds suivent encore le fond : aucun saut de hauteur.
+- **Cou relevé réparti** : un cou raide cassait au garrot et à la nuque. Le haut du dos prend 35 % du relèvement (`CREST_BACK`), la tête rend 20 % en levant un peu le nez (`CREST_SKULL`), et le cou fait un S : bas au départ, relevé au milieu, il revient vers la tête (`CREST_CURVE`, 0,60). La tête monte de quelques centimètres au plus : elle est un peu plus au sec que ne le calcule `buoyancy.gd`.
 - **Pattes** : celles qui rament s'étendent sous le corps (`PADDLE_REACH`) sans entrer dans le fond, sinon le genou d'une patte étalée sort de l'eau ; celles qu'on traîne sont presque tendues, plus bas que la hanche.
 - **À flot, le sol est le fond donné par le décor** (`_floor_under` rend `bed_level`) : sur la rive, un rayon s'arrêtait sur le plan posé sous la surface et le corps se tenait dessus.
 - Banc : `swim_proof.tscn`, sans affichage (`--headless`) : hauteur de la peau par rapport à l'eau, partie par partie, et sauts au bord. Options en tête de `swim_proof.gd`.
@@ -99,6 +192,8 @@ Détails : [bancs](creatures-bancs-et-planches.md).
 |---|---|
 | `TAUT_FROM`, `TAUT`, `FOLD_FROM`, `FOLD`, `LANDING_S`, `AIRBORNE_HIPS`, `HEAD_YAW` | en tête de `rig.gd` |
 | Facteur d'appui, retard entre pattes, seuils de Froude, foulée | `gait.gd`, `advance` |
+| Hauteur de marche, appui le plus bref | `HIGHEST`, `LOWEST`, `BRIEFEST` de `gait.gd` et `gait.rs` |
+| Angle de la cuisse, canon couché | `THIGH_*`, `HOCK_LAID` de `rig.gd` et `legs.rs` |
 | Souplesse musculaire | `joint_drive.gd` (cinématique ; point de remplacement pour un modèle musculaire) |
 | Vitesses, saut, souffle | Rust : `tuning.rs`, `walker.rs` |
 

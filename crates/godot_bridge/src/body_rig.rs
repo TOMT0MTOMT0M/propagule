@@ -304,6 +304,15 @@ impl BodyRig {
         })
     }
 
+    /// Rang de la patte de chaque pas de `footfalls()`, même ordre.
+    #[func]
+    fn footfall_legs(&self) -> PackedInt32Array {
+        self.placed().map_or_else(PackedInt32Array::new, |p| {
+            let falls = p.rig.footfalls().iter();
+            falls.map(|fall| fall.leg as i32).collect()
+        })
+    }
+
     /// Par patte, dans l'ordre du plan : `planted`, `spot`, `load`, `normal`.
     #[func]
     fn feet(&self) -> Array<VarDictionary> {
