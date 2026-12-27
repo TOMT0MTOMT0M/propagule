@@ -120,7 +120,6 @@ func _charge(trial: String, line: Dictionary, aside: float) -> void:
 	var way: Vector2 = line.way
 	var begin: Vector2 = line.at - way * RUN_UP + way.orthogonal() * aside
 	body.move_to(begin, atan2(way.x, way.y))
-	body.rig._hiring = false
 	_world._tread()
 	_world._camera.snap()
 	_world._camera.face(atan2(way.x, way.y))

@@ -27,6 +27,8 @@ use crate::walker::{Air, Walker};
 const FOOTFALL: usize = 8;
 /// Valeurs lues par `lead` : deux de position, puis `MOTION` de `rig_trace.gd` jusqu'à `under`.
 const LED: usize = 26;
+/// Rang de `crest` dans `lead`, après la glissade et la pente.
+const LED_CREST: usize = LED + 4;
 
 /// La pose d'un corps. Une instance par corps.
 #[derive(GodotClass)]
@@ -87,9 +89,9 @@ impl BodyRig {
 
     /// Pour un corps que le script place lui-même (`beast_motor.gd`), sans `CreatureBody.advance` :
     /// le mouvement que liront `reset` et `advance` jusqu'au prochain `lead`. `values` : x et z du
-    /// sol, puis les champs `MOTION` de `rig_trace.gd`, dans cet ordre ; quatre de plus, facultatives,
-    /// pour une glissade : sa vitesse (x, z), la pente en tangente (x, z). Faux si la liste est trop
-    /// courte ; le mouvement du corps reste alors lu.
+    /// sol, puis les champs `MOTION` de `rig_trace.gd`, dans cet ordre ; cinq de plus, facultatives :
+    /// vitesse de glissade (x, z), pente en tangente (x, z), cou relevé (radians). Faux si la liste
+    /// est trop courte ; le mouvement du corps reste alors lu.
     #[func]
     fn lead(&mut self, values: PackedFloat64Array) -> bool {
         let v = values.as_slice();
@@ -116,7 +118,7 @@ impl BodyRig {
             flying: v[14] != 0.0,
             bank: v[15],
             pitch: v[16],
-            crest: 0.0,
+            crest: v.get(LED_CREST).copied().unwrap_or(0.0),
             flap: v[19],
             beat: v[20],
             tuck: v[21],
@@ -128,6 +130,12 @@ impl BodyRig {
             lean: led_pair(v, LED + 2),
         });
         true
+    }
+
+    /// Valeurs que `lead` sait lire. Sa présence dit au script que `crest` en fait partie.
+    #[func]
+    fn led_size(&self) -> i64 {
+        LED_CREST as i64 + 1
     }
 
     /// Repose le corps, immobile et sans mémoire, là où `CreatureBody.place_at` vient de le mettre
@@ -622,6 +630,7 @@ fn is_sound(m: &Motion) -> bool {
         m.breath,
         m.bank,
         m.pitch,
+        m.crest,
         m.flap,
         m.beat,
         m.tuck,
@@ -738,6 +747,31 @@ mod tests {
         }
         // Écart large trois fois sur dix, dont 60 % dépassent l'écart étroit.
         assert!((600..840).contains(&far), "{far}");
+    }
+
+    /// Les nombres du tirage de `rig.gd` (`_advance_gaze`) : un coup d'œil toutes les 1,95 s, cap de
+    /// 0,16 rad en moyenne (0,3 × 0,275 + 0,7 × 0,11), hauteur de -0,02.
+    #[test]
+    fn whims_are_as_frequent_and_as_wide_as_the_script() {
+        const DRAWS: usize = 200_000;
+        for seed in [20 * 7919 + 4, 31 * 7919 + 2, 44 * 7919 + 4] {
+            let mut whims = Whims(seed);
+            let mut sums = [0.0_f64; 3];
+            for _ in 0..DRAWS {
+                let glance = whims.glance();
+                let [x, y] = glance.to.map(f64::from);
+                for (sum, v) in sums.iter_mut().zip([glance.pause, x.abs(), y]) {
+                    *sum += v / DRAWS as f64;
+                }
+            }
+            println!(
+                "COUPS {seed} : {:.2} par minute, {sums:.4?}",
+                60.0 / sums[0]
+            );
+            for (mean, law) in sums.into_iter().zip([1.95, 0.1595, -0.02]) {
+                assert!((mean - law).abs() < 0.005, "{seed}: {mean} for {law}");
+            }
+        }
     }
 
     #[test]

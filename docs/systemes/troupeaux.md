@@ -131,6 +131,11 @@ Le choix du cap commun coûte maintenant 90 lectures au plus par pas (compté da
 | Coût | `cargo test --release -p core_sim --test herds cost -- --ignored --nocapture` |
 | Où voir trois espèces ensemble, une territoriale, une chasseuse | `cargo test --release -p core_sim --test herds where_to -- --ignored --nocapture` (2 min) |
 
+**Pose par le pont.** Le squelette d'une bête posée est tenu par `BodyRig` (Rust), comme celui du joueur ; preuve et recentrage : [creatures-pose-rust.md](creatures-pose-rust.md), « Monde ouvert ». Deux conditions du producteur :
+
+- Les coups d'œil gardent leur fréquence et leur ampleur. Compté sur 200 000 tirages et trois graines : 30,75 à 30,79 par minute en GDScript, 30,75 à 30,83 en Rust ; cap moyen de 0,159 à 0,160 radian des deux côtés, hauteur moyenne de -0,020. Seuls les instants changent, car le générateur n'est pas le même.
+- Aucune règle et aucune sauvegarde ne lit ces instants : `HerdSim.moved` reçoit la place, le cap et la vitesse du moteur ; la sauvegarde garde la place, le cap et la vie. Une nuance : le point où une bête pose la bouche part de sa pose du moment, un coup d'œil peut donc le déplacer un peu, comme avant.
+
 ## Limites
 
 - Deux corps ne se traversent plus ([collisions-des-corps.md](collisions-des-corps.md)) ; pattes, queues et voiles, si.

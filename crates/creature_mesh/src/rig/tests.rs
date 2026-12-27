@@ -987,6 +987,46 @@ fn skids(recipe: &Recipe, tan: f32, heading: f64, case: &str) {
     );
 }
 
+/// Retenu par un corps ou un tronc sur le versant qui voudrait l'emporter, il reste couché et ne
+/// refait plus de pas sur place ; lâché, il dérape de nouveau.
+#[test]
+fn a_body_held_on_a_steep_face_stops_skidding() {
+    let tan = 50.0_f32.to_radians().tan();
+    let hill = Hill {
+        top: tan,
+        tan,
+        far: 1e6,
+    };
+    let ground = &mut |from: Vec3, _: Vec3| hill.hit(from);
+    let whim = &mut Glance::default;
+    for recipe in &samples() {
+        let mut rig = rig_of(recipe).unwrap();
+        let mut motion = Motion {
+            slide: [0.0, 4.0],
+            lean: [0.0, hill.lean(1.0)],
+            ..Motion::default()
+        };
+        rig.reset(&motion, ground);
+        let mut falls = [0; 3];
+        for image in 0..900 {
+            let part = image / 300;
+            if part != 1 {
+                motion.position[1] += motion.slide[1] * STEP as f32;
+            }
+            motion.floor_height = f64::from(hill.height(motion.position[1]));
+            motion.height = motion.floor_height;
+            rig.advance(&motion, STEP, None, ground, whim);
+            assert!(rig.slide.on);
+            // La première seconde de chaque partie : il se couche, s'arrête ou repart.
+            if image % 300 > 60 {
+                falls[part] += rig.footfalls().len();
+            }
+        }
+        assert_eq!(falls[1], 0, "{falls:?}");
+        assert!(falls[0] > 0 && falls[2] > 0, "{falls:?}");
+    }
+}
+
 /// Un corps qui glisse à peine en courant court encore ; un corps en l'air ne glisse pas.
 #[test]
 fn a_run_or_a_flight_is_not_a_slide() {

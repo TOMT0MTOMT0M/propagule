@@ -216,7 +216,6 @@ func send_hero(to: Vector2, away_from := Vector2.INF, clear := 32.0) -> void:
 		await beat()
 	var look := (away_from if away_from.is_finite() else to + Vector2.DOWN) - to
 	player.move_to(to, atan2(look.x, look.y))
-	player.rig._hiring = false
 	player.visible = false
 	await beat()
 

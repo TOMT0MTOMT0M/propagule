@@ -83,6 +83,9 @@ func fit(body: Creature) -> void:
 	var from := body.motor
 	var motor := Crouching.new()
 	motor.draft = from.draft
+	# Sans eux, `setup` remet le corps à plat : il nagerait cou baissé.
+	motor.trim = from.trim
+	motor.neck = from.neck
 	motor.setup(body.body, from.position, from.heading)
 	motor.height = from.height
 	motor.floor_height = from.floor_height

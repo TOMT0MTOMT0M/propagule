@@ -13,6 +13,8 @@ const JointDrive := preload("joint_drive.gd")
 const Flesh := preload("flesh.gd")
 const WingPose := preload("wing_pose.gd")
 const Clock := preload("clock.gd")
+## Chasseurs de la rive, placés par la règle sans que leur corps avance : leur pose reste ici.
+const PLACED := "res://shore/beast_motor.gd"
 ## Au-dessus, en vol, les pattes ne cherchent plus le sol (voir `_high_above`).
 const AIRBORNE_HIPS := 3.0
 const LANDING_S := 0.6
@@ -303,6 +305,8 @@ var _crest := 0.0
 var _soaring := 0.0
 ## Vrai tant que le choix entre le pont et le calcul d'ici reste à faire.
 var _hiring := false
+## Vrai si le pont reçoit le mouvement par `lead`, au lieu de le lire dans le corps.
+var _led := false
 var _stroke := 0.0
 ## Part de la colonne dans la nage : faible chez qui rame.
 var _sinuous := 0.3
@@ -427,19 +431,24 @@ func setup(body: Plan, motor: Motor, world: PhysicsDirectSpaceState3D) -> void:
 ## c'est elle qui dit si la rive a dû rapiécer des os oubliés (`orphan_drive.gd`). Restent ici :
 ## un corps dont le mouvement ne vient pas de `CreatureBody` (chasseur que la règle place
 ## elle-même), un corps rapiécé, un corps enregistré (la trace décrit le calcul d'ici), un corps
-## que le pont refuse.
+## que le pont refuse. Un moteur qui retouche ce que le corps a rendu (`Crouching`, la faune) passe
+## par `lead` ; un pont dont `lead` ignore `crest` baisserait le cou d'un nageur : il reste ici.
 func _hire(motor: Motor) -> void:
 	_hiring = false
 	var why := ""
-	if trace != null or motor.get_script() != Motor or motor.body() == null:
+	_led = motor.get_script() != Motor
+	if trace != null or motor.body() == null or motor.get_script().resource_path == PLACED:
 		why = "mouvement hors du corps"
+	elif _led and not ClassDB.class_has_method("BodyRig", "led_size"):
+		why = "pont sans crest"
 	elif drive.has_meta(&"orphans") and not drive.get(&"_twins").is_empty():
 		why = "os rapiécés"
 	else:
 		var made: RefCounted = ClassDB.instantiate("BodyRig")
 		if made.call("setup", motor.body(), flesh.thick, flesh.taper):
-			made.call("reset", space)
 			rust = made
+			_lead(motor)
+			made.call("reset", space)
 		else:
 			why = "refus du pont"
 	if _both:
@@ -448,20 +457,24 @@ func _hire(motor: Motor) -> void:
 
 ## Une image calculée par le pont : la pose, et ce que le reste du jeu lit dans ce squelette.
 func _advance_rust(motor: Motor, delta: float) -> bool:
-	if motor.get_script() != Motor:
-		# Le mouvement ne vient plus du corps (chasseur placé par la règle) : retour au calcul d'ici.
+	if (motor.get_script() != Motor) != _led:
+		# Le moteur a changé de nature en route : retour au calcul d'ici, qui n'a rien suivi depuis.
 		rust = null
+		_recover(motor)
 		return false
+	_lead(motor)
 	_order_rust()
 	var made: Array[Transform3D] = rust.call("advance", delta, look_target, space)
 	if made.is_empty():
 		push_warning("Rig: BodyRig refused a frame, back to GDScript")
 		rust = null
+		_recover(motor)
 		return false
 	_read_rust(made)
 	_feel_mouth()
 	var steps: PackedFloat32Array = rust.call("footfalls")
 	for k in range(0, steps.size(), 8):
+		self.steps += 1
 		footfall.emit(
 			Vector3(steps[k], steps[k + 1], steps[k + 2]),
 			Vector3(steps[k + 3], steps[k + 4], steps[k + 5]),
@@ -526,6 +539,7 @@ func advance(motor: Motor, delta: float) -> void:
 		_hire(motor)
 	var twin: Array[Transform3D] = []
 	if rust != null and _both:
+		_lead(motor)
 		_order_rust()
 		twin = rust.call("advance", delta, look_target, space)
 	elif rust != null and _advance_rust(motor, delta):
@@ -582,6 +596,7 @@ func advance(motor: Motor, delta: float) -> void:
 	if not twin.is_empty():
 		_compare(twin, motor, delta)
 	if not _sound():
+		push_warning("Rig: non-finite pose, reset")
 		_recover(motor)
 	_feel_mouth()
 	Clock.mark(&"rig.sound")
@@ -639,7 +654,6 @@ func _sound() -> bool:
 
 ## Dernier recours : tout repart de la pose de repos, à la place donnée par la simulation.
 func _recover(motor: Motor) -> void:
-	push_warning("Rig: non-finite pose, reset")
 	for value: String in ["_pitch", "_pitch_velocity", "_roll", "_roll_velocity", "_bend"]:
 		set(value, 0.0)
 	_velocity = Vector3.ZERO
@@ -2081,6 +2095,54 @@ func _order_rust() -> void:
 		rust.call("stance", mouth_brace, mouth_step)
 
 
+## Le mouvement de `motor`, dans l'ordre de `BodyRig.lead` : place, champs `MOTION` de `rig_trace.gd`
+## jusqu'à `under`, glissade et pente (x, z), cou relevé.
+func _lead(motor: Motor) -> void:
+	if not _led:
+		return
+	var footing := motor.body().footing()
+	var slide: Vector2 = footing.get("slide", Vector2.ZERO)
+	if not footing.get("sliding", false):
+		slide = Vector2.ZERO
+	var lean: Vector2 = footing.get("lean", Vector2.ZERO)
+	var values := PackedFloat64Array(
+		[
+			motor.position.x,
+			motor.position.y,
+			motor.heading,
+			motor.speed,
+			motor.turn_rate,
+			motor.acceleration,
+			motor.air,
+			motor.height,
+			motor.rise,
+			motor.floor_height,
+			motor.coil,
+			motor.breath,
+			float(motor.winded),
+			float(motor.swimming),
+			float(motor.flying),
+			motor.bank,
+			motor.pitch,
+			motor.airspeed,
+			motor.stall,
+			motor.flap,
+			motor.beat,
+			motor.tuck,
+			motor.brake,
+			motor.load,
+			motor.altitude,
+			float(motor.under),
+			slide.x,
+			slide.y,
+			lean.x,
+			lean.y,
+			motor.crest
+		]
+	)
+	rust.call("lead", values)
+
+
 ## L'origine du monde change : ce que le pont garde comme place bouge de `by`. Les places d'ici sont
 ## déplacées par `rebase.gd`. Un pont sans `shift` rend la pose au calcul d'ici.
 func shift_origin(by: Vector3) -> void:
@@ -2098,6 +2160,7 @@ func foresee(motor: Motor, target: Vector3) -> Vector3:
 	if rust != null and not _both:
 		if not rust.has_method("foresee"):
 			return Vector3.INF
+		_lead(motor)
 		_order_rust()
 		return rust.call("foresee", target)
 	var kept_pose := pose.duplicate()
@@ -2128,6 +2191,7 @@ func foresee(motor: Motor, target: Vector3) -> Vector3:
 ## écartée n'étant pas encore prise.
 func would_spread(motor: Motor, target: Vector3) -> bool:
 	if rust != null and not _both:
+		_lead(motor)
 		return rust.has_method("would_spread") and rust.call("would_spread", target)
 	var r := _reach_of(motor, target)
 	_solved(r)

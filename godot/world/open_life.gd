@@ -476,7 +476,6 @@ func _turn_to_lead() -> void:
 	var way := _den.to_local_place(sight[0]) - here
 	var heading := atan2(way.x, way.y)
 	player.move_to(here, heading)
-	player.rig._hiring = false
 	_world._camera.face(heading)
 
 

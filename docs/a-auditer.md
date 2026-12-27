@@ -24,3 +24,5 @@ Vérifications mises de côté pour aller plus vite (règle « Rythme » de `CLA
 - Pattes voisines (25/12) : un sauteur (`tests/legs.rs`, `KNOWN`) garde quelques triangles entre deux pattes, en aperçu seulement.
 - Bêtes et lacs du monde ouvert (26/12) : la conduite des troupeaux prend le plus haut lac de neuf cases (`crates/godot_bridge/src/herds.rs`, `Water::level_mm`), pas la nappe dessinée. Un creux sec près d'un lac leur est interdit ; un bras de lac à plus d'une case leur paraît sec, elles y entrent. Défaut antérieur aux vasques, vu à la relecture, pas rejoué.
 - Espèces gardées avec la partie (26/12) : le bloc (50 à 130 Ko de texte) s'écrit sur le fil du jeu avec la partie, toutes les 45 s ; coût non mesuré. À sortir du fil avec le pays (E7-3b).
+- Corps retenu par une bête ou un arbre sur un versant raide (27/12) : prouvé au banc (`open_bodies_proof.gd`), jamais vu en jeu ; deux prises manquées.
+- Naissance en altitude (27/12) : un corps né, ou déplacé, sur un sol au-dessus de 140 m ou sous -60 m est posé cent mètres à côté, avec le pont comme avec `rig.gd` (`creatures-pose-rust.md`). Correction à part ; à voir en jeu, sur une montagne, une fois entrée.

@@ -299,10 +299,10 @@ func recentre(by: Vector2i) -> void:
 			_drop(id)
 			continue
 		# Centré sur elle : le décalage ne touche que ce qui est à moins de 60 m de son centre.
-		Rebase.new(shift, Vector3(at.x, 0.0, at.y)).apply(body)
-		body.position -= shift
-		body.body.shift_to(body.motor.position)
+		Rebase.carry(body, shift)
 		body.body.walk_on(_land.ground.source, _land.ground.anchor)
+		if beast.stance._spot != Vector3.INF:
+			beast.stance._spot -= shift
 		if beast.tuft.is_finite():
 			beast.tuft -= shift
 
@@ -504,8 +504,6 @@ func _raise(id: int, kind: Kind, own_seed: int) -> void:
 func _place(body: Creature, at: Vector2, heading: float) -> void:
 	add_child(body)
 	body.setup(at, heading)
-	# Comme le joueur : le squelette du pont ne sait pas changer d'origine.
-	body.rig._hiring = false
 	body.body.walk_on(_land.ground.source, _land.ground.anchor)
 	_land.trail.add_body(body)
 
@@ -639,7 +637,6 @@ func _drive(beast: Beast, order: Dictionary, delta: float) -> void:
 		body.visible = true
 		body.move_to(at, body.motor.heading)
 		beast.stance.fit(body)
-		body.rig._hiring = false
 	var gaze: Variant = order.get("gaze")
 	body.rig.look_target = _face_of(gaze) if gaze != null else Vector3.INF
 	_graze(beast, order["posture"] == GRAZE and pace == 0.0)

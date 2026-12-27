@@ -1,6 +1,6 @@
 # La pose des créatures en Rust
 
-> **État au 22/12/2026** : porté, rejoué hors ligne, exposé à Godot par `BodyRig` (dernière section). **Pas branché dans le jeu** : Godot affiche toujours la pose de `rig.gd`.
+> **État au 27/12/2026** : le pont pose le joueur et les bêtes partout, monde ouvert compris (« Monde ouvert », en fin de page). `rig.gd` ne calcule plus que pour l'Affût et l'Aplomb de la rive, un corps rapiécé, une trace, `--rig=gdscript`, ou un pont plus ancien.
 
 Entrée : [creatures.md](creatures.md). Pourquoi : [creatures-optimisations.md](creatures-optimisations.md) (la pose pèse 70 % du temps d'un corps). Ce que fait la pose : [creatures-pose-et-allures.md](creatures-pose-et-allures.md).
 
@@ -209,7 +209,7 @@ rust.write(skeleton, position)
 
 - **Choix** : Rust par défaut dès que la DLL porte la classe (`ClassDB.class_exists("BodyRig")`, sans nom de classe dans le script : il se lit aussi avec une DLL plus ancienne). `--rig=gdscript` garde le calcul GDScript, `--rig=rust` le redemande.
 - **Restent en GDScript** : un corps dont le moteur n'est pas `motor.gd` même (`beast_motor.gd` : Affût, Aplomb) ; un corps que la rustine `orphan_drive.gd` de la rive a dû rapiécer (os oubliés trouvés à la première image, toujours calculée en GDScript : le choix se fait à la deuxième) ; un corps enregistré (`--trace`, la trace décrit le calcul GDScript) ; un corps que `BodyRig.setup` refuse ; un corps dont une image revient vide (avertissement, retour définitif).
-- **Pas recopié** : les compteurs de banc (`worst_slip`, `knee_spikes`, `steps`…) et le nom d'allure (`gait.name()`), qui restent ceux du départ. Les planches de `locomotion_proof` qui les lisent se lancent avec `--rig=gdscript`.
+- **Pas recopié** : les compteurs de banc (`worst_slip`, `knee_spikes`…), qui restent ceux du départ. `steps` compte les pas du pont depuis le 27/12. Les planches de `locomotion_proof` qui les lisent se lancent avec `--rig=gdscript`.
 - **État** : écrit, relu par `gdformat` et `gdlint`, jamais exécuté avec la classe tant que la DLL n'est pas refaite.
 
 ## Rame dans l'eau comparée (22/12/2026, 21 h 20)
@@ -255,6 +255,8 @@ Le monde ouvert rapproche son origine du joueur au-delà de 1 024 m, d'un pas de
 - La tête vise l'aval. Dos à la pente, le cou se couche et la tête s'aligne sur le versant.
 - Le corps tremble et chaque pied ratisse : la griffe tient, le corps lui échappe, elle lâche. De temps en temps une patte décroche et se replace ; ce replacement est un vrai pas (`footfalls`).
 
+Retenu par un autre corps ou un tronc, il reste couché, sans secousse ni pied qui décroche : `Slide::free` compare ce qu'il a vraiment descendu à ce que le versant demandait (au-delà de 60 %, rien ne change). Sans cela, contre une bête quatre fois plus lourde, il faisait 16 pas pour 15 cm.
+
 Tout grandit avec la vitesse. À la fin, le corps se relève et les pattes se rattrapent en deux temps, une diagonale puis l'autre. Aucun hasard : tout vient du temps écoulé.
 
 | Réglage | Valeur | Unité |
@@ -274,7 +276,7 @@ Tout grandit avec la vitesse. À la fin, le corps se relève et les pattes se ra
 
 **Limites.**
 
-- **Visible dans le monde ouvert seulement**, le seul lieu où la règle de pente agit. Il faut pour cela que `open_world.gd` engage le pont (voir « Changement d'origine »).
+- **Visible dans le monde ouvert seulement**, le seul lieu où la règle de pente agit ; le pont y pose le joueur et les bêtes depuis le 27/12.
 - `rig.gd` n'a pas la glissade. Un corps qu'il pose encore (`--rig=gdscript`, Affût, Aplomb) recule comme avant.
 - Un corps sans patte n'a pas de pose du tout (`RigError::NoLegs`) : rien à montrer.
 - Le versant est lu comme un plan sous le corps. Le ventre peut toucher une bosse entre les pieds.
@@ -287,3 +289,78 @@ Tout grandit avec la vitesse. À la fin, le corps se relève et les pattes se ra
 ## Ceintures
 
 Chaque paire de pattes forme une ceinture ; le corps est posé par la moyenne des ceintures. Une paire peut tenir à la base de la queue, hors du tronc : sa ceinture suit alors le premier os du tronc au-dessus d'elle (`plan.rs`, `body_plan.gd`). Avant le 23/12, elle lisait un os pas encore placé et le corps partait vers l'origine du monde. Test : `a_body_stands_where_it_is_put`.
+
+## Faune : mouvement par `lead` (26/12/2026)
+
+`herd_stance.gd` remplace le moteur d'une bête par `Crouching`, qui retouche ce que le corps a rendu : armement sur place, arrêt contre le joueur. `rig.gd` le confie quand même au pont, en passant son mouvement par `BodyRig.lead` avant chaque `reset`, `advance`, `foresee` et `would_spread`.
+
+- **Liste** : 31 valeurs. Les 26 premières ne changent pas, puis glissade (x, z), pente (x, z), et `crest`, le cou relevé d'un nageur. `BodyRig.led_size()` rend 31 ; sa présence dit que le pont lit `crest`.
+- **Pont sans `led_size`** : la faune reste sur `rig.gd` (`RIGHIRE … pont sans crest`). Changer de calcul au moment où une bête entre dans l'eau se verrait. Le joueur, dont le moteur est celui du corps, n'est pas concerné.
+- **Restent en GDScript** : l'Affût et l'Aplomb (`shore/beast_motor.gd`), dont le corps n'avance pas.
+- **Recentrage** : `Rebase.carry(corps, shift)`, pour le joueur et pour chaque bête (« Monde ouvert »).
+- **Régime allégé** : avec le pont, un corps lointain ou hors champ est posé à chaque image. Sauter une image sur deux ne vaut plus que pour le calcul GDScript.
+- `_find_weather` retient aussi l'échec, jusqu'à ce qu'une météo entre dans l'arbre.
+
+**Comparaison du 26/12 (`--rig=both`).** Écarts au-dessus de 2 mm, cou et tête exclus :
+
+- Banc de vol, sept corps, avec le moteur ordinaire puis celui de la faune : 27 images, toutes au départ d'un seul corps, 6,6 mm au pire. Course, vol, armement (179 images) et nage : aucune autre.
+- Nage, cou relevé de 0,48 et 0,96 rad : la bouche est à 14 et 9 mm au plus de celle du calcul GDScript, coups d'œil compris.
+- Monde ouvert, sur relief : les bouts de rayons d'une aile repliée s'écartent jusqu'à 26 mm à l'arrêt, une seconde à la fois. L'aile s'appuie sur le cou, que les coups d'œil bougent à d'autres instants : cause probable, pas isolée. Bête ramassée pour menacer : une patte à 20 mm au plus, pendant 22 images. Départ d'un corps : 15 mm au plus.
+
+## Monde ouvert (27/12/2026)
+
+Le pont pose le joueur (`open_world.gd`) et les bêtes (`open_herds.gd`). Avant, les deux forçaient `rig.gd`, faute de savoir changer d'origine.
+
+- **Recentrage en un seul endroit** : `Rebase.carry(corps, shift)` (`godot/world/rebase.gd`) décale ce que gardent les scripts, puis le pont (`rig.shift_origin(-shift)`), puis le corps lui-même. Signe moins : `rebase.gd` retire `shift`, le pont ajoute ce qu'on lui donne. Ne jamais recopier cette suite ailleurs.
+- **Ce qu'une bête garde hors de son corps** se décale à part, dans `recentre` : sa touffe et le point où elle porte la bouche (`HerdStance._spot`).
+- **Nage des bêtes** : `herd_stance.gd` remplace le moteur du corps et doit lui rendre sa flottaison (`draft`, `trim`, `neck`). Sans les deux derniers, la bête nageait à plat, cou baissé, avec l'un ou l'autre calcul.
+- **Ce qui change à l'image, et c'est voulu** : la nage des bêtes ; la glissade sur un versant trop raide, que `rig.gd` ne sait pas poser ; les instants des coups d'œil.
+
+**Preuve sans fenêtre, à rejouer après tout changement de la pose** (toujours fait des deux côtés) :
+
+```bash
+godot --headless --path godot --script res://world/pose_bridge_proof.gd     # tous ; -- --only=0,3 pour deux corps
+```
+
+Sept corps d'essai portés comme le joueur, cinq comme une bête ; arrêt, pas, course en courbe, freinage, saut et vol, repos, menace, nage, flottaison. Aucune pose n'est enregistrée : les deux calculs se comparent dans le même état du code. Un numéro inconnu, un acte ou un essai qui ne va pas au bout (erreur de script comprise) refusent.
+
+| Ce qui est comparé, à chaque image, au pire de chaque acte | Admis | Relevé du 27/12 |
+|---|---|---|
+| Près de zéro : le pont et `rig.gd`, hors tête et cou | 3 mm, autant de pas | 1,8 mm (bipède, course) ; 1,7 (ailé, menace) ; 0,9 ou moins ailleurs ; mêmes pas |
+| À 760 m, neuf recentrages : le pont et le même jamais recentré, tous les os ; `rig.gd` de même | 2 mm | moins de 0,01 mm |
+| Le pont décalé à l'envers (témoin) | plus de 0,5 m | 1,9 m |
+| Le pont lâche, le sol monté de 25 m depuis la naissance | une demi-hauteur de hanche, soit 0,53 m | 0,38 m ; 1,09 m avant le correctif |
+
+**Loin de zéro, les deux calculs ne se comparent pas : c'est l'arrondi.** À 760 m, un nombre f32 avance par pas de 0,06 mm. La queue garde ses places dans le monde, en tire une vitesse et passe deux butées d'angle ; un pied se lève quand son genou passe un seuil : un arrondi y devient des millimètres, ou un pied parti une image plus tôt. Le pire écart, en mm :
+
+| Corps | Pont contre `rig.gd`, près de zéro | Pont contre `rig.gd`, départ (760, 40) | `rig.gd` contre lui-même, déplacé de 752 m, départ z = 8 puis z = 40 | Le pont contre lui-même, de même |
+|---|---|---|---|---|
+| 0, quadrupède | 0,3 | 0,8 | 6,7 ; 7,5 | 6,7 ; 7,3 |
+| 1, bipède | 1,8 | 10 (queue, nage) | 9,5 ; 11 | 9,5 ; 11 |
+| 2, six pattes | 0,3 | 11 (queue, course) | 49 ; 37 | 49 ; 37 |
+| 3, ailé | 1,7 | 2,0 | 72 ; 72 | 72 ; 72 |
+| 4, dalle | 0,1 | 1,1 | 116 ; 1,3 | 1,3 ; 1,1 |
+| 5, échasses | 0,1 | 0,3 | 0,4 ; 0,4 | 0,4 ; 0,4 |
+| 6, chapelet | 0,1 | 136 (une patte, au saut) | 0,2 ; 0,2 | 136 ; 136 |
+
+Ces chiffres dépendent du départ : un arrondi passe un seuil ou non. Seul leur ordre de grandeur compte.
+
+L'écart entre les deux calculs disparaît donc près de zéro, et loin de zéro un même calcul s'écarte déjà d'autant de lui-même. Reste non expliqué, et invisible : l'écart du bipède ne baisse que d'environ six fois en revenant près de zéro (10 mm, puis 1,8). Cela concerne aussi le jeu : la même bête, au même geste, ne fait pas exactement les mêmes pas selon l'endroit du monde. Un recentrage n'y change rien : il déplace d'un nombre entier de mètres.
+
+**Hors de la preuve, une fois, le 27/12, sans fenêtre.** Sur un sol bosselé (1,2 m de creux à crête, tous les 15 m environ), cinq corps : 2 mm au pire, mêmes pas. Dans une partie quittée puis rouverte (espèces relues par `HerdSim`, vrai relief, 24 pas de carte loin de zéro), quinze bêtes, dans deux passages, sont posées à la place exacte de leur ordre et passent sur le pont. Recentrage à la huitième seconde : douze bêtes sur le pont, décalées une seule fois, sans qu'aucun os ne bouge dans le monde. Recentrage à l'image même de la première pose : une seule bête mesurée, que le pont n'avait pas encore prise ; les quatorze suivantes sont nées après, à leur place. La partie ne garde que les espèces, pas la place des bêtes.
+
+**Défaut ancien, des deux calculs** : à la deuxième image de sa vie, la tête d'une bête monte d'un coup, de 60 cm pour un corps de 500 kg. Elle naît presque toujours hors de vue.
+
+**Quand le pont lâche en route** (image refusée, moteur changé), `rig.gd` reprend de la pose de repos, à la place du corps (`_recover`) : il n'a rien suivi depuis la première image. Limites : au-dessus de 140 m ou sous -60 m, `_recover` ne trouve pas le sol et enfouit le corps, ou le laisse en l'air (voir « Naissance en altitude ») ; un corps en vol reprend à une altitude quelconque, comme toute remise à zéro de `_recover` ; un pont trop ancien pour connaître `shift` lâche au recentrage sans cette remise.
+
+**Naissance en altitude : défaut ancien, des deux calculs.** Le premier rayon part de 40 m et porte à 100 m. Un corps né sur un sol à 141 m est posé 101 m trop bas et y reste ; à -70 m, 110 m trop haut. Vérifié sans fenêtre, joueur et bête ; le jeu ne contourne rien. Correction dans un lot à part.
+
+**Corps qui marche dès sa toute première image** : le pont est embauché après cette image et repose les pieds là où le corps est rendu, 2 mm plus loin que `rig.gd`. Les pas peuvent alors se décaler de l'un à l'autre. Parti une image plus tard, l'écart reste sous 1 mm.
+
+**Vu en jeu le 27/12** (graine 1, qualité « ultra », 1080p) : le joueur court plein est et passe la laisse de 1 024 m, le jeu recentre de lui-même, deux prises. Relevé os par os, l'image du recentrage est une image ordinaire : 122 mm au plus pour le joueur à 7,3 m/s (146 aux trois images de part et d'autre, 160 sur les images ordinaires de la course), 117 mm pour trois bêtes à 4,4 m/s (134 et 164), aucun pied posé ne glisse, aucune patte n'est plus tendue. À l'œil, sur les images d'avant et d'après, le joueur ne saute pas ; les bêtes étaient à une vingtaine de mètres, à demi cachées.
+
+Une bête à la nage, mêmes réglages : sans `trim` ni `neck`, seul le dos sort, la bouche est 21 cm sous l'eau, l'œil avec ; avec eux, le dos, le crâne et l'œil sont dehors, la mâchoire du bas trempe, la bouche est 1 cm au-dessus de l'eau. Le bout du museau est hors de l'image.
+
+**Non vu en jeu** : un corps retenu par une bête ou un arbre sur un versant raide (deux prises manquées : la glisse a dévié à côté de la bête, et aucun arbre autour n'était sur plus de 35°). Seul le banc `open_bodies_proof.gd --bodies=bench` le prouve : 1 pas au lieu de 16.
+
+**Avis du `juge` (27/12)** : recentrage et nage acceptés. À reprendre après la marche R6 : en glissade, la patte arrière gauche flotte ; à la nage, la nuque est creusée et la croupe basse.

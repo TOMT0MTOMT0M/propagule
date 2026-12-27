@@ -191,10 +191,9 @@ func _grow(recipe: PackedByteArray, look: Dictionary, at: Vector2) -> Node3D:
 	return made
 
 
-## Pose un corps, avec le squelette que prend le monde ouvert.
+## Pose un corps, avec le squelette que prend le monde ouvert : celui du pont.
 func _put(body: Node3D, at: Vector2, heading: float) -> void:
 	body.move_to(at, heading)
-	body.rig._hiring = false
 
 
 ## Toutes les espèces : des mesures saines, et combien de fois le corps de la bête, retenu par

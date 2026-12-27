@@ -278,7 +278,6 @@ func _shoot(at: Vector2, cap: float) -> void:
 	world._life._sim.call("force_hour", float(_options.get("hour", "0.15")))
 	# Une vie neuve se tourne vers son premier repas : le corps regarde de nouveau où il va courir.
 	world.player.move_to(world.player.motor.position, _course)
-	world.player.rig._hiring = false
 	world._moves.settle()
 	var anchor := Vector2(world.land.ground.anchor) * STEP
 	_start = world.player.motor.position + anchor

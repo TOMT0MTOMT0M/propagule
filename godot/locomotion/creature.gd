@@ -23,8 +23,8 @@ const Feeding := preload("feeding.gd")
 ## Le tonus de chaque os, borné par la taille du tableau du shader.
 const TONES := 80
 ## Un corps qui n'est pas celui du joueur passe en régime allégé au-delà de `FAR_AWAY` mètres de
-## la caméra, ou hors de son champ au-delà de `UNSEEN_AWAY` : ni voiles hors champ, ni organes, et
-## la pose une image sur deux, jamais à plus de `LONG_STEP` secondes d'écart.
+## la caméra, ou hors de son champ au-delà de `UNSEEN_AWAY` : ni voiles hors champ, ni organes. Sans
+## le pont, la pose y passe aussi à une image sur deux, jamais à plus de `LONG_STEP` secondes d'écart.
 const FAR_AWAY := 30.0
 const UNSEEN_AWAY := 12.0
 const LONG_STEP := 1.0 / 30.0
@@ -52,6 +52,9 @@ static var _suns_at := -100000
 
 ## La météo de la scène, cherchée une fois pour tous les corps.
 static var _weather_found: Node
+## Vrai après une fouille sans météo, jusqu'à ce qu'il en entre une dans l'arbre.
+static var _no_weather := false
+static var _awaiting_weather := false
 
 var title := ""
 ## Fichier où enregistrer la pose image par image (`rig_trace.gd`), à donner avant `setup`.
@@ -186,7 +189,12 @@ func setup(at: Vector2, heading: float) -> void:
 	_find_mast(skin["eyes"])
 	rig.flesh.setup(plan, skin)
 	motor.float_with(plan, rig.flesh)
-	feet_mesh = {"vertices": skin["vertices"], "bones": skin["bones"], "weights": skin["weights"], "indices": skin["indices"]}
+	feet_mesh = {
+		"vertices": skin["vertices"],
+		"bones": skin["bones"],
+		"weights": skin["weights"],
+		"indices": skin["indices"]
+	}
 	if not trace_path.is_empty():
 		var trace := RigTrace.new()
 		if trace.open(trace_path):
@@ -232,11 +240,22 @@ func _find_weather() -> void:
 	if is_instance_valid(_weather_found) and _weather_found.is_inside_tree():
 		_weather = _weather_found
 		return
+	if _no_weather:
+		return
 	for node in get_tree().root.find_children("*", "Node", true, false):
 		if is_instance_of(node, Weather):
 			_weather = node
 			_weather_found = node
 			return
+	# Aucune : inutile de refouiller toute la scène à chaque naissance, tant qu'il n'en entre pas.
+	_no_weather = true
+	if not _awaiting_weather:
+		_awaiting_weather = true
+		get_tree().node_added.connect(
+			func(node: Node) -> void:
+				if is_instance_of(node, Weather):
+					_no_weather = false
+		)
 
 
 ## Pluie sur ce corps, de 0 à 1, pour un décor qui la connaît mieux que la scène (abri, rive).
@@ -595,7 +614,9 @@ func advance(delta: float) -> void:
 	# Un corps qui revient à l'écran est posé tout de suite.
 	var back := _hidden and not hidden
 	_hidden = hidden
-	var posed := not light or _owed > 0.0 or delta * 2.0 > LONG_STEP + 0.001 or back
+	# La pose du pont coûte trop peu pour en sauter une.
+	var posed := not light or rig.rust != null or _owed > 0.0 or back
+	posed = posed or delta * 2.0 > LONG_STEP + 0.001
 	_owed += delta
 	var step := _owed
 	Clock.mark(&"view")

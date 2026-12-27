@@ -2,7 +2,8 @@ extends SceneTree
 ## Preuves des pas des troupeaux (spec 024, règles 17 à 24), sans fenêtre et sans oreille. Puis
 ## `herd_steps_measure.py`, qui mélange et mesure.
 ##   --headless --fixed-fps 60 -- --mode=record --beasts=<x.json> --out=<contacts.json>
-##       de vrais `Creature` marchent et fuient sur un sol plat : leurs `rig.footfall`, notés
+##       de vrais `Creature` marchent et fuient sur un sol plat : leurs `rig.footfall`, notés ;
+##       refuse si une bête n'est pas posée par le pont (`BodyRig`)
 ##   --headless -- --mode=measure --contacts=<contacts.json> --out=<dossier> [--only=a,b]
 ##   --headless -- --mode=extract --contacts=<contacts.json> --out=<dossier>
 ##   --headless -- --mode=player --out=<x.txt>
@@ -112,6 +113,10 @@ func _record() -> void:
 		var spec: Array = TAKES[take]
 		var entry: Dictionary = beasts[spec[0]]
 		out[take] = await _run_herd(take, entry, spec)
+		if out[take].is_empty():
+			print("STEPS-RECORD: FAIL %s, nothing written" % take)
+			quit(1)
+			return
 	var file := FileAccess.open(_options["out"], FileAccess.WRITE)
 	file.store_string(JSON.stringify(out))
 	file.close()
@@ -149,8 +154,6 @@ func _run_herd(take: String, entry: Dictionary, spec: Array) -> Dictionary:
 			at += Vector2(rng.randf_range(-1.2, 1.2), rng.randf_range(-0.8, 0.8))
 		root.add_child(body)
 		body.setup(at, PI / 2)
-		# Comme dans le monde ouvert : le squelette de GDScript (`open_herds.gd`).
-		body.rig._hiring = false
 		var top := body.motor.top_speed
 		body.rig.footfall.connect(
 			func(spot: Vector3, _n: Vector3, _yaw: float, _r: float) -> void:
@@ -189,15 +192,24 @@ func _run_herd(take: String, entry: Dictionary, spec: Array) -> Dictionary:
 			places.append(spots)
 			gait[herd[0].rig.gait.name()] = int(gait.get(herd[0].rig.gait.name(), 0)) + 1
 	var mass: float = herd[0].motor.mass
+	# Le jeu pose ses bêtes par le pont ; un corps qu'il refuse retombe sans bruit sur `rig.gd`.
+	var bridged := 0
+	for body in herd:
+		bridged += int(body.rig.rust != null)
 	print(
 		(
-			"STEPS-RECORD: %s, %d x %.1f kg, top %.1f m/s, pace %.2f m/s, %s, %d contacts in %.0f s"
-			% [take, herd.size(), mass, top, pace, gait, contacts.size(), spec[5]]
+			(
+				"STEPS-RECORD: %s, %d x %.1f kg, top %.1f m/s, pace %.2f m/s, %s, %d contacts in %.0f s"
+				% [take, herd.size(), mass, top, pace, gait, contacts.size(), spec[5]]
+			)
+			+ ", posed by the bridge %d, by rig.gd %d" % [bridged, herd.size() - bridged]
 		)
 	)
 	for body in herd:
 		body.queue_free()
 	await process_frame
+	if bridged < herd.size():
+		return {}
 	return {
 		"mass": mass,
 		"top": top,

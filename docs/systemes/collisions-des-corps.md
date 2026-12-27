@@ -77,7 +77,7 @@ Pas prouvé : le coût par image ; le museau d'un corps que le joueur a fait gra
 
 ## Limites
 
-- La glissade d'un corps retenu ne s'éteint pas plus vite que s'il glissait : l'obstacle parti, il repart d'un coup, et le bruit de glissade continue pendant qu'il est retenu (`open_world.gd` lit `footing`).
+- La glissade d'un corps retenu ne s'éteint pas plus vite que s'il glissait : l'obstacle parti, il repart d'un coup, et le bruit de glissade continue pendant qu'il est retenu (`open_world.gd` lit `footing`). La pose, elle, cesse de déraper (`slide.rs`, part `free`).
 - Quelques seuils de la règle vivent encore dans `open_bodies.gd` (`FIRM`, `HEAD_ON`, `SHOVED`, bornes de largeur). Suite prévue : la règle rendra la poussée du joueur déjà tournée.
 - Une bête ne connaît les troncs qu'à 24 m du joueur ; plus loin, une poussée peut l'y mener.
 - Un tronc à côté d'un corps, qu'il ne touche pas, ne ferme pas le passage ; et un corps ne connaît qu'un tronc à la fois. Une géante en travers entre deux troncs nous arrête donc de face, sans issue par là.

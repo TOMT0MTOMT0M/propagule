@@ -53,6 +53,8 @@ pub(super) struct Slide {
     linear: f64,
     /// Force, de 0 à 1, selon la vitesse.
     heat: f64,
+    /// 1 : le versant l'emporte ; 0 : un corps ou un tronc le retient, il ne dérape pas sur place.
+    free: f64,
     quiet: f64,
     /// Normale du versant, lissée, et sa hauteur sous le corps.
     normal: Vec3,
@@ -69,6 +71,7 @@ impl Default for Slide {
             on: false,
             linear: 0.0,
             heat: 0.0,
+            free: 1.0,
             quiet: 0.0,
             normal: Vec3::Y,
             under: 0.0,
@@ -130,6 +133,7 @@ impl Slide {
             on: _,
             linear: _,
             heat: _,
+            free: _,
             quiet: _,
             normal: _,
             under,
@@ -195,21 +199,29 @@ impl Rig {
         let [x, z] = motion.position;
         let normal = unit(Vec3::new(-motion.lean[0], 1.0, -motion.lean[1]));
         let slide = &mut self.slide;
-        if slide.linear == 0.0 {
+        let fresh = slide.linear == 0.0;
+        if fresh {
             // Le versant est connu d'emblée : seule la part de glissade monte peu à peu.
-            (slide.normal, slide.heat) = (normal, 0.0);
+            (slide.normal, slide.heat, slide.free) = (normal, 0.0, 1.0);
             (slide.at, slide.clock) = (motion.position, 0.0);
             slide.way = flow.normalize_or_zero();
         }
         slide.normal = unit(mix(slide.normal, normal, ease(9.0, delta)));
         let time = if on { ENTER } else { LEAVE };
         slide.linear = move_toward(slide.linear, if on { 1.0 } else { 0.0 }, delta / time);
-        slide.heat = lerp(slide.heat, smoothstep(0.0, FULL, fast), ease(4.0, delta));
+        let step = Vec2::new(x - slide.at[0], z - slide.at[1]);
+        if swept && !fresh {
+            // Ce qu'il a vraiment descendu, sa course ôtée, en part de ce que le versant demandait.
+            let own = step - motion.forward() * (motion.speed * delta) as f32;
+            let made = f64::from(own.dot(flow)) / (fast * fast * delta);
+            slide.free = lerp(slide.free, smoothstep(0.1, 0.6, made), ease(8.0, delta));
+        }
+        let heat = smoothstep(0.0, FULL, fast * slide.free);
+        slide.heat = lerp(slide.heat, heat, ease(4.0, delta));
         if swept {
             slide.way = mix2(slide.way, flow / fast as f32, ease(6.0, delta));
         }
         // Le corps descend avec le versant : les ressorts n'amortissent que le reste.
-        let step = Vec2::new(x - slide.at[0], z - slide.at[1]);
         slide.at = motion.position;
         let n = slide.normal;
         let share = slide.share();
@@ -376,7 +388,7 @@ impl Rig {
     fn lose_grip(&mut self, plan: &BodyPlan, delta: f64) {
         let quick = quickened(1.0, plan);
         let few = if plan.legs.len() < 4 { 0.6 } else { 1.0 };
-        let rate = lerp(LOOSE[0], LOOSE[1], self.slide.heat) * quick * few;
+        let rate = lerp(LOOSE[0], LOOSE[1], self.slide.heat) * quick * few * self.slide.free;
         self.slide.clock += delta * rate;
         if self.slide.clock < 1.0 || self.slide.linear < 1.0 {
             return;
@@ -399,7 +411,7 @@ impl Rig {
     ) {
         self.lose_grip(plan, delta);
         let lie = self.lie(plan, motion);
-        let heat = self.slide.heat;
+        let (heat, free) = (self.slide.heat, self.slide.free);
         let [pitch, roll] = self.slide_attitude(plan, motion);
         let hip_height = plan.hip_height;
         let small_paws = plan.legs[0].metapod.is_none();
@@ -411,11 +423,11 @@ impl Rig {
             // La griffe broute : le pied accroche, puis saute un peu plus bas.
             let chatter = (self.time * 31.0 + 2.4 * i as f64).sin()
                 * (self.time * 12.7 + 1.7 * i as f64).sin();
-            goal += lie.down * (chatter * 0.030 * (0.35 + heat) * leg.reach) as f32;
+            goal += lie.down * (chatter * 0.030 * (0.35 + heat) * free * leg.reach) as f32;
             // Vers l'amont lentement, vers l'aval d'un coup ; chaque patte à son tour.
             let turn = TAU * (self.time * quickened(RAKE_RATE, plan) + 0.382 * i as f64);
             let rake = turn.sin() + 0.35 * (2.0 * turn).sin();
-            goal += lie.down * (rake * RAKE * (0.6 + 0.4 * heat) * leg.reach) as f32;
+            goal += lie.down * (rake * RAKE * (0.6 + 0.4 * heat) * free * leg.reach) as f32;
             let mut kick = 0.0;
             if skid.loose > 0.0 {
                 skid.loose += delta / (LOOSE_S * hip_height.sqrt());
@@ -486,7 +498,10 @@ impl Rig {
         let t = self.time / 1.0_f64.max(self.plan.hip_height.sqrt());
         let quick = (t * 27.0 + 1.9 * k).sin() * (t * 8.3 + 2.7 * k).sin();
         let slow = (t * 6.1 + 4.1 * k).sin();
-        (0.65 * quick + 0.35 * slow) * self.slide.share() * (0.45 + 0.55 * self.slide.heat)
+        (0.65 * quick + 0.35 * slow)
+            * self.slide.share()
+            * self.slide.free
+            * (0.45 + 0.55 * self.slide.heat)
     }
 
     /// Sol et hauteur que le versant donne à une ceinture, comme si le corps n'était pas penché :
