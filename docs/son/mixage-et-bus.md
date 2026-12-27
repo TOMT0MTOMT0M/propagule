@@ -20,7 +20,7 @@ Un **bus** est un canal de mixage : on y règle le niveau et les effets de tout 
 | `WorldBody` | -7 | plongée, sous l'eau, gestes et souffle du corps | `Game` |
 | `OpeningAir`, `OpeningWater` | 0 | ouverture | `Game` |
 
-Bus ajoutés par d'autres fichiers : `WorldBed` (vent et feuilles), `WorldFlood` (crue), `WorldSpot` (mouches), `WorldFauna0` à `3` (appels de faune), `WorldLife0` et `1` (vie sonore de fond), `WorldScurry0` à `2` (petites bêtes qui détalent), `WorldMoves` (pas et gestes : aigus coupés à 4,5 kHz, limiteur à −12 dB), tous vers `World` ; `TrameSkin` vers `Sfx`.
+Bus ajoutés par d'autres fichiers : `WorldBed` (vent et feuilles), `WorldFlood` (crue), `WorldSpot` (mouches), `WorldFauna0` à `3` (appels de faune), `WorldLife0` et `1` (vie sonore de fond), `WorldScurry0` à `2` (petites bêtes qui détalent), `WorldMoves` (pas et gestes : aigus coupés à 4,5 kHz, limiteur à −12 dB), tous vers `World` ; `WorldBite0` à `2` (nos morsures) vers `WorldMoves`, `WorldHerdBite0` à `3` (celles des bêtes) vers `WorldHerdSteps` ; `TrameSkin` vers `Sfx`.
 
 ## Effets
 

@@ -18,6 +18,7 @@ Tout le son du jeu (musique, ambiance, voix, gestes, menus) est **calculé par l
 | les voix des troupeaux | [voix-des-troupeaux.md](voix-des-troupeaux.md) |
 | les pas des troupeaux | [pas-des-troupeaux.md](pas-des-troupeaux.md) |
 | les corps qui entrent dans l'eau, en sortent et nagent | [eau-touchee.md](eau-touchee.md) |
+| mordre, être mordu, la chute d'une bête | [morsure.md](morsure.md) |
 | les sons de la rive | [ambiance-de-la-rive.md](ambiance-de-la-rive.md) |
 | le son du monde ouvert | [monde-ouvert.md](monde-ouvert.md) |
 | le son de la planète vue de haut | [planete.md](planete.md) |
@@ -49,6 +50,7 @@ Les voix des créatures et la Trame n'ont pas de cache sur disque.
 | `ambience/motion_voices.gd` | recettes du déterrage, des petites bêtes et du frottement |
 | `ambience/wake_sound.gd` | nœud du sillage de la sortie de l'eau |
 | `ambience/open_world_sound.gd`, `open_voices.gd`, `open_biomes.gd` | nœud, recettes et table des biomes du monde ouvert |
+| `ambience/bite_sound.gd`, `bite_voices.gd` | nœud et recettes de la morsure |
 | `ambience/planet_sound.gd` | nœud de la planète vue de haut (choix du lieu, satellite) |
 | `ambience/ambience_bank.gd` | banque d'ambiance |
 | `ambience/ambience_mix.gd` | petits outils communs (bus, boucle, coup unique, fondu) |
@@ -69,7 +71,7 @@ Les voix des créatures et la Trame n'ont pas de cache sur disque.
 | `trame/trame_sound.gd` | nœud du son de la Trame |
 | `trame/trame_mix.gd` | règles : quel son, à quel niveau |
 | `trame/trame_voices.gd` | recettes de la Trame |
-| `audio_proof.gd`, `audio_bench.gd`, `mix_proof.gd`, `ambience/ambience_proof.gd`, `ambience/steps_proof.gd`, `ambience/life_proof.gd`, `ambience/feed_proof.gd`, `ambience/wake_proof.gd`, `ambience/moves_proof.gd`, `ambience/open_world_proof.gd`, `voice/voice_proof.gd`, `voice/herd_proof.gd`, `trame/trame_proof.gd`, `music/render.gd` | exports et essais, pas utilisés en jeu |
+| `audio_proof.gd`, `audio_bench.gd`, `mix_proof.gd`, `ambience/ambience_proof.gd`, `ambience/steps_proof.gd`, `ambience/life_proof.gd`, `ambience/feed_proof.gd`, `ambience/wake_proof.gd`, `ambience/moves_proof.gd`, `ambience/open_world_proof.gd`, `ambience/bite_proof.gd`, `voice/voice_proof.gd`, `voice/herd_proof.gd`, `trame/trame_proof.gd`, `music/render.gd` | exports et essais, pas utilisés en jeu |
 
 Un autre son existe hors de ce dossier : `godot/game/ebb_sound.gd` (sortie de l'eau), tenu par la direction jeu.
 

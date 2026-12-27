@@ -11,6 +11,7 @@ extends Node
 ##   moved(by) au recentrage ; quiet() au voyage (le silence tient jusqu'au prochain `follow`)
 ##   dive(entering, speed)             la tête du joueur passe la surface
 ##   water                             les corps dans l'eau (`water_touch.gd`), si `water_heard`
+##   bites                             les morsures (`bite_sound.gd`), suivies depuis la caméra
 
 const World := preload("res://audio/ambience/world_ambience.tscn")
 const Mix := preload("res://audio/ambience/ambience_mix.gd")
@@ -19,6 +20,8 @@ const Biomes := preload("res://audio/ambience/open_biomes.gd")
 const Voices := preload("res://audio/ambience/ambience_voices.gd")
 const Conductor := preload("res://audio/music/conductor.gd")
 const WaterTouch := preload("res://audio/ambience/water_touch.gd")
+const BiteSound := preload("res://audio/ambience/bite_sound.gd")
+const BiteVoices := preload("res://audio/ambience/bite_voices.gd")
 
 ## Les rivières sonnent quand on les verra : le ruban ne les dessine pas encore.
 const RIVERS_SHOWN := false
@@ -89,7 +92,16 @@ const EXTRA_STEPS := {"litiere": "ouvert-litiere", "cailloutis": "ouvert-caillou
 ## reste muet, et la banque le dit au journal.
 const CALLERS: Array[String] = ["echassier", "sac", "siffleur", "stridulant", "nocturne"]
 const LIFE: Array[String] = ["life_peep", "life_buzz", "life_rustle", "life_plop", "fly_by"]
-const MEALS: Array[String] = ["bite_tendre", "chew_tendre", "lap", "swallow", "mouth_drip", "drink"]
+const MEALS: Array[String] = [
+	"bite_tendre",
+	"chew_tendre",
+	"bite_chair",
+	"chew_chair",
+	"lap",
+	"swallow",
+	"mouth_drip",
+	"drink",
+]
 ## Le vol et la plongée (`world/open_moves.gd`) : voix, plané et sourdine de l'eau compris.
 const TRAVELS: Array[String] = [
 	"land",
@@ -120,6 +132,7 @@ var water_heard := false
 
 ## Nul sans `water_heard` : l'eau sonne alors comme avant la spec 032.
 var water: WaterTouch
+var bites: BiteSound
 
 var _ambience: Node
 var _bank := Bank.new()
@@ -183,6 +196,9 @@ func setup(weather: Node, world_seed: int) -> void:
 		water = WaterTouch.new()
 		add_child(water)
 		water.setup(_ambience)
+	bites = BiteSound.new()
+	add_child(bites)
+	bites.setup(_ambience)
 	if weather != null:
 		_ambience.connect_weather(weather)
 	_ambience.extra_steps = EXTRA_STEPS
@@ -211,6 +227,7 @@ func _queue() -> Array[String]:
 	if water_heard:
 		for family: String in WaterTouch.FAMILIES:
 			names.append_array(_variants(family, WaterTouch.FAMILIES[family]))
+	names.append_array(BiteVoices.names())
 	for layer: String in GLIDES:
 		names.append(_sound(layer))
 	names.append_array(_variants("ouvert-caillou", PEBBLES))
@@ -320,6 +337,7 @@ func moved(by: Vector3) -> void:
 	_ambience.shift_steps(by)
 	if water != null:
 		water.moved(by)
+	bites.moved(by)
 
 
 ## Voyage : les couches s'effacent sans clic et le restent jusqu'au prochain `follow`.
@@ -337,6 +355,7 @@ func quiet() -> void:
 	_ambience.forget_places()
 	if water != null:
 		water.clear()
+	bites.clear()
 
 
 ## Ce qui fait qu'une eau douce s'entend plus qu'une autre : `√débit × (1 − d/300)² / (d + 12)`.
@@ -436,6 +455,9 @@ func _process(delta: float) -> void:
 	_place(delta)
 	_update_waves(delta)
 	_update_pebbles(delta)
+	var eye := get_viewport().get_camera_3d()
+	if eye != null and not _held:
+		bites.follow(delta, eye.global_transform)
 
 
 func _blend(t: float) -> void:

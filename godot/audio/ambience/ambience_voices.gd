@@ -75,6 +75,8 @@ const MOTION_FAMILIES: Array[String] = [
 ]
 ## Recettes du monde ouvert, dans un fichier à côté ; leurs noms commencent par `ouvert-`.
 const OPEN_RECIPES := "res://audio/ambience/open_voices.gd"
+## Recettes de la morsure ; leurs noms commencent par `morsure-`.
+const BITE_RECIPES := "res://audio/ambience/bite_voices.gd"
 const SURFACES: Array[String] = [
 	"herbe", "boue", "neige", "pierre", "eau", "sable", "mousse", "cendre", "vase", "galets"
 ]
@@ -85,6 +87,8 @@ static func render(name: String) -> AudioStreamWAV:
 		return _fauna_call(name)
 	if name.begins_with("ouvert-"):
 		return load(OPEN_RECIPES).new().render_open(name.trim_prefix("ouvert-"), hash(name))
+	if name.begins_with("morsure-"):
+		return load(BITE_RECIPES).render_bite(name.trim_prefix("morsure-"), hash(name))
 	var parts := name.rsplit("_", true, 1)
 	var family := name
 	var variant := 0
@@ -941,15 +945,13 @@ func _chew_dur(_variant: int, random_seed: int) -> AudioStreamWAV:
 
 
 func _chew_chair(_variant: int, random_seed: int) -> AudioStreamWAV:
-	# Chair : sourd et mouillé, la fibre qui résiste puis cède.
+	# Chair : sourd, la fibre qui résiste puis cède, et la mâchoire qui se referme. Aucune goutte.
 	var c := Canvas.new(0.46, 32000, random_seed)
 	c.noise(0.006, 0.2, 340.0, _pluck(0.02, 0.05, 0.9), 0.4)
 	var skin := Cell._membrane(c.rng.randf_range(160.0, 240.0))
 	c.grind(0.02, 0.2, c.wander(0.2, 0.04, 45.0, 110.0), _arc(0.2, 0.55), skin, 0.0, 0.8)
-	c.noise(0.05, 0.22, c.wander(0.22, 0.04, 500.0, 1100.0), _arc(0.22, 0.18), 0.6, true)
-	for i in c.rng.randi_range(3, 6):
-		var at := c.rng.randf_range(0.03, 0.32)
-		Cell._drop(c, at, c.rng.randf_range(220.0, 650.0), c.rng.randf_range(0.08, 0.22), 0.0)
+	c.noise(0.05, 0.22, c.wander(0.22, 0.04, 500.0, 1100.0), _arc(0.22, 0.18), 0.35, true)
+	c.noise(c.rng.randf_range(0.24, 0.29), 0.1, 520.0, _pluck(0.003, 0.013, 0.7))
 	_lift(c, 75.0)
 	return c.to_stream(false, 0.48, 1.4, 0.0)
 
@@ -1141,18 +1143,16 @@ func _bite_dur(variant: int, random_seed: int) -> AudioStreamWAV:
 
 
 func _bite_chair(variant: int, random_seed: int) -> AudioStreamWAV:
-	# Une déchirure humide : la prise sourde, la peau qui cède par à-coups, le morceau qui part.
+	# La prise sourde, la fibre qui cède par à-coups, puis le morceau qui part, mat et bref. Aucune
+	# goutte : ce serait du sang.
 	var c := Canvas.new(0.55, 32000, random_seed)
 	var length: float = [0.24, 0.3, 0.19, 0.27][variant % 4]
 	c.noise(0.008, 0.14, 300.0, _pluck(0.012, 0.035, 0.8), 0.4)
 	var skin := Cell._membrane(c.rng.randf_range(170.0, 260.0))
 	c.grind(0.03, length, c.wander(length, 0.04, 40.0, 130.0), _arc(length, 0.55), skin, 0.0, 0.8)
-	var wet := c.wander(length, 0.02, 0.0, 0.3)
-	c.noise(0.04, length, c.wander(length, 0.05, 450.0, 1200.0), wet, 0.6, true)
-	for i in c.rng.randi_range(4, 8):
-		var at := 0.04 + c.rng.randf() * length
-		Cell._drop(c, at, c.rng.randf_range(250.0, 800.0), c.rng.randf_range(0.08, 0.2), 0.0)
-	Cell._drop(c, 0.05 + length, c.rng.randf_range(200.0, 300.0), 0.35, 0.0)
+	var fibre := c.wander(length, 0.02, 0.0, 0.3)
+	c.noise(0.04, length, c.wander(length, 0.05, 450.0, 1200.0), fibre, 0.35, true)
+	c.noise(0.05 + length, 0.11, 560.0, _pluck(0.003, 0.013, 1.1))
 	_soften(c, 2600.0)
 	_lift(c, 80.0)
 	return c.to_stream(false, 0.45, 1.3, 0.0)
