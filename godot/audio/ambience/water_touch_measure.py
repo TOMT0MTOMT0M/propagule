@@ -119,13 +119,84 @@ def check(tap):
             gain = mixer.loudest(tap.mix(start, start + 90, ["own", "dive"]))
             gain -= mixer.rms(tap.mix(start + 60, start + 110, ["loop"]))
             out.add(1, name, f"125 ms à {gain:+.1f} dB de la boucle", "au-dessus", gain > 0)
+    if tap.has("bond_15_0"):
+        big_falls(tap, out)
     bad = sum(row[4] is False for row in out.rows)
     print(f"WATER-TOUCH: {'FAIL' if bad else 'PASS'} {sum(row[4] is True for row in out.rows)} tenues, {bad} non tenues")
     return bad
 
 
+def fall(tap, name):
+    """Un bond ou une chute : niveaux, durée au-dessus de -52 dBFS, centre du spectre."""
+    mark = tap.mark(name)
+    x = tap.mix(int(mark["from"]), int(mark["to"]), ["own"])
+    power, freqs = mixer.spectrum(x)
+    heard = np.flatnonzero(mixer.windows(x, 0.05) > 10**-5.2)
+    held = tap.held
+    low, tones = mixer.spectrum(tap.mix(int(mark["from"]), int(mark["to"]), ["own"],
+                                        choose=lambda play: play["name"].startswith("dive_in")))
+    return {"block": 10 * np.log10(mixer.windows(x, 0.4).max()), "peak": peak(x), "held": held,
+            "slam": float((low * tones).sum() / low.sum()),
+            "seconds": (heard[-1] - heard[0]) * 0.0125 + 0.05,
+            "centre": float((power * freqs).sum() / power.sum()), "sharp": mixer.share(x, 4000)}
+
+
+def tone(x):
+    """Part (%) du tiers d'octave le plus fort, et la bande qui porte 80 % de l'énergie (Hz, octaves)."""
+    power = (np.abs(np.fft.rfft(x, 1 << 18, axis=0)) ** 2).sum(axis=1)
+    freqs = np.fft.rfftfreq(1 << 18, 1 / mixer.RATE)
+    total = np.cumsum(power) / power.sum()
+    centres = np.geomspace(25, 6000, 400)
+    best = max(np.interp(c * 2 ** (1 / 6), freqs, total) - np.interp(c * 2 ** (-1 / 6), freqs, total)
+               for c in centres)
+    low, high = (freqs[np.searchsorted(total, part)] for part in (0.1, 0.9))
+    return 100 * best, low, high, float(np.log2(high / low))
+
+
+def layers(tap, out, mass, draw):
+    """Le choc et la pluie ne sont pas des notes ; la cavité a le droit d'en être une."""
+    mark = tap.mark(f"chute_{mass}_{draw}")
+    first, last = int(mark["from"]), int(mark["to"])
+    turn = first + round(mark["rain"] * tap.fps)
+    rain, slam = (lambda play: play["name"] == "downpour"), (lambda play: play["name"].startswith("dive_in"))
+    parts = {
+        "choc": tap.mix(first, turn, ["own"], choose=lambda play: rain(play) or slam(play)),
+        "cavité": tap.mix(first, last, ["own"], choose=lambda play: play["name"].startswith("boue")),
+        "pluie": tap.mix(turn, last, ["own"], choose=rain),
+    }
+    for name, x in parts.items():
+        best, low, high, wide = tone(x)
+        free = name == "cavité"
+        out.add("G", f"{name}, {mass} kg, tirage {draw}",
+                f"{best:.0f} % dans un tiers d'octave ; 80 % de {low:.0f} à {high:.0f} Hz, {wide:.1f} octaves",
+                "" if free else "40 % au plus, 1,5 octave au moins",
+                None if free else best <= 40 and wide >= 1.5)
+
+
+def big_falls(tap, out):
+    """Le bond d'un mètre contre la chute de quinze ; moyenne de deux tirages."""
+    for mass in (15, 80, 230):
+        for draw in (0, 1):
+            layers(tap, out, mass, draw)
+        pair = []
+        for name in ("bond", "chute"):
+            takes = [fall(tap, f"{name}_{mass}_{i}") for i in (0, 1)]
+            pair.append({k: sum(t[k] for t in takes) / 2 for k in takes[0]})
+            pair[-1]["top"] = max(t["peak"] for t in takes)
+        small, tall = pair
+        out.add("G", f"{mass} kg : bond, puis chute de 15 m",
+                ", ".join(f"{t['block']:.1f} dBFS (400 ms), crête {t['top']:.1f}, {t['seconds']:.2f} s, "
+                          f"centre {t['centre']:.0f} Hz, choc seul {t['slam']:.0f}, limiteur {t['held']:.1f} dB" for t in pair)
+                + f" ; écart {tall['block'] - small['block']:+.1f} dB, "
+                f"{tall['seconds'] - small['seconds']:+.2f} s, x{tall['centre'] / small['centre']:.2f}",
+                "plus fort, plus long, choc plus grave, crête -12",
+                tall["block"] > small["block"] and tall["seconds"] > small["seconds"]
+                and tall["slam"] < small["slam"] and tall["top"] <= -11.95 and tall["sharp"] < 12)
+
+
 def extract(tap, path):
-    mark = tap.mark("extrait")
+    big_one = tap.has("extrait_chute")
+    mark = tap.mark("extrait_chute" if big_one else "extrait")
     x = tap.mix(int(mark["from"]), int(mark["to"]))
     edge = int(0.3 * mixer.RATE)
     x[:edge] *= np.linspace(0, 1, edge)[:, None]
@@ -141,7 +212,10 @@ def extract(tap, path):
                     "showspectrumpic=s=1600x500:legend=1:stop=8000:scale=log", path[:-4] + ".png"], check=True)
     os.remove(draft)
     print(f"{path} : {len(x) / mixer.RATE:.1f} s, crête {peak(x):.1f} dBFS")
-    for name in ("petite_entree", "grosse_chute", "nage_et_sortie", "troupeau"):
+    names = ["petite_entree", "grosse_chute", "nage_et_sortie", "troupeau"]
+    if big_one:
+        names = [f"{name}_{mass}_0" for mass in (15, 80, 230) for name in ("bond", "chute")]
+    for name in names:
         part = tap.mark(name)
         a, b = int(part["from"]), int(part["to"])
         own = tap.mix(a, b, ["own", "herd"])

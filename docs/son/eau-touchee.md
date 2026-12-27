@@ -1,6 +1,6 @@
 # Les corps dans l'eau
 
-Mis à jour le 26/12/2026. Spec : [032](../specs/032-eau-qui-reagit.md), partie son. Système : [l'eau qui réagit](../systemes/eau-qui-reagit.md). Retour à [la vue d'ensemble](README.md).
+Mis à jour le 27/12/2026. Spec : [032](../specs/032-eau-qui-reagit.md), partie son. Système : [l'eau qui réagit](../systemes/eau-qui-reagit.md). Retour à [la vue d'ensemble](README.md).
 
 `godot/audio/ambience/water_touch.gd` fait entendre, dans le monde ouvert, un corps qui entre dans l'eau, en sort ou nage, joueur et bêtes. Il écoute le signal `touched` de `landscape/water_stir.gd`, seule source de ces trois sons, et n'invente aucun rythme. **Personne ne l'a écouté** : les niveaux sont mesurés, pas jugés à l'oreille.
 
@@ -31,6 +31,45 @@ Aucune recette neuve : tout vient de la rive et de la sortie de l'eau, sans rien
 - **Le joueur** a quatre voix à lui, sur `WorldMoves` : la plus vieille cède, aucun son n'est sauté.
 - **Les bêtes** en ont cinq pour toutes (`SLOTS`), sur `WorldHerdWater0..4`, vers `WorldHerdSteps` : même limiteur que leurs pas, et même recul devant un cri d'alerte, de fuite ou de menace. Entre deux brasses de bêtes, 0,15 à 0,45 s. Distance, côté et portée : les lois de `herd_steps.gd`.
 - **Tête sous l'eau**, tout passe par le filtre de `World`, comme le reste de la surface.
+
+## Une grande chute
+
+Au-dessus de la force 1 (`enter` seulement, 2 au plus), ce qui grandit est d'abord la matière et la durée. Jusqu'à 1, rien n'a changé.
+
+| Moment | Son | Ce qui change avec la chute |
+|---|---|---|
+| le choc | `dive_in`, et `downpour` ralentie : la nappe qui se déchire | plus grave (`SLAM_*`) et plus large, pas plus fort |
+| la cavité se referme, 0,27 s après à 15 kg, 0,36 à 80, 0,43 à 230 | `boue`, une succion très ralentie | plus forte et plus basse (`SEAL_*`) |
+| l'eau retombe en pluie, de 0,4 à 2,4 s selon le corps | la même averse, sous une enveloppe | plus longue, plus forte, plus grosse (`RAIN_*`) |
+
+**Un choc sur l'eau n'est pas une note.** Seule la cavité a une hauteur. `life_plop` avait été essayé pour elle, et écarté : 83 à 95 % de son énergie dans un tiers d'octave, un tom une fois ralenti.
+
+**Calé sur l'image.** `fall_of` retrouve la vitesse d'entrée à partir de la force et de la masse, puis refait le calcul de `landscape/water_stir_burst.gd` : la cavité sonne quand la colonne part, la pluie commence avec les premières gouttes de la nappe, culmine avec les plus hautes, et finit quand tout est retombé. Si cette loi change, changer aussi les constantes d'ici ; la preuve compare les deux.
+
+**Ce que disent les études**, idées seulement :
+
+- La cavité se referme environ 2,3·√(rayon / g) après le choc, **selon la taille du corps et presque pas selon la hauteur** : [Glasheen et McMahon 1996](https://pubs.aip.org/aip/pof/article-abstract/8/8/2078/260058/Vertical-water-entry-of-disks-at-low-Froude) (résumé lu). Une chute plus haute ne la retarde donc pas ; un corps plus gros, si. L'image fait de même.
+- Sous l'eau, le choc rayonne peu ; c'est la fermeture qui donne l'impulsion la plus forte, puis plus de vingt oscillations qui s'éteignent, et un bruit large venu des petites bulles. La note baisse quand la vitesse monte : f = 709 - 42·Fr (Hz), pour un projectile de quelques centimètres : [Liu et coll. 2026](https://arxiv.org/abs/2602.22761).
+- Une bulle sonne d'autant plus bas qu'elle est grosse, environ 3,26 / rayon (Minnaert). À l'échelle d'une bête, la cavité entière serait sous 20 Hz, inaudible : la note est donc **un choix**, en 1 / rayon à partir d'un petit corps, jamais sous 0,3 fois le son d'origine.
+
+Aucune des études lues ne mesure le son d'un gros corps dans l'air.
+
+**Bond d'un mètre contre chute de 15 m**, joueur, même tirage, dans le moteur (27/12) :
+
+| Masse | Force | Volume (400 ms) | Durée au-dessus de -52 dBFS | Centre du choc seul | Centre de tout | Limiteur à la chute |
+|---|---|---|---|---|---|---|
+| 15 kg | 0,89 puis 1,23 | -28,0 puis -25,7 dBFS : **+2,3 dB** | 1,41 puis 1,55 s | 479 puis 427 Hz | 490 puis 545 Hz | 0 dB |
+| 80 kg | 0,89 puis 1,71 | -23,8 puis -21,9 dBFS : **+1,9 dB** | 1,98 puis 2,58 s | 377 puis 306 Hz | 386 puis 415 Hz | 2,6 dB |
+| 230 kg | 1,12 puis 2,00 | -22,4 puis -21,4 dBFS : **+1,0 dB** | 2,00 puis 3,26 s | 308 puis 248 Hz | 361 puis 415 Hz | 3,5 dB |
+
+Le choc descend, mais le centre de l'ensemble monte de 7 à 15 % : la pluie apporte des aigus. Crête à -12 dBFS, tenue par le limiteur de `WorldMoves`.
+
+| Chute de 15 m | Choc | Cavité | Pluie |
+|---|---|---|---|
+| part du tiers d'octave le plus fort | 20 à 22 % | 30 à 32 % | 9 à 11 % |
+| largeur qui porte 80 % de l'énergie, 15 / 80 / 230 kg | 2,6 / 2,8 / 3,1 octaves | 2,1 / 2,3 / 2,4 octaves | 4,2 à 4,5 octaves |
+
+La preuve compare aussi les temps à ceux de l'image : cavité et fin de retombée au centième de seconde, et 8 à 10 des 10 plus grosses gouttes retombent pendant la pluie.
 
 ## Régler
 
@@ -70,12 +109,13 @@ godot --headless --fixed-fps 60 --path godot -s res://audio/ambience/water_touch
 python godot/audio/ambience/water_touch_measure.py check <dossier>
 ```
 
-`--only=levels`, puis `far,under,moved,travel,matter`, puis `twice,herd,real,fall`, chacun dans son dossier ; `--mode=extract`, puis `extract <dossier> <x.mp3>`, pour l'extrait. `matter` appelle `open_world._water_over` et demande `WaterStir` branché dans `open_world.gd`.
+`--only=levels`, puis `far,under,moved,travel,matter`, puis `twice,herd,real,fall`, puis `big` (les grandes chutes), chacun dans son dossier ; `--mode=extract`, puis `extract <dossier> <x.mp3>`, pour l'extrait. `matter` appelle `open_world._water_over` et demande `WaterStir` branché dans `open_world.gd`.
 
 ## Limites
 
 - Jamais écouté, jamais essayé en jeu.
 - **Au loin, l'eau faiblit bien plus qu'elle ne s'assourdit.** Le filtre est bien appliqué (3 844, 2 890 puis 1 614 Hz à 5, 15 et 35 m), mais ces sons sont déjà sourds au départ : leur centre ne descend que de 491 à 441 Hz.
+- Une grande chute : le joueur seul est mesuré, pas une bête ni une harde qui saute ; au-delà de 32 kJ (force 2), la force ne dit plus la vitesse et la pluie d'un corps très lourd peut finir un peu avant l'image.
 - Un corps de 20 kg ne s'entend plus au-delà de 45 m, comme ses pas.
 - **Une bête ne nage pas dans un lac** : `open_herds.gd` lit sa profondeur d'eau par `depth_at`, qui ne connaît que la mer. Dans un lac, elle entre et sort, sans brasse.
 - Une bête qui appelle au calme ne fait pas reculer l'eau, seulement un cri d'alerte, de fuite ou de menace.

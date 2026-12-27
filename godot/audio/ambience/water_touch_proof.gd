@@ -5,6 +5,8 @@ extends SceneTree
 ##     --out=<dossier> [--mode=extract] [--only=levels,herd,…]
 ## Les règles de compte se jugent ici ; le mélange se refait hors ligne d'après le relevé, comme
 ## pour les pas des troupeaux (`voice/herd_steps_tap.gd`). Le temps suit l'horloge.
+## `--only=big` demande deux fichiers de plus : `--before=<water_touch.gd d'avant ce lot>`, et
+## `landscape/water_stir_burst.gd`, l'image d'une grande chute, si le projet l'a.
 ## `--touch=<x.gd>` : un autre `water_touch.gd` (essais cassés exprès).
 
 const Creature := preload("res://locomotion/creature.gd")
@@ -26,7 +28,7 @@ const G := 9.81
 const WIND := 0.15
 const CAMERA_M := 5.0
 const PARTS: Array[String] = [
-	"levels", "far", "twice", "under", "herd", "moved", "travel", "real", "fall", "matter"
+	"levels", "far", "twice", "under", "herd", "moved", "travel", "real", "fall", "matter", "big"
 ]
 
 
@@ -89,8 +91,9 @@ func _run() -> void:
 	if _options.get("mode", "") == "extract":
 		await _extract()
 	else:
-		await _bed()
 		var only: PackedStringArray = _options.get("only", "").split(",", false)
+		if only != PackedStringArray(["big"]):
+			await _bed()
 		for part in PARTS:
 			if only.is_empty() or part in only:
 				await call("_m_" + part)
@@ -782,6 +785,139 @@ func _free_all(owner: Node) -> void:
 		if is_instance_valid(part) and part is Node:
 			if not part.is_inside_tree() and part.get_parent() == null:
 				_free_all(part)
+
+
+# --- Une grande chute ---
+
+
+## Un bond d'un mètre puis une chute de quinze, à trois masses ; la première des deux tournées fait
+## l'extrait. Avant : rien n'a changé jusqu'à la force 1, et le son tombe avec l'image.
+func _m_big() -> void:
+	_same_below_one()
+	_with_the_image()
+	_still(_world.ambience())
+	await _rest(1.5)
+	var from := _frame
+	for draw in 2:
+		for mass: float in [15.0, 80.0, 230.0]:
+			_player.motor.mass = mass
+			for metres: float in [1.0, 15.0]:
+				var name := "%s_%d_%d" % ["bond" if metres < 2.0 else "chute", mass, draw]
+				var rest := 2.0 if metres < 2.0 else 3.3
+				var force := _force_of(mass, metres)
+				# Le même tirage pour le bond et la chute : seule la chute change.
+				_touch._rng.seed = 11 + draw
+				_touch._last[0].clear()
+				await _series(name, &"enter", force, _player, 1, rest)
+				if force > 1.0:
+					_marks[-1]["rain"] = Touch.rain_of(force, mass)["from"]
+		if draw == 0:
+			_mark("extrait_chute", from)
+	_player.motor.mass = 20.0
+
+
+## La force que `water_stir.gd` donne à une chute droite de cette hauteur, sans l'air.
+static func _force_of(mass: float, metres: float) -> float:
+	var speed := sqrt(2.0 * G * metres)
+	var over := log(maxf(0.5 * mass * speed * speed, 1.0) / 1000.0) / log(10.0) / 1.5
+	return minf(speed / 5.0, 1.0) + clampf(over, 0.0, 1.0)
+
+
+func _same_below_one() -> void:
+	if not _options.has("before"):
+		return
+	var before: GDScript = load(_options["before"])
+	var count := 0
+	var same := true
+	for kind: StringName in [&"enter", &"leave", &"stroke"]:
+		for mass: float in [0.2, 3.0, 15.0, 20.0, 80.0, 230.0, 400.0]:
+			for i in 41:
+				var force := 0.025 * i
+				count += 1
+				same = (
+					same and before.parts_of(kind, force, mass) == Touch.parts_of(kind, force, mass)
+				)
+	_expect(same, "%d événements jusqu'à la force 1 : les mêmes couches qu'avant" % count)
+	# Et les mêmes tirages, d'un bout à l'autre d'une suite d'événements.
+	var told: Array = []
+	for script: GDScript in [before, Touch]:
+		var node: Node = script.new()
+		root.add_child(node)
+		node.setup(_world.ambience())
+		var list: Array = []
+		for i in 60:
+			var kind: StringName = [&"enter", &"stroke", &"leave"][i % 3]
+			node.touched(kind, Vector3(0.0, 0.0, -5.0), 0.05 + 0.95 * (i % 7) / 6.0, _player)
+			node._time += 1.5
+			node.follow(DELTA, _ear, _player)
+			for slot: Dictionary in node._own:
+				for player: AudioStreamPlayer in slot["players"]:
+					if player.stream != null:
+						list.append([i, player.stream, player.volume_db, player.pitch_scale])
+		told.append(list)
+		node.free()
+	_expect(told[0] == told[1] and told[0].size() > 60, "et les mêmes %d tirages" % told[0].size())
+
+
+## La loi d'ici contre celle de `water_stir_burst.gd` : la colonne part quand la cavité se referme,
+## et les gouttes de l'image retombent pendant la pluie.
+func _with_the_image() -> void:
+	const PATH := "res://landscape/water_stir_burst.gd"
+	if not ResourceLoader.exists(PATH):
+		print("    pas d'image à comparer : %s manque" % PATH)
+		return
+	var burst: Node3D = load(PATH).new()
+	root.add_child(burst)
+	print(
+		"     kg    m  force | cavité son, image | tout retombé son, image | pluie       | gouttes"
+	)
+	for mass: float in [15.0, 80.0, 230.0]:
+		for metres: float in [1.0, 5.0, 15.0]:
+			var force := _force_of(mass, metres)
+			if force <= 1.0:
+				continue
+			_player.motor.mass = mass
+			var pace := Vector2(0.0, sqrt(2.0 * G * metres))
+			var falls: Array = burst.launch(
+				Vector3.ZERO, _player.motor, pace, Vector3.ZERO, Vector2.ZERO
+			)
+			var plume: Node3D = burst.get_child(burst.get_child_count() - 1)
+			var mine := Touch.fall_of(force, mass)
+			var rain := Touch.rain_of(force, mass)
+			var end: float = rain["curve"][-1][0]
+			var inside := 0
+			for fall: Array in falls:
+				inside += int(fall[0] >= rain["from"] and fall[0] <= end)
+			print(
+				(
+					"    %3d  %3d  %.2f  | %.2f %.2f         | %.2f %.2f               | %.2f à %.2f | %d sur %d"
+					% [
+						mass,
+						metres,
+						force,
+						mine["seal"],
+						plume.delay,
+						mine["landed"],
+						plume.landed,
+						rain["from"],
+						end,
+						inside,
+						falls.size()
+					]
+				)
+			)
+			_expect(
+				(
+					absf(mine["seal"] - plume.delay) < 0.02
+					and absf(mine["landed"] - plume.landed) < 0.06
+					and inside >= 0.7 * falls.size()
+				),
+				"%d kg de %d m : le son tombe avec l'image" % [mass, metres]
+			)
+			burst.remove_child(plume)
+			plume.free()
+	burst.free()
+	_player.motor.mass = 20.0
 
 
 # --- L'extrait ---
