@@ -23,6 +23,7 @@ Sans fenêtre (`--headless`), Godot ne dessine rien : ni captures, ni shaders co
 | `rust-tests.sh` | tous les tests Rust, une fois chacun, de front | non | non | `RUST-TESTS: PASS` ou `FAIL` |
 | `tests-longs.sh` | les tests `#[ignore]`, par morceaux de 5 min : [Tests longs](#tests-longs--tests-longssh-27122026) | non | non | `TESTS-LONGS: PASS`, `FAIL` ou `PARTIAL` |
 | `net-test.sh` | réseau, **à la main** (hors de `verify.sh` depuis le 23/12) | non | non | `NET: PASS` ou `FAIL` |
+| `net-amis-godot.sh` | les amis dans le jeu (spec 038) : Godot sans fenêtre en hôte puis en invité, contre des robots ; une visite n'écrit rien. D'une copie de travail seulement | non | oui, dans la copie ; `--no-build` sinon | `NET-AMIS-GODOT: PASS`, `FAIL` ou `REFUSED` |
 | `net-amis.sh` | partie entre amis (spec 038) : un hôte et deux invités en vrais processus ; l'hôte est tué, les invités l'annoncent | non | non, il lui faut `cargo build -p server --examples` | `NET-AMIS: PASS` ou `FAIL` |
 | `shot.sh` | une capture d'une scène | oui | non | `SHOT: PASS` ou `FAIL` |
 | `install-bridge.sh` | pose dans le jeu la DLL du dernier état vérifié | non | non | `BRIDGE: INSTALLED`, `SAME` ou `FAIL` |

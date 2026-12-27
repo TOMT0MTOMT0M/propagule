@@ -78,9 +78,13 @@ M6 (la cellule à deux) attend que Tom la demande.
 - Une demande d'entrée de 20 octets reçoit jusqu'à 230 octets : acceptable sur un réseau local, à revoir avant Internet.
 - Une réapparition au loin (gîte, mort) a son message, répété jusqu'à l'acquit. Une au plus toutes les 5 s : la suivante attend, et l'ami paraît immobile jusque-là. Sans l'annonce, la place est ignorée quelques secondes. Sans aucune réponse de l'hôte pendant 3 s, l'invité reprend ses places ordinaires. `PROTOCOL_VERSION` vaut 4 depuis ce message : deux copies d'avant et d'après se refusent.
 - La première place d'une session est libre : partir et revenir contourne la borne de saut.
-- L'invité ne borne pas les places venues de l'hôte. Godot doit borner `host_mm` avant d'y faire naître le joueur ; `host_mm` ne donne pas la hauteur, à lire sur le sol du pays.
+- L'invité ne borne pas les places venues de l'hôte. Godot borne `host_mm` au pays, pôles exclus, avant d'y faire naître le joueur, et lit la hauteur sur le sol (`open_friends.gd`).
 - Après un trou de places, la position se rattrape en douceur, mais le cap, l'assiette et l'inclinaison sautent d'un coup.
-- M4 n'est pas finie tant que l'essai « une visite n'écrit rien » (règle 22) n'existe pas côté Godot.
+- L'essai « une visite n'écrit rien » (règle 22) est dans `scripts/net-amis-godot.sh`, sur une doublure du monde ouvert. M4 n'est pas finie tant que `open_world.gd` n'appelle pas `OpenFriends` et que le corps d'un ami n'a pas été vu à l'écran.
+- Une vie de lignée illisible est renommée `.illisible` avant l'entrée de l'invité, comme en solo : c'est une lecture de sa partie, pas une écriture de la visite (règle 22).
+- `world_stamp` ne couvre pas la table des lieux (règle 9) : deux versions qui la rangent autrement s'accepteraient et montreraient deux lieux. Il faudra donner la clé du lieu, et non son rang.
+- La ligne de menu de la règle 23 n'existe pas encore.
+- La naissance à 5 m, la marge des pôles et les bornes de vitesse et de hauteur d'un ami sont écrites en GDScript : à remonter dans le pont.
 - `world_stamp` reçoit la version des espèces en argument : elle vit dans `creature_mesh`, dont `server` ne dépend pas. Le pont la passe.
 
 ## Hors périmètre
