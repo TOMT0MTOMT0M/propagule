@@ -1,21 +1,33 @@
 extends Control
 ## « Nouvelle lignée » : les trois lignées de départ, chacune vivante, avec ce que sa forme
-## donne d'après les règles. Une lignée déjà en cours se reprend ou se recommence.
+## donne d'après les règles. Une lignée déjà en cours se reprend ou se recommence ; recommencer
+## passe par sa page (`lineage_page.gd`), d'où l'on peut encore revenir.
 
 ## `temper` : allure d'une nouvelle lignée (0 calme, 1 vive, 2 rude) ; ignorée à la reprise.
 signal picked(id: String, resume: bool, temper: int)
 signal cancelled
+## Un autre écran a pris la place des cartes : ses boutons sont neufs.
+signal turned
 
 const Colony := preload("res://ui/colony.gd")
 const VesicleButton := preload("res://ui/vesicle_button.gd")
 const VesicleLabel := preload("res://ui/vesicle_label.gd")
 const Lineages := preload("res://editor/lineages.gd")
 const LivingCell := preload("res://editor/living_cell.gd")
+const LineagePage := preload("res://game/lineage_page.gd")
+const Membrane := preload("res://ui/membrane.gd")
 const Traits := preload("res://editor/trait_bars.gd")
 const WIDE := 500.0
 const GAP := 70.0
 const CELL_PX := 100.0
-const AGAIN := "Effacer et recommencer ?"
+const AGAIN := "Recommencer"
+## Après un changement d'écran, les boutons restent muets un instant (s) : le second appui d'un
+## double appui tomberait sur l'écran suivant. Une image longue n'en compte que `LONGEST`.
+const CALM := 0.45
+const LONGEST := 0.05
+## Derrière la page, les cellules, leurs repères et la nourriture du menu s'effacent en ce temps
+## (s) ; l'eau et ce qui flotte au fond restent.
+const HUSH := 0.25
 ## Les trois allures de la règle `Temper` : [mot, ce qu'elle change].
 const TEMPERS := [
 	["Calme", "Plus à manger, et le temps de fuir. Pour apprendre."],
@@ -37,10 +49,21 @@ var _first: Control
 var _paces: Colony
 var _chosen := ""
 var _over: Control
+## La page de la lignée à laisser, quand on y est passé.
+var _page: LineagePage
+var _lives := {}
+var _calm := 0.0
+## Les cellules du menu, leurs noms et leurs anneaux ; et la part déjà effacée.
+var _swarm: CanvasItem
+var _hush := 0.0
+var _leaving := false
 
 
 ## `held` : identifiant -> « Cellule, palier IV, Saumure » pour les lignées en cours.
-func _init(world: Node, held: Dictionary) -> void:
+## `lives` : identifiant -> ce que sa partie contient, pour sa page.
+func _init(world: Node, held: Dictionary, lives := {}) -> void:
+	_lives = lives
+	_swarm = world.get("_world")
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	var shade := ColorRect.new()
@@ -91,14 +114,14 @@ func _init(world: Node, held: Dictionary) -> void:
 		for key: String in parts:
 			percents[key] = "%d %%" % roundi(parts[key] * 100.0)
 		bars.show_shares(parts, {}, percents)
-		_add_choices(card, id, held.get(id, ""))
+		_add_choices(card, id, held.get(id, ""), world)
 		card.show()
 		_cards.append(card)
 	var back := Colony.new(260.0)
 	back.name = "Back"
 	add_child(back)
 	var button := back.add_button(VesicleButton.new("Retour", &"back", 60.0))
-	button.pressed.connect(func() -> void: cancelled.emit())
+	button.pressed.connect(_when_calm.bind(func() -> void: cancelled.emit()))
 	back.show()
 
 
@@ -110,8 +133,46 @@ func _ready() -> void:
 	_first.grab_focus.call_deferred()
 
 
-func _process(_delta: float) -> void:
-	_place()
+func _process(delta: float) -> void:
+	_calm += minf(delta, LONGEST)
+	var wanted := 1.0 if _page != null and _page.visible else 0.0
+	if _hush != wanted:
+		_quiet(wanted if Membrane.reduced else move_toward(_hush, wanted, delta / HUSH))
+	if not _leaving:
+		_place()
+	elif _calm >= CALM:
+		queue_free()
+
+
+## Quel que soit le chemin de sortie, l'eau du menu se retrouve entière.
+func _exit_tree() -> void:
+	_quiet(0.0)
+
+
+## Rien ne passe derrière le corps : la part `share` de ce calque est effacée. Les
+## couleurs de ces couches portent déjà leur opacité (`blend_premul_alpha`) : les quatre baissent.
+func _quiet(share: float) -> void:
+	_hush = share
+	if is_instance_valid(_swarm):
+		_swarm.modulate = Color.WHITE * (1.0 - share)
+		_swarm.visible = share < 1.0
+
+
+## Vers le menu : il est là tout de suite, mais le second appui d'un double appui n'y presse rien.
+func leave() -> void:
+	_leaving = true
+	_calm = 0.0
+	hide()
+
+
+func _input(event: InputEvent) -> void:
+	if _leaving and event.is_action("ui_accept"):
+		get_viewport().set_input_as_handled()
+
+
+func _when_calm(act: Callable) -> void:
+	if _calm >= CALM:
+		act.call()
 
 
 static func measures(source: Object, recipe: PackedByteArray, me: Dictionary) -> Dictionary:
@@ -135,16 +196,15 @@ static func shares(all: Dictionary, id: String) -> Dictionary:
 	return out
 
 
-func _add_choices(card: Colony, id: String, held: String) -> void:
+func _add_choices(card: Colony, id: String, held: String, world: Node) -> void:
 	var words := "Choisir" if held.is_empty() else "Reprendre"
 	var main := card.add_button(VesicleButton.new(words, &"resume" if held else &"seed", 70.0))
-	main.pressed.connect(
-		func() -> void:
-			if held.is_empty():
-				ask_temper(id, main)
-			else:
-				picked.emit(id, true, 1)
-	)
+	var go := func() -> void:
+		if held.is_empty():
+			ask_temper(id, main)
+		else:
+			picked.emit(id, true, 1)
+	main.pressed.connect(_when_calm.bind(go))
 	if _first == null:
 		_first = main
 	if held.is_empty():
@@ -156,23 +216,49 @@ func _add_choices(card: Colony, id: String, held: String) -> void:
 	note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	note.custom_minimum_size.y = 40.0
 	card.add_vesicle(note)
-	var over := card.add_button(VesicleButton.new("Recommencer", &"", 56.0))
-	over.pressed.connect(
-		func() -> void:
-			if over.text == AGAIN:
-				ask_temper(id, over)
-			else:
-				over.text = AGAIN
-	)
-	over.focus_exited.connect(func() -> void: over.text = "Recommencer")
+	var over := card.add_button(VesicleButton.new(AGAIN, &"", 56.0))
+	over.pressed.connect(_when_calm.bind(func() -> void: _open_page(id, over, world)))
+
+
+## Avant de laisser la place d'une lignée : sa page. Rien n'est encore écrit ni déplacé ; l'ancienne
+## partie est mise de côté à la première écriture de la neuve (`open_door.gd`, `start_over`).
+func _open_page(id: String, from: Control, world: Node) -> void:
+	_over = from
+	_page = LineagePage.new(Lineages.find(id)["name"], _lives.get(id, {}), world)
+	_page.left_alone.connect(_when_calm.bind(func() -> void: ask_temper(id, from)))
+	_page.turned_back.connect(_when_calm.bind(_drop_page))
+	_show_cards(false)
+	add_child(_page)
+	_page.open()
+	_turn()
+
+
+func _drop_page() -> void:
+	_page.queue_free()
+	_page = null
+	_show_cards(true)
+	_over.grab_focus()
+	_turn()
+
+
+func _show_cards(on: bool) -> void:
+	for card: Colony in _cards + [get_node("Back")]:
+		card.visible = on
+
+
+func _turn() -> void:
+	_calm = 0.0
+	_place()
+	turned.emit()
 
 
 ## Second temps d'une nouvelle lignée : à quelle allure ? `from` reprend le focus au retour.
 func ask_temper(id: String, from: Control = null) -> void:
 	_chosen = id
 	_over = from
-	for card: Colony in _cards + [get_node("Back")]:
-		card.hide()
+	_show_cards(false)
+	if _page != null:
+		_page.hide()
 	_paces = Colony.new(690.0)
 	add_child(_paces)
 	_paces.add_title("Quelle allure ?")
@@ -180,24 +266,27 @@ func ask_temper(id: String, from: Control = null) -> void:
 	for i in TEMPERS.size():
 		var button := VesicleButton.new(TEMPERS[i][0], &"seed", 96.0)
 		button.add_detail(TEMPERS[i][1])
-		button.pressed.connect(func() -> void: picked.emit(_chosen, false, i))
+		button.pressed.connect(_when_calm.bind(func() -> void: picked.emit(_chosen, false, i)))
 		_paces.add_button(button)
 		choices.append(button)
 	var back := _paces.add_button(VesicleButton.new("Retour", &"back", 60.0))
-	back.pressed.connect(_drop_temper)
+	back.pressed.connect(_when_calm.bind(_drop_temper))
 	_paces.steady(0.66)
 	_paces.show()
-	_place()
+	_turn()
 	choices[1].grab_focus.call_deferred()
 
 
 func _drop_temper() -> void:
 	_paces.queue_free()
 	_paces = null
-	for card: Colony in _cards + [get_node("Back")]:
-		card.show()
-	if _over != null:
-		_over.grab_focus()
+	if _page != null:
+		_page.open()
+	else:
+		_show_cards(true)
+		if _over != null:
+			_over.grab_focus()
+	_turn()
 
 
 func _place() -> void:
@@ -209,15 +298,18 @@ func _place() -> void:
 	var back: Control = get_node("Back")
 	back.reset_size()
 	back.position = Vector2((size.x - back.size.x) * 0.5, size.y - back.size.y - 24.0)
-	if _paces != null:
-		_paces.reset_size()
-		_paces.position = ((size - _paces.size) * 0.5).round()
+	for step: Colony in [_page, _paces]:
+		if step != null:
+			step.reset_size()
+			step.position = ((size - step.size) * 0.5).round()
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("ui_cancel"):
+	if not _leaving and event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		if _paces != null:
 			_drop_temper()
+		elif _page != null:
+			_drop_page()
 		else:
 			cancelled.emit()

@@ -361,12 +361,12 @@ func _describe(saved: Dictionary) -> String:
 		return ""
 	if saved["age"] == "busy":
 		return "Occupée par un autre programme"
-	var words := "Sur la rive, jour %d" % int(saved.get("day", 1))
+	var words := "Sur la rive, jour %d" % int(str(saved.get("day", 1)))
 	if saved["age"] == "cell":
-		words = "Cellule, palier %s" % GameUi.TierLens.numeral(int(saved.get("tier", 1)))
+		words = "Cellule, palier %s" % GameUi.TierLens.numeral(int(str(saved.get("tier", 1))))
 	elif saved["age"] == OpenDoor.OpenWorld.AGE:
-		words = "Monde ouvert, jour %d" % int(saved.get("day", 1))
-	var where := _site_name(StringName(saved.get("site", "")))
+		words = "Monde ouvert, jour %d" % int(str(saved.get("day", 1)))
+	var where := _site_name(StringName(str(saved.get("site", ""))))
 	return words if where.is_empty() else "%s, %s" % [words, where]
 
 
@@ -445,16 +445,19 @@ func _start_new() -> void:
 	if _changing:
 		return
 	var held := {}
+	var lives := {}
 	for entry: Dictionary in Lineages.ALL:
-		var words := _describe(_latest(entry["id"]))
+		lives[entry["id"]] = _latest(entry["id"])
+		var words := _describe(lives[entry["id"]])
 		if not words.is_empty() and not _options.has("save"):
 			held[entry["id"]] = words
 	_ui.open(&"none")
-	var pick := LineagePick.new(_stage, held)
+	var pick := LineagePick.new(_stage, held, lives)
+	pick.turned.connect(_link_buttons)
 	_ui.root().add_child(pick)
 	pick.cancelled.connect(
 		func() -> void:
-			pick.queue_free()
+			pick.leave()
 			_ui.open(&"home")
 	)
 	pick.picked.connect(

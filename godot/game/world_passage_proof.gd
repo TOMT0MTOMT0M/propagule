@@ -163,7 +163,7 @@ func _again() -> void:
 	await _wait(1.0)
 	await _shot("lignees")
 	await _choose("Recommencer")
-	await _choose("Effacer et recommencer ?")
+	await _choose("Laisser vivre sans toi")
 	await _wait(1.0)
 	await _choose("Vive")
 	var game := current_scene

@@ -16,6 +16,7 @@ Vérifications mises de côté pour aller plus vite (règle « Rythme » de `CLA
 - Paysage : temps par image non mesuré (17 millions de triangles au profil élevé, arbres sans niveaux de détail, SDFGI) ; feuillage en cartes découpées ; poutre d'acier à remplacer par une trace de rouille (cohérence avec monde.md). **Réglé le 22/12/2026** : niveaux de détail des arbres et poutre d'acier retirée (voir [ROADMAP](ROADMAP.md)) ; le reste ouvert.
 - Mesures de temps d'image : reportées à la grande optimisation, après intégration (décision de Tom du 22/12/2026).
 - HUD de la rive : coût du verre ajouté par le lot thème (`25b8ea4`) non mesuré.
+- Page de lignée (27/12, spec 039, règle 3) : deux cas non tenus, d'avant ce lot. A) Un fichier de partie dont l'âge est inconnu de ce jeu (partie d'une version plus récente) est renommé `.illisible` dès sa lecture par `save_file.gd` : la place paraît libre, sans page. B) Une vie `.monde` à laquelle il manque une clé de `BIRTH` (`open_world.gd`) n'est pas lue : la page montre la vieille cellule au lieu du corps. La durée des images pendant que les corps se montent est mesurée, pas prouvée.
 - Cellule : pastilles du refus de manger et de l'essoufflement, budget de 1 ms non mesuré.
 - Lots thème (`25b8ea4`) et HUD cellule (`26c2206`) : le `juge` n'a pas été lancé.
 - Lots caméra, chargement, rive (touches, guide, sons), thème : vérifiés au pilote automatique seulement, pas joués à la main.
