@@ -18,7 +18,8 @@ use core_sim::wild::water::{Seek, Springs, FILM_MM};
 use core_sim::wild::{Senses, Water, Wild, WildConfig, WildEvent};
 use core_sim::woods::Woods;
 use core_sim::{Rng, Vec2};
-use std::collections::BTreeMap;
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, BinaryHeap};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -27,6 +28,8 @@ const WALK: i32 = 1_128;
 const CRUISE: i32 = 3_372;
 /// L'allure d'un joueur qui va quelque part sans perdre son souffle.
 const TROT: i32 = 3_300;
+/// Ce que le robot pressé de boire accepte de détour pour une plante.
+const DETOUR_MM: i32 = 15_000;
 /// D'où l'on voit une nourriture (règle 4).
 const SEEN_MM: i32 = 25_000;
 
@@ -1140,11 +1143,12 @@ fn a_life(ground: &Ground<WorldMap>, home: Vec2, days: u32) -> (Wild, [u32; 3], 
             let way = (gap + far(place, home)) as u32 / TROT as u32 * 30;
             DUSK.saturating_sub(wild.clock() + way)
         });
-        let fits = spare > 900;
+        let fits = spare > 300;
         let way = spring.map_or(0, |(gap, _)| i64::from(gap) * 303 / 10 / i64::from(TROT));
         // Au crépuscule, non : le froid tue plus vite que la soif, et dormir n'en coûte que 8 %.
-        let dry = i64::from(thirst) < way + 1_500 || rush && thirst < 9_500;
-        rush = dry && (fits || thirst < 1_000);
+        let dry = i64::from(thirst) < way + 1_500 || rush && thirst < 9_000;
+        // Parti, il va jusqu'à l'eau : renoncer en route tue plus sûrement que rentrer au crépuscule.
+        rush = dry && (rush || fits || thirst < 1_000);
         let least_wet = if fits && spare < 3_300 { 9_000 } else { 6_000 };
         thirsty = rush || thirst < if thirsty { 9_500 } else { least_wet };
         let seen: Vec<Plant> = squares_around(at, SEEN_MM)
@@ -1161,8 +1165,19 @@ fn a_life(ground: &Ground<WorldMap>, home: Vec2, days: u32) -> (Wild, [u32; 3], 
         let left = DUSK.saturating_sub(wild.clock() + home_far as u32 / TROT as u32 * 30);
         let (homing, late) = (left < 2_400, left < 600);
         let plant = seen.iter().min_by_key(|plant| far(plant.at, at));
+        // Pressé, il ne mange que ce qui est sur son chemin : la plante désaltère aussi.
+        let aside = |plant: &Plant| {
+            spring.map_or(0, |(gap, to)| far(at, plant.at) + far(plant.at, to) - gap)
+        };
+        let plant = if rush {
+            seen.iter()
+                .filter(|plant| aside(plant) <= DETOUR_MM)
+                .min_by_key(|plant| far(plant.at, at))
+        } else {
+            plant
+        };
         let (goal, near) = match (plant, spring) {
-            (Some(plant), _) if hungry && !late && !rush => (Some(plant.at), 800),
+            (Some(plant), _) if hungry && !late => (Some(plant.at), 800),
             (_, Some((_, place))) if thirsty && (fits || rush) => (Some(place), 500),
             _ if homing => (Some(home), 1_000),
             _ => (None, 0),
@@ -1263,6 +1278,96 @@ fn a_plain_life_neither_starves_nor_thirsts() {
         }
     }
     assert!(failed.is_empty(), "{failed:?}");
+}
+
+/// Toute eau annoncée se boit : deux cents départs tirés dans tous les milieux, et la place où mène le
+/// repère. On y a pied, le corps de 2,7 kg y boit comme celui de 40 et de 230, et l'on en ressort à
+/// pied : aucune cuvette à pic.
+#[test]
+#[ignore = "deux cents recherches, une minute en --release"]
+fn every_water_shown_can_be_drunk() {
+    /// Bouche au milieu du corps, puis 2,7, 40 et 230 kg : l'épaule, et 351 mm à la mesure du corps.
+    const REACHES: [i32; 4] = [1_149, 1_292, 1_500, 1_778];
+    let ground = world();
+    let springs = Springs::read(ground.map());
+    let mut rng = Rng::new(212);
+    let mut biomes: BTreeMap<String, u32> = BTreeMap::new();
+    let (mut shown, mut tries, mut failed) = (0, 0, Vec::new());
+    while shown < 200 && tries < 4_000 {
+        tries += 1;
+        let from = anywhere(ground, &mut rng);
+        // Autant de chaque milieu que possible : la planète n'est pas faite de parts égales.
+        let biome = format!("{:?}", ground.map().biomes()[cell_at(from)]);
+        if biomes.get(&biome).is_some_and(|count| *count >= 25) {
+            continue;
+        }
+        let Some((gap, place)) = springs.nearest(ground, from, 3_000_000) else {
+            continue;
+        };
+        shown += 1;
+        *biomes.entry(biome.clone()).or_default() += 1;
+        let deep = level(ground, place).map_or(-1, |level| level - height(ground, place));
+        let drunk = REACHES.map(|reach| springs.at_hand(ground, place, reach));
+        let out = on_foot(ground, place, |at| far(at, place) > 30_000, 60_000).is_some();
+        if gap != far(from, place)
+            || deep > 150
+            || drunk.iter().any(|water| *water != Some(Water::Fresh))
+            || !out
+        {
+            failed.push(format!(
+                "{biome} {from:?} vers {place:?} à {gap} : {deep} mm d'eau, {drunk:?}, sortie {out}"
+            ));
+        }
+    }
+    println!("{shown} eaux pour {tries} départs : {biomes:?}");
+    assert!(shown == 200 && biomes.len() > 6, "{shown} {biomes:?}");
+    assert!(failed.is_empty(), "{} : {failed:#?}", failed.len());
+}
+
+/// Le chemin à pied le plus court, par pas de 2 m, jusqu'à la première place qui convient, sans
+/// s'éloigner de plus de `most` mm : sa longueur, et ses places. On y passe à gué, jusqu'à 40 cm.
+fn on_foot(
+    ground: &Ground<WorldMap>,
+    from: Vec2,
+    there: impl Fn(Vec2) -> bool,
+    most: i32,
+) -> Option<(i32, Vec<Vec2>)> {
+    const PACE: i32 = 2_000;
+    let spot = |(i, j): (i32, i32)| {
+        let by = Vec2 {
+            x: i * PACE,
+            y: j * PACE,
+        };
+        moved(from, by)
+    };
+    let fits = |at: Vec2| {
+        let (lean, height) = lie(ground, at);
+        let floor = level(ground, at).unwrap_or(0).max(0);
+        height > floor - 400 && lean < 839
+    };
+    let mut before: BTreeMap<(i32, i32), (i32, (i32, i32))> = BTreeMap::new();
+    let mut next = BinaryHeap::from([Reverse((0, (0, 0), (0, 0)))]);
+    while let Some(Reverse((length, cell, back))) = next.pop() {
+        if before.contains_key(&cell) {
+            continue;
+        }
+        before.insert(cell, (length, back));
+        if there(spot(cell)) {
+            let mut path = vec![cell];
+            while path[path.len() - 1] != (0, 0) {
+                path.push(before[&path[path.len() - 1]].1);
+            }
+            return Some((length, path.into_iter().rev().map(spot).collect()));
+        }
+        for (i, j) in (-1..=1).flat_map(|i| (-1..=1).map(move |j| (i, j))) {
+            let near = (cell.0 + i, cell.1 + j);
+            let step = if i != 0 && j != 0 { 2_828 } else { PACE };
+            if !before.contains_key(&near) && far(from, spot(near)) <= most && fits(spot(near)) {
+                next.push(Reverse((length + step, near, cell)));
+            }
+        }
+    }
+    None
 }
 
 /// Coût du semis d'un carré, et de l'eau à portée. En `--release`.
