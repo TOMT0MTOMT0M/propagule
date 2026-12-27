@@ -194,7 +194,7 @@ _rust_try() {
   return $got
 }
 rust_token_take() {
-  local _room who="${1:-?}" waited=0 ticket="" short=1 last _dir _next _round=0 _why="mon tour" _marked=0 _raw=0 now dir id
+  local _room who="${1:-?}" beat=0 look=0 waited=0 ticket="" short=1 last _dir _next _round=0 _why="mon tour" _marked=0 _raw=0 now dir id
   who="${who//[$'\t\r\n']/ }"
   # Déjà sous une place (script appelé par un script) : la même sert, elle n'est ni reprise ni rendue ici.
   if [ -n "${PROPAGULE_RUST_PLACE:-}" ]; then
@@ -218,13 +218,16 @@ rust_token_take() {
     fi
     # Écrit une fois : le réécrire à chaque tour le viderait un instant sous les yeux d'un autre.
     if [ ! -e "$ticket" ]; then printf '%s\n%s %s\n' "$who" "$_dir" "$short" > "$ticket"
-    elif [ $((waited % 30)) -eq 0 ]; then touch -c "$ticket"; fi
+    # Rafraîchi à l'heure réelle, par une ligne vide de plus, sans programme à lancer : compté en tours de boucle, il
+    # passait pour figé sur une machine lente (27/12). Seules les deux premières lignes sont lues.
+    elif printf -v now '%(%s)T' -1 && [ $((now - beat)) -ge 15 ]; then echo >> "$ticket"; beat=$now; fi
     _rust_next
     if [ "$_next" != "${ticket##*/}" ]; then
       _why="mon tour"
-      # Ticket de tête vivant mais figé (27/12 : quatre minutes perdues pour onze demandes) : on le retire. S'il se
+      # Ticket de tête sans signe depuis deux minutes : on le retire. S'il se
       # réveille, son propriétaire le récrit sous le même nom, donc à la même place.
-      if [ $((waited % 30)) -eq 0 ] && [ -n "$_next" ] &&
+      printf -v now '%(%s)T' -1
+      if [ $((now - look)) -ge 30 ] && look=$now && [ -n "$_next" ] &&
         [ -n "$(find "$_rust_studio/rust.queue/$_next" -mmin +2 -delete -print 2>/dev/null)" ]; then
         _rust_note "! ticket de tête figé depuis deux minutes, passé : $_next ($who)"
       fi
