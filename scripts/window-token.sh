@@ -372,7 +372,7 @@ _window_my_turn() {
   echo "${WINDOW_ASKER:-?}" > "$WINDOW_TICKET" # qui attend : `cat out/studio/window.queue*/*`
   first="$(find "$queue" -type f -mmin -2 2>/dev/null | sort)"; first="${first%%$'\n'*}"
   [ "$first" = "$WINDOW_TICKET" ] || return 1
-  local mine="${WINDOW_TICKET##*/}" k _dir
+  local mine="${WINDOW_TICKET##*/}" k _dir _first_at
   # Une seule fenêtre en tout : une seule file aussi, dans l'ordre d'arrivée, toutes sortes confondues. Une petite ne
   # reste pas derrière une pleine que les passages Rust retiennent.
   if [ -e "$_window_studio/UNE-FENETRE" ]; then
@@ -380,6 +380,9 @@ _window_my_turn() {
       [ "$_window_studio/window.queue$k" = "$queue" ] && continue
       _window_before "$_window_studio/window.queue$k" || continue
       [ "${1:-}" = legere ] && ! _window_rust_ok && continue
+      # Une légère est courte : elle passe devant une pleine, sauf si celle-ci attend depuis plus de cinq minutes
+      # (demande de Tom, 27/12 : que les petits rendus n'attendent pas derrière les gros).
+      _window_now; [ "${1:-}" = legere ] && [ "$_first_at" -gt 0 ] && [ $((_now - _first_at)) -lt 300 ] && continue
       return 1
     done
     return 0
@@ -402,7 +405,8 @@ _window_my_turn() {
 # La file $1 a-t-elle une demande plus ancienne que la mienne ?
 _window_before() {
   local first; first="$(find "$1" -type f -mmin -2 2>/dev/null | sort)"; first="${first%%$'\n'*}"; first="${first##*/}"
-  [ -n "$first" ] && [ "${first%%-*}" -lt "${mine%%-*}" ]
+  _first_at="${first%%-*}"; _first_at="${_first_at:-0}" # heure d'arrivée ; 0 : prioritaire (ronde), ou file vide
+  [ -n "$first" ] && [ "$_first_at" -lt "${mine%%-*}" ]
 }
 _window_ticket_end() { [ -n "${WINDOW_TICKET:-}" ] && rm -f "$WINDOW_TICKET"; WINDOW_TICKET=""; return 0; }
 # WINDOW_TOKEN_SLOT rend 1 à 3 : une sauvegarde à part par place (`tour-appdata-photo<n>`).
