@@ -26,6 +26,8 @@ const SHEER_PM: i64 = 1_350;
 const BANK_MM: i64 = 2_300;
 /// Aucun pied plus bas que cela au-dessus de l'eau d'un lac (mm).
 const SHORE_MM: i64 = 500;
+/// Autour d'un gros tronc, le sol dépasse l'eau d'autant (mm).
+const FOOT_MM: i64 = 150;
 const _: () = assert!(ONE == FOOT_ONE);
 
 /// Ce que la carte dit d'une case.
@@ -242,20 +244,48 @@ impl<'a> Site<'a> {
         (dx * dx + dy * dy).isqrt()
     }
 
-    /// Le sol au pied d'une plante du morceau ; `None` là où rien ne prend : eau, plage, lit d'une
-    /// gorge, banc ou face d'une paroi.
-    pub fn stand(&self, x: i64, y: i64, dry_mm: i64) -> Option<Stand> {
-        let (i, j) = (x / STEP_MM, y / STEP_MM);
-        let (u, v) = (x % STEP_MM, y % STEP_MM);
-        // Même triangle que le maillage et la collision (`world_ground.rs`, `on_triangle`).
+    /// Hauteur du sol en un point, dans le morceau ou au-delà. Même triangle que le maillage et la
+    /// collision (`world_ground.rs`, `on_triangle`).
+    fn height(&self, x: i64, y: i64) -> i64 {
+        let (i, j) = (x.div_euclid(STEP_MM), y.div_euclid(STEP_MM));
+        let (u, v) = (x.rem_euclid(STEP_MM), y.rem_euclid(STEP_MM));
         let (right, down) = (self.point(i + 1, j), self.point(i, j + 1));
-        let height = if u + v <= STEP_MM {
+        if u + v <= STEP_MM {
             let near = self.point(i, j);
             near + ((right - near) * u + (down - near) * v) / STEP_MM
         } else {
             let far = self.point(i + 1, j + 1);
             far + ((down - far) * (STEP_MM - u) + (right - far) * (STEP_MM - v)) / STEP_MM
-        };
+        }
+    }
+
+    /// De l'eau douce à `reach` mm du centre d'un tronc, dans l'une de huit directions : son pied
+    /// déborderait sur elle. Le niveau d'une vasque ne se lit que jusqu'à 0,4 m de son bord :
+    /// [`Self::stand`], qui ne regarde que le centre, n'écarte pas un gros tronc.
+    pub fn floods(&self, x: i64, y: i64, reach: i64) -> bool {
+        let slant = reach * 5 / 7;
+        let ring = [
+            (reach, 0),
+            (slant, slant),
+            (0, reach),
+            (-slant, slant),
+            (-reach, 0),
+            (-slant, -slant),
+            (0, -reach),
+            (slant, -slant),
+        ];
+        ring.into_iter().any(|(dx, dy)| {
+            let (x, y) = (x + dx, y + dy);
+            let (wx, wy) = self.world(x, y);
+            (self.lake)(wx, wy).is_some_and(|level| self.height(x, y) < i64::from(level) + FOOT_MM)
+        })
+    }
+
+    /// Le sol au pied d'une plante du morceau ; `None` là où rien ne prend : eau, plage, lit d'une
+    /// gorge, banc ou face d'une paroi.
+    pub fn stand(&self, x: i64, y: i64, dry_mm: i64) -> Option<Stand> {
+        let (i, j) = (x / STEP_MM, y / STEP_MM);
+        let height = self.height(x, y);
         if height < dry_mm {
             return None;
         }

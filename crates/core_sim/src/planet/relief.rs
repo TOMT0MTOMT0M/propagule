@@ -5,7 +5,7 @@
 //! relief naît de l'équilibre entre une poussée vers cette hauteur, l'érosion par les cours
 //! d'eau (loi de puissance, schéma implicite de Braun et Willett, 2013) et un angle de talus.
 
-use super::births::{Births, LAKE_RANK};
+use super::births::{lies_low, Births, LAKE_RANK, RING_RANK};
 use super::flow::flood;
 use super::grid::{
     around, blur, curve, disc, distance_to, layered, lower_envelope, noise, round_envelope,
@@ -14,6 +14,7 @@ use super::grid::{
 use super::passages::{join_lands, sink_specks, Links};
 use super::shore::{distance_mm, groups, lay_shore, lowest_mm, outline};
 use super::tectonics::{crust, Margin};
+use super::view::Subject;
 use super::water::around_line;
 use crate::Rng;
 
@@ -157,6 +158,8 @@ pub fn sculpt(world: &Continents, runoff: &[i32], hard: &[i32], rng: &mut Rng) -
         *height = if dry { (*height).max(1_000) } else { 0 };
     }
     round_envelope(&mut height, land, &talus);
+    let mut talus = talus;
+    super::cones::raise(&mut height, &mut talus, world, rng);
     Rough { height, talus }
 }
 
@@ -266,16 +269,25 @@ const LAKE_SHOULDER: i32 = 17_000;
 /// Adoucit le sol autour des dix lieux. Ceux du rivage restent au ras de la mer : delta, lagon,
 /// rive.
 fn level_places(height: &mut [i32], world: &Continents, births: &Births) {
-    for &center in &births.cells {
-        let shore = world.reach[center] < 8 * CELL_MM;
+    for (rank, (&center, (subject, _))) in births.cells.iter().zip(births.views).enumerate() {
+        if lies_low(rank) {
+            sink(height, &world.land, center);
+        }
+        // Au pied d'un volcan ou d'un versant, une terrasse étroite : le relief est le sujet.
+        let steep = [Subject::Volcano, Subject::Slope].contains(&subject);
+        let shore = !steep && world.reach[center] < 8 * CELL_MM;
+        let ring = if steep { 9 } else { 30 };
         let middle = if shore {
             3_000
+        } else if center == births.cells[LAKE_RANK] {
+            height[center].max(LAKE_SHOULDER)
         } else {
             height[center].max(8_000)
         };
         for (cell, far) in disc(center, 5) {
             if world.land[cell] {
-                height[cell] += (middle - height[cell]) * (30 - far) / 32;
+                let part = (ring - far).max(0);
+                height[cell] += (middle - height[cell]) / (ring + 2) * part;
             }
         }
         if center == births.cells[LAKE_RANK] {
@@ -284,14 +296,31 @@ fn level_places(height: &mut [i32], world: &Continents, births: &Births) {
             let middle = middle.max(LAKE_SHOULDER);
             for (cell, far) in around_line(&births.lake, 10) {
                 if world.land[cell] {
-                    height[cell] += (middle - height[cell]) / 100 * (100 - far);
+                    // Plein sous le lac et sa rive, puis un raccord.
+                    height[cell] += (middle - height[cell]) / 70 * (100 - far).min(70);
                 }
+            }
+        }
+        if center == births.cells[RING_RANK] {
+            for (cell, far) in disc(births.crater, 8) {
+                height[cell] += (middle - height[cell]) / 80 * (80 - far);
             }
         }
         // Une butte au centre : on ne naît pas dans le lit d'une rivière.
         for (cell, far) in disc(center, 2) {
             height[cell] += 3_000 - far * 600;
         }
+    }
+}
+
+/// Une plaine autour d'un lieu bas : elle monte de 1,5 m par case, puis rejoint le relief.
+fn sink(height: &mut [i32], land: &[bool], center: usize) {
+    const PLAIN: i32 = 8;
+    const EDGE: i32 = 15;
+    for (cell, far) in disc(center, EDGE).filter(|&(cell, _)| land[cell]) {
+        let far = far.isqrt();
+        let over = (height[cell] - 5_000 - 1_500 * far).max(0);
+        height[cell] -= over / (EDGE - PLAIN) * (EDGE - far).min(EDGE - PLAIN);
     }
 }
 

@@ -5,6 +5,7 @@
 //! « Branchement ».
 
 mod aloft;
+mod banks;
 mod body_rig;
 mod carcass;
 mod creature;
@@ -15,6 +16,7 @@ mod lakes;
 mod one_world;
 mod planet_map;
 mod pond;
+mod pools;
 mod presenter;
 mod shore;
 mod slope_places;

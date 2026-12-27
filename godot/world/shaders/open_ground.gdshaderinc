@@ -252,12 +252,45 @@ float open_share(vec4 lawn, vec2 shade, float broad, float fine) {
 	return clamp(share + (broad * 0.62 + fine * 0.38 - 0.5) * 4.4 * min(share, 1.0 - share), 0.0, 1.0);
 }
 
+// Autour d'une vasque, la carte porte un nombre négatif à la place de l'humidité (`pools.rs`) : de 0 à -1
+// la berge, de plus en plus mouillée ; de -1 à -2 le fond. Rend la part de vase mouillée ; son bord ondule.
+float open_pool(float damp, vec3 grain) {
+	float near = max(-damp, 0.0);
+	return smoothstep(0.0, 0.12, near) * smoothstep(0.12, 0.55, near + grain.z * 0.55 + grain.y * 0.20);
+}
+
+// La vase prend la place de la litière, de la mousse et de l'herbe ; roche et cailloux percent encore.
+void open_drench(inout float w[5], inout float grass, float pool) {
+	w[0] *= 1.0 - pool;
+	w[1] *= 1.0 - pool;
+	w[3] *= 1.0 - 0.55 * pool;
+	w[4] = mix(w[4], 1.2, pool);
+	grass *= 1.0 - pool;
+}
+
+// Le fond d'une vasque, couvert de vase sombre dès qu'il est profond : sans elle, l'eau vue d'en haut n'est
+// qu'une tache sur un sable pâle.
+float open_bed(float damp) {
+	return 1.0 - 0.62 * smoothstep(1.02, 1.70, -damp);
+}
+
+// L'humidité que lit la teinte de l'herbe : la berge, négative dans la carte, est mouillée et non sèche.
+float open_moist(float damp) {
+	return damp >= 0.0 ? damp : mix(0.30, 0.75, smoothstep(0.0, 0.5, -damp));
+}
+
+// Ce qui pousse encore : de plus en plus rare sur la berge, rien dans l'eau.
+float open_dry_land(float damp) {
+	return 1.0 - smoothstep(0.05, 0.55, -damp);
+}
+
 // Même sens que sur la rive : ni roche, ni grève, ni pente raide ; en plus, le pays. `shade` :
 // `open_shade(open_spot)`, que le sol relit pour sa litière.
 float open_meadow(vec4 a, vec4 b, float z, vec2 shade) {
 	float over = a.x - river_level(z);
 	float slope = length(b.xy);
 	float share = smoothstep(0.30, 0.95, over + (b.w - 0.5) * 0.7) * (1.0 - a.w) * (1.0 - smoothstep(0.42, 0.72, slope));
+	share *= open_dry_land(a.y);
 	if (share <= 0.0) {
 		return 0.0;
 	}
@@ -272,7 +305,7 @@ float meadow(vec4 a, vec4 b, float z) {
 
 float meadow_dry_zoned(vec4 a, vec4 b, vec2 w, vec2 zones) {
 	// Un pays sec reste paille presque partout : le relief n'y reverdit que par exception.
-	float sway = (0.45 - a.y) * 0.55 + (b.w - 0.5) * 0.4 + zones.x * 0.7 + zones.y * 0.8;
+	float sway = (0.45 - open_moist(a.y)) * 0.55 + (b.w - 0.5) * 0.4 + zones.x * 0.7 + zones.y * 0.8;
 	return clamp(open_lawn.z + sway * (1.0 - 0.6 * open_lawn.z * open_lawn.z), 0.0, 1.0);
 }
 
@@ -343,6 +376,23 @@ vec3 open_dye(int role, vec3 color, vec4 soil, ivec3 picked) {
 	}
 	vec3 mean = open_mean(picked.z) * site_silt * silt_tint;
 	return color / mean * mix(open_earth.rgb, mix(open_sand.rgb, vec3(0.098, 0.083, 0.060), soil.z), soil.x);
+}
+
+// La vase d'une vasque : des mottes inégales au bord franc, et non les rides du limon. Rend leur hauteur (0 à 1).
+float open_clods(vec2 at) {
+	float lump = open_noise(at, vec2(2.3), vec2(19.0), OPEN_STEP) * 0.26 + open_noise(at, vec2(8.0), vec2(43.0), OPEN_STEP) * 0.40
+			+ open_noise(at, vec2(21.0), vec2(73.0), OPEN_STEP) * 0.34;
+	return smoothstep(0.30, 0.70, lump);
+}
+
+// Sa teinte avant que l'eau la fonce : un brun terne, à peine teinté par la terre du pays, presque noir au ras de
+// l'eau (`damp` = -1) et plus clair vers l'herbe. `color` : le sol dessous, dont elle garde le grain.
+vec3 open_mire(vec3 color, float clod, float damp) {
+	const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
+	float land = max(dot(open_earth.rgb, LUMA), 0.001);
+	float grain = clamp(dot(color, LUMA) / land, 0.35, 1.70);
+	vec3 umber = mix(vec3(1.17, 0.98, 0.80) * land, open_earth.rgb, 0.25);
+	return umber * grain * mix(1.10, 0.45, smoothstep(0.35, 1.0, -damp)) * (0.65 + 0.70 * clod);
 }
 
 // Le pied du pré : là où l'herbe est sèche, la mousse laisse voir chaume et terre.

@@ -424,6 +424,10 @@ func _take() -> void:
 			continue
 		_coming[ring][index] = PackedByteArray()
 		var chunk := {"low": tile.low, "high": tile.high, "shown": false}
+		if tile.has("pools"):
+			chunk["pools"] = [
+				tile.pools, tile.pool_vertices, tile.pool_indices, tile.pool_tufts, tile.pool_ends
+			]
 		for kind in WOODED if ring == WIDE and woods != null else PARTS:
 			_jobs.append({"kind": kind, "ring": ring, "index": index, "chunk": chunk})
 	_note(&"poll", start)

@@ -37,8 +37,14 @@ const INLAND: i32 = 20;
 pub fn light_vents(world: &mut Continents, weather: &Weather, rng: &mut Rng) -> bool {
     let trench = distance_to(|at| matches!(world.margin[at], Margin::Over | Margin::Under));
     let lands = Lands::read(world, weather);
+    // Le lieu est au pied du cône : il lui faut sa côte de là, pas du cratère.
+    let vents: Vec<bool> = (0..CELLS).map(|cell| lands.could_vent(cell)).collect();
+    let room = |cell: usize| {
+        let foot = disc(cell, 4).filter(|&(near, far)| far >= 12 && vents[near]);
+        world.reach[cell] > 4 * CELL_MM && foot.count() >= 6
+    };
     let mut sites: Vec<(i32, usize)> = (0..CELLS)
-        .filter(|&cell| ARC.contains(&trench[cell]) && lands.could_vent(cell))
+        .filter(|&cell| ARC.contains(&trench[cell]) && room(cell))
         .map(|cell| (lands.taste(VENTS_RANK, cell), cell))
         .collect();
     sites.sort_unstable();

@@ -3,6 +3,7 @@
 //! fait que demander et recopier des tableaux finis.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::f64::consts::FRAC_PI_2;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
@@ -11,17 +12,32 @@ use std::time::Instant;
 
 use core_sim::planet::height::{Ground, Ring, Tile, POINTS};
 use core_sim::planet::lakes::Lakes;
-use core_sim::planet::{heard, WorldMap, DEPTH_MM, WIDTH_MM};
+use core_sim::planet::{fresh_level_mm, heard, WorldMap, DEPTH_MM, WIDTH_MM};
 use core_sim::woods::Woods;
 use core_sim::Vec2;
 use godot::prelude::*;
 
+use crate::banks::{self, Banks};
 use crate::lakes::PITCH_M;
 use crate::one_world::{slot, Slot};
 use crate::pond::{gap, Job, Pond, Water};
+use crate::pools::{self, Sheets};
 use crate::slope_places;
 
+/// Un point du monde ; `x` peut dépasser un tour.
+fn world_point(x: i64, y: i64) -> Vec2 {
+    Vec2 {
+        x: x.rem_euclid(i64::from(WIDTH_MM)) as i32,
+        y: y.clamp(0, i64::from(DEPTH_MM)) as i32,
+    }
+}
+
 const THREADS: usize = 4;
+
+/// Un cap de la carte (degrés, de l'est vers le sud) en cap du jeu, `atan2(est, sud)`.
+fn course_from(degrees: i32) -> f64 {
+    FRAC_PI_2 - f64::from(degrees).to_radians()
+}
 
 /// Anneau, `cx`, `cy`. L'ordre départage deux rangs égaux.
 type Key = (Ring, i64, i64);
@@ -31,6 +47,9 @@ struct Load {
     tile: Tile,
     /// Six nombres par plante, dans l'ordre de `WorldGround::plants`.
     plants: Option<Vec<f32>>,
+    /// Les vasques d'un morceau moyen, et ce qui pousse à leur bord ; ses arbustes sont dans `plants`.
+    pools: Sheets,
+    banks: Banks,
 }
 
 struct Done {
@@ -136,8 +155,18 @@ impl Shared {
         }
     }
 
-    /// Sème un morceau moyen fini, sur les hauteurs qu'on vient de calculer.
-    fn sow(&self, ground: &Ground<WorldMap>, (ring, cx, cy): Key, tile: Tile) -> Load {
+    /// Finit un morceau sur les hauteurs qu'on vient de calculer : mouille le tour des vasques, puis, pour
+    /// un morceau moyen, dresse leurs nappes et sème.
+    fn sow(&self, ground: &Ground<WorldMap>, (ring, cx, cy): Key, mut tile: Tile) -> Load {
+        let pools = pools::around(ground, ring, cx, cy);
+        pools::soak(&pools, ring, &mut tile);
+        let (pools, mut banks) = match ring {
+            Ring::Middle => (
+                Sheets::new(&pools),
+                banks::grow(ground, (cx, cy), pools.iter().filter(|pool| pool.is_own())),
+            ),
+            Ring::Fine => Default::default(),
+        };
         let woods = match ring {
             Ring::Middle => self.desk().woods.clone(),
             Ring::Fine => None,
@@ -151,13 +180,19 @@ impl Shared {
                     cy,
                     &tile.heights,
                     |x, y| ground.height_mm(x, y),
-                    |x, y| lakes.level_mm(ground, x, y),
+                    |x, y| fresh_level_mm(ground, lakes, world_point(x, y)),
                 )
                 .iter()
                 .flat_map(|p| [p.x, p.y, p.z, p.yaw, p.scale, f32::from(p.kind)])
+                .chain(std::mem::take(&mut banks.shrubs))
                 .collect()
         });
-        Load { tile, plants }
+        Load {
+            tile,
+            plants,
+            pools,
+            banks,
+        }
     }
 
     /// Le plus petit rang en attente ; dort s'il n'y a rien. `None` : il faut s'arrêter.
@@ -508,7 +543,11 @@ impl WorldGround {
     /// Les morceaux finis, `most` au plus, dans l'ordre où ils ont fini : `ring`, `cx`, `cy`, `low`,
     /// `high` (mètres), `micros` (calcul). Rien n'est recopié ici : le morceau reste tenu jusqu'à
     /// ce que `heights`, les deux `map` et, s'il a été semé, `plants` soient pris, ou jusqu'à
-    /// `release`.
+    /// `release`. Un morceau moyen qui a des vasques les donne aussitôt, tout est petit : `pools` (`x`, `z`
+    /// depuis le coin du morceau, niveau, et jusqu'où va la nappe, en mètres : il y a de l'eau là où le sol y
+    /// est sous le niveau), `pool_vertices` et `pool_indices`, leurs nappes en un seul maillage ; `pool_tufts`,
+    /// seize nombres par touffe de rive, prêts pour une `MultiMesh` posée au milieu de la vasque et à son
+    /// niveau, et `pool_ends`, où finissent celles de chacune.
     #[func]
     fn poll(&mut self, most: i64) -> Array<VarDictionary> {
         let Some(crew) = self.crew() else {
@@ -528,6 +567,21 @@ impl WorldGround {
                 out.set("low", load.tile.low);
                 out.set("high", load.tile.high);
                 out.set("micros", micros);
+                let pools = &load.pools;
+                if !pools.places.is_empty() {
+                    let places: PackedVector4Array = (pools.places.iter())
+                        .map(|[x, z, level, radius]| Vector4::new(*x, *z, *level, *radius))
+                        .collect();
+                    out.set("pools", &places);
+                    let vertices = PackedVector3Array::from(pools.vertices.as_slice());
+                    out.set("pool_vertices", &vertices);
+                    let indices = PackedInt32Array::from(pools.indices.as_slice());
+                    out.set("pool_indices", &indices);
+                    let tufts = PackedFloat32Array::from(load.banks.tufts.as_slice());
+                    out.set("pool_tufts", &tufts);
+                    let ends = PackedInt32Array::from(load.banks.ends.as_slice());
+                    out.set("pool_ends", &ends);
+                }
                 let bare = load.plants.is_none();
                 self.held.insert(key, (load, [false, false, false, bare]));
                 out
@@ -642,6 +696,23 @@ impl WorldGround {
         };
         let at = ground.landing(near);
         Vector2i::new(at.x, at.y)
+    }
+
+    /// Le cap de départ vers le sujet du lieu ([`WorldMap::outlooks`]), en radians comme le jeu les
+    /// compte : `atan2(est, sud)`. Vers l'est si le lieu est inconnu ou la carte pas prête.
+    #[func]
+    fn home_heading(&self, site: GString) -> f64 {
+        let ground = self.crew().and_then(|crew| crew.shared.ground.get());
+        let site = site.to_string();
+        let rank = ground.and_then(|ground| {
+            let places = ground.map().birthplaces();
+            places.iter().position(|(key, _)| *key == site)
+        });
+        let (Some(ground), Some(rank)) = (ground, rank) else {
+            godot_error!("WorldGround : lieu {site} inconnu, ou carte pas prête");
+            return FRAC_PI_2;
+        };
+        course_from(ground.map().outlooks()[rank].heading)
     }
 
     /// Pour le pilote de preuve : où essayer la règle de pente à `metres` à la ronde des dix lieux
@@ -773,13 +844,7 @@ impl WorldGround {
         let Some(ground) = crew.shared.ground.get() else {
             return VarDictionary::new();
         };
-        let heard = heard::around(
-            ground.map(),
-            Vec2 {
-                x: x_mm.rem_euclid(i64::from(WIDTH_MM)) as i32,
-                y: y_mm.clamp(0, i64::from(DEPTH_MM)) as i32,
-            },
-        );
+        let heard = heard::around(ground.map(), world_point(x_mm, y_mm));
         let metres = |mm: Option<i32>| mm.map_or(f64::INFINITY, |mm| f64::from(mm) / 1_000.0);
         let way = |[east, south]: [i32; 2]| Vector2::new(east as f32, south as f32) / 1_000.0;
         let biomes: PackedFloat32Array = heard
@@ -863,7 +928,7 @@ mod tests {
                         key.2,
                         &tile.heights,
                         |x, y| ground.height_mm(x, y),
-                        |x, y| lakes.level_mm(ground, x, y),
+                        |x, y| fresh_level_mm(ground, &lakes, world_point(x, y)),
                     );
                     (plants.iter())
                         .flat_map(|p| [p.x, p.y, p.z, p.yaw, p.scale, f32::from(p.kind)])
@@ -871,6 +936,16 @@ mod tests {
                 });
                 assert_eq!(plants, load.plants);
             }
+        }
+    }
+
+    /// Même convention que `atan2(course.x, course.y)` dans `open_world.gd`.
+    #[test]
+    fn a_map_heading_becomes_the_course_of_the_game() {
+        for degrees in (0..360).step_by(15) {
+            let (south, east) = f64::from(degrees).to_radians().sin_cos();
+            let (x, y) = course_from(degrees).sin_cos();
+            assert!((x - east).abs() < 1e-12 && (y - south).abs() < 1e-12);
         }
     }
 }

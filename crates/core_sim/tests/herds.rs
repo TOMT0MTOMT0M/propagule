@@ -555,6 +555,59 @@ fn neither_the_sea_nor_a_cliff_corners_a_herd() {
     }
 }
 
+/// Un pré plat, et une vasque allongée (11 m sur 5,2) derrière le groupe, en travers de sa fuite.
+struct Pool {
+    wet: bool,
+}
+
+impl Pool {
+    const DEEP_MM: i32 = 600;
+
+    fn holds(at: Vec2) -> bool {
+        let by = apart(place([-14.0, 0.0]), at);
+        let part = |v: i32, half: f32| (v as f32 / 1_000.0 / half).powi(2);
+        part(by.x, 2.6) + part(by.y, 5.5) <= 1.0
+    }
+}
+
+impl Terrain for Pool {
+    fn height_mm(&mut self, _: i64, _: i64) -> i32 {
+        3_000
+    }
+
+    fn depth_mm(&mut self, x: i64, y: i64) -> i32 {
+        let at = Vec2 {
+            x: x as i32,
+            y: y as i32,
+        };
+        if self.wet && Self::holds(at) {
+            Self::DEEP_MM
+        } else {
+            -3_000
+        }
+    }
+}
+
+/// Aucune bête n'entre dans une vasque où elle perdrait pied, même en fuite. À sec, le même groupe
+/// passe par là.
+#[test]
+fn a_pool_turns_a_herd_aside() {
+    let crossed = [true, false].map(|wet| {
+        let field = scene(Temperament::Fearful, 0, 6, |_, _| 3.0, [40.0, 0.0]);
+        let mut s = Stage::new(field.herds, Pool { wet }, place([40.0, 0.0]));
+        s.play(3.0, None, STILL);
+        let mut inside = 0;
+        for _ in 0..250 {
+            let to = s.middle();
+            s.play(0.1, Some((to, 5.0)), RUN);
+            inside += s.bodies.values().filter(|b| Pool::holds(b.at)).count();
+        }
+        inside
+    });
+    println!("dans la vasque : {} fois, à sec {}", crossed[0], crossed[1]);
+    assert!(crossed[0] == 0 && crossed[1] > 0, "{crossed:?}");
+}
+
 #[test]
 fn a_stronger_one_warns_before_it_charges_and_only_two_press() {
     for temperament in [Temperament::Territorial, Temperament::Hunting] {
@@ -1240,7 +1293,7 @@ fn the_same_seed_sows_the_same_groups_on_firm_ground() {
     println!("{groups} groupes sur {squares} carrés, empreinte {print:#x}");
     assert!(groups * 10 > squares * 3, "{groups} sur {squares}");
     assert_eq!(
-        print, 0x5c71_7e40_06bd_2369,
+        print, 0x0993_5e10_5a50_b3b0,
         "nouvelle empreinte : monter HERDS_VERSION"
     );
 }

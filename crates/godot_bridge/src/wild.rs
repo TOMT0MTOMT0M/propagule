@@ -11,12 +11,13 @@ use std::sync::Arc;
 use std::thread::JoinHandle;
 
 use core_sim::planet::height::Ground;
-use core_sim::planet::{WorldMap, WIDTH_MM};
+use core_sim::planet::lakes::Lakes;
+use core_sim::planet::{fresh_level_mm, WorldMap, WIDTH_MM};
 use core_sim::shore::Temper;
 use core_sim::vitals::{Body, DAWN, DUSK, FULL, NIGHT};
 use core_sim::wild::forage::{self, Plant};
-use core_sim::wild::water::{Fresh, Springs};
-use core_sim::wild::{Blow, Senses, Wild, WildConfig, WildEvent};
+use core_sim::wild::water::{basin_within, Seek, Springs, FILM_MM};
+use core_sim::wild::{Blow, Senses, Water, Wild, WildConfig, WildEvent};
 use core_sim::{Vec2, TICK_HZ};
 use godot::prelude::*;
 
@@ -67,13 +68,43 @@ impl Life {
     }
 }
 
-/// Le fil qui sème les carrés demandés, dans l'ordre. Le fil principal ne l'attend qu'à la
-/// libération : le carré en cours, pas plus.
+/// Une place où l'on boit, et sa distance (mm).
+type Spring = (i32, Vec2);
+
+/// Où en est la dernière recherche d'eau.
+#[derive(Debug, PartialEq)]
+enum Answer {
+    /// Elle court encore.
+    Soon,
+    /// Le fil est mort : elle ne répondra pas, il faut la relancer.
+    Never,
+    Here(Option<Spring>),
+}
+
+enum Task {
+    /// Numéro de la liste, et carré à semer.
+    Sow(u64, u32),
+    /// Ce que l'on cherche, numéro de la recherche, et où elle en est.
+    Seek(Quest, u64, Seek),
+}
+
+/// Deux recherches peuvent courir à la fois : de quoi boire, et où reprendre pied.
+#[derive(Clone, Copy)]
+enum Quest {
+    Water,
+    Shore,
+}
+
+/// Le fil qui sème les carrés demandés, dans l'ordre, et cherche l'eau et la berge, un bout à la fois, entre
+/// deux demandes. Le fil principal ne l'attend qu'à la libération : le carré ou le bout en cours.
 struct Sower {
     seed: u64,
     /// `None` : la file est fermée.
-    ask: Option<Sender<(u64, u32)>>,
+    ask: Option<Sender<Task>>,
     sown: Receiver<(u64, u32, Vec<Plant>)>,
+    /// Les réponses des recherches d'eau, et le numéro de la dernière : une neuve la remplace.
+    springs: [Receiver<(u64, Option<Spring>)>; 2],
+    quests: [Arc<AtomicU64>; 2],
     /// Numéro de la dernière liste : tout ce qui vient d'une liste d'avant se jette.
     turn: Arc<AtomicU64>,
     hand: Option<JoinHandle<()>>,
@@ -86,20 +117,57 @@ impl Sower {
     /// Le monde de `seed` doit être calculé et tenu par quelqu'un.
     fn new(seed: u64) -> Self {
         let world = slot(seed);
-        let (ask, asked) = channel::<(u64, u32)>();
+        let (ask, asked) = channel::<Task>();
         let (made, sown) = channel();
+        let ((told, spring), (landed, shore)) = (channel(), channel());
+        let tellers = [told, landed];
         let turn = Arc::new(AtomicU64::new(0));
-        let last = Arc::clone(&turn);
+        let quests = [(); 2].map(|()| Arc::new(AtomicU64::new(0)));
+        let (last, latest) = (Arc::clone(&turn), quests.clone());
         let work = move || {
             let Some(ground) = world.get() else {
                 return;
             };
-            for (turn, square) in asked {
-                if turn != last.load(Ordering::Relaxed) {
-                    continue;
-                }
-                let plants = forage::sow(ground, square);
-                if made.send((turn, square, plants)).is_err() {
+            let lakes = Lakes::shared(ground.map());
+            let waters = Springs::read(ground.map());
+            let mut searches: [Option<(u64, Seek)>; 2] = [None, None];
+            loop {
+                // Une demande d'abord ; sinon un bout d'une recherche en cours, la berge avant l'eau.
+                let search = searches.iter().rposition(Option::is_some);
+                let task = match search {
+                    None => asked.recv().map_err(|_| TryRecvError::Disconnected),
+                    Some(_) => asked.try_recv(),
+                };
+                let sent = match task {
+                    Ok(Task::Sow(turn, _)) if turn != last.load(Ordering::Relaxed) => continue,
+                    Ok(Task::Sow(turn, square)) => {
+                        let plants = forage::sow(ground, &lakes, square);
+                        made.send((turn, square, plants)).is_ok()
+                    }
+                    Ok(Task::Seek(quest, number, seek)) => {
+                        searches[quest as usize] = Some((number, seek));
+                        continue;
+                    }
+                    Err(TryRecvError::Disconnected) => return,
+                    Err(TryRecvError::Empty) => {
+                        let Some((quest, (number, mut seek))) =
+                            search.and_then(|quest| Some((quest, searches[quest].take()?)))
+                        else {
+                            continue;
+                        };
+                        if number != latest[quest].load(Ordering::Relaxed) {
+                            continue;
+                        }
+                        match waters.seek(ground, &mut seek) {
+                            Some(found) => tellers[quest].send((number, found)).is_ok(),
+                            None => {
+                                searches[quest] = Some((number, seek));
+                                continue;
+                            }
+                        }
+                    }
+                };
+                if !sent {
                     return;
                 }
             }
@@ -109,6 +177,8 @@ impl Sower {
             seed,
             ask: Some(ask),
             sown,
+            springs: [spring, shore],
+            quests,
             turn,
             hand: hand.ok(),
             asked: BTreeSet::new(),
@@ -127,9 +197,40 @@ impl Sower {
         for square in squares {
             if self.asked.insert(square) {
                 // Un fil mort ne lit plus : `take` s'en aperçoit.
-                let _ = ask.send((turn, square));
+                let _ = ask.send(Task::Sow(turn, square));
             }
         }
+    }
+
+    /// Lance une recherche ; remplace celle d'avant du même but. Faux si le fil est mort.
+    fn seek(&mut self, quest: Quest, seek: Seek) -> bool {
+        let number = self.quests[quest as usize].fetch_add(1, Ordering::Relaxed) + 1;
+        let task = Task::Seek(quest, number, seek);
+        (self.ask.as_ref()).is_some_and(|ask| ask.send(task).is_ok())
+    }
+
+    /// Aucune recherche en cours ne répondra plus.
+    fn forget(&mut self) {
+        for quest in &self.quests {
+            quest.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
+    /// La réponse à la dernière recherche de ce but, une fois.
+    fn answer(&mut self, quest: Quest) -> Answer {
+        let last = self.quests[quest as usize].load(Ordering::Relaxed);
+        loop {
+            match self.springs[quest as usize].try_recv() {
+                Ok((number, found)) if number == last => return Answer::Here(found),
+                Ok(_) => {}
+                Err(TryRecvError::Empty) => return Answer::Soon,
+                Err(TryRecvError::Disconnected) => return Answer::Never,
+            }
+        }
+    }
+
+    fn is_dead(&self) -> bool {
+        self.hand.as_ref().is_none_or(JoinHandle::is_finished)
     }
 
     /// Ce carré est demandé et pas encore pris.
@@ -174,13 +275,14 @@ fn plants_of(
             return plants;
         }
     }
-    Some(forage::sow(ground, square))
+    Some(forage::sow(ground, &Lakes::shared(ground.map()), square))
 }
 
 impl Drop for Sower {
     fn drop(&mut self) {
-        // Le reste de la file se passe sans être semé.
+        // Le reste de la file se passe sans être semé ni cherché.
         self.turn.fetch_add(1, Ordering::Relaxed);
+        self.forget();
         self.ask = None;
         if let Some(hand) = self.hand.take() {
             let _ = hand.join();
@@ -302,9 +404,10 @@ impl WildSim {
         (self.backlog, self.fall) = (0.0, 0);
         if let Some(sower) = &mut self.sower {
             sower.ask([]);
+            // Une réponse encore en route serait celle d'une autre vie.
+            sower.forget();
         }
-        let springs =
-            (ground.bind().known()).map(|known| Springs::read(known.map(), Fresh::LakesAndRivers));
+        let springs = (ground.bind().known()).map(|known| Springs::read(known.map()));
         self.ground = Some(ground);
         let Some(springs) = springs else {
             self.life = None;
@@ -344,8 +447,9 @@ impl WildSim {
 
     /// Avance avec la place d'aujourd'hui : `player` (Vector2i, mm du monde), `speed` (m/s), `depth`,
     /// `fall` (m), `sun` (0 à 1), et les drapeaux `running`, `airborne`, `flying`, `crouching`,
-    /// `swimming`, `winded`, `acting`, `raining`, `cover`. La nourriture, l'eau et l'air du lieu sont
-    /// lus ici, sur la carte. Rend l'état (voir `state`), avec `target`, `gait`, `noise` et `safe`
+    /// `swimming`, `under` (en plongée), `spring` (on connaît de l'eau douce), `winded`, `acting`, `raining`, `cover`. La nourriture, l'eau et l'air du lieu sont
+    /// lus ici, sur la carte. Rend l'état (voir `state`), avec `target`, `gait`, `noise`, `water`
+    /// (ce que la bouche atteint : 0 rien, 1 eau douce, 2 croupie, 3 salée) et `safe`
     /// (aucune bête ne le chasse).
     #[func]
     fn tick(&mut self, senses: VarDictionary, delta: f64) -> VarDictionary {
@@ -375,6 +479,8 @@ impl WildSim {
             crouching: flag("crouching"),
             depth: thousandths("depth"),
             swimming: flag("swimming"),
+            under: flag("under"),
+            spring: flag("spring"),
             winded: flag("winded"),
             acting: flag("acting"),
             raining: flag("raining"),
@@ -403,6 +509,12 @@ impl WildSim {
         let mut state = describe(&life.wild);
         let gait = life.wild.gait(&s);
         state.set("target", life.wild.target(&s) as i64);
+        let water = s.water.map_or(0, |water| match water {
+            Water::Fresh => 1,
+            Water::Foul => 2,
+            Water::Salt => 3,
+        });
+        state.set("water", water);
         state.set("gait", gait as i64);
         state.set("noise", gait.noise(s.crouching) as f32 / 1_000.0);
         state.set("safe", life.wild.prey(&s, 0).sheltered);
@@ -424,8 +536,8 @@ impl WildSim {
     /// Clés de `ShoreSim.state` : `hunger`, `thirst`, `heat` (0 à 1), `hour` (0 à l'aube, 1 au
     /// crépuscule, 2 à la nuit, jusqu'à 3), `sheltered`, `resting`, `wet`, `drowning`, `wounded`,
     /// `pace`, `over`, `cause` (-1, codes de `ShoreSim.state`, 10 une bête), `stew`, `sick`, `illness`,
-    /// `unwashed`, `mercy`. En plus : `day`, `night`, `limping`, `salted`, `respite` (s) et `killer`
-    /// (espèce, ou -1).
+    /// `unwashed`, `mercy`. En plus : `need` (le besoin le plus bas : 0 manger, 1 boire), `day`,
+    /// `night`, `limping`, `salted`, `respite` (s) et `killer` (espèce, ou -1).
     #[func]
     fn state(&self) -> VarDictionary {
         (self.life.as_ref()).map_or_else(VarDictionary::new, |life| describe(&life.wild))
@@ -488,9 +600,7 @@ impl WildSim {
         let Some(known) = ground.known() else {
             return;
         };
-        let seed = known.map().seed();
-        self.sower.take_if(|sower| sower.seed != seed);
-        let sower = self.sower.get_or_insert_with(|| Sower::new(seed));
+        let sower = sower_of(&mut self.sower, known.map().seed());
         let wanted = squares.as_slice().iter();
         sower.ask(
             wanted
@@ -548,8 +658,86 @@ impl WildSim {
         })
     }
 
-    /// L'eau douce la plus proche, à `limit` mètres au plus (8 000) : `gap` (m) et `at` (mm). Vide s'il
-    /// n'y en a pas.
+    /// Cherche sur le fil du semis l'eau douce visible la plus proche, à `limit` mètres au plus (8 000) ;
+    /// `spring` rend la réponse. Remplace la recherche d'avant, et un fil mort par un neuf. Faux si elle
+    /// n'est pas partie : à redemander plus tard.
+    #[func]
+    fn seek_water(&mut self, around: Vector2i, limit: f64) -> bool {
+        self.set_out(Quest::Water, Seek::new, around, limit)
+    }
+
+    /// Cherche de même la berge la plus proche où l'on a pied, quelle que soit l'eau, mer comprise :
+    /// pendant la noyade. `shore` rend la réponse. Les deux recherches ne se gênent pas.
+    #[func]
+    fn seek_shore(&mut self, around: Vector2i, limit: f64) -> bool {
+        self.set_out(Quest::Shore, Seek::ashore, around, limit)
+    }
+
+    fn set_out(
+        &mut self,
+        quest: Quest,
+        seek: fn(Vec2, i32) -> Seek,
+        around: Vector2i,
+        limit: f64,
+    ) -> bool {
+        let Some(ground) = self.ground.as_ref().filter(|_| self.life.is_some()) else {
+            return false;
+        };
+        let ground = ground.bind();
+        let Some(known) = ground.known() else {
+            return false;
+        };
+        let limit = (limit.clamp(0.0, 8_000.0) * 1_000.0) as i32;
+        let sower = sower_of(&mut self.sower, known.map().seed());
+        sower.seek(quest, seek(on_map(millimetres(around)), limit))
+    }
+
+    /// La réponse à `seek_water`, une fois : comme `nearest_water`. `null` : elle n'est pas encore là ;
+    /// `false` : elle ne viendra pas, la recherche est à relancer.
+    #[func]
+    fn spring(&mut self) -> Variant {
+        self.answer(Quest::Water)
+    }
+
+    /// La réponse à `seek_shore`, comme `spring` : `at` (mm) et `gap` (m), vide si aucune n'est à portée.
+    #[func]
+    fn shore(&mut self) -> Variant {
+        self.answer(Quest::Shore)
+    }
+
+    fn answer(&mut self, quest: Quest) -> Variant {
+        let answer = (self.sower.as_mut()).map_or(Answer::Never, |sower| sower.answer(quest));
+        match answer {
+            Answer::Soon => Variant::nil(),
+            Answer::Never => false.to_variant(),
+            Answer::Here(found) => told(found).to_variant(),
+        }
+    }
+
+    /// Profondeur jusqu'à laquelle l'eau n'est qu'un film, en m : ni la règle ni le geste n'y boivent.
+    #[func]
+    fn film(&self) -> f64 {
+        f64::from(FILM_MM) / 1_000.0
+    }
+
+    /// Niveau du lac ou de la vasque en un point (mm du monde), en m ; -INF : ni l'un ni l'autre. Un lac
+    /// croupi compte : ce n'est pas dire que l'on peut y boire (`water`, dans `tick`). Pour les preuves :
+    /// l'image doit montrer cette eau-là.
+    #[func]
+    fn fresh_level(&self, at: Vector2i) -> f64 {
+        let Some(ground) = &self.ground else {
+            return f64::NEG_INFINITY;
+        };
+        let ground = ground.bind();
+        let level = (ground.known()).and_then(|known| {
+            fresh_level_mm(known, &Lakes::shared(known.map()), on_map(millimetres(at)))
+        });
+        level.map_or(f64::NEG_INFINITY, |level| f64::from(level) / 1_000.0)
+    }
+
+    /// L'eau douce visible la plus proche, à `limit` mètres au plus (8 000) : `gap` (m) et `at` (mm), un
+    /// point où l'on boit. Vide s'il n'y en a pas. Sur place, des dizaines de millisecondes ou plus :
+    /// pour les preuves. En jeu, `seek_water`.
     #[func]
     fn nearest_water(&self, around: Vector2i, limit: f64) -> VarDictionary {
         let (Some(ground), Some(life)) = (&self.ground, &self.life) else {
@@ -557,12 +745,11 @@ impl WildSim {
         };
         let ground = ground.bind();
         let limit = (limit.clamp(0.0, 8_000.0) * 1_000.0) as i32;
-        let found = ground.known().and_then(|known| {
-            (life.springs).nearest(known.map(), on_map(millimetres(around)), limit)
+        let found = (ground.known()).and_then(|known| {
+            life.springs
+                .nearest(known, on_map(millimetres(around)), limit)
         });
-        found.map_or_else(VarDictionary::new, |(gap, at)| {
-            vdict! { "gap" => f64::from(gap) / 1_000.0, "at" => Vector2i::new(at.x, at.y) }
-        })
+        told(found)
     }
 
     /// Jour de partie, à partir de 1 : à dire à `HerdSim.set_day` à l'ouverture et à chaque aube.
@@ -648,6 +835,7 @@ fn describe(wild: &Wild) -> VarDictionary {
         "hunger" => hunger,
         "thirst" => thirst,
         "heat" => heat,
+        "need" => i64::from(wild.needs_water()),
         "hour" => hour_of(wild.clock()),
         "day" => i64::from(wild.day()),
         "night" => wild.clock() >= NIGHT,
@@ -671,8 +859,20 @@ fn describe(wild: &Wild) -> VarDictionary {
     }
 }
 
-/// Le sol le plus plat autour de `near`, à portée de vue mais pas sous le corps ; à pente égale, le
-/// plus proche.
+fn told(found: Option<Spring>) -> VarDictionary {
+    found.map_or_else(VarDictionary::new, |(gap, at)| {
+        vdict! { "gap" => f64::from(gap) / 1_000.0, "at" => Vector2i::new(at.x, at.y) }
+    })
+}
+
+/// Le fil de ce monde ; celui d'un autre monde est rendu, un fil mort remplacé.
+fn sower_of(sower: &mut Option<Sower>, seed: u64) -> &mut Sower {
+    sower.take_if(|sower| sower.seed != seed || sower.is_dead());
+    sower.get_or_insert_with(|| Sower::new(seed))
+}
+
+/// Le sol le plus plat autour de `near`, à portée de vue mais pas sous le corps, à l'écart de la mer,
+/// des lacs et des vasques ; à pente égale, le plus proche.
 fn flattest(ground: &Ground<WorldMap>, near: Vec2) -> Vec2 {
     let around = |at: Vec2, far: i32, turn: u16| {
         let by = Vec2 { x: far, y: 0 }.rotated(turn);
@@ -682,12 +882,18 @@ fn flattest(ground: &Ground<WorldMap>, near: Vec2) -> Vec2 {
         }
     };
     let height = |at: Vec2| ground.height_mm(i64::from(at.x), i64::from(at.y));
+    let lakes = Lakes::shared(ground.map());
     let rings = (7..=25).step_by(3).map(|far| far * 1_000);
     let spots = rings.flat_map(|far| (0..12u16).map(move |k| (far, around(near, far, k * 5_461))));
     let judged = spots.map(|(far, at)| {
         let middle = height(at);
-        let edge = (0..8u16).map(|k| (height(around(at, 3_000, k * 8_192)) - middle).abs());
-        let sunk = if middle < 1_200 { 100_000 } else { 0 };
+        let rim = (0..8u16).map(|k| around(at, 3_000, k * 8_192));
+        let edge = rim.clone().map(|spot| (height(spot) - middle).abs());
+        let wet = basin_within(ground, at, 4_000)
+            || rim.chain([at]).any(|spot| {
+                fresh_level_mm(ground, &lakes, spot).is_some_and(|level| height(spot) < level + 300)
+            });
+        let sunk = if wet || middle < 1_200 { 100_000 } else { 0 };
         (edge.max().unwrap_or(0) + sunk + far / 100, at)
     });
     judged
@@ -702,6 +908,12 @@ fn millimetres(at: Vector2i) -> Vec2 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use core_sim::herds::apart;
+    use core_sim::planet::{basins_near, DEPTH_MM};
+
+    fn sow(ground: &Ground<WorldMap>, square: u32) -> Vec<Plant> {
+        forage::sow(ground, &Lakes::shared(ground.map()), square)
+    }
 
     #[test]
     fn the_hour_reads_as_on_the_shore_and_back() {
@@ -728,15 +940,16 @@ mod tests {
                     mercy: true,
                     ..WildConfig::default()
                 }),
-                springs: Springs::read(ground.map(), Fresh::LakesAndRivers),
-                squares: near.map(|k| (k, forage::sow(ground, k))).collect(),
+                springs: Springs::read(ground.map()),
+                squares: near.map(|k| (k, sow(ground, k))).collect(),
             }
         };
         let (mut new, mut old) = (life(), life());
         let plants = new.squares.values().flatten().take(12);
         let mut stops: Vec<Vec2> = plants.map(|plant| plant.at).collect();
-        let water = new.springs.nearest(ground.map(), home, 8_000_000);
-        stops.push(water.expect("fresh water").1);
+        let water = new.springs.nearest(ground, home, 8_000_000);
+        // L'eau d'abord : les baies désaltèrent.
+        stops.insert(0, water.expect("fresh water").1);
         let (mut ate, mut emptied, mut drank) = (0, 0, 0);
         for at in stops {
             // De zéro à dix pas par image.
@@ -805,7 +1018,7 @@ mod tests {
         let mut count = 0;
         for square in &squares {
             let plants = wait_for(&mut sower, *square);
-            assert_eq!(plants, forage::sow(ground, *square), "square {square}");
+            assert_eq!(plants, sow(ground, *square), "square {square}");
             assert!(!sower.owes(*square));
             count += plants.len();
         }
@@ -816,11 +1029,113 @@ mod tests {
         wait_for(&mut sower, squares[50]);
         sower.ask([squares[1]]);
         assert!(!sower.owes(squares[0]) && sower.take(squares[0]).is_none());
-        assert_eq!(
-            wait_for(&mut sower, squares[1]),
-            forage::sow(ground, squares[1])
-        );
+        assert_eq!(wait_for(&mut sower, squares[1]), sow(ground, squares[1]));
         assert!(sower.ready.is_empty());
+    }
+
+    /// La recherche sur le fil rend ce que rend un appel direct ; une neuve jette l'ancienne, et les
+    /// carrés demandés entre-temps se sèment.
+    #[test]
+    fn the_thread_finds_the_water_a_direct_call_finds() {
+        let world = slot(1);
+        let ground = world.get_or_init(|| Ground::world(1));
+        let springs = Springs::read(ground.map());
+        // En mer, là où l'on nage, la côte à moins d'un kilomètre.
+        let adrift = (0..WIDTH_MM / 48_000)
+            .map(|k| Vec2 {
+                x: k * 48_000,
+                y: DEPTH_MM / 2,
+            })
+            .filter(|at| springs.at_hand(ground, *at, 0) == Some(Water::Salt));
+        let coast = |at: &Vec2| {
+            springs
+                .shore(ground, *at, 1_000_000)
+                .is_some_and(|s| s.0 > 0)
+        };
+        let adrift = adrift.step_by(5).find(coast).unwrap();
+        let mut sower = Sower::new(1);
+        for (_, home) in ground.map().birthplaces().into_iter().take(4) {
+            let far = Vec2 {
+                x: home.x + 900_000,
+                ..home
+            };
+            assert!(sower.seek(Quest::Water, Seek::new(far, 4_000_000)));
+            assert!(sower.seek(Quest::Water, Seek::new(home, 4_000_000)));
+            assert!(sower.seek(Quest::Shore, Seek::ashore(adrift, 1_000_000)));
+            let square = forage::squares_around(home, 0)[0];
+            sower.ask([square]);
+            assert_eq!(wait_for(&mut sower, square), sow(ground, square));
+            let found = answer_of(&mut sower, Quest::Water);
+            let direct = springs.nearest(ground, home, 4_000_000);
+            assert_eq!(found, Answer::Here(direct));
+            let direct = springs.shore(ground, adrift, 1_000_000);
+            assert_eq!(answer_of(&mut sower, Quest::Shore), Answer::Here(direct));
+            assert_eq!(sower.answer(Quest::Water), Answer::Soon);
+        }
+    }
+
+    /// Attend la fin de la recherche, une minute au plus.
+    fn answer_of(sower: &mut Sower, quest: Quest) -> Answer {
+        let since = std::time::Instant::now();
+        loop {
+            let answer = sower.answer(quest);
+            if answer != Answer::Soon {
+                return answer;
+            }
+            assert!(since.elapsed().as_secs() < 60, "no answer");
+            std::thread::yield_now();
+        }
+    }
+
+    /// Un fil mort le dit, et la recherche suivante part sur un fil neuf.
+    #[test]
+    fn a_dead_thread_says_so_and_the_next_search_answers() {
+        const SEED: u64 = 910_011;
+        let world = slot(SEED);
+        // Un monde que personne n'a calculé : le fil s'arrête sans rien chercher.
+        let mut held = Some(Sower::new(SEED));
+        let dead = held.as_mut().unwrap();
+        dead.seek(Quest::Water, Seek::new(Vec2::default(), 1_000_000));
+        assert_eq!(answer_of(dead, Quest::Water), Answer::Never);
+        while !dead.is_dead() {
+            std::thread::yield_now();
+        }
+        let ground = world.get_or_init(|| Ground::world(1));
+        let home = ground.map().birthplaces()[0].1;
+        let fresh = sower_of(&mut held, SEED);
+        assert!(fresh.seek(Quest::Water, Seek::new(home, 4_000_000)));
+        let springs = Springs::read(ground.map());
+        let direct = springs.nearest(ground, home, 4_000_000);
+        assert_eq!(answer_of(fresh, Quest::Water), Answer::Here(direct));
+    }
+
+    /// Aucun gîte dans une vasque : le corps posé à côté, ou dedans, `flattest` choisit plus loin.
+    #[test]
+    fn no_den_is_laid_in_a_basin() {
+        let world = slot(1);
+        let ground = world.get_or_init(|| Ground::world(1));
+        let births = ground.map().birthplaces();
+        let mut asked = 0;
+        for (_, birth) in births.into_iter().take(6) {
+            let pools = basins_near(ground, birth, 300_000).into_iter();
+            // Au ras de la mer, `flattest` n'a parfois que de mauvaises places.
+            let pools = pools.filter(|pool| pool.level_mm > 4_000).take(4);
+            for (basin, turn) in pools.flat_map(|pool| (0..8u16).map(move |k| (pool, k * 8_192))) {
+                // Sept, dix et treize mètres : les premiers pas de `flattest` tombent dans l'eau.
+                for far in [0, 7_000, 10_000, 13_000] {
+                    let by = Vec2 { x: far, y: 0 }.rotated(turn);
+                    let near = on_map(Vec2 {
+                        x: basin.at.x + by.x,
+                        y: basin.at.y + by.y,
+                    });
+                    let den = flattest(ground, near);
+                    let gap = apart(on_map(den), basin.at).length() - basin.radius_mm;
+                    assert!(gap > 4_000, "{basin:?}, depuis {near:?} : {gap} mm");
+                    asked += 1;
+                }
+            }
+        }
+        assert!(asked > 100, "{asked}");
     }
 
     #[test]
@@ -839,7 +1154,7 @@ mod tests {
                 }
                 std::thread::yield_now();
             };
-            assert_eq!(plants, forage::sow(ground, square));
+            assert_eq!(plants, sow(ground, square));
         }
         assert!(sower.asked.is_empty());
     }

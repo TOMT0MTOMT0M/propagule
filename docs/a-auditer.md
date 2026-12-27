@@ -30,3 +30,4 @@ Vérifications mises de côté pour aller plus vite (règle « Rythme » de `CLA
 - Espèces gardées avec la partie (26/12) : le bloc (50 à 130 Ko de texte) s'écrit sur le fil du jeu avec la partie, toutes les 45 s ; coût non mesuré. À sortir du fil avec le pays (E7-3b).
 - Corps retenu par une bête ou un arbre sur un versant raide (27/12) : prouvé au banc (`open_bodies_proof.gd`), jamais vu en jeu ; deux prises manquées.
 - Naissance en altitude (27/12) : corrigée et prouvée sans fenêtre à 141, 300 et -70 m (`creatures-pose-rust.md`) ; jamais vue en jeu. À regarder sur une montagne : naissance, voyage, bêtes.
+- Lieux de naissance de la planète (26/12) : `seated` (`crates/core_sim/src/planet/births.rs`), quand aucun sujet n'est à portée d'un lieu, vise la mer la plus proche ou le lieu même. Cas quasi impossible, jamais vu sur les graines 1 à 40, sans essai qui le provoque.

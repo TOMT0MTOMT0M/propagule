@@ -21,6 +21,9 @@ use crate::one_world::{slot, Slot};
 const THREADS: usize = 4;
 /// Bornes d'une demande : au-delà, c'est une erreur d'appel.
 const MOST_POINTS: i64 = 2_049;
+/// À ce pas et au-delà, le sol se lit sans ses vasques : elles n'ont que huit à seize mètres, et il
+/// faudrait chercher toutes celles du monde.
+const FAR_STEP: i64 = 24_000;
 
 /// Un carré de hauteurs : coin nord-ouest, pas, points par côté, bord inclus.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -33,7 +36,8 @@ struct Square {
 
 impl Square {
     /// Hauteurs en mètres, f32 petit-boutiste, d'ouest en est puis du nord au sud. Chaque point est
-    /// exact : deux pas emboîtés donnent la même valeur aux points communs. `dropped` est relu à
+    /// exact : deux pas emboîtés donnent la même valeur aux points communs, sauf dans une vasque, qui
+    /// manque à partir de [`FAR_STEP`]. `dropped` est relu à
     /// chaque ligne ; `None` s'il répond oui.
     fn heights(&self, ground: &Ground<WorldMap>, dropped: impl Fn() -> bool) -> Option<Vec<u8>> {
         let left = self.left.rem_euclid(i64::from(WIDTH_MM));
@@ -43,8 +47,15 @@ impl Square {
                 return None;
             }
             let y = self.top.saturating_add(j * self.step);
-            for i in 0..self.points {
-                push_metres(&mut out, ground.height_mm(left + i * self.step, y));
+            let last = left + (self.points - 1) * self.step;
+            let mut line = ground.zone((left, y), (last, y));
+            for x in (0..self.points).map(|i| left + i * self.step) {
+                let height = if self.step < FAR_STEP {
+                    line.height_mm(x, y)
+                } else {
+                    line.undug_mm(x, y)
+                };
+                push_metres(&mut out, height);
             }
         }
         Some(out)
@@ -477,7 +488,8 @@ mod tests {
         for (k, height) in metres(&here).into_iter().enumerate() {
             let (i, j) = (k as i64 % 9, k as i64 / 9);
             let x = (square.left + i * square.step).rem_euclid(turn);
-            let mm = ground().height_mm(x, square.top + j * square.step);
+            let y = square.top + j * square.step;
+            let mm = ground().zone((x, y), (x, y)).undug_mm(x, y);
             assert_eq!(height, mm as f32 / 1_000.0, "point {i}, {j}");
         }
         let left = square.left + 3 * turn;

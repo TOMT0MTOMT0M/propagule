@@ -564,6 +564,11 @@ impl Woods {
         mix[mix.len() - 1].0
     }
 
+    /// Rayon du pied d'un arbre, qui s'évase : deux fois celui du tronc, à la plus grande taille (mm).
+    const fn foot_mm(species: Species) -> i64 {
+        species.girth_mm().1 * 23 / 10
+    }
+
     /// Le sol a le dernier mot : pente, eau, parois. Puis le port et la taille.
     fn grow(&self, site: &Site, seed: &Seed) -> Option<Plant> {
         let shrub = seed.climb > 0;
@@ -585,7 +590,8 @@ impl Woods {
             (true, true) => keep * 3 / 4,
             _ => keep,
         };
-        if bits(50) >= keep {
+        let foot = Self::foot_mm(seed.species);
+        if bits(50) >= keep || !shrub && site.floods(x, y, foot) {
             return None;
         }
         let young = i64::from(seed.young) + if stand.scree { 2_000 } else { 0 };

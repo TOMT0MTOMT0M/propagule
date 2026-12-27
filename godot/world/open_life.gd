@@ -55,8 +55,9 @@ const WATER := -1
 ## Il ne change de but que pour un autre bien plus proche : tant de fois, et tant de mètres.
 const STEADY := 1.5
 const STEADY_ROOM := 10.0
-## À portée de boire et l'eau douce à moins de tant (m) : on y est. Au-delà, c'est la mer.
-const BESIDE := 60.0
+## L'eau que la bouche atteint (`now.water`), et jusqu'où l'eau douce se cherche (m).
+const FRESH := 1
+const FAR_SPRING := 4000.0
 ## Au-dessus de cette part, la reprise ne rappelle ni de manger ni de boire.
 const PLENTY := 0.7
 ## Part de chaleur à partir de laquelle le corps souffre, comme la pastille « Brûlante ».
@@ -187,6 +188,8 @@ var _since_look := INF
 var _water := Vector2i.ZERO
 var _water_gap := INF
 var _water_sought := false
+## Une recherche court sur le fil du pont ; d'ici sa réponse, le repère garde son but.
+var _seeking := false
 ## Le repère du moment (`FIRST`, `EAT`, `DRINK` ou rien), et son but : une plante, `WATER` ou
 ## `NOTHING`.
 var _lead := &""
@@ -278,6 +281,7 @@ func settle() -> void:
 	# Ce qui entourait l'ancienne place ne sert plus : on cherche dès l'image suivante.
 	_wanted = PackedInt32Array()
 	_since_look = INF
+	_seeking = false
 
 
 ## Menu de debug : la même vie dans un autre corps, avec ses allures et sa bouche.
@@ -342,6 +346,8 @@ func follow(delta: float) -> void:
 	for event: Dictionary in _sim.call("events"):
 		_hear(event)
 	_since_look += delta
+	if _hear_spring():
+		_aim()
 	if _since_look > 1.0:
 		_since_look = 0.0
 		_look_around()
@@ -398,6 +404,8 @@ func _senses() -> Dictionary:
 		# En vol, l'eau survolée ne mouille ni ne cache.
 		"depth": 0.0 if able.air == Creature.Motor.Air.FLIGHT else deep,
 		"swimming": able.swimming,
+		"under": able.under,
+		"spring": _knows_spring(),
 		"winded": able.winded,
 		"acting": acting(),
 		"raining": air != null and air.rain > 0.25,
@@ -512,7 +520,7 @@ func _birth_words() -> String:
 func _pressing() -> Array:
 	var late := hour()
 	var inside: bool = now["sheltered"]
-	var need := EAT if now["hunger"] < now["thirst"] else DRINK
+	var need := EAT if now["hunger"] <= now["thirst"] else DRINK
 	var least := minf(now["hunger"], now["thirst"])
 	var cold: bool = now["heat"] <= ShoreHud.LOW
 	var cases := [
@@ -545,7 +553,7 @@ func _need_words(need: StringName) -> String:
 			return "Tu as faim. Tiens %s pour manger." % _key()
 		var known := _nearest_plant() != NOTHING
 		return "Tu as faim. " + ("Le repère mène à une plante." if known else "Cherche une plante.")
-	if _by_water():
+	if _drink_offered():
 		return "Tu as soif. Tiens %s pour boire." % _key()
 	var found := is_finite(_water_gap)
 	return (
@@ -575,7 +583,7 @@ func _aim() -> void:
 		_sought = WATER
 		return
 	var best := _nearest_plant()
-	if _lead == FIRST and _water_gap < _gap_to(best) and (best == NOTHING or _sees_water()):
+	if _lead == FIRST and _gap_to(WATER) < _gap_to(best):
 		best = WATER
 	if _gap_to(_sought) > _gap_to(best) * STEADY + STEADY_ROOM:
 		_sought = best
@@ -584,7 +592,7 @@ func _aim() -> void:
 ## Loin comment (m) ; `INF` si ce but n'est plus là.
 func _gap_to(goal: int) -> float:
 	if goal == WATER:
-		return _water_gap
+		return player.motor.position.distance_to(spring_place())
 	if not _plants.has(goal) or not _plants[goal].visible:
 		return INF
 	var at: Vector3 = _plants[goal].position
@@ -602,15 +610,21 @@ func _nearest_plant() -> int:
 	return best
 
 
-## L'eau connue est celle d'un lac dessiné ; une rivière ne se voit pas encore.
-func _sees_water() -> bool:
-	var level: float = _world._lakes.level_at(_den.to_local_place(_water))
-	return level > land.ground.source.call("height_mm", _water.x, _water.y) / 1000.0
+## « Boire » est proposé, dans de l'eau douce. Croupie, salée, ou douce mais vue du ciel : le repère
+## reste.
+func _drink_offered() -> bool:
+	return now.get("target", 0) == OpenTable.DRINK and now.get("water", 0) == FRESH
 
 
-## Boire, ici, c'est boire de l'eau douce.
-func _by_water() -> bool:
-	return now.get("target", 0) == 2 and _water_gap <= BESIDE
+## Connaît-on de l'eau douce ? La règle ne propose alors plus la mer. C'est la dernière réponse du
+## fil, même pendant qu'il cherche à nouveau ; avant la première, on suppose que oui.
+func _knows_spring() -> bool:
+	return is_finite(_water_gap) or not _water_sought
+
+
+## La place de l'eau douce connue ; `INF` s'il n'y en a pas.
+func spring_place() -> Vector2:
+	return _den.to_local_place(_water) if is_finite(_water_gap) else Vector2.INF
 
 
 # --- Les coups et la mort ---
@@ -730,12 +744,30 @@ func _look_around() -> void:
 				_plants.erase(id)
 				_places.erase(id)
 			_squares.erase(square)
-	if _water_sought and now["thirst"] >= THIRSTY:
+	if _seeking or (_water_sought and now["thirst"] >= THIRSTY):
 		return
+	_seeking = _sim.call("seek_water", here, FAR_SPRING)
+
+
+## La réponse du fil, quand elle arrive. Le repère ne change d'eau que pour une autre bien plus
+## proche, comme de plante. Un fil mort (`false`) ne répondra pas : `_look_around` en relance un.
+func _hear_spring() -> bool:
+	var found: Variant = _sim.call("spring") if _seeking else null
+	if found == null:
+		return false
+	_seeking = false
+	if found is not Dictionary:
+		push_warning("OPEN LIFE: the search for water died, starting it again")
+		return false
 	_water_sought = true
-	var water: Dictionary = _sim.call("nearest_water", here, 4000.0)
-	_water_gap = water.get("gap", INF)
-	_water = water.get("at", Vector2i.ZERO)
+	var gap: float = found.get("gap", INF)
+	var kept := _gap_to(WATER)
+	if is_finite(gap) and kept <= gap * STEADY + STEADY_ROOM:
+		_water_gap = kept
+	else:
+		_water_gap = gap
+		_water = found.get("at", Vector2i.ZERO)
+	return true
 
 
 ## Les carrés à semer, du plus proche au plus lointain, dits au fil du pont. Le redire jette ce qu'il
@@ -785,6 +817,9 @@ func _sow_around() -> void:
 		elif Time.get_ticks_msec() - since > PATIENCE:
 			push_error("OPEN LIFE: some plants never came, opening without them")
 			break
+		await get_tree().process_frame
+	# Une vie neuve regarde vers l'eau ou une plante : il faut la réponse avant d'ouvrir.
+	while not _hear_spring() and _seeking and Time.get_ticks_msec() - since < PATIENCE:
 		await get_tree().process_frame
 	_want(all)
 
@@ -902,7 +937,7 @@ func _point() -> void:
 ## Où mène le repère, et son mot : celui du moment, sinon le gîte dès que le soir vient, sinon
 ## l'eau quand la soif monte. Rien sur place : l'action s'affiche alors.
 func _sight() -> Array:
-	var water := [] if _by_water() or not is_finite(_water_gap) else [_water, "Eau"]
+	var water := [] if _drink_offered() or not is_finite(_water_gap) else [_water, "Eau"]
 	if not _lead.is_empty() and _sought == WATER:
 		return water
 	if not _lead.is_empty() and _places.has(_sought):

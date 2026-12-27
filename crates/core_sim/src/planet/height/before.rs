@@ -1,9 +1,12 @@
 //! Le sol fin d'avant les mémoires (26/12/2026, `c41ea05`), pour les tests seulement : le témoin de
-//! `Probe::at`. Copie mot pour mot, aux noms près (`…_before`). Il ne passe par rien de ce que le
+//! `Probe::at`. `undug` est l'ancien `Probe::at`, copié mot pour mot, aux noms près (`…_before`) ;
+//! `at` y ajoute le creux des vasques. Il ne passe par rien de ce que le
 //! lot a récrit : `Octave::at_before`, `Inlets::shift_before` et `wide_mm_before`,
 //! `Cutter::cut_before`, `Walls::sight_before` sont l'ancien code, gardé dans leur fichier parce
 //! qu'il lit des champs privés. Restent communs, inchangés : la virgule fixe, les tirages, les
-//! réglages, la spline, `off_trail`, les profils de paroi.
+//! réglages, la spline, `off_trail`, les profils de paroi ; et, depuis la planète 8, le creux des
+//! vasques (`Basins::dig`), né après : il a ses propres épreuves, sur un sol qui n'en a pas
+//! (`tests/basins.rs`).
 //!
 //! Ne pas l'accélérer. Il ne change que si `HEIGHT_VERSION` monte.
 
@@ -155,8 +158,18 @@ impl<'a, R: Relief> Probe<'a, R> {
         top + mul(bottom - top, ty)
     }
 
-    /// `x` déroulé, dans la zone demandée à `over`.
+    /// [`Self::undug`], et le creux des vasques.
     pub(super) fn at(&mut self, x: i64, y: i64) -> Spot {
+        let mut spot = self.undug(x, y);
+        if let Some(basins) = self.ground.relief.basins() {
+            let place = (x.rem_euclid(i64::from(WIDTH_MM)), clamp_y(y));
+            spot.height = basins.dig(self.ground, place, spot.height);
+        }
+        spot
+    }
+
+    /// `x` déroulé, dans la zone demandée à `over`.
+    pub(super) fn undug(&mut self, x: i64, y: i64) -> Spot {
         let y = clamp_y(y);
         let ground = self.ground;
         let (mut height, mut slope) = self.base(x, y);

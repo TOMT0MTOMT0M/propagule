@@ -9,12 +9,13 @@ use crate::fauna::{
 };
 use crate::planet::height::Ground;
 use crate::planet::lakes::Lakes;
-use crate::planet::{cell_at, Biome, Climate, Water, WorldMap, DEPTH_MM, WIDTH_MM};
+use crate::planet::{cell_at, fresh_level_mm, Biome, Climate, Water, WorldMap, DEPTH_MM, WIDTH_MM};
 use crate::slope::path::FREE_PM;
+use crate::wild::water::basin_within;
 use crate::{Rng, Vec2};
 
 /// À incrémenter dès que le semis change : l'empreinte figée des tests change avec lui.
-pub const HERDS_VERSION: u32 = 2;
+pub const HERDS_VERSION: u32 = 3;
 
 /// Côté d'un carré. Il divise les deux côtés du monde, un nombre pair de fois. Justifié par la
 /// mesure de la règle 19 (`docs/systemes/troupeaux.md`).
@@ -36,6 +37,8 @@ const SLOTS: u32 = 20;
 const DRY_MM: i32 = 1_200;
 /// Hauteur au-dessus de l'eau d'un lac, au moins.
 const SHORE_MM: i32 = 300;
+/// Ce qu'une bête posée laisse entre elle et l'eau d'une vasque.
+const RIM_MM: i32 = 1_500;
 /// Portée de la mesure de pente (la patte de 1 m de `slope`), puis pente la plus forte, 27°.
 const REACH_MM: i64 = 750;
 const LEAN_PM: i64 = 510;
@@ -375,8 +378,8 @@ pub fn squares_around(at: Vec2, radius: i32) -> Vec<(i32, u32)> {
     squares
 }
 
-/// La terre ferme, hors de l'eau de la mer et des lacs, et des cases de rivière de la carte, sur une pente où
-/// l'on se tient.
+/// La terre ferme, hors de la mer, des lacs, des vasques et des cases de rivière de la carte, sur une
+/// pente où l'on se tient.
 fn firm(ground: &Ground<WorldMap>, lakes: &Lakes, at: Vec2) -> bool {
     let map = ground.map();
     if matches!(map.waters()[cell_at(at)], Water::Lake | Water::River) {
@@ -393,13 +396,54 @@ fn firm(ground: &Ground<WorldMap>, lakes: &Lakes, at: Vec2) -> bool {
     if here < DRY_MM {
         return false;
     }
-    if lakes
-        .level_mm(ground, x, y)
-        .is_some_and(|level| here < level + SHORE_MM)
+    if fresh_level_mm(ground, lakes, at).is_some_and(|level| here < level + SHORE_MM)
+        || basin_within(ground, at, RIM_MM)
     {
         return false;
     }
     let east = gentle(height(-1, 0), height(1, 0));
     let south = gentle(height(0, -1), height(0, 1));
     east * east + south * south <= LEAN_PM * LEAN_PM
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::planet::basins_near;
+
+    /// Aucune bête ne se sème dans une vasque ni à moins de `RIM_MM` de son cercle ; plus loin, si.
+    #[test]
+    fn no_beast_is_sown_in_a_basin() {
+        let ground = Ground::world(1);
+        let lakes = Lakes::shared(ground.map());
+        let births = ground.map().birthplaces();
+        let near = births.iter().take(5);
+        let pools = near.flat_map(|(_, at)| basins_near(&ground, *at, 300_000).into_iter().take(4));
+        // `aside` : hors des cases de rivière, seule la vasque peut refuser la place.
+        let (mut inside, mut aside, mut beyond) = (0, 0, 0);
+        for basin in pools {
+            let turns = (0..16u16).map(|k| k * 4_096);
+            for by in turns.flat_map(|turn| {
+                let far = (0..=40).map(move |k| Vec2 { x: k * 2_000, y: 0 });
+                far.map(move |by| by.rotated(turn))
+            }) {
+                let at = wrapped(
+                    i64::from(basin.at.x) + i64::from(by.x),
+                    i64::from(basin.at.y) + i64::from(by.y),
+                );
+                let firm = firm(&ground, &lakes, at);
+                if by.length() <= basin.radius_mm + RIM_MM {
+                    assert!(!firm, "{basin:?}, {by:?}");
+                    inside += 1;
+                    aside += u32::from(ground.map().waters()[cell_at(at)] == Water::Land);
+                } else {
+                    beyond += u32::from(firm);
+                }
+            }
+        }
+        println!(
+            "{inside} places refusées, dont {aside} hors des rivières, {beyond} admises autour"
+        );
+        assert!(aside > 20 && beyond > 50, "{inside} {aside} {beyond}");
+    }
 }

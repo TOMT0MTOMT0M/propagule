@@ -6,9 +6,10 @@
 use core_sim::planet::grid::{disc, CELLS, COLUMNS, ROWS};
 use core_sim::planet::heard::{around, river_force, Heard, SEA_REACH_MM};
 use core_sim::planet::height::{Ground, Relief};
+use core_sim::planet::lakes::Lakes;
 use core_sim::planet::{
-    cell_at, center_of, Biome, Post, Reach, WallKind, Water, WorldMap, DEPTH_MM, EASY_CLIMB,
-    HARD_CLIMB, WIDTH_MM,
+    cell_at, center_of, Biome, Post, Reach, Subject, WallKind, Water, WorldMap, DEPTH_MM,
+    EASY_CLIMB, HARD_CLIMB, WIDTH_MM,
 };
 use core_sim::Vec2;
 use std::sync::OnceLock;
@@ -16,9 +17,9 @@ use std::sync::OnceLock;
 const SEED: u64 = 1;
 /// Empreinte de la graine 1, la même en debug et en release. La changer demande de monter
 /// `PLANET_VERSION`.
-const FINGERPRINT: u64 = 0xe73c_80d4_49e2_5d44;
+const FINGERPRINT: u64 = 0xFB51_A0C9_56F0_A478;
 /// De même pour ce que `heard::around` rend sur la carte de la graine 1.
-const HEARD: u64 = 0xb391_d2cb_9a3d_d576;
+const HEARD: u64 = 0xb327_159e_304a_8b8d;
 
 fn map() -> &'static WorldMap {
     static MAP: OnceLock<WorldMap> = OnceLock::new();
@@ -764,9 +765,9 @@ fn planet_relief_is_bold_and_ignores_the_grid() {
 
 /// Les chemins garantis relus sur le sol fini, détail compris, avec la règle de marche du jeu.
 /// Rend le premier endroit infranchissable, et la part du trajet (%) au-delà de 20° à 12 m près.
-fn walk_trails(seed: u64) -> Result<f64, String> {
-    let ground = Ground::world(seed);
+fn walk_trails(ground: &Ground<WorldMap>) -> Result<f64, String> {
     let map = ground.map();
+    let seed = map.seed();
     let height = |x: i64, y: i64| i64::from(ground.height_mm(x, y));
     let (mut steep, mut count) = (0, 0);
     for trail in map.trails() {
@@ -807,7 +808,7 @@ fn walk_trails(seed: u64) -> Result<f64, String> {
 fn planet_trails_hold_on_the_finished_ground() {
     let found: Vec<Result<f64, String>> = std::thread::scope(|scope| {
         let hands: Vec<_> = (1..=10)
-            .map(|seed| scope.spawn(move || walk_trails(seed)))
+            .map(|seed| scope.spawn(move || walk_trails(&Ground::world(seed))))
             .collect();
         hands.into_iter().map(|hand| hand.join().unwrap()).collect()
     });
@@ -863,6 +864,44 @@ impl Patch {
         let at = |i: i64, j: i64| i64::from(self.heights[(j * Self::WIDE + i) as usize]);
         let row = |j: i64| at(i, j) * (Self::STEP - u) + at(i + 1, j) * u;
         (row(j) * (Self::STEP - v) + row(j + 1) * v) / (Self::STEP * Self::STEP)
+    }
+
+    /// La place la plus proche de `end`, à 15 m au plus, où l'on tient debout : on en rejoint
+    /// quarante autres à pied. Un bout fixe tombe parfois sur le flanc d'une ravine.
+    fn stand(&self, end: [i64; 2]) -> Option<[i64; 2]> {
+        let pace = Self::PACE * Self::STEP;
+        let height = |x: i64, y: i64| self.height(x, y);
+        // Sur les nœuds de `walk`, qui y ramène ses deux bouts.
+        let end = [0, 1].map(|k| {
+            let node = (end[k] - self.corner[k] + pace / 2) / pace;
+            self.corner[k] + node.clamp(0, Self::PACES - 1) * pace
+        });
+        let leaves = |from: [i64; 2]| {
+            let mut seen = std::collections::BTreeSet::from([[0, 0]]);
+            let mut open = vec![[0, 0]];
+            while let Some(at) = open.pop() {
+                for way in (0..9).filter(|&way| way != 4) {
+                    let next = [at[0] + way % 3 - 1, at[1] + way / 3 - 1];
+                    let line = [at, next].map(|n: [i64; 2]| [0, 1].map(|k| from[k] + n[k] * pace));
+                    if !seen.contains(&next)
+                        && core_sim::slope::path::first_block(height, &line).is_none()
+                    {
+                        seen.insert(next);
+                        open.push(next);
+                    }
+                }
+                if seen.len() > 40 {
+                    return true;
+                }
+            }
+            false
+        };
+        let square = (-5..=5_i64).flat_map(|j| (-5..=5_i64).map(move |i| (i * i + j * j, i, j)));
+        let mut near: Vec<_> = square.filter(|place| place.0 <= 25).collect();
+        near.sort_unstable();
+        near.into_iter()
+            .map(|(_, i, j)| [end[0] + i * pace, end[1] + j * pace])
+            .find(|&at| leaves(at))
     }
 
     /// Longueur du trajet à pied d'un point à l'autre, en mètres, sans sortir du carré. Chaque pas
@@ -994,6 +1033,8 @@ struct WallReport {
     /// Détours manqués alors que le même trajet passe sur le sol sans paroi ; plus long détour (m).
     closed: usize,
     longest: i64,
+    /// Bouts sans place où tenir debout à 15 m : leur paroi compte comme non contournée.
+    unstood: usize,
     /// Profondeur (mm) de la plus grande mare que l'eau devrait remplir pour suivre une gorge.
     climb: i32,
     /// Lieux d'où l'on sort à pied.
@@ -1083,13 +1124,17 @@ fn read_walls(seed: u64) -> WallReport {
         if gorge {
             report.climb = report.climb.max(patch.ponding(&wall.posts));
         }
-        match patch.walk(ends[0], ends[1]) {
+        let between = |patch: &Patch| patch.walk(patch.stand(ends[0])?, patch.stand(ends[1])?);
+        let lost = ends.iter().filter(|&&end| patch.stand(end).is_none());
+        report.unstood += lost.count();
+        match between(&patch) {
             Some(metres) => {
                 report.detour.1 += 1;
                 report.longest = report.longest.max(metres);
             }
             None => {
-                let open = Patch::read(&bare, at).walk(ends[0], ends[1]).is_some();
+                println!("seed {seed}: wall {rank} shut, gorge {gorge}, at {at:?}");
+                let open = between(&Patch::read(&bare, at)).is_some();
                 report.closed += usize::from(open);
             }
         }
@@ -1128,13 +1173,122 @@ fn planet_walls_stop_a_walker_and_can_be_bypassed() {
         );
         let (tried, stopped) = report.straight;
         assert_eq!(tried, stopped, "seed {seed}: a wall lets a walker through");
-        // Le reste manque aussi sans paroi : un versant raviné, ou un détour hors du carré relu.
+        // Le reste manque aussi sans paroi : un pays trop raviné.
+        let (tried, found) = report.detour;
+        assert!(found * 10 > tried * 9 && report.closed <= 1, "seed {seed}");
         assert!(
-            report.detour.1 * 3 > report.detour.0 * 2 && report.closed <= 2,
-            "seed {seed}"
+            report.unstood <= 1,
+            "seed {seed}: nowhere to stand by a wall"
         );
         assert_eq!(report.places, 10, "seed {seed}: a birthplace is shut in");
     }
+}
+
+/// Distance (mm) à l'eau de lac la plus proche, à 60 m au plus, au pas du mètre : là où le sol fini
+/// passe sous la nappe, pas là où la carte met des cases de lac.
+fn lake_gap(ground: &Ground<WorldMap>, lakes: &Lakes, [x, y]: [i64; 2]) -> Option<i64> {
+    const FAR: i64 = 60;
+    let square = (-FAR..=FAR).flat_map(|j| (-FAR..=FAR).map(move |i| (i * i + j * j, i, j)));
+    let wet = |&(_, i, j): &(i64, i64, i64)| {
+        let (x, y) = (x + i * 1_000, y + j * 1_000);
+        lakes
+            .level_mm(ground, x, y)
+            .is_some_and(|level| ground.height_mm(x, y) < level)
+    };
+    let near = square.filter(|place| place.0 <= FAR * FAR).filter(wet);
+    near.min().map(|(far, _, _)| (far * 1_000_000).isqrt())
+}
+
+/// Ce qui empêcherait de vivre là où l'on arrive vraiment (`Ground::landing`), lieu par lieu.
+fn hard_landings(ground: &Ground<WorldMap>) -> Vec<String> {
+    /// Une paroi se sent jusque-là : portée d'une gorge, demi-gorge et écart de son tracé.
+    const CLEAR_MM: i64 = 215_000;
+    /// Le gîte se choisit à 25 m au plus de l'arrivée : aucun lac jusque-là.
+    const DEN_MM: i64 = 25_000;
+    let map = ground.map();
+    let lakes = Lakes::shared(map);
+    let turn = i64::from(WIDTH_MM);
+    let height = |x: i64, y: i64| i64::from(ground.height_mm(x, y));
+    let mut faults = Vec::new();
+    if let Err(blocked) = walk_trails(ground) {
+        faults.push(blocked);
+    }
+    for (key, near) in map.birthplaces() {
+        let at = ground.landing(near);
+        let (x, y) = (i64::from(at.x), i64::from(at.y));
+        // Le corps et ses premiers pas : le point, puis huit directions à 3 et 6 m.
+        let around = (0..17).map(|k: i64| {
+            let angle = (k % 8) as f64 * std::f64::consts::FRAC_PI_4;
+            let far = [0.0, 3_000.0, 6_000.0][((k + 7) / 8) as usize];
+            [
+                x + (angle.cos() * far) as i64,
+                y + (angle.sin() * far) as i64,
+            ]
+        });
+        let around: Vec<[i64; 2]> = around.collect();
+        let wet = |&[x, y]: &[i64; 2]| {
+            let water = lakes.level_mm(ground, x, y).unwrap_or(0).max(0);
+            ground.height_mm(x, y) <= water
+        };
+        // 20° (`EASY_CLIMB`) au plus sous les pieds, et chaque premier pas se marche.
+        let level = ground_slope(ground, x, y).is_some_and(|slope| slope <= 364);
+        let stuck = |&to: &[i64; 2]| {
+            to != [x, y] && core_sim::slope::path::first_block(height, &[[x, y], to]).is_some()
+        };
+        let posts = map.walls().iter().flat_map(|wall| &wall.posts);
+        let wall = posts.map(|post| {
+            let dx = (post.at[0] - x + turn / 2).rem_euclid(turn) - turn / 2;
+            (dx * dx + (post.at[1] - y).pow(2)).isqrt()
+        });
+        // Le lieu est au bout d'un chemin garanti, relu plus haut : le rejoindre, c'est partir.
+        let dx = (i64::from(near.x) - x + turn / 2).rem_euclid(turn) - turn / 2;
+        let home = [x + dx, i64::from(near.y)];
+        let lake = lake_gap(ground, &lakes, [x, y]);
+        if let Some(far) = lake {
+            println!("seed {} {key}: a lake {far} mm away", map.seed());
+        }
+        let checks = [
+            ("wet", around.iter().any(wet)),
+            ("beside a lake", lake.is_some_and(|far| far < DEN_MM)),
+            ("steep", !level || around.iter().any(stuck)),
+            ("on a wall", wall.min().is_some_and(|far| far < CLEAR_MM)),
+            (
+                "cut from its trail",
+                Patch::read(ground, [x, y]).walk([x, y], home).is_none(),
+            ),
+        ];
+        for (what, _) in checks.into_iter().filter(|check| check.1) {
+            let far = (dx * dx + (home[1] - y).pow(2)).isqrt() / 1_000;
+            faults.push(format!(
+                "seed {} {key}: {what}, at {x}, {y}, {far} m from the place",
+                map.seed()
+            ));
+        }
+    }
+    faults
+}
+
+/// Les vies déjà commencées reprennent à leur lieu de naissance : quarante graines.
+#[test]
+#[ignore = "forty worlds read at one metre: run in release"]
+fn planet_newborns_land_dry_flat_and_free() {
+    let next = std::sync::atomic::AtomicU64::new(1);
+    let faults = std::sync::Mutex::new(Vec::new());
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| loop {
+                let seed = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                if seed > 40 {
+                    return;
+                }
+                let found = hard_landings(&Ground::world(seed));
+                println!("seed {seed}: {} faults", found.len());
+                faults.lock().unwrap().extend(found);
+            });
+        }
+    });
+    let faults = faults.into_inner().unwrap();
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 
 // Les dix lieux (règle 15), relus sur la carte finie sans passer par la table qui les pose.
@@ -1449,6 +1603,146 @@ fn planet_silent_ring_is_far_from_everything() {
             ("off any volcano", site.to_biome(30, Biome::Volcanic) > 30),
         ]
     });
+}
+
+/// Un point que l'on voit d'un lieu de naissance, les yeux à 1,5 m.
+struct Seen {
+    metres: i32,
+    /// Hauteur au-dessus des pieds, en mètres.
+    above: f64,
+    biome: Biome,
+    water: bool,
+    /// À moins d'une case et demie d'une embouchure de 4 000 au moins.
+    mouth: bool,
+}
+
+/// Ce qu'on voit en naissant, à 250 m au plus et à 20° au plus du cap de départ. Le sujet se lit
+/// sur le sol fini, sans passer par la case que la carte a retenue. Aucune paroi à moins de 400 m.
+fn first_sight(map: &WorldMap, rank: usize) -> Vec<Seen> {
+    let ground = Ground::new(map.seed(), Bare(map));
+    let site = Site::read(map, rank);
+    let mouths: Vec<usize> = (site.near(8).map(|(n, _)| n))
+        .filter(|&n| {
+            let sea = !is_land(map, map.downstream(n));
+            is_land(map, n) && sea && map.discharge(n) >= 4_000
+        })
+        .collect();
+    let feet = ground.landing(map.birthplaces()[rank].1);
+    let level = f64::from(ground.height_mm(i64::from(feet.x), i64::from(feet.y)));
+    let mut seen = Vec::new();
+    for ray in -4..=4 {
+        let angle = f64::from(map.outlooks()[rank].heading + ray * 5).to_radians();
+        let mut horizon = f64::MIN;
+        for metres in (4..=250).step_by(3) {
+            let far = f64::from(metres) * 1_000.0;
+            let x = i64::from(feet.x) + (angle.cos() * far) as i64;
+            let y = i64::from(feet.y) + (angle.sin() * far) as i64;
+            let at = Vec2 {
+                x: x.rem_euclid(i64::from(WIDTH_MM)) as i32,
+                y: y as i32,
+            };
+            let cell = cell_at(at);
+            let bed = ground.height_mm(x, y);
+            let surface = map.lake_level_mm(cell).unwrap_or(0).max(0);
+            let top = f64::from(bed.max(surface));
+            let slope = (top - level - 1_500.0) / far;
+            if slope <= horizon {
+                continue;
+            }
+            horizon = slope;
+            let near = |&n: &usize| {
+                let place = center_of(n);
+                f64::from(place.x - at.x).hypot(f64::from(place.y - at.y)) < 72_000.0
+            };
+            seen.push(Seen {
+                metres,
+                above: (top - level) / 1_000.0,
+                biome: map.climate_at(at).biome,
+                water: bed < surface,
+                mouth: mouths.iter().any(near),
+            });
+        }
+    }
+    seen
+}
+
+/// Sur les dix graines : `subject` se voit en naissant, à `far` mètres au plus.
+fn check_view(rank: usize, kind: Subject, far: i32, subject: impl Fn(&Seen) -> bool) {
+    let mut faults = Vec::new();
+    for map in ten() {
+        let outlook = map.outlooks()[rank];
+        let seen = first_sight(map, rank);
+        let first = seen.iter().filter(|s| subject(s)).map(|s| s.metres).min();
+        let text = format!("seed {}: {outlook:?}, seen at {first:?} m", map.seed());
+        println!("{text}");
+        let fits = outlook.subject == kind && (0..360).contains(&outlook.heading);
+        if !fits || first.is_none_or(|metres| metres > far) {
+            faults.push(text);
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+#[test]
+#[ignore = "ten maps: run in release"]
+fn planet_low_streets_sees_its_sea() {
+    check_view(0, Subject::Sea, 200, |s| s.water);
+}
+
+#[test]
+#[ignore = "ten maps: run in release"]
+fn planet_meltwater_pool_sees_its_ice() {
+    check_view(1, Subject::Ice, 200, |s| s.biome == Biome::Ice);
+}
+
+#[test]
+#[ignore = "ten maps: run in release"]
+fn planet_red_pit_sees_its_hillside() {
+    check_view(2, Subject::Slope, 250, |s| s.above >= 12.0);
+}
+
+#[test]
+#[ignore = "ten maps: run in release"]
+fn planet_chimneys_sees_its_volcano() {
+    check_view(3, Subject::Volcano, 250, |s| {
+        s.above >= 25.0 && s.biome == Biome::Volcanic
+    });
+}
+
+#[test]
+#[ignore = "ten maps: run in release"]
+fn planet_brine_sees_its_ice() {
+    check_view(4, Subject::Ice, 200, |s| s.biome == Biome::Ice);
+}
+
+#[test]
+#[ignore = "ten maps: run in release"]
+fn planet_sunken_marsh_sees_its_river_mouth() {
+    check_view(5, Subject::Mouth, 250, |s| s.mouth);
+}
+
+#[test]
+#[ignore = "ten maps: run in release"]
+fn planet_white_lagoon_sees_its_sea() {
+    check_view(6, Subject::Sea, 200, |s| s.water);
+}
+
+#[test]
+#[ignore = "ten maps: run in release"]
+fn planet_iridescent_slick_sees_its_sea() {
+    check_view(7, Subject::Sea, 200, |s| s.water);
+}
+
+#[test]
+#[ignore = "ten maps: run in release"]
+fn planet_two_water_lake_sees_its_lake() {
+    check_view(8, Subject::Lake, 200, |s| s.water);
+}
+
+#[test]
+#[ignore = "ten maps: run in release"]
+fn planet_silent_ring_sees_its_round_lake() {
+    check_view(9, Subject::Lake, 200, |s| s.water);
 }
 
 /// Jamais deux à moins de 3 km, trois au plus dans un rayon de 6 km, deux continents au moins.

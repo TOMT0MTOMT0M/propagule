@@ -189,6 +189,9 @@ void fragment() {
 	float ao = mix(0.45, 1.0, b.z);
 	float tracked = 0.0;
 	float seep = 0.0; // eau au fond des empreintes
+#ifdef OPEN_WORLD
+	float open_mud = 0.0; // vase d'une vasque
+#endif
 	if (far_ground) {
 		// Au loin : teintes de couverture, le détail vient des arbres et de la brume.
 		float steep = smoothstep(0.55, 1.05, length(b.xy));
@@ -285,7 +288,9 @@ void fragment() {
 		vec4 open_soil = open_beach(over, open_coast, open_rough);
 		vec2 open_over = open_country(w, grass, open_cloak, open_earth.a, open_under, open_rough);
 		open_weights(w, grass, open_soil, open_coast, open_rough);
-		damp = open_damp(damp, over, open_soil, open_coast, open_rough);
+		float open_wet = open_pool(a.y, open_rough);
+		open_drench(w, grass, open_wet);
+		damp = open_damp(max(damp, 0.0), over, open_soil, open_coast, open_rough);
 		// Le vent et la mer égalisent une plage : ni plaques d'herbe sèche ni taches de terre.
 		toned = mix(toned, vec4(0.0, 0.0, 0.5, 0.5), 0.6 * open_soil.x);
 		blot = mix(blot, 0.5, 0.7 * open_soil.x);
@@ -660,6 +665,22 @@ void fragment() {
 			wet = 1.0 - smoothstep(0.02, 0.10 + 0.45 * ragged, over);
 		}
 		wet = max(wet, smoothstep(0.75, 1.0, damp) * 0.45);
+#ifdef OPEN_WORLD
+		wet = max(wet, open_wet);
+		color *= open_bed(a.y);
+		// Dans le sable, rien ne change ; sous l'eau, la vase rejoint vite le fond.
+		open_mud = open_wet * (1.0 - open_cloak.w) * (1.0 - smoothstep(1.0, 1.6, -a.y));
+		if (open_mud > 0.0) {
+			const float REACH = 0.02;
+			float clod = open_clods(world.xz);
+			vec2 tilt = vec2(open_clods(world.xz + vec2(REACH, 0.0)), open_clods(world.xz + vec2(0.0, REACH))) - clod;
+			color = mix(color, open_mire(color, clod, a.y), 0.9 * open_mud);
+			// Les rides du limon ne se prennent pour des vaguelettes que de loin : de près, leur grain reste.
+			n = normalize(mix(n, base, mix(0.15, 0.75, smoothstep(2.5, 8.0, dist)) * open_mud)
+					- vec3(tilt.x, 0.0, tilt.y) * (0.025 / REACH * open_mud * smoothstep(22.0, 6.0, dist)));
+			ao *= mix(1.0, 0.60 + 0.40 * clod, open_mud);
+		}
+#endif
 		float ash = site_ash * smoothstep(1.0, 0.5, length(b.xy)) * smoothstep(0.05, 0.2, over);
 		if (ash > 0.0) {
 			color = mix(color, vec3(0.034, 0.033, 0.034) * (0.8 + 0.4 * tone_noise(world.xz * 11.0)), ash);
@@ -814,6 +835,10 @@ void fragment() {
 		float film = smoothstep(0.55, 1.0, wet) * smoothstep(0.16, 0.0, over);
 		rough = mix(rough, mix(0.8, 0.25, smoothstep(-0.02, 0.03, over)), wet * 0.85);
 		rough = mix(rough, 0.16, film * (0.35 + 0.65 * smoothstep(0.55, 0.3, skins[4].h)) * step(0.02, w[4]));
+#ifdef OPEN_WORLD
+		// Trempée mais trouble : le ciel n'y fait qu'un lustre, l'eau seule est un miroir.
+		rough = mix(rough, 0.52, 0.9 * open_mud);
+#endif
 		n = normalize(mix(n, base, film * 0.35));
 	}
 	// Pluie : sol assombri et lustré, puis flaques dans les replats bas.
@@ -869,6 +894,9 @@ void fragment() {
 	ROUGHNESS = rough;
 	// Un film mince éteint le reflet ; une flaque, elle, est un vrai plan d'eau.
 	SPECULAR = mix(0.35 * (1.0 - 0.65 * wx_wetness), 0.6, standing * (1.0 - white));
+#ifdef OPEN_WORLD
+	SPECULAR *= 1.0 - 0.55 * open_mud;
+#endif
 	sun_specular = SPECULAR;
 	AO = ao;
 	AO_LIGHT_AFFECT = 0.4;

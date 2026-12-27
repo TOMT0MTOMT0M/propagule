@@ -16,7 +16,7 @@ Les besoins sont déjà réglés et joués sur la rive. Ils sortent de `Shore` d
 |---|---|---|
 | Danger | la Coureuse, l'Affût, l'Aplomb | les espèces de la province (`herds`) |
 | Nourriture | quinze plantes posées à la main | semée par carré, d'après le biome |
-| Eau | rivière et flaques | lacs et rivières de la carte ; la mer est salée |
+| Eau | rivière et flaques | lacs et vasques des rivières à sec, là où l'eau se voit (décision 155) ; la mer est salée |
 | Aube | fin de la nuit, écran de couvée | un nouveau jour, sans écran |
 | Mort | reprise à la rive de départ | reprise au dernier gîte où l'on a dormi |
 
@@ -33,8 +33,8 @@ Les besoins sont déjà réglés et joués sur la rive. Ils sortent de `Shore` d
 6. Ce que le corps sait manger vient de sa morphologie (`Build`), comme sur la rive.
 
 **Boire**
-7. On boit à l'eau douce : lac, rivière, flaque. Eau à 400 m au plus, 1 000 m au désert et en savane (spec 017, règle 12) : mesuré sur dix planètes, et ce qui manque est dit à `dir-monde`. Depuis un gîte, l'eau est à 700 m au plus partout : une reprise rend la moitié de la soif, soit environ 800 m à pied, et plus loin on mourrait en boucle.
-8. La mer se boit, et elle punit : la soif baisse plus vite pendant une minute. Le joueur l'apprend une fois, par un signe du corps, jamais par une fenêtre.
+7. On boit à l'eau douce que l'on voit : lac ou vasque ; le tracé d'une rivière que rien ne dessine ne donne rien (décision 155). Eau à 400 m au plus, 1 000 m au désert et en savane (spec 017, règle 12) : mesuré sur dix planètes, et ce qui manque est dit à `dir-monde`. Depuis une naissance, l'eau est à 500 m au plus, à vol d'oiseau ; les exceptions sont listées dans `docs/systemes/vivre-dans-le-monde.md`. À 700 m, l'aller-retour au trot prend 424 s pour un jour de 390. À la surface d'une eau douce, on boit en nageant ; ni en plongée, ni en vol. Désaltéré, on ne se remet pas à boire : « Boire » n'est proposé que sous 95 % d'eau à pied, sous 70 % à la nage, où l'eau est toujours à portée ; la gorgée tenue continue. Un repas et de l'eau à portée : l'action sert le besoin le plus bas, à égalité manger, et l'état dit ce besoin. Pendant la noyade, l'écran peut demander la berge la plus proche où l'on a pied, quelle que soit l'eau, mer comprise.
+8. La mer se boit, et elle punit : la soif baisse plus vite pendant une minute. Quand une eau douce est connue, l'action ne la propose plus : le repère mène à l'eau douce. Le joueur l'apprend une fois, par un signe du corps, jamais par une fenêtre.
 
 **Le danger**
 9. Un contact (`strikes`) vaut une morsure de la rive : la première blesse, la seconde avant que la plaie se ferme tue. Le dommage dépend de l'écart : à +2, la première blessure laisse aussi boiter 20 s. Après un coup qui blesse, aucun autre ne porte pendant 2 s : deux bêtes ne tuent pas un corps intact d'un seul élan.

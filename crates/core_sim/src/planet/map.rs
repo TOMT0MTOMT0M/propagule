@@ -1,17 +1,20 @@
 //! La carte du monde, calculée une fois par graine et lue partout.
 
+use super::basins::Basins;
 use super::biome::{biomes, census, Biome};
 use super::births::{Births, Lands, Terrain, LAKE_RANK, VENTS_RANK};
 use super::climate::{shift, surface_light, weather, Weather};
 use super::flow::{flood, Flow};
 use super::grid::{around, blur, layered, CELLS, CELL_MM, COLUMNS, ROWS};
+use super::height::Ground;
 use super::mend::{light_vents, mendable, open_rift, wake_arcs};
 use super::places::{cell_at, center_of};
 use super::relief::{breach, continents, finish, rock, sculpt, Continents, Relief, Rough};
 use super::tectonics::{crust, Crust};
 use super::trails::{distance_to_trails, open_trails, Trail};
+use super::view::{heading, open_banks, open_lanes, Outlook, Subject};
 use super::walls::{Wall, Walls};
-use super::water::{dig_lakes, fields, named_lake, runoff, settle_waters, Fields, DRY, RIVER_FLOW};
+use super::water::{dig_lakes, fields, reserved, runoff, settle_waters, Fields, DRY, RIVER_FLOW};
 use super::{DEPTH_MM, PLANET_VERSION, WIDTH_MM};
 use crate::sites::SITE_KEYS;
 use crate::{Rng, Vec2};
@@ -64,6 +67,7 @@ pub struct WorldMap {
     seed: u64,
     draws: u32,
     births: [usize; 10],
+    views: [(Subject, usize); 10],
     altitude: Vec<i32>,
     biome: Vec<Biome>,
     water: Vec<Water>,
@@ -74,6 +78,7 @@ pub struct WorldMap {
     fields: Fields,
     trails: Vec<Trail>,
     walls: Walls,
+    basins: Basins,
     provinces: [Province; 32],
 }
 
@@ -434,16 +439,27 @@ impl WorldMap {
         let runoff = runoff(weather);
         let (rough, hard) = (&site.rough, site.hard.clone());
         let mut relief = finish(world, Some(births), rough, &mut stream(seed, BEACH));
-        let lake = named_lake(births);
-        let trails = open_trails(&mut relief.height, &world.land, &hard, &births.cells, &lake);
+        let closed = reserved(births);
+        let trails = open_trails(
+            &mut relief.height,
+            &world.land,
+            &hard,
+            &births.cells,
+            &closed,
+        );
         breach(&mut relief.height, &world.land);
-        births
-            .cells
-            .iter()
-            .for_each(|&cell| mound(&mut relief.height, cell));
-        let trail_distance = distance_to_trails(&trails, &world.land);
+        for (&cell, (subject, _)) in births.cells.iter().zip(births.views) {
+            // Au pied d'une pente, une butte plus haute que ses voisines grimperait sur elle.
+            if ![Subject::Volcano, Subject::Slope].contains(&subject) {
+                mound(&mut relief.height, cell);
+            }
+        }
+        let lanes = open_lanes(&mut relief.height, world, &births.cells, &births.views);
+        let trail_distance = distance_to_trails(&trails, &lanes, &world.land);
         let rng = &mut stream(seed, 3);
-        dig_lakes(&mut relief, world, weather, births, &trail_distance, rng);
+        let basins = dig_lakes(&mut relief, world, weather, births, &trail_distance, rng);
+        let (cells, views) = (&births.cells, &births.views);
+        open_banks(&mut relief.height, world, cells, views, &basins);
         let waters = settle_waters(&mut relief, world, &runoff, &trail_distance);
         freeze_sea(&mut relief, world, weather, &mut stream(seed, 4));
         let fields = fields(&mut relief, world, &waters, hard, trail_distance);
@@ -474,26 +490,12 @@ impl WorldMap {
                 _ => Water::Land,
             })
             .collect();
-        let mut broken = lands.broken(births, &ground, &biome);
-        broken.extend((0..10).filter(|&rank| water[births.cells[rank]] != Water::Land));
-        if trails.len() < 9 {
-            broken.extend(0..10);
-        }
-        // Le lac nommé tient l'eau sur toute sa longueur.
-        let wet = births
-            .lake
-            .iter()
-            .filter(|&&cell| water[cell] == Water::Lake);
-        let deep = |&&cell: &&usize| waters.lake[cell] - height[cell] >= NAMED_DEPTH;
-        if wet.clone().count() * 10 < births.lake.len() * 9 || !wet.clone().any(|c| deep(&c)) {
-            broken.push(LAKE_RANK);
-        }
-        broken.sort_unstable();
-        broken.dedup();
-        let map = WorldMap {
+        let ground = ground.moved();
+        let mut map = WorldMap {
             seed,
             draws: planet.draws,
             births: births.cells,
+            views: births.views,
             altitude: relief.height,
             biome,
             water,
@@ -504,14 +506,39 @@ impl WorldMap {
             fields,
             trails,
             walls: Walls::default(),
+            basins: Basins::default(),
             provinces: [Province::EMPTY; 32],
         };
+        let ground = ground(&map.altitude, &map.fields.hardness);
+        let finished = Ground::new(seed, &map);
+        let seen: [_; 10] =
+            std::array::from_fn(|rank| lands.seen(rank, births, &ground, &finished));
+        let mut broken = lands.broken(births, &ground, &map.biome, &seen);
+        broken.extend((0..10).filter(|&rank| map.water[births.cells[rank]] != Water::Land));
+        if map.trails.len() < 9 {
+            broken.extend(0..10);
+        }
+        // Le lac nommé tient l'eau sur toute sa longueur.
+        let wet = births
+            .lake
+            .iter()
+            .filter(|&&cell| map.water[cell] == Water::Lake);
+        let deep = |&&cell: &&usize| map.lake[cell] - map.altitude[cell] >= NAMED_DEPTH;
+        if wet.clone().count() * 10 < births.lake.len() * 9 || !wet.clone().any(|c| deep(&c)) {
+            broken.push(LAKE_RANK);
+        }
+        broken.sort_unstable();
+        broken.dedup();
+        for (view, at) in map.views.iter_mut().zip(seen) {
+            view.1 = at.unwrap_or(view.1);
+        }
         (map, broken)
     }
 
     /// Ce qui se lit sur la carte finie : parois et provinces.
     fn dressed(mut self) -> WorldMap {
         self.walls = Walls::place(&self, &mut stream(self.seed, 7));
+        self.basins = Basins::place(&self);
         self.provinces = std::array::from_fn(|index| self.survey(index));
         let borders = self.land_borders();
         for (province, by_land) in self.provinces.iter_mut().zip(borders) {
@@ -539,6 +566,19 @@ impl WorldMap {
     /// Les dix lieux de naissance : clé et position dans le monde, dans l'ordre de `SITE_KEYS`.
     pub fn birthplaces(&self) -> [(&'static str, Vec2); 10] {
         std::array::from_fn(|rank| (SITE_KEYS[rank], center_of(self.births[rank])))
+    }
+
+    /// Le sujet de chaque lieu de naissance et le cap pour le voir, dans l'ordre de
+    /// [`WorldMap::birthplaces`].
+    pub fn outlooks(&self) -> [Outlook; 10] {
+        std::array::from_fn(|rank| {
+            let (subject, view) = self.views[rank];
+            Outlook {
+                subject,
+                at: center_of(view),
+                heading: heading(self.births[rank], view),
+            }
+        })
     }
 
     pub(super) fn birth_cells(&self) -> &[usize; 10] {
@@ -621,6 +661,10 @@ impl WorldMap {
         &self.walls
     }
 
+    pub(super) fn basins(&self) -> &Basins {
+        &self.basins
+    }
+
     /// Niveau de l'eau d'une case de lac.
     pub fn lake_level_mm(&self, cell: usize) -> Option<i32> {
         (self.lake[cell] != DRY).then_some(self.lake[cell])
@@ -688,6 +732,7 @@ impl WorldMap {
         };
         add(PLANET_VERSION as i32);
         self.births.iter().for_each(|&cell| add(cell as i32));
+        self.views.iter().for_each(|view| add(view.1 as i32));
         for cell in 0..CELLS {
             add(self.altitude[cell]);
             add(self.biome[cell] as i32 * 8 + self.water[cell] as i32);

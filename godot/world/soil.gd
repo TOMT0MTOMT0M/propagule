@@ -1,7 +1,7 @@
 extends RefCounted
 ## Le type de sol sous un point : la table des sols, et le sol qui domine sous une position avec ses
 ## poids. Les poids sont ceux du shader du sol, refaits ici avec les mêmes constantes
-## (`terrain_body.gdshaderinc`, puis `open_beach`, `open_country` et `open_weights`) ;
+## (`terrain_body.gdshaderinc`, puis `open_beach`, `open_country`, `open_weights` et `open_drench`) ;
 ## `soil_proof.gd` compare les deux.
 ##
 ## Marche aussi sur la rive, avec `Soil.new(ground)` : il n'y a simplement pas de carte des côtes.
@@ -110,6 +110,7 @@ func weights_at(at: Vector2) -> PackedFloat32Array:
 		out[PEBBLES] = w[3]
 	else:
 		var land: Dictionary = found[3]
+		soaked = maxf(soaked, land.pool)
 		var straw: float = land.straw / maxf(land.fall + land.straw, 0.001)
 		var cloak: Vector4 = land.cloak
 		var earth: Vector4 = land.earth
@@ -152,6 +153,7 @@ func roles(at: Vector2, a: Vector4, b: Vector4, over: float) -> Array:
 	if open:
 		maps = _ground.soil_maps.read(_ground.world_at(at))
 		grass *= lerpf(0.45, 1.0, bare) * (1.0 - smoothstep(0.42, 0.72, slope)) * _lawn(at, maps[2])
+		grass *= 1.0 - smoothstep(0.05, 0.55, -a.y)
 	else:
 		grass *= lerpf(0.28, 1.0, bare) * (1.0 - smoothstep(0.55, 1.05, slope))
 		grass *= minf(Place.get_value("meadow"), 1.0)
@@ -180,6 +182,12 @@ func roles(at: Vector2, a: Vector4, b: Vector4, over: float) -> Array:
 		w, grass, maps[4], maps[3].w, Vector2(_ground.shade.canopy_at(at), near), grain
 	)
 	grass = _weigh(w, grass, soil, coast, grain)
+	var pool := _pool(a.y, grain)
+	w[0] *= 1.0 - pool
+	w[1] *= 1.0 - pool
+	w[3] *= 1.0 - 0.55 * pool
+	w[4] = lerpf(w[4], 1.2, pool)
+	grass *= 1.0 - pool
 	return [
 		w,
 		soil,
@@ -189,7 +197,8 @@ func roles(at: Vector2, a: Vector4, b: Vector4, over: float) -> Array:
 			"straw": cover.y,
 			"earth": maps[3],
 			"cloak": maps[4],
-			"fire": maps[1].w
+			"fire": maps[1].w,
+			"pool": pool
 		}
 	]
 
@@ -219,6 +228,13 @@ static func beach(over: float, coast: Vector4, grain: Vector3) -> Vector4:
 	var off := (up - 0.46 - grain.x * 0.36 - grain.y * 0.10) / 0.045
 	var wrack := exp(-off * off) * smoothstep(-0.12, 0.16, grain.y + grain.z * 0.4 + grain.x * 0.3)
 	return Vector4(part, stones * (1.0 - 0.85 * mud), mud, wrack * part * coast.x)
+
+
+## Double d'`open_pool` : la part de vase mouillée autour d'une vasque.
+static func _pool(damp: float, grain: Vector3) -> float:
+	var near := maxf(-damp, 0.0)
+	var torn := near + grain.z * 0.55 + grain.y * 0.20
+	return smoothstep(0.0, 0.12, near) * smoothstep(0.12, 0.55, torn)
 
 
 ## Double d'`open_country` : change `w`, rend la litière et le chaume.

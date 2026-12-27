@@ -2,6 +2,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::OnceLock;
 
 use super::*;
+use crate::planet::basins::basins_near;
 use crate::planet::{cell_at, Post, WallKind};
 
 /// La graine et les deux lignes droites de la preuve du ruban (spec 020).
@@ -209,7 +210,7 @@ fn the_world_map_carries_the_ground() {
     }
     assert_eq!(
         (crate::planet::PLANET_VERSION, HEIGHT_VERSION, print),
-        (7, 4, 8_685_363_822_948_439_782)
+        (8, 4, 11_094_850_620_561_509_661)
     );
 }
 
@@ -224,7 +225,7 @@ pub(in crate::planet) const SEEDS: u64 = if cfg!(debug_assertions) { 1 } else { 
 
 /// Des coins de petits carrés : terres et mers quelconques, couture est-ouest, bords de morceau,
 /// bords nord et sud ; puis en travers de quelques parois, à leurs deux bouts, à leur plus basse
-/// brèche et au milieu, du lit ou de la face jusqu'au loin.
+/// brèche et au milieu, du lit ou de la face jusqu'au loin ; et en travers de quelques vasques.
 fn spots(ground: &Ground<WorldMap>) -> Vec<(i64, i64)> {
     let (turn, deep) = (i64::from(WIDTH_MM), i64::from(DEPTH_MM));
     let side = Ring::Fine.side_mm();
@@ -271,6 +272,17 @@ fn spots(ground: &Ground<WorldMap>) -> Vec<(i64, i64)> {
             }
         }
     }
+    // Des vasques, de leur milieu au-delà de leur berge.
+    let pools = basins_near(ground, ground.map().birthplaces()[2].1, 3_000_000);
+    assert!(!pools.is_empty(), "aucune vasque à comparer");
+    for pool in pools.iter().take(6) {
+        for far in [-12_000, -4_500, 0, 4_500, 12_000] {
+            spots.push((
+                i64::from(pool.at.x) + far - 1_500,
+                i64::from(pool.at.y) - far / 3 - 1_500,
+            ));
+        }
+    }
     spots
 }
 
@@ -281,7 +293,7 @@ fn fast_ground_is_the_old_ground() {
     const WIDE: i64 = 8;
     for seed in 1..=SEEDS {
         let ground = world(seed);
-        let (mut ravines, mut near) = (0, 0);
+        let (mut ravines, mut near, mut dug) = (0, 0, 0);
         for (x, y) in spots(ground) {
             let to = (x + (WIDE - 1) * 375, y + (WIDE - 1) * 375);
             let mut fast = Probe::over(ground, (x, y), to);
@@ -289,12 +301,17 @@ fn fast_ground_is_the_old_ground() {
             let place = |k: i64| (x + k % WIDE * 375, y + k / WIDE * 375);
             let mut heights = Vec::new();
             for (px, py) in (0..WIDE * WIDE).map(place) {
+                // Le sol d'avant les vasques, puis le sol creusé.
+                let bare = (fast.undug(px, py), slow.undug(px, py));
                 let (new, old) = (fast.at(px, py), slow.at(px, py));
-                assert_eq!(
-                    (new.height, new.gully),
-                    (old.height, old.gully),
-                    "graine {seed}, {px} {py}"
-                );
+                for (new, old) in [(&bare.0, &bare.1), (&new, &old)] {
+                    assert_eq!(
+                        (new.height, new.gully),
+                        (old.height, old.gully),
+                        "graine {seed}, {px} {py}"
+                    );
+                }
+                dug += u32::from(old.height != bare.1.height);
                 heights.push(old.height);
                 ravines += u32::from(old.gully > 0);
                 near += u32::from(ground.map().wall_lines().touch(cell_at(Vec2 {
@@ -316,8 +333,10 @@ fn fast_ground_is_the_old_ground() {
                 before::height_mm(ground, out.0, out.1)
             );
         }
-        println!("graine {seed} : {ravines} points de ravine, {near} près d'une paroi");
-        assert!(ravines > 100 && near > 1_000);
+        println!(
+            "graine {seed} : {ravines} points de ravine, {near} près d'une paroi, {dug} creusés"
+        );
+        assert!(ravines > 100 && near > 1_000 && dug > 300);
     }
 }
 

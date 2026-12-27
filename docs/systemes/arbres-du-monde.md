@@ -20,7 +20,7 @@ Les étapes 1 à 3 ne lisent que la carte, avec une marge : deux morceaux voisin
 - **Clairières** : 11 % des bois ; leur ourlet, 6 % de plus, porte de jeunes arbres et deux fois plus d'arbustes.
 - **Maquis** : pièces de fourré de 36 m, passages de 1,5 à 5 m (un sur six est bouché), ourlets de ciste et de lavande.
 - **Parois** : ni sur une face, ni sur un banc. Au pied, l'éboulis garde un tiers des arbres, surtout jeunes, et les trois quarts des arbustes. Une paroi se cherche jusqu'à 15 m du pied : là où elle porte, et là seulement, les hauteurs hors du morceau sont lues par la fonction `au_dela` (`Ground::height_mm`), pour que le bord d'un morceau ne cache ni banc ni éboulis.
-- **Eau** : aucun pied à moins de 0,5 m au-dessus de l'eau d'un lac, bras compris (`core_sim::planet::lakes`, la règle que lisent aussi la nappe dessinée et les bêtes) ; rien dans une case de lac ou de rivière ; autour, une berge nue de 0 à 18 m. Dans une gorge, rien à moins de 2,3 m au-dessus du lit.
+- **Eau** : aucun pied à moins de 0,5 m au-dessus de l'eau d'un lac, bras compris (`core_sim::planet::lakes`, la règle que lisent aussi la nappe dessinée et les bêtes) ; rien dans une case de lac ou de rivière ; autour, une berge nue de 0 à 18 m. Le pied d'un arbre, compté à deux fois le rayon de son tronc, ne passe pas sur l'eau (`Site::floods`) : cela vaut pour les vasques, dont le niveau ne se lit que jusqu'à 0,4 m du bord, et pour les lacs. `WOODS_VERSION` ne monte pas pour cela : tirages et bruits sont les mêmes, seuls manquent quelques arbres au bord de l'eau. Dans une gorge, rien à moins de 2,3 m au-dessus du lit.
 - **Chemin garanti** : 5 à 7 m ouverts. **Naissance** : cercle de 25 m, donné par l'appelant.
 
 ## Le sous-bois devant la caméra

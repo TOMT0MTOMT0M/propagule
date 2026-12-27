@@ -10,9 +10,11 @@
 
 use super::biome::Biome;
 use super::grid::{disc, distance_to, CELLS, CELL_MM, COLUMNS, INNER, ROWS};
+use super::height::Ground;
 use super::map::{Water, WorldMap};
 use super::places::cell_at;
 use super::{DEPTH_MM, WIDTH_MM};
+use crate::slope::path::LIMIT_PM;
 use crate::{Rng, Vec2};
 
 /// Portée d'une paroi de chaque côté de son tracé : le versant s'y adoucit d'autant.
@@ -55,6 +57,11 @@ const FROM_GORGE: i32 = 8;
 const FROM_SCARP: i32 = 6;
 /// Un escarpement s'ouvre là où passe un cours d'eau de ce débit.
 const STREAM: i32 = 60;
+/// On doit pouvoir longer une paroi jusqu'à sa brèche. Où le sol fini se relit de chaque côté (mm),
+/// et part des lectures (millièmes) au-delà de 40° que l'on admet, sur 160 m de part et d'autre.
+const BESIDE_MM: [i64; 2] = [40_000, 60_000];
+const SCARP_GULLIED: i64 = 250;
+const GORGE_GULLIED: i64 = 400;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
@@ -301,8 +308,10 @@ impl Walls {
             disc(place, FROM_PLACE).for_each(|(cell, _)| taken[cell] = true);
         }
         let mut walls = Vec::new();
-        gorges(map, rng, &mut taken, &mut walls);
-        scarps(map, rng, &mut taken, &mut walls);
+        // Aucune paroi n'est encore dressée : c'est le sol raviné, nu.
+        let ground = Ground::new(map.seed(), map);
+        gorges(map, &ground, rng, &mut taken, &mut walls);
+        scarps(map, &ground, rng, &mut taken, &mut walls);
         Walls::index(walls)
     }
 
@@ -394,6 +403,21 @@ fn lean(map: &WorldMap, line: &[[i64; 2]], k: usize) -> i64 {
     let half = i64::from(CELL_MM) / 2;
     let rise = altitude(map, beside(line, k, half)) - altitude(map, beside(line, k, -half));
     rise * 1_000 / (2 * half)
+}
+
+/// Part des lectures trop raides pour un marcheur, en millièmes, de chaque côté du tracé.
+fn gullied(ground: &Ground<&WorldMap>, line: &[[i64; 2]], k: usize) -> [i64; 2] {
+    const REACH: i64 = 1_500;
+    let steep = |[x, y]: [i64; 2]| {
+        let height = |x: i64, y: i64| i64::from(ground.height_mm(x, y));
+        let east = height(x + REACH, y) - height(x - REACH, y);
+        let south = height(x, y + REACH) - height(x, y - REACH);
+        (east * east + south * south).isqrt() * 1_000 > LIMIT_PM * 2 * REACH
+    };
+    [-1, 1].map(|side| {
+        let over = BESIDE_MM.map(|far| i64::from(steep(beside(line, k, side * far))));
+        over.iter().sum::<i64>() * 1_000 / over.len() as i64
+    })
 }
 
 /// La même ligne, un point tous les `PACE_MM` ; le dernier point est gardé.
@@ -488,7 +512,13 @@ fn claim(taken: &mut [bool], line: &[[i64; 2]], radius: i32) {
 }
 
 /// Les tronçons de rivière raides en roche dure, du plus long au plus court.
-fn gorges(map: &WorldMap, rng: &mut Rng, taken: &mut [bool], walls: &mut Vec<Wall>) {
+fn gorges(
+    map: &WorldMap,
+    ground: &Ground<&WorldMap>,
+    rng: &mut Rng,
+    taken: &mut [bool],
+    walls: &mut Vec<Wall>,
+) {
     let fields = map.fields();
     let mut order: Vec<u32> = INNER
         .map(|cell| cell as u32)
@@ -547,7 +577,7 @@ fn gorges(map: &WorldMap, rng: &mut Rng, taken: &mut [bool], walls: &mut Vec<Wal
             }
             line.push([x, (cell / COLUMNS) as i64 * i64::from(CELL_MM) + half]);
         }
-        if let Some(wall) = gorge(map, rng, rounded(paced(&line))) {
+        if let Some(wall) = gorge(map, ground, rng, rounded(paced(&line))) {
             let line: Vec<_> = wall.posts.iter().map(|post| post.at).collect();
             claim(taken, &line, FROM_GORGE);
             walls.push(wall);
@@ -555,9 +585,15 @@ fn gorges(map: &WorldMap, rng: &mut Rng, taken: &mut [bool], walls: &mut Vec<Wal
     }
 }
 
-fn gorge(map: &WorldMap, rng: &mut Rng, mut line: Vec<[i64; 2]>) -> Option<Wall> {
+fn gorge(
+    map: &WorldMap,
+    ground: &Ground<&WorldMap>,
+    rng: &mut Rng,
+    mut line: Vec<[i64; 2]>,
+) -> Option<Wall> {
     // Le lit ne remonte jamais ; le tracé s'arrête là où le sol le rejoint.
     let mut beds: Vec<i64> = Vec::new();
+    let mut above = Vec::new();
     let mut end = 0;
     for (k, &at) in line.iter().enumerate() {
         let here = altitude(map, at);
@@ -567,8 +603,11 @@ fn gorge(map: &WorldMap, rng: &mut Rng, mut line: Vec<[i64; 2]>) -> Option<Wall>
         let low = low.into_iter().fold(here, i64::min);
         let last = beds.last().map_or(i64::MAX, |bed| bed - 5);
         beds.push(low.min(last));
-        // Le seuil de sortie retient l'eau d'autant : presque rien.
-        if here <= beds[k] + 200 {
+        above.push(here - beds[k]);
+        // Aux quatre derniers points le sol du dehors revient peu à peu (`ends`) : ce qu'il a de plus
+        // haut que le lit retient l'eau d'autant. Presque rien.
+        let sill = |back: usize| above[k - back] * (4 - back as i64) / 4;
+        if k >= 3 && (0..4).all(|back| sill(back) <= 200) {
             end = k + 1;
         }
     }
@@ -589,6 +628,14 @@ fn gorge(map: &WorldMap, rng: &mut Rng, mut line: Vec<[i64; 2]>) -> Option<Wall>
     let deep = |k: usize| raise[0][k].min(raise[1][k]);
     let good = (0..line.len()).filter(|&k| deep(k) > GORGE_MM.0).count();
     if good * 2 < line.len() {
+        return None;
+    }
+    let sides: Vec<[i64; 2]> = (0..line.len())
+        .step_by(4)
+        .map(|k| gullied(ground, &line, k))
+        .collect();
+    let share = |side: usize| sides.iter().map(|at| at[side]).sum::<i64>();
+    if share(0).max(share(1)) > GORGE_GULLIED * sides.len() as i64 {
         return None;
     }
     // Les rives ne se relèvent qu'une fois la forme entière (`ends`) : plus tôt, elles laisseraient
@@ -633,7 +680,13 @@ struct Ledge {
 }
 
 /// Le bord des bancs durs, là où il domine la roche tendre. Les plus hauts sont servis d'abord.
-fn scarps(map: &WorldMap, rng: &mut Rng, taken: &mut [bool], walls: &mut Vec<Wall>) {
+fn scarps(
+    map: &WorldMap,
+    ground: &Ground<&WorldMap>,
+    rng: &mut Rng,
+    taken: &mut [bool],
+    walls: &mut Vec<Wall>,
+) {
     let fields = map.fields();
     let water = distance_to(|cell| matches!(map.waters()[cell], Water::Sea | Water::Lake));
     let closed = |cell: usize| {
@@ -658,7 +711,7 @@ fn scarps(map: &WorldMap, rng: &mut Rng, taken: &mut [bool], walls: &mut Vec<Wal
             if hard(&line, CELL_MM.into()) < hard(&line, -i64::from(CELL_MM)) {
                 line.reverse();
             }
-            let drops: Vec<i64> = (0..line.len())
+            let mut drops: Vec<i64> = (0..line.len())
                 .map(|k| {
                     if closed(cell_of(line[k])) {
                         return -1;
@@ -682,6 +735,17 @@ fn scarps(map: &WorldMap, rng: &mut Rng, taken: &mut [bool], walls: &mut Vec<Wal
                     (least * 13 / 10).clamp(0, SCARP_MM.1)
                 })
                 .collect();
+            let sides: Vec<Option<[i64; 2]>> = (0..line.len())
+                .map(|k| (drops[k] >= SCARP_MM.0).then(|| gullied(ground, &line, k)))
+                .collect();
+            for (k, drop) in drops.iter_mut().enumerate() {
+                let near = &sides[k.saturating_sub(4)..(k + 5).min(sides.len())];
+                let share = |side: usize| near.iter().flatten().map(|at| at[side]).sum::<i64>();
+                let count = near.iter().flatten().count() as i64;
+                if sides[k].is_some() && share(0).max(share(1)) > SCARP_GULLIED * count {
+                    *drop = -1;
+                }
+            }
             cut_ledges(&line, &drops, rng, &mut ledges);
         }
     }

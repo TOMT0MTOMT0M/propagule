@@ -226,7 +226,14 @@ impl Lakes {
         levels.max()
     }
 
-    fn level_of(&self, ground: &Ground<WorldMap>, number: usize, x: i64, y: i64) -> Option<i32> {
+    /// Le même niveau, pour ce seul lac.
+    pub(crate) fn level_of(
+        &self,
+        ground: &Ground<WorldMap>,
+        number: usize,
+        x: i64,
+        y: i64,
+    ) -> Option<i32> {
         let sheet = self.sheet(ground, number)?;
         let lake = &self.all[number];
         let cell = i64::from(CELL_MM);

@@ -24,6 +24,7 @@ mod wall;
 pub use draft::DraftRelief;
 pub use tile::{Ring, Tile, POINTS};
 
+use super::basins::Basins;
 use super::walls::Walls;
 use super::{WorldMap, DEPTH_MM, WIDTH_MM};
 use crate::Vec2;
@@ -50,6 +51,29 @@ pub trait Relief: Send + Sync {
     fn walls(&self) -> Option<&Walls> {
         None
     }
+
+    /// Les vasques creusées dans le lit des rivières.
+    fn basins(&self) -> Option<&Basins> {
+        None
+    }
+}
+
+impl Relief for &WorldMap {
+    fn altitude_mm(&self, at: Vec2) -> i32 {
+        WorldMap::altitude_mm(self, at)
+    }
+
+    fn trail_distance(&self, at: Vec2) -> i32 {
+        self.trail_distance_at(at)
+    }
+
+    fn walls(&self) -> Option<&Walls> {
+        Some(self.wall_lines())
+    }
+
+    fn basins(&self) -> Option<&Basins> {
+        Some(WorldMap::basins(self))
+    }
 }
 
 impl Relief for WorldMap {
@@ -63,6 +87,10 @@ impl Relief for WorldMap {
 
     fn walls(&self) -> Option<&Walls> {
         Some(self.wall_lines())
+    }
+
+    fn basins(&self) -> Option<&Basins> {
+        Some(WorldMap::basins(self))
     }
 }
 
@@ -293,18 +321,30 @@ const LANDING_REACH: i64 = 6_000;
 const LANDING_RISE: i32 = 900;
 
 impl<R: Relief> Ground<R> {
+    pub(super) fn relief(&self) -> &R {
+        &self.relief
+    }
+
     /// La place la plus proche de `near`, par anneaux de 24 m jusqu'à 6 km, où l'on tient debout au
-    /// sec. `near` lui-même si aucune n'existe.
+    /// sec. `near` lui-même si aucune n'existe. Le sol se juge avant les vasques, et rien de la place
+    /// n'est creusé : elles ne déplacent donc aucune naissance.
     pub fn landing(&self, near: Vec2) -> Vec2 {
         const STEP: i64 = 24_000;
         let (x, y) = (i64::from(near.x), i64::from(near.y));
+        let undug = |x, y| rounded(Probe::over(self, (x, y), (x, y)).undug(x, y));
         let good = |x: i64, y: i64| {
-            let middle = self.height_mm(x, y);
+            let middle = undug(x, y);
             middle > LANDING_MM
                 && [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().all(|(i, j)| {
-                    let side = self.height_mm(x + i * LANDING_REACH, y + j * LANDING_REACH);
+                    let side = undug(x + i * LANDING_REACH, y + j * LANDING_REACH);
                     side > LANDING_MM && (side - middle).abs() < LANDING_RISE
                 })
+                && [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)]
+                    .iter()
+                    .all(|(i, j)| {
+                        let (x, y) = (x + i * LANDING_REACH, y + j * LANDING_REACH);
+                        self.height_mm(x, y) == undug(x, y)
+                    })
         };
         for ring in 0..250_i64 {
             let edge = (-ring..=ring).flat_map(|k| [(k, -ring), (k, ring), (-ring, k), (ring, k)]);
@@ -381,15 +421,24 @@ pub struct Zone<'a, R> {
     to: (i64, i64),
 }
 
-impl<R: Relief> Zone<'_, R> {
+impl<'a, R: Relief> Zone<'a, R> {
     /// Comme [`Ground::height_mm`], `x` à un nombre entier de tours près. Hors de la zone, la réponse
     /// est la même, sans le gain.
     pub fn height_mm(&mut self, x: i64, y: i64) -> i32 {
+        rounded(self.spot(x, y, Probe::at))
+    }
+
+    /// Hauteur du sol d'avant les vasques.
+    pub fn undug_mm(&mut self, x: i64, y: i64) -> i32 {
+        rounded(self.spot(x, y, Probe::undug))
+    }
+
+    fn spot(&mut self, x: i64, y: i64, read: fn(&mut Probe<'a, R>, i64, i64) -> Spot) -> Spot {
         let x = self.from.0 + (x - self.from.0).rem_euclid(i64::from(WIDTH_MM));
         let inside = (self.from.0..=self.to.0).contains(&x)
             && (clamp_y(self.from.1)..=clamp_y(self.to.1)).contains(&clamp_y(y));
         if !inside {
-            return self.probe.ground.height_mm(x, y);
+            return read(&mut Probe::over(self.probe.ground, (x, y), (x, y)), x, y);
         }
         let first = self.probe.first(x, clamp_y(y));
         for at in (0..4).flat_map(|row| (0..4).map(move |k| (row, k))) {
@@ -399,7 +448,7 @@ impl<R: Relief> Zone<'_, R> {
                 self.probe.fill(at, &mut self.coast);
             }
         }
-        rounded(self.probe.at(x, y))
+        read(&mut self.probe, x, y)
     }
 }
 
@@ -537,6 +586,16 @@ impl<'a, R: Relief> Probe<'a, R> {
 
     /// `x` déroulé, dans la zone demandée à `over`.
     fn at(&mut self, x: i64, y: i64) -> Spot {
+        let mut spot = self.undug(x, y);
+        if let Some(basins) = self.ground.relief.basins() {
+            let place = (x.rem_euclid(i64::from(WIDTH_MM)), clamp_y(y));
+            spot.height = basins.dig(self.ground, place, spot.height);
+        }
+        spot
+    }
+
+    /// Le même point avant les vasques.
+    fn undug(&mut self, x: i64, y: i64) -> Spot {
         let y = clamp_y(y);
         let ground = self.ground;
         let (mut height, mut slope) = self.base(x, y);

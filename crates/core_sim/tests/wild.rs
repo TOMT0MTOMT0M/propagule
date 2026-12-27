@@ -567,7 +567,7 @@ fn in_the_den_food_and_water_come_first_by_day_and_sleep_by_night() {
     };
     let eat = Senses {
         meal: Some(BERRIES),
-        ..drink
+        ..bare
     };
     let mut wild = Wild::new(config());
     let targets = [bare, drink, eat].map(|s| wild.target(&s));
@@ -582,6 +582,149 @@ fn in_the_den_food_and_water_come_first_by_day_and_sleep_by_night() {
     }
 }
 
+/// Dans un lac, ou au milieu d'une vasque profonde, on n'a plus pied : on boit à la surface. Pas sous l'eau, pas en
+/// vol, et jamais la mer sans le vouloir.
+#[test]
+fn a_swimmer_drinks_fresh_water_at_the_surface() {
+    let float = Senses {
+        water: Some(Water::Fresh),
+        swimming: true,
+        depth: 400,
+        acting: true,
+        ..at(AWAY)
+    };
+    let mut wild = Wild::new(config());
+    assert_eq!(wild.target(&float), Target::Drink);
+    let before = wild.vitals().reserves()[1];
+    let told = play(&mut wild, &float, 60);
+    assert!(told.contains(&WildEvent::Drank) && wild.vitals().reserves()[1] > before);
+    let (salt, foul) = (Some(Water::Salt), Some(Water::Foul));
+    let other = |change: &dyn Fn(&mut Senses)| {
+        let mut s = float;
+        change(&mut s);
+        wild.target(&s)
+    };
+    assert_eq!(other(&|s| s.water = foul), Target::Drink);
+    assert_eq!(other(&|s| s.water = salt), Target::None);
+    assert_eq!(other(&|s| s.under = true), Target::None);
+    assert_eq!(other(&|s| s.airborne = true), Target::None);
+}
+
+/// Désaltéré, on ne se remet pas à boire : sous 95 % à pied, sous 70 % à la nage, où l'eau est toujours à
+/// portée. La gorgée tenue, elle, ne s'arrête pas là. L'état dit le besoin suivant.
+#[test]
+fn one_drinks_again_only_once_thirsty() {
+    for (swimming, most) in [(false, 9_500), (true, 7_000)] {
+        let near = Senses {
+            water: Some(Water::Fresh),
+            swimming,
+            depth: if swimming { 400 } else { 0 },
+            ..at(AWAY)
+        };
+        let held = Senses {
+            acting: true,
+            ..near
+        };
+        let mut wild = Wild::new(config());
+        assert!(wild.needs_water());
+        while wild.vitals().reserves()[1] < 9_900 {
+            assert_eq!(wild.target(&held), Target::Drink);
+            play(&mut wild, &held, 1);
+        }
+        assert_eq!(wild.target(&held), Target::Drink);
+        assert!(!wild.needs_water());
+        play(&mut wild, &near, 1);
+        // Lâchée puis reprise : la réserve descend jusqu'au seuil avant que « Boire » revienne.
+        for s in [near, held] {
+            assert_eq!(wild.target(&s), Target::None);
+        }
+        while wild.target(&near) == Target::None {
+            assert!(wild.vitals().reserves()[1] >= most && wild.death().is_none());
+            play(&mut wild, &near, 1);
+        }
+        let thirst = wild.vitals().reserves()[1];
+        assert!((most - 50..most).contains(&thirst), "{thirst}");
+        // Un repas à portée ne se perd pas pour une eau dont on n'a pas soif.
+        wild.refill();
+        let both = Senses {
+            meal: Some(BERRIES),
+            swimming: false,
+            ..near
+        };
+        assert_eq!(wild.target(&both), Target::Eat);
+    }
+}
+
+/// Un repas et de l'eau douce à portée : le besoin le plus bas, à égalité manger ; l'action tenue finit
+/// ce qu'elle a commencé, sans aller de l'un à l'autre à chaque pas.
+#[test]
+fn between_food_and_water_the_lowest_need_comes_first() {
+    let both = Senses {
+        water: Some(Water::Fresh),
+        meal: Some(BERRIES),
+        ..at(AWAY)
+    };
+    let sip = Senses {
+        water: Some(Water::Fresh),
+        acting: true,
+        ..at(AWAY)
+    };
+    let dry = Meal {
+        water: 0,
+        ..BERRIES
+    };
+    let bite = Senses {
+        meal: Some(dry),
+        acting: true,
+        ..at(AWAY)
+    };
+    let mut wild = Wild::new(config());
+    // Désaltérée, elle a surtout faim ; repue, surtout soif.
+    play(&mut wild, &sip, 20 * TICK_HZ);
+    let [hunger, thirst, _] = wild.vitals().reserves();
+    assert!(hunger < thirst);
+    assert_eq!(wild.target(&both), Target::Eat);
+    // Qu'elle ait de nouveau assez soif pour boire.
+    play(&mut wild, &at(AWAY), 40 * TICK_HZ);
+    let salt = Some(Water::Salt);
+    while wild.vitals().reserves()[0] <= wild.vitals().reserves()[1] + 100 {
+        play(&mut wild, &bite, 1);
+    }
+    play(&mut wild, &at(AWAY), 1);
+    assert_eq!(wild.target(&both), Target::Drink);
+    assert_eq!(
+        wild.target(&Senses {
+            water: salt,
+            ..both
+        }),
+        Target::Eat
+    );
+    // La mer : bue faute de mieux, plus proposée dès qu'on connaît de l'eau douce.
+    let shore = Senses {
+        water: salt,
+        ..at(AWAY)
+    };
+    assert_eq!(wild.target(&shore), Target::Drink);
+    let known = Senses {
+        spring: true,
+        ..shore
+    };
+    assert_eq!(wild.target(&known), Target::None);
+    // Tenue une minute : elle change d'avis deux fois au plus.
+    let held = Senses {
+        acting: true,
+        ..both
+    };
+    let (mut changes, mut last) = (0, Target::Drink);
+    for _ in 0..60 * TICK_HZ {
+        play(&mut wild, &held, 1);
+        let now = wild.target(&held);
+        changes += u32::from(now != last);
+        last = now;
+    }
+    assert!(changes <= 2, "{changes}");
+}
+
 #[test]
 fn foul_water_sickens_from_the_second_day_on() {
     let sip = Senses {
@@ -593,7 +736,8 @@ fn foul_water_sickens_from_the_second_day_on() {
     let told = play(&mut wild, &sip, 90);
     assert!(told.contains(&WildEvent::Foul) && !wild.vitals().sick());
     wild.force_clock(DAWN - 1);
-    play(&mut wild, &at(AWAY), 1);
+    // Le temps d'avoir soif de nouveau.
+    play(&mut wild, &at(AWAY), 30 * TICK_HZ);
     let from = Source::Water;
     assert!(play(&mut wild, &sip, 90).contains(&WildEvent::Sickened { from }));
 }

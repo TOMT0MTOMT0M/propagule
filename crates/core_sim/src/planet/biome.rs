@@ -1,6 +1,7 @@
 //! Les douze biomes, déduits du climat puis du relief (règles 6 à 9 de la spec 017).
 
 use super::climate::{in_region, Weather};
+use super::cones::lava;
 use super::grid::{around, disc, distance_to, layered, step_mm, CELLS, INNER};
 use super::relief::Continents;
 use super::water::{Fields, Waters, DRY};
@@ -45,6 +46,9 @@ impl Biome {
     ];
 }
 
+/// Ce que le sol ajoute à l'eau ou lui ôte, au plus (millièmes).
+const SOIL_SWAY: i32 = 140;
+
 /// Climat seul. `temperature` en dixièmes de °C, `water` en millièmes.
 ///
 /// Le désert demande 9 °C au moins et la taïga 4 °C au plus : comme le climat ne change que d'un
@@ -55,12 +59,13 @@ pub fn from_climate(temperature: i32, water: i32) -> Biome {
         -106..=-16 => Biome::Tundra,
         -15..=40 if water >= 270 => Biome::Taiga,
         -15..=40 => Biome::Grassland,
-        90.. if water < 215 => Biome::Desert,
+        90..=214 if water < 145 => Biome::Desert,
+        215.. if water < 190 => Biome::Desert,
         215.. if water >= 540 => Biome::Rainforest,
-        195..=214 if water >= 520 => Biome::TemperateForest,
-        195.. => Biome::Savanna,
-        115..=194 if (300..520).contains(&water) => Biome::Maquis,
-        _ if water >= 440 => Biome::TemperateForest,
+        205..=214 if water >= 520 => Biome::TemperateForest,
+        205.. => Biome::Savanna,
+        115..=204 if (250..530).contains(&water) => Biome::Maquis,
+        _ if water >= 510 => Biome::TemperateForest,
         _ => Biome::Grassland,
     }
 }
@@ -92,9 +97,12 @@ pub fn biomes(
     rng: &mut Rng,
 ) -> Vec<Biome> {
     // Bords tordus par le bruit : la limite est propre à chaque graine.
-    let warm = layered(rng, &[(42, 50), (12, 35), (6, 15)]);
-    let damp = layered(rng, &[(28, 50), (12, 35), (6, 15)]);
+    let warm = layered(rng, &[(42, 68), (12, 22), (6, 10)]);
+    let damp = layered(rng, &[(28, 62), (12, 27), (6, 11)]);
+    // Le sol, à l'échelle d'une vallée : sable et pentes sèches, ou fonds qui gardent l'eau.
+    let soil = layered(rng, &[(112, 60), (56, 40)]);
     let coast = distance_to(|cell| !world.land[cell]);
+    let hot = lava(world, height, &damp);
     // Seul le Marais Affaissé (rang 5) naît dans un marais.
     let mut birth = vec![false; CELLS];
     for (_, &center) in births.iter().enumerate().filter(|(rank, _)| *rank != 5) {
@@ -102,16 +110,24 @@ pub fn biomes(
             birth[cell] = true;
         }
     }
+    // Autour d'un lieu, le climat seul : son sujet et son biome sont ceux que sa règle a lus.
+    let mut swing = vec![1_024; CELLS];
+    for &center in births {
+        for (cell, far) in disc(center, 8) {
+            swing[cell] = swing[cell].min((far - 25).max(0) * 26);
+        }
+    }
     let mut map: Vec<Biome> = (0..CELLS)
         .map(|cell| {
-            let temperature = weather.temperature[cell] + warm[cell] * 20 / 4_096;
+            let shake = |noise: i32, most: i32| noise * most / 4_096 * swing[cell] / 1_024;
+            let temperature = weather.temperature[cell] + shake(warm[cell], 20);
             if !world.land[cell] {
                 let frozen = height[cell] > 0;
                 return if frozen { Biome::Ice } else { Biome::Coast };
             }
-            let water = weather.water[cell] + damp[cell] * 60 / 4_096;
+            let water = weather.water[cell] + shake(damp[cell], 60) + shake(soil[cell], SOIL_SWAY);
             let plain = from_climate(temperature, water);
-            if in_region(cell, damp[cell], &world.volcanoes) {
+            if hot[cell] {
                 return Biome::Volcanic;
             }
             if plain == Biome::Ice {
@@ -119,12 +135,12 @@ pub fn biomes(
             }
             let near_sea = coast[cell] <= 175 + 110 * (damp[cell] + 1_000).clamp(0, 4_096) / 4_096;
             let mangrove = temperature > 200 && near_sea && water > 480;
-            let soaked = fields.river_distance[cell] <= 300 && fields.wetness[cell] >= 42;
+            let soaked = fields.river_distance[cell] <= 250 && fields.wetness[cell] >= 58;
             if height[cell] < 14_000 && !birth[cell] && in_region(cell, damp[cell], deltas) {
                 return Biome::Marsh;
             }
             let low = height[cell] < 45_000 && flat(height, cell);
-            if low && !birth[cell] && temperature > 15 && (mangrove || (soaked && water > 440)) {
+            if low && !birth[cell] && temperature > 15 && (mangrove || (soaked && water > 500)) {
                 return Biome::Marsh;
             }
             if near_sea && height[cell] < 14_000 {

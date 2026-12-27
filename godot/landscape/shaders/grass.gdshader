@@ -80,7 +80,7 @@ void vertex() {
 		VERTEX = o - vec3(0.0, 500.0, 0.0);
 	} else {
 		vec3 local = (VERTEX - o) * size;
-		float vigor = 0.42 + 0.75 * a.y + 0.9 * (b.w - 0.4) + 0.35 * rnd.z;
+		float vigor = 0.42 + 0.75 * max(a.y, 0.0) + 0.9 * (b.w - 0.4) + 0.35 * rnd.z;
 		local.y *= mix(clamp(vigor, 0.28, 1.4), 1.0, reed) * tall_factor;
 #ifdef OPEN_WORLD
 		local.y *= mix(open_lawn.y, 1.25, reed);

@@ -8,9 +8,11 @@
 - **Le jour tourne en rond.** Crépuscule à 6 min 30, nuit à 7 min 30, aube à 10 min, puis le jour d'après, sans écran. Dormir au gîte dès le crépuscule fait passer la nuit en vingt-cinq secondes environ.
 - **Une bête touche.** Le premier coup blesse (60 s), un second avant que la plaie se ferme tue. Après un coup qui blesse, aucun autre ne porte pendant 2 s. À +2, la première blessure fait aussi boiter 20 s (30 points d'allure en moins). Aucun coup ne porte au gîte, dans le répit, en l'air, ni dans l'eau (nage, ou plus de 0,55 m) si la bête est à +1 ou moins. Là, les bêtes elles-mêmes renoncent : une territoriale menace, sans charger ni poursuivre, même attaquée (`fauna::react`).
 - **Manger et boire.** L'appelant dit le repas et l'eau à portée ; le corps décide s'il digère, à quel rythme, et ce qu'il en tire. L'eau douce désaltère ; croupie, elle rend malade dès le deuxième jour. La mer ne désaltère pas et double la soif pendant une minute après la dernière gorgée ; l'événement `Salted` ne vient qu'une fois par partie.
-- **Ce qui pousse** (`forage`). Le monde est découpé en carrés de 32 m. Chacun porte une plante, parfois deux ; au désert et sur la glace, un carré sur deux, en damier. Baies, pousses, champignons, racines : le biome dit les parts, l'humidité la quantité. Jamais dans l'eau, à moins de 16 m du tracé d'une rivière, sur plus de 35° ni dans un tronc. Sur la banquise, seulement les algues et mousses des trous de fonte (sorte « pousses »). La carte n'a pas de saison : le semis non plus.
+- **Ce qui pousse** (`forage`). Le monde est découpé en carrés de 32 m. Chacun porte une plante, parfois deux ; au désert et sur la glace, un carré sur deux, en damier. Baies, pousses, champignons, racines : le biome dit les parts, l'humidité la quantité. Jamais dans l'eau, à moins d'un mètre d'une vasque, sur plus de 35° ni dans un tronc. Sur la banquise, seulement les algues et mousses des trous de fonte (sorte « pousses »). La carte n'a pas de saison : le semis non plus.
 - **Vider une plante.** Trois bouchées pour une bouche ordinaire, comme sur la rive. Vidée, elle le reste ce jour et le suivant, et repousse à l'aube d'après. Une plante seulement entamée se refait à l'aube, ou au rechargement.
-- **L'eau de la carte** (`water`). Lac et rivière sont doux, la mer salée. Un lac d'où ne sort aucune rivière est croupi : de zéro à quatre petits lacs par planète. Même prudence que l'affichage : le plus haut lac parmi la case de 48 m et ses huit voisines.
+- **L'eau** (`water`, décision 155). On ne boit que là où l'on voit de l'eau : le sol, sous la bouche, est à plus de 2 cm sous la nappe dessinée (`planet::fresh_level_mm`, lacs et vasques). Jusqu'à 2 cm, ce n'est qu'un film (`FILM_MM`), pour la règle comme pour le geste, qui le demande au pont (`WildSim.film`). Le tracé d'une rivière de la carte ne donne rien : ce sont les **vasques** de son lit à sec qui donnent à boire. Lacs et vasques sont doux, la mer salée. Un lac d'où ne sort aucune rivière est croupi : de zéro à quatre petits lacs par planète. Une vasque peut être allongée et faire des anses : la bouche la cherche tous les 30 cm, vers son milieu puis sur tout le tour de sa portée (`mouths`), dans son vrai contour. L'eau d'un lac ou de la mer se cherche sous le corps, puis à seize caps au bout de la portée, et à huit caps à mi-chemin au-delà de 3 m. Un petit corps peut y entrer tout entier. **On boit aussi en nageant**, à la surface d'une eau douce : dans un lac, et un petit corps au milieu des vasques les plus profondes. Une vasque a de 35 à 48 cm d'eau ; le plus petit corps d'essai flotte à partir de 38, il a donc pied dans la plupart et y boit debout. Ni en plongée, ni en vol. La mer n'est plus proposée quand une eau douce est connue (`Senses::spring`) : c'est la dernière réponse de la recherche, gardée pendant la suivante et quand le corps est reposé ailleurs. Avant la toute première réponse, on suppose qu'il y en a : la mer attend.
+- **Manger ou boire.** Un repas et de l'eau douce à portée : le besoin le plus bas, à égalité manger. Touche tenue, on finit d'abord ce qu'on a commencé, jusqu'à 95 % (`SATED`). `Wild::needs_water`, `need` dans l'état du pont : le besoin le plus bas (0 manger, 1 boire).
+- **Assez bu.** « Boire » n'est proposé que sous 95 % d'eau à pied (`SATED`) et sous 70 % à la nage (`AFLOAT`), où l'eau est toujours à portée. Touche tenue, la gorgée continue au-delà ; lâchée, il faut redescendre sous le seuil. La mer suit la même règle.
 - **Au gîte.** Le jour, manger et boire ce qui est à portée passent d'abord ; dès le crépuscule, dormir. On est à l'abri dans les deux cas.
 - **Mourir.** La cause est toujours dite, avec le numéro de l'espèce si une bête a tué. On se relève au dernier gîte où l'on dormait quand l'aube est venue ; y passer ne suffit pas. Réserves à moitié au moins, l'heure ramenée une minute et demie avant le crépuscule si elle était plus tardive, le jour gardé, 30 s de répit. La première mort est rattrapée sur place, une fois.
 - **Dehors la nuit.** Tapi, au sec et sous un couvert, le froid du lieu est plafonné à 100 % : qui a chaud au crépuscule finit la nuit avec 10 % de chaleur, partout. Debout ou mouillé, on meurt de froid avant l'aube, même au froid ordinaire ; tapi au sec mais à découvert, on ne survit qu'à moins de 110 %.
@@ -19,10 +21,10 @@
 
 Lancer : `godot --path godot -- --world=open --seed=1`. Code : `godot/world/open_life.gd` (tout ce qui suit), `open_table.gd` (la bouche), `open_den.gd` (le gîte), `open_light.gd` (le jour qui recommence) ; `open_world.gd` n'a que les appels. Pont : `crates/godot_bridge/src/wild.rs`, classe `WildSim`. Sans `WildSim`, un avertissement, et le monde ouvert reste celui d'avant.
 
-- **Écran** : l'affichage de la rive (`shore_hud.gd`). Souffle toujours ; faim, soif et chaleur sous 40 % ; cadran du jour ; repère « Eau » quand la soif passe sous 45 % (l'eau la plus proche se cherche à l'ouverture, puis chaque seconde sous 50 %), « Gîte » dès la fin de l'après-midi. Au bord de la mer, « Eau » reste affiché : il mène à l'eau douce. Une phrase reste 7 s, ou 0,14 s par lettre si c'est plus.
+- **Écran** : l'affichage de la rive (`shore_hud.gd`). Souffle toujours ; faim, soif et chaleur sous 40 % ; cadran du jour ; repère « Eau » quand la soif passe sous 45 % (l'eau la plus proche se cherche à l'ouverture, puis sous 50 %, une recherche à la fois), « Gîte » dès la fin de l'après-midi. « Eau » ne s'efface que là où « Boire » est proposé, dans de l'eau douce : il reste au bord de la mer, d'une eau croupie, et en vol au-dessus d'un lac. Une phrase reste 7 s, ou 0,14 s par lettre si c'est plus.
 - **Action** (E, ou X à la manette), maintenue : manger, boire, dormir, avec les gestes de la rive.
-- **Plantes** : semées à 90 m autour du joueur ; une plante vidée disparaît, et revient quand la règle la fait repousser. Le semis se fait sur un fil du pont : `open_life.gd` lui dit la liste des carrés voulus (`WildSim.sow`), du plus proche au plus lointain, et en dessine un par image quand il est prêt (`WildSim.plants`, `null` en attendant). Un carré ne se mange qu'une fois rendu par `plants` : on ne mange que ce qui est dessiné. Une liste neuve, un corps reposé ailleurs, un recentrage ou une autre vie jettent ce que le fil préparait. `plants` sème encore sur place un carré que `sow` n'a pas demandé (changement de corps du menu de debug, ou fil mort). Un carré qui tarde ne retient pas les suivants ; à l'ouverture, si rien n'arrive pendant 5 s, on entre sans les plantes qui manquent, avec une erreur au journal. Le fil est attendu à la libération de `WildSim`, un carré au plus.
-- **Eau** : lacs et rivières. Une rivière n'est pas dessinée : seul le mot « Boire » la dit, et le corps boit au sol.
+- **Plantes** : semées à 90 m autour du joueur ; une plante vidée disparaît, et revient quand la règle la fait repousser. Le semis se fait sur un fil du pont : `open_life.gd` lui dit la liste des carrés voulus (`WildSim.sow`), du plus proche au plus lointain, et en dessine un par image quand il est prêt (`WildSim.plants`, `null` en attendant). Un carré ne se mange qu'une fois rendu par `plants` : on ne mange que ce qui est dessiné. Une liste neuve, un corps reposé ailleurs, un recentrage ou une autre vie jettent ce que le fil préparait. `plants` sème encore sur place un carré que `sow` n'a pas demandé (changement de corps du menu de debug, ou fil mort). Un carré qui tarde ne retient pas les suivants ; à l'ouverture, si rien n'arrive pendant 5 s, on entre sans les plantes qui manquent, avec une erreur au journal. Le fil est attendu à la libération de `WildSim` : un carré, ou un palier de la recherche d'eau.
+- **Eau** : lacs et vasques, ceux que l'on voit. La bouche cherche l'eau dessinée devant elle, puis tout autour du corps, aussi loin que la règle le fait boire (`open_table.gd`) ; sans eau dessinée, aucun geste. Un nageur boit juste sous sa bouche, sans bouger ni s'enfoncer ; un corps trop haut perché pour toucher l'eau en flottant (les échasses) boit au son seul. À distance égale, la bouche va du côté du repère. `tick` dit l'eau que la bouche atteint (`water` : 0 rien, 1 douce, 2 croupie, 3 salée). Le repère « Eau » vise un point où l'on boit : le bord de la vasque, côté berge douce (`Basin::bank`), ou le bord du lac à 6 m près, sous 5 à 15 cm d'eau, où tout corps a pied. Du milieu d'un lac, en vol ou en plongée, il vise la rive la plus proche, jamais le large ; à la nage, « Boire » est proposé et il s'efface. Il ne change d'eau que pour une autre bien plus proche, comme de plante. La recherche (`seek_water`, puis `spring`) se fait sur le fil du semis, jamais sur celui du jeu, à 250, 500 et 1 000 m, puis de 500 en 500 jusqu'à 4 000 m, bornée par le lac déjà trouvé ; le repère garde son but en attendant. Elle va par petits bouts, entre deux carrés à semer : huit cercles autour d'un nageur, les vasques d'un carreau de 128 m ; ce découpage ne change pas la réponse. **La berge** (`seek_shore`, puis `shore`) se cherche de même, avant l'eau : la plus proche où l'on a pied, quelle que soit l'eau, pour la noyade. L'écran ne s'en sert pas encore. Si le fil meurt, `spring` rend `false`, et l'écran relance la recherche à la seconde suivante, sur un fil neuf.
 - **Jour et nuit** : le soleil va d'est en ouest, la nuit est celle de la rive (lune, sans ciel de nuit propre).
 - **Couvert** : un arbre à moins de 2,4 m (`SHADE`). La réponse se lit dans les troncs déjà rangés autour du corps (`open_trunks.gd`, `shelters`) et reste celle des bois ; liste vieillie ou tronc à 5 cm de la limite : les bois sont interrogés.
 - **Gîte de naissance** : posé sur le sol sec le plus plat, de 7 à 25 m du lieu de naissance (`WildSim.den_site`). Racines, ou glace sur la banquise.
@@ -31,13 +33,13 @@ Lancer : `godot --path godot -- --world=open --seed=1`. Code : `godot/world/open
 - **Sauvegarde** : clé `life` (base64) de `partie-monde.sav`. Une sauvegarde sans elle se lit encore ; une vie illisible est copiée dans `partie-monde.sav.abimee` avant d'en commencer une neuve ; si la copie échoue, rien ne s'écrit tant qu'elle n'a pas réussi. Clé `species` : les espèces déjà bâties de la partie ([especes-du-monde.md](especes-du-monde.md#une-partie-garde-ses-espèces)).
 - **Reposé ailleurs** (retour au gîte, carte du debug) : pendant 1,5 s, le contact avec le sol n'est pas une chute.
 - **Debug** : [debug-monde-ouvert.md](debug-monde-ouvert.md), par `WildSim.refill`, `set_untouchable`, `hasten` et `force_hour`.
-- **Preuve** : `--life=<dossier>` joue seul manger, boire, la nuit, la sauvegarde, la mort et la reprise, dépose des images et écrit `LIFE: PASS`. Avec `--race=<secondes>` (40 au moins) et `--site=two_water_lake`, il court sous les arbres à la place, recentrages et voyages compris, et compare à chaque image le couvert dit à la règle à celui des bois, puis les plantes dessinées à un semis direct : zéro écart, sinon `LIFE: FAIL`.
+- **Preuve** : `--life=<dossier>` joue seul manger, boire, la nuit, la sauvegarde, la mort et la reprise, dépose des images et écrit `LIFE: PASS`. À la fin, un petit corps nage et boit au milieu de la première vasque assez profonde pour lui, à 1 200 m au plus. L'eau côté écran (repère, recherche, geste, nage) se prouve aussi sans affichage : `godot --headless --path godot --script res://world/open_drink_proof.gd`, `DRINK: PASS`. Avec `--race=<secondes>` (40 au moins) et `--site=two_water_lake`, il court sous les arbres à la place, recentrages et voyages compris, et compare à chaque image le couvert dit à la règle à celui des bois, puis les plantes dessinées à un semis direct : zéro écart, sinon `LIFE: FAIL`.
 
 ### Premiers pas et reprise
 
 Une phrase, un repère, jamais plus. Aucune règle : `open_life.gd` lit l'état et choisit (`_say_opening`, `_pressing`, `_aim`, `_sight`).
 
-- **Naissance** : « Ton gîte est tout près. Va manger et boire, puis reviens-y avant la nuit. » Le repère « À manger » montre la plante la plus proche ; « Eau » à sa place si un lac dessiné est plus près. Une rivière ne se voit pas encore : elle ne sert de premier repère que si aucune plante n'est semée autour. Le corps et l'œil naissent tournés vers ce repère (sauf avec `--at=`). Il ne change de but que pour un autre bien plus proche.
+- **Naissance** : « Ton gîte est tout près. Va manger et boire, puis reviens-y avant la nuit. » Le repère « À manger » montre la plante la plus proche ; « Eau » à sa place si l'eau douce est plus près. Le corps et l'œil naissent tournés vers ce repère (sauf avec `--at=`). Il ne change de but que pour un autre bien plus proche.
 - **Il s'efface** à la première bouchée ou à la première gorgée d'eau douce, et ne revient pas. Aussi le soir, à la mort, ou si la soif passe sous 40 % avant la première plante : « Eau » prend alors sa place. À portée, il se tait et la touche « Manger » ou « Boire » le remplace.
 - **Reprise** : la phrase dit ce qui presse, une seule, dans cet ordre : dormir si l'on est au gîte dès le crépuscule ; faim ou soif sous 15 % ; froid du soir ; nuit ; crépuscule ; fin d'après-midi ; blessure ; chaleur ; maladie ; faim ou soif sous 45 % ; froid du jour ; sinon « Rien ne presse », avec ce qui baisse le plus. Faim et soif ont leur repère jusqu'à ce que ce soit fait, même le soir sous 15 %.
 - **Avec les autres phrases** : une vie d'une autre planète dit d'abord que le monde a changé, et garde le repère de ce qui presse. Ce que la règle annonce à la même image passe devant. Les leçons de vol et de plongée attendent la fin de la phrase ; la pause l'arrête avec le reste.
@@ -111,11 +113,11 @@ for beast in herds.step(delta, &[wild.prey(&senses, radius_mm)], &mut terrain) {
         wild.strike(Blow { species: beast.species, gap: gap_of(beast.species) });
     }
 }
-// Au chargement (3 ms). Avec les lacs seuls, 81 naissances sur 100 seraient à plus de 700 m de l'eau.
-let springs = Springs::read(ground.map(), Fresh::LakesAndRivers);
+// Au chargement. `lakes` : `Lakes::shared(ground.map())`, à garder.
+let springs = Springs::read(ground.map());
 // Quand le corps change de carré ; peut se faire sur un autre fil. À garder par carré.
 let plants: Vec<Plant> = forage::squares_around(at, 60_000).into_iter()
-    .flat_map(|square| forage::sow(&ground, square)).collect();
+    .flat_map(|square| forage::sow(&ground, &lakes, square)).collect();
 // À dessiner : `kind`, `at` (mm du monde), et `wild.bites_left(plant.id)` (0 : vide).
 
 // Trente fois par seconde (TICK_HZ) :
@@ -141,7 +143,7 @@ if let Some(den) = wild.retry() { /* poser le corps à `den` */ herds.arrive(); 
 - Un repas refusé par le régime : `body().digests(kind)` est faux. Le geste passe alors à l'eau, s'il y en a.
 - `Meal::plant` porte le numéro de la plante semée : `Wild` compte ses bouchées. `None` pour ce que l'appelant gère lui-même (une charogne).
 - Une racine (sorte 5) se mange comme le reste ; le geste de creuser est à montrer par l'appelant.
-- `springs.nearest(map, at, limite)` : l'eau douce la plus proche à vol d'oiseau, lue sur la carte seule. Sert au guide et aux mesures.
+- `springs.nearest(&ground, at, limite)` : l'eau douce visible la plus proche à vol d'oiseau, et un point où l'on boit. **Jamais sur le fil principal** : chaque tronçon de rivière neuf coûte 1,1 à 1,5 ms, et une nappe neuve se calcule. En jeu, `springs.seek(&ground, &mut Seek::new(at, limite))` fait un petit bout par appel ; `springs.shore` et `Seek::ashore` donnent la berge la plus proche de n'importe quelle eau.
 - À lire : `vitals()` (réserves, plaie, maladie, noyade, chaleur), `pace()`, `clock()`, `day()`, `den()`, `limping()`, `salted()`, `death()`, `target(&senses)`.
 - **Sauvegarde.** `save()` écrit des paires (numéro de champ, valeur) et une somme. Un champ absent garde sa valeur de départ, un numéro inconnu est ignoré, une version plus récente ou des octets abîmés sont refusés (`None`). La mort est sauvegardée : relancer le jeu ne la rattrape pas. Les plantes vidées depuis moins de deux jours ont le numéro 40 ; une sauvegarde sans elles se lit encore.
 
@@ -151,9 +153,8 @@ if let Some(den) = wild.retry() { /* poser le corps à `den` */ herds.arrive(); 
 |---|---|
 | Faim, soif, froid, noyade, plaie, chute, chaleur, maladie, heures du jour, répit | `vitals.rs`, en tête (change aussi la rive : refaire les empreintes de `shore_prints.rs`) |
 | Écart entre deux coups, boiterie, eau de mer, froid quand on est tapi, eau qui arrête une bête | `wild.rs`, en tête |
-| Ce qui pousse par biome, chance d'une seconde plante, marges à l'eau et aux rivières | `wild/forage.rs`, `fare` et en tête (monter `FORAGE_VERSION`, refaire l'empreinte) |
+| Ce qui pousse par biome, chance d'une seconde plante, marges à l'eau et aux vasques | `wild/forage.rs`, `fare` et en tête (monter `FORAGE_VERSION`, refaire l'empreinte) |
 | Durée avant repousse | `wild.rs`, `REGROWTH` |
-| Largeur où l'on boit à une rivière (4 m de part et d'autre du tracé) | `wild/water.rs`, `RIVER_MM` |
 | Dangers par jour (chaleur au troisième, maladie au deuxième), bruit selon l'allure de jeu | `shore/curve.rs` |
 
 ## Preuves
@@ -163,8 +164,8 @@ if let Some(den) = wild.retry() { /* poser le corps à `den` */ herds.arrive(); 
 | La rive n'a pas bougé : 130 vies tirées au hasard, sauvegarde, état et événements relevés chaque seconde sur le code d'avant l'extraction ; l'épreuve exige que chaque cause de mort et chaque événement y passe | `cargo test --release -p core_sim --test shore_prints` |
 | Règles 1, 2, 8 à 15 et 17 (la 16 est de l'écran) ; un vrai `Herds` (une territoriale, une chasseuse) contre `Wild` sur sol plat : blessure, mort, reprise, répit, danger qui revient, gîte | `cargo test -p core_sim --test wild` |
 | Réactions au gîte et dans l'eau | `cargo test -p core_sim --test fauna reactions` |
-| Semis : empreinte, sol, troncs, couture, repousse, sauvegarde ; eau : sorte, distance, lac croupi ; rester immobile tue de faim | `cargo test --release -p core_sim --test forage` |
-| Semis du fil égal au semis direct, sur 200 carrés ; une liste neuve jette l'ancienne ; fil mort, semis sur place ; ne relire que le repas entre deux pas donne les mêmes bouchées | `cargo test -p godot_bridge wild` |
+| Semis : empreinte, sol, troncs, couture, repousse, sauvegarde ; eau : sorte, distance, film, bord des lacs, tour des vasques, nage, lac croupi ; rester immobile tue de faim | `cargo test --release -p core_sim --test forage` |
+| Semis du fil égal au semis direct, sur 200 carrés ; une liste neuve jette l'ancienne ; fil mort, semis sur place et recherche d'eau relancée ; aucun gîte dans une vasque ; ne relire que le repas entre deux pas donne les mêmes bouchées | `cargo test -p godot_bridge wild` |
 | Les mesures ci-dessous (5 min) | la même, avec `-- --ignored --nocapture` |
 
 ## Mesures (graines 1 à 10)
@@ -192,34 +193,33 @@ Dans chaque case : depuis les naissances / depuis les points tirés.
 
 **Proies à −1 ou −2, règle 4.** Tous les corps d'aujourd'hui mangent des plantes. Pour un corps qui n'en mangerait pas, la règle n'est pas tenue : à 25 m, 2 497 traversées sur 2 500 dépassent la limite (médiane de 5 à 10 min) ; à 90 m, 2 163 sur 2 500 (médiane de 1 min 30 à 5 min). Rien n'a été semé pour lui.
 
-**Eau douce, règle 7**, à vol d'oiseau, recherche bornée à 8 km :
+**Eau douce, règle 7**, à vol d'oiseau, recherche bornée à 8 km. **Ces chiffres datent de la planète 7, sans vasque** ; ceux des vasques sont à relever avec `fresh_water_around` sur la planète 8 :
 
 | | Limite | Médiane | 90 % | Pire | Au-delà |
 |---|---|---|---|---|---|
 | Lacs seuls, naissances | 700 m | 2 040 m | 6 377 m | 8 km ou plus | 81 sur 100 |
 | Lacs seuls, points tirés | 400 m | 2 272 m | 6 346 m | 8 km ou plus | 6 617 sur 7 342 |
 | Lacs seuls, désert et savane | 1 000 m | 2 305 m | 4 773 m | 8 km ou plus | 2 219 sur 2 658 |
-| Avec les rivières, naissances | 700 m | 118 m | 339 m | 1 666 m | 2 sur 100 |
-| Avec les rivières, points tirés | 400 m | 156 m | 405 m | 8 km ou plus | 758 sur 7 342 |
-| Avec les rivières, désert et savane | 1 000 m | 196 m | 517 m | 6 095 m | 31 sur 2 658 |
 
-**Tant que les rivières ne sont pas dessinées, l'eau manque presque partout.** Avec elles, manquent aux naissances : `chimneys` graines 7 (1 593 m) et 10 (1 666 m), au-delà de 700 m ; `chimneys` 6 (601 m) et 8 (547 m), `red_pit` 6 (455 m), au-delà de 400 m.
+**Sans les vasques, l'eau manque presque partout** : le tracé des rivières passe à 118 m d'une naissance en médiane, mais rien ne s'y voit. L'eau que donnait ce tracé sec a été retirée de la règle (décision 155).
 Les points tirés qui manquent d'eau ne sont pas listés un par un.
 
-**Trois jours d'un robot simple**, graine 3, rivières comprises, douze gîtes en forêt tempérée, taïga, savane et désert, à 142 à 558 m de l'eau : aucun mort, 28 à 41 bouchées, 3 à 6 fois à l'eau. Au désert à plus de 500 m de l'eau, la marge est mince : la soif descend à 4 % et, avec trois conduites moins prudentes (rentrer sans finir de boire, ne pas manger en route, trotter lentement), il est mort dans deux des trois gîtes du désert. Le robot a été corrigé, pas les règles. Immobile contre une plante, l'eau à la bouche, on meurt de faim au quatrième jour au plus tard.
+**Trois jours d'un robot simple** (planète 7, quand on buvait encore au tracé des rivières ; à refaire avec les vasques), graine 3, douze gîtes en forêt tempérée, taïga, savane et désert, à 142 à 558 m de l'eau : aucun mort, 28 à 41 bouchées, 3 à 6 fois à l'eau. Au désert à plus de 500 m de l'eau, la marge est mince : la soif descend à 4 % et, avec trois conduites moins prudentes (rentrer sans finir de boire, ne pas manger en route, trotter lentement), il est mort dans deux des trois gîtes du désert. Le robot a été corrigé, pas les règles. Il part boire dès que sa soif ne suffit plus qu'au trajet et 15 % de plus, sauf si le jour ne permet pas de revenir : la nuit dehors, c'est le froid qui le tue. Immobile contre une plante, l'eau à la bouche, on meurt de faim au quatrième jour au plus tard.
 
-**Coût** : semer un carré prend 35 µs en médiane, 82 µs à 90 % ; pire relevé 51 ms, machine chargée (2,9 ms dans une autre passe) ; en jeu, sur un fil. Lire les eaux : 3 ms au chargement. Eau à portée : 2 à 3 µs, 94 au pire.
+**Coût** : semer un carré prend 35 µs en médiane, 82 µs à 90 % ; pire relevé 51 ms, machine chargée ; en jeu, sur un fil. Eau à portée, au bord : 17 à 21 µs, 104 au pire. Chercher l'eau, sur le fil, planète 2 neuve, machine chargée (`cost_of_the_search`) : 43 à 61 ms en médiane, 0,2 s à 90 %, 0,4 s au pire, en tout ; un bout, 5 ms au plus neuf fois sur dix, 0,18 s au pire (sans doute la nappe d'un lac neuf, d'un seul tenant ; pas mesuré à part). Depuis une case de lac : 1,4 ms en médiane, 0,1 s au pire. Ce temps retarde un peu le semis. L'image n'attend que si elle lit au même instant la même nappe ou la même vasque neuve.
 
 ## Limites
 
-- Le semis laisse 16 m de part et d'autre du tracé d'une rivière, et l'on boit à 4 m : à remplacer par le vrai lit quand il sera dessiné.
-- Un bras de lac au-delà des huit cases voisines n'est pas évité, comme pour les arbres. Les lacs ne gèlent pas.
+- Les rivières ne coulent pas encore : seules leurs vasques donnent à boire. Les lacs ne gèlent pas.
+- Un petit corps qui plonge ne boit pas : il remonte d'abord. Un bras de lac de moins de 6 m de large, le pas de la nappe, peut échapper au repère ; on y boit quand même.
+- Une berge à pic compte si son bord a 5 à 15 cm d'eau : on y a pied, on n'en sort pas toujours. Une banquise n'est pas une berge.
+- Les joncs « visibles de cent mètres » qui signalent une vasque n'ont été montrés qu'au désert ; ailleurs, rien ne le prouve.
+- Vue de haut, l'eau d'une vasque reste presque noire.
 - Le semis évite toute place où un tronc pourrait pousser (`woods::is_open`), même s'il n'y pousse pas.
 
 - Le plafond du froid suppose un corps qui a chaud et sec au crépuscule : mouillé ou déjà transi, on peut mourir quand même.
 - Il faut tenir l'action jusqu'à l'aube pour qu'un gîte devienne le sien.
 - Une territoriale attirée jusqu'au gîte y menace sans se lasser, puis charge à la sortie : `herds/mind.rs` doit la faire rentrer (lot des espèces fortes, en cours).
-- Le gîte neuf (`flattest`, pont) évite la mer, pas les lacs : il peut tomber dans l'un d'eux.
 - Une version du jeu d'avant la clé `planet` ne la connaît pas : elle rouvre une vie de la planète neuve à sa place, qui peut y être sous l'eau, et une vie sans lignée qu'elle récrit repasse ensuite pour une vie de la planète 7.
 - Un couvert arrête la pluie ici ; sur la rive, elle mouille même dessous.
 - La chaleur n'accable qu'à partir du troisième jour et l'eau croupie qu'au deuxième, même pour qui naît au désert : ce sont les jours de la rive.

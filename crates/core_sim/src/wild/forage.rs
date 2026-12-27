@@ -4,17 +4,18 @@
 //!
 //! Le semis ne sait rien de ce qui a été mangé : c'est [`Wild`] qui le tient ([`Wild::bites_left`]).
 
-use super::water::{lake_beside, river_within};
+use super::water::basin_within;
 use super::{within, Meal, Wild};
 use crate::planet::grid::{disc, CELL_MM};
 use crate::planet::height::Ground;
-use crate::planet::{cell_at, Biome, Climate, Water, WorldMap, DEPTH_MM, WIDTH_MM};
+use crate::planet::lakes::Lakes;
+use crate::planet::{cell_at, fresh_level_mm, Biome, Climate, Water, WorldMap, DEPTH_MM, WIDTH_MM};
 use crate::shore::MEALS;
 use crate::slope::path::PERCH_PM;
 use crate::{woods, Rng, Vec2};
 
 /// À incrémenter dès que le semis change : l'empreinte figée des tests change avec lui.
-pub const FORAGE_VERSION: u32 = 1;
+pub const FORAGE_VERSION: u32 = 2;
 
 /// Côté d'un carré. Il divise les deux côtés du monde ; un nombre pair de carrés fait le tour, donc
 /// le damier du désert se referme sur la couture est-ouest.
@@ -45,9 +46,8 @@ const MARGIN_MM: i32 = 5_000;
 const DRY_MM: i32 = 1_200;
 const FLOE_MM: i32 = 200;
 const BANK_MM: i32 = 300;
-/// Ce qu'on laisse à une rivière de part et d'autre de son tracé : plus que le lit qu'une case de 48 m
-/// peut porter. À resserrer sur le vrai lit, quand il sera dessiné.
-const BED_MM: i64 = 16_000;
+/// Ce qu'on laisse autour de l'eau d'une vasque.
+const RIM_MM: i32 = 1_000;
 /// Portée de la mesure de pente ; la plus forte admise est celle où un corps tient, 35°.
 const REACH_MM: i64 = 750;
 /// Entre deux plantes d'un même carré.
@@ -105,8 +105,8 @@ fn is_bare(biome: Biome) -> bool {
 }
 
 /// Les plantes d'un carré, deux au plus. Ne lit que la carte et le sol : l'ordre des appels ne change
-/// rien, et cela peut se faire sur un autre fil.
-pub fn sow(ground: &Ground<WorldMap>, square: u32) -> Vec<Plant> {
+/// rien, et cela peut se faire sur un autre fil. `lakes` : les lacs de cette carte ([`Lakes::shared`]).
+pub fn sow(ground: &Ground<WorldMap>, lakes: &Lakes, square: u32) -> Vec<Plant> {
     let (column, row) = (square as i32 % COLUMNS, square as i32 / COLUMNS);
     let mut plants: Vec<Plant> = Vec::new();
     if row >= ROWS {
@@ -149,7 +149,7 @@ pub fn sow(ground: &Ground<WorldMap>, square: u32) -> Vec<Plant> {
             let free = plants
                 .iter()
                 .all(|other| other.at.dist_sq(at) >= APART_MM * APART_MM);
-            (free && takes(ground, at)).then_some(at)
+            (free && takes(ground, lakes, at)).then_some(at)
         });
         if let Some(at) = found {
             plants.push(Plant {
@@ -180,18 +180,18 @@ fn is_open_sea(map: &WorldMap, cell: usize) -> bool {
     map.waters()[cell] == Water::Sea && map.altitudes_mm()[cell] <= 0
 }
 
-/// Le pied d'une plante prend-il ici ? Hors de la mer, des lacs et des rivières, sur une pente
+/// Le pied d'une plante prend-il ici ? Hors de la mer, des lacs et des vasques, sur une pente
 /// où l'on tient, à l'écart de tout tronc.
-fn takes(ground: &Ground<WorldMap>, at: Vec2) -> bool {
+fn takes(ground: &Ground<WorldMap>, lakes: &Lakes, at: Vec2) -> bool {
     let map = ground.map();
     let cell = cell_at(at);
-    if river_within(map, at, BED_MM) || !woods::is_open(map.seed(), at) {
+    if !woods::is_open(map.seed(), at) || basin_within(ground, at, RIM_MM) {
         return false;
     }
     // La mer est dans la carte même sous la banquise : c'est l'altitude qui dit la glace.
     let floe = map.waters()[cell] == Water::Sea && !is_open_sea(map, cell);
     let mut dry = if floe { FLOE_MM } else { DRY_MM };
-    if let Some((_, level)) = lake_beside(map, cell) {
+    if let Some(level) = fresh_level_mm(ground, lakes, at) {
         dry = dry.max(level + BANK_MM);
     }
     let (x, y) = (i64::from(at.x), i64::from(at.y));

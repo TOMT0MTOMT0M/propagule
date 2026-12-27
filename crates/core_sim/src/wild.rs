@@ -19,8 +19,8 @@ pub use save::WILD_VERSION;
 use crate::herds::{self, apart};
 use crate::shore::{Pressure, Target, Temper, DEN_REACH, HUNTER_DEPTH};
 use crate::vitals::{
-    frost, Around, Body, Cause, Event, Gait, Source, Vitals, DAWN, DUSK, NIGHT, RESPITE, REST_PACE,
-    RETRY_CLOCK, SECOND, WETTING,
+    frost, Around, Body, Cause, Event, Gait, Source, Vitals, DAWN, DUSK, FULL, NIGHT, RESPITE,
+    REST_PACE, RETRY_CLOCK, SECOND, WETTING,
 };
 use crate::Vec2;
 use std::collections::BTreeMap;
@@ -43,6 +43,10 @@ const BRINE_THIRST: i32 = 200;
 const HUDDLED_COLD: i32 = 100;
 /// Ce que coûte la nage, en pour cent d'une allure ordinaire : comme sur la rive.
 const SWIM_TOLL: i32 = 200;
+/// Réserve à partir de laquelle on passe de l'eau au repas voisin, ou l'inverse.
+const SATED: i32 = FULL * 95 / 100;
+/// À la nage, l'eau est toujours à portée : on ne s'y met à boire que sous cette réserve.
+const AFLOAT: i32 = FULL * 70 / 100;
 /// Une plante vidée repousse à l'aube du jour qui vient tant de jours après.
 const REGROWTH: u32 = 2;
 
@@ -104,6 +108,8 @@ pub struct Senses {
     /// Eau sous le corps, en mm.
     pub depth: i32,
     pub swimming: bool,
+    /// En plongée, la tête sous l'eau.
+    pub under: bool,
     /// Plus de souffle.
     pub winded: bool,
     pub acting: bool,
@@ -120,6 +126,8 @@ pub struct Senses {
     /// À portée de bouche ([`Body::mouth_reach`]).
     pub meal: Option<Meal>,
     pub water: Option<Water>,
+    /// On connaît de l'eau douce : la mer n'est plus proposée.
+    pub spring: bool,
     /// L'entrée d'un gîte proche. Celui de naissance et le dernier où l'on a dormi sont déjà connus.
     pub den: Option<Vec2>,
 }
@@ -328,20 +336,50 @@ impl Wild {
     }
 
     /// Ce que l'action contextuelle ferait maintenant. Au gîte, manger et boire passent d'abord le jour,
-    /// dormir dès le crépuscule.
+    /// dormir dès le crépuscule. À la surface d'une eau douce, on boit en nageant : dans un lac, et
+    /// un petit corps au milieu des vasques profondes. Désaltéré, on ne se remet pas à boire ([`Wild::thirsty`]).
     pub fn target(&self, s: &Senses) -> Target {
-        if s.swimming || s.airborne {
+        let fresh = matches!(s.water, Some(Water::Fresh | Water::Foul));
+        let drinks = self.thirsty(s) && (fresh || s.water.is_some() && !s.spring);
+        if s.airborne || s.under || s.swimming && !(fresh && drinks) {
             Target::None
+        } else if s.swimming {
+            Target::Drink
         } else if self.clock >= DUSK && self.den_near(s).is_some() {
             Target::Rest
-        } else if self.meal_near(s).is_some() {
+        } else if self.meal_near(s).is_some() && !(fresh && drinks && self.thirst_first(s)) {
             Target::Eat
-        } else if s.water.is_some() {
+        } else if drinks {
             Target::Drink
         } else if self.den_near(s).is_some() {
             Target::Rest
         } else {
             Target::None
+        }
+    }
+
+    /// A-t-on assez soif pour se mettre à boire ? La gorgée tenue continue aussi longtemps qu'on veut.
+    fn thirsty(&self, s: &Senses) -> bool {
+        let most = if s.swimming { AFLOAT } else { SATED };
+        s.acting && self.vitals.drinking || self.vitals.reserves()[1] < most
+    }
+
+    /// Le besoin suivant est-il de boire ? Le plus bas des deux, à égalité manger.
+    pub fn needs_water(&self) -> bool {
+        let [hunger, thirst, _] = self.vitals.reserves();
+        thirst < hunger
+    }
+
+    /// Entre un repas et de l'eau douce : le besoin le plus bas, à égalité manger. Tant que l'action est
+    /// tenue, on finit d'abord ce qu'on a commencé.
+    fn thirst_first(&self, s: &Senses) -> bool {
+        let [hunger, thirst, _] = self.vitals.reserves();
+        if s.acting && self.vitals.drinking {
+            thirst < SATED || hunger >= SATED
+        } else if s.acting && self.vitals.eating {
+            hunger >= SATED && thirst < SATED
+        } else {
+            self.needs_water()
         }
     }
 

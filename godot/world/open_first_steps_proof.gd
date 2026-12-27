@@ -46,6 +46,7 @@ const CALM := {
 	"stew": 0.0,
 	"sick": false,
 	"target": 0,
+	"water": 0,
 }
 ## État, phrase (`%s` : la touche), repère demandé.
 const CASES := [

@@ -12,7 +12,7 @@ use core_sim::herds::{
 };
 use core_sim::planet::grid::CELL_MM;
 use core_sim::planet::height::Ground;
-use core_sim::planet::{cell_at, WorldMap, DEPTH_MM, WIDTH_MM};
+use core_sim::planet::{basin_at, cell_at, WorldMap, DEPTH_MM, WIDTH_MM};
 use core_sim::shore::{Gait, Temper};
 use core_sim::Vec2;
 use creature_core::{decode, Capabilities};
@@ -46,9 +46,12 @@ impl Paces {
 const STEP_MM: i64 = 1_536_000;
 const TURN_MM: i64 = WIDTH_MM as i64;
 
-/// Le niveau de l'eau, lu sur la carte et retenu par case le temps d'un pas.
+/// Le niveau de l'eau, lu sur la carte et retenu par case le temps d'un pas ; les vasques, dans leur
+/// vrai contour.
 struct Water<'a> {
     map: &'a WorldMap,
+    /// Le sol entier, pour ses vasques.
+    whole: Option<&'a Ground<WorldMap>>,
     known: BTreeMap<usize, i32>,
     last: Option<(usize, i32)>,
 }
@@ -57,18 +60,26 @@ impl<'a> Water<'a> {
     fn new(map: &'a WorldMap) -> Self {
         Self {
             map,
+            whole: None,
             known: BTreeMap::new(),
             last: None,
         }
     }
 
-    /// Le plus haut lac de la case et de ses huit voisines, ou la mer. L'eau dessinée déborde un peu
-    /// de ses cases : mieux vaut éviter une bande de rive en trop.
     fn level_mm(&mut self, x: i64, y: i64) -> i32 {
         let at = Vec2 {
             x: x.rem_euclid(TURN_MM) as i32,
             y: y.clamp(0, i64::from(DEPTH_MM) - 1) as i32,
         };
+        let basin = self.whole.and_then(|ground| basin_at(ground, at));
+        basin
+            .map_or(0, |basin| basin.level_mm)
+            .max(self.lake_mm(at))
+    }
+
+    /// Le plus haut lac de la case et de ses huit voisines, ou la mer. L'eau dessinée déborde un peu
+    /// de ses cases : mieux vaut éviter une bande de rive en trop.
+    fn lake_mm(&mut self, at: Vec2) -> i32 {
         let cell = cell_at(at);
         if let Some((_, level)) = self.last.filter(|(last, _)| *last == cell) {
             return level;
@@ -90,7 +101,7 @@ impl<'a> Water<'a> {
 
 /// Le sol du ruban, lu dans les morceaux déjà posés autour du joueur : recalculer une hauteur
 /// (`Ground::height_mm`) prend 7 µs, et une fuite en lit des milliers. L'eau : la mer, au niveau 0,
-/// et les lacs de la carte.
+/// les lacs de la carte et les vasques.
 struct Laid<'a> {
     seen: Seen<'a>,
     water: Water<'a>,
@@ -103,7 +114,10 @@ impl<'a> Laid<'a> {
         let step = [player.x, player.y].map(|v| (i64::from(v) + STEP_MM / 2).div_euclid(STEP_MM));
         Self {
             seen: ground.seen_from(step.map(|v| v as i32)),
-            water: Water::new(map),
+            water: Water {
+                whole: ground.known(),
+                ..Water::new(map)
+            },
             origin: step.map(|v| v * STEP_MM),
         }
     }
@@ -755,8 +769,8 @@ fn told(b: &Beast) -> VarDictionary {
 mod tests {
     use super::*;
     use core_sim::herds::apart;
-    use core_sim::planet::center_of;
     use core_sim::planet::grid::CELLS;
+    use core_sim::planet::{basins_near, center_of, Basin};
     use creature_core::{encode, Recipe};
     use creature_mesh::families;
     use creature_mesh::species::species_of;
@@ -1037,28 +1051,74 @@ mod tests {
         bytes
     }
 
+    /// La conduite voit l'eau d'une vasque comme celle d'un lac : elle n'y mène pas une bête qui y
+    /// perdrait pied (`a_pool_turns_a_herd_aside`, dans `core_sim`).
+    #[test]
+    fn a_basin_is_deep_for_the_beasts() {
+        let ground = Ground::world(1);
+        let map = ground.map();
+        let births = map.birthplaces();
+        let pools = births
+            .iter()
+            .flat_map(|(_, at)| basins_near(&ground, *at, 300_000));
+        let mut water = Water {
+            whole: Some(&ground),
+            ..Water::new(map)
+        };
+        let mut count = 0;
+        for basin in pools {
+            let [x, y] = [basin.at.x, basin.at.y].map(i64::from);
+            let depth = water.level_mm(x, y) - ground.height_mm(x, y);
+            assert!(depth >= 50, "{basin:?} : {depth} mm");
+            assert_eq!(water.level_mm(x - TURN_MM, y), water.level_mm(x, y));
+            count += 1;
+        }
+        assert!(count > 8, "{count}");
+    }
+
     #[test]
     #[ignore = "mesure, à lancer avec --release --nocapture"]
     fn water_cost() {
         let ground = Ground::world(1);
         let map = ground.map();
+        // Le même monde, pour choisir les places sans rien lire d'avance dans `ground`.
+        let scout = Ground::world(1);
         let lake = (0..CELLS).find(|cell| map.lake_level_mm(*cell).is_some());
-        let at = center_of(lake.expect("a lake"));
+        let births = map.birthplaces();
+        let near = births
+            .iter()
+            .flat_map(|(_, at)| basins_near(&scout, *at, 300_000));
+        let crowd = |basin: &Basin| basins_near(&scout, basin.at, 60_000).len();
+        let pool = near.max_by_key(crowd).expect("a basin");
+        println!("{} vasques à 60 m de {:?}", crowd(&pool), pool.at);
         // Un pas de fuite au pire : 1 050 lectures sur 60 m autour du groupe, cache vide.
-        let start = std::time::Instant::now();
-        let mut sum = 0_i64;
-        for _ in 0..1_000 {
-            let mut water = Water::new(std::hint::black_box(map));
-            for k in 0..1_050_i64 {
+        let step = |at: Vec2, whole: Option<&Ground<WorldMap>>| {
+            let mut water = Water {
+                whole,
+                ..Water::new(std::hint::black_box(map))
+            };
+            let reads = (0..1_050_i64).map(|k| {
                 let (x, y) = ((k * 7_919) % 120_000, (k * 104_729) % 120_000);
                 let place = [i64::from(at.x) + x - 60_000, i64::from(at.y) + y - 60_000];
-                sum += i64::from(water.level_mm(place[0], place[1]));
+                i64::from(water.level_mm(place[0], place[1]))
+            });
+            reads.sum::<i64>()
+        };
+        let lake = center_of(lake.expect("a lake"));
+        for (name, at) in [("lac", lake), ("vasques", pool.at)] {
+            for (with, whole) in [("sans", None), ("avec", Some(&ground))] {
+                // Le premier pas lit les tronçons de rivière que personne n'a encore lus.
+                let first = std::time::Instant::now();
+                step(at, whole);
+                let first = first.elapsed();
+                let start = std::time::Instant::now();
+                let sum: i64 = (0..1_000).map(|_| step(at, whole)).sum();
+                println!(
+                    "{name}, {with} vasques : {:?} par pas de 1 050 lectures, le premier {first:?} ({sum})",
+                    start.elapsed() / 1_000
+                );
             }
         }
-        println!(
-            "{:?} par pas de 1 050 lectures ({sum})",
-            start.elapsed() / 1_000
-        );
     }
 
     #[test]

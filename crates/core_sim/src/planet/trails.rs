@@ -40,9 +40,11 @@ pub fn open_trails(
     trails
 }
 
-/// Distance au chemin le plus proche, en centièmes de case.
-pub fn distance_to_trails(trails: &[Trail], land: &[bool]) -> Vec<i32> {
+/// Distance au chemin le plus proche, en centièmes de case. `lanes` : cases dégagées devant les
+/// lieux de naissance, traitées comme un chemin.
+pub fn distance_to_trails(trails: &[Trail], lanes: &[usize], land: &[bool]) -> Vec<i32> {
     let mut on = vec![false; CELLS];
+    lanes.iter().for_each(|&cell| on[cell] = land[cell]);
     for &cell in trails.iter().flat_map(|trail| &trail.cells) {
         on[cell as usize] = land[cell as usize];
     }
@@ -200,7 +202,7 @@ fn lower(height: &mut [i32], land: &[bool], trails: &[Trail]) {
             }
         }
     }
-    let far = distance_to_trails(trails, land);
+    let far = distance_to_trails(trails, &[], land);
     let slope: Vec<i32> = far
         .iter()
         .map(|&far| {

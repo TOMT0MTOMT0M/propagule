@@ -3,9 +3,13 @@ extends Node3D
 ## monde. Les nappes viennent du pont (`WorldGround.lakes`, `request_lake`, `poll_lake`), qui les
 ## bâtit sur les hauteurs vraies ; chacune n'est demandée qu'une fois, puis gardée.
 ##
+## Les vasques, elles, viennent avec leur morceau moyen de sol (`open_ground.gd`, `chunks`, clé `pools`) :
+## un seul maillage par morceau, même matière que les lacs, posé et retiré avec lui.
+##
 ## Le corps et la caméra lisent le même niveau que l'image : `level_at`.
 
 const SHADER := preload("res://world/shaders/open_lake.gdshader")
+const OpenBanks := preload("res://world/open_banks.gd")
 const OpenGround := preload("res://world/open_ground.gd")
 const CELL := 48
 ## Tour du monde, en mètres : la carte s'y referme d'est en ouest.
@@ -19,6 +23,8 @@ const ASK := 3000.0
 ## Le plus loin que l'on voie le sol, donc un lac (m).
 const SEEN := 1600.0
 const NONE := -10000.0
+## Case où l'on cherche une vasque (m) : divise le pas de recentrage.
+const NOOK := 16.0
 
 
 class Lake:
@@ -54,10 +60,20 @@ var _corner := Vector2.INF
 ## Le corps, pour son onde : sa place d'avant, et sa vitesse lissée (m/s).
 var _body := Vector2.INF
 var _speed := Vector2.ZERO
+## Vasques des morceaux moyens posés : indice du morceau -> son maillage.
+var _pools := {}
+## Case de `NOOK` m du monde -> les vasques qui la touchent : milieu depuis le coin de la case, niveau et
+## portée de la nappe (m). Un recentrage n'y change rien.
+var _nooks := {}
+## Les touffes du bord des vasques ; `null` sans herbe (`--no-grass`).
+var _banks: OpenBanks
 
 
-func _init(ground: OpenGround, sources: Array[ShaderMaterial]) -> void:
+## `cover` : l'herbe du monde ouvert, ou un nœud vide.
+func _init(ground: OpenGround, sources: Array[ShaderMaterial], cover: Node3D) -> void:
 	_ground = ground
+	if cover.has_method("_grass"):
+		_banks = OpenBanks.new(cover)
 	_sources = sources
 	_matter.shader = SHADER
 	for uniform: Dictionary in SHADER.get_shader_uniform_list():
@@ -127,6 +143,8 @@ func place(eye: Vector2) -> void:
 		lake.at = at
 		if lake.node != null:
 			lake.node.position = Vector3(at.x, lake.level, at.y)
+	for index: Vector2i in _pools:
+		_pools[index].position = _pool_corner(index)
 	_tell_window()
 
 
@@ -138,9 +156,10 @@ func is_settled(eye: Vector2) -> bool:
 	return not lakes.is_empty()
 
 
-## Surface de l'eau d'un lac à cette place, sur le triangle dessiné ; `-INF` sans nappe.
+## Surface de l'eau d'un lac ou d'une vasque à cette place, sur le triangle dessiné ; `-INF` sans nappe.
+## Il y a de l'eau là où le sol est dessous.
 func level_at(at: Vector2) -> float:
-	var out := -INF
+	var out := _pool_level(at)
 	for lake in lakes:
 		if lake.node == null:
 			continue
@@ -195,12 +214,7 @@ func _take() -> void:
 	arrays[Mesh.ARRAY_INDEX] = made.indices
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	lake.node = MeshInstance3D.new()
-	lake.node.mesh = mesh
-	lake.node.material_override = _matter
-	lake.node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	lake.node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-	add_child(lake.node)
+	lake.node = _sheet(mesh)
 	lake.node.position = Vector3(lake.at.x, lake.level, lake.at.y)
 
 
@@ -319,7 +333,85 @@ func _tell_window() -> void:
 		Vector2(first - _ground.anchor * OpenGround.PER_STEP[ring]) * OpenGround.SIDE[ring]
 	)
 	if table != _window or corner != _corner:
+		_lay_pools()
 		_window = table
 		_corner = corner
 		_matter.set_shader_parameter("drawn_at", table)
 		_matter.set_shader_parameter("drawn_corner", corner)
+
+
+# --- Vasques ---
+
+
+## Coin d'un morceau moyen dans le repère de Godot.
+func _pool_corner(index: Vector2i) -> Vector3:
+	var local := index - _ground.anchor * OpenGround.PER_STEP[OpenGround.WIDE]
+	return Vector3(local.x, 0.0, local.y) * OpenGround.SIDE[OpenGround.WIDE]
+
+
+## Les nappes suivent les morceaux moyens posés : ni une de plus, ni une de moins.
+func _lay_pools() -> void:
+	var ring := OpenGround.WIDE
+	var chunks: Dictionary = _ground.chunks[ring]
+	for index: Vector2i in _pools.keys():
+		if not _ground._shown(ring, index):
+			_pools[index].queue_free()
+			_pools.erase(index)
+			_mark(index, PackedVector4Array())
+	for index: Vector2i in chunks:
+		if _pools.has(index) or not chunks[index].has("pools") or not _ground._shown(ring, index):
+			continue
+		var made: Array = chunks[index]["pools"]
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = made[1]
+		arrays[Mesh.ARRAY_INDEX] = made[2]
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		var node := _sheet(mesh)
+		node.position = _pool_corner(index)
+		_pools[index] = node
+		_mark(index, made[0])
+		if _banks != null:
+			_banks.lay(node, made[0], made[3], made[4])
+
+
+## Range les vasques d'un morceau dans leurs cases ; sans aucune, oublie celles qu'il avait.
+func _mark(index: Vector2i, places: PackedVector4Array) -> void:
+	for key: Vector2i in _nooks.keys():
+		_nooks[key] = _nooks[key].filter(func(pool: Array) -> bool: return pool[0] != index)
+		if _nooks[key].is_empty():
+			_nooks.erase(key)
+	var side: float = OpenGround.SIDE[OpenGround.WIDE]
+	var first := index * int(side / NOOK)
+	for place in places:
+		var at := Vector2(place.x, place.y)
+		var reach := Vector2.ONE * place.w
+		var low := Vector2i(((at - reach) / NOOK).floor())
+		var high := Vector2i(((at + reach) / NOOK).floor())
+		for y in range(low.y, high.y + 1):
+			for x in range(low.x, high.x + 1):
+				var key := first + Vector2i(x, y)
+				var from := at - Vector2(x, y) * NOOK
+				if not _nooks.has(key):
+					_nooks[key] = []
+				_nooks[key].append([index, from, place.z, place.w])
+
+
+func _pool_level(at: Vector2) -> float:
+	var cell := (at / NOOK).floor()
+	var key := Vector2i(cell) + _ground.anchor * int(OpenGround.STEP / NOOK)
+	for pool: Array in _nooks.get(key, []):
+		if (at - cell * NOOK).distance_to(pool[1]) <= pool[3]:
+			return pool[2]
+	return -INF
+
+
+func _sheet(mesh: ArrayMesh) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	node.material_override = _matter
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	add_child(node)
+	return node

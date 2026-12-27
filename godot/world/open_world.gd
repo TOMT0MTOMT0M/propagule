@@ -233,9 +233,13 @@ func _wake(saved: Dictionary) -> void:
 	land.plant(home)
 	var at := Vector2(home) / 1000.0
 	var heading := PI * 0.5
+	# Un pont compilé avant la planète 8 ne connaît pas ce cap.
+	if ground.source.has_method("home_heading"):
+		heading = float(ground.source.call("home_heading", _site))
 	if options.has("at"):
 		var parts: PackedStringArray = options["at"].split(",")
 		at = Vector2(float(parts[0]), float(parts[1]))
+		heading = PI * 0.5
 	elif saved.has("x_mm"):
 		at = Vector2(float(saved["x_mm"]), float(saved["y_mm"])) / 1000.0
 		heading = float(saved["heading"])
@@ -245,7 +249,7 @@ func _wake(saved: Dictionary) -> void:
 			at = _pilot.start
 		heading = atan2(_pilot.course.x, _pilot.course.y)
 	land.anchor_at(Vector2i((at / STEP).round()))
-	_lakes = OpenLakes.new(ground, [land._water, land._dome])
+	_lakes = OpenLakes.new(ground, [land._water, land._dome], land._cover)
 	land.add_child(_lakes)
 	var local := at - Vector2(ground.anchor) * STEP
 	await _lay_around(local, heading)

@@ -120,7 +120,7 @@ func drive(_delta: float, acting: bool, push: Vector2) -> void:
 	var free: bool = (
 		push.length() < CALM
 		and able.air == Motor.Air.GROUND
-		and not able.swimming
+		and (not able.swimming or _drinks_afloat())
 		and not able.under
 		and _shore.now.get("mood", 0) != 4
 	)
@@ -286,6 +286,16 @@ func _note(what: StringName, value: float) -> void:
 	_shore._contact.note(what, value)
 
 
+## Boit-on ici en nageant ? Pas sur la rive : sa règle demande d'avoir pied.
+func _drinks_afloat() -> bool:
+	return false
+
+
+## Jusqu'à cette profondeur (m), il n'y a pas d'eau à boire.
+func _film() -> float:
+	return 0.02
+
+
 ## La nourriture que la règle sert ici, au plus près : [rang, sorte, centre, rayon, hauteur] ;
 ## vide : rien à voir.
 func _food() -> Array:
@@ -361,7 +371,7 @@ func _reachable_water(at: Vector3) -> Vector3:
 	if at == Vector3.INF:
 		return at
 	var spot: Vector3 = _shore.player.feed_spot(at)
-	return spot if _shore.land.depth_at(Vector2(spot.x, spot.z)) > 0.02 else at
+	return spot if _shore.land.depth_at(Vector2(spot.x, spot.z)) > _film() else at
 
 
 ## La surface de l'eau au bord, sous la bouche ou en allant vers la rivière ; `INF` : trop loin.
@@ -371,6 +381,6 @@ func _water() -> Vector3:
 	var to := Vector2(land.ground.river_x(at.y) - at.x, 0.0).normalized()
 	for i in FAR_WATER:
 		var spot := at + to * 0.1 * i
-		if land.depth_at(spot) > 0.02:
+		if land.depth_at(spot) > _film():
 			return Vector3(spot.x, land.water_level(spot.y) - DIP, spot.y)
 	return Vector3.INF

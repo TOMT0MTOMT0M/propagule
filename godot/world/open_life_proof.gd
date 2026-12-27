@@ -3,9 +3,12 @@ extends Node
 ## au gîte jusqu'à l'aube, relire la sauvegarde, mourir et se relever. Images, puis `LIFE: PASS`.
 ##
 ## Avec `--race=<secondes>`, une course à la place (`_race`) : ce que la vie garde au lieu de le relire
-## doit valoir ce qu'elle relirait. À lancer dans un lieu boisé (`--site=two_water_lake`), 40 s au moins.
+## doit valoir ce qu'elle relirait. Avec `--drink`, seulement l'eau : le repère, boire au bord, boire
+## en nageant. La course se lance dans un lieu boisé (`--site=two_water_lake`), 40 s au moins.
 
+const Creature := preload("res://locomotion/creature.gd")
 const Life := preload("res://world/open_life.gd")
+const Looks := preload("res://creature/scripts/skin_presets.gd")
 
 ## Durée d'un bout de course, et de ce qui suit un recentrage ou un voyage (s).
 const LEG := 5.0
@@ -13,6 +16,11 @@ const AFTER := 2.0
 ## Longueur d'un voyage (m) ; il finit au sec, à cette hauteur au moins (mm).
 const AWAY := 260.0
 const DRY_LAND := 2000
+## Le corps d'essai qui nage déjà dans 40 cm d'eau, et jusqu'où du bord se cherche le plus profond (m).
+const SMALL := 4
+const DEEP_WITHIN := 8.0
+## On nage dès cette part du tirant d'eau, et un peu de marge (`walker.rs`, `FLOAT` sur `DRAFT` : 0,79).
+const AFLOAT := 0.84
 
 var _life: Life
 var _into := ""
@@ -35,12 +43,16 @@ func _play() -> void:
 	await _wait(2.0)
 	if world.options.has("race"):
 		await _race(world, float(world.options["race"]))
+	elif world.options.has("drink"):
+		await _drink(world)
+		await _swim(world)
 	else:
 		await _eat(world)
 		await _drink(world)
 		await _sleep(world)
 		_reread()
 		await _fall(world)
+		await _swim(world)
 	print("LIFE: %s" % ("PASS" if _bad.is_empty() else "FAIL " + ", ".join(_bad)))
 	get_tree().quit()
 
@@ -78,11 +90,13 @@ func _drink(world: Node3D) -> void:
 	_life._sim.call("refill")
 	await _live(0.2)
 	var before: float = _life._water_gap
+	var old: Vector2i = _life._water
 	await world.travel(Vector2(world.place_mm()) / 1000.0 + Vector2(40.0, 0.0), 0.0)
 	await _live(1.3)
 	_check("no thirst, no search", _life._water_gap == before)
 	_parch(_life.THIRSTY)
 	await _live(1.3)
+	await _spring_told()
 	var here: Vector2i = world.place_mm()
 	var water: Dictionary = _life._sim.call("nearest_water", here, 4000.0)
 	print(
@@ -95,19 +109,207 @@ func _drink(world: Node3D) -> void:
 	_check("fresh water within 4 km", not water.is_empty())
 	if water.is_empty():
 		return
-	var same: bool = _life._water == water["at"] and _life._water_gap == water["gap"]
-	_check("thirst alone finds the water of here", same and _life._water_gap != before)
+	# L'ancienne eau, sauf si celle d'ici est bien plus proche : jamais l'une pour l'autre.
+	var kept := INF
+	if is_finite(before):
+		kept = world.player.motor.position.distance_to(_life._den.to_local_place(old))
+	var room: float = float(water["gap"]) * _life.STEADY + _life.STEADY_ROOM
+	var due: Vector2i = old if kept <= room else water["at"]
+	var told := [_life._water, due, kept, room]
+	_check("the mark leads to %s, due %s (old one %.1f m, room %.1f m)" % told, _life._water == due)
+	_check("thirst alone looks for water again", _life._water_gap != before)
 	_parch(_life.DRY)
 	# Le soir, le gîte passerait devant.
-	_life._sim.call("force_hour", 0.1)
-	await _live(0.2)
-	_check("the mark shows that water", _life._goal == water["at"])
-	await world.travel(Vector2(_life._water) / 1000.0, 0.0)
+	_life._sim.call("force_hour", 0.4)
+	# `--drink` saute le repas : comme après une première bouchée, le repère des premiers pas s'efface. Il
+	# mènerait sinon à la plante la plus proche, jusqu'à 40 % d'eau (`open_first_steps_proof.gd`).
+	_life._done(_life.EAT)
+	await _shown(_life._water)
+	_check("the mark shows that water", _life._goal == _life._water)
+	_check("the rule says to drink next", _life.now["need"] == 1)
+	await _picture("eau-repere")
+	if not await _walk_to_water(world):
+		return
+	_same_level(_life._water)
+	var label: String = _life._hud._prompt._labels[&"act"].text
+	_check("the key says Boire ('%s')" % label, label.ends_with("Boire"))
+	var shown: String = _life._hud._goal_words
+	_check("no mark once there ('%s')" % shown, not shown.begins_with("Eau"))
+	var thirst: float = _life.now["thirst"]
+	var height: float = world.player.motor.height
 	_life.held = true
-	await _wait(5.0)
+	await _wait(3.0)
+	var gesture: bool = _life._table._kind == &"eau" and world.player._feeding.active()
+	_check("the mouth goes to the water", gesture)
+	await _picture("eau-boire")
+	# De profil : la même caméra, un quart de tour à côté du corps.
+	if world.get("_camera") != null:
+		var way: Vector2 = _life.spring_place() - world.player.motor.position
+		world._camera.face(atan2(way.x, way.y) + PI / 2.0)
+	await _wait(1.5)
+	await _picture("eau-profil")
+	await _wait(1.5)
 	_life.held = false
-	print("LIFE: target %d, thirst %.2f" % [_life.now["target"], _life.now["thirst"]])
-	_check("drinking", _life.heard.has(1))
+	var sunk: float = height - world.player.motor.height
+	_check("drinking does not sink the body (%.2f m)" % sunk, sunk < 0.1)
+	print("LIFE: thirst %.2f, then %.2f" % [thirst, _life.now["thirst"]])
+	_check("drinking", _life.heard.has(1) and _life.now["thirst"] > thirst)
+	var words: String = _life._hud._goal_words
+	_check("the water mark is gone ('%s')" % words, not words.begins_with("Eau"))
+
+
+## Trois secondes au plus, que le repère vise ce but : il se relit une fois par seconde.
+func _shown(goal: Vector2i) -> void:
+	var until := _life._time + 3.0
+	while _life._goal != goal and _life._time < until:
+		await get_tree().process_frame
+
+
+## Au milieu des vasques les plus profondes, un petit corps nage : il y boit par le geste et ne coule
+## pas. En dernier : le corps reste changé.
+func _swim(world: Node3D) -> void:
+	var small := Creature.new()
+	_check("a small body", small.grow(CreatureBody.sample(SMALL), Looks.walker(4)))
+	while not small.is_grown():
+		await get_tree().process_frame
+	# Le tirant d'eau ne se connaît qu'une fois le corps posé dans le monde.
+	world.swap_body(small)
+	var enough: float = world.player.motor.draft * AFLOAT
+	_check("a depth it floats from", enough > 0.0)
+	var spot := _water_to_swim(world.place_mm(), enough)
+	print("LIFE: %.2f m of water at the deepest, it floats from %.2f m" % [spot.z, enough])
+	_check("water to swim in", spot.z > enough)
+	if spot.z <= enough:
+		return
+	await world.travel(Vector2(spot.x, spot.y), 0.0)
+	await _live(2.0)
+	# Avoir soif prend trois minutes de jeu : du matin, sinon la nuit s'annonce.
+	_life._sim.call("force_hour", 0.1)
+	_parch(_life.DRY)
+	_life._sim.call("force_hour", 0.1)
+	await _live(0.5)
+	var able: Creature.Motor = world.player.motor
+	_check("the small body swims", able.swimming and not able.under)
+	await _shore_told(world)
+	var label: String = _life._hud._prompt._labels[&"act"].text
+	_check("afloat, the key says Boire ('%s')" % label, label.ends_with("Boire"))
+	var height := able.height
+	var thirst: float = _life.now["thirst"]
+	var steps := {}
+	var note := func(step: StringName, _at: Vector3) -> void: steps[step] = true
+	world.player.fed.connect(note)
+	_life.held = true
+	await _wait(3.0)
+	await _picture("eau-nage")
+	await _wait(3.0)
+	_life.held = false
+	world.player.fed.disconnect(note)
+	_check(
+		"afloat, the mouth drinks %s" % [steps.keys()], steps.has(&"lap") or steps.has(&"swallow")
+	)
+	_check("afloat, the thirst goes", _life.now["thirst"] > thirst)
+	var sunk := height - able.height
+	_check("afloat, it does not sink (%.2f m)" % sunk, sunk < 0.1 and able.swimming)
+
+
+## La première eau, de proche en proche jusqu'à 1 200 m, où le milieu est plus profond que cela : les
+## vasques ont de 35 à 48 cm d'eau, un petit corps a pied dans la plupart.
+func _water_to_swim(here: Vector2i, enough: float) -> Vector3:
+	var best := Vector3.ZERO
+	for ring in 5:
+		for k in 8 if ring > 0 else 1:
+			var from := here + Vector2i(Vector2.from_angle(TAU * k / 8.0) * ring * 300000.0)
+			var water: Dictionary = _life._sim.call("nearest_water", from, 1000.0)
+			var spot := _deepest(water["at"]) if not water.is_empty() else Vector3.ZERO
+			if spot.z > best.z:
+				best = spot
+			if best.z > enough:
+				return best
+	return best
+
+
+## L'endroit le plus profond près de ce bord : sa place dans le monde (m), et la profondeur (m).
+func _deepest(at: Vector2i) -> Vector3:
+	var best := Vector3.ZERO
+	var count := int(DEEP_WITHIN * 4.0)
+	for x in range(-count, count + 1):
+		for y in range(-count, count + 1):
+			var mm := at + Vector2i(x, y) * 250
+			var level: float = _life._sim.call("fresh_level", mm)
+			var ground: float = _life.land.ground.source.call("height_mm", mm.x, mm.y) / 1000.0
+			if level - ground > best.z:
+				best = Vector3(mm.x / 1000.0, mm.y / 1000.0, level - ground)
+	return best
+
+
+## La réponse du fil qui cherche l'eau, dix secondes au plus.
+func _spring_told() -> void:
+	var since := Time.get_ticks_msec()
+	while _life._seeking and Time.get_ticks_msec() - since < 10000:
+		await get_tree().process_frame
+	_check("the search answers", not _life._seeking)
+	await _live(0.1)
+
+
+## La berge la plus proche, celle que l'on montrera pendant la noyade : le fil la rend, tout près.
+func _shore_told(world: Node3D) -> void:
+	_check("the search for a shore leaves", _life._sim.call("seek_shore", world.place_mm(), 1000.0))
+	var since := Time.get_ticks_msec()
+	var told: Variant = null
+	while told == null and Time.get_ticks_msec() - since < 10000:
+		await get_tree().process_frame
+		told = _life._sim.call("shore")
+	var gap: float = told.get("gap", INF) if told is Dictionary else INF
+	print("LIFE: the shore %.1f m away, told in %d ms" % [gap, Time.get_ticks_msec() - since])
+	_check("a shore close by", gap < 2.0 * DEEP_WITHIN)
+
+
+## À pied jusqu'à l'eau du repère, depuis trente mètres au plus : le corps y arrive comme un joueur.
+func _walk_to_water(world: Node3D) -> bool:
+	var at := Vector2(_life._water) / 1000.0
+	var from := at
+	for k in 12:
+		var spot := at + Vector2.from_angle(TAU * k / 12.0) * 30.0
+		var mm := Vector2i(spot * 1000.0)
+		var level: float = _life._sim.call("fresh_level", mm)
+		var ground: float = world.land.ground.source.call("height_mm", mm.x, mm.y) / 1000.0
+		if ground > maxf(level, 0.3):
+			from = spot
+			break
+	_check("dry ground thirty metres from the water", from != at)
+	await world.travel(from, 0.0)
+	await _live(0.3)
+	var there := func() -> bool: return _life._drink_offered()
+	var since := Time.get_ticks_msec()
+	while not there.call() and Time.get_ticks_msec() - since < 60000:
+		var way: Vector2 = _life.spring_place() - world.player.motor.position
+		world._camera.face(atan2(way.x, way.y))
+		Input.action_press("swim_up")
+		await _wait(0.1)
+	Input.action_release("swim_up")
+	await _live(0.8)
+	var told := [(Time.get_ticks_msec() - since) / 1000.0, _life._gap_to(_life.WATER)]
+	print("LIFE: walked %.0f s to the water, %.1f m left" % told)
+	_check("the mark leads where one drinks", there.call())
+	return there.call()
+
+
+## Décision 155 : l'eau de la règle et l'eau dessinée ont le même niveau, au but et autour de lui.
+func _same_level(at: Vector2i) -> void:
+	var wet := 0
+	var worst := 0.0
+	for x in range(-8, 9):
+		for y in range(-8, 9):
+			var mm := at + Vector2i(x, y) * 500
+			var rule: float = _life._sim.call("fresh_level", mm)
+			var ground: float = _life.land.ground.source.call("height_mm", mm.x, mm.y) / 1000.0
+			var drawn: float = _life._world._lakes.level_at(_life._den.to_local_place(mm))
+			if maxf(rule, drawn) <= ground:
+				continue
+			wet += 1
+			worst = maxf(worst, absf(rule - drawn))
+	print("LIFE: %d wet points, rule and picture %.3f m apart at most" % [wet, worst])
+	_check("the water drawn is the water drunk", wet > 0 and worst < 0.05)
 
 
 ## Attend en temps de jeu : à moins de 25 images par seconde, il court moins vite que l'horloge.

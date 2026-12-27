@@ -34,7 +34,11 @@ fn beyond(x: i64, y: i64) -> i32 {
 fn lake(x: i64, y: i64) -> Option<i32> {
     static LAKES: OnceLock<Arc<Lakes>> = OnceLock::new();
     let lakes = LAKES.get_or_init(|| Lakes::shared(ground().map()));
-    lakes.level_mm(ground(), x, y)
+    let at = Vec2 {
+        x: x.rem_euclid(i64::from(WIDTH_MM)) as i32,
+        y: y as i32,
+    };
+    crate::planet::fresh_level_mm(ground(), lakes, at)
 }
 
 /// De la roche dressée juste au-dessus et juste au-dessous, à moins de 3 m : un banc de paroi. Relu
@@ -212,6 +216,62 @@ fn neighbours_join() {
     }
     println!("plantes au bord : {} ; à la couture : {}", seen[0], seen[1]);
     assert!(seen[0] > 500 && seen[1] > 20);
+}
+
+/// Le plus gros tronc, posé au plus près d'une vasque : son pied ne passe pas sur l'eau. Contre-épreuve :
+/// sans [`Site::floods`], il y passerait.
+#[test]
+fn no_trunk_hangs_over_a_basin() {
+    let map = ground().map();
+    let births = map.birthplaces().map(|(_, near)| near);
+    let near = births
+        .iter()
+        .flat_map(|at| crate::planet::basins_near(ground(), *at, 400_000));
+    let basins: Vec<_> = near.step_by(4).take(3).collect();
+    assert_eq!(basins.len(), 3);
+    let (thick, wide) = (Species::Oak.girth_mm().1, Woods::foot_mm(Species::Oak));
+    let turn = |k: u16, far: i64| {
+        let by = Vec2 {
+            x: far as i32,
+            y: 0,
+        }
+        .rotated(k);
+        (i64::from(by.x), i64::from(by.y))
+    };
+    let (mut bare, mut tried) = (0, 0);
+    for basin in basins {
+        let (x, y) = (i64::from(basin.at.x), i64::from(basin.at.y));
+        let (cx, cy) = (x / SIDE_MM, y / SIDE_MM);
+        let heights = heights(cx, cy);
+        let site = Site::read(map, cx * SIDE_MM, cy * SIDE_MM, &heights, &beyond, &lake);
+        let (x, y) = (x % SIDE_MM, y % SIDE_MM);
+        // Une fois et demie le rayon du tronc, sur le vrai sol.
+        let wet = |(px, py): (i64, i64)| {
+            (0..32u16).any(|k| {
+                let (dx, dy) = turn(k * 2_048, thick * 3 / 2);
+                let (wx, wy) = site.world(px + dx, py + dy);
+                lake(wx, wy).is_some_and(|level| beyond(wx, wy) < level)
+            })
+        };
+        for k in 0..64u16 {
+            let places = (20..300).map(|far| {
+                let (dx, dy) = turn(k * 1_024, far * 50);
+                (x + dx, y + dy)
+            });
+            let inside = |v: i64| (0..SIDE_MM).contains(&v);
+            let stands = |&(px, py): &(i64, i64)| {
+                inside(px) && inside(py) && site.stand(px, py, DRY_MM).is_some()
+            };
+            let mut places = places.filter(stands);
+            bare += u32::from(places.clone().next().is_some_and(wet));
+            if let Some(at) = places.find(|&(px, py)| !site.floods(px, py, wide)) {
+                tried += 1;
+                assert!(!wet(at), "{basin:?}, direction {k}");
+            }
+        }
+    }
+    println!("{tried} pieds au bord ; {bare} passeraient sur l'eau sans la règle");
+    assert!(tried > 100 && bare > 30, "{tried} {bare}");
 }
 
 /// Règles 3, 4 et 6, sur des morceaux à gorge, à escarpement, à rivière, à lac et sur un chemin. Le

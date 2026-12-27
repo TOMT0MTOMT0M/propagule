@@ -157,6 +157,9 @@ func _kernel(code: String) -> String:
 		"open_damp",
 		"open_country",
 		"open_weights",
+		"open_pool",
+		"open_drench",
+		"open_dry_land",
 		"river_level",
 		"open_share",
 		"open_meadow"
