@@ -929,7 +929,7 @@ fn spread(values: &mut [f64]) -> [f64; 3] {
 /// Règle 4. Marches droites de 1 km au pas : le plus long temps sans nourriture à 25 m, par biome.
 /// `cargo test --release -p core_sim --test forage walks -- --ignored --nocapture`.
 #[test]
-#[ignore = "dix planètes, une mesure"]
+#[ignore = "dix planètes, en --release"]
 fn food_along_straight_walks() {
     const STEP: i32 = 1_000;
     let walks = on_ten_planets(|seed, ground| {
