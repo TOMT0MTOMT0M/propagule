@@ -43,7 +43,7 @@
 ```rust
 let sowing = Sowing::new(&fauna).around_birth(&ground, home);  // une fois par partie, au chargement
 let mut herds = Herds::new(&fauna, rung, temper, Load::default());
-herds.set_day(day);                                       // puis à chaque aube ; premier jour : 1
+herds.set_day(country.clock().day());                     // à chaque pas : c'est l'horloge du pays
 
 // Après un voyage ou une sauvegarde relue : herds.arrive();
 
@@ -75,7 +75,7 @@ for beast in herds.step(delta, &players, &mut terrain) {
 // Un numéro absent de la liste s'est endormi : retirer son corps.
 ```
 
-- **Règle 23** : l'appelant pose tous les groupes que rend `sow`, forts compris ; `Herds` choisit qui s'éveille selon le jour. Sans `around_birth`, rien n'est protégé ; sans `set_day`, le premier jour dure toujours.
+- **Règle 23** : l'appelant pose tous les groupes que rend `sow`, forts compris ; `Herds` choisit qui s'éveille selon le jour de la plus jeune vie présente (`Player::day`). Sans `around_birth`, rien n'est protégé.
 - `Terrain` : `height_mm(x, y)` et `depth_mm(x, y)`, en millimètres du monde, `x` ramené dans un tour. Dans le ruban, l'eau est la mer ou un lac de la carte : le plus haut niveau parmi la case de 48 m et ses huit voisines (`Water`, dans le pont), moins la hauteur du sol. La règle ne suppose rien d'autre sur l'eau.
 - **`Terrain` lit une grille déjà posée, jamais `Ground::height_mm` à chaque appel.** Quatre bêtes en fuite lisent 260 points par pas en moyenne, 1 050 au pire, donc jusqu'à plusieurs milliers à 24 bêtes. Il faut 0,2 µs par lecture au plus, soit le morceau de terrain chargé, au pas de 0,75 m environ, jusqu'à 45 m autour de chaque bête (soit `sleep_mm` + 45 m autour du joueur). Là où le morceau fin manque, le morceau grossier suffit ; `Ground::height_mm` ne sert que de repli rare.
 - Arrivée : elle est sous-entendue à la création, demandée par `arrive()`, et finit d'elle-même quand tout est semé et bâti à 130 m, ou après 60 s de pas. Tenir l'écran de chargement jusqu'à ce que `lacking` et `wanted` n'aient plus rien de proche.
@@ -158,10 +158,10 @@ Le choix du cap commun coûte maintenant 90 lectures au plus par pas (compté da
 - Deux corps ne se traversent plus ([collisions-des-corps.md](collisions-des-corps.md)) ; pattes, queues et voiles, si.
 - Une province peut n'avoir aucune espèce paisible ; celle de la naissance a toujours une sociable (règle 21).
 - Règle 23 : si le semis ne pose aucune compagne forte entre 200 m et 1 km (`white_lagoon`, graine 1), on n'en force aucune : on ne la croise pas près de la naissance les trois premiers jours.
-- Règle 23 : la naissance protégée compte les jours du pays (`Herds::set_day`), pas ceux de la vie du joueur : un ami qui entre au dixième jour y trouve des fortes.
+- Règle 23 : à plusieurs, la plus jeune vie présente protège la naissance pour tous, même si elle est loin.
 - Règle 23 : au quatrième jour, un remplaçant éveillé reste tant qu'il ne s'endort pas (170 m). Le joueur qui ne quitte pas son coin garde donc ses voisins. La même bête garde son numéro, mais un numéro absent puis revenu peut avoir changé d'espèce ce jour-là.
 - Règle 23 : elle porte sur la place du semis. Une forte semée juste au-delà de 1 km peut entrer de quelques dizaines de mètres en marchant ou en chassant.
-- Pour une preuve avec une espèce forte près de la naissance, autre que la compagne : `set_day(4)`. `Sowing::nearest` lit le semis nu, sans la règle 23.
+- Pour une preuve avec une espèce forte près de la naissance, autre que la compagne : `Player::day` à 4, ou un pays ouvert au quatrième jour, sans vie. `Sowing::nearest` lit le semis nu, sans la règle 23.
 - Les bêtes lisent les lacs dans les cases de la carte, pas dans la nappe dessinée (`planet::lakes`) : le niveau d'un lac vaut aussi pour les huit cases voisines. Un creux au sec juste sous ce niveau leur est donc interdit, et un bras de lac plus loin qu'une case ne compte pas : elles peuvent y entrer. Les vasques (`planet::basins`) comptent dans leur vrai contour : une bête n'entre pas là où elle perdrait pied (plus de 0,35 fois sa patte), une grande peut donc y marcher. Lire l'eau coûte alors plus cher tout près d'elles : au pire 278 µs pour les 1 050 lectures d'un pas de fuite, contre 11 sans vasque et 17 au bord d'un lac (essai `water_cost` du pont), soit 0,26 µs la lecture au lieu des 0,2 demandées. Les rivières, elles, ne comptent pas : la conduite les traverse.
 - Une craintive marche devant un joueur qui la suit sans jamais se lasser. Aucune fatigue ici : le souffle est dans `Walker`.
 - Une bête contourne ce qu'elle voit devant elle ; elle ne cherche pas de chemin (`slope::path`). Coupée des siennes par un talus, elle fait donc encore des allers et retours avant de renoncer, et recommence à chaque changement de coin : sur cinq minutes, 74 à 104 s à marcher sans rien gagner, seule ou à deux, contre 231 s sans la règle « Renoncer » (essai `beasts_cut_off_by_a_bank`, `5fefceb`). Le va-et-vient est écourté, pas supprimé. Le prix : derrière un mur de 18 m, une bête de taille moyenne rejoint les siennes en 141 s au lieu de 54, car elle renonce une fois en chemin. Quatre blocages dus à la foule valent aussi un renoncement. Au fond d'un relief compliqué, le groupe peut renoncer à rentrer et adopter son nouveau coin.
@@ -173,7 +173,8 @@ Le choix du cap commun coûte maintenant 90 lectures au plus par pas (compté da
 - Deux groupes voisins s'évitent, mais ne s'alarment pas l'un l'autre.
 - Au plafond de 24 bêtes, un groupe qui s'éveille peut en endormir un autre, mais jamais à moins de 115 m du joueur (sauf à l'arrivée).
 - Hors périmètre : être chassée par une autre espèce, se reproduire, la nuit et le gîte, les nombres d'`eco_sim`, la tenue de la confiance, la sauvegarde des groupes. Les corps des espèces, eux, se gardent avec la partie (`HerdSim.open`, `adopt`, `kept` ; [especes-du-monde.md](especes-du-monde.md#une-partie-garde-ses-espèces)).
-- `HerdSim.set_prey(sheltered, wounded, night)` dit aux bêtes l'état du joueur, retenu jusqu'au prochain appel ; `open_life.gd` l'appelle à chaque image.
+- `HerdSim` lit l'heure du pays et le jour de la vie dans `CountrySim`, donné à `open` : l'écran ne les relaie pas. `WildSim` y dit le jour de sa vie à son ouverture et à chaque pas (`Land` dans `godot_bridge/src/country.rs`). Sans vie ouverte, pour les preuves, c'est le jour du pays.
+- `HerdSim.set_prey(sheltered, wounded)` dit aux bêtes l'état du joueur, retenu jusqu'au prochain appel ; `open_life.gd` l'appelle à chaque image.
 - **Coup** : la bête s'arrête contre le joueur, et le joueur contre elle ; la portée d'un coup reste au-delà du contact.
 - Une bête qui a frappé reste contre le joueur, huit secondes au moins, sans reculer.
 - Une bête mordue par une autre bête est blessée ou tuée, mais ne lui répond pas encore (règle 68 de la spec 018).

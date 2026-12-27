@@ -20,7 +20,8 @@ pub(crate) const SECOND: u32 = TICK_HZ;
 pub const DUSK: u32 = 390 * SECOND;
 pub const NIGHT: u32 = 450 * SECOND;
 pub const DAWN: u32 = 600 * SECOND;
-/// Au gîte, le repos fait passer la nuit en vingt secondes environ.
+/// Sur la rive, le repos au gîte fait passer la nuit en vingt secondes environ. Dans le monde ouvert,
+/// le corps qui dort vit tant de fois moins vite (`wild.rs`).
 pub(crate) const REST_PACE: u32 = 8;
 /// Une reprise ramène l'heure avant celle-ci.
 pub(crate) const RETRY_CLOCK: u32 = DUSK - 90 * SECOND;

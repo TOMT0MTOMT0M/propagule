@@ -68,7 +68,7 @@ Les besoins sont déjà réglés et joués sur la rive. Ils sortent de `Shore` d
 
 **L'écran**
 16. Le souffle seul est permanent ; faim, soif et chaleur se lisent sur le corps, leur jauge ne vient que sous 40 % (décision 45).
-17. La sauvegarde du monde ouvert porte la place, les besoins, l'horloge, le jour, le gîte et les plantes vidées, avec un numéro de version. Une sauvegarde sans ces champs se lit encore.
+17. La sauvegarde du monde ouvert a deux parties, chacune avec son numéro de version : le monde (graine, lieu, espèces, heure, jour, plantes vidées) et la vie (corps, besoins, place, gîte). Une partie d'une autre version n'est pas relue (décision 214) ; une lignée garde alors sa naissance (corps, graine, lieu) et ses espèces, et reprend au premier jour ; aucun fichier n'est supprimé. Règle 81 de la spec 018.
 
 ## Tuer et manger une bête (étape E7-3a de la spec 018)
 

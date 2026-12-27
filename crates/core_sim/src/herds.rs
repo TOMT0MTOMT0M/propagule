@@ -42,7 +42,8 @@ const HUSHED_MM: i32 = 3_000;
 /// Morsures gardées pour qui ne les lit pas : les dernières.
 const MOST_BITES: usize = 64;
 
-/// Jours de partie, à partir de 1, où la naissance est protégée (règle 23).
+/// Jours de la plus jeune vie présente, à partir de 1, où la naissance est protégée (règle 23). Ensuite
+/// les espèces fortes y reprennent leurs carrés : un remplaçant éveillé ne cède sa place qu'endormi.
 const SHELTERED_DAYS: u32 = 3;
 
 /// Écart de `a` à `b` au plus court : l'est rejoint l'ouest.
@@ -97,8 +98,8 @@ pub struct Player {
     pub young: bool,
     /// La bête qu'il vient d'attaquer.
     pub struck: Option<u32>,
-    /// Jour de sa vie, à partir de 1 : les bêtes se retiennent jusqu'au quatrième. Zéro : celui de
-    /// [`Herds::set_day`].
+    /// Jour de sa vie, à partir de 1 : les bêtes se retiennent jusqu'au quatrième. Zéro, pour les essais
+    /// sans vie : celui de [`Herds::set_day`].
     pub day: u32,
 }
 
@@ -217,7 +218,7 @@ pub struct Herds {
     kinds: Vec<Kind>,
     load: Load,
     temper: Temper,
-    /// Jour de partie, à partir de 1.
+    /// Jour du pays, à partir de 1.
     day: u32,
     /// Carrés semés ; `None` : personne n'y vit.
     laid: BTreeMap<u32, Option<Group>>,
@@ -325,9 +326,7 @@ impl Herds {
         self.arriving = ARRIVING;
     }
 
-    /// Jour de partie, à partir de 1 ; le premier tant qu'on ne dit rien. Après le troisième, les
-    /// espèces fortes reprennent leurs carrés près de la naissance (règle 23) : un remplaçant déjà
-    /// éveillé reste, et ne cède sa place qu'une fois endormi.
+    /// Jour du pays, à partir de 1 ; le premier tant qu'on ne dit rien.
     pub fn set_day(&mut self, day: u32) {
         self.day = day;
     }
@@ -577,12 +576,13 @@ impl Herds {
 
     /// Qui tient ce carré : le groupe éveillé tel quel ; sinon celui du semis, ou, près de la
     /// naissance les premiers jours, le premier de ses remplaçants que le joueur ne craint pas.
-    fn tenant<'a>(&self, sown: &'a Group) -> Option<&'a Group> {
+    /// `youngest` : le jour de la plus jeune vie présente.
+    fn tenant<'a>(&self, sown: &'a Group, youngest: u32) -> Option<&'a Group> {
         let mut all = std::iter::once(sown).chain(&sown.instead);
         if let Some(herd) = self.awake.get(&sown.id) {
             return all.find(|group| group.species as usize == herd.species());
         }
-        if self.day > SHELTERED_DAYS || !sown.sheltered || sown.stays {
+        if youngest > SHELTERED_DAYS || !sown.sheltered || sown.stays {
             return Some(sown);
         }
         all.find(|group| self.kinds[group.species as usize].gap <= 0)
@@ -616,8 +616,10 @@ impl Herds {
 
     /// Groupes à cette distance au plus, du plus proche au plus lointain.
     fn near(&self, players: &[Player], reach: i32) -> Vec<(i32, &Group)> {
+        let day = |p: &Player| if p.day == 0 { self.day } else { p.day };
+        let youngest = players.iter().map(day).min().unwrap_or(1);
         let mut near: Vec<(i32, &Group)> = (self.laid.values().flatten())
-            .filter_map(|sown| self.tenant(sown))
+            .filter_map(|sown| self.tenant(sown, youngest))
             .filter(|group| self.load.only.is_none_or(|only| only == group.species))
             .map(|group| (self.far(players, group), group))
             .filter(|(far, _)| *far <= reach)

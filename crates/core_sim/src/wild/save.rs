@@ -1,30 +1,48 @@
 //! Écriture et lecture d'une vie dans le monde ouvert : un en-tête, des paires (numéro de champ,
-//! valeur), une somme de contrôle, tout en `i64` petit-boutistes.
+//! valeur), une somme de contrôle, tout en `i64` petit-boutistes. Le pays s'écrit de la même façon, à
+//! part ([`crate::country`]) : ni l'heure, ni le jour, ni les plantes ne sont ici.
 //!
 //! Un champ absent garde sa valeur de départ et un numéro inconnu est ignoré : on ajoute un champ
-//! sans changer de version. Un numéro ne se réutilise jamais.
+//! sans changer de version. Seule la version en cours se relit (décision 214).
 
-use super::forage::PLANTS;
 use super::*;
 use crate::shore::checksum;
 use crate::vitals::{CURE, FINE, FULL, HUSH, WOUND};
 
-/// À n'augmenter que si le sens d'un champ change.
-pub const WILD_VERSION: i64 = 1;
+/// À augmenter dès que le sens d'un champ change.
+pub const WILD_VERSION: i64 = 2;
 /// « WILD », pour ne pas prendre la sauvegarde d'une rive pour celle-ci.
 const HEADER: i64 = 0x5749_4C44 << 32;
 /// Aucun compteur ne se relit au-delà : une valeur folle ne déborde pas au pas suivant.
-const MOST: u32 = 1 << 24;
+pub(crate) const MOST: u32 = 1 << 24;
+
+/// `header` porte la version dans ses 32 bits du bas.
+pub(crate) fn seal(header: i64, pairs: Vec<[i64; 2]>) -> Vec<u8> {
+    let mut values = vec![header];
+    values.extend(pairs.into_iter().flatten());
+    values.push(checksum(&values));
+    values.iter().flat_map(|v| v.to_le_bytes()).collect()
+}
+
+/// Les paires, ou `None` si les octets sont abîmés, tronqués, ou sous un autre en-tête.
+pub(crate) fn unseal(header: i64, bytes: &[u8]) -> Option<Vec<[i64; 2]>> {
+    let (chunks, rest) = bytes.as_chunks::<8>();
+    let values: Vec<i64> = chunks.iter().map(|c| i64::from_le_bytes(*c)).collect();
+    let (sum, values) = values.split_last()?;
+    if !rest.is_empty() || *sum != checksum(values) {
+        return None;
+    }
+    let (found, fields) = values.split_first()?;
+    let (pairs, odd) = fields.as_chunks::<2>();
+    (*found == header && odd.is_empty()).then(|| pairs.to_vec())
+}
 
 mod key {
-    pub const CLOCK: i64 = 1;
-    pub const DAY: i64 = 2;
     pub const PLACE_X: i64 = 3;
     pub const PLACE_Y: i64 = 4;
     pub const DEN_X: i64 = 5;
     pub const DEN_Y: i64 = 6;
     pub const SHELTERED: i64 = 7;
-    pub const RESTING: i64 = 8;
     pub const RESPITE: i64 = 9;
     pub const LIMP: i64 = 10;
     pub const BRINE: i64 = 11;
@@ -52,21 +70,19 @@ mod key {
     pub const RESTED: i64 = 37;
     pub const HUSH: i64 = 38;
     pub const MERCY: i64 = 39;
-    /// Une plante vidée : son numéro, et le jour au-dessus de 32 bits. Autant de paires que de plantes.
-    pub const EMPTIED: i64 = 40;
+    pub const DAWNS: i64 = 41;
 }
 
 impl Wild {
-    /// État complet, sauf le décor (`WildConfig`), que l'appelant redonne à la lecture.
+    /// État complet, sauf le décor (`WildConfig`), que l'appelant redonne à la lecture, et le sommeil : on
+    /// reprend debout. Qui rejoint un pays n'y compte donc comme dormeur qu'une fois recouché.
     pub fn save(&self) -> Vec<u8> {
         let v = &self.vitals;
         let mut pairs: Vec<[i64; 2]> = vec![
-            [key::CLOCK, self.clock.into()],
-            [key::DAY, self.day.into()],
+            [key::DAWNS, self.dawns.into()],
             [key::DEN_X, self.den.x.into()],
             [key::DEN_Y, self.den.y.into()],
             [key::SHELTERED, self.sheltered.into()],
-            [key::RESTING, self.resting.into()],
             [key::RESPITE, self.respite.into()],
             [key::STAGGER, self.stagger.into()],
             [key::LIMP, self.limp.into()],
@@ -101,47 +117,28 @@ impl Wild {
             pairs.push([key::CAUSE, cause as i64]);
             pairs.extend(by.map(|species| [key::KILLER, species.into()]));
         }
-        pairs.extend(self.emptied.iter().map(|(plant, day)| {
-            let day = i64::from(*day) << 32;
-            [key::EMPTIED, day | i64::from(*plant)]
-        }));
-        let mut values = vec![HEADER | WILD_VERSION];
-        values.extend(pairs.into_iter().flatten());
-        values.push(checksum(&values));
-        values.iter().flat_map(|v| v.to_le_bytes()).collect()
+        seal(HEADER | WILD_VERSION, pairs)
     }
 
-    /// `None` si les octets sont abîmés, tronqués, ou d'une version plus récente.
+    /// `None` si les octets sont abîmés, tronqués, ou d'une autre version.
     pub fn load(config: WildConfig, bytes: &[u8]) -> Option<Self> {
-        let (chunks, rest) = bytes.as_chunks::<8>();
-        let values: Vec<i64> = chunks.iter().map(|c| i64::from_le_bytes(*c)).collect();
-        let (sum, values) = values.split_last()?;
-        if !rest.is_empty() || *sum != checksum(values) {
-            return None;
-        }
-        let (header, fields) = values.split_first()?;
-        let (pairs, odd) = fields.as_chunks::<2>();
-        if !(1..=WILD_VERSION).contains(&(header ^ HEADER)) || !odd.is_empty() {
-            return None;
-        }
+        let pairs = unseal(HEADER | WILD_VERSION, bytes)?;
         let mut wild = Self::new(config);
         let respite = wild.whole_respite();
         let (mut x, mut y) = (None, None);
         let v = &mut wild.vitals;
-        for [key, value] in pairs {
+        for [key, value] in &pairs {
             let whole = || i32::try_from(*value).ok();
             let store = || Some(whole()?.clamp(0, FULL * FINE));
             let up_to = |most: u32| Some(u32::try_from(*value).ok()?.min(most));
             let flag = *value != 0;
             match *key {
-                key::CLOCK => wild.clock = up_to(DAWN - 1)?,
-                key::DAY => wild.day = up_to(MOST)?.max(1),
                 key::PLACE_X => x = Some(whole()?),
                 key::PLACE_Y => y = Some(whole()?),
+                key::DAWNS => wild.dawns = up_to(MOST)?,
                 key::DEN_X => wild.den.x = whole()?,
                 key::DEN_Y => wild.den.y = whole()?,
                 key::SHELTERED => wild.sheltered = flag,
-                key::RESTING => wild.resting = flag,
                 key::RESPITE => wild.respite = up_to(respite)?,
                 key::STAGGER => wild.stagger = up_to(STAGGER)?,
                 key::LIMP => wild.limp = up_to(LIMP)?,
@@ -172,23 +169,11 @@ impl Wild {
                 key::RESTED => v.rested = up_to(MOST)?,
                 key::HUSH => v.hush = up_to(HUSH)?,
                 key::MERCY => v.mercy = flag,
-                key::EMPTIED => {
-                    let day = u32::try_from(*value >> 32).ok()?;
-                    let plant = (*value & 0xFFFF_FFFF) as u32;
-                    if plant >= PLANTS {
-                        return None;
-                    }
-                    wild.emptied.insert(plant, day);
-                }
                 _ => {}
             }
         }
+        wild.live_the_day();
         wild.place = x.zip(y).map(|(x, y)| Vec2 { x, y });
-        wild.wake_up();
-        // Un jour à venir n'a rien vidé ; ce qui a repoussé s'oublie.
-        let today = wild.day;
-        wild.emptied.retain(|_, day| *day <= today);
-        wild.regrow();
         Some(wild)
     }
 }

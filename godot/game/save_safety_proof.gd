@@ -84,6 +84,9 @@ func _initialize() -> void:
 	_locked()
 	_really_locked()
 	_other_life()
+	_turned()
+	_before_the_sum()
+	_others_stay()
 	_world_full()
 	_shore_loading()
 	_versions()
@@ -187,7 +190,7 @@ func _old_format() -> void:
 func _restarts() -> void:
 	for held: String in ["", ".monde"]:
 		_lay(false, false)
-		OpenWorld.book(OpenDoor.beside(SLOT)).write(_life(2))
+		_put(OpenWorld.book(OpenDoor.beside(SLOT)), _life(2))
 		# Une copie qui ne peut pas se faire : son nom est pris par un dossier.
 		DirAccess.make_dir_absolute(SLOT + held + ".ancienne")
 		var said := OpenDoor.start_over(SLOT, _game(3, 9))
@@ -199,15 +202,15 @@ func _restarts() -> void:
 		_check("the new game", _tier(false) == 3 and OpenDoor.life(SLOT).is_empty())
 		_check("the old life has left", not FileAccess.file_exists(OpenDoor.beside(SLOT)))
 		_check("the old game aside", _file(false, ".ancienne").read().get("tier", 0) == 2)
-		var world := OpenWorld.book(SLOT + ".monde.ancienne").read()
-		_check("the old life aside", world.get("day", 0) == 2)
+		var world := OpenWorld.book(SLOT + ".monde.ancienne")
+		_check("the old life aside", _day(world) == 2)
 
 
 ## La partie et la vie d'avant, coupées à chaque geste de la première écriture de la neuve.
 func _restarts_cut() -> void:
 	for left in MOST_BOTH:
 		_lay(false, false)
-		OpenWorld.book(OpenDoor.beside(SLOT)).write(_life(2))
+		_put(OpenWorld.book(OpenDoor.beside(SLOT)), _life(2))
 		var pair := _pair(left)
 		var said := OpenDoor.start_over(SLOT, _game(3, 9), pair[0], pair[1])
 		var tier := _tier(false)
@@ -264,7 +267,7 @@ func _locked() -> void:
 		file.forget()
 		_check("forget without a copy keeps all", _all() == before)
 	_lay(false, true)
-	OpenWorld.book(OpenDoor.beside(SLOT)).write(_life(2))
+	_put(OpenWorld.book(OpenDoor.beside(SLOT)), _life(2))
 	for number in 2:
 		var kept := _all()
 		var pair := _pair(1000)
@@ -309,24 +312,90 @@ func _really_locked() -> void:
 ## la nôtre.
 func _other_life() -> void:
 	_clean()
-	_plain(SLOT, {"version": 3, "seed": 8, "day": 1})
-	_plain(SLOT + ".bak", {"version": 3, "seed": 5, "id": "a", "day": 9})
+	var now := OpenWorld.SAVE_VERSION
+	_plain(SLOT, {"version": now, "seed": 8, "day": 1})
+	_plain(SLOT + ".bak", {"version": now, "seed": 5, "id": "a", "day": 9})
 	var world: Node3D = _world()
 	world._know(OpenWorld.kept(SLOT))
-	_check("the other life is written", world._keep({"version": 3, "seed": 8, "id": world._id}))
-	world._keep({"version": 3, "seed": 8, "id": world._id, "day": 2})
-	world._keep({"version": 3, "seed": 8, "id": world._id, "day": 3})
+	_check("the other life is written", world._keep({"version": now, "seed": 8, "id": world._id}))
+	world._keep({"version": now, "seed": 8, "id": world._id, "day": 2})
+	world._keep({"version": now, "seed": 8, "id": world._id, "day": 3})
 	var days := []
 	for name: String in _all():
-		days.append(int(_file(true, name.trim_prefix("partie.sav")).read().get("day", 0)))
+		days.append(_day(_file(true, name.trim_prefix("partie.sav"))))
 	_check("ours has its copy, among %s" % [days], days.has(9) and days.has(1) and days.has(3))
 	var count := _all().size()
 	var next: Node3D = _world()
 	next._know(OpenWorld.kept(SLOT))
-	next._keep({"version": 3, "seed": 8, "id": next._id, "day": 4})
+	next._keep({"version": now, "seed": 8, "id": next._id, "day": 4})
 	_check("the same life makes no more copies", _all().size() == count)
 	_drop_world(world)
 	_drop_world(next)
+
+
+## Un seul caractère changé dans un bloc laisse un JSON juste : la somme le voit, la copie d'avant
+## prend le relais, et rien ne la recouvre.
+func _turned() -> void:
+	for bare: bool in [true, false]:
+		_clean()
+		var file := _file(true) if bare else OpenWorld.book(SLOT)
+		for day in [1, 2]:
+			_put(file, _life(day))
+		var text := FileAccess.get_file_as_string(SLOT)
+		var shaped := text.contains('"world":') and "CCCC" in text
+		_check("bare %s: the blocks are parted" % bare, shaped)
+		var out := FileAccess.open(SLOT, FileAccess.WRITE)
+		out.store_string(text.replace("CCCC", "CCCD"))
+		out.close()
+		var found := OpenWorld.kept(SLOT) if bare else OpenWorld.lineage_life(SLOT)
+		var good: bool = found.get("day", 0) == 1 and found.get("country", "") == "CCCC"
+		_check("one letter turned, bare %s: the copy" % bare, good)
+		_put(file, _life(3))
+		_check("one letter turned, bare %s: the copy stays" % bare, _day(_file(true, ".bak")) == 1)
+
+
+## Une vie d'avant la somme et le pays à part : on n'en reprend rien, et rien ne s'en perd.
+func _before_the_sum() -> void:
+	_clean()
+	_plain(SLOT, {"version": 3, "seed": 8, "id": "a", "day": 5})
+	var before := FileAccess.get_file_as_bytes(SLOT)
+	_check("a life of version 3: not taken up", OpenWorld.kept(SLOT).is_empty())
+	_check("a life of version 3: left in place", FileAccess.get_file_as_bytes(SLOT) == before)
+	var world: Node3D = _world()
+	world._know(OpenWorld.kept(SLOT))
+	var told := {"version": OpenWorld.SAVE_VERSION, "seed": 8, "id": world._id, "day": 1}
+	_check("a life of version 3: the new one writes", world._keep(told))
+	_check("a life of version 3: aside", FileAccess.get_file_as_bytes(SLOT + ".ancienne") == before)
+	_check("the new one reads", OpenWorld.kept(SLOT).get("day", 0) == 1)
+	_file(true).write(OpenWorld.OpenSave.parted({"version": OpenWorld.SAVE_VERSION, "day": 4}))
+	_check("a life without a seed is no life", OpenWorld.kept(SLOT).is_empty())
+	_drop_world(world)
+
+
+## Les autres vies du même monde ressortent comme elles sont entrées ; le jour n'est qu'au monde.
+func _others_stay() -> void:
+	for bare: bool in [true, false]:
+		_clean()
+		var file := _file(true) if bare else OpenWorld.book(SLOT)
+		var told := OpenWorld.OpenSave.parted(_life(6))
+		told["id"] = "a"
+		told["lives"].append({"life": "BBBB", "x_mm": 7, "name": "autre"})
+		file.write(told)
+		var world: Node3D = _world()
+		world._file = file
+		world._seed = 5
+		world._open_country(OpenWorld.kept(SLOT) if bare else OpenWorld.lineage_life(SLOT))
+		var mine := {"age": "world", "version": OpenWorld.SAVE_VERSION, "seed": "5", "life": "DDDD"}
+		var written: bool = world._keep(world._kept.told(mine, false, ""))
+		_check("bare %s: with another life, it writes" % bare, written)
+		var now := file.read()
+		var other: Dictionary = now["lives"][1] if now["lives"].size() == 2 else {}
+		var same: bool = other.get("life", "") == "BBBB" and other.get("x_mm", 0) == 7
+		_check("bare %s: the other life stays" % bare, same and other.get("name", "") == "autre")
+		_check("bare %s: mine is new" % bare, now["lives"][0]["life"] == "DDDD")
+		var day: bool = now["world"].get("day", 0) == 6 and not now["lives"][0].has("day")
+		_check("bare %s: the day is the world's, and kept" % bare, day)
+		_drop_world(world)
 
 
 ## Le disque plein pendant qu'on vit dans le monde ouvert, avec et sans lignée.
@@ -335,16 +404,16 @@ func _world_full() -> void:
 		_clean()
 		var file := _cut(bare, 1000)
 		file._ages = [OpenWorld.AGE]
-		file.write(_life(2))
+		_put(file, _life(2))
 		var world: Node3D = _world()
 		world._file = file
 		file.full = true
 		for crowded: bool in [false, true]:
 			world._crowded = crowded
 			_check("world, full disk: refused", not world._keep(_life(3)))
-			_check("world, full disk: the life before", file.read().get("day", 0) == 2)
+			_check("world, full disk: the life before", _day(file) == 2)
 		file.full = false
-		_check("world, room again", world._keep(_life(3)) and file.read().get("day", 0) == 3)
+		_check("world, room again", world._keep(_life(3)) and _day(file) == 3)
 		_drop_world(world)
 
 
@@ -352,7 +421,7 @@ func _world_full() -> void:
 func _shore_loading() -> void:
 	for fresh: bool in [false, true]:
 		_lay(false, true)
-		OpenWorld.book(OpenDoor.beside(SLOT)).write(_life(2))
+		_put(OpenWorld.book(OpenDoor.beside(SLOT)), _life(2))
 		var before := _all()
 		var game: Node = load(GAME).new()
 		game._save = SaveFile.new(SLOT)
@@ -387,11 +456,12 @@ func _versions() -> void:
 		_lay(false, false)
 		var life := _life(7)
 		life["version"] = version
-		OpenWorld.book(OpenDoor.beside(SLOT)).write(life)
+		_put(OpenWorld.book(OpenDoor.beside(SLOT)), life)
 		var found := OpenDoor.life(SLOT)
 		_check("version %d: the birth" % version, found.get("born", "") == "corps")
 		_check("version %d: its robe" % version, found.get("trame", {}).get("robe", 0) == 4)
-		var gone := not found.has("x_mm") and not found.has("life") and not found.has("day")
+		var held := func(key: String) -> bool: return found.has(key)
+		var gone := not ["x_mm", "life", "day", "country"].any(held)
 		_check("version %d: neither place nor needs" % version, gone)
 
 
@@ -408,9 +478,9 @@ func _planets() -> void:
 				life["planet"] = case[1]
 			_clean()
 			if bare:
-				_plain(SLOT, life)
+				_put(_file(true), life)
 			else:
-				OpenWorld.book(OpenDoor.beside(SLOT)).write(life)
+				_put(OpenWorld.book(OpenDoor.beside(SLOT)), life)
 			var found := OpenWorld.kept(SLOT) if bare else OpenDoor.life(SLOT)
 			var what := "planet %d, life of %d, bare %s" % [case[0], case[1], bare]
 			var place := found.has("x_mm") and found.has("y_mm") and found.has("heading")
@@ -438,7 +508,7 @@ func _planets_torn() -> void:
 		for day in [1, 2]:
 			var old := _life(day)
 			old.merge({"id": "a", "planet": 6 + day}, true)
-			mine.write(old)
+			_put(mine, old)
 		var before := FileAccess.get_file_as_bytes(SLOT + ".bak")
 		_halve(SLOT)
 		var found := OpenWorld.kept(SLOT) if bare else OpenWorld.lineage_life(SLOT)
@@ -474,7 +544,7 @@ func _planets_cut() -> void:
 			for day in [1, 2]:
 				var old := _life(day)
 				old["id"] = "a"
-				mine.write(old)
+				_put(mine, old)
 			var before := _all()
 			if bare:
 				world._know(OpenWorld.kept(SLOT))
@@ -527,7 +597,18 @@ func _life(day: int) -> Dictionary:
 	var life := {"age": "world", "version": OpenWorld.SAVE_VERSION, "seed": "5", "site": "brine"}
 	life.merge({"cell": "cellule", "born": "corps", "body": "corps", "trame": {"robe": 4}})
 	life.merge({"x_mm": 1, "y_mm": 2, "heading": 0.5, "life": "AAAA", "day": day})
+	life["country"] = "CCCC"
 	return life
+
+
+## Écrit une vie comme le jeu : le monde d'un côté, les vies de l'autre.
+func _put(file: SaveFile, life: Dictionary) -> bool:
+	return file.write(OpenWorld.OpenSave.parted(life))
+
+
+## Le jour de la partie que porte ce fichier.
+func _day(file: SaveFile) -> int:
+	return int(OpenWorld.OpenSave.joined(file.read()).get("day", 0))
 
 
 func _file(bare: bool, end := "") -> SaveFile:
@@ -556,7 +637,7 @@ func _aside_tier(end: String) -> int:
 
 
 func _aside_day() -> int:
-	return OpenWorld.book(OpenDoor.beside(SLOT) + SaveFile.ASIDE).read().get("day", 0)
+	return _day(OpenWorld.book(OpenDoor.beside(SLOT) + SaveFile.ASIDE))
 
 
 func _plain(path: String, data: Dictionary) -> void:

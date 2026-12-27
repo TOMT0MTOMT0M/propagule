@@ -143,6 +143,7 @@ class Bare:
 		add_child(_moves)
 		add_child(_herds)
 		add_child(_life)
+		_open_country({})
 		await _life.open(self, home, "")
 		is_open = true
 		_add_pause()
@@ -242,6 +243,8 @@ func _state(world: Bare) -> Dictionary:
 	return {
 		"rule": world._life._sim.call("state"),
 		"life": world._life.saved(),
+		# L'heure et les plantes : une qui repousse en pause se verrait ici.
+		"country": world.country.call("save"),
 		"clock": world._life._time,
 		"timer": world._since_save,
 		"frames": world.lived,

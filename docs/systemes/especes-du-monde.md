@@ -25,7 +25,7 @@ Conséquence : une partie rechargée refait la même faune depuis sa graine, sau
 
 ## Une partie garde ses espèces
 
-Étape E7-1c (spec 018, règles 77 à 79 ; [spec 035](../specs/035-bestiaire.md), règles 19 à 25). Clé `species` (base64) à côté de `life`, dans `partie-monde.sav` comme dans la vie d'une lignée. `SAVE_VERSION` ne bouge pas.
+Étape E7-1c (spec 018, règles 77 à 79 ; [spec 035](../specs/035-bestiaire.md), règles 19 à 25). Clé `species` (base64) dans la partie `world`, à côté de `country`, dans `partie-monde.sav` comme dans la vie d'une lignée. Elle a sa propre version : quand `SAVE_VERSION` monte, une lignée garde ses espèces.
 
 - **Le livre** (`creature_mesh/src/sheet/book.rs`, `Book`) : sa version, le **joueur de référence**, les fiches, une somme. Le joueur de référence est mesuré une fois, à la première ouverture, puis toujours relu : retoucher une statistique ne change plus la faune d'une partie commencée. La masse qui entre dans les traits vient de lui.
 - **La fiche** (`creature_mesh/src/sheet.rs`, `Sheet`) : tout ce qui se voit et s'entend d'une espèce, recette comprise. Pattes, dimensions et danger se recalculent. 147 octets fixes et la recette : 687, 983 et 1 427 octets (la plus petite, la médiane, la plus grande de 500, 26/12/2026). La liste des octets est en tête du fichier.

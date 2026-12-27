@@ -29,6 +29,8 @@ const Looks := preload("res://creature/scripts/skin_presets.gd")
 const OpenHerds := preload("res://world/open_herds.gd")
 const OpenLand := preload("res://world/open_land.gd")
 const OpenLife := preload("res://world/open_life.gd")
+const OpenNight := preload("res://world/open_night.gd")
+const OpenSave := preload("res://world/open_save.gd")
 const OpenMoves := preload("res://world/open_moves.gd")
 const OpenPause := preload("res://world/open_pause.gd")
 const Rebase := preload("res://world/rebase.gd")
@@ -52,8 +54,8 @@ const RibbonTrunk := preload("res://world/ribbon_trunk.gd")
 const UnderWater := preload("res://landscape/under_water.gd")
 
 const SAVE := "user://partie-monde.sav"
-## 3 : la planète est générée en entier, les places d'avant ne veulent plus rien dire.
-const SAVE_VERSION := 3
+## 4 : le monde et les vies sont à part (`open_save.gd`).
+const SAVE_VERSION := 4
 ## La planète des vies qui ne disent pas la leur : la clé `planet` est née avec la suivante.
 const UNMARKED_PLANET := 7
 const SAVE_EVERY := 45.0
@@ -117,6 +119,8 @@ var watched := false
 var moves := 0
 var move_cost := 0
 
+## Le pays de cette partie (`open_save.gd`), que les bêtes et la vie lisent ; nul sans pont.
+var country: RefCounted
 var _camera: OpenCamera
 var _herds := OpenHerds.new()
 var _sea := OpenSea.new()
@@ -168,8 +172,7 @@ var _crowded := false
 var _moved := 0
 ## Ce que `WildSim` avait écrit : une vie qui ne s'ouvre pas ne l'efface pas.
 var _old_life := ""
-## Les espèces que la partie gardait : sans troupeaux, on les récrit telles quelles.
-var _old_species := ""
+var _kept := OpenSave.new()
 ## Propre à cette vie : une version d'avant ne l'écrit pas, et sa vie se distingue ainsi de `.bak`.
 var _id := ""
 ## La croix de la fenêtre a été retenue une fois : la seconde part, gardé ou non.
@@ -377,8 +380,8 @@ func _wake(saved: Dictionary) -> void:
 		build = load(PASSAGE).build_of(_record["trame"], senses)
 		build["temper"] = int(_record.get("temper", 1))
 	_herds.stir = _stir
-	_old_species = _species_in(saved)
-	_herds.open(land, player, _seed, _site, born, _old_species)
+	_open_country(saved)
+	_herds.open(land, player, country, _seed, _site, born, _kept.species)
 	_heed_species()
 	_herds.steps.setup(_sound.ambience(), _ground_sound)
 	add_child(_life)
@@ -632,6 +635,7 @@ func _process(delta: float) -> void:
 			land.woods.understory.clear_view(player, step)
 	_herds.night = _light.night
 	_herds.follow(step)
+	OpenNight.hurry(self, step)
 	if _stir != null:
 		_stir.daylight = 1.0 - _light.night
 		_stir.follow(player.motor.position, step)
@@ -931,8 +935,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## La vie gardée ; vide s'il n'y en a pas, ou si elle vient d'une version qu'on ne lit plus.
 static func kept(path := SAVE) -> Dictionary:
-	var found := plain(path).read()
-	return _on_this_planet(found) if int(found.get("version", 0)) == SAVE_VERSION else {}
+	var found := OpenSave.joined(plain(path).read())
+	var ours := found.has("seed") and int(found.get("version", 0)) == SAVE_VERSION
+	return _on_this_planet(found) if ours else {}
 
 
 static func planet() -> int:
@@ -944,16 +949,11 @@ static func planet() -> int:
 
 
 ## Une place d'une autre planète peut être au fond d'un lac : elle s'oublie, et `moved` dit de
-## laquelle la vie vient (`open_life.gd` fait alors oublier à la règle le gîte et les plantes).
-## Sans place, on reprend au lieu de naissance.
+## laquelle la vie vient (la règle oublie alors le gîte de la vie, et le pays ses plantes). Sans
+## place, on reprend au lieu de naissance.
 static func _on_this_planet(found: Dictionary) -> Dictionary:
 	var before := int(found.get("planet", UNMARKED_PLANET))
-	if before == planet():
-		return found
-	for key: String in ["x_mm", "y_mm", "heading"]:
-		found.erase(key)
-	found["moved"] = maxi(before, 1)
-	return found
+	return found if before == planet() else OpenSave.moved(found, before)
 
 
 ## Le fichier d'une lignée : même forme qu'une partie, avec sa somme et sa copie d'avant.
@@ -961,7 +961,7 @@ static func book(path: String) -> SaveFile:
 	return SaveFile.new(path, [AGE] as Array[String])
 
 
-## Celui de la vie sans lignée : du JSON seul, comme avant.
+## Celui de la vie sans lignée : la même forme ; il lit encore le JSON seul d'une version d'avant.
 static func plain(path: String) -> SaveFile:
 	var file := SaveFile.new(path)
 	file.bare = true
@@ -972,12 +972,11 @@ static func plain(path: String) -> SaveFile:
 ## propre version : elle reprend au premier jour, à son lieu, avec son corps. Vide si elle ne se
 ## lit plus.
 static func lineage_life(path: String) -> Dictionary:
-	var found := book(path).read()
+	var found := OpenSave.joined(book(path).read())
 	if not found.has_all(BIRTH):
 		return {}
 	if int(found.get("version", 0)) != SAVE_VERSION:
-		for key: String in ["x_mm", "y_mm", "heading", "life", "day"]:
-			found.erase(key)
+		OpenSave.reborn(found)
 	return _on_this_planet(found)
 
 
@@ -1048,15 +1047,15 @@ func _write() -> bool:
 	)
 	if _record.is_empty():
 		told["id"] = _id
-	else:
-		told["day"] = _life.now.get("day", _record.get("day", 1))
-	return _keep(_with_species(told))
+	return _keep(_kept.told(told, not life.is_empty(), _herds.kept()))
 
 
-## Les espèces que cette partie garde. Celles d'une autre graine ne sont pas les siennes.
-func _species_in(saved: Dictionary) -> String:
+## Ce qu'une partie d'une autre graine garde n'est pas à celle-ci.
+func _open_country(saved: Dictionary) -> void:
 	var own := _pilot == null and int(saved.get("seed", _seed)) == _seed
-	return str(saved.get("species", "")) if own else ""
+	if not _kept.open(saved if own else {}, _seed, _moved > 0):
+		spare_spoiled("country", "a new one begins on day %d" % _kept.day)
+	country = _kept.country
 
 
 ## Ce que les troupeaux n'ont pas su relire se garde à côté avant d'être remplacé, et se dit.
@@ -1070,23 +1069,13 @@ func _heed_species() -> void:
 			push_warning("OPEN WORLD: species of a newer game, left untouched; none is kept today")
 
 
-## Copie la partie, dont un morceau ne se lit plus, avant qu'une écriture le remplace. Copie ratée :
+## Copie la partie, dont un morceau ne se lit plus, et sa `.bak`, avant d'écrire. Copie ratée :
 ## rien ne s'écrit tant qu'aucune ne réussit (`_keep`).
 func spare_spoiled(what: String, then: String) -> void:
-	var safe := _file.put_aside(OpenLife.SPOILED)
+	var safe := _file.put_aside(OpenLife.SPOILED) and _file.put_aside(OpenLife.SPOILED, ".bak")
 	_crowded = _crowded or not safe
 	var told := "kept in %s%s" % [_save, OpenLife.SPOILED] if safe else "no copy yet"
 	push_warning("OPEN WORLD: unreadable %s, %s, %s" % [what, told, then])
-
-
-## Ajoute à ce qu'on écrit les espèces de la partie. Sans troupeaux : celles d'avant.
-func _with_species(told: Dictionary) -> Dictionary:
-	var species := _herds.kept()
-	if species.is_empty():
-		species = _old_species
-	if not species.is_empty():
-		told["species"] = species
-	return told
 
 
 ## Ce que la vie d'une lignée emporte à chaque écriture, la planète et la place. Si la règle ne
@@ -1104,7 +1093,7 @@ func _marked(life: String, place: Dictionary) -> Dictionary:
 
 func _keep(told: Dictionary) -> bool:
 	var clear := not _crowded or (_file.put_aside() and _file.put_aside(SaveFile.ASIDE, ".bak"))
-	if not clear or not _file.write(told):
+	if not clear or not _file.write(OpenSave.parted(told)):
 		push_error("OPEN WORLD: cannot write " + _save)
 		_life._say_words(LOST)
 		_unkept = true

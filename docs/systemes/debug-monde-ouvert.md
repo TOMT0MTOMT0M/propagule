@@ -6,7 +6,7 @@ Outil pour essayer le monde ouvert à la main. Sans `--debug`, rien n'est charg�
 
 `MONDE-OUVERT-DEBUG.cmd` à la racine (ou `--world=open --debug`). Il prend la version jouable si elle porte déjà le debug, sinon l'arbre de travail ; `MONDE-OUVERT-DEBUG.cmd travail` force l'arbre de travail. Le pont Rust doit être à jour (`cargo build --release -p godot_bridge`, puis la DLL dans `godot/addons/propagule/bin`).
 
-La sauvegarde du debug est à part (`user://partie-monde-debug.sav`).
+La sauvegarde du debug est à part (`user://partie-monde-debug.sav`). Ce n'est pas une partie de joueur : elle n'est ni reprise d'une version à l'autre, ni gardée à côté quand elle ne se lit plus.
 
 ## Raccourcis
 

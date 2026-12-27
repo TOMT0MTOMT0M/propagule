@@ -1,6 +1,8 @@
-//! La vie du joueur dans le monde ouvert (spec 026) : l'horloge qui tourne en rond, les bêtes qui
-//! blessent, la mort et le gîte où l'on se relève. Les besoins du corps sont ceux de la rive
-//! ([`crate::vitals`]).
+//! La vie d'un joueur dans le monde ouvert (spec 026) : les bêtes qui blessent, la mort et le gîte où
+//! l'on se relève. Les besoins du corps sont ceux de la rive ([`crate::vitals`]).
+//!
+//! L'heure, le jour et les plantes mangées sont au pays ([`Country`]) : une vie les lit et y mord, elle
+//! ne les tient pas. Plusieurs vies peuvent donc partager le même ([`tick`]).
 //!
 //! [`Wild`] ne lit pas la carte : l'appelant dit à chaque pas ce qui est à portée ([`Senses`]) et
 //! signale chaque coup reçu ([`Wild::strike`]). Ce qui pousse et l'eau de la carte sont à côté, en
@@ -15,15 +17,17 @@ mod save;
 pub mod water;
 
 pub use save::WILD_VERSION;
+pub(crate) use save::{seal, unseal, MOST};
 
+use crate::clock::Turn;
+use crate::country::Country;
 use crate::herds::{self, apart};
 use crate::shore::{plenty, Pressure, Target, Temper, DEN_REACH, HUNTER_DEPTH};
 use crate::vitals::{
-    frost, Around, Body, Cause, Event, Gait, Source, Vitals, DAWN, DUSK, FULL, NIGHT, RESPITE,
-    REST_PACE, RETRY_CLOCK, SECOND, WETTING,
+    frost, Around, Body, Cause, Event, Gait, Source, Vitals, DUSK, FULL, RESPITE, REST_PACE,
+    SECOND, WETTING,
 };
 use crate::Vec2;
-use std::collections::BTreeMap;
 
 /// Après un coup qui blesse, aucun autre ne porte pendant tant de pas : le temps de partir.
 pub const STAGGER: u32 = 2 * SECOND;
@@ -47,8 +51,6 @@ const SWIM_TOLL: i32 = 200;
 const SATED: i32 = FULL * 95 / 100;
 /// À la nage, l'eau est toujours à portée : on ne s'y met à boire que sous cette réserve.
 const AFLOAT: i32 = FULL * 70 / 100;
-/// Une plante vidée repousse à l'aube du jour qui vient tant de jours après.
-const REGROWTH: u32 = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Water {
@@ -68,7 +70,7 @@ pub struct Meal {
     /// Faim et soif rendues par tiers de repas, avant ce que le régime en tire.
     pub food: i32,
     pub water: i32,
-    /// La plante semée d'où il vient ([`forage::Plant::id`]) : [`Wild`] compte ses bouchées, et elle
+    /// La plante semée d'où il vient ([`forage::Plant::id`]) : le pays compte ce qu'on y prend, et elle
     /// ne donne rien une fois vide. `None` : l'appelant s'en charge.
     pub plant: Option<u32>,
 }
@@ -138,7 +140,8 @@ pub enum WildEvent {
     Ate {
         kind: u8,
     },
-    /// La dernière bouchée de cette plante semée : elle est vide jusqu'à ce qu'elle repousse.
+    /// La dernière bouchée de cette plante semée, par qui que ce soit : elle est vide jusqu'à ce qu'elle
+    /// repousse. Dit à toutes les vies du pays, à la fin du pas.
     Emptied {
         plant: u32,
     },
@@ -182,10 +185,8 @@ pub enum WildEvent {
 pub struct Wild {
     config: WildConfig,
     vitals: Vitals,
-    /// Heure du jour, en pas, de 0 à `DAWN` exclu ; le repos la fait courir.
-    clock: u32,
-    /// Jour de partie, à partir de 1.
-    day: u32,
+    /// Aubes vues, mort compris. Une absence n'en compte aucune.
+    dawns: u32,
     place: Option<Vec2>,
     /// Le dernier gîte où l'on a dormi.
     den: Vec2,
@@ -199,10 +200,6 @@ pub struct Wild {
     knows_salt: bool,
     /// L'espèce qui a tué.
     killer: Option<u32>,
-    /// Plantes vidées, et le jour où elles l'ont été : moins de deux jours, le reste est oublié.
-    emptied: BTreeMap<u32, u32>,
-    /// Bouchées prises aujourd'hui à des plantes encore bonnes. Non sauvegardé.
-    bitten: BTreeMap<u32, u8>,
     /// Coups reçus depuis le dernier pas.
     blows: Vec<Blow>,
     events: Vec<WildEvent>,
@@ -212,8 +209,7 @@ impl Wild {
     pub fn new(config: WildConfig) -> Self {
         let mut wild = Self {
             vitals: Vitals::new(config.body.clone(), config.mercy),
-            clock: 0,
-            day: 1,
+            dawns: 0,
             place: None,
             den: config.home,
             sheltered: false,
@@ -224,39 +220,33 @@ impl Wild {
             brine: 0,
             knows_salt: false,
             killer: None,
-            emptied: BTreeMap::new(),
-            bitten: BTreeMap::new(),
             blows: Vec::new(),
             events: Vec::new(),
             config,
         };
-        wild.wake_up();
+        wild.live_the_day();
         wild
     }
 
+    /// Jour de cette vie, à partir de 1 : les aubes où elle était là. C'est lui qui la protège à ses
+    /// débuts, pas celui du pays : qui arrive au dixième jour vit son premier.
+    pub fn day(&self) -> u32 {
+        self.dawns.saturating_add(1)
+    }
+
     /// Ce que ce jour demande au corps.
-    fn wake_up(&mut self) {
+    fn live_the_day(&mut self) {
         let pressure = self.pressure();
         (self.vitals.heats, self.vitals.sickens) = (pressure.heat, pressure.sickness);
     }
 
     fn pressure(&self) -> Pressure {
-        Pressure::of(self.day, self.config.temper)
+        Pressure::of(self.day(), self.config.temper)
     }
 
     /// Les besoins du corps, à lire.
     pub fn vitals(&self) -> &Vitals {
         &self.vitals
-    }
-
-    /// Heure du jour, en pas : mêmes repères que la rive (`DUSK`, `NIGHT`, `DAWN`).
-    pub fn clock(&self) -> u32 {
-        self.clock
-    }
-
-    /// Jour de partie, à partir de 1 : à dire à `Herds::set_day` à chaque aube.
-    pub fn day(&self) -> u32 {
-        self.day
     }
 
     /// Dernière place connue du joueur : on y revient après une lecture.
@@ -307,32 +297,16 @@ impl Wild {
         ((bites * plenty(1, self.config.temper) + part) / 100).clamp(1, u8::MAX.into()) as u8
     }
 
-    /// Bouchées qui restent à cette plante semée : toutes si elle est intacte, 0 si elle est
-    /// vide. Change à une bouchée, et à l'aube.
-    pub fn bites_left(&self, plant: u32) -> u8 {
-        if self.emptied.contains_key(&plant) {
-            return 0;
-        }
-        let taken = self.bitten.get(&plant).copied().unwrap_or(0);
-        self.bites_in(plant).saturating_sub(taken)
+    /// Bouchées que ce corps trouve encore à cette plante semée : toutes si elle est intacte, 0 si elle
+    /// est vide. Change à une bouchée de n'importe qui, et à l'aube.
+    pub fn bites_left(&self, country: &Country, plant: u32) -> u8 {
+        country.plants.left(plant, self.bites_in(plant))
     }
 
-    /// Une bouchée de moins.
-    fn deplete(&mut self, plant: u32) {
-        if self.bites_left(plant) > 1 {
-            *self.bitten.entry(plant).or_default() += 1;
-        } else {
-            self.bitten.remove(&plant);
-            self.emptied.insert(plant, self.day);
-            self.events.push(WildEvent::Emptied { plant });
-        }
-    }
-
-    /// Une entamée s'est refaite pour l'aube, une vidée au bout de deux jours.
-    fn regrow(&mut self) {
-        self.bitten.clear();
-        let day = self.day;
-        self.emptied.retain(|_, eaten| day < *eaten + REGROWTH);
+    /// Une bouchée de moins. Vrai si la plante est vide.
+    fn deplete(&self, country: &mut Country, plant: u32) -> bool {
+        let today = country.clock().day();
+        country.plants.bite(plant, self.bites_in(plant), today)
     }
 
     /// Vitesse permise, en pour cent.
@@ -348,16 +322,17 @@ impl Wild {
     /// Ce que l'action contextuelle ferait maintenant. Au gîte, manger et boire passent d'abord le jour,
     /// dormir dès le crépuscule. À la surface d'une eau douce, on boit en nageant : dans un lac, et
     /// un petit corps au milieu des vasques profondes. Désaltéré, on ne se remet pas à boire ([`Wild::thirsty`]).
-    pub fn target(&self, s: &Senses) -> Target {
+    pub fn target(&self, s: &Senses, country: &Country) -> Target {
         let fresh = matches!(s.water, Some(Water::Fresh | Water::Foul));
         let drinks = self.thirsty(s) && (fresh || s.water.is_some() && !s.spring);
         if s.airborne || s.under || s.swimming && !(fresh && drinks) {
             Target::None
         } else if s.swimming {
             Target::Drink
-        } else if self.clock >= DUSK && self.den_near(s).is_some() {
+        } else if country.clock().is_late() && self.den_near(s).is_some() {
             Target::Rest
-        } else if self.meal_near(s).is_some() && !(fresh && drinks && self.thirst_first(s)) {
+        } else if self.meal_near(s, country).is_some() && !(fresh && drinks && self.thirst_first(s))
+        {
             Target::Eat
         } else if drinks {
             Target::Drink
@@ -395,7 +370,7 @@ impl Wild {
 
     /// Le joueur tel que les bêtes le perçoivent, à passer à `Herds::step`. `radius_mm` : la
     /// demi-longueur de son corps.
-    pub fn prey(&self, s: &Senses, radius_mm: i32) -> herds::Player {
+    pub fn prey(&self, s: &Senses, country: &Country, radius_mm: i32) -> herds::Player {
         herds::Player {
             id: herds::PLAYER,
             at: s.player,
@@ -405,10 +380,10 @@ impl Wild {
             // Mort, plus rien à chasser jusqu'à la reprise.
             sheltered: self.dead() || self.respite > 0 || self.den_near(s).is_some(),
             in_water: in_water(s),
-            night: self.clock >= NIGHT,
+            night: country.clock().is_night(),
             young: false,
             struck: None,
-            day: self.day,
+            day: self.day(),
         }
     }
 
@@ -422,13 +397,24 @@ impl Wild {
         self.blows.push(blow);
     }
 
-    /// Un pas. Sans effet une fois mort : voir [`Wild::retry`].
-    pub fn step(&mut self, s: &Senses) {
+    /// Un pas, après celui du pays ([`Country::step`]), qui a rendu `turn`. Rend la plante que cette vie
+    /// vient de vider. Mort, on entend encore le pays, et rien d'autre ne bouge : voir [`Wild::retry`].
+    fn step(&mut self, s: &Senses, country: &mut Country, turn: Option<Turn>) -> Option<u32> {
         let blows = std::mem::take(&mut self.blows);
+        self.heed(s, turn);
         if self.dead() {
-            return;
+            return None;
         }
         self.place = Some(s.player);
+        // Endormi, le corps vit au ralenti : ses besoins, ses maux et ses délais passent un pas sur huit,
+        // à l'heure du pays. Se lever, lui, se peut à chaque pas.
+        if self.sleeps() && s.fall == 0 && !country.clock().time().is_multiple_of(REST_PACE) {
+            let emptied = self.act(s, country);
+            for blow in blows {
+                self.suffer(s, blow);
+            }
+            return emptied;
+        }
         for left in [
             &mut self.respite,
             &mut self.stagger,
@@ -437,15 +423,15 @@ impl Wild {
         ] {
             *left = left.saturating_sub(1);
         }
-        self.act(s);
+        self.live_the_day();
+        let emptied = self.act(s, country);
         let around = self.around(s);
         self.vitals.tire(&around);
         self.relay(None);
         if self.dead() {
-            return;
+            return emptied;
         }
-        self.advance_clock(s);
-        let frost = frost(self.clock, DUSK, self.cold(s));
+        let frost = frost(country.clock().time(), DUSK, self.cold(s));
         self.vitals.chill(&around, frost);
         if !self.dead() {
             self.vitals.hurt(&around);
@@ -457,10 +443,33 @@ impl Wild {
         if !self.dead() {
             self.vitals.digest();
         }
+        emptied
+    }
+
+    /// Ce que le pays vient de passer. L'aube trouve dans son gîte celui qui y dormait.
+    fn heed(&mut self, s: &Senses, turn: Option<Turn>) {
+        self.events.extend(turn.map(|turn| match turn {
+            Turn::Dusk => WildEvent::Dusk,
+            Turn::Night => WildEvent::Night,
+            Turn::Dawn { day } => WildEvent::Dawn { day },
+        }));
+        if !matches!(turn, Some(Turn::Dawn { .. })) {
+            return;
+        }
+        self.dawns = self.dawns.saturating_add(1);
+        let slept = self.den_near(s).filter(|_| self.sleeps());
+        if let Some(den) = slept.filter(|den| !within(*den, self.den, DEN_REACH)) {
+            self.den = den;
+            self.events.push(WildEvent::Settled);
+        }
     }
 
     fn dead(&self) -> bool {
         self.vitals.over.is_some()
+    }
+
+    fn sleeps(&self) -> bool {
+        self.resting && !self.dead()
     }
 
     fn den_near(&self, s: &Senses) -> Option<Vec2> {
@@ -482,21 +491,23 @@ impl Wild {
     }
 
     /// Le repas à portée, si ce corps le digère et si la plante n'est pas vide.
-    fn meal_near(&self, s: &Senses) -> Option<Meal> {
-        let full = |m: &Meal| m.plant.is_none_or(|plant| self.bites_left(plant) > 0);
+    fn meal_near(&self, s: &Senses, country: &Country) -> Option<Meal> {
+        let left = |plant| self.bites_left(country, plant);
+        let full = |m: &Meal| m.plant.is_none_or(|plant| left(plant) > 0);
         let digests = |m: &Meal| self.vitals.body.digests(m.kind);
         s.meal.filter(|m| digests(m) && full(m))
     }
 
-    fn act(&mut self, s: &Senses) {
-        let target = self.target(s);
+    /// Rend la plante que ce pas vient de vider.
+    fn act(&mut self, s: &Senses, country: &mut Country) -> Option<u32> {
+        let target = self.target(s, country);
         let inside = self.den_near(s).is_some();
         if inside && !self.sheltered {
             self.events.push(WildEvent::Sheltered);
         }
         self.sheltered = inside;
         // On ne dort qu'à la tombée du jour, comme sur la rive.
-        self.resting = target == Target::Rest && s.acting && self.clock >= DUSK;
+        self.resting = target == Target::Rest && s.acting && country.clock().is_late();
         let sips = s.acting && target == Target::Drink && s.speed < 1_500;
         let salt = s.water == Some(Water::Salt);
         self.vitals.sip(sips && !salt);
@@ -508,15 +519,14 @@ impl Wild {
             }
         }
         let bite = self.vitals.chew(s.acting && target == Target::Eat);
-        let meal = self.meal_near(s).filter(|_| bite);
+        let meal = self.meal_near(s, country).filter(|_| bite);
         if let Some(meal) = meal {
             let value = (meal.food, meal.water);
             self.vitals.swallow(meal.kind, value, 100);
         }
         self.relay(None);
-        if let Some(plant) = meal.and_then(|meal| meal.plant) {
-            self.deplete(plant);
-        }
+        let plant = meal.and_then(|meal| meal.plant)?;
+        self.deplete(country, plant).then_some(plant)
     }
 
     fn around(&self, s: &Senses) -> Around {
@@ -538,34 +548,6 @@ impl Wild {
             sun: s.sun,
             swim_toll: SWIM_TOLL,
             thirst: if self.brine > 0 { BRINE_THIRST } else { 100 },
-        }
-    }
-
-    /// Jour, crépuscule, nuit, aube, puis le jour d'après.
-    fn advance_clock(&mut self, s: &Senses) {
-        let before = self.clock;
-        self.clock += if self.resting { REST_PACE } else { 1 };
-        let passed = |mark: u32| before < mark && self.clock >= mark;
-        let (dusk, night, dawn) = (passed(DUSK), passed(NIGHT), passed(DAWN));
-        if dusk {
-            self.events.push(WildEvent::Dusk);
-        }
-        if night {
-            self.events.push(WildEvent::Night);
-        }
-        if !dawn {
-            return;
-        }
-        self.clock -= DAWN;
-        self.day += 1;
-        self.wake_up();
-        self.regrow();
-        self.events.push(WildEvent::Dawn { day: self.day });
-        // Le gîte où l'on dormait quand l'aube est venue.
-        let slept = self.den_near(s).filter(|_| self.resting);
-        if let Some(den) = slept.filter(|den| !within(*den, self.den, DEN_REACH)) {
-            self.den = den;
-            self.events.push(WildEvent::Settled);
         }
     }
 
@@ -614,8 +596,9 @@ impl Wild {
     }
 
     /// Pas de répit après une reprise : trente secondes, et en Calme ce que la rive y ajoute.
+    /// Le jour n'y change rien.
     fn whole_respite(&self) -> u32 {
-        let grace = |temper| Pressure::of(self.day, temper).grace;
+        let grace = |temper| Pressure::of(1, temper).grace;
         RESPITE + grace(self.config.temper).saturating_sub(grace(Temper::Brisk))
     }
 
@@ -626,15 +609,14 @@ impl Wild {
     }
 
     /// Reprise après une mort, au dernier gîte où l'on a dormi : rend sa place, où poser le corps.
-    /// Réserves à moitié au moins, l'heure ramenée avant le crépuscule, le jour gardé. Rien tant
-    /// qu'on vit.
+    /// Réserves à moitié au moins. Rien tant qu'on vit. L'heure est au pays : voir
+    /// [`Country::turn_back`], à appeler ensuite.
     pub fn retry(&mut self) -> Option<Vec2> {
         if !self.dead() {
             return None;
         }
         self.vitals.revive();
         self.breathe();
-        self.clock = self.clock.min(RETRY_CLOCK);
         self.killer = None;
         self.blows.clear();
         (self.sheltered, self.resting) = (false, false);
@@ -644,8 +626,8 @@ impl Wild {
 
     /// La planète n'est plus celle de cette vie. Tout ce qui tient au lieu repart à neuf : le gîte
     /// redevient celui de la naissance (`WildConfig::home`), on est dehors, réveillé, sec, ni transi
-    /// ni accablé, avec un répit, et les plantes sont entières. Le jour, l'heure, la faim, la soif et
-    /// les maux restent, la mort aussi ; mais l'espèce qui a tué n'existe plus.
+    /// ni accablé, avec un répit. La faim, la soif et les maux restent, la mort aussi ; mais l'espèce
+    /// qui a tué n'existe plus. Le pays change de son côté : [`Country::resettle`].
     pub fn resettle(&mut self) {
         self.den = self.config.home;
         self.place = None;
@@ -653,8 +635,6 @@ impl Wild {
         self.respite = self.respite.max(self.whole_respite());
         self.vitals.dry_off();
         (self.sheltered, self.resting) = (false, false);
-        self.emptied.clear();
-        self.bitten.clear();
     }
 
     /// Remet les besoins à plein et soigne tout. Pour le monde ouvert de debug, jamais pour une partie.
@@ -665,11 +645,32 @@ impl Wild {
             (self.limp, self.brine) = (0, 0);
         }
     }
+}
 
-    /// Avance l'heure sans jouer. Pour les captures, les preuves et le debug, jamais pour une partie.
-    pub fn force_clock(&mut self, clock: u32) {
-        self.clock = clock.min(DAWN - 1);
+/// Un pas du pays, puis de toutes les vies qui y sont, dans l'ordre de la liste : c'est à l'appelant de
+/// garder toujours le même. Quand toutes sont mortes, le pays les attend.
+pub fn tick(country: &mut Country, lives: &mut [(&mut Wild, &Senses)]) {
+    let waits = !lives.is_empty() && lives.iter().all(|(wild, _)| wild.dead());
+    let turn = if waits { None } else { country.step() };
+    let mut emptied = Vec::new();
+    for (wild, s) in lives.iter_mut() {
+        emptied.extend(wild.step(s, country, turn));
     }
+    // Une plante vidée l'est pour tous : chacun l'apprend, qui que ce soit qui l'ait mangée.
+    for (wild, _) in lives {
+        let told = emptied
+            .iter()
+            .map(|plant| WildEvent::Emptied { plant: *plant });
+        wild.events.extend(told);
+    }
+}
+
+/// Peut-on jouer un autre pas dans la même image ? Oui tant que tous ceux qui sont là dorment, un au
+/// moins ; un mort ne dort pas. À redemander après chaque pas, bêtes comprises : le premier qui se lève
+/// arrête tout. Combien de pas par image, c'est l'affaire de l'appelant : l'état n'en dépend pas.
+pub fn leaps<'a>(lives: impl IntoIterator<Item = &'a Wild>) -> bool {
+    let mut lives = lives.into_iter().peekable();
+    lives.peek().is_some() && lives.all(Wild::sleeps)
 }
 
 /// Assez d'eau pour arrêter une bête qui n'y entre pas.

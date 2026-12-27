@@ -87,7 +87,7 @@ static func settle(
 	born.merge(about)
 	if state.get("age", "") == "shore" and not game.put_aside(".rive"):
 		return false
-	if not world.put_aside() or not world.write(born):
+	if not world.put_aside() or not world.write(OpenWorld.OpenSave.parted(born)):
 		return false
 	var kept := life(slot)
 	return kept.get("born", "") == body and kept.get("seed", "") == born["seed"]

@@ -22,10 +22,9 @@ const AWAY := 5000000
 ## À cette distance au plus du lieu de naissance, on y est (m) : un tronc peut décaler le corps.
 const AT_HOME := 15.0
 const PATIENCE := 220.0
-## Champs de `wild/save.rs`.
+## Champs de `country.rs`, puis de `wild/save.rs`.
+const LAND := {"time": 2, "day": 3, "emptied": 4}
 const KEYS := {
-	"clock": 1,
-	"day": 2,
 	"place": 3,
 	"place_y": 4,
 	"den": 5,
@@ -35,7 +34,6 @@ const KEYS := {
 	"killer": 14,
 	"hunger": 20,
 	"thirst": 21,
-	"emptied": 40,
 }
 const BEAST := 10
 
@@ -53,12 +51,15 @@ func _play() -> void:
 		_args[parts[0]] = parts[1] if parts.size() > 1 else ""
 	var path := str(_args.get("record", OpenWorld.SAVE))
 	var file := OpenWorld.book(path) if _args.has("record") else OpenWorld.plain(path)
-	var old := file.read()
+	var old := OpenWorld.OpenSave.joined(file.read())
+	if _fields(str(old.get("country", ""))).is_empty():
+		_end("no country of this version to move in " + path)
+		return
 	if str(old.get("life", "")).is_empty():
 		_end("no life to move in " + path)
 		return
 	var den := _move_away(old)
-	if not file.write(old):
+	if not file.write(OpenWorld.OpenSave.parted(old)):
 		_end("the forged life was not written")
 		return
 	var before := FileAccess.get_file_as_bytes(path)
@@ -82,11 +83,17 @@ func _play() -> void:
 func _move_away(old: Dictionary) -> Vector2i:
 	old["planet"] = OpenWorld.planet() - 1
 	old["x_mm"] = int(old["x_mm"]) + AWAY
-	if _args.has("record"):
-		old["day"] = DAY
+	old["day"] = DAY
+	var around := _fields(str(old["country"]))
+	var top: int = around.pop_front()[1]
+	var changes := func(pair: Array) -> bool: return not LAND.values().has(pair[0])
+	around = around.filter(changes)
+	around.append_array([[LAND["time"], CLOCK], [LAND["day"], DAY]])
+	around.append([LAND["emptied"], (DAY << 32) | PLANT])
+	old["country"] = _sealed(top, around)
 	var fields := _fields(str(old["life"]))
 	var head: int = fields.pop_front()[1]
-	var gone := ["clock", "day", "sheltered", "resting", "cause", "killer", "hunger", "thirst"]
+	var gone := ["sheltered", "resting", "cause", "killer", "hunger", "thirst"]
 	var codes := gone.map(func(key: String) -> int: return KEYS[key])
 	var den := Vector2i.ZERO
 	var kept := []
@@ -101,9 +108,8 @@ func _move_away(old: Dictionary) -> Vector2i:
 		elif pair[0] == KEYS["place"]:
 			pair[1] += AWAY
 		kept.append(pair)
-	kept.append_array([[KEYS["clock"], CLOCK], [KEYS["day"], DAY], [KEYS["sheltered"], 1]])
-	kept.append_array([[KEYS["resting"], 1], [KEYS["hunger"], HUNGER], [KEYS["thirst"], THIRST]])
-	kept.append([KEYS["emptied"], (DAY << 32) | PLANT])
+	kept.append_array([[KEYS["sheltered"], 1], [KEYS["resting"], 1]])
+	kept.append_array([[KEYS["hunger"], HUNGER], [KEYS["thirst"], THIRST]])
 	if _args.has("dead"):
 		kept.append_array([[KEYS["cause"], BEAST], [KEYS["killer"], 7]])
 	old["life"] = _sealed(head, kept)
@@ -147,14 +153,14 @@ func _is_told(world: Node3D) -> bool:
 
 func _reread(path: String, before: PackedByteArray, world: Node3D) -> void:
 	var file := OpenWorld.book(path) if _args.has("record") else OpenWorld.plain(path)
-	var now := file.read()
+	var now := OpenWorld.OpenSave.joined(file.read())
 	var marked: bool = int(now.get("planet", 0)) == OpenWorld.planet() and not now.has("moved")
 	_check("the save says this planet", marked)
 	var at := Vector2i(int(now.get("x_mm", 0)), int(now.get("y_mm", 0)))
 	_check("the save says this place", Vector2(at - world.place_mm()).length() < 5000.0)
 	var emptied := func(pair: Array) -> bool:
-		return pair[0] == KEYS["emptied"] and pair[1] & 0xFFFFFFFF == PLANT
-	_check("the plants are whole", not _fields(str(now.get("life", ""))).any(emptied))
+		return pair[0] == LAND["emptied"] and pair[1] & 0xFFFFFFFF == PLANT
+	_check("the plants are whole", not _fields(str(now.get("country", ""))).any(emptied))
 	var aside := false
 	for name: String in DirAccess.get_files_at(path.get_base_dir()):
 		if name.begins_with(path.get_file() + ".ancienne"):

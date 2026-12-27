@@ -52,11 +52,13 @@ func _run() -> void:
 			_fail("la carte n'est pas prête")
 			return
 	var player: PackedByteArray = ClassDB.class_call_static("CreatureBody", "sample", STARTER)
+	# Au quatrième jour : les espèces fortes ne sont plus tenues loin de la naissance.
+	var country: Object = ClassDB.instantiate("CountrySim")
+	country.open(world, PackedByteArray(), 4, false)
 	_sim = ClassDB.instantiate("HerdSim")
-	if not _sim.open(_ground, world, _options["site"], player, false):
+	if not _sim.open(_ground, country, _options["site"], player, false, PackedByteArray()):
 		_fail("pas de faune dans ce monde")
 		return
-	_sim.set_day(4)
 	var kept := _list()
 	if kept.is_empty():
 		_fail("aucune espèce")

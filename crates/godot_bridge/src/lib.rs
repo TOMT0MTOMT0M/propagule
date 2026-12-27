@@ -8,6 +8,7 @@ mod aloft;
 mod banks;
 mod body_rig;
 mod carcass;
+mod country;
 mod creature;
 mod deal;
 mod fauna;

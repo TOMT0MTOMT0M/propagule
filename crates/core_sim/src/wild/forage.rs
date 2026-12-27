@@ -2,10 +2,12 @@
 //! et du sol, en entiers. Le monde est découpé en carrés de [`SIDE_MM`] ; la carte dit ce qui pousse
 //! et combien, le sol ne fait que déplacer ou retirer une plante.
 //!
-//! Le semis ne sait rien de ce qui a été mangé : c'est [`Wild`] qui le tient ([`Wild::bites_left`]).
+//! Le semis ne sait rien de ce qui a été mangé : c'est le pays qui le tient ([`Eaten`]), et chaque
+//! corps y compte ses bouchées ([`Wild::bites_left`]).
 
 use super::water::basin_within;
 use super::{within, Meal, Wild};
+use crate::country::Country;
 use crate::planet::grid::{disc, CELL_MM};
 use crate::planet::height::Ground;
 use crate::planet::lakes::Lakes;
@@ -13,6 +15,7 @@ use crate::planet::{cell_at, fresh_level_mm, Biome, Climate, Water, WorldMap, DE
 use crate::shore::MEALS;
 use crate::slope::path::PERCH_PM;
 use crate::{woods, Rng, Vec2};
+use std::collections::BTreeMap;
 
 /// À incrémenter dès que le semis change : l'empreinte figée des tests change avec lui.
 pub const FORAGE_VERSION: u32 = 2;
@@ -34,7 +37,7 @@ const ROOT_MEAL: (i32, i32) = (600, 230);
 /// Numéros réservés à chaque carré : celui d'une plante est le carré × 4 + son rang.
 const STRIDE: u32 = 4;
 /// Un numéro de plante est plus petit que cela.
-pub(super) const PLANTS: u32 = (COLUMNS * ROWS) as u32 * STRIDE;
+pub(crate) const PLANTS: u32 = (COLUMNS * ROWS) as u32 * STRIDE;
 
 /// Places essayées pour une plante : d'abord vers le milieu du carré, à cette distance de son bord
 /// au moins, ce qui étale les plantes ; puis partout.
@@ -52,6 +55,64 @@ const RIM_MM: i32 = 1_000;
 const REACH_MM: i64 = 750;
 /// Entre deux plantes d'un même carré.
 const APART_MM: i64 = 6_000;
+
+/// Une plante vidée repousse à l'aube du jour qui vient tant de jours après.
+const REGROWTH: u32 = 2;
+/// Une plante entière. Deux corps n'y prennent pas les mêmes bouchées : on compte la part mangée.
+const WHOLE: u32 = 1_000_000;
+
+/// Ce qui a été mangé dans le pays, par qui que ce soit.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Eaten {
+    /// Plantes vidées, et le jour où elles l'ont été : moins de deux jours, le reste est oublié.
+    emptied: BTreeMap<u32, u32>,
+    /// Part prise aujourd'hui à des plantes encore bonnes. Non sauvegardée.
+    bitten: BTreeMap<u32, u32>,
+}
+
+impl Eaten {
+    /// Bouchées qui restent à cette plante pour une bouche qui en prend `bites` à une plante entière :
+    /// 0 si elle est vide, une au moins sinon.
+    pub fn left(&self, plant: u32, bites: u8) -> u8 {
+        if self.emptied.contains_key(&plant) {
+            return 0;
+        }
+        let taken = self.bitten.get(&plant).copied().unwrap_or(0);
+        let rest = WHOLE.saturating_sub(taken) * u32::from(bites);
+        ((rest + WHOLE / 2) / WHOLE).max(1) as u8
+    }
+
+    /// Une bouchée de moins, pour la même bouche. Vrai si c'était la dernière.
+    pub(super) fn bite(&mut self, plant: u32, bites: u8, today: u32) -> bool {
+        let last = self.left(plant, bites) <= 1;
+        if last {
+            self.bitten.remove(&plant);
+            self.emptied.insert(plant, today);
+        } else {
+            *self.bitten.entry(plant).or_default() += WHOLE / u32::from(bites);
+        }
+        last
+    }
+
+    /// Une entamée s'est refaite pour l'aube, une vidée au bout de deux jours.
+    pub(crate) fn regrow(&mut self, today: u32) {
+        self.bitten.clear();
+        self.emptied
+            .retain(|_, eaten| today < eaten.saturating_add(REGROWTH));
+    }
+
+    pub(crate) fn emptied(&self) -> impl Iterator<Item = (u32, u32)> + '_ {
+        self.emptied.iter().map(|(plant, day)| (*plant, *day))
+    }
+
+    pub(crate) fn empty(&mut self, plant: u32, day: u32) {
+        self.emptied.insert(plant, day);
+    }
+
+    pub(crate) fn forget_after(&mut self, today: u32) {
+        self.emptied.retain(|_, day| *day <= today);
+    }
+}
 
 /// Une plante à manger, telle que la graine la pose.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -235,12 +296,15 @@ pub fn squares_around(at: Vec2, radius: i32) -> Vec<u32> {
 pub fn at_hand<'a>(
     plants: impl IntoIterator<Item = &'a Plant>,
     wild: &Wild,
+    country: &Country,
     at: Vec2,
 ) -> Option<Meal> {
     let body = wild.vitals().body();
     plants
         .into_iter()
-        .filter(|plant| within(at, plant.at, body.mouth_reach()) && wild.bites_left(plant.id) > 0)
+        .filter(|plant| {
+            within(at, plant.at, body.mouth_reach()) && wild.bites_left(country, plant.id) > 0
+        })
         .min_by_key(|plant| {
             let far = crate::herds::apart(at, plant.at).dist_sq(Vec2::default());
             (!body.digests(plant.kind), far, plant.id)

@@ -33,7 +33,7 @@ Tous au début de `bestiary.rs`, aucun essayé en jeu.
 1. `world_key(graine, lieu, octets du corps de naissance)` nomme le fichier. Donner les octets **tels que la partie les garde** : réécrits dans un autre format, ils donneraient un autre voyage.
 2. `Bestiary::open(fichier, graine, lieu, corps de naissance)`. `None` seulement si le fichier **n'existe pas** ; présent mais vide, il est abîmé. Erreur `Damaged` : essayer le `.bak`, puis mettre de côté, puis seulement ouvrir avec `None`.
 3. Juste après, lire chaque `Form::sheet` avec `creature_mesh::sheet::Sheet::read`. Si l'une rend `SheetError::Newer`, appeler `seal()`. `is_sealed()` : une phrase, et rien ne s'écrit.
-4. Quatre fois par seconde : `Gaze::look(ms écoulées, Wild::clock, bêtes dans le cadre)`, puis `Bestiary::note` pour chaque signe. Un `Gaze` neuf par séance.
+4. Quatre fois par seconde : `Gaze::look(ms écoulées, Clock::time (du pays), bêtes dans le cadre)`, puis `Bestiary::note` pour chaque signe. Un `Gaze` neuf par séance.
 5. À chaque `note`, un `Meeting`, aussi pour un coup ou un corps touché :
    - `kind` : `Kind::of(espèce, écart, masse)`. Dans le pont (`godot_bridge/src/herds.rs`), l'espèce est dans la faune de `HerdSim`, l'écart est celui de `gap_at`, la masse est celle du joueur de référence du livre (`Book::player`), **pas** celle du joueur du jour ;
    - `sheet` : `Book::sheet(numéro)` ;

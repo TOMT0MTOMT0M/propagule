@@ -21,6 +21,7 @@ use creature_mesh::sheet::{Book, Draw, Found, SheetError};
 use creature_mesh::species::{Climate, Habitat, Reference, Species};
 use godot::prelude::*;
 
+use crate::country::{CountrySim, Land};
 use crate::fauna::{species_dictionary, standing_species};
 use crate::world_ground::{Seen, WorldGround};
 
@@ -226,6 +227,21 @@ impl World {
         })
     }
 
+    /// Le joueur tel que les bêtes le perçoivent : l'heure est au pays, le jour à sa vie.
+    fn player(&self, land: &Land, prey: Prey, at: Vec2, noise_mm: i32, in_water: bool) -> Player {
+        Player {
+            at,
+            radius_mm: self.radius_mm,
+            noise_mm,
+            in_water,
+            sheltered: prey.sheltered,
+            wounded: prey.wounded,
+            night: land.country.clock().is_night(),
+            day: land.seen_day(),
+            ..Player::default()
+        }
+    }
+
     /// Une espèce qui fuit ou s'approche en paix.
     fn is_peaceful(&self, number: u32) -> bool {
         let species = self.fauna.species.get(number as usize);
@@ -338,22 +354,36 @@ impl World {
 struct HerdSim {
     base: Base<RefCounted>,
     ground: Option<Gd<WorldGround>>,
+    country: Option<Gd<CountrySim>>,
     world: Option<World>,
     prey: Prey,
     bodies: Bodies,
 }
 
-/// L'état du joueur qui change la conduite des bêtes (`HerdSim.set_prey`).
+/// L'état du joueur qui change la conduite des bêtes (`HerdSim.set_prey`). La nuit est au pays.
 #[derive(Clone, Copy, Default)]
 struct Prey {
     sheltered: bool,
     wounded: bool,
-    night: bool,
+}
+
+impl HerdSim {
+    /// Le joueur, pour ce qui ne dépend que de sa place et de son jour.
+    fn at(&self, player: Vector2i) -> Player {
+        let held = self.country.as_ref().map(|country| country.bind());
+        let land = held.as_ref().and_then(|held| held.land.as_ref());
+        Player {
+            at: place(player),
+            day: land.map_or(0, Land::seen_day),
+            ..Player::default()
+        }
+    }
 }
 
 #[godot_api]
 impl HerdSim {
-    /// Tire la faune de la partie sur la carte de `ground`, qui doit être prête. `site` : le lieu de
+    /// Tire la faune de la partie sur la carte de `ground`, qui doit être prête. `country` : son pays,
+    /// déjà ouvert ; les bêtes y lisent la graine, le jour et la nuit. `site` : le lieu de
     /// naissance (`low_streets`…). `player` : la recette du joueur au départ, dont dépend la taille
     /// des espèces. `peaceful` : aucune espèce qui attaque, pour les preuves. `kept` : les espèces que la
     /// partie garde, ce qu'a rendu `kept()`, ou rien ; `recalled` dit ce qu'on y a lu. Faux si le reste
@@ -362,15 +392,16 @@ impl HerdSim {
     fn open(
         &mut self,
         ground: Gd<WorldGround>,
-        seed: i64,
+        country: Gd<CountrySim>,
         site: GString,
         player: PackedByteArray,
         peaceful: bool,
         kept: PackedByteArray,
     ) -> bool {
-        self.world = (ground.bind().known()).and_then(|known| {
+        let seed = country.bind().land.as_ref().map(|land| land.country.seed());
+        self.world = (ground.bind().known().zip(seed)).and_then(|(known, seed)| {
             World::new(
-                seed as u64,
+                seed,
                 known,
                 &site.to_string(),
                 player.as_slice(),
@@ -379,6 +410,7 @@ impl HerdSim {
             )
         });
         self.ground = Some(ground);
+        self.country = Some(country);
         self.world.is_some()
     }
 
@@ -425,29 +457,19 @@ impl HerdSim {
         self.told(species, World::adopt)
     }
 
-    /// Jour de partie, à partir de 1 : à l'ouverture, puis à chaque aube. Les espèces fortes
-    /// reviennent près de la naissance après le troisième.
-    #[func]
-    fn set_day(&mut self, day: i64) {
-        if let (Some(world), Ok(day)) = (&mut self.world, u32::try_from(day)) {
-            world.herds.set_day(day);
-        }
-    }
-
     /// Les espèces dont il faut bâtir le corps, la plus proche du joueur d'abord.
     #[func]
     fn wanted(&self, player: Vector2i) -> PackedInt32Array {
-        let wanted = self.world.iter().flat_map(|w| w.herds.wanted(&at(player)));
+        let here = [self.at(player)];
+        let wanted = self.world.iter().flat_map(|w| w.herds.wanted(&here));
         wanted.map(|number| number as i32).collect()
     }
 
     /// Les espèces encore à portée : un corps bâti d'une autre peut se rendre par `disembody`.
     #[func]
     fn in_reach(&self, player: Vector2i) -> PackedInt32Array {
-        let near = self
-            .world
-            .iter()
-            .flat_map(|w| w.herds.in_reach(&at(player)));
+        let here = [self.at(player)];
+        let near = self.world.iter().flat_map(|w| w.herds.in_reach(&here));
         near.map(|number| number as i32).collect()
     }
 
@@ -467,15 +489,11 @@ impl HerdSim {
         }
     }
 
-    /// Le joueur est à l'abri dans un gîte, blessé, et il fait nuit : dit aux bêtes à chaque `step`,
-    /// jusqu'au prochain appel. Tout est faux au départ.
+    /// Le joueur est à l'abri dans un gîte, blessé : dit aux bêtes à chaque `step`, jusqu'au prochain
+    /// appel. Tout est faux au départ.
     #[func]
-    fn set_prey(&mut self, sheltered: bool, wounded: bool, night: bool) {
-        self.prey = Prey {
-            sheltered,
-            wounded,
-            night,
-        };
+    fn set_prey(&mut self, sheltered: bool, wounded: bool) {
+        self.prey = Prey { sheltered, wounded };
     }
 
     /// Nombre d'espèces de la faune de la partie, numérotées à partir de 0. Pour le debug.
@@ -632,8 +650,8 @@ impl HerdSim {
         told.collect()
     }
 
-    /// Un pas. `speed` (m/s), `crouching` et `in_water` : ce que le joueur laisse percevoir. Une fiche
-    /// par bête éveillée : `id` (stable), `group`, `species`, `seed`, `at` (où poser son corps quand elle
+    /// Un pas, à l'heure du pays et au jour de la vie qui s'y joue. `speed` (m/s), `crouching` et
+    /// `in_water` : ce que le joueur laisse percevoir. Une fiche par bête éveillée : `id` (stable), `group`, `species`, `seed`, `at` (où poser son corps quand elle
     /// apparaît), `heading` (cap voulu, donné même à l'arrêt), `pace` (allure voulue, de 0 à 1, en
     /// part de sa pointe), `posture` (0 broute, 1 guette, 2 marche, 3 fuit, 4 menace, 5 charge,
     /// 6 chasse), `strikes` (son coup porte, à ce pas seulement), `wary` (elle regarde le joueur parce
@@ -651,20 +669,18 @@ impl HerdSim {
         let (Some(ground), Some(world)) = (&self.ground, &mut self.world) else {
             return Array::new();
         };
+        let held = self.country.as_ref().map(|country| country.bind());
+        let Some(land) = held.as_ref().and_then(|held| held.land.as_ref()) else {
+            return Array::new();
+        };
+        world.herds.set_day(land.country.clock().day());
         let ground = ground.bind();
         let Some(known) = ground.known() else {
             return Array::new();
         };
-        let players = [Player {
-            at: place(player),
-            radius_mm: world.radius_mm,
-            noise_mm: world.paces.noise_mm((speed * 1_000.0) as i32, crouching),
-            in_water,
-            sheltered: self.prey.sheltered,
-            wounded: self.prey.wounded,
-            night: self.prey.night,
-            ..Player::default()
-        }];
+        let speed = (speed * 1_000.0) as i32;
+        let noise = world.paces.noise_mm(speed, crouching);
+        let players = [world.player(land, self.prey, place(player), noise, in_water)];
         // Un carré par image : le semis d'un carré prend de 0,3 à 1 ms.
         if let Some(square) = world.herds.lacking(&players).first() {
             let group = world.sowing.sow(known, *square);
@@ -738,14 +754,6 @@ fn solid(place: &[i32], shape: &[f32], radius: f32) -> Body {
     }
 }
 
-/// Le joueur, pour ce qui ne dépend que de sa place.
-fn at(player: Vector2i) -> [Player; 1] {
-    [Player {
-        at: place(player),
-        ..Player::default()
-    }]
-}
-
 fn place(at: Vector2i) -> Vec2 {
     Vec2 { x: at.x, y: at.y }
 }
@@ -772,9 +780,12 @@ fn told(b: &Beast) -> VarDictionary {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use core_sim::country::Country;
     use core_sim::herds::apart;
     use core_sim::planet::grid::CELLS;
     use core_sim::planet::{basins_near, center_of, Basin};
+    use core_sim::vitals::{DAWN, NIGHT};
+    use core_sim::wild::{Senses, Wild, WildConfig};
     use creature_core::{encode, Recipe};
     use creature_mesh::families;
     use creature_mesh::species::species_of;
@@ -828,6 +839,29 @@ mod tests {
 
     fn born() -> Recipe {
         families::slab().unwrap()
+    }
+
+    /// Une vie neuve dans un pays au douzième jour : les bêtes reçoivent le jour de cette vie, dès
+    /// l'ouverture et à chaque pas, par le chemin de `HerdSim::step`. Sans vie, celui du pays.
+    #[test]
+    fn the_beasts_are_told_the_day_of_the_life_not_of_the_country() {
+        let world = world(&born(), &[]);
+        let mut land = Land::new(Country::from_day(1, 12));
+        let seen = |land: &Land| world.player(land, Prey::default(), Vec2::default(), 0, false);
+        assert_eq!(seen(&land).day, 12);
+        land.country.force_time(NIGHT);
+        let mut wild = land.settle(None, || Wild::new(WildConfig::default()));
+        assert_eq!(land.country.clock().day(), 13);
+        assert_eq!((seen(&land).day, seen(&land).night), (1, false));
+        for day in 2..5 {
+            land.country.force_time(DAWN - 1);
+            land.tick(&mut wild, &Senses::default());
+            assert_eq!(seen(&land).day, day);
+        }
+        let old = Wild::load(WildConfig::default(), &wild.save());
+        let mut land = Land::new(land.country);
+        land.settle(old, || unreachable!());
+        assert_eq!((seen(&land).day, land.country.clock().day()), (4, 16));
     }
 
     /// Ce que Godot lit d'une espèce, et le reste.

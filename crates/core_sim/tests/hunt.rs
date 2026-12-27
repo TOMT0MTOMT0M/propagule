@@ -1,12 +1,15 @@
 //! Tuer et manger une bête (spec 026, règles 19 à 22, 28 à 31, 35, 38 et 39), sans carte ni bêtes.
 
+mod solo;
+
 use core_sim::herds::{Load, PLAYER};
 use core_sim::hunt::{Bite, Carcass, Hunt, Outcome, Quarry, Shape, Sight};
 use core_sim::planet::WIDTH_MM;
 use core_sim::vitals::{Body, FLESH, FULL, WOUND};
-use core_sim::wild::{Meal, Senses, Wild, WildConfig, WildEvent, STAGGER};
+use core_sim::wild::{Meal, Senses, WildConfig, WildEvent, STAGGER};
 use core_sim::{Rng, Vec2};
 use creature_core::{Diet, Senses as BodySenses};
+use solo::Solo;
 use std::f32::consts::{FRAC_PI_2, PI};
 
 const PREY: u32 = 8;
@@ -911,7 +914,7 @@ fn the_same_story_ends_the_same_whatever_the_order_of_the_bodies() {
 #[test]
 fn fresh_flesh_feeds_the_omnivore_alone_and_never_sickens() {
     let eats = |diet: Option<Diet>, kind: u8| {
-        let mut wild = Wild::new(WildConfig {
+        let mut wild = Solo::new(WildConfig {
             body: Body {
                 senses: Some(BodySenses {
                     bite_pm: 24,

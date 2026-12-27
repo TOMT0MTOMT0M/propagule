@@ -21,10 +21,23 @@ const SMALL := 4
 const DEEP_WITHIN := 8.0
 ## On nage dès cette part du tirant d'eau, et un peu de marge (`walker.rs`, `FLOAT` sur `DRAFT` : 0,79).
 const AFLOAT := 0.84
+## La phrase d'essai de la nuit, et `_cut` avant la coupure.
+const READ := "Une phrase d'essai."
+const WAITS := -2
 
 var _life: Life
 var _into := ""
 var _bad: Array[String] = []
+## Images de règles de l'image affichée en cours, le plus vu, et leur total.
+var _image := -1
+var _calls := 0
+var _most := 0
+var _all := 0
+## L'image affichée où l'on se lève, l'heure d'alors, les images de règles d'après, celles de trop.
+var _cut := -1
+var _cut_hour := 0.0
+var _after := 0
+var _late := 0
 
 
 func _init(life: Node3D, into: String) -> void:
@@ -327,6 +340,72 @@ func _parch(below: float) -> void:
 		_life.now = _life._sim.call("tick", _life._senses(), 0.3)
 
 
+## La nuit dormie : plusieurs images de règles par image affichée, et une phrase garde sa durée.
+## Leur nombre, tenu par le budget, et le coût d'une image se lisent, sans se juger.
+func _hurried() -> void:
+	var night: GDScript = load("res://world/open_night.gd")
+	var pace: int = night.PACE
+	# En pleine nuit : ni sa phrase ni l'aube ne tombent pendant l'essai.
+	_life._sim.call("force_hour", 2.3)
+	_life.witness = _count
+	_life._say_words(READ)
+	_all = 0
+	var from := Time.get_ticks_usec()
+	var first := Engine.get_process_frames()
+	await _wait(3.0)
+	var real := float(Time.get_ticks_usec() - from) / 1000.0
+	var images := maxi(Engine.get_process_frames() - first, 1)
+	var each := float(_all) / images
+	print("LIFE: asleep, %.1f rule images an image, %.0f ms an image" % [each, real / images])
+	_check("the night leaps, still asleep", each > 1.5 and _life.is_resting())
+	_check("a phrase keeps its time", _life._told == READ)
+	# Sans budget : toutes les images de règles y passent, même sur une machine chargée.
+	var budget: int = night.get("budget")
+	night.set("budget", 1_000_000)
+	await _cut_short(pace)
+	night.set("budget", budget)
+	_life.witness = Callable()
+
+
+## On se lève à la troisième image de règles d'une même image affichée : plus un pas ne s'y joue.
+func _cut_short(pace: int) -> void:
+	# Un pas de règles par image de règles : plus vite, l'image finirait avant le pas du réveil.
+	var limit := Engine.max_fps
+	Engine.max_fps = 30
+	await _wait(0.5)
+	_check("eight rule images without a budget", _most == pace)
+	_cut = WAITS
+	for i in 60:
+		await get_tree().process_frame
+		if _cut != WAITS and _cut != Engine.get_process_frames():
+			break
+	print("LIFE: up at the third, %d more rule images, %d too late" % [_after, _late])
+	_check("who gets up stops the image", _cut >= 0 and _late == 0 and _after < pace - 3)
+	_check("awake", not _life.is_resting())
+	Engine.max_fps = limit
+	_life.held = true
+	await _wait(2.0)
+	_check("asleep again", _life.is_resting())
+
+
+## Une image de règles commence (`OpenLife.witness`), avant de lire la touche d'action.
+func _count(_at: Vector2, _shade: bool) -> void:
+	var image := Engine.get_process_frames()
+	if image != _image:
+		_image = image
+		_calls = 0
+	_calls += 1
+	_all += 1
+	_most = maxi(_most, _calls)
+	if _cut == WAITS and _calls == 3:
+		_cut = image
+		_cut_hour = _life.hour()
+		_life.held = false
+	elif _cut == image:
+		_after += 1
+		_late += int(_life.hour() != _cut_hour)
+
+
 func _sleep(world: Node3D) -> void:
 	_life._sim.call("force_hour", 1.95)
 	await world.travel(
@@ -337,6 +416,7 @@ func _sleep(world: Node3D) -> void:
 	_check("resting at the den", _life.is_resting())
 	await _picture("nuit")
 	print("LIFE: hour %.2f, heat %.2f" % [_life.hour(), _life.now["heat"]])
+	await _hurried()
 	_life._sim.call("force_hour", 2.97)
 	for i in 60:
 		if _life.heard.has(10):
@@ -354,11 +434,15 @@ func _reread() -> void:
 	var bytes := Marshalls.base64_to_raw(str(kept.get("life", "")))
 	var other: RefCounted = ClassDB.instantiate("WildSim")
 	var source: RefCounted = _life._world.land.ground.source
-	_check("save read again", other.call("open", source, _life._place, bytes))
+	var land: RefCounted = ClassDB.instantiate("CountrySim")
+	var told := Marshalls.base64_to_raw(str(kept.get("country", "")))
+	_check("country read again", land.call("open", _life._world._seed, told, 1, false))
+	_check("same country", land.call("save") == told)
+	_check("save read again", other.call("open", source, land, _life._place, bytes))
 	_check("same day", other.call("day") == 2)
 	_check("same bytes", other.call("save") == bytes)
 	bytes.resize(maxi(bytes.size() / 2, 1))
-	_check("a spoiled save is refused", not other.call("open", source, _life._place, bytes))
+	_check("a spoiled save is refused", not other.call("open", source, land, _life._place, bytes))
 
 
 func _fall(world: Node3D) -> void:
@@ -458,7 +542,10 @@ func _same_plants(when: String) -> void:
 	var missing := _missing()
 	var source: RefCounted = _life._world.land.ground.source
 	var other: RefCounted = ClassDB.instantiate("WildSim")
-	other.call("open", source, _life._place, PackedByteArray())
+	# Une vie neuve mènerait le vrai pays à l'aube : le sien est à part.
+	var land: RefCounted = ClassDB.instantiate("CountrySim")
+	land.call("open", _life._world._seed, PackedByteArray(), 1, false)
+	other.call("open", source, land, _life._place, PackedByteArray())
 	var wrong := 0
 	var count := 0
 	for square: int in _life._squares:

@@ -10,18 +10,20 @@ use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
 use std::sync::Arc;
 use std::thread::JoinHandle;
 
+use core_sim::country::Country;
 use core_sim::planet::height::Ground;
 use core_sim::planet::lakes::Lakes;
 use core_sim::planet::sky::{Birth, Moment};
 use core_sim::planet::{fresh_level_mm, WorldMap, WIDTH_MM};
 use core_sim::shore::Temper;
-use core_sim::vitals::{Body, DAWN, DUSK, FULL, NIGHT};
+use core_sim::vitals::{Body, FULL};
 use core_sim::wild::forage::{self, Plant};
 use core_sim::wild::water::{basin_within, Seek, Springs, FILM_MM};
-use core_sim::wild::{Blow, Senses, Water, Wild, WildConfig, WildEvent};
+use core_sim::wild::{self, Blow, Senses, Water, Wild, WildConfig, WildEvent};
 use core_sim::{Vec2, TICK_HZ};
 use godot::prelude::*;
 
+use crate::country::{clock_at, hour_of, CountrySim, Land};
 use crate::creature::senses_in;
 use crate::one_world::slot;
 use crate::weather::{self, later};
@@ -34,6 +36,11 @@ const NEAR_MM: i32 = 8_000;
 /// Décalage d'essai le plus grand de l'heure du ciel, en secondes : trente ans.
 const LEAD_S: i64 = 1_000_000_000;
 
+/// L'heure du pays, celle que lit le ciel.
+fn moment(country: &Country) -> Moment {
+    Moment::of(country.clock().day(), country.clock().time())
+}
+
 /// La vie d'une partie, l'eau de sa carte et les plantes déjà semées.
 struct Life {
     wild: Wild,
@@ -44,27 +51,25 @@ struct Life {
 }
 
 impl Life {
-    fn new(wild: Wild, springs: Springs, home: Vec2) -> Self {
+    fn new(wild: Wild, springs: Springs, home: Vec2, country: &Country) -> Self {
+        // Le matin où cette vie est née, au calendrier du pays.
+        let lived = wild.day() - 1;
+        let first = country.clock().day().saturating_sub(lived).max(1);
         Self {
             wild,
             springs,
             squares: BTreeMap::new(),
             births: [Birth {
                 at: on_map(home),
-                moment: Moment::of(1, 0),
+                moment: Moment::of(first, 0),
             }],
         }
     }
 
-    /// L'heure du pays, celle que lit le ciel.
-    fn moment(&self) -> Moment {
-        Moment::of(self.wild.day(), self.wild.clock())
-    }
-
     /// Ce que la bouche et le corps trouvent là, d'après la carte. Un carré que Godot n'a pas encore
     /// reçu (`plants`) n'offre rien : on ne mange que ce qui est dessiné.
-    fn look_around(&self, ground: &Ground<WorldMap>, s: &mut Senses) {
-        self.find_meal(s);
+    fn look_around(&self, ground: &Ground<WorldMap>, country: &Country, s: &mut Senses) {
+        self.find_meal(country, s);
         let reach = self.wild.vitals().body().mouth_reach();
         s.water = self.springs.at_hand(ground, s.player, reach);
         // Air du lieu, en dixièmes de degré ; la rigueur du froid s'en tire comme sur la rive.
@@ -72,22 +77,22 @@ impl Life {
         s.cold = (100 + (120 - s.warmth) / 4).clamp(70, 150);
     }
 
-    /// Un pas de règle. Une bouchée a pu vider la plante ; l'eau et l'air ne dépendent que de la place,
-    /// de la carte et de la bouche de ce corps : ni l'heure ni le pas n'y changent rien.
-    fn step(&mut self, s: &mut Senses) {
-        self.wild.step(s);
+    /// Une bouchée a pu vider la plante ; l'eau et l'air ne dépendent que de la place, de la carte et de la
+    /// bouche de ce corps : ni l'heure ni le pas n'y changent rien.
+    fn step(&mut self, land: &mut Land, s: &mut Senses) {
+        land.tick(&mut self.wild, s);
         s.fall = 0;
-        self.find_meal(s);
+        self.find_meal(&land.country, s);
     }
 
     /// Le repas à portée : tout ce qu'un pas de règle peut changer autour d'un corps qui n'a pas bougé.
-    fn find_meal(&self, s: &mut Senses) {
+    fn find_meal(&self, country: &Country, s: &mut Senses) {
         let near = forage::squares_around(s.player, NEAR_MM);
         let plants = near
             .iter()
             .filter_map(|square| self.squares.get(square))
             .flatten();
-        s.meal = forage::at_hand(plants, &self.wild, s.player);
+        s.meal = forage::at_hand(plants, &self.wild, country, s.player);
     }
 }
 
@@ -326,6 +331,8 @@ fn on_map(at: Vec2) -> Vec2 {
 struct WildSim {
     base: Base<RefCounted>,
     ground: Option<Gd<WorldGround>>,
+    /// Le pays où l'on vit : le même que celui des bêtes.
+    country: Option<Gd<CountrySim>>,
     life: Option<Life>,
     /// Le fil du semis, à la première demande ; il sert d'une vie à l'autre dans le même monde.
     sower: Option<Sower>,
@@ -380,18 +387,20 @@ impl WildSim {
     #[constant]
     const SETTLED: i64 = 21;
 
-    /// Ouvre une vie dans le monde de `ground`, dont la carte doit être prête. `place` : `home`
+    /// Ouvre une vie dans le monde de `ground`, dont la carte doit être prête, et dans `country`, déjà
+    /// ouvert, qui tient l'heure, le jour et les plantes mangées. `place` : `home`
     /// (Vector2i, mm : le gîte de naissance), `walk`, `cruise` (m/s), `safe_fall` (m). Facultatifs :
     /// `temper` (0 calme, 1 vive, 2 rude ; 1 par défaut), `mercy` (première mort offerte ; vrai par
     /// défaut), `hardy`, `senses` (`capabilities.senses`), `upkeep` (% de faim en plus), `moved`
     /// (`saved` vient d'une autre planète : `Wild::resettle`, ce qui tient au lieu repart à neuf). `saved` :
-    /// octets de `save()`, ou vide. Rend faux si la carte manque (`is_open` est alors faux), ou si ces
-    /// octets sont abîmés ou d'une version plus récente : une vie neuve est alors commencée, à
-    /// l'appelant de garder les anciens à part.
+    /// octets de `save()`, ou vide. Rend faux si la carte ou le pays manque (`is_open` est alors faux), ou
+    /// si ces octets sont abîmés ou d'une autre version : une vie neuve est alors commencée, à
+    /// l'appelant de garder les anciens à part. Une vie neuve naît à l'aube : `country` y passe.
     #[func]
     fn open(
         &mut self,
         ground: Gd<WorldGround>,
+        country: Gd<CountrySim>,
         place: VarDictionary,
         saved: PackedByteArray,
     ) -> bool {
@@ -435,19 +444,20 @@ impl WildSim {
         let springs = (ground.bind().known()).map(|known| Springs::read(known.map()));
         let home = config.home;
         self.ground = Some(ground);
-        let Some(springs) = springs else {
+        self.country = Some(country.clone());
+        let mut country = country;
+        let mut country = country.bind_mut();
+        let (Some(springs), Some(land)) = (springs, &mut country.land) else {
             self.life = None;
             return false;
         };
-        let mut old = (!saved.is_empty())
-            .then(|| Wild::load(config.clone(), saved.as_slice()))
-            .flatten();
+        let mut old = Wild::load(config.clone(), saved.as_slice());
         if let Some(wild) = old.as_mut().filter(|_| flag("moved", false)) {
             wild.resettle();
         }
         let sound = saved.is_empty() || old.is_some();
-        let wild = old.unwrap_or_else(|| Wild::new(config));
-        self.life = Some(Life::new(wild, springs, home));
+        let wild = land.settle(old, || Wild::new(config));
+        self.life = Some(Life::new(wild, springs, home, &land.country));
         sound
     }
 
@@ -488,7 +498,9 @@ impl WildSim {
             return VarDictionary::new();
         };
         let ground = ground.bind();
-        let Some(known) = ground.known() else {
+        let mut country = self.country.as_mut().map(|country| country.bind_mut());
+        let land = country.as_mut().and_then(|held| held.land.as_mut());
+        let (Some(known), Some(land)) = (ground.known(), land) else {
             return VarDictionary::new();
         };
         let player = senses.get("player").unwrap_or_default();
@@ -512,7 +524,7 @@ impl WildSim {
             sun: thousandths("sun"),
             ..Senses::default()
         };
-        life.look_around(known, &mut s);
+        life.look_around(known, &land.country, &mut s);
         if delta.is_finite() && delta > 0.0 {
             self.backlog += delta * f64::from(TICK_HZ);
         }
@@ -525,13 +537,14 @@ impl WildSim {
                 life.wild.refill();
                 s.fall = 0;
             }
-            life.step(&mut s);
+            life.step(land, &mut s);
             self.fall = 0;
         }
         self.backlog = self.backlog.min(1.0);
-        let mut state = describe(&life.wild);
+        let country = &land.country;
+        let mut state = describe(&life.wild, country);
         let gait = life.wild.gait(&s);
-        state.set("target", life.wild.target(&s) as i64);
+        state.set("target", life.wild.target(&s, country) as i64);
         let water = s.water.map_or(0, |water| match water {
             Water::Fresh => 1,
             Water::Foul => 2,
@@ -540,7 +553,7 @@ impl WildSim {
         state.set("water", water);
         state.set("gait", gait as i64);
         state.set("noise", gait.noise(s.crouching) as f32 / 1_000.0);
-        state.set("safe", life.wild.prey(&s, 0).sheltered);
+        state.set("safe", life.wild.prey(&s, country, 0).sheltered);
         state
     }
 
@@ -563,7 +576,8 @@ impl WildSim {
     /// `night`, `limping`, `salted`, `respite` (s) et `killer` (espèce, ou -1).
     #[func]
     fn state(&self) -> VarDictionary {
-        (self.life.as_ref()).map_or_else(VarDictionary::new, |life| describe(&life.wild))
+        let told = |life: &Life| self.read(|country| describe(&life.wild, country));
+        (self.life.as_ref().and_then(told)).unwrap_or_default()
     }
 
     /// Événements depuis le dernier appel : `type` (constantes), `detail` (sorte de plante, cause,
@@ -670,7 +684,10 @@ impl WildSim {
     #[func]
     fn bites_left(&self, plant: i64) -> i64 {
         let known = self.life.as_ref().zip(u32::try_from(plant).ok());
-        known.map_or(0, |(life, plant)| life.wild.bites_left(plant).into())
+        let left = known.and_then(|(life, plant)| {
+            self.read(|country| life.wild.bites_left(country, plant).into())
+        });
+        left.unwrap_or(0)
     }
 
     /// Portée de la bouche autour du corps, en m. 0 sans partie.
@@ -775,10 +792,29 @@ impl WildSim {
         told(found)
     }
 
-    /// Jour de partie, à partir de 1 : à dire à `HerdSim.set_day` à l'ouverture et à chaque aube.
+    /// La nuit dormie : vrai si l'on peut jouer une autre image de règles avant de dessiner. À redemander
+    /// après chacune, vie et bêtes jouées (`wild::leaps`).
+    #[func]
+    fn leaps(&self) -> bool {
+        self.life.as_ref().is_some_and(|l| wild::leaps([&l.wild]))
+    }
+
+    /// Jour du pays, à partir de 1 : pour l'affichage.
     #[func]
     fn day(&self) -> i64 {
-        (self.life.as_ref()).map_or(1, |l| l.wild.day().into())
+        (self.read(|country| country.clock().day().into())).unwrap_or(1)
+    }
+
+    fn read<T>(&self, look: impl FnOnce(&Country) -> T) -> Option<T> {
+        let held = self.country.as_ref()?.bind();
+        held.land.as_ref().map(|land| look(&land.country))
+    }
+
+    fn change(&mut self, act: impl FnOnce(&mut Country)) {
+        let mut held = self.country.as_mut().map(|country| country.bind_mut());
+        if let Some(land) = held.as_mut().and_then(|held| held.land.as_mut()) {
+            act(&mut land.country);
+        }
     }
 
     /// Le gîte où l'on se relèverait (mm).
@@ -793,12 +829,13 @@ impl WildSim {
     /// pas ouverte. L'heure saute après une mort et court au gîte : au rendu de lisser.
     #[func]
     fn weather(&self, at: Vector2i) -> VarDictionary {
-        let (Some(ground), Some(life)) = (&self.ground, &self.life) else {
+        let now = self.read(moment);
+        let (Some(ground), Some(life), Some(now)) = (&self.ground, &self.life, now) else {
             return VarDictionary::new();
         };
         let ground = ground.bind();
         let view = ground.view(&life.births);
-        let then = later(life.moment(), self.lead);
+        let then = later(now, self.lead);
         weather::told(view.map(|view| view.read(on_map(millimetres(at)), then)))
     }
 
@@ -807,12 +844,13 @@ impl WildSim {
     /// autant de fois qu'on l'écrit.
     #[func]
     fn next_rain(&self, at: Vector2i) -> i64 {
-        let (Some(ground), Some(life)) = (&self.ground, &self.life) else {
+        let now = self.read(moment);
+        let (Some(ground), Some(life), Some(now)) = (&self.ground, &self.life, now) else {
             return -1;
         };
         let ground = ground.bind();
         let view = ground.view(&life.births);
-        view.and_then(|view| view.next_rain(on_map(millimetres(at)), life.moment()))
+        view.and_then(|view| view.next_rain(on_map(millimetres(at)), now))
             .unwrap_or(-1)
     }
 
@@ -826,7 +864,12 @@ impl WildSim {
     /// Reprise après une mort : le corps est à reposer à `den()`. Faux s'il n'y a rien à reprendre.
     #[func]
     fn retry(&mut self) -> bool {
-        (self.life.as_mut()).is_some_and(|life| life.wild.retry().is_some())
+        let back = (self.life.as_mut()).is_some_and(|life| life.wild.retry().is_some());
+        if back {
+            // Seul dans le pays, l'heure est ramenée avant le crépuscule.
+            self.change(|country| country.turn_back(1));
+        }
+        back
     }
 
     /// Debug : les besoins à plein et le corps soigné. Rien une fois mort.
@@ -847,14 +890,13 @@ impl WildSim {
     /// Debug : avance l'heure de tant de secondes de jeu. L'aube vient au pas suivant.
     #[func]
     fn hasten(&mut self, seconds: f64) {
-        if let Some(life) = &mut self.life {
-            self.ahead += seconds.clamp(0.0, 600.0) * f64::from(TICK_HZ);
-            let more = self.ahead as u32;
-            self.ahead -= f64::from(more);
-            life.wild.force_clock(life.wild.clock() + more);
-        }
+        self.ahead += seconds.clamp(0.0, 600.0) * f64::from(TICK_HZ);
+        let more = self.ahead as u32;
+        self.ahead -= f64::from(more);
+        self.change(|country| country.force_time(country.clock().time() + more));
     }
 
+    /// Cette vie seule. L'heure, le jour et les plantes sont dans `CountrySim.save`.
     #[func]
     fn save(&self) -> PackedByteArray {
         let bytes = self.life.as_ref().map(|l| l.wild.save());
@@ -864,28 +906,12 @@ impl WildSim {
     /// Avance l'heure (même échelle que `hour`), pour les captures et les preuves.
     #[func]
     fn force_hour(&mut self, hour: f64) {
-        if let Some(life) = &mut self.life {
-            life.wild.force_clock(clock_at(hour));
-        }
+        self.change(|country| country.force_time(clock_at(hour)));
     }
 }
 
-const MARKS: [u32; 4] = [0, DUSK, NIGHT, DAWN];
-
-/// L'heure affichée, de 0 à 3, d'une horloge en pas ; et l'inverse.
-fn hour_of(clock: u32) -> f32 {
-    let mark = (0..3).rev().find(|k| clock >= MARKS[*k]).unwrap_or(0);
-    let (from, to) = (MARKS[mark], MARKS[mark + 1]);
-    mark as f32 + (clock - from) as f32 / (to - from) as f32
-}
-
-fn clock_at(hour: f64) -> u32 {
-    let hour = hour.clamp(0.0, 2.999);
-    let (from, to) = (MARKS[hour as usize], MARKS[hour as usize + 1]);
-    from + (f64::from(to - from) * hour.fract()) as u32
-}
-
-fn describe(wild: &Wild) -> VarDictionary {
+fn describe(wild: &Wild, country: &Country) -> VarDictionary {
+    let clock = country.clock();
     let body = wild.vitals();
     let [hunger, thirst, heat] = body.reserves().map(|v| v as f32 / FULL as f32);
     let death = wild.death();
@@ -894,9 +920,9 @@ fn describe(wild: &Wild) -> VarDictionary {
         "thirst" => thirst,
         "heat" => heat,
         "need" => i64::from(wild.needs_water()),
-        "hour" => hour_of(wild.clock()),
-        "day" => i64::from(wild.day()),
-        "night" => wild.clock() >= NIGHT,
+        "hour" => hour_of(clock.time()),
+        "day" => i64::from(clock.day()),
+        "night" => clock.is_night(),
         "sheltered" => wild.sheltered(),
         "resting" => wild.resting(),
         "wet" => body.soaked(),
@@ -970,19 +996,10 @@ mod tests {
     use core_sim::herds::apart;
     use core_sim::planet::sky::Sky;
     use core_sim::planet::{basins_near, DEPTH_MM};
+    use core_sim::vitals::{DAWN, NIGHT};
 
     fn sow(ground: &Ground<WorldMap>, square: u32) -> Vec<Plant> {
         forage::sow(ground, &Lakes::shared(ground.map()), square)
-    }
-
-    #[test]
-    fn the_hour_reads_as_on_the_shore_and_back() {
-        for (clock, hour) in [(0, 0.0), (DUSK, 1.0), (NIGHT, 2.0)] {
-            assert_eq!(hour_of(clock), hour);
-            assert_eq!(clock_at(f64::from(hour)), clock);
-        }
-        assert!(hour_of(DAWN - 1) > 2.99);
-        assert!(clock_at(9.0) < DAWN);
     }
 
     fn born_at(ground: &Ground<WorldMap>, home: Vec2) -> Life {
@@ -991,7 +1008,36 @@ mod tests {
             mercy: true,
             ..WildConfig::default()
         };
-        Life::new(Wild::new(config), Springs::read(ground.map()), home)
+        let country = Country::new(1);
+        Life::new(
+            Wild::new(config),
+            Springs::read(ground.map()),
+            home,
+            &country,
+        )
+    }
+
+    /// Dans un pays vieux, la trêve est au premier matin de la vie, relue des jours plus tard aussi.
+    #[test]
+    fn the_quiet_of_birth_is_on_the_first_morning_of_the_life() {
+        let world = slot(1);
+        let ground = world.get_or_init(|| Ground::world(1));
+        let home = ground.landing(ground.map().birthplaces()[0].1);
+        let config = WildConfig {
+            home,
+            ..WildConfig::default()
+        };
+        let quiet = |wild: Wild, land: &Land| {
+            Life::new(wild, Springs::read(ground.map()), home, &land.country).births[0].moment
+        };
+        let mut land = Land::new(Country::from_day(1, 9));
+        land.country.force_time(NIGHT);
+        let mut wild = land.settle(None, || Wild::new(config.clone()));
+        assert!(quiet(wild.clone(), &land) == Moment::of(10, 0));
+        land.country.force_time(DAWN - 1);
+        land.tick(&mut wild, &Senses::default());
+        assert_eq!((land.country.clock().day(), wild.day()), (11, 2));
+        assert!(quiet(wild, &land) == Moment::of(10, 0));
     }
 
     /// La vie lit son ciel à son heure et avec sa naissance, décalage compris ; et le lire, même des jours
@@ -1006,6 +1052,7 @@ mod tests {
         for (_, near) in map.birthplaces() {
             let home = ground.landing(near);
             let (mut read, mut left) = (born_at(ground, home), born_at(ground, home));
+            let [mut here, mut there] = [(); 2].map(|()| Land::new(Country::new(1)));
             let births = [Birth {
                 at: home,
                 moment: Moment::of(1, 0),
@@ -1015,7 +1062,7 @@ mod tests {
                     player: home,
                     ..Senses::default()
                 };
-                read.look_around(ground, &mut s);
+                read.look_around(ground, &here.country, &mut s);
                 let mut twin = s;
                 let view = View {
                     map,
@@ -1025,7 +1072,7 @@ mod tests {
                 // Les trois premières minutes, puis au-delà : la trêve, et sa fin.
                 let lead = i64::from(step) * 5;
                 let then = Moment::of(1, step).after(lead * i64::from(TICK_HZ));
-                let (weather, soil) = view.read(home, later(read.moment(), lead));
+                let (weather, soil) = view.read(home, later(moment(&here.country), lead));
                 assert_eq!(weather, sky.weather(map, home, then, &births));
                 assert_eq!(soil, sky.soil(map, home, then, &births));
                 if lead < 180 {
@@ -1034,12 +1081,13 @@ mod tests {
                 let free = sky.weather(map, home, then, &[]);
                 spared += i32::from(free.rain > weather.rain);
                 rains += i32::from(weather.rain > 0);
-                read.step(&mut s);
-                left.step(&mut twin);
+                read.step(&mut here, &mut s);
+                left.step(&mut there, &mut twin);
                 assert_eq!(s, twin);
             }
             assert_eq!(read.wild, left.wild);
             assert_eq!(read.wild.save(), left.wild.save());
+            assert_eq!(here.country, there.country);
         }
         assert!(rains > 0 && spared > 0, "{rains} rains, {spared} spared");
     }
@@ -1058,6 +1106,8 @@ mod tests {
             life
         };
         let (mut new, mut old) = (life(), life());
+        // Un pays chacune : l'une ne mange pas les plantes de l'autre.
+        let [mut here, mut there] = [(); 2].map(|()| Land::new(Country::new(1)));
         let plants = new.squares.values().flatten().take(12);
         let mut stops: Vec<Vec2> = plants.map(|plant| plant.at).collect();
         let water = new.springs.nearest(ground, home, 8_000_000);
@@ -1074,13 +1124,13 @@ mod tests {
                     ..Senses::default()
                 };
                 let (mut a, mut b) = (seen, seen);
-                new.look_around(ground, &mut a);
-                old.look_around(ground, &mut b);
+                new.look_around(ground, &here.country, &mut a);
+                old.look_around(ground, &there.country, &mut b);
                 for _ in 0..frame % 11 {
-                    new.step(&mut a);
-                    old.wild.step(&b);
+                    new.step(&mut here, &mut a);
+                    there.tick(&mut old.wild, &b);
                     b.fall = 0;
-                    old.look_around(ground, &mut b);
+                    old.look_around(ground, &there.country, &mut b);
                     assert_eq!(a, b);
                 }
                 let events = new.wild.drain_events();
@@ -1095,7 +1145,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(new.wild, old.wild);
+        assert_eq!((new.wild, here.country), (old.wild, there.country));
         assert!(
             ate > 20 && emptied > 5 && drank > 0,
             "{ate} bites, {emptied} plants emptied, {drank} sips"

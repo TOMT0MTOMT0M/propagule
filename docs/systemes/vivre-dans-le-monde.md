@@ -4,6 +4,9 @@
 
 ## Ce que ça fait
 
+- **Le pays et les vies** (`clock`, `country`, règle 81 de la spec 018). L'heure, le jour et les plantes mangées sont au pays ; une vie les lit et y mord. Le pays avance d'un pas, puis chaque vie joue le sien (`wild::tick`). Plusieurs vies partagent la même heure et les mêmes plantes : deux bouches vident une plante ensemble, chacune à sa taille.
+- **La nuit.** Quand tous ceux qui sont dans le pays dorment, une image affichée joue huit images de règles au lieu d'une : corps, vie et bêtes ensemble, jusqu'à l'aube (26 s). Aucun pas n'est sauté, l'aube est celle d'une nuit jouée à vitesse normale. Le premier qui se lève arrête tout, au milieu même d'une image ; une bête qui rôde près du gîte n'arrête rien. Phrases, souffle du dormeur et sons gardent leur temps : les images de rattrapage n'ont ni son ni bête nouvelle (`open_herds.gd`, `hushed`), et la phrase d'une première mort rattrapée rend la vitesse normale. Un seul veille : la nuit garde sa vitesse. Le corps endormi vit huit fois moins vite (plaie, maladie, soin, froid) : une nuit l'use de 26 s, à toute vitesse d'affichage ; les bêtes, elles, vivent la nuit entière. Réglages, dans `godot/world/open_night.gd`, sans effet sur l'état : `PACE`, huit images au plus, et `budget`, 20 ms de rattrapage par image ; machine chargée, la nuit dure un peu plus et reste fluide. Règle : `wild::leaps`, par `WildSim.leaps()`. Provisoire. **Coût, relevé machine chargée, petite fenêtre, réglage bas, avant le budget : 58 ms par image pour 5,5 fois plus vite.**
+- **Une vie compte ses jours** depuis le sien : au dixième jour du pays, une vie neuve vit son premier, sans soleil qui accable ni eau croupie qui rend malade.
 - **Le corps, une seule fois** (`vitals`). Faim, soif, chaleur, jeûne, noyade, mouillé, blessure, chute, coup de chaleur, maladie, bouchée, gorgée, coût et bruit des allures, mort et première mort rattrapée. La rive et le monde ouvert appellent les mêmes fonctions avec les mêmes valeurs. La rive garde ses chasseurs, ses plantes et ses mottes, ses présages, son horloge qui finit à l'aube et le format de sa sauvegarde.
 - **Le jour tourne en rond.** Crépuscule à 6 min 30, nuit à 7 min 30, aube à 10 min, puis le jour d'après, sans écran. Dormir au gîte dès le crépuscule fait passer la nuit en vingt-cinq secondes environ.
 - **Une bête touche.** Le premier coup blesse (60 s), un second avant que la plaie se ferme tue. Après un coup qui blesse, aucun autre ne porte pendant 2 s. À +2, la première blessure fait aussi boiter 20 s (30 points d'allure en moins). Aucun coup ne porte au gîte, dans le répit, en l'air, ni dans l'eau (nage, ou plus de 0,55 m) si la bête est à +1 ou moins. Là, les bêtes elles-mêmes renoncent : une territoriale menace, sans charger ni poursuivre, même attaquée (`fauna::react`).
@@ -16,7 +19,7 @@
 - **Au gîte.** Le jour, manger et boire ce qui est à portée passent d'abord ; dès le crépuscule, dormir. On est à l'abri dans les deux cas.
 - **Voir son corps au gîte.** La caméra est celle de la rive (`shore_camera.gd`), à quelques écarts près. L'œil posé compte les racines fines, qui n'arrêtent rien mais cachent le corps, et peut se mettre dehors, face à l'entrée, si le corps remplit l'abri (`open_den_room.gd`). Autour du corps, il se rapproche avant qu'une racine ne passe entre eux, et reprend son recul doucement ; un corps qui part vers l'œil posé dehors le mène devant lui au lieu de le dépasser (`open_camera.gd`). Au réveil, s'il n'y a pas de place derrière le corps, la vue et les commandes partent du côté où l'œil est : sortir, c'est alors venir vers soi. S'endormir juge les places de l'œil sur une dizaine d'images. Se retourner au fond prend sept à dix secondes à un corps de 730 kg à 1,7 t : mesuré au banc sans affichage (sol plat, pattes de 0,3 à 2 m), pas en jeu. Preuve : `godot/world/den_camera_proof.gd` (`--into=<dossier>` obligatoire), `DEN CAMERA: PASS`. En fenêtre le 27/12 : le petit corps (5,8 kg) passe.
 - **Limite : le gîte est trop petit pour un grand corps.** Au banc, la vue reste nette jusqu'à 186 kg (patte de 0,95 m). Au-delà, l'œil n'a plus la place de se tenir entre le corps et les parois : à 217 kg, en fenêtre, il entre dans la paroi une à six images à chaque passage de l'entrée, et ne se pose pas devant le corps au réveil. C'est l'abri qu'il faudra agrandir, pas la caméra (lot à part). `--body=grand` rend `DEN CAMERA: LIMIT` avec le poids, et non un échec, si rien d'autre que la vue ne manque.
-- **Mourir.** La cause est toujours dite, avec le nom de l'espèce si une bête a tué ([la règle](especes-du-monde.md#le-nom-dune-espèce)). La mort s'écrit aussitôt : on peut quitter devant son voile. On se relève au dernier gîte où l'on dormait quand l'aube est venue ; y passer ne suffit pas. Réserves à moitié au moins, l'heure ramenée une minute et demie avant le crépuscule si elle était plus tardive, le jour gardé, 30 s de répit (60 s en Calme). La première mort est rattrapée sur place, une fois.
+- **Mourir.** La cause est toujours dite, avec le nom de l'espèce si une bête a tué ([la règle](especes-du-monde.md#le-nom-dune-espèce)). La mort s'écrit aussitôt : on peut quitter devant son voile. On se relève au dernier gîte où l'on dormait quand l'aube est venue ; y passer ne suffit pas. Réserves à moitié au moins, l'heure ramenée une minute et demie avant le crépuscule si elle était plus tardive et si l'on est seul dans le pays, le jour gardé, 30 s de répit (60 s en Calme). La première mort est rattrapée sur place, une fois.
 - **Dehors la nuit.** Tapi, au sec et sous un couvert, le froid du lieu est plafonné à 100 % : qui a chaud au crépuscule finit la nuit avec 10 % de chaleur, partout. Debout ou mouillé, on meurt de froid avant l'aube, même au froid ordinaire ; tapi au sec mais à découvert, on ne survit qu'à moins de 110 %.
 
 ## En jeu
@@ -32,7 +35,7 @@ Lancer : `godot --path godot -- --world=open --seed=1`. Code : `godot/world/open
 - **Gîte de naissance** : posé sur le sol sec le plus plat, de 7 à 25 m du lieu de naissance (`WildSim.den_site`). Racines, ou glace sur la banquise.
 - **Mort** : voile, cause, puis l'action pour se relever au gîte. Une bête est dite par son nom si `HerdSim.body` le donne (`name`), « bête » sinon, puis par ses pattes et son poids.
 - **Coups** : signal `struck` de `open_herds.gd`, s'il existe.
-- **Sauvegarde** : clé `life` (base64) de `partie-monde.sav`. Une sauvegarde sans elle se lit encore ; une vie illisible est copiée dans `partie-monde.sav.abimee` avant d'en commencer une neuve ; si la copie échoue, rien ne s'écrit tant qu'elle n'a pas réussi. Clé `species` : les espèces déjà bâties de la partie ([especes-du-monde.md](especes-du-monde.md#une-partie-garde-ses-espèces)).
+- **Sauvegarde** : `partie-monde.sav` a l'en-tête, la somme et la copie `.bak` d'une partie de lignée : un seul caractère changé, et la copie prend le relais. Dedans, deux parties : `world` (planète, graine, lieu, espèces, corps de départ, `day`, et `country` : heure, jour, plantes, en base64) et `lives`, une par joueur (corps, place, et `life` : jours vécus, besoins et gîte, en base64). Ce jeu joue la première et récrit les autres telles quelles. Un pays que la règle refuse recommence à l'aube de `day`, la vie intacte ; une vie refusée renaît à l'aube dans le même pays. Dans les deux cas le fichier et sa `.bak` sont d'abord copiés sous `.abimee` ; si une copie échoue, rien ne s'écrit tant qu'elle n'a pas réussi. Clé `species` : les espèces déjà bâties de la partie ([especes-du-monde.md](especes-du-monde.md#une-partie-garde-ses-espèces)). La sauvegarde du debug n'est pas une partie de joueur : rien ne la protège.
 - **Reposé ailleurs** (retour au gîte, carte du debug) : pendant 1,5 s, le contact avec le sol n'est pas une chute.
 - **Debug** : [debug-monde-ouvert.md](debug-monde-ouvert.md), par `WildSim.refill`, `set_untouchable`, `hasten` et `force_hour`.
 - **Preuve** : `--life=<dossier>` joue seul manger, boire, la nuit, la sauvegarde, la mort et la reprise, dépose des images et écrit `LIFE: PASS`. À la fin, un petit corps nage et boit au milieu de la première vasque assez profonde pour lui, à 1 200 m au plus. L'eau côté écran (repère, recherche, geste, nage) se prouve aussi sans affichage : `godot --headless --path godot --script res://world/open_drink_proof.gd`, `DRINK: PASS`. Avec `--race=<secondes>` (40 au moins) et `--site=two_water_lake`, il court sous les arbres à la place, recentrages et voyages compris, et compare à chaque image le couvert dit à la règle à celui des bois, puis les plantes dessinées à un semis direct : zéro écart, sinon `LIFE: FAIL`.
@@ -84,10 +87,10 @@ Manque :
 « Nouvelle lignée » mène au globe, à la cellule, à l'Étiage, à La Trame, puis au monde ouvert, avec le corps composé (décisions 147, 149, 150). `game/open_door.gd` écrit la vie, `open_world.gd` la joue.
 
 - **Deux fichiers par lignée.** `partie-<lignée>.sav` garde la cellule, puis l'ancienne rive si l'on y va ; `partie-<lignée>.sav.monde` garde la vie du monde ouvert. Aucun n'écrit dans l'autre. « Continuer » regarde d'abord le second.
-- **Le second fichier** a l'en-tête, la somme et la copie `.bak` d'une partie (`save_file.gd`), à l'âge `world`. À la naissance : `seed`, `site`, `lineage`, `temper`, `cell`, `trame` (choix, robe, penchants), `body` (la recette d'aujourd'hui) et `born` (celle du départ, pour toujours : elle règle la taille des espèces). Ensuite : place, cap, `life`, `day`, `species` (les espèces déjà bâties, et le joueur à qui elles se mesurent). Il est écrit et relu avant l'attente : une coupure pendant le chargement ne perd pas le corps. S'il ne peut pas l'être, la porte reste fermée, un écran le dit et propose de réessayer ou de revenir au menu.
+- **Le second fichier** a l'en-tête, la somme et la copie `.bak` d'une partie (`save_file.gd`), à l'âge `world`. À la naissance : `seed`, `site`, `lineage`, `temper`, `cell`, `trame` (choix, robe, penchants), `body` (la recette d'aujourd'hui) et `born` (celle du départ, pour toujours : elle règle la taille des espèces). Rangé en `world` et `lives` comme `partie-monde.sav` (`godot/world/open_save.gd`, `parted` et `joined`). Ensuite, au monde : `country`, `day`, `species` (les espèces déjà bâties, et le joueur à qui elles se mesurent) ; à la vie : place, cap, `life`. Il est écrit et relu avant l'attente : une coupure pendant le chargement ne perd pas le corps. S'il ne peut pas l'être, la porte reste fermée, un écran le dit et propose de réessayer ou de revenir au menu.
 - **Écriture sûre** (`save_file.gd`), la même pour les parties, ces vies et `partie-monde.sav` : fichier temporaire, relu ; la partie d'avant devient `.bak` par renommage, la neuve prend sa place. À chaque instant, l'une des deux se lit. Un échec se dit au joueur, et le premier départ (menu, quitter, croix de la fenêtre) est retenu une fois. Un fichier tenu par un autre programme n'est pas un fichier abîmé : on le redemande 0,2 s, puis le menu dit « Occupée par un autre programme » ; rien n'est lu à sa place ni écrit par-dessus. Godot ne sait pas forcer le disque à écrire son propre cache : une coupure de courant peut abîmer la neuve, `.bak` prend alors le relais.
 - **Autre version du monde** (`SAVE_VERSION`) : la naissance et les espèces sont gardées, la place et les besoins sont oubliés. La lignée reprend au premier jour, à son lieu ; l'ancien fichier est copié `.ancienne`.
-- **Autre planète** (`PLANET_VERSION`, clé `planet`, vie de lignée comme vie sans lignée) : une place gardée pourrait être au fond d'un lac ou dans une paroi. Le corps, le jour, l'heure, la faim, la soif, les plaies et les maladies restent. Ce qui tient au lieu repart à neuf : on reprend au lieu de naissance, dehors, réveillé et sec, ni transi ni accablé, avec trente secondes de répit et un gîte neuf ; toutes les plantes ont repoussé. Une vie morte à ce moment-là le reste, et se relève au gîte de naissance ; la bête qui l'a tuée n'est plus nommée. Une phrase le dit à la reprise, ou sous le voile. Si la règle ne s'ouvre pas, l'ancienne planète reste écrite, sans place. L'ancien fichier et son `.bak` sont copiés `.ancienne` avant la première écriture. Une vie sans la clé vient de la planète 7. Une montée de `HEIGHT_VERSION` seule garde les places, c'est voulu : elle ne change que le détail du sol. Code : `_on_this_planet` (`open_world.gd`), `moved` de `WildSim.open`, `Wild::resettle`. Preuve : `godot/world/planet_change_proof.gd` (vraie ouverture, `PLANET CHANGE: PASS`), **pas encore lancée**.
+- **Autre planète** (`PLANET_VERSION`, clé `planet`, vie de lignée comme vie sans lignée) : une place gardée pourrait être au fond d'un lac ou dans une paroi. Le corps, le jour, l'heure, la faim, la soif, les plaies et les maladies restent. Ce qui tient au lieu repart à neuf : on reprend au lieu de naissance, dehors, réveillé et sec, ni transi ni accablé, avec trente secondes de répit et un gîte neuf ; toutes les plantes ont repoussé. Une vie morte à ce moment-là le reste, et se relève au gîte de naissance ; la bête qui l'a tuée n'est plus nommée. Une phrase le dit à la reprise, ou sous le voile. Si la règle ne s'ouvre pas, l'ancienne planète reste écrite, sans place. L'ancien fichier et son `.bak` sont copiés `.ancienne` avant la première écriture. Une vie sans la clé vient de la planète 7. Une montée de `HEIGHT_VERSION` seule garde les places, c'est voulu : elle ne change que le détail du sol. Code : `_on_this_planet` (`open_world.gd`), `moved` (`open_save.gd`), `moved` de `WildSim.open`, `Wild::resettle`. Preuve : `godot/world/planet_change_proof.gd` (vraie ouverture, `PLANET CHANGE: PASS`), **pas encore lancée**.
 - **`save_file.gd` ne gagne aucun âge.** Une version d'avant met de côté comme illisible un âge inconnu. Elle ignore le fichier `.monde` et rouvre la dernière cellule ou la rive.
 - **Même graine, même lieu** dans la cellule et dans le monde ouvert. Une partie sans lieu prend les Basses rues, comme sur la rive.
 - **Sens, faim, allure** : `open_world.gd` expose `build` (`senses`, `upkeep`, `temper`, clés de `WildSim.open`), recalculé à chaque ouverture depuis `trame`, comme sur la rive. `open_life.gd` le lit (`_body_told`). L'allure des troupeaux demande un paramètre du pont.
@@ -107,14 +110,19 @@ Manque en jeu : creuser une racine n'a pas de geste, boiterie sans animation pro
 ## Pour le pont
 
 ```rust
+// Le pays d'abord. Des octets abîmés, d'une autre version ou d'une autre graine rendent `None` : garder
+// le fichier à part et le dire, ne jamais l'écraser ; le pays repart à l'aube du jour connu.
+let mut country = Country::load(seed, &land).unwrap_or_else(|| Country::from_day(seed, day));
 let config = WildConfig { home, temper, mercy, body: Body { walk, cruise, safe_fall, hardy, senses, upkeep } };
-// Une vie neuve seulement sans sauvegarde. Des octets abîmés, ou d'une version plus récente, rendent
-// `None` : garder le fichier à part et le dire, ne jamais l'écraser.
-let mut wild = if bytes.is_empty() { Wild::new(config) } else { Wild::load(config, &bytes)? };
-herds.set_day(wild.day()); // dès l'ouverture, pas seulement à l'aube
+// Une vie neuve naît à l'aube si elle est seule (`present` à 1) ; à plusieurs, à l'heure des autres.
+let mut wild = match Wild::load(config.clone(), &bytes) {
+    Some(wild) => wild,
+    None => { country.dawn_for_newborn(present); Wild::new(config) }
+};
 
 // À chaque image, un appel par coup reçu, même s'il n'y a pas de pas de règle à cette image :
-for beast in herds.step(delta, &[wild.prey(&senses, radius_mm)], &mut terrain) {
+herds.set_day(country.clock().day());
+for beast in herds.step(delta, &[wild.prey(&senses, &country, radius_mm)], &mut terrain) {
     if beast.strikes {
         wild.strike(Blow { species: beast.species, gap: gap_of(beast.species) });
     }
@@ -124,18 +132,19 @@ let springs = Springs::read(ground.map());
 // Quand le corps change de carré ; peut se faire sur un autre fil. À garder par carré.
 let plants: Vec<Plant> = forage::squares_around(at, 60_000).into_iter()
     .flat_map(|square| forage::sow(&ground, &lakes, square)).collect();
-// À dessiner : `kind`, `at` (mm du monde), et `wild.bites_left(plant.id)` (0 : vide).
+// À dessiner : `kind`, `at` (mm du monde), et `wild.bites_left(&country, plant.id)` (0 : vide).
 
 // Trente fois par seconde (TICK_HZ) :
-senses.meal = forage::at_hand(&plants, &wild, at);
+senses.meal = forage::at_hand(&plants, &wild, &country, at);
 senses.water = springs.at_hand(&ground, at, wild.vitals().body().mouth_reach());
-wild.step(&senses);      // place, allure, eau, chute, air ; repas, eau et gîte à portée
+// Un pas du pays, puis de tous ceux qui y sont, toujours dans le même ordre :
+wild::tick(&mut country, &mut [(&mut wild, &senses)]);
 for event in wild.drain_events() {
-    // Emptied { plant } : la montrer vide. Dawn { day } : herds.set_day(day), et relire `bites_left`,
-    // des plantes ont repoussé. Died { cause, by } : la phrase, avec le nom de l'espèce `by`.
+    // Emptied { plant } : la montrer vide. Dawn { day } : relire `bites_left`, des plantes ont repoussé.
+    // Died { cause, by } : la phrase, avec le nom de l'espèce `by`.
 }
-// Après la mort, au choix du joueur :
-if let Some(den) = wild.retry() { /* poser le corps à `den` */ herds.arrive(); }
+// Après la mort, au choix du joueur. `present` : les joueurs du pays, lui compris ; un en solo.
+if let Some(den) = wild.retry() { country.turn_back(present); /* poser le corps à `den` */ herds.arrive(); }
 ```
 
 - **Le corps bâti dans la phase cellule** (`build`). Si `open_world.gd` porte un dictionnaire `build`, `open_life.gd` recopie trois clés dans ce qu'il dit à `WildSim.open`. Il est lu une fois, à l'ouverture de la vie (`open_life.open`) : le poser avant. Une clé absente ne change rien. Un corps incarné par le menu de debug (`wear`) ne le reçoit pas : il garde ses propres sens, sa faim et l'allure ordinaire.
@@ -147,11 +156,11 @@ if let Some(den) = wild.retry() { /* poser le corps à `den` */ herds.arrive(); 
 - `senses.fall` ne vaut qu'un pas : le garder jusqu'au prochain, comme `ShoreSim`.
 - « À portée » : `wild.vitals().body().mouth_reach()` pour la bouche, 2,6 m pour un gîte. Le gîte de naissance et le dernier où l'on a dormi sont connus de la règle ; `senses.den` ne sert que pour les autres.
 - Un repas refusé par le régime : `body().digests(kind)` est faux. Le geste passe alors à l'eau, s'il y en a.
-- `Meal::plant` porte le numéro de la plante semée : `Wild` compte ses bouchées. `None` pour ce que l'appelant gère lui-même (une charogne).
+- `Meal::plant` porte le numéro de la plante semée : le pays compte ce qu'on y prend (`Country`). `None` pour ce que l'appelant gère lui-même (une charogne).
 - Une racine (sorte 5) se mange comme le reste ; le geste de creuser est à montrer par l'appelant.
 - `springs.nearest(&ground, at, limite)` : l'eau douce visible la plus proche à vol d'oiseau, et un point où l'on boit. **Jamais sur le fil principal** : chaque tronçon de rivière neuf coûte 1,1 à 1,5 ms, et une nappe neuve se calcule. En jeu, `springs.seek(&ground, &mut Seek::new(at, limite))` fait un petit bout par appel ; `springs.shore` et `Seek::ashore` donnent la berge la plus proche de n'importe quelle eau.
-- À lire : `vitals()` (réserves, plaie, maladie, noyade, chaleur), `pace()`, `clock()`, `day()`, `den()`, `limping()`, `salted()`, `death()`, `target(&senses)`.
-- **Sauvegarde.** `save()` écrit des paires (numéro de champ, valeur) et une somme. Un champ absent garde sa valeur de départ, un numéro inconnu est ignoré, une version plus récente ou des octets abîmés sont refusés (`None`). La mort est sauvegardée : relancer le jeu ne la rattrape pas. Les plantes vidées depuis moins de deux jours ont le numéro 40 ; une sauvegarde sans elles se lit encore.
+- À lire : `vitals()` (réserves, plaie, maladie, noyade, chaleur), `pace()`, `day()` (les jours de cette vie), `den()`, `limping()`, `salted()`, `death()`, `target(&senses, &country)` ; au pays : `clock().time()`, `clock().day()`.
+- **Sauvegarde.** Deux blocs, `Country::save` et `Wild::save`, écrits de la même façon : un en-tête, une version, des paires (numéro de champ, valeur), une somme. Un champ absent garde sa valeur de départ, un numéro inconnu est ignoré ; une autre version, une autre graine ou des octets abîmés sont refusés (`None`). La mort est sauvegardée : relancer le jeu ne la rattrape pas. Les plantes entamées se refont à la relecture, les bêtes se reposent, et l'on reprend debout : le sommeil ne se garde pas.
 
 ## Où régler
 
@@ -160,7 +169,7 @@ if let Some(den) = wild.retry() { /* poser le corps à `den` */ herds.arrive(); 
 | Faim, soif, froid, noyade, plaie, chute, chaleur, maladie, heures du jour, répit | `vitals.rs`, en tête (change aussi la rive : refaire les empreintes de `shore_prints.rs`) |
 | Écart entre deux coups, boiterie, eau de mer, froid quand on est tapi, eau qui arrête une bête | `wild.rs`, en tête |
 | Ce qui pousse par biome, chance d'une seconde plante, marges à l'eau et aux vasques | `wild/forage.rs`, `fare` et en tête (monter `FORAGE_VERSION`, refaire l'empreinte) |
-| Durée avant repousse | `wild.rs`, `REGROWTH` |
+| Durée avant repousse | `wild/forage.rs`, `REGROWTH` |
 | Dangers par jour (chaleur au troisième, maladie au deuxième), bruit selon l'allure de jeu | `shore/curve.rs` |
 
 ## Preuves
@@ -170,6 +179,7 @@ if let Some(den) = wild.retry() { /* poser le corps à `den` */ herds.arrive(); 
 | La rive n'a pas bougé : 130 vies tirées au hasard, sauvegarde, état et événements relevés chaque seconde sur le code d'avant l'extraction ; l'épreuve exige que chaque cause de mort et chaque événement y passe | `cargo test --release -p core_sim --test shore_prints` |
 | Règles 1, 2, 8 à 15 et 17 (la 16 est de l'écran) ; un vrai `Herds` (une territoriale, une chasseuse) contre `Wild` sur sol plat : blessure, mort, reprise, répit, danger qui revient, gîte | `cargo test -p core_sim --test wild` |
 | Réactions au gîte et dans l'eau | `cargo test -p core_sim --test fauna reactions` |
+| Le pays : aubes dites une fois, nuit à deux dormeurs, heure et plantes partagées, octets abîmés ; dix minutes jouées deux fois et à travers une sauvegarde, même empreinte | `cargo test -p core_sim --test country` |
 | Semis : empreinte, sol, troncs, couture, repousse, sauvegarde ; eau : sorte, distance, film, bord des lacs, tour des vasques, nage, lac croupi ; rester immobile tue de faim | `cargo test --release -p core_sim --test forage` |
 | Semis du fil égal au semis direct, sur 200 carrés ; une liste neuve jette l'ancienne ; fil mort, semis sur place et recherche d'eau relancée ; aucun gîte dans une vasque ; ne relire que le repas entre deux pas donne les mêmes bouchées | `cargo test -p godot_bridge wild` |
 | Les mesures ci-dessous (5 min) | la même, avec `-- --ignored --nocapture` |

@@ -15,8 +15,8 @@ const TRIES := 5
 const TRY_WAIT_MS := 40
 
 var path := "user://partie.sav"
-## Le JSON seul, sans en-tête ni somme : la vie du monde ouvert sans lignée (`open_world.gd`), que
-## les versions d'avant lisent ainsi. Un fichier coupé n'est plus du JSON.
+## Lit aussi du JSON seul, sans en-tête ni somme, de n'importe quel âge : la vie du monde ouvert
+## sans lignée (`open_world.gd`), telle qu'une version d'avant l'écrivait. On écrit la somme.
 var bare := false
 ## Le dernier fichier lu existe mais ne s'ouvre pas : on ne sait pas ce qu'il contient.
 var locked := false
@@ -58,7 +58,7 @@ func is_busy() -> bool:
 func write(data: Dictionary) -> bool:
 	locked = false
 	var body := JSON.stringify(data)
-	var text := body if bare else HEADER + body.sha256_text() + "\n" + body
+	var text := HEADER + body.sha256_text() + "\n" + body
 	# Récrire la même chose effacerait la copie d'avant.
 	if FileAccess.file_exists(path) and _is(path, text):
 		return true
@@ -211,7 +211,7 @@ func _parse(from: String) -> Dictionary:
 	if bytes.has(0):
 		return {}
 	var words := bytes.get_string_from_utf8()
-	if bare:
+	if bare and not words.begins_with(HEADER):
 		# `JSON.parse_string` écrirait une erreur du moteur pour un fichier coupé.
 		var plain := JSON.new()
 		var good := plain.parse(words) == OK and plain.data is Dictionary
@@ -223,6 +223,6 @@ func _parse(from: String) -> Dictionary:
 	if words.substr(HEADER.length(), cut - HEADER.length()) != body.sha256_text():
 		return {}
 	var data: Variant = JSON.parse_string(body)
-	if data is not Dictionary or not _ages.has(data.get("age", "")):
+	if data is not Dictionary or not (bare or _ages.has(data.get("age", ""))):
 		return {}
 	return data

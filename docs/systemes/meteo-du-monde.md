@@ -8,7 +8,7 @@
 
 ```rust
 let sky = Sky::shared(&map);                               // Arc<Sky>, à garder avec la carte
-let now = Moment::of(wild.day(), wild.clock());            // jour à partir de 1, pas du jour
+let now = Moment::of(clock.day(), clock.time());            // horloge du pays (`Country::clock`) ; jour à partir de 1, pas du jour
 let births = [Birth { at, moment: Moment::default() }];    // une par joueur ; &[] sans joueur
 let weather = sky.weather(&map, at, now, &births);         // le ciel
 let soil = sky.soil(&map, at, now, &births);               // ce qui reste au sol
@@ -144,7 +144,7 @@ Tout changement monte `SKY_VERSION` et change les empreintes figées des tests. 
 - Vu sur les cartes (planète version 8, graine 1, jour 12) ; en jeu, la pluie est montrée ([pluie-du-monde-ouvert.md](pluie-du-monde-ouvert.md)), mais ces passages n'y ont pas été regardés : la limite entre deux ceintures ondule, mais un front s'y arrête encore en quelques centaines de mètres. Au bord d'un désert, le ciel passe du gris au bleu sur deux ou trois kilomètres. Les nuages débordent plus loin de la pluie qu'avant (6 km au lieu de 4) : le ciel est plus souvent gris en pays humide.
 - La part de pluie est tenue par biome, pas en chaque lieu : au bord d'un pays humide, un lieu de désert reçoit jusqu'à 11 % de pluie, presque toute en bruine, et une forêt humide près d'un désert descend à 11 %.
 - Les fronts vont à 63 et 66 m/s, le vent au sol à 18 m/s au plus (presque nul là où deux ceintures se rencontrent et s'annulent) : c'est le prix d'une averse de une à trois minutes.
-- L'horloge du corps saute : une reprise après une mort la ramène avant le crépuscule, et le temps qu'il fait revient avec elle. Au gîte, elle court huit fois plus vite : la météo aussi. Le rendu doit lisser.
+- L'horloge du pays recule : seul, une reprise après une mort la ramène avant le crépuscule, et le temps qu'il fait revient avec elle. Au gîte, elle court huit fois plus vite : la météo aussi. Le rendu doit lisser.
 - Le front change un peu de forme pendant qu'il passe : une flaque peut monter de 0,5 % après l'averse (c'est aussi la borne de l'essai).
 - À 16 m d'écart au même instant, le mouillé ou les flaques diffèrent de 28 % au plus sans neige, et de 35 % là où elle fond : le sol garde l'écart de deux jours d'averses. Un rendu qui lit la règle au joueur seul ne le verra pas ; une carte du sol devra lisser.
 - Un pays froid peut rester sans neige : un front vit deux jours, autant que la mémoire du sol.

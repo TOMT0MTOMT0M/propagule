@@ -1195,6 +1195,7 @@ fn the_fourth_day_changes_nothing_in_sight() {
     let mild = fauna.species.iter().find(|s| s.start == 0);
     let mild = mild.expect("an even one").number;
     let mut s = scene(Temperament::Fearful, 0, 1, meadow, [120.0, 0.0]);
+    s.player.day = 1;
     s.herds = Herds::new(&fauna, 0, Temper::Brisk, Load::default());
     let id = squares_around(STAGE, 0)[0].1;
     let group = |species, count: usize| Group {
@@ -1217,7 +1218,9 @@ fn the_fourth_day_changes_nothing_in_sight() {
     s.herds.embody(mild, BUILD);
     s.herds.embody(0, BUILD);
     let mut seen = |x: f32, day: u32| {
-        s.herds.set_day(day);
+        // Le pays est vieux : c'est le jour de la vie qui compte.
+        s.herds.set_day(20);
+        s.player.day = day;
         s.player.at = place([x, 0.0]);
         s.tick();
         let first = s.beasts.first().map(|b| b.species);
@@ -1509,6 +1512,8 @@ struct Around {
     sowing: Sowing,
     herds: Herds,
     sown: BTreeMap<u32, Option<Group>>,
+    /// Jour du joueur.
+    day: u32,
 }
 
 impl Around {
@@ -1528,6 +1533,7 @@ impl Around {
             sowing: Sowing::new(fauna).around_birth(&world(seed).0, home),
             herds,
             sown: BTreeMap::new(),
+            day: 1,
         }
     }
 
@@ -1539,7 +1545,7 @@ impl Around {
                     x: self.home.x + (k % 3 - 1) * 600_000,
                     y: self.home.y + (k / 3 - 1) * 600_000,
                 },
-                day: 4,
+                day: self.day,
                 ..Player::default()
             })
             .collect();
@@ -1560,7 +1566,7 @@ impl Around {
     fn leave(&mut self) {
         let mut away = Player {
             at: self.home,
-            day: 4,
+            day: self.day,
             ..Player::default()
         };
         away.at.x += 5_000_000;
@@ -1656,10 +1662,10 @@ fn quiet_days(sites: usize) {
 
             // Il part et revient : au troisième jour, rien n'a changé ; au quatrième, tout est rendu.
             around.leave();
-            around.herds.set_day(3);
+            around.day = 3;
             assert_eq!(around.awake(), first, "{name}");
             around.leave();
-            around.herds.set_day(4);
+            around.day = 4;
             let fourth = around.awake();
             assert!(as_sown(&around, &fourth, &[]), "{name}");
         }

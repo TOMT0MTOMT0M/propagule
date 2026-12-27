@@ -1,5 +1,8 @@
 //! Vivre dans le monde ouvert (spec 026, règles 1, 2, 8 à 15 et 17), sans carte.
 
+mod solo;
+
+use core_sim::country::Country;
 use core_sim::fauna::{Diet as Feeds, Fauna, Province, Temperament};
 use core_sim::herds::{self, squares_around, Group, Herds, Load, Posture, Terrain, SIDE_MM};
 use core_sim::planet::WIDTH_MM;
@@ -10,6 +13,7 @@ use core_sim::wild::{
 };
 use core_sim::{Rng, Vec2, TICK_HZ};
 use creature_core::{Diet, Senses as BodySenses};
+use solo::Solo;
 
 const HOME: Vec2 = Vec2 { x: 1_000, y: 0 };
 const AWAY: Vec2 = Vec2 {
@@ -61,18 +65,18 @@ fn at(player: Vec2) -> Senses {
 }
 
 /// Joue tant de pas et rend ce qui est arrivé.
-fn play(wild: &mut Wild, s: &Senses, ticks: u32) -> Vec<WildEvent> {
+fn play(wild: &mut Solo, s: &Senses, ticks: u32) -> Vec<WildEvent> {
     (0..ticks).for_each(|_| wild.step(s));
     wild.drain_events()
 }
 
-fn hit(wild: &mut Wild, s: &Senses, gap: i32) -> Vec<WildEvent> {
+fn hit(wild: &mut Solo, s: &Senses, gap: i32) -> Vec<WildEvent> {
     wild.strike(Blow { species: 7, gap });
     play(wild, s, 1)
 }
 
 /// Deux coups, l'un dès que l'autre laisse la place.
-fn kill(wild: &mut Wild, s: &Senses, gap: i32) -> Vec<WildEvent> {
+fn kill(wild: &mut Solo, s: &Senses, gap: i32) -> Vec<WildEvent> {
     hit(wild, s, gap);
     play(wild, s, STAGGER);
     hit(wild, s, gap)
@@ -82,7 +86,7 @@ fn kill(wild: &mut Wild, s: &Senses, gap: i32) -> Vec<WildEvent> {
 #[test]
 fn the_body_needs_the_same_here_and_on_the_shore() {
     // La première mort rattrapée des deux côtés : sans manger, on ne verrait pas la nuit.
-    let mut wild = Wild::new(WildConfig {
+    let mut wild = Solo::new(WildConfig {
         mercy: true,
         ..config()
     });
@@ -134,7 +138,7 @@ fn the_body_needs_the_same_here_and_on_the_shore() {
 /// Règle 2 : dix minutes en tout, puis le jour d'après, sans rien arrêter.
 #[test]
 fn the_clock_goes_round_and_counts_the_days() {
-    let mut wild = Wild::new(config());
+    let mut wild = Solo::new(config());
     let mut told = Vec::new();
     for tick in 1..=3 * DAWN {
         // Au gîte, sans dormir ; de l'eau et des baies le jour.
@@ -168,8 +172,8 @@ fn the_clock_goes_round_and_counts_the_days() {
 }
 
 #[test]
-fn sleeping_in_the_den_skips_the_night_and_starts_a_new_day() {
-    let mut wild = Wild::new(config());
+fn sleeping_in_the_den_lasts_the_night_and_starts_a_new_day() {
+    let mut wild = Solo::new(config());
     let bed = Senses {
         acting: true,
         ..at(HOME)
@@ -177,7 +181,7 @@ fn sleeping_in_the_den_skips_the_night_and_starts_a_new_day() {
     play(&mut wild, &bed, 60);
     assert!(wild.sheltered() && !wild.resting() && wild.clock() == 60);
     wild.force_clock(DUSK);
-    let told = play(&mut wild, &bed, 28 * TICK_HZ);
+    let told = play(&mut wild, &bed, DAWN - DUSK + TICK_HZ);
     assert!(told.contains(&WildEvent::Night) && told.contains(&WildEvent::Dawn { day: 2 }));
     assert!(wild.day() == 2 && !wild.resting() && wild.clock() < 3 * TICK_HZ);
     // Dehors, la même action ne fait rien passer.
@@ -195,7 +199,7 @@ fn sleeping_in_the_den_skips_the_night_and_starts_a_new_day() {
 fn a_first_blow_wounds_and_a_second_before_it_closes_kills() {
     let s = at(AWAY);
     let by = Blow { species: 7, gap: 1 };
-    let mut wild = Wild::new(config());
+    let mut wild = Solo::new(config());
     assert_eq!(hit(&mut wild, &s, 1), [WildEvent::Bitten { by }]);
     assert!(wild.vitals().wounded() && !wild.limping());
     let mut healed = wild.clone();
@@ -211,7 +215,7 @@ fn a_first_blow_wounds_and_a_second_before_it_closes_kills() {
 #[test]
 fn a_much_stronger_beast_also_lames_for_twenty_seconds() {
     let s = at(AWAY);
-    let (mut lamed, mut wounded) = (Wild::new(config()), Wild::new(config()));
+    let (mut lamed, mut wounded) = (Solo::new(config()), Solo::new(config()));
     hit(&mut lamed, &s, 2);
     hit(&mut wounded, &s, 1);
     assert!(lamed.limping() && lamed.pace() < wounded.pace());
@@ -245,7 +249,7 @@ fn no_blow_lands_in_the_den_in_the_air_or_in_water_from_who_avoids_it() {
         (swim, 2, true),
         (wade, 1, true),
     ] {
-        let mut wild = Wild::new(config());
+        let mut wild = Solo::new(config());
         hit(&mut wild, &s, gap);
         assert_eq!(wild.vitals().wounded(), lands, "{s:?} {gap}");
     }
@@ -255,7 +259,7 @@ fn no_blow_lands_in_the_den_in_the_air_or_in_water_from_who_avoids_it() {
 #[test]
 fn two_beasts_at_once_leave_two_seconds_to_go() {
     let s = at(AWAY);
-    let mut wild = Wild::new(config());
+    let mut wild = Solo::new(config());
     let mut told = Vec::new();
     for tick in 0..=STAGGER {
         for species in [3, 4] {
@@ -281,7 +285,7 @@ fn every_blow_between_two_steps_counts() {
         ..at(AWAY)
     };
     for gaps in [[2, 1], [1, 2]] {
-        let mut wild = Wild::new(config());
+        let mut wild = Solo::new(config());
         for gap in gaps {
             wild.strike(Blow { species: 3, gap });
         }
@@ -318,7 +322,7 @@ fn beside(x: i32, y: i32) -> Vec2 {
 /// mètres, toutes deux à +1.
 struct Meeting {
     herds: Herds,
-    wild: Wild,
+    wild: Solo,
     /// Place, cap, vitesse de chaque bête.
     bodies: Vec<(u32, Vec2, f32, f32)>,
     charged: bool,
@@ -377,7 +381,7 @@ impl Meeting {
         }
         Self {
             herds,
-            wild: Wild::new(WildConfig { home, ..config() }),
+            wild: Solo::new(WildConfig { home, ..config() }),
             bodies: Vec::new(),
             charged: false,
             hunted: false,
@@ -463,7 +467,7 @@ fn two_strong_beasts_and_a_life_play_together() {
 
 #[test]
 fn the_beasts_are_told_what_they_can_perceive() {
-    let mut wild = Wild::new(WildConfig {
+    let mut wild = Solo::new(WildConfig {
         temper: Temper::Calm,
         ..config()
     });
@@ -499,7 +503,7 @@ fn a_meal_at_hand_feeds_who_can_digest_it() {
         plant: None,
     };
     let fed = |config: WildConfig, meal| {
-        let mut wild = Wild::new(config);
+        let mut wild = Solo::new(config);
         let s = Senses {
             meal: Some(meal),
             acting: true,
@@ -517,7 +521,7 @@ fn a_meal_at_hand_feeds_who_can_digest_it() {
     assert!(fed(omnivore, carrion).1 > 1_000);
     assert!(!fed(grazer, carrion).0 && !fed(config(), carrion).0);
     // Rien à portée, pas même le geste.
-    let mut idle = Wild::new(config());
+    let mut idle = Solo::new(config());
     let s = Senses {
         acting: true,
         ..at(AWAY)
@@ -535,12 +539,12 @@ fn the_sea_makes_thirsty_for_a_minute_and_says_so_once() {
         ..at(AWAY)
     };
     let idle = at(AWAY);
-    let lost = |wild: &mut Wild, ticks| {
+    let lost = |wild: &mut Solo, ticks| {
         let before = wild.vitals().reserves()[1];
         play(wild, &idle, ticks);
         before - wild.vitals().reserves()[1]
     };
-    let mut wild = Wild::new(config());
+    let mut wild = Solo::new(config());
     let ordinary = lost(&mut wild.clone(), BRINE);
     let before = wild.vitals().reserves()[1];
     let told = play(&mut wild, &sip(Water::Salt), 30);
@@ -571,7 +575,7 @@ fn in_the_den_food_and_water_come_first_by_day_and_sleep_by_night() {
         meal: Some(BERRIES),
         ..bare
     };
-    let mut wild = Wild::new(config());
+    let mut wild = Solo::new(config());
     let targets = [bare, drink, eat].map(|s| wild.target(&s));
     assert_eq!(targets, [Target::Rest, Target::Drink, Target::Eat]);
     let told = play(&mut wild, &eat, TICK_HZ);
@@ -595,7 +599,7 @@ fn a_swimmer_drinks_fresh_water_at_the_surface() {
         acting: true,
         ..at(AWAY)
     };
-    let mut wild = Wild::new(config());
+    let mut wild = Solo::new(config());
     assert_eq!(wild.target(&float), Target::Drink);
     let before = wild.vitals().reserves()[1];
     let told = play(&mut wild, &float, 60);
@@ -627,7 +631,7 @@ fn one_drinks_again_only_once_thirsty() {
             acting: true,
             ..near
         };
-        let mut wild = Wild::new(config());
+        let mut wild = Solo::new(config());
         assert!(wild.needs_water());
         while wild.vitals().reserves()[1] < 9_900 {
             assert_eq!(wild.target(&held), Target::Drink);
@@ -680,7 +684,7 @@ fn between_food_and_water_the_lowest_need_comes_first() {
         acting: true,
         ..at(AWAY)
     };
-    let mut wild = Wild::new(config());
+    let mut wild = Solo::new(config());
     // Désaltérée, elle a surtout faim ; repue, surtout soif.
     play(&mut wild, &sip, 20 * TICK_HZ);
     let [hunger, thirst, _] = wild.vitals().reserves();
@@ -734,7 +738,7 @@ fn foul_water_sickens_from_the_second_day_on() {
         acting: true,
         ..at(AWAY)
     };
-    let mut wild = Wild::new(config());
+    let mut wild = Solo::new(config());
     let told = play(&mut wild, &sip, 90);
     assert!(told.contains(&WildEvent::Foul) && !wild.vitals().sick());
     wild.force_clock(DAWN - 1);
@@ -747,7 +751,7 @@ fn foul_water_sickens_from_the_second_day_on() {
 /// Règles 12 et 13.
 #[test]
 fn one_wakes_in_the_last_den_slept_in_not_the_last_one_seen() {
-    let mut wild = Wild::new(config());
+    let mut wild = Solo::new(config());
     let visit = Senses {
         den: Some(OTHER),
         ..at(OTHER)
@@ -769,7 +773,7 @@ fn one_wakes_in_the_last_den_slept_in_not_the_last_one_seen() {
     assert_eq!(wild.retry(), Some(HOME));
 
     wild.force_clock(NIGHT);
-    let told = play(&mut wild, &slept, 25 * TICK_HZ);
+    let told = play(&mut wild, &slept, DAWN - NIGHT);
     assert!(told.contains(&WildEvent::Settled) && wild.den() == OTHER);
     // On le reconnaît ensuite sans que l'appelant le redise, un tour du monde plus loin compris.
     let round = Vec2 {
@@ -797,7 +801,7 @@ fn one_wakes_in_the_last_den_slept_in_not_the_last_one_seen() {
 #[test]
 fn a_retry_gives_thirty_seconds_without_a_blow() {
     let s = at(AWAY);
-    let mut wild = Wild::new(config());
+    let mut wild = Solo::new(config());
     kill(&mut wild, &s, 2);
     wild.retry().unwrap();
     assert!(!wild.limping() && wild.respite() == RESPITE);
@@ -813,11 +817,11 @@ fn a_retry_gives_thirty_seconds_without_a_blow() {
 fn a_calm_life_gets_a_longer_respite() {
     for (temper, seconds) in [(Temper::Calm, 60), (Temper::Brisk, 30), (Temper::Harsh, 30)] {
         let told = WildConfig { temper, ..config() };
-        let mut wild = Wild::new(told.clone());
+        let mut wild = Solo::new(told.clone());
         kill(&mut wild, &at(AWAY), 2);
         wild.retry().unwrap();
         assert_eq!(wild.respite(), seconds * TICK_HZ, "{temper:?}");
-        let mut back = Wild::load(told, &wild.save()).unwrap();
+        let mut back = Solo::load(told, &wild.save()).unwrap();
         assert_eq!(back.respite(), wild.respite(), "{temper:?}");
         back.resettle();
         assert_eq!(back.respite(), seconds * TICK_HZ, "{temper:?}");
@@ -832,7 +836,7 @@ fn the_pace_of_the_game_sets_how_far_we_are_heard() {
         ..at(AWAY)
     };
     let heard = [Temper::Calm, Temper::Brisk, Temper::Harsh].map(|temper| {
-        let wild = Wild::new(WildConfig { temper, ..config() });
+        let wild = Solo::new(WildConfig { temper, ..config() });
         wild.prey(&run, 640).noise_mm
     });
     assert_eq!(heard, [20_000, 25_000, 31_250]);
@@ -847,7 +851,7 @@ fn a_plant_feeds_a_fifth_more_or_less() {
         (Temper::Brisk, 3, 3, 30_000),
         (Temper::Harsh, 2, 3, 24_000),
     ] {
-        let wild = Wild::new(WildConfig { temper, ..config() });
+        let wild = Solo::new(WildConfig { temper, ..config() });
         let bites: Vec<u8> = (0..10_000).map(|plant| wild.bites_left(plant)).collect();
         assert!(
             bites.iter().all(|b| (least..=most).contains(b)),
@@ -864,7 +868,7 @@ fn a_plant_feeds_a_fifth_more_or_less() {
 #[test]
 fn the_first_death_is_caught_once_and_gives_the_same_respite() {
     let s = at(AWAY);
-    let mut wild = Wild::new(WildConfig {
+    let mut wild = Solo::new(WildConfig {
         mercy: true,
         ..config()
     });
@@ -930,7 +934,7 @@ fn no_death_goes_without_its_cause() {
         ),
     ];
     for (cause, clock, s) in ways {
-        let mut wild = Wild::new(config());
+        let mut wild = Solo::new(config());
         // Le soleil n'accable qu'à partir du troisième jour, l'eau croupie qu'au deuxième.
         let days = match cause {
             Cause::Heat => 2,
@@ -964,7 +968,7 @@ fn no_death_goes_without_its_cause() {
 #[test]
 fn a_night_outside_can_be_survived_under_cover_at_a_price() {
     let night = |crouching, cover, depth, raining, cold| {
-        let mut wild = Wild::new(config());
+        let mut wild = Solo::new(config());
         wild.force_clock(DUSK - 1);
         let s = Senses {
             crouching,
@@ -1026,7 +1030,8 @@ fn anything(rng: &mut Rng) -> Senses {
     s
 }
 
-/// Règle 17 : relue, une vie est la même et continue pareil, morte comprise.
+/// Règle 17 : relue, une vie est la même et continue pareil, morte comprise. Seul le sommeil ne se garde
+/// pas : qui dormait se lève d'abord.
 #[test]
 fn a_saved_life_comes_back_whole() {
     let (mut dead, mut lame, mut salted, mut ill) = (0, 0, 0, 0);
@@ -1036,16 +1041,23 @@ fn a_saved_life_comes_back_whole() {
             ..eats(Diet::Omnivore)
         };
         let mut rng = Rng::new(life);
-        let mut wild = Wild::new(config.clone());
-        assert_eq!(Wild::load(config.clone(), &wild.save()).unwrap(), wild);
-        for _ in 0..400 {
+        let mut wild = Solo::new(config.clone());
+        assert_eq!(Solo::load(config.clone(), &wild.save()).unwrap(), wild);
+        for step in 0..400 {
             let s = anything(&mut rng);
             if rng.below(12) == 0 {
                 let gap = rng.range(-2, 2);
                 wild.strike(Blow { species: 9, gap });
             }
+            if step % 40 == 0 {
+                wild.force_clock(DAWN - 60);
+            }
             play(&mut wild, &s, 1 + rng.below(150));
-            let mut back = Wild::load(config.clone(), &wild.save()).expect("sound save");
+            if wild.resting() {
+                let up = Senses { acting: false, ..s };
+                play(&mut wild, &up, 1);
+            }
+            let mut back = Solo::load(config.clone(), &wild.save()).expect("sound save");
             assert_eq!(back, wild);
             dead += u32::from(wild.death().is_some());
             lame += u32::from(wild.limping());
@@ -1065,14 +1077,14 @@ fn a_saved_life_comes_back_whole() {
 
 /// Sur une autre planète, une vie garde tout sauf ce qui tient au lieu, soit ces champs de sa
 /// sauvegarde : 3 à 9 (place, gîte, à l'abri, au repos, répit), 14 (l'espèce qui a tué), 22, 24, 25,
-/// 31 et 32 (chaleur, mouillé, noyade, soleil), 40 (plantes vidées). Morte, elle reprend à la
+/// 31 et 32 (chaleur, mouillé, noyade, soleil), et les plantes vidées du pays. Morte, elle reprend à la
 /// naissance.
 #[test]
 fn on_a_new_planet_a_life_keeps_its_days_and_needs_but_nothing_of_the_old_ground() {
-    let kept = |wild: &Wild| -> Vec<[i64; 2]> {
-        let words = words(&wild.save());
+    let kept = |wild: &Solo| -> Vec<[i64; 2]> {
+        let words = words(&wild.life.save());
         let (pairs, _) = words[1..].as_chunks::<2>();
-        let stays = |pair: &&[i64; 2]| !matches!(pair[0], 3..=9 | 14 | 22 | 24 | 25 | 31 | 32 | 40);
+        let stays = |pair: &&[i64; 2]| !matches!(pair[0], 3..=9 | 14 | 22 | 24 | 25 | 31 | 32);
         pairs.iter().filter(stays).copied().collect()
     };
     let (mut dead, mut moved, mut inside, mut emptied) = (0, 0, 0, 0);
@@ -1082,13 +1094,16 @@ fn on_a_new_planet_a_life_keeps_its_days_and_needs_but_nothing_of_the_old_ground
             mercy: life % 2 == 0,
             ..eats(Diet::Omnivore)
         };
-        let whole = Wild::new(config.clone()).bites_left(0);
+        let whole = Solo::new(config.clone()).bites_left(0);
         let mut rng = Rng::new(life);
-        let mut wild = Wild::new(config.clone());
-        for _ in 0..400 {
+        let mut wild = Solo::new(config.clone());
+        for step in 0..400 {
             let mut s = anything(&mut rng);
             if let Some(meal) = &mut s.meal {
                 meal.plant = Some(rng.below(4));
+            }
+            if step % 8 == 0 {
+                wild.force_clock(DAWN - 60);
             }
             if rng.below(12) == 0 {
                 let gap = rng.range(-2, 2);
@@ -1103,7 +1118,7 @@ fn on_a_new_planet_a_life_keeps_its_days_and_needs_but_nothing_of_the_old_ground
             chilled += u32::from(wild.vitals().reserves()[2] < FULL);
             emptied += u32::from((0..4).any(|plant| wild.bites_left(plant) == 0));
 
-            let mut back = Wild::load(config.clone(), &wild.save()).expect("sound save");
+            let mut back = Solo::load(config.clone(), &wild.save()).expect("sound save");
             back.resettle();
             assert_eq!(kept(&back), kept(&wild));
             let cause = wild.death().map(|(cause, _)| (cause, None));
@@ -1115,7 +1130,7 @@ fn on_a_new_planet_a_life_keeps_its_days_and_needs_but_nothing_of_the_old_ground
             assert_eq!((back.place(), back.den()), (None, HOME));
             assert!(!back.sheltered() && !back.resting());
             assert!((0..4).all(|plant| back.bites_left(plant) == whole));
-            assert_eq!(Wild::load(config.clone(), &back.save()).unwrap(), back);
+            assert_eq!(Solo::load(config.clone(), &back.save()).unwrap(), back);
             let again = wild.retry().map(|_| HOME);
             assert_eq!((back.retry(), back.death()), (again, None));
             assert_eq!(back.day(), wild.day());
@@ -1148,47 +1163,53 @@ fn words(bytes: &[u8]) -> Vec<i64> {
     words
 }
 
+fn load(bytes: &[u8]) -> Option<Wild> {
+    Wild::load(config(), bytes)
+}
+
 #[test]
-fn an_older_save_lacks_fields_and_still_reads() {
-    let mut wild = Wild::new(config());
+fn a_save_short_of_a_field_still_reads() {
+    let mut wild = Solo::new(config());
     play(&mut wild, &at(AWAY), 500);
-    let whole = words(&wild.save());
+    let whole = words(&wild.life.save());
     assert_eq!(whole[0] & 0xFFFF_FFFF, WILD_VERSION);
     // Rien que l'en-tête : une vie qui commence.
-    let bare = Wild::load(config(), &sealed(vec![whole[0]])).unwrap();
-    assert_eq!(bare, Wild::new(config()));
+    let bare = load(&sealed(vec![whole[0]])).unwrap();
+    assert_eq!(bare, Solo::new(config()).life);
     // Un champ de moins à la fois, et un numéro que cette version ne connaît pas.
     for field in 0..(whole.len() - 1) / 2 {
         let mut less = whole.clone();
         less.drain(1 + 2 * field..3 + 2 * field);
         less.extend([9_999, -1]);
-        assert!(Wild::load(config(), &sealed(less)).is_some(), "{field}");
+        assert!(load(&sealed(less)).is_some(), "{field}");
     }
     let mut same = whole.clone();
     same.extend([9_999, -1]);
-    assert_eq!(Wild::load(config(), &sealed(same)).unwrap(), wild);
+    assert_eq!(load(&sealed(same)).unwrap(), wild.life);
 }
 
 #[test]
 fn broken_bytes_are_refused_and_wild_values_never_panic() {
-    let mut wild = Wild::new(config());
+    let mut wild = Solo::new(config());
     play(&mut wild, &at(AWAY), 500);
     hit(&mut wild, &at(AWAY), 2);
-    let bytes = wild.save();
+    let bytes = wild.life.save();
     for length in 0..bytes.len() {
-        assert!(Wild::load(config(), &bytes[..length]).is_none(), "{length}");
+        assert!(load(&bytes[..length]).is_none(), "{length}");
     }
     for place in 0..bytes.len() {
         let mut broken = bytes.clone();
         broken[place] ^= 0x10;
-        assert!(Wild::load(config(), &broken).is_none(), "{place}");
+        assert!(load(&broken).is_none(), "{place}");
     }
     let whole = words(&bytes);
-    let mut newer = whole.clone();
-    newer[0] += 1;
-    assert!(Wild::load(config(), &sealed(newer)).is_none());
+    for other in [-1, 1] {
+        let mut version = whole.clone();
+        version[0] += other;
+        assert!(load(&sealed(version)).is_none());
+    }
     let shore = Shore::new(ShoreConfig::default()).save();
-    assert!(Wild::load(config(), &shore).is_none());
+    assert!(load(&shore).is_none());
 
     // Toute valeur folle sous une somme juste : refusée ou ramenée, jamais de panique ensuite.
     let mut read = 0;
@@ -1203,7 +1224,9 @@ fn broken_bytes_are_refused_and_wild_values_never_panic() {
         ] {
             let mut odd = whole.clone();
             odd.extend([key, value]);
-            if let Some(mut wild) = Wild::load(config(), &sealed(odd)) {
+            if let Some(life) = load(&sealed(odd)) {
+                let country = Country::new(solo::SEED);
+                let mut wild = Solo { country, life };
                 read += 1;
                 let mut rng = Rng::new(key as u64);
                 for _ in 0..40 {
@@ -1212,7 +1235,7 @@ fn broken_bytes_are_refused_and_wild_values_never_panic() {
                     wild.prey(&s, 500);
                     wild.retry();
                 }
-                assert!(Wild::load(config(), &wild.save()).is_some());
+                assert!(load(&wild.life.save()).is_some());
             }
         }
     }
@@ -1221,14 +1244,14 @@ fn broken_bytes_are_refused_and_wild_values_never_panic() {
 
 #[test]
 fn debug_refill_heals_everything_but_death() {
-    let (mut wild, s) = (Wild::new(config()), at(AWAY));
+    let (mut wild, s) = (Solo::new(config()), at(AWAY));
     play(&mut wild, &s, 60 * TICK_HZ);
     hit(&mut wild, &s, 2);
     assert!(wild.vitals().wounded() && wild.limping());
     wild.refill();
     assert_eq!(wild.vitals().reserves(), [FULL; 3]);
     assert!(!wild.vitals().wounded() && !wild.limping());
-    let mut frail = Wild::new(WildConfig {
+    let mut frail = Solo::new(WildConfig {
         mercy: false,
         ..config()
     });

@@ -1,5 +1,7 @@
 //! La nourriture semée et l'eau du monde ouvert (spec 026, règles 3 à 7 et 17), sur de vraies planètes.
 
+mod solo;
+
 use core_sim::fauna::{births, gap_at, provinces, Fauna};
 use core_sim::herds::{self, apart, Group, Sowing};
 use core_sim::planet::grid::{around, CELLS, CELL_MM};
@@ -12,12 +14,13 @@ use core_sim::planet::{
 use core_sim::shore::Target;
 use core_sim::vitals::{Body, Cause, DUSK, FULL};
 use core_sim::wild::forage::{
-    self, at_hand, squares_around, Plant, COLUMNS, FORAGE_VERSION, ROOTS, ROWS, SIDE_MM,
+    self, squares_around, Plant, COLUMNS, FORAGE_VERSION, ROOTS, ROWS, SIDE_MM,
 };
 use core_sim::wild::water::{Seek, Springs, FILM_MM};
-use core_sim::wild::{Senses, Water, Wild, WildConfig, WildEvent};
+use core_sim::wild::{Meal, Senses, Water, WildConfig, WildEvent};
 use core_sim::woods::Woods;
 use core_sim::{Rng, Vec2};
+use solo::Solo;
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BinaryHeap};
 use std::sync::atomic::AtomicBool;
@@ -287,8 +290,17 @@ fn plant_near(ground: &Ground<WorldMap>, at: Vec2) -> Plant {
     plants.min_by_key(|plant| far(plant.at, at)).unwrap()
 }
 
+fn at_hand<'a>(plants: impl IntoIterator<Item = &'a Plant>, wild: &Solo, at: Vec2) -> Option<Meal> {
+    forage::at_hand(plants, &wild.life, &wild.country, at)
+}
+
+/// Ce que pèse une partie.
+fn weight(wild: &Solo) -> usize {
+    wild.save().iter().map(Vec::len).sum()
+}
+
 /// Un corps debout devant ces plantes, qui mange.
-fn eating(wild: &Wild, plants: &[Plant], at: Vec2) -> Senses {
+fn eating(wild: &Solo, plants: &[Plant], at: Vec2) -> Senses {
     Senses {
         player: at,
         warmth: 150,
@@ -306,8 +318,8 @@ fn an_eaten_plant_is_empty_for_two_days() {
     let ground = world();
     let plant = plant_near(ground, ground.map().birthplaces()[1].1);
     let home = plant.at;
-    let mut wild = Wild::new(config(home));
-    let untouched = wild.save().len();
+    let mut wild = Solo::new(config(home));
+    let untouched = weight(&wild);
     let bites = wild.vitals().body().bites_per_plant();
     assert_eq!((wild.bites_left(plant.id), bites), (3, 3));
     let away = moved(home, Vec2 { x: 3_000, y: 0 });
@@ -330,14 +342,10 @@ fn an_eaten_plant_is_empty_for_two_days() {
         (wild.bites_left(plant.id), at_hand([&plant], &wild, home)),
         (0, None)
     );
-    assert_eq!(
-        wild.save().len(),
-        untouched + 16 * 3,
-        "la place et une plante"
-    );
+    assert_eq!(weight(&wild), untouched + 16 * 3, "la place et une plante");
 
     // Au gîte, dès le crépuscule, on dort : trois aubes.
-    let rest = |wild: &mut Wild| {
+    let rest = |wild: &mut Solo| {
         wild.force_clock(DUSK);
         let day = wild.day();
         while wild.day() == day {
@@ -348,7 +356,7 @@ fn an_eaten_plant_is_empty_for_two_days() {
         }
     };
     rest(&mut wild);
-    let mut back = Wild::load(config(home), &wild.save()).unwrap();
+    let mut back = Solo::load(config(home), &wild.save()).unwrap();
     assert_eq!(back, {
         wild.drain_events();
         wild.clone()
@@ -371,7 +379,7 @@ fn an_eaten_plant_is_empty_for_two_days() {
     );
     rest(&mut wild);
     assert_eq!((wild.day(), wild.bites_left(plant.id)), (3, 3));
-    assert_eq!(wild.save().len(), untouched + 16 * 2);
+    assert_eq!(weight(&wild), untouched + 16 * 2);
 }
 
 /// Règles 7 et 8 : la sorte d'eau de chaque case ; le tracé d'une rivière, loin de toute nappe, ne donne
@@ -651,7 +659,7 @@ fn a_swimmer_drinks_in_the_middle() {
     let sheets: Vec<Vec2> = sheets.filter(deep).collect();
     assert!(pools.len() > 8 && sheets.len() > 8);
     for at in pools.into_iter().chain(sheets) {
-        let mut wild = Wild::new(config(at));
+        let mut wild = Solo::new(config(at));
         let float = Senses {
             player: at,
             depth: level(ground, at).unwrap() - height(ground, at),
@@ -695,7 +703,7 @@ fn the_mark_leads_where_one_stands() {
                 ..Senses::default()
             };
             assert_eq!(standing.water, Some(Water::Fresh), "{place:?}");
-            let target = Wild::new(config(at)).target(&standing);
+            let target = Solo::new(config(at)).target(&standing);
             assert_eq!(target, Target::Drink, "{place:?}");
         }
         // Rien à sec bien plus près, sur une grille de 12 m.
@@ -863,7 +871,7 @@ fn standing_still_starves() {
         let plant = plant_near(ground, near);
         let mut squares = squares_around(plant.at, 10_000).into_iter();
         let plants: Vec<Plant> = squares.by_ref().flat_map(|s| sow(ground, s)).collect();
-        let mut wild = Wild::new(config(plant.at));
+        let mut wild = Solo::new(config(plant.at));
         while wild.death().is_none() && wild.day() < 9 {
             let water = (wild.vitals().reserves()[1] < FULL * 9 / 10).then_some(Water::Fresh);
             let meal = eating(&wild, &plants, plant.at);
@@ -1120,10 +1128,10 @@ fn the_dry_place_of_december_gives_nothing() {
 
 /// Une journée d'un robot simple : il explore au trot, mange ce qu'il voit à 25 m quand il a faim,
 /// va à l'eau quand il a soif, à toute heure s'il n'aurait bientôt plus de quoi y arriver, et rentre dormir. Il voit les pentes et les évite, pas les troncs.
-fn a_life(ground: &Ground<WorldMap>, home: Vec2, days: u32) -> (Wild, [u32; 3], [i32; 2]) {
+fn a_life(ground: &Ground<WorldMap>, home: Vec2, days: u32) -> (Solo, [u32; 3], [i32; 2]) {
     let map = ground.map();
     let springs = Springs::read(map);
-    let mut wild = Wild::new(config(home));
+    let mut wild = Solo::new(config(home));
     let reach = wild.vitals().body().mouth_reach();
     let warmth = map.climate_at(home).temperature * 8 - 200;
     let (mut at, mut angle, mut kept) = (home, 0u16, BTreeMap::new());

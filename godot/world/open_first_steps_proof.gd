@@ -25,7 +25,8 @@ const LOOK := 64.0
 const FRAMED := 0.25
 const WALK_PATIENCE := 90.0
 ## Champs de `wild/save.rs`.
-const CLOCK := 1
+## L'heure, seule, est au pays (`country.rs`) ; ce qui suit, à la vie (`wild/save.rs`).
+const CLOCK := 2
 const SHELTERED := 7
 const RESTING := 8
 const HUNGER := 20
@@ -119,16 +120,16 @@ func _birth(size: String) -> void:
 
 ## La naissance d'une vie gardée : son corps, sa graine, son lieu, rien de ce qu'elle a vécu.
 func _bear(path: String) -> bool:
-	var born: Dictionary = _open_world.book(path).read()
+	var born: Dictionary = _open_world.OpenSave.joined(_open_world.book(path).read())
 	if not born.has_all(_open_world.BIRTH):
 		return false
-	for key: String in ["x_mm", "y_mm", "heading", "life", "day", "species"]:
+	for key: String in ["x_mm", "y_mm", "heading", "life", "day", "country", "others", "species"]:
 		born.erase(key)
 	born["planet"] = _open_world.planet()
 	for end: String in ["", ".bak"]:
 		if FileAccess.file_exists(RECORD + end):
 			DirAccess.remove_absolute(RECORD + end)
-	return _open_world.book(RECORD).write(born)
+	return _open_world.book(RECORD).write(_open_world.OpenSave.parted(born))
 
 
 ## Les toutes premières images. Ce que l'écran promet est relu dans la règle, à part.
@@ -176,7 +177,11 @@ func _see_mark(world: Node3D, what: String) -> void:
 ## La plante la plus proche d'un semis fait à part (m).
 func _nearest_sown(world: Node3D) -> float:
 	var other: RefCounted = ClassDB.instantiate("WildSim")
-	other.call("open", world.land.ground.source, world._life._place, PackedByteArray())
+	# Une vie neuve mènerait le vrai pays à l'aube : le sien est à part.
+	var land: RefCounted = ClassDB.instantiate("CountrySim")
+	land.call("open", world._seed, PackedByteArray(), 1, false)
+	var source: RefCounted = world.land.ground.source
+	other.call("open", source, land, world._life._place, PackedByteArray())
 	var here: Vector2i = world.place_mm()
 	var gap := INF
 	for square: int in other.call("squares", here, LOOK):
@@ -252,12 +257,21 @@ func _return(what: String, state: Dictionary, words: String, mark: String) -> No
 
 ## Refait la vie gardée dans cet état, au lieu de naissance, éveillée et sans mal.
 func _forge(state: Dictionary) -> bool:
-	var kept: Dictionary = _open_world.book(RECORD).read()
+	var kept: Dictionary = _open_world.OpenSave.joined(_open_world.book(RECORD).read())
 	var fields := _fields(str(kept.get("life", "")))
 	if fields.is_empty():
 		return false
 	var fresh := {SHELTERED: 0, RESTING: 0, HEAT: FULL, WOUND: 0}
 	fresh.merge(state, true)
+	if fresh.has(CLOCK):
+		var around := _fields(str(kept.get("country", "")))
+		if around.is_empty():
+			return false
+		var top: int = around.pop_front()[1]
+		around = around.filter(func(pair: Array) -> bool: return pair[0] != CLOCK)
+		around.append([CLOCK, fresh[CLOCK]])
+		kept["country"] = _sealed(top, around)
+		fresh.erase(CLOCK)
 	var head: int = fields.pop_front()[1]
 	var others := fields.filter(func(pair: Array) -> bool: return not fresh.has(pair[0]))
 	for key: int in fresh:
@@ -265,7 +279,7 @@ func _forge(state: Dictionary) -> bool:
 	kept["life"] = _sealed(head, others)
 	for key: String in ["x_mm", "y_mm", "heading"]:
 		kept.erase(key)
-	return _open_world.book(RECORD).write(kept)
+	return _open_world.book(RECORD).write(_open_world.OpenSave.parted(kept))
 
 
 ## La phrase de chaque état, demandée sans l'attendre : la règle n'avance pas ici.

@@ -69,6 +69,7 @@ const REST := 3
 const FOOD := "À manger"
 const HOME := "Gîte"
 const SPRING := "Eau"
+const SPARED := " Pour cette fois, tu te relèves."
 ## Une phrase reste le temps de la lire : tant par lettre, et jamais moins (s).
 const PER_LETTER := 0.14
 const TOLD := 7.0
@@ -224,8 +225,8 @@ var _settled_at := SETTLING
 
 ## `home` : le lieu de naissance (mm) ; `kept` : la vie sauvée, en base64, ou vide.
 func open(world: Node3D, home: Vector2i, kept: String) -> void:
-	if not ClassDB.class_exists("WildSim"):
-		push_warning("OPEN LIFE: WildSim is missing from the bridge, nothing to survive")
+	if world.country == null or not ClassDB.class_exists("WildSim"):
+		push_warning("OPEN LIFE: the bridge has no country or no life, nothing to survive")
 		return
 	_world = world
 	options = world.options
@@ -237,7 +238,8 @@ func open(world: Node3D, home: Vector2i, kept: String) -> void:
 	var bytes := Marshalls.base64_to_raw(kept) if not kept.is_empty() else PackedByteArray()
 	# Une seule fois : la vie relue ensuite est déjà de cette planète.
 	var moved: bool = world._moved > 0 and not bytes.is_empty()
-	var sound: bool = sim.call("open", source, _place.merged({"moved": moved}), bytes)
+	var place := _place.merged({"moved": moved})
+	var sound: bool = sim.call("open", source, world.country, place, bytes)
 	if not sim.call("is_open"):
 		push_warning("OPEN LIFE: the life did not open, nothing to survive")
 		return
@@ -308,7 +310,8 @@ func wear(fresh: Creature) -> void:
 	_table.stop()
 	player = fresh
 	_place = _body_told()
-	_sim.call("open", _world.land.ground.source, _place, _sim.call("save"))
+	var source: RefCounted = _world.land.ground.source
+	_sim.call("open", source, _world.country, _place, _sim.call("save"))
 	_table = OpenTable.new(self)
 	settle()
 	# La règle relue ne connaît plus les plantes déjà dessinées.
@@ -379,7 +382,7 @@ func follow(delta: float) -> void:
 	herds.night = _world._light.night
 	if herds._sim != null and herds._sim.has_method("set_prey"):
 		var hurt: bool = now["wounded"] or now["limping"]
-		herds._sim.call("set_prey", now["safe"], hurt, now["night"])
+		herds._sim.call("set_prey", now["safe"], hurt)
 	if now["over"]:
 		_lie(delta)
 
@@ -462,7 +465,7 @@ func _hear(event: Dictionary) -> void:
 			_world._write()
 			_say_words("Jour %d. Les plantes ont repoussé." % event["detail"])
 		11:
-			_say_words(_cause(event["detail"], event["by"]) + " Pour cette fois, tu te relèves.")
+			_say_words(_cause(event["detail"], event["by"]) + SPARED)
 		12:
 			_say_words("La chute t'a blessée. Mange, bois et repose-toi.")
 		13:
@@ -492,9 +495,6 @@ func _key() -> String:
 
 func _tell_day() -> void:
 	_hud.day = _sim.call("day")
-	var herds: RefCounted = _world._herds._sim
-	if herds != null:
-		herds.call("set_day", _sim.call("day"))
 
 
 # --- Les premiers pas et la reprise ---

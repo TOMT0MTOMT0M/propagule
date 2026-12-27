@@ -373,9 +373,10 @@ func _told(world: Node3D) -> Dictionary:
 		if beast.placed:
 			beasts[id] = [beast.body.motor.position, beast.body.motor.heading]
 	return {
-		# L'heure, la faim, la soif, la chaleur, la noyade ; puis la vie entière, plantes comprises.
+		# L'heure, la faim, la soif, la chaleur, la noyade ; puis la vie et le pays.
 		"rule": life._sim.call("state"),
 		"life": life.saved(),
+		"country": world.country.call("save"),
 		"clock": life._time,
 		"timer": world._since_save,
 		"breath": able.breath,

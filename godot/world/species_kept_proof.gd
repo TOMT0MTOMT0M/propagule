@@ -109,6 +109,7 @@ func _play_blind() -> void:
 	await _spider()
 	_spoil()
 	_wear_out()
+	_bad_country()
 	_newer()
 	_no_copy()
 	_without_beasts()
@@ -129,6 +130,10 @@ func _file(path: String) -> RefCounted:
 	return _world.plain(path) if path in [PLAIN, _world.SAVE] else _world.book(path)
 
 
+func _put(path: String, life: Dictionary) -> bool:
+	return _file(path).write(_world.OpenSave.parted(life))
+
+
 func _read(path: String) -> Dictionary:
 	return _world.lineage_life(path) if path == LIFE else _world.kept(path)
 
@@ -139,10 +144,12 @@ func _begin(path: String, hero := HERO, herds := true, file: RefCounted = null) 
 	world._save = path
 	world._file = file if file != null else _file(path)
 	world._seed = SEED
-	world._old_species = world._species_in(_read(path))
+	world._open_country(_read(path))
 	if herds:
 		var born := CreatureBody.sample(hero)
-		world._herds.open(_land, _heroes[hero], SEED, SITE, born, world._old_species)
+		world._herds.open(
+			_land, _heroes[hero], world.country, SEED, SITE, born, world._kept.species
+		)
 		_check("a fauna", world._herds._sim != null)
 		world._heed_species()
 	return world
@@ -170,7 +177,7 @@ func _write(world: Node3D, path: String) -> bool:
 			var body := Marshalls.raw_to_base64(CreatureBody.sample(HERO))
 			told.merge({"age": _world.AGE, "cell": "Y2VsbA==", "trame": {}})
 			told.merge({"born": body, "body": body})
-	return world._keep(world._with_species(told))
+	return world._keep(world._kept.told(told, false, world._herds.kept()))
 
 
 ## Une partie d'avant, sans le bloc ; puis jouée, gardée, rouverte, regardée, gardée encore.
@@ -285,6 +292,35 @@ func _wear_out() -> void:
 	_check("worn: the old block is aside", _is_aside(".abimee", worn["species"]))
 	_check("worn: sound again", _begin(LIFE)._herds.recalled() == _herds.READ)
 	_check("worn: put back", _file(LIFE).write(good))
+
+
+## Le pays ne se lit plus : la vie reste entière, le jour aussi, et rien d'avant ne se perd.
+func _bad_country() -> void:
+	var good := _read(LIFE)
+	var one: RefCounted = ClassDB.instantiate("CountrySim")
+	one.call("open", SEED, PackedByteArray(), 9, false)
+	var bytes: PackedByteArray = one.call("save")
+	bytes[20] ^= 4
+	var bad := good.merged({"country": Marshalls.raw_to_base64(bytes), "day": 9}, true)
+	_check("country: forged", _put(LIFE, bad.merged({"day": 8}, true)) and _put(LIFE, bad))
+	var spare := FileAccess.get_file_as_bytes(LIFE + ".bak")
+	var world := _begin(LIFE)
+	_check("country: a new one, the same day", world.country.call("day") == 9)
+	_check("country: the bad one is aside", _is_aside(".abimee", bad["country"]))
+	_check("country: .bak has not moved", FileAccess.get_file_as_bytes(LIFE + ".bak") == spare)
+	var told: Dictionary = world._kept.told(_read(LIFE), true, world._herds.kept())
+	var again: bool = world._keep(told) and world._keep(told.merged({"day": 10}, true))
+	_check("country: the life writes", again)
+	var kept := false
+	for name in _beside(LIFE):
+		kept = kept or (".abimee" in name and FileAccess.get_file_as_bytes(name) == spare)
+	_check("country: the .bak of before is aside too", kept)
+	var now := _read(LIFE)
+	var whole: bool = now["life"] == good["life"] and now["body"] == good["body"]
+	_check("country: the life is whole", whole)
+	var next := _begin(LIFE)
+	_check("country: sound again", next.country.call("day") == 9 and not next._crowded)
+	_check("country: put back", _put(LIFE, good))
 
 
 ## D'un jeu plus récent : la partie s'ouvre, et le bloc ressort à l'octet près.
@@ -501,7 +537,7 @@ func _dye(path: String) -> bool:
 			sheet[ASKED] ^= 1
 		return sheet
 	life["species"] = _rewrite(life["species"], dye)
-	return _file(path).write(life)
+	return _put(path, life)
 
 
 func _see_dye(what: String, world: Node3D, numbers: Array, before: Node3D = null) -> void:

@@ -103,6 +103,8 @@ var at_once := 0.0
 var witness := Callable()
 ## Les pas des bêtes posées ; muets tant que le monde ne leur a pas donné ses sons (`setup`).
 var steps: HerdSteps
+## Une image de règles que personne ne voit (`open_night.gd`) : ni son, ni bête nouvelle.
+var hushed := false
 ## L'eau que les bêtes remuent (`landscape/water_stir.gd`), posée avant `open` ; nul : sans ondes.
 var stir: Node3D
 
@@ -125,11 +127,14 @@ var _voices: HerdVoices
 var _bodies: OpenBodies
 
 
+## `country` : le pays de la partie (`CountrySim`), déjà ouvert, où la règle lit la graine, le jour
+## et la nuit.
 ## `recipe` : celle du joueur au départ, dont dépend la taille des espèces. `kept_before` : les
 ## espèces que la partie garde (`kept`), ou vide.
 func open(
 	land: OpenLand,
 	hero: Creature,
+	country: RefCounted,
 	world_seed: int,
 	site: String,
 	recipe: PackedByteArray,
@@ -149,22 +154,19 @@ func open(
 	if not ClassDB.class_exists("HerdSim"):
 		push_warning("HERDS: HerdSim is missing from the bridge, no beast")
 		return
+	if country == null:
+		push_warning("HERDS: no country, no beast")
+		return
 	_sim = ClassDB.instantiate("HerdSim")
 	var peaceful := "--peaceful" in OS.get_cmdline_user_args()
-	var order := [land.ground.source, world_seed, site, recipe, peaceful]
-	# Un pont d'avant ne garde pas les espèces.
-	if _sim.has_method("recalled"):
-		order.append(_bytes_of(kept_before))
-	if not _sim.callv("open", order):
+	var known := bytes_of(kept_before)
+	if not _sim.call("open", land.ground.source, country, site, recipe, peaceful, known):
 		push_warning("HERDS: no fauna for this world")
 		_sim = null
-		return
-	# Le ruban n'a pas encore de jour : toujours le premier.
-	_sim.call("set_day", 1)
 
 
 ## Un texte qui n'est pas du base64 part tel quel : la règle le dira abîmé, sans erreur du moteur.
-static func _bytes_of(text: String) -> PackedByteArray:
+static func bytes_of(text: String) -> PackedByteArray:
 	var base64 := RegEx.create_from_string("^[A-Za-z0-9+/]+={0,2}$")
 	if text.length() % 4 != 0 or base64.search(text) == null:
 		return text.to_utf8_buffer()
@@ -262,6 +264,10 @@ func follow(delta: float) -> void:
 
 ## Les voix des bêtes posées, entendues de la caméra (`docs/son/voix-des-troupeaux.md`).
 func _speak(orders: Array[Dictionary], delta: float) -> void:
+	if hushed:
+		# L'image ordinaire a vidé la file : ces pas-là sont tous d'images non vues.
+		steps._queue.clear()
+		return
 	var places := {}
 	for id: int in _beasts:
 		var beast: Beast = _beasts[id]
@@ -545,7 +551,7 @@ func _obey(orders: Array[Dictionary], delta: float) -> void:
 		places.append(_to_local(order["at"]))
 	for id: int in asleep:
 		_drop(id)
-	if not waiting.is_empty():
+	if not waiting.is_empty() and not hushed:
 		_bring(waiting)
 	_lay_slabs(places)
 

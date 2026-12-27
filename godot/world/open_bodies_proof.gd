@@ -149,11 +149,13 @@ func _bench() -> void:
 	ground.call("configure", world_seed)
 	while not ground.call("is_ready"):
 		await process_frame
+	var country: Object = ClassDB.instantiate("CountrySim")
+	country.call("open", world_seed, PackedByteArray(), 1, false)
 	_sim = ClassDB.instantiate("HerdSim")
 	var recipe := CreatureBody.sample(HERO)
 	if not _able_to(
 		"a fauna",
-		_sim.call("open", ground, world_seed, SITE, recipe, false, PackedByteArray()),
+		_sim.call("open", ground, country, SITE, recipe, false, PackedByteArray()),
 		"no HerdSim world"
 	):
 		return
