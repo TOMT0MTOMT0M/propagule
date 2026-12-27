@@ -14,6 +14,8 @@ extends SceneTree
 ## 0,06 mm, et les seuils de la pose (lever d'un pied, butées de la queue) grossissent cet arrondi.
 ## Déplacé de 752 m, chacun s'écarte de lui-même jusqu'à 136 mm.
 ##
+## Puis les hauteurs : né, déplacé, remis ou arrivé avant son sol, un corps se tient dessus.
+##
 ## Un essai demandé qui ne va pas au bout, par une erreur de script ou un numéro inconnu, refuse.
 ## Rend `POSE-BRIDGE: PASS`. À rejouer après tout changement de la pose, fait des deux côtés.
 
@@ -60,6 +62,9 @@ const ALIKE := 0.003
 const STILL := 0.002
 ## Le décalage à l'envers doit se voir d'au moins autant (m).
 const GROSS := 0.5
+## Hauteurs de sol (m) où un corps naît, se déplace, voit son sol arriver ou se remet : la première
+## sert de mesure aux autres. Au-delà de 100 m du premier rayon, il était enfoui.
+const HEIGHTS := [7.0, 0.0, 139.0, 141.0, 300.0, -70.0]
 ## De combien le sol monte (m) avant que le pont ne lâche.
 const LIFT := 25.0
 ## Sans nouvelle d'un essai pendant ce temps (ms), une erreur l'a arrêté.
@@ -118,12 +123,13 @@ func _run() -> void:
 			"body %s exists" % one, CAST.any(func(row: Array) -> bool: return str(row[0]) == one)
 		)
 	_beat = Time.get_ticks_msec()
-	_due = 2 * asked.size() + 2
+	_due = 2 * asked.size() + 3
 	for one: Array in asked:
 		await _alike(one[0], one[1])
 		await _shifted(one[0], one[1])
 	await _backwards()
 	await _let_go()
+	await _heights()
 	_check("%d trials of %d to the end" % [_done, _due], _done == _due and not asked.is_empty())
 	_check("%d judgements" % _judged, _judged == 3 * asked.size())
 	_due = 0
@@ -363,3 +369,79 @@ func _let_go() -> void:
 	_slab.position.y = 0.0
 	body.free()
 	_done += 1
+
+
+## Un corps se tient à la même hauteur au-dessus de tout sol. Un relief, pas le plan sans fin : un
+## rayon parti de sous un plan le touche, pas de sous un relief.
+func _heights() -> void:
+	var field := HeightMapShape3D.new()
+	field.map_width = 65
+	field.map_depth = 65
+	field.map_data.resize(65 * 65)
+	var shape := CollisionShape3D.new()
+	shape.shape = field
+	var land := StaticBody3D.new()
+	land.add_child(shape)
+	root.add_child(land)
+	_slab.position.y = -20000.0
+	var rigs: GDScript = load("res://locomotion/rig.gd")
+	for herd: bool in [false, true]:
+		for ours: bool in [false, true]:
+			var title := "%s, %s" % [_title(0, herd), "rig.gd" if ours else "bridge"]
+			var usual := INF
+			# Pour tout squelette à naître : `Creature._surface` en refait un, qui rappellerait le pont.
+			rigs._on_rust = not ours
+			for tall: float in HEIGHTS:
+				var stood := await _stand_everywhere(land, tall, herd, ours)
+				if usual == INF:
+					usual = stood["born"]
+				for how: String in stood:
+					var off: float = stood[how] - usual
+					if absf(off) > 0.05:
+						print("POSE-BRIDGE: %s, %s at %.0f m: %.2f m off" % [title, how, tall, off])
+					_check("%s: %s at %.0f m" % [title, how, tall], absf(off) <= 0.05)
+			print("POSE-BRIDGE: %s: hips %.2f m above every ground" % [title, usual])
+	rigs._on_rust = true
+	land.free()
+	_slab.position.y = 0.0
+	_done += 1
+
+
+## Hauteur de la hanche au-dessus de ce sol, par façon d'y arriver.
+func _stand_everywhere(land: Node3D, tall: float, herd: bool, ours: bool) -> Dictionary:
+	var stood := {}
+	for how: String in ["born", "late", "moved", "recovered"]:
+		land.position.y = {"late": -20000.0, "moved": 0.0}.get(how, tall)
+		await _settle_ground()
+		var body := await _raise(0, herd, ours, NEAR)
+		_stand(body, 20)
+		land.position.y = tall
+		await _settle_ground()
+		if how == "moved":
+			body.move_to(NEAR, 0.0)
+			if herd:
+				_stance.new(false).fit(body)
+		elif how == "recovered":
+			# `rig.gd` se remet lui-même ; le pont, lui, lâche, et `rig.gd` reprend.
+			if ours:
+				body.rig._recover(body.motor)
+			else:
+				body.rig._led = not body.rig._led
+		_stand(body, 60)
+		var bridged: bool = body.rig.rust != null
+		_check("%s posed by the right one" % how, bridged != (ours or how == "recovered"))
+		stood[how] = body.rig.shown[0].origin.y - tall
+		body.free()
+	return stood
+
+
+func _stand(body: Node3D, images: int) -> void:
+	for k in images:
+		_order(body, "stand", 0.0)
+		body.advance(FRAME)
+
+
+func _settle_ground() -> void:
+	_beat = Time.get_ticks_msec()
+	await physics_frame
+	await physics_frame

@@ -305,6 +305,8 @@ var _crest := 0.0
 var _soaring := 0.0
 ## Vrai tant que le choix entre le pont et le calcul d'ici reste à faire.
 var _hiring := false
+## Un sol a été trouvé : la hauteur du corps en vient. Un vrai drapeau, un sol peut être à 0 m pile.
+var _landed := false
 ## Vrai si le pont reçoit le mouvement par `lead`, au lieu de le lire dans le corps.
 var _led := false
 var _stroke := 0.0
@@ -394,14 +396,8 @@ func setup(body: Plan, motor: Motor, world: PhysicsDirectSpaceState3D) -> void:
 	for girdle in plan.girdles:
 		_supports.append(Support.new())
 	_sink.resize(plan.girdles.size())
-	for leg in plan.legs:
-		var foot := Foot.new()
-		foot.yaw = motor.heading
-		_cast(foot, _home(leg, motor, 0.0, 0.0))
-		foot.spot = foot.goal
-		foot.normal = foot.goal_normal
-		foot.contact = foot.spot
-		feet.append(foot)
+	feet.resize(plan.legs.size())
+	_plant(motor)
 	_knees.resize(feet.size())
 	_swivel.resize(feet.size())
 	_load.resize(plan.bones.size())
@@ -537,6 +533,8 @@ func advance(motor: Motor, delta: float) -> void:
 	# Un corps que la rive peut rapiécer attend sa première image d'ici (voir `_hire`).
 	if _hiring and (frames > 1 or not drive.has_meta(&"orphans")):
 		_hire(motor)
+	if not _landed and (rust == null or _both) and is_finite(_find_ground(motor)):
+		_recover(motor)
 	var twin: Array[Transform3D] = []
 	if rust != null and _both:
 		_lead(motor)
@@ -667,14 +665,7 @@ func _recover(motor: Motor) -> void:
 	_reset_sway()
 	for i in _supports.size():
 		_supports[i] = Support.new()
-	for i in feet.size():
-		var foot := Foot.new()
-		foot.yaw = motor.heading
-		_cast(foot, _home(plan.legs[i], motor, 0.0, 0.0))
-		foot.spot = foot.goal
-		foot.normal = foot.goal_normal
-		foot.contact = foot.spot
-		feet[i] = foot
+	_plant(motor)
 	for i in _supports.size():
 		_supports[i].ground = _ground_under(i)
 		_supports[i].height = _supports[i].ground + plan.girdles[i].stand
@@ -1178,10 +1169,50 @@ func _shape_foot(foot: Foot, leg: Plan.Leg, phase: float, walking: bool, delta: 
 ## d'eau ; trop court, il manquait la descente. En l'air, il s'arrête à portée de pattes. Un toit
 ## solide sort du masque de ces rayons.
 const CAST_REACH := 100.0
+## D'où partent les premiers rayons d'un corps qui n'a pas encore de hauteur (m), et portée, dans les
+## deux sens, de celui qui cherche le sol quand ils le manquent : plus que tout relief du monde.
+const BIRTH_TOP := 40.0
+const SKY_REACH := 9000.0
 
 
-func _cast(foot: Foot, at: Vector3) -> void:
-	var top := _mean_height() if not _supports.is_empty() and _supports[0].height != 0.0 else 40.0
+## Pose tous les pieds sans rien savoir de la hauteur du sol : naissance, déplacement, `_recover`.
+## Tant qu'aucun sol n'est là (terrain pas encore chargé), `_landed` reste faux et chaque image cherche.
+func _plant(motor: Motor) -> void:
+	_landed = _plant_from(motor, BIRTH_TOP)
+	if _landed:
+		return
+	var tall := _find_ground(motor)
+	if is_finite(tall):
+		_plant_from(motor, tall)
+		_landed = true
+
+
+## Vrai si chaque pied a trouvé le sol.
+func _plant_from(motor: Motor, top: float) -> bool:
+	var whole := true
+	for i in feet.size():
+		var foot := Foot.new()
+		foot.yaw = motor.heading
+		whole = _cast(foot, _home(plan.legs[i], motor, 0.0, 0.0), top) and whole
+		foot.spot = foot.goal
+		foot.normal = foot.goal_normal
+		foot.contact = foot.spot
+		feet[i] = foot
+	return whole
+
+
+## Hauteur du sol sous le corps, si loin qu'il soit ; `INF` s'il n'y en a pas.
+func _find_ground(motor: Motor) -> float:
+	_ray.from = Vector3(motor.position.x, BIRTH_TOP + SKY_REACH, motor.position.y)
+	_ray.to = Vector3(motor.position.x, BIRTH_TOP - SKY_REACH, motor.position.y)
+	var hit := space.intersect_ray(_ray)
+	if trace:
+		trace.cast(_ray.from, _ray.to, hit)
+	return hit.position.y if hit else INF
+
+
+## `top` : hauteur d'où chercher, celle du corps par défaut. Vrai si le rayon a touché.
+func _cast(foot: Foot, at: Vector3, top := _mean_height()) -> bool:
 	_ray.from = Vector3(at.x, top + CAST_REACH, at.z)
 	_ray.to = Vector3(at.x, top - (4.0 * plan.hip_height if _flying else CAST_REACH), at.z)
 	var hit := space.intersect_ray(_ray)
@@ -1191,6 +1222,7 @@ func _cast(foot: Foot, at: Vector3) -> void:
 	# Un rayon parti de l'intérieur d'un volume rend une normale nulle : on la remplace.
 	var sound := hit and (hit.normal as Vector3).length_squared() > 0.5
 	foot.goal_normal = hit.normal if sound else Vector3.UP
+	return not hit.is_empty()
 
 
 # --- Corps ---

@@ -179,6 +179,8 @@ pub struct Rig {
     load: Vec<f32>,
     /// En l'air ou dans l'eau : aucun pied ne porte.
     flying: bool,
+    /// Un sol a été trouvé : la hauteur du corps en vient.
+    landed: bool,
     /// Part de nage et de vol porté, de 0 à 1, puis phase des gestes de nage, en tours.
     wet: f64,
     /// Cou relevé du nageur, en radians.
@@ -299,6 +301,7 @@ impl Rig {
             ground_roll: 0.0,
             load: vec![0.0; bones],
             flying: false,
+            landed: false,
             wet: 0.0,
             crest: 0.0,
             soaring: 0.0,
@@ -346,12 +349,19 @@ impl Rig {
         self.stand(motion, ground);
     }
 
-    /// Pieds au sol, tronc au-dessus, tout le reste à sa place de repos.
-    fn stand(&mut self, motion: &Motion, ground: &mut Ground) {
-        let plan = Arc::clone(&self.plan);
+    /// Pose tous les pieds, le sol cherché autour de `top`. Vrai si chacun l'a trouvé.
+    fn plant_from(
+        &mut self,
+        plan: &BodyPlan,
+        motion: &Motion,
+        top: f64,
+        ground: &mut Ground,
+    ) -> bool {
+        let mut whole = true;
         for (i, leg) in plan.legs.iter().enumerate() {
-            let at = self.home(&plan, leg, motion, 0.0, 0.0);
-            let (goal, normal) = self.cast(&plan, at, ground);
+            let at = self.home(plan, leg, motion, 0.0, 0.0);
+            let ((goal, normal), hit) = self.cast_from(plan, at, top, ground);
+            whole &= hit;
             self.feet[i] = Foot {
                 yaw: motion.heading,
                 spot: goal,
@@ -361,6 +371,20 @@ impl Rig {
                 goal_normal: normal,
                 ..Foot::default()
             };
+        }
+        whole
+    }
+
+    /// Pieds au sol, tronc au-dessus, tout le reste à sa place de repos. Tant qu'aucun sol n'est là
+    /// (terrain pas encore chargé), `landed` reste faux et chaque image cherche.
+    fn stand(&mut self, motion: &Motion, ground: &mut Ground) {
+        let plan = Arc::clone(&self.plan);
+        self.landed = self.plant_from(&plan, motion, feet::BIRTH_TOP, ground);
+        if !self.landed {
+            if let Some(tall) = Self::find_ground(motion, ground) {
+                self.plant_from(&plan, motion, tall, ground);
+                self.landed = true;
+            }
         }
         for i in 0..self.supports.len() {
             let under = self.ground_under(&plan, i);
@@ -390,6 +414,9 @@ impl Rig {
         self.footfalls.clear();
         if !(delta > 0.0 && delta.is_finite()) {
             return &self.pose;
+        }
+        if !self.landed && Self::find_ground(motion, ground).is_some() {
+            self.recover(motion, ground);
         }
         let plan = Arc::clone(&self.plan);
         let plan = &*plan;
@@ -490,6 +517,7 @@ impl Rig {
             ground_roll: _,
             load: _,
             flying: _,
+            landed: _,
             wet: _,
             crest: _,
             soaring: _,

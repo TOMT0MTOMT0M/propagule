@@ -1233,6 +1233,61 @@ fn a_new_origin_never_shows() {
     }
 }
 
+/// Une demi-seconde immobile, le sol à cette hauteur, ou nulle part. Rend la hauteur de la hanche.
+fn stand_still(rig: &mut Rig, tall: Option<f32>) -> f64 {
+    let whim = &mut || Glance {
+        pause: 10.0,
+        to: [0.0, 0.0],
+    };
+    let ground = &mut |from: Vec3, to: Vec3| at_height(tall, from, to);
+    let motion = Motion::default();
+    for _ in 0..30 {
+        rig.advance(&motion, STEP, None, ground, whim);
+    }
+    f64::from(rig.pose()[0].origin.y)
+}
+
+/// Comme le moteur : un sol hors du rayon ne se touche pas.
+fn at_height(tall: Option<f32>, from: Vec3, to: Vec3) -> Option<(Vec3, Vec3)> {
+    let y = tall.filter(|y| (to.y..=from.y).contains(y))?;
+    Some((Vec3::new(from.x, y, from.z), Vec3::Y))
+}
+
+/// Naissance à toute altitude, sol qui arrive après le corps, déplacement, remise à zéro : le corps
+/// se tient sur son sol comme sur un sol à 0 m.
+#[test]
+fn a_body_finds_its_ground_at_any_height() {
+    let motion = Motion::default();
+    for recipe in &samples() {
+        let born = |tall: Option<f32>| {
+            let mut rig = rig_of(recipe).unwrap();
+            rig.reset(&motion, &mut |from, to| at_height(tall, from, to));
+            rig
+        };
+        let usual = stand_still(&mut born(Some(1.0)), Some(1.0)) - 1.0;
+        let check = |rig: &mut Rig, tall: f32, what: &str| {
+            let off = stand_still(rig, Some(tall)) - f64::from(tall) - usual;
+            assert!(off.abs() < 0.005, "{what} at {tall} m: {off} m off");
+        };
+        for tall in [0.0, 139.0, 141.0, 300.0, 4_000.0, -70.0] {
+            check(&mut born(Some(tall)), tall, "born");
+
+            let mut late = born(None);
+            stand_still(&mut late, None);
+            check(&mut late, tall, "ground come late");
+
+            let mut moved = born(Some(0.0));
+            stand_still(&mut moved, Some(0.0));
+            moved.reset(&motion, &mut |from, to| at_height(Some(tall), from, to));
+            check(&mut moved, tall, "moved");
+
+            let mut broken = born(Some(tall));
+            broken.pitch = f64::NAN;
+            check(&mut broken, tall, "recovered");
+        }
+    }
+}
+
 /// Tout ce que garde un corps décalé, nombre par nombre, contre un corps qui a toujours vécu
 /// là-bas : une place oubliée, ou une vitesse décalée à tort, s'écarte de mille mètres.
 #[test]
