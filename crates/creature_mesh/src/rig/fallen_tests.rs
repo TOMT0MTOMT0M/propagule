@@ -1,0 +1,408 @@
+//! Règles 2 à 5, 9 et 10 bis de la spec 034, sur les corps du monde.
+
+use super::fallen::{lay, opening, Bed, Lying, Rest, Touch};
+use super::math::angle_between;
+use super::{Ability, BodyPlan, Capsule, Carcass, Flesh, Frame, Glance, Motion, Rig};
+use crate::species::{draw, species_of, Climate, Habitat, Reference, Species};
+use crate::{families, Skeleton};
+use creature_core::{Capabilities, Recipe, SplitMix64};
+use fast_surface_nets::glam::{Vec2, Vec3};
+use std::f64::consts::PI;
+use std::sync::Arc;
+
+/// Pente en degrés vers +Z, et sol monté de `up` : hauteur exacte sous un point.
+#[derive(Clone, Copy)]
+struct Hill {
+    tan: f32,
+    base: Vec3,
+}
+
+impl Hill {
+    fn height(self, p: Vec3) -> f32 {
+        self.base.y - self.tan * (p.z - self.base.z)
+    }
+
+    fn ground(self) -> impl FnMut(Vec3, Vec3) -> Option<(Vec3, Vec3)> {
+        let normal = Vec3::new(0.0, 1.0, self.tan).normalize();
+        move |from, _| Some((Vec3::new(from.x, self.height(from), from.z), normal))
+    }
+
+    fn lay(self, plan: &BodyPlan, flesh: &[Capsule], rest: &Rest) -> Lying {
+        let normal = Vec3::new(0.0, 1.0, self.tan).normalize();
+        lay(
+            plan,
+            flesh,
+            &Touch::default(),
+            rest,
+            &mut |from: Vec3, _: Vec3| Some((Vec3::new(from.x, self.height(from), from.z), normal)),
+        )
+    }
+}
+
+fn hill(degrees: f32) -> Hill {
+    Hill {
+        tan: degrees.to_radians().tan(),
+        base: Vec3::ZERO,
+    }
+}
+
+/// Des corps du tirage, puis un cinquième d'arthropodes, qui en sont sortis (décision 202).
+fn bodies(count: usize) -> Vec<(BodyPlan, u64)> {
+    let own = Reference::of(&families::fan_wing().unwrap());
+    let read = |s: Species| {
+        let plan = BodyPlan::read(&s.recipe, &Skeleton::of(&s.recipe)).ok()?;
+        Some((plan, s.seed))
+    };
+    let shelled = (1..40_u64).flat_map(|seed| {
+        ["spider", "scolopendra", "scorpion", "mantis", "scarab"].map(|breed| {
+            let climate = Climate::draw(Habitat::Savanna, &mut SplitMix64::new(seed));
+            species_of(breed, seed, None, climate, 0, &own)
+        })
+    });
+    let few = count / 5;
+    let shelled: Vec<_> = shelled.flatten().filter_map(read).take(few).collect();
+    let drawn = (1..).flat_map(|seed| draw(seed, 20, &own)).filter_map(read);
+    drawn.take(count - few).chain(shelled).collect()
+}
+
+fn part(plan: &BodyPlan, i: usize) -> &'static str {
+    let leg = plan.legs.iter().any(|leg| leg.bones.contains(&i));
+    let parts = [
+        (plan.trunk.contains(&i), "trunk"),
+        (plan.neck.contains(&i), "neck"),
+        (plan.head == i, "head"),
+        (plan.tail.contains(&i), "tail"),
+        (leg, "leg"),
+        (plan.arms.iter().flatten().any(|a| *a == i), "arm"),
+        (plan.carried.contains(&i), "carried"),
+    ];
+    parts.iter().find(|p| p.0).map_or("other", |p| p.1)
+}
+
+/// Ce qui ne va pas dans cette pose ; vide si elle tient.
+fn faults(plan: &BodyPlan, flesh: &[Capsule], laid: &Lying, hill: Hill) -> Vec<String> {
+    let mut all = Vec::new();
+    let up = Vec3::new(0.0, 1.0, hill.tan).normalize();
+    let mut touching: Vec<f32> = Vec::new();
+    let ahead = laid.turned[plan.trunk[0]].z_axis;
+    // Les butées de `fallen.rs`, celle de la hanche d'un arthropode étant la plus large.
+    let most = if laid.bed == Bed::Curled { 2.42 } else { 2.05 };
+    for (i, bone) in plan.bones.iter().enumerate() {
+        let frame = laid.pose[i];
+        // Règle 5 : la longueur tient au repère, il faut qu'il soit droit et porté par le parent.
+        let turn = laid.turned[i];
+        if (turn.determinant() - 1.0).abs() > 1e-3 || !frame.is_finite() {
+            all.push(format!("bone {i} is squashed"));
+        }
+        if let Some(p) = bone.parent {
+            let there = laid.pose[p].origin + laid.turned[p] * (bone.head - plan.bones[p].head);
+            if there.distance(frame.origin) > 2e-3 {
+                all.push(format!("bone {i} left its joint"));
+            }
+            if opening(laid.turned[p], turn) > most
+                && !plan
+                    .wings
+                    .iter()
+                    .any(|w| w.spar.contains(&i) || w.rays.iter().flatten().any(|r| *r == i))
+            {
+                all.push(format!("bone {i} is wrung"));
+            }
+        }
+        // Règle 4 : ni 2 cm, ni 10 % du rayon, au millimètre près.
+        for t in [0.0, 0.5, 1.0] {
+            let at = frame.origin + turn * (bone.tail - bone.head) * t;
+            let radius = flesh[i].thick + flesh[i].taper * t;
+            let gap = (at.y - hill.height(at)) * up.y - radius;
+            if gap < -(0.1 * radius).min(0.02) - 0.001 {
+                let open = bone.parent.map_or(0.0, |p| opening(laid.turned[p], turn));
+                all.push(format!(
+                    "{} {i} sinks {:.0} mm at {t}, radius {:.0}, open {open:.2}",
+                    part(plan, i),
+                    -1_000.0 * gap,
+                    1_000.0 * radius
+                ));
+            }
+            let trunk =
+                plan.trunk.contains(&i) || plan.trunk.iter().any(|b| bone.parent == Some(*b));
+            if trunk && gap < 0.1 * radius {
+                touching.push(at.dot(ahead));
+            }
+        }
+    }
+    // Règle 3 : deux appuis du tronc, écartés.
+    let far = touching.iter().fold(f32::MIN, |a, b| a.max(*b));
+    let near = touching.iter().fold(f32::MAX, |a, b| a.min(*b));
+    if touching.len() < 2 || far - near < 0.02 {
+        all.push(format!("the trunk rests on {} points", touching.len()));
+    }
+    // Règle 2.
+    let back = laid.turned[plan.trunk[0]].y_axis;
+    let roll = angle_between(back, up).to_degrees();
+    if laid.bed == Bed::Flank && roll < 59.9 {
+        all.push(format!("lies at {roll:.0} degrees"));
+    }
+    let end = |i: usize| {
+        let bone = &plan.bones[i];
+        laid.pose[i].origin + laid.turned[i] * (bone.tail - bone.head)
+    };
+    let high = |p: Vec3| (p.y - hill.height(p)) * up.y;
+    // Un arthropode se referme : le bout de chaque patte revient vers le corps, aucune ne se dresse.
+    for leg in plan.legs.iter().filter(|_| laid.bed == Bed::Curled) {
+        let (root, tip) = (leg.bones[0], leg.bones[leg.bones.len() - 1]);
+        let was = plan.bones[tip].tail.distance(plan.bones[root].head);
+        if end(tip).distance(laid.pose[root].origin) > 0.8 * was {
+            all.push(format!("leg {root} stays open"));
+        }
+        let knee = leg.bones.iter().map(|i| high(end(*i))).fold(0.0, f32::max);
+        if knee > high(laid.pose[root].origin) + 0.35 * leg.reach as f32 {
+            all.push(format!("leg {root} stands up"));
+        }
+    }
+    // Règle 3 : la tête repose. Du museau à la nuque, elle est à moins d'une épaisseur de tête du sol.
+    let skull = plan.head;
+    let (nape, nose) = (flesh[skull].thick, flesh[skull].thick + flesh[skull].taper);
+    let whole = 2.0 * nape.max(nose) + 0.001;
+    let ends = [
+        ("nape", high(laid.pose[skull].origin) - nape),
+        ("nose", high(end(skull)) - nose),
+    ];
+    for (what, gap) in ends.into_iter().filter(|e| e.1 > whole) {
+        all.push(format!(
+            "the {what} is {gap:.2} m up, head {whole:.2} m thick"
+        ));
+    }
+    // Une aile morte est à terre : aucun bout de rayon ne se dresse.
+    for wing in &plan.wings {
+        let shoulder = high(laid.pose[wing.spar[0]].origin).max(0.02);
+        let tips = wing.rays.iter().map(|ray| high(end(ray[ray.len() - 1])));
+        if tips.fold(0.0, f32::max) > shoulder {
+            all.push(format!("the wing of side {} stands up", wing.side));
+        }
+    }
+    if laid.loose > 0 {
+        all.push(format!("{} limbs hang", laid.loose));
+    }
+    all
+}
+
+#[test]
+fn a_hundred_bodies_lie_down() {
+    let mut poses = 0;
+    // Ceux du jeu, puis les arthropodes : leur pose est provisoire (lot R11), on compte sans juger.
+    let mut refused = [0; 2];
+    let mut seen = [0; 3];
+    for (n, (plan, seed)) in bodies(100).iter().enumerate() {
+        let flesh = Flesh::bare(plan);
+        let mut bad = false;
+        for (slope, heading) in [
+            (0.0, 0.0),
+            (15.0, 1.57),
+            (15.0, -1.57),
+            (35.0, 0.0),
+            (35.0, 1.57),
+            (35.0, PI),
+        ] {
+            for side in [-1.0, 1.0] {
+                let rest = Rest {
+                    at: Vec3::ZERO,
+                    heading,
+                    side,
+                    seed: *seed,
+                };
+                let laid = hill(slope).lay(plan, &flesh, &rest);
+                seen[laid.bed as usize] += 1;
+                poses += 1;
+                let found = faults(plan, &flesh, &laid, hill(slope));
+                if !found.is_empty() {
+                    bad = true;
+                    println!("body {n} slope {slope} heading {heading} side {side}: {found:?}");
+                }
+            }
+        }
+        refused[usize::from(plan.shelled)] += usize::from(bad);
+    }
+    let [ours, shelled] = refused;
+    println!(
+        "FALLEN: {ours} bodies refused of 80, {shelled} arthropods of 20, {poses} poses, {seen:?}"
+    );
+    assert!(seen.iter().all(|n| *n > 0), "{seen:?}");
+    assert!(ours <= 4, "{ours} bodies refused");
+}
+
+/// Règles 9 et 10 bis : même entrée, même pose ; ailleurs dans le monde, la même, décalée.
+#[test]
+fn the_same_carcass_lies_the_same_way() {
+    for (plan, seed) in bodies(20) {
+        let flesh = Flesh::bare(&plan);
+        let rest = Rest {
+            at: Vec3::ZERO,
+            heading: 0.7,
+            side: 1.0,
+            seed,
+        };
+        let first = hill(15.0).lay(&plan, &flesh, &rest);
+        assert_eq!(first.pose, hill(15.0).lay(&plan, &flesh, &rest).pose);
+        let by = Vec3::new(1_536.0, 12.0, -1_536.0);
+        let moved = Hill {
+            base: by,
+            ..hill(15.0)
+        };
+        let moved = moved.lay(&plan, &flesh, &Rest { at: by, ..rest });
+        for (a, b) in first.pose.iter().zip(&moved.pose) {
+            assert!((a.origin + by).distance(b.origin) < 0.02);
+        }
+        // L'autre flanc est une autre pose, sauf sur le ventre.
+        let other = hill(15.0).lay(&plan, &flesh, &Rest { side: -1.0, ..rest });
+        assert_eq!(other.pose == first.pose, first.bed == Bed::Belly);
+    }
+}
+
+/// La graine de la simulation est un `u64` ; Godot la porte en `i64`, donc négative au-dessus de 2^63.
+#[test]
+fn a_seed_survives_the_trip_through_godot() {
+    for (plan, seed) in bodies(10) {
+        let flesh = Flesh::bare(&plan);
+        let lie = |seed: u64| {
+            let rest = Rest {
+                at: Vec3::ZERO,
+                heading: 0.7,
+                side: 1.0,
+                seed,
+            };
+            hill(15.0).lay(&plan, &flesh, &rest).pose
+        };
+        let high = seed | 1 << 63;
+        let carried = high as i64;
+        assert!(carried < 0);
+        assert_eq!(lie(high), lie(carried as u64));
+        // Le bit du haut compte : le perdre en route changerait la pose. Pas celle d'un arthropode, dont le
+        // lit provisoire n'emploie presque pas la graine.
+        let same = lie(high) == lie(high & !(1 << 63));
+        assert!(plan.shelled || !same, "seed {high} lost its top bit");
+    }
+}
+
+/// Un corps qui marche, au sol de `hill`, et la carcasse qu'il devient en tombant.
+fn struck(recipe: &Recipe, hill: Hill, seed: u64) -> (Vec<Frame>, Carcass) {
+    let plan = Arc::new(BodyPlan::read(recipe, &Skeleton::of(recipe)).unwrap());
+    let flesh = Flesh::bare(&plan);
+    let able = Ability::of(&Capabilities::of(recipe));
+    let mut rig = Rig::new(Arc::clone(&plan), able, flesh.clone()).unwrap();
+    let mut motion = Motion {
+        heading: 0.7,
+        speed: 1.0,
+        breath: 1.0,
+        position: [hill.base.x, hill.base.z],
+        ..Motion::default()
+    };
+    let whim = &mut || Glance {
+        pause: 0.4,
+        to: [0.2, 0.0],
+    };
+    let mut ground = hill.ground();
+    rig.reset(&motion, &mut ground);
+    for _ in 0..60 {
+        motion.position[0] += (0.7_f64.sin() / 60.0) as f32;
+        motion.position[1] += (0.7_f64.cos() / 60.0) as f32;
+        rig.advance(&motion, 1.0 / 60.0, None, &mut ground, whim);
+    }
+    let flat = Vec3::new(motion.position[0], 0.0, motion.position[1]);
+    let rest = Rest {
+        at: Vec3::new(flat.x, hill.height(flat), flat.z),
+        heading: 0.7,
+        side: 1.0,
+        seed,
+    };
+    let dead = Carcass::lying(plan, flesh, &Touch::default(), rest, &mut ground);
+    let living = rig.pose().to_vec();
+    let pace = Vec2::new(0.64, 0.76);
+    (
+        living.clone(),
+        dead.fall(&living, &rig.wings().folds, pace, &mut ground),
+    )
+}
+
+fn recipes() -> Vec<(Recipe, u64)> {
+    let own = Reference::of(&families::fan_wing().unwrap());
+    let drawn = (1..).flat_map(|seed| draw(seed, 20, &own)).take(16);
+    let mut all: Vec<_> = drawn.map(|s| (s.recipe, s.seed)).collect();
+    all.push((families::fan_wing().unwrap(), 3));
+    all
+}
+
+/// Règles 6, 7 et 9 : la chute part de la pose vivante, ne saute pas, garde les os entiers, et finit
+/// exactement dans la pose d'une carcasse revue plus tard. Règle 10 : on peut y manger.
+#[test]
+fn the_fall_ends_where_the_carcass_lies() {
+    let mut fastest = 0.0_f32;
+    for (recipe, seed) in recipes() {
+        let plan = BodyPlan::read(&recipe, &Skeleton::of(&recipe)).unwrap();
+        for slope in [0.0, 25.0] {
+            let hill = hill(slope);
+            let (living, mut dead) = struck(&recipe, hill, seed);
+            assert_eq!(living, dead.pose());
+            let long = dead.frame()[0] + dead.frame()[1];
+            // Ailes et pattes comprises : leurs bouts vont plus vite que le tronc.
+            let wide = super::fallen::span(&plan);
+            let mut before = living;
+            let mut images = 0;
+            while !dead.is_settled() {
+                dead.advance(1.0 / 60.0, &mut hill.ground());
+                images += 1;
+                let moved = before.iter().zip(dead.pose());
+                let far = moved.map(|(a, b)| a.origin.distance(b.origin));
+                let (bone, most) =
+                    far.enumerate()
+                        .fold((0, 0.0_f32), |a, b| if b.1 > a.1 { b } else { a });
+                fastest = fastest.max(most / wide);
+                assert!(
+                    most < 0.10 * wide,
+                    "{} {bone} jumps {most} m on image {images}, body of {wide:.2} m, slope {slope}",
+                    part(&plan, bone)
+                );
+                before = dead.pose().to_vec();
+            }
+            assert!((48..=121).contains(&images), "{images} images");
+            let laid = dead.laid().pose.clone();
+            assert_eq!(laid, dead.pose());
+            let still = dead.advance(1.0, &mut hill.ground()).to_vec();
+            assert_eq!(laid, still);
+            // Un mangeur minuscule, au ras du sol, puis un très grand, au-dessus.
+            let girth = dead.frame()[2] as f32;
+            for from in [Vec3::new(2.0, 0.03, 0.0), Vec3::new(0.0, 3.0, 1.0)] {
+                let at = before[plan.trunk[0]].origin;
+                let point = dead.feeding_point(at + from * girth);
+                assert!(point.distance(at) < long as f32, "{point} is off the body");
+                assert!(point.y > hill.height(point) - 0.35 * girth - 0.02);
+            }
+        }
+    }
+    println!("FALLEN: fastest bone, {fastest:.3} body span an image");
+}
+
+/// Règle 10 bis : le monde se recentre pendant la chute, puis après ; la carcasse reste à sa place.
+#[test]
+fn a_new_origin_carries_the_carcass() {
+    let by = Vec3::new(-1_536.0, -8.0, 1_536.0);
+    let there = Hill {
+        base: by,
+        ..hill(15.0)
+    };
+    for (recipe, seed) in recipes().into_iter().take(5) {
+        let (_, mut still) = struck(&recipe, hill(15.0), seed);
+        let (_, mut moved) = struck(&recipe, hill(15.0), seed);
+        for image in 0..150 {
+            still.advance(1.0 / 60.0, &mut hill(15.0).ground());
+            if image == 20 {
+                moved.shift(by);
+            }
+            let hill = if image < 20 { hill(15.0) } else { there };
+            moved.advance(1.0 / 60.0, &mut hill.ground());
+        }
+        moved.shift(-by);
+        assert!(still.is_settled() && moved.is_settled());
+        for (a, b) in still.pose().iter().zip(moved.pose()) {
+            assert!(a.origin.distance(b.origin) < 2e-3);
+        }
+    }
+}

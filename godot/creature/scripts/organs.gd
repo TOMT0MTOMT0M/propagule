@@ -665,6 +665,23 @@ func live(
 			m.set_shader_parameter("lid", lid)
 
 
+## Un mort : paupières à demi closes (`shut` de 0 à 1), voile et crins couchés, sacs vides. À appeler
+## une fois ; `live` ne doit plus l'être ensuite.
+func lie_still(shut: float) -> void:
+	for e: Dictionary in _eyes:
+		e.lid = shut
+		for m: ShaderMaterial in e.mats:
+			m.set_shader_parameter("lid", shut)
+	for m in _sails:
+		m.set_shader_parameter("raise", 0.2)
+	for m in _manes:
+		m.set_shader_parameter("raise", 0.4)
+	for m in _appendages:
+		m.set_shader_parameter("lag", Vector3.ZERO)
+	for s: Dictionary in _sacs:
+		(s.node as Node3D).scale = s.size
+
+
 ## Une poche pend au bout d'un ressort : elle retarde sur l'os qui la porte.
 func _swing_sac(s: Dictionary, dt: float, delta: float) -> void:
 	var node: Node3D = s.node

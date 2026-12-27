@@ -1,3 +1,4 @@
+# gdlint: disable=max-public-methods,max-file-lines
 extends Node3D
 ## Une créature à l'écran, à partir d'une seule recette. Rust (`CreatureBody`) donne les os, la
 ## peau pondérée, les capacités et le mouvement ; `rig.gd` calcule la pose ; la matière vient de
@@ -20,6 +21,7 @@ const RigTrace := preload("rig_trace.gd")
 const Weather := preload("res://weather/weather_director.gd")
 const Voice := preload("res://audio/voice/creature_voice.gd")
 const Feeding := preload("feeding.gd")
+const Carcass := preload("carcass.gd")
 ## Le tonus de chaque os, borné par la taille du tableau du shader.
 const TONES := 80
 ## Un corps qui n'est pas celui du joueur passe en régime allégé au-delà de `FAR_AWAY` mètres de
@@ -105,6 +107,8 @@ var _look := {}
 var _recipe := PackedByteArray()
 ## Le geste de manger et de boire ; nul tant que le corps n'a rien pris.
 var _feeding: Feeding
+## La mort (spec 034) ; nul sur un vivant.
+var _carcass: Carcass
 ## Place où le corps se porte pour que sa bouche atteigne la cible (x, z), `INF` : aucune ; cible
 ## pour laquelle elle a été cherchée ; départ de la prise, dont il ne s'éloigne pas de plus d'une
 ## longueur de corps ; vitesse de ces pas, en m/s ; pas laissé à l'appelant, nul sinon.
@@ -361,6 +365,10 @@ func move_to(at: Vector2, heading: float) -> void:
 	rig.setup(plan, motor, get_world_3d().direct_space_state)
 	_fit_mouth()
 	_feeding = null
+	if _carcass != null:
+		# Un corps réemployé revit, les yeux ouverts.
+		_carcass = null
+		_skin.lie_still(0.0)
 	_feed_flow = Vector2.ZERO
 	_skin.jaw(0.0, 0.0)
 	_skin.gulp(0.0, 0.0)
@@ -381,6 +389,8 @@ func _fit_mouth() -> void:
 ## À appeler à chaque image tant que le corps mange ou boit : `kind` parmi `&"tendre"`, `&"dur"`,
 ## `&"chair"`, `&"eau"` ; `at` : le point visé dans le monde.
 func feed(kind: StringName, at: Vector3) -> void:
+	if _carcass != null:
+		return
 	# Un pont qui calcule la pose sans savoir tendre la bouche : la tête baisse par le regard.
 	if rig.rust != null and not rig.rust.has_method("reach"):
 		rig.look_target = at
@@ -569,18 +579,93 @@ func _feed_pose(delta: float) -> void:
 
 
 func jump() -> void:
+	if _carcass != null:
+		return
 	if motor.jump():
 		_voice.cry("alert")
 		_skin.startle(0.8)
 
 
 func cry(emotion: String) -> void:
+	if _carcass != null:
+		return
 	_voice.cry(emotion)
 	_skin.call_out()
 
 
+## Le corps meurt et tombe (spec 034), sur le flanc `side` (−1 le gauche, 1 le droit), pour finir en
+## `rest`, au sol. Sans effet sur un corps déjà mort.
+func die(side: int, rest: Vector3, seed: int) -> void:
+	if _mourn():
+		_carcass.die(rig, motor, side, rest, seed, get_world_3d().direct_space_state)
+		if not _carcass.is_dead():
+			# Le pont a refusé : le corps reste en vie, plutôt que figé debout.
+			_carcass = null
+
+
+## Une carcasse revient à portée : couchée tout de suite, à la place du corps.
+func lie_dead(side: int, seed: int) -> void:
+	if _mourn():
+		motor.floor_height = _floor_under(motor.position)
+		_carcass.lie_dead(rig, motor, side, seed, get_world_3d().direct_space_state)
+		if not _carcass.is_dead():
+			_carcass = null
+			return
+		_write_pose()
+		_carcass.hush(_skin, _voice)
+
+
+func is_settled() -> bool:
+	return _carcass != null and _carcass.is_settled()
+
+
+## Où poser la gueule pour manger ce corps, depuis `from` ; `INF` sur un vivant.
+func feeding_point(from: Vector3) -> Vector3:
+	return _carcass.feeding_point(from) if _carcass != null else Vector3.INF
+
+
+func lying_frame() -> Dictionary:
+	return _carcass.lying_frame() if _carcass != null else {}
+
+
+## L'origine du monde a bougé : le pont garde les places du mort (`world/rebase.gd`).
+func shift_carcass(by: Vector3) -> void:
+	if _carcass != null:
+		_carcass.shift_origin(by)
+
+
+func _mourn() -> bool:
+	if _carcass != null:
+		return false
+	var made := Carcass.new()
+	if not made.setup(body, rig, feet_mesh):
+		return false
+	_carcass = made
+	_feeding = null
+	shiver = 0.0
+	return true
+
+
+## Une image d'un corps mort : la chute, puis ses voiles qui se posent, puis plus rien.
+func _rest_in_place(delta: float) -> void:
+	if _carcass.advance(rig, delta, get_world_3d().direct_space_state):
+		motor.speed = 0.0
+		_flesh.follow(rig.shown, delta)
+		_skin.wobble(_flesh.lag, _flesh.near, _flesh.far)
+		_drape(_weather_step(delta), delta)
+		_write_pose()
+	var camera := get_viewport().get_camera_3d()
+	if camera:
+		var port := get_viewport()
+		_skin.sight(camera, port.get_visible_rect().size.y * maxf(port.scaling_3d_scale, 1.0))
+	_carcass.hush(_skin, _voice)
+
+
 func advance(delta: float) -> void:
 	Clock.start()
+	if _carcass != null:
+		_rest_in_place(delta)
+		return
 	_feed_walk(delta)
 	motor.floor_height = _floor_under(motor.position)
 	if water_level > -INF:

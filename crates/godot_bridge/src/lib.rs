@@ -6,6 +6,7 @@
 
 mod aloft;
 mod body_rig;
+mod carcass;
 mod creature;
 mod deal;
 mod fauna;

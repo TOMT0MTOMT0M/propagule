@@ -47,6 +47,7 @@ static func carry(body: Node3D, shift: Vector3) -> RefCounted:
 	# Le pont garde ses propres places (appuis, queue, bouche) et leur ajoute ce qu'on lui donne :
 	# signe moins, sinon le corps part à deux pas d'ici.
 	body.rig.shift_origin(-shift)
+	body.shift_carcass(-shift)
 	body.position -= shift
 	body.body.shift_to(body.motor.position)
 	return moved

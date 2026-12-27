@@ -11,9 +11,14 @@
 //! donnés par l'appelant. Même suite d'entrées, même suite de poses.
 
 mod air;
+mod carcass;
 mod carried;
 mod drive;
 mod ends;
+mod fall;
+mod fallen;
+#[cfg(test)]
+mod fallen_tests;
 mod feet;
 mod flesh;
 mod gait;
@@ -28,7 +33,9 @@ mod trunk;
 mod wings;
 mod world;
 
+pub use carcass::Carcass;
 pub use drive::JointDrive;
+pub use fallen::{lay, Bed, LaidWing, Lying, Rest, Touch};
 pub use feet::Foot;
 pub use flesh::{Capsule, Flesh};
 pub use gait::Gait;

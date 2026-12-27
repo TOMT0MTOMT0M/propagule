@@ -382,6 +382,15 @@ func stir(
 	_organs.live(delta, effort, phase, alarm, drift, nape, wind)
 
 
+## Un mort : ni souffle, ni tonus, ni alerte ; paupières à demi closes (`shut` de 0 à 1).
+func lie_still(shut: float) -> void:
+	alarm = 0.0
+	var slack := _tone_said.duplicate()
+	slack.fill(0.0)
+	live(0.0, slack)
+	_organs.lie_still(shut)
+
+
 ## Force des lueurs du corps, de 0 à 1.
 func vigor(value: float) -> void:
 	_organs.vigor(value)

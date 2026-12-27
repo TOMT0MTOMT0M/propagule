@@ -800,7 +800,7 @@ Le socle du monde ouvert (23 au 25 décembre), jamais inscrit ici avant, est com
 | ✅ | Collisions entre créatures (décision 203) | `5b5f3ad`, clos par `ddb7eaa` : charge, troupeau, vol et nage prouvés en jeu, `juge` 8/10, trois `reviewer`, ronde ; pattes, cous et queues se croisent encore |
 | 🟧 | Boire et vasques (décision 155) | en cours : règle, dessin et repère écrits, image acceptée par le `juge` (7 à 8/10) ; preuves en jeu et commit commun à faire (tri 27/12 : en cours, « boire », dir-jeu et dir-monde) |
 | 🟧 | Mordre, tuer, manger (spec 026, règles 18 à 40) | sept lots ; la règle (T1) est écrite, rien n'est commité ni joué (tri 27/12 : en cours, lot 1 de dir-jeu) |
-| 🟧 | Corps mort ([spec 034](specs/034-corps-mort.md)) | pose écrite, bonne sur coureur, bipède et tortue ; aile, chute et arthropodes à finir ; pas commité (tri 27/12 : en cours, lot du corps mort, dir-creatures) |
+| 🟧 | Corps mort ([spec 034](specs/034-corps-mort.md)) | pose et chute commitées le 27/12, bonnes sur coureur, bipède et tortue (images regardées dans Godot) ; DLL à poser ; aile dressée et bête à dix pattes à reprendre ; personne ne tue encore une bête (dir-jeu) |
 | 🟧 | Bestiaire ([spec 035](specs/035-bestiaire.md), décision 172) | spec commitée (`ff44c57`), premiers lots écrits ; rien dans le jeu (tri 27/12 : en cours, lots 1 et 2 de dir-jeu) |
 | 🟧 | Menu de pause, signes avant une charge | pause écrite, pas commitée ; signes : consigne seule (tri 27/12 : fusion, « pause, noms, gîte », dir-jeu) |
 | ⬜ | Couvée dans le monde ouvert | [spec 040](specs/040-couvee-du-monde-ouvert.md) écrite (`e60c8b3`), aucun code ; première planche de portées : les petits se ressemblent trop (tri 27/12 : en cours, spec 040 ; code après P7 et P8) |

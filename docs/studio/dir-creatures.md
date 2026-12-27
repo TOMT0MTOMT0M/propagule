@@ -14,7 +14,7 @@ Cinq lots en cours depuis 21 h 20 (décision 170), fichiers disjoints. Détail d
 | D2, têtes, bouches en étoile comprises | en cours dans `tetes/tree` ; cas d'essai : espèces 48, 32, 45 | |
 | R4, matière, cuticule des arthropodes, carapace de la tortue | matière : tests en cours ; cuticule qui suit les segments : deuxième planche regardée, une prise de finition puis commit ; carapace écrite, pas compilée | `matiere/` |
 | Peaux (font jouet) | cause trouvée (`peaux/diagnostic.md`), règles 21 à 23 de la spec 023 ; prochains lots : R2 complété, puis C5a | |
-| Corps mort (spec 034) | pose bonne sur coureur, bipède et tortue ; aile à faire retomber, puis la chute ; arthropodes provisoires jusqu'à R11 | |
+| Corps mort (spec 034) | **commité** le 27/12 : pose et chute bonnes sur coureur, bipède et tortue (images regardées, banc Godot, plein écran seul) ; **dû** : aile qui reste dressée, bête à dix pattes (deux pieds sous le sol), arthropodes jusqu'à R11 ; appelé par personne tant que `dir-jeu` ne tue pas | |
 | R7, pattes avant du joueur | en cours dans `pattes/tree`, remise sur la branche | `pattes/R7-provisoire.patch` |
 | R6a, repli de l'aile | quatrième essai à regarder | `aile/essai4.patch` |
 | K3, pose en Rust | correctifs jamais empilés ni compilés sur la branche | `k3/`, notice `k3/branchement.md` |

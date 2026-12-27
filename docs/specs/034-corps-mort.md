@@ -1,6 +1,6 @@
 # 034 : le corps d'une bête morte
 
-**Statut (26/12/2026) :** règles écrites par `dir-creatures`, rien de codé. Demandée par `dir-jeu` pour l'étape E7-3a de la [spec 018](018-especes-du-monde.md), section 5 bis (règles 65 et 66). Les valeurs marquées [E] sont estimées et se règlent sur image.
+**Statut (27/12/2026) :** pose, chute, pont et côté Godot écrits ([creatures-mort](../systemes/creatures-mort.md)), branchés dans `creature.gd` ; rien ne tue encore une bête en jeu (`dir-jeu`). Restent les arthropodes (lot R11) et les ailes, qui se dressent pendant la chute. Demandée par `dir-jeu` pour l'étape E7-3a de la [spec 018](018-especes-du-monde.md), section 5 bis (règles 65 et 66). Les valeurs marquées [E] sont estimées et se règlent sur image.
 
 ## But
 
@@ -9,7 +9,7 @@ Une bête tuée tombe, puis reste au sol comme un vrai animal mort, sur n'import
 ## Règles
 
 1. **Tout corps tiré a une pose de mort**, sans cas fait à la main : quadrupède, bipède, ailé, longue échine, six pattes et plus.
-2. **Couché sur le flanc** pour un corps à pattes sous le tronc : l'axe du dos au ventre est à 60° au moins de la normale du sol. Un corps large et bas (tortue, dalle) reste sur le ventre, affaissé. Un arthropode a les pattes repliées sous lui.
+2. **Couché sur le flanc** pour un corps à pattes sous le tronc : l'axe du dos au ventre est à 60° au moins de la normale du sol. Un corps large et bas (tortue, dalle) reste sur le ventre, affaissé. Un arthropode a les pattes repliées sous lui. **Provisoire** : les arthropodes ne sont plus dans le jeu (décision 202) ; leur pose sera reprise avec leur forme (lot R11), une araignée morte finissant le plus souvent sur le dos, pattes refermées au-dessus du ventre.
 3. **Le poids se voit** : le tronc touche le sol en deux points au moins, le cou et la tête reposent, la queue suit le terrain, les pattes du dessous sont à terre et celles du dessus retombent sur elles ou sur le sol.
 4. **Rien ne traverse, rien ne flotte** : aucune capsule d'os n'entre dans le sol de plus de 2 cm ou de 10 % de son rayon ; aucun bout de membre ne reste en l'air sans appui.
 5. **Les os gardent leur longueur**, et chaque articulation reste dans la plage que le corps vivant emploie, plus 15° [E].
