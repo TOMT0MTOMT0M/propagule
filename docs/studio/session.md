@@ -268,7 +268,7 @@ Le plan « 26/12 : prochaine session » ci-dessus part donc maintenant, avec la 
 ### État de la machine au départ
 
 - `out/` et `target/` sont sur le SSD (décision 144). Tri du producteur à 4 h : 125 dossiers de données de test de Godot (`…/appdata*/Godot/app_userdata` : terrains précalculés, caches de shaders) et trois dossiers de compilation supprimés dans `out/essaim`, 40 Go, tous refabricables ; les trois lots gardés (`faune-os`, `museaux`, `troupeaux`) n'ont pas été touchés. `machine.sh` : 166 Go libres, `RUST: OUI`, `IMAGE: OUI`.
-- Restent 40 Go dans `out/essaim`, dont 26 Go de captures (12 800 images) : c'est Tom qui dira quoi jeter. Rien d'autre n'est supprimé sans lui. `T:\propagule-ancien` : à Tom.
+- Restent 40 Go dans `out/essaim`, dont 26 Go de captures (12 800 images) : c'est Tom qui dira quoi jeter. Rien d'autre n'est supprimé sans lui. `T:\propagule-ancien` : à Tom. (27/12 : le dossier n'existe plus ; Tom : « On a tout swap sur le ssd ». Point clos, il n'est pas non plus dans `C:\propagule-ssd`.)
 - Ni Godot, ni la ronde, ni la version jouable n'ont tourné depuis le passage sur le SSD. Tous les dossiers `target` sont à refabriquer.
 - Rien n'est poussé en ligne par le studio : `CLAUDE.md` dit « rien n'est poussé », la charte dit de pousser à chaque point d'étape. Tant que Tom n'a pas tranché, personne ne pousse.
 
