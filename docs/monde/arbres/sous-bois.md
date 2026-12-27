@@ -126,7 +126,7 @@ Sous les feuillus, `_fern` (`understory_sow.gd`) tire un âge et une sorte pour 
 Une fronde entre la caméra et le corps cachait le joueur (26/12/2026). Elle s'éclaircit maintenant en tramage, là où elle le cache et là seulement (`clear_keep`, `foliage.gdshader`).
 
 - **Large comme le corps à l'écran.** Le corps est une ligne de la croupe à la tête, avec un rayon : la demi-largeur du tronc plus 0,3 hauteur de hanche (le haut des pattes). L'effacement s'amincit vers l'œil : il ne troue pas le sous-bois à côté. Plein jusqu'à 0,6 rayon, nul à 1,4.
-- **Devant, jamais contre.** Rien ne s'efface à moins d'un rayon devant le bout le plus proche du corps, ni derrière ; c'est plein à 2,2 rayons. Le corps reste dans les fougères qu'il touche.
+- **Devant, jamais contre.** Rien ne s'efface à moins de 0,8 rayon devant le point du corps que la feuille cache, ni derrière ; c'est plein à 1,8 rayon. (Avant, la distance partait du bout le plus proche, la tête : une fronde devant le tronc restait entière.) Le corps reste dans les fougères qu'il touche.
 - **Jamais tout.** Il reste 15 % des points de la feuille (`CLEAR_MOST` 0,85).
 - **L'ombre reste entière** : le shader reconnaît la passe d'ombre par `IN_SHADOW_PASS`, vrai pendant les cartes d'ombre (documentation de Godot, « Spatial shaders », section « Global built-ins »).
 

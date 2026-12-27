@@ -38,14 +38,16 @@ varying float rise; // hauteur au-dessus du pied (plantes semées)
 // Ce qui reste d'une feuille devant le corps, 1 partout ailleurs. Repère de l'œil, tout est ramené au plan z = -1 :
 // ce qui est effacé garde la largeur du corps à l'écran, donc s'amincit vers l'œil au lieu de trouer ses côtés.
 float clear_keep(vec3 at, vec3 rump, vec3 head, float girth) {
-	// Le bout le plus proche commande la profondeur : rien ne s'efface à côté du corps ni derrière lui.
-	float near = min(-rump.z, -head.z);
-	float before = smoothstep(girth, girth * 2.2, near + at.z) * smoothstep(0.0, girth, near);
 	vec2 from = rump.xy / max(-rump.z, 1e-3);
 	vec2 along = head.xy / max(-head.z, 1e-3) - from;
 	vec2 off = at.xy / max(-at.z, 1e-3) - from;
-	off -= along * clamp(dot(off, along) / max(dot(along, along), 1e-6), 0.0, 1.0);
-	float wide = girth / max(near, 1e-3);
+	float part = clamp(dot(off, along) / max(dot(along, along), 1e-6), 0.0, 1.0);
+	off -= along * part;
+	// La profondeur du corps là où la feuille le cache (son inverse est droit à l'écran) : une fronde contre
+	// le tronc s'efface aussi quand la tête est plus près de l'œil. Rien ne s'efface à côté ni derrière.
+	float behind = 1.0 / mix(1.0 / max(-rump.z, 1e-3), 1.0 / max(-head.z, 1e-3), part);
+	float before = smoothstep(girth * 0.8, girth * 1.8, behind + at.z) * smoothstep(0.0, girth, min(-rump.z, -head.z));
+	float wide = girth / behind;
 	return 1.0 - before * (1.0 - smoothstep(wide * 0.6, wide * 1.4, length(off)));
 }
 
