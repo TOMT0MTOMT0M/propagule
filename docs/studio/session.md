@@ -454,3 +454,12 @@ Ordre de Tom vers 8 h 30 : « chaque direction finit ses tâches en cours et ens
 5. M5, l'écran Héberger et Rejoindre ; Steam après la réponse de Tom.
 
 **Attend Tom** : ses dix choix de `docs/propositions/gameplay-complet.md` ; oui ou non pour télécharger la crate `steamworks`, et le compte Steamworks ; le pilote de la carte à réinstaller, puis la levée de l'alerte « une seule fenêtre » (toujours posée, aucune nouvelle erreur depuis le 26/12 à 22 h 04) ; remplacer sa clé ElevenLabs, affichée cette nuit dans un journal local (rien dans le dépôt) ; dire si `python server.py` (ports 8080, 8443, 8765, hors dépôt) est à lui ; l'écoute des sons ; l'essai à la manette ; les décisions provisoires de la nuit (221, 239, 244, 248, 265 à 272).
+
+### 27/12, 11 h 40 : gros ménage demandé par Tom (producteur)
+
+Place libre sur le SSD : 132 Go avant, 186 après. `out/essaim` passe de 40 à 4 Go, `out/studio` de 16 Go à 160 Mo. Chaque direction a nettoyé son dossier ; correctifs et notes des lots rangés sans commit gardés et vérifiés (jeu 109 correctifs, créatures 238, monde 325), notes de reprise en place, version jouable intacte (`bd62b4e`).
+
+- **Film de présentation** : `out/studio/film` est supprimé en entier sur ordre direct de Tom à `dir-technique` (`5519204`). Les lignes plus haut qui citent ce dossier sont de l'histoire. Restent les outils de tournage (`scripts/film/`) et le bilan.
+- **Anciens dossiers du haut de `out/essaim`** : 49 supprimés (jamais cités, sans correctif ni copie git) ; `vague-10` réduit aux six fichiers cités et au film de la neige ; vingt dossiers cités par un document ou un script laissés.
+- **Remonté par le ménage** : cinq lots de `dir-jeu` non commités manquaient à son tableau (verre, Trame, règles pures, arrivée, geste de la gueule) ; trois de ses correctifs rangés ne se posent plus sur la tête (boire et nager, bestiaire, souches et troncs), mais se posent sur leur base `2e2e3ff`.
+- **À savoir** : les caches de shaders des essais sont partis, le premier parcours de la reprise sera plus long ; le dossier de compilation de la ronde (`out/verif/tree`, 7 Go) est gardé.
