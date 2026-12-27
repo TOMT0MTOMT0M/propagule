@@ -37,15 +37,22 @@ uniform float life = 1.0; // ondulation du contour ; 0 si les animations sont r�
 uniform float light_angle = -2.2; // d'où vient la lumière, en radians
 uniform float solidity : hint_range(0.0, 1.0) = 0.0; // option « réduire la transparence »
 uniform float reading_luma = 0.61; // clarté minimale derrière une encre sombre
-uniform float night_luma = 0.38; // clarté maximale derrière une encre claire
+uniform float night_luma = 0.28; // clarté maximale derrière une encre claire
 uniform vec2 probe = vec2(0.5); // centre de la colonie, en coordonnées d'écran
 uniform float dispersion = 0.05;
 // Verre sombre : forcé (1), ou de lui-même quand il n'y a presque rien à réfracter.
 uniform float dark : hint_range(0.0, 1.0) = 0.0;
+// Le même que dans `ink.gdshader` : 1 encre claire, 0 encre sombre, -1 le shader choisit.
+uniform float held = -1.0;
 
 const vec3 WHITE = vec3(1.0, 0.994, 0.975);
 const vec3 INK = vec3(0.10, 0.12, 0.11);
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
+// Clarté du fond où l'encre bascule, et sous laquelle il n'y a plus rien à réfracter (ink.gdshader).
+const float TURN = 0.50;
+const float HOLLOW = 0.06;
+// Part du détail du fond (trou de ciel, brin d'herbe) dans le voile qui protège le texte.
+const float DETAIL = 0.75;
 
 varying vec2 local;
 
@@ -152,15 +159,20 @@ void fragment() {
 	float luma = dot(ambient, LUMA);
 	// Fond sombre : la colonie entière passe en verre nu et encre claire (voir ink.gdshader).
 	float around = dot(textureLod(screen, probe, 7.0).rgb, LUMA);
-	night = (1.0 - smoothstep(0.30, 0.36, around)) * step(solidity, 0.5);
+	night = (held < 0.0 ? step(around, TURN) : held) * step(solidity, 0.5);
 	// Lu plus près que `around` : une planète voisine ne doit pas compter comme fond.
 	float under = dot(textureLod(screen, probe, 5.0).rgb, LUMA);
-	empty = max(empty, (1.0 - smoothstep(0.03, 0.09, under)) * step(solidity, 0.9));
+	// Déjà à l'encre claire, le verre s'assombrit en douceur ; sinon il bascule avec l'encre.
+	float hollow = mix(step(under, HOLLOW), 1.0 - smoothstep(0.03, 0.09, under), night);
+	empty = max(empty, hollow * step(solidity, 0.9));
 	night = max(night, empty);
 	vec3 behind = color;
 	// Voile adaptatif : mince quand l'encre se lit déjà, plus épais là où elle se perdrait.
-	float lift = clamp((reading_luma - luma) / max(1.0 - luma, 0.05), 0.0, 0.9);
-	float drop = clamp((luma - night_luma) / max(luma, 0.05), 0.0, 0.9);
+	float own = dot(color, LUMA);
+	float darkest = mix(luma, min(luma, own), DETAIL);
+	float clearest = mix(luma, max(luma, own), DETAIL);
+	float lift = clamp((reading_luma - darkest) / max(1.0 - darkest, 0.05), 0.0, 0.9);
+	float drop = clamp((clearest - night_luma) / max(clearest, 0.05), 0.0, 0.9);
 	float clear_rim = 1.0 - 0.6 * smoothstep(0.35, 1.0, rim) * (1.0 - solidity);
 	vec3 day_color = mix(color, WHITE, max(max(milk, lift), solidity) * clear_rim);
 	vec3 night_color = mix(color, INK, drop * clear_rim) + 0.02 * WHITE;

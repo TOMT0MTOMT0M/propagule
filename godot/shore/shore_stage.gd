@@ -1581,8 +1581,7 @@ func _advise(delta: float) -> void:
 		_say(lesson)
 		if _line_age == 0.0:
 			_lesson = lesson
-			# La pastille du vol plané seul : courir pour l'élan.
-			_hud.coach("wings" if lesson == "sail" else lesson, _pad)
+			_hud.coach(lesson, _pad)
 	if _line_age < LINE_SECONDS + 1.5:
 		return
 	var hour: float = now["hour"]
@@ -1645,9 +1644,8 @@ func _unhandled_input(event: InputEvent) -> void:
 class KeyHud:
 	extends "res://shore/shore_hud.gd"
 
-	func _label_caps(key: String, pad: String) -> void:
-		var action: String = Lines.CAPS.get(key, "")
+	func _names(step: Array) -> Array:
+		var action: String = Lines.CAPS.get(step[0], "")
 		if action.is_empty():
-			super(key, pad)
-		else:
-			super(Bindings.key_name(action), Bindings.pad_name(action))
+			return step
+		return [Bindings.key_name(action), Bindings.pad_name(action)]

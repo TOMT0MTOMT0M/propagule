@@ -34,6 +34,13 @@ func share_ink(ink: ShaderMaterial) -> void:
 	_ink = ink
 
 
+## Impose l'encre et son verre : 1 claire, 0 sombre, -1 au choix du shader (`ink_memory.gd`).
+func hold(night: float) -> void:
+	material.set_shader_parameter("held", night)
+	if _ink != null:
+		_ink.set_shader_parameter("held", night)
+
+
 ## Reprend le point de mesure d'un autre corps au lieu du sien.
 func follow_probe(other: Node2D) -> void:
 	_lead = other

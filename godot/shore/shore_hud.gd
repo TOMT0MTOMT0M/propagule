@@ -5,6 +5,7 @@ extends Control
 
 const Membrane := preload("res://ui/membrane.gd")
 const GlassBody := preload("res://ui/glass_body.gd")
+const InkMemory := preload("res://ui/ink_memory.gd")
 const VesicleGauge := preload("res://ui/vesicle_gauge.gd")
 const Chips := preload("res://game/chips.gd")
 const Keycap := preload("res://ui/keycap.gd")
@@ -20,14 +21,15 @@ const WATERY := Color(0.05, 0.36, 0.52)
 ## Les bulles restent bleues de jour comme de nuit : corps clair, cerne sombre.
 const BUBBLE_BLUE := Color(0.40, 0.72, 0.98)
 const BUBBLE_RIM := Color(0.04, 0.27, 0.50)
-## Leçon du guide : touche, bouton, geste.
+## Leçon du guide : le geste, puis ses touches dans l'ordre, clavier et manette.
 const LESSONS := {
-	"wings": ["Maj", "RT", "Courir"],
-	"flap": ["Espace", "A", "Battre des ailes"],
-	"glide": ["Espace", "A", "Relâcher pour planer"],
-	"stoop": ["Ctrl", "LT", "Piquer"],
-	"dive": ["Ctrl", "LT", "Plonger"],
-	"under": ["Espace", "A", "Remonter"],
+	"wings": ["S'envoler", ["Maj", "RT"], ["Espace", "A"]],
+	"sail": ["Planer", ["Maj", "RT"], ["Espace", "A"]],
+	"flap": ["Battre des ailes", ["Espace", "A"]],
+	"glide": ["Relâcher pour planer", ["Espace", "A"]],
+	"stoop": ["Piquer", ["Ctrl", "LT"]],
+	"dive": ["Plonger", ["Ctrl", "LT"]],
+	"under": ["Remonter", ["Espace", "A"]],
 }
 const NEEDS: Array = [[&"hunger", "Ventre"], [&"thirst", "Eau"], [&"heat", "Chaleur"]]
 const RING := 27.0
@@ -40,6 +42,11 @@ const PALE := Membrane.PALE
 const AMBER := Membrane.AMBER
 const INK := Membrane.INK
 const ACTIONS: Array[String] = ["", "Manger", "Boire", "Dormir", "Creuser"]
+const ACT := ["E", "X"]
+## Entre les touches d'un geste en deux temps.
+const THEN := "puis"
+## Le plus petit texte posé sur le verre ou sur le monde.
+const SMALL := 21
 const GOAL := Membrane.GOAL
 const DANGER := Membrane.DANGER
 ## Cerne des repères posés à même le monde.
@@ -47,11 +54,19 @@ const SHADE := Color(Membrane.SHADE, 0.55)
 ## Chasseur seulement perçu : pâle, le rouge-orangé reste à l'avertissement.
 const FAINT := Color(1.0, 0.93, 0.82)
 ## Vésicules de l'état du corps et du jour, en pixels de l'interface.
-const BUBBLE := Vector2(80.0, 106.0)
+const BUBBLE := Vector2(92.0, 112.0)
 const DIAL := Vector2(172.0, 122.0)
 const DIAL_REACH := 56.0
+## Où l'on relit le fond pour choisir l'encre : à droite du souffle, hors de son ombre.
+const ASIDE := Vector2(466.0, 68.0)
 const AIR_STRIP := Vector2(262.0, 44.0)
-const DROWN := Vector2(480.0, 92.0)
+const DROWN := Vector2(500.0, 148.0)
+## Le repère : entre le bas de son anneau et la chose montrée, puis entre l'anneau et ses mots.
+const GOAL_LIFT := 24.0
+const GOAL_WORDS := 26.0
+## Où il peut se poser : marges à gauche et à droite, en haut, en bas ; et le coin du cadran.
+const GOAL_ROOM := Vector3(90.0, 150.0, 210.0)
+const DIAL_ROOM := Vector2(280.0, 210.0)
 
 ## Posé par `shore_shine.gd`.
 var day := 1
@@ -67,6 +82,8 @@ var _seen := {&"hunger": 0.0, &"thirst": 0.0, &"heat": 0.0}
 var _column := VBoxContainer.new()
 var _body := GlassBody.new()
 var _gauges := {}
+## Les anneaux montrés même au-dessus de `LOW` (`keep`).
+var _kept := {}
 var _alerts := Chips.new(
 	[&"wound", &"sick", &"stew", &"hunger", &"thirst", &"heat"] as Array[StringName]
 )
@@ -75,6 +92,8 @@ var _caps := Node2D.new()
 ## Le verre sous les jauges et le cadran, et ce qu'on y dessine.
 var _glass := GlassBody.new()
 var _face := Node2D.new()
+## L'encre de tout l'affichage bascule d'un coup, avec une marge.
+var _memory := InkMemory.new()
 ## Les bulles d'air, par-dessus le verre mais sans l'encre adaptative.
 var _water := Node2D.new()
 var _bubbles := {}
@@ -82,10 +101,13 @@ var _dial := Control.new()
 var _strip := Control.new()
 var _drown := Control.new()
 var _lesson := ""
-var _shown := ""
+var _shown := []
+var _pad := false
 var _font := Fonts.face(&"Value")
 var _goal := Vector2.INF
 var _goal_words := ""
+## Vers le but quand il est hors champ, sinon nul.
+var _goal_way := Vector2.ZERO
 var _threat := INF
 var _marks: Array[Dictionary] = []
 var _hurt := 0.0
@@ -114,7 +136,9 @@ func _init() -> void:
 	for part: Control in [_column, _alerts, _prompt]:
 		add_child(part)
 	add_child(_caps)
-	_label_caps("E", "X")
+	add_child(_memory)
+	_memory.turned.connect(_hold_ink)
+	_label_caps([ACT])
 
 
 func _make_vessels() -> void:
@@ -138,24 +162,64 @@ func _make_vessels() -> void:
 	add_child(_water)
 
 
+func _hold_ink(night: float) -> void:
+	for glass: Node in [_body, _glass, _alerts, _prompt]:
+		glass.hold(night)
+
+
 ## La leçon dont la touche s'affiche en bas quand aucune action n'est à portée ; vide : aucune.
-func coach(lesson: String, _pad: bool) -> void:
+func coach(lesson: String, pad: bool) -> void:
 	_lesson = lesson if LESSONS.has(lesson) else ""
+	_pad = pad
 
 
-func _label_caps(key: String, pad: String) -> void:
-	if _shown == key + pad:
+## Une touche : clavier et manette côte à côte. Deux touches à la suite : celles de l'appareil en
+## main, sinon on lirait quatre touches pour un geste.
+func _label_caps(steps: Array) -> void:
+	var chained := steps.size() > 1
+	var wanted := [steps.map(func(step: Array) -> Array: return _names(step)), chained and _pad]
+	if _shown == wanted:
 		return
-	_shown = key + pad
+	_shown = wanted
 	for old in _caps.get_children():
 		_caps.remove_child(old)
 		old.queue_free()
 	var left := 0.0
-	for cap: Keycap in [Keycap.new(&"key", key), Keycap.new(&"pad", pad)]:
-		cap.position.x = left
-		left += cap.width + 8.0
-		_caps.add_child(cap)
+	for step: Array in wanted[0]:
+		if left > 0.0:
+			left += _add_then(left) + 8.0
+		for cap: Keycap in [Keycap.new(&"key", step[0]), Keycap.new(&"pad", step[1])]:
+			if chained and (cap._kind == &"pad") != _pad:
+				cap.free()
+				continue
+			cap.position.x = left
+			left += cap.width + 8.0
+			_caps.add_child(cap)
 	_caps.set_meta(&"wide", left + 4.0)
+
+
+## Les noms à écrire sur une touche et son bouton.
+func _names(step: Array) -> Array:
+	return step
+
+
+## « puis », écrit à même le monde entre deux touches ; rend sa largeur.
+func _add_then(left: float) -> float:
+	var word := Node2D.new()
+	word.position = Vector2(left, Keycap.HIGH * 0.5 + SMALL * 0.36)
+	word.draw.connect(_write.bind(word, Vector2.ZERO, THEN))
+	_caps.add_child(word)
+	return _wide(THEN)
+
+
+func _wide(words: String) -> float:
+	return _font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL).x
+
+
+## Blanc cerné de sombre : ce qui s'écrit sans verre dessous.
+func _write(on: CanvasItem, at: Vector2, words: String) -> void:
+	on.draw_string_outline(_font, at, words, HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL, 7, SHADE)
+	on.draw_string(_font, at, words, HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL, Color.WHITE)
 
 
 func show_state(state: Dictionary, breath: float, lungs := 1.0) -> void:
@@ -182,20 +246,59 @@ func show_state(state: Dictionary, breath: float, lungs := 1.0) -> void:
 		target = 0
 	if target == 0 and not done and not _lesson.is_empty():
 		var lesson: Array = LESSONS[_lesson]
-		_label_caps(lesson[0], lesson[1])
-		_prompt.say(&"act", lesson[2])
+		_label_caps(lesson.slice(1))
+		_prompt.say(&"act", lesson[0])
 		return
-	_label_caps("E", "X")
+	_label_caps([ACT])
 	_prompt.say(&"act", ACTIONS[target])
 
 
-## `goal` : place du repère dans ce Control, ou `INF`.
-func point(goal: Vector2, words: String) -> void:
-	# Le repère s'écarte du cadran du jour, en haut à droite.
-	if goal.is_finite() and goal.x > size.x - 280.0 and goal.y < 200.0:
-		goal.y = 200.0
-	_goal = goal
+## Montre l'anneau d'une réserve même au-dessus de `LOW` : l'eau, quand le repère y mène ou
+## qu'on boit.
+func keep(key: StringName, on: bool) -> void:
+	_kept[key] = on
+
+
+## `thing` : le haut de la chose montrée dans ce Control, `INF` derrière l'œil. Le repère se pose
+## juste au-dessus. Hors champ, une flèche au bord le remplace : vers `way`, sinon vers `thing`.
+func point(thing: Vector2, words: String, way := Vector2.ZERO) -> void:
 	_goal_words = words
+	_goal_way = Vector2.ZERO
+	_goal = Vector2.INF
+	if words.is_empty():
+		return
+	var spot := thing - Vector2(0.0, GOAL_LIFT)
+	var area := Rect2(GOAL_ROOM.x, GOAL_ROOM.y, size.x - 2.0 * GOAL_ROOM.x, 0.0)
+	area.size.y = size.y - GOAL_ROOM.y - GOAL_ROOM.z
+	# Une chose ramenée au bord par la rive (`_on_screen`) est hors champ.
+	if not thing.is_finite() or not area.grow(-1.0).has_point(spot):
+		if way == Vector2.ZERO and thing.is_finite():
+			way = spot - area.get_center()
+		_goal_way = way.normalized() if way.length() > 0.001 else Vector2.DOWN
+		var reach := area.size * 0.5 / _goal_way.abs().max(Vector2.ONE * 0.0001)
+		spot = area.get_center() + _goal_way * minf(reach.x, reach.y)
+	# Le cadran du jour garde son coin.
+	if spot.x > size.x - DIAL_ROOM.x and spot.y < DIAL_ROOM.y:
+		var aside := Vector2(spot.x, DIAL_ROOM.y)
+		if _goal_way == Vector2.ZERO:
+			_goal_way = (spot - aside).normalized()
+		spot = aside
+	_goal = spot
+
+
+## L'anneau se pose sur ce qu'on voit ; hors champ, il désignerait ce qui se trouve dessous.
+func is_ringed() -> bool:
+	return _goal_way == Vector2.ZERO
+
+
+## Le bord gauche et la ligne de base des mots du repère : au-dessus de l'anneau, jamais sur la
+## chose montrée ; dessous seulement quand la flèche pointe vers le haut.
+func goal_words_at() -> Vector2:
+	var wide := _wide(_goal_words)
+	var under := _goal_way.y < -0.5
+	var at := _goal + Vector2(-wide * 0.5, GOAL_WORDS + SMALL * 0.7 if under else -GOAL_WORDS)
+	at.x = clampf(at.x, MARGIN, maxf(size.x - MARGIN - wide, MARGIN))
+	return at
 
 
 ## `angle` : côté de la menace, 0 devant ; `INF` : aucune.
@@ -233,7 +336,8 @@ func _process(delta: float) -> void:
 	var most := 0.0
 	for key: StringName in _seen:
 		var value: float = _state.get(key, 1.0)
-		var wanted := value < (LOW + SLACK if _seen[key] > 0.0 else LOW)
+		var low := value < (LOW + SLACK if _seen[key] > 0.0 else LOW)
+		var wanted: bool = low or _kept.get(key, false)
 		_seen[key] = move_toward(_seen[key], 1.0 if wanted else 0.0, delta * FADE)
 		most = maxf(most, _seen[key])
 	# Sans anneau, le souffle descend à leur place.
@@ -241,11 +345,17 @@ func _process(delta: float) -> void:
 	_column.position = Vector2(MARGIN, size.y - MARGIN - _column.size.y - lifted)
 	_alerts.position = Vector2(MARGIN, MARGIN)
 	_prompt.reset_size()
-	_prompt.position = Vector2((size.x - _prompt.size.x) * 0.5, size.y - 150.0)
 	_caps.visible = _prompt.size.x > 10.0 and _prompt.get_combined_minimum_size().x > 10.0
-	_caps.position = _prompt.position + Vector2(-_caps.get_meta(&"wide"), 5.0)
+	# Les touches et le verbe se centrent ensemble.
+	var wide: float = _caps.get_meta(&"wide")
+	_prompt.position = Vector2((size.x - _prompt.size.x + wide) * 0.5, size.y - 150.0)
+	_caps.position = _prompt.position + Vector2(-wide, 5.0)
 	_place_vessels()
 	_redraw_changed()
+	var beside := Vector2(ASIDE.x, size.y - ASIDE.y)
+	_memory.aim(
+		get_global_transform_with_canvas() * beside if is_visible_in_tree() else Vector2.INF
+	)
 
 
 ## Ne redessine que ce qui a changé : au repos, seul le soleil du cadran avance, d'un dixième
@@ -315,7 +425,7 @@ func _place_vessels() -> void:
 	_strip.position = _column.position + Vector2(0.0, -AIR_STRIP.y - 14.0)
 	_drown.visible = told and _state.get("drowning", 0.0) > 0.0
 	_drown.size = DROWN
-	_drown.position = Vector2((size.x - DROWN.x) * 0.5, size.y - 280.0)
+	_drown.position = Vector2((size.x - DROWN.x) * 0.5, size.y - 336.0)
 
 
 ## Sous le verre : ce qui se pose sur l'image entière ou sur le monde.
@@ -347,26 +457,38 @@ func _draw_face() -> void:
 	_draw_needs()
 	if _strip.visible:
 		var label := _strip.position + Vector2(34.0, AIR_STRIP.y * 0.5 + 7.0)
-		_say_at(label, "Air", 20, DANGER if _air < 0.3 else INK)
+		_say_at(label, "Air", SMALL, DANGER if _air < 0.3 else INK)
 	if _drown.visible:
 		_draw_drowning()
 	_draw_day()
 
 
 func _draw_goal() -> void:
-	var reach := 13.0 + 2.0 * sin(_clock * 2.5)
-	draw_arc(_goal, reach, 0.0, TAU, 40, SHADE, 8.0, true)
-	draw_arc(_goal, reach, 0.0, TAU, 40, GOAL, 3.5, true)
-	draw_circle(_goal, 4.0, GOAL, true, -1.0, true)
-	var wide := _font.get_string_size(_goal_words, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
-	var at := _goal + Vector2(-wide * 0.5, 44.0)
-	at.x = clampf(at.x, MARGIN, size.x - MARGIN - wide)
-	draw_string_outline(_font, at, _goal_words, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, 7, SHADE)
-	draw_string(_font, at, _goal_words, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color.WHITE)
+	var beat := 2.0 * sin(_clock * 2.5)
+	if is_ringed():
+		draw_arc(_goal, 13.0 + beat, 0.0, TAU, 40, SHADE, 8.0, true)
+		draw_arc(_goal, 13.0 + beat, 0.0, TAU, 40, GOAL, 3.5, true)
+		draw_circle(_goal, 4.0, GOAL, true, -1.0, true)
+	else:
+		_draw_goal_way(_goal + _goal_way * beat)
+	_write(self, goal_words_at(), _goal_words)
+
+
+## Hors champ : une pointe arrondie seule, tournée vers le but.
+func _draw_goal_way(at: Vector2) -> void:
+	var tip := at + _goal_way * 17.0
+	var side := _goal_way.orthogonal() * 14.0
+	var root := at - _goal_way * 11.0
+	var shape := PackedVector2Array([root + side, tip, root - side, root + _goal_way * 6.0])
+	var edge := shape.duplicate()
+	edge.append(shape[0])
+	draw_polyline(edge, SHADE, 9.0, true)
+	draw_colored_polygon(shape, GOAL)
+	draw_polyline(edge, GOAL, 2.5, true)
 
 
 ## Les réserves qui manquent, chacune dans sa vésicule : ambre quand elle baisse, rouge-orangé
-## quand elle menace la vie.
+## quand elle menace la vie, l'encre d'eau quand rien ne presse et que l'on cherche ou boit.
 func _draw_needs() -> void:
 	for need: Array in NEEDS:
 		var bubble: Control = _bubbles[need[0]]
@@ -377,7 +499,9 @@ func _draw_needs() -> void:
 		var at := bubble.position + Vector2(bubble.size.x * 0.5, bubble.size.x * 0.5)
 		var tint := AMBER
 		var beat := 0.0
-		if value <= URGENT:
+		if value > LOW + SLACK:
+			tint = WATERY
+		elif value <= URGENT:
 			tint = DANGER
 			beat = 2.5 * absf(sin(_clock * 3.5))
 		tint.a = shown
@@ -388,8 +512,8 @@ func _draw_needs() -> void:
 			_face.draw_arc(at, reach, -PI * 0.5, to, 48, Color(INK, 0.30 * shown), 9.0, true)
 			_face.draw_arc(at, reach, -PI * 0.5, to, 48, tint, 6.0, true)
 		_draw_need(at, need[0], tint)
-		var under := Vector2(at.x, bubble.position.y + bubble.size.y - 14.0)
-		_say_at(under, need[1], 17, Color(INK, shown))
+		var under := Vector2(at.x, bubble.position.y + bubble.size.y - 17.0)
+		_say_at(under, need[1], SMALL, Color(INK, shown))
 
 
 func _draw_air() -> void:
@@ -414,10 +538,14 @@ func _draw_air() -> void:
 func _draw_drowning() -> void:
 	var drowned: float = _state.get("drowning", 0.0)
 	var tint := INK if _recovering else DANGER
-	var words := "Tu reprends souffle" if _recovering else "Tu te noies. Arrête de nager"
-	var middle := _drown.position + Vector2(DROWN.x * 0.5, 44.0)
+	var words := "Tu reprends souffle." if _recovering else "Tu te noies."
+	var middle := _drown.position + Vector2(DROWN.x * 0.5, 42.0)
 	_say_at(middle, words, 28, tint)
-	var from := middle + Vector2(-170.0, 24.0)
+	var then := "Attends, puis gagne la rive." if _recovering else "Lâche tout, tu flottes."
+	_say_at(middle + Vector2(0.0, 34.0), then, 24, INK)
+	var bar := "Encore un peu" if _recovering else "Temps avant de couler"
+	_say_at(middle + Vector2(0.0, 90.0), bar, SMALL, INK)
+	var from := middle + Vector2(-170.0, 56.0)
 	var reach := 340.0 * clampf(1.0 - drowned, 0.0, 1.0)
 	_capillary(from, 340.0, Color(INK, 0.20))
 	if reach > 0.0:
@@ -491,8 +619,8 @@ func _draw_day() -> void:
 		moment = "Nuit"
 	elif hour >= 1.0:
 		moment = "Crépuscule"
-	_say_at(at + Vector2(0.0, -12.0), "Jour %d" % day, 20, INK)
-	_say_at(at + Vector2(0.0, 24.0), moment if moment != "Jour" else "Lumière", 17, INK)
+	_say_at(at + Vector2(0.0, -12.0), "Jour %d" % day, SMALL, INK)
+	_say_at(at + Vector2(0.0, 24.0), moment if moment != "Jour" else "Lumière", SMALL, INK)
 
 
 func _say_at(at: Vector2, words: String, tall: int, tint: Color) -> void:

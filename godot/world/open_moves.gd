@@ -11,11 +11,10 @@ const Stage := preload("res://shore/shore_stage.gd")
 
 ## Les leçons attendent ce moment après l'ouverture, comme sur la rive (s).
 const FIRST := 5.0
-## Une leçon dont le geste est fait reste encore lisible ce temps-là (s).
+## Une leçon qui n'a plus cours, sans que son geste soit fait, reste encore lisible ce temps-là (s).
 const PAUSE := 1.2
-## Leçons sans pastille à elles : celle du geste qu'elles demandent. Planer seul : courir pour
-## l'élan ; à bout de souffle : relâcher.
-const CHIPS := {"sail": "wings", "spent": "glide"}
+## Leçon sans invite à elle : celle du geste qu'elle demande. À bout de souffle : relâcher.
+const CHIPS := {"spent": "glide"}
 ## La pastille « Plonger » : air qu'il faut (le pont en demande 0,7), et eau sous les pieds (m).
 const AIR := 0.72
 const ROOM := 0.1
@@ -42,11 +41,12 @@ var _pad := false
 var _leaning := false
 var _lesson := ""
 ## La leçon en cours : depuis quand elle se voit ou se lit (s), sa phrase tant qu'elle attend son
-## tour, puis la même une fois confiée à `open_life.gd`.
+## tour, puis la même une fois confiée à `open_life.gd` ; `_text` : la même, toujours.
 var _age := 0.0
 var _seen := false
 var _words := ""
 var _spoken := ""
+var _text := ""
 ## `_told_until` de la dernière phrase affichée d'ici : elle se laisse remplacer, une autre non.
 var _mine := -INF
 var _since_shock := INF
@@ -166,19 +166,31 @@ func follow(delta: float) -> void:
 	var life: Node3D = _world._life
 	if life._sim == null or life.now.is_empty():
 		return
-	var due := _due(delta) if can_act() else ""
+	if life.peril:
+		_hush()
+	var due := _due(delta) if can_act() and not life.peril else ""
 	_teach(delta, due)
 	if not showing.is_empty() or due.is_empty() or due == _lesson:
 		return
 	if taught.get(due, 0) >= Lines.LINES[due]["times"]:
 		return
-	# Au sol, rien ne presse : le décollage s'apprend quand plus rien d'autre n'est dit.
-	if due in ["wings", "sail"] and not _quiet():
+	# Une action à portée passe avant toute leçon. Au sol, rien ne presse : le décollage s'apprend
+	# quand plus rien d'autre n'est dit ni montré à manger.
+	if life.offered() != 0:
 		return
+	if due in ["wings", "sail"] and (not _quiet() or _shows_food()):
+		return
+	# La touche paraît avec sa phrase, jamais à côté d'une phrase qui demande autre chose.
+	if due == "dive" and (not _quiet() or life._mark.rescue):
+		return
+	# Sous l'eau l'air est compté : les mots de l'arrivée cèdent la place.
+	if due == "under":
+		life.unsay(life.first_words)
 	showing = due
 	_age = 0.0
 	_seen = false
-	_words = Lines.text(due, _pad)
+	_text = Lines.text(due, _pad)
+	_words = _text
 	life._hud.coach(CHIPS.get(due, due), _pad)
 
 
@@ -187,10 +199,23 @@ func follow(delta: float) -> void:
 func _teach(delta: float, due: String) -> void:
 	if showing.is_empty():
 		return
-	if due != showing and (not _seen or _age >= PAUSE or not _fits(showing)):
+	var life: Node3D = _world._life
+	var busy: bool = life.offered() != 0
+	if _is_done(showing):
 		_hush()
 		return
-	var life: Node3D = _world._life
+	_retune()
+	if due != showing and (busy or not _seen or _age >= PAUSE or not _fits(showing)):
+		_hush()
+		return
+	if busy:
+		# L'action a pris l'invite : la phrase se retire aussi, et se redira en entier.
+		life.unsay(_text)
+		_spoken = ""
+		_words = _text
+		_age = 0.0
+		return
+	life._hud.coach(CHIPS.get(showing, showing), _pad)
 	if not _spoken.is_empty() and life._queue.is_empty():
 		_mine = life._told_until
 		_spoken = ""
@@ -212,6 +237,23 @@ func _teach(delta: float, due: String) -> void:
 		_hush()
 
 
+## L'appareil en main a changé : la phrase nomme aussitôt ses touches, où qu'elle en soit.
+func _retune() -> void:
+	var words := Lines.text(showing, _pad)
+	if words == _text:
+		return
+	var life: Node3D = _world._life
+	var place: int = life._queue.find(_text)
+	if place >= 0:
+		life._queue[place] = words
+	elif life._told == _text:
+		life._told = words
+		life._notice.say(&"notice", words)
+	_words = words if _words == _text else _words
+	_spoken = words if _spoken == _text else _spoken
+	_text = words
+
+
 func _count() -> void:
 	if not _seen:
 		_seen = true
@@ -221,12 +263,19 @@ func _count() -> void:
 
 func _hush() -> void:
 	var life: Node3D = _world._life
-	life._queue.erase(_spoken)
+	life.unsay(_text)
 	showing = ""
 	_words = ""
 	_spoken = ""
+	_text = ""
 	if life._hud != null:
 		life._hud.coach("", _pad)
+
+
+## Le repère du moment mène à une plante.
+func _shows_food() -> bool:
+	var life: Node3D = _world._life
+	return life._lead in [life.FIRST, life.EAT] and life._places.has(life._sought)
 
 
 ## Rien d'autre à lire : ni nouvelle en attente, ni phrase affichée, sauf une leçon finie.
@@ -238,8 +287,22 @@ func _quiet() -> bool:
 ## La pastille cède la place à une action à portée, et l'affichage se retire à la mort.
 func _chip_shows() -> bool:
 	var life: Node3D = _world._life
-	var target: int = life.now.get("target", 0)
-	return life._hud.visible and (target == 0 or target == 3 and life.hour() < 1.0)
+	return life._hud.visible and life.offered() == 0
+
+
+## Le geste de cette leçon est fait : elle s'en va aussitôt, phrase comprise.
+func _is_done(lesson: String) -> bool:
+	var able: Creature.Motor = _world.player.motor
+	var done := {
+		"wings": able.air == Creature.Motor.Air.FLIGHT,
+		"sail": able.flying,
+		"flap": _flapped >= LEARNT,
+		"glide": _glided >= LEARNT,
+		"stoop": _stooped,
+		"dive": _dived,
+		"under": not able.under,
+	}
+	return done.get(lesson, false)
 
 
 ## Ce corps, ici, peut encore faire le geste de cette leçon.

@@ -78,6 +78,8 @@ func _wings() -> void:
 	_new_life(CreatureBody.sample(3))
 	var world := await _enter()
 	_check("this body has sails", _motor().flight != "None")
+	# Il a déjà mangé : tant que le repère montre une plante, l'envol ne s'apprend pas.
+	world._life._lead = &""
 	await _runway(world)
 	await _until(func() -> bool: return _lessons.has("wings") or _lessons.has("sail"), 20.0)
 	_check("the take-off key is shown", _lessons.has("wings") or _lessons.has("sail"))
@@ -167,6 +169,9 @@ func _bare() -> void:
 	_check("it never flies", not _flew)
 	var shown := AIR_LESSONS.filter(func(lesson: String) -> bool: return _lessons.has(lesson))
 	_check("and never sees the key", shown.is_empty())
+	# Assoiffé, l'invite dirait « Boire » avant « Plonger ».
+	world._life._sim.call("refill")
+	world._life._lead = &""
 	if not await _to_deep_water(world):
 		_check("deep water on this map", false)
 		return

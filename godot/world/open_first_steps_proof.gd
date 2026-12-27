@@ -6,7 +6,7 @@ extends "res://world/open_moves_proof.gd"
 ##
 ## `small`, `big` : une vie neuve avec un corps de La Trame, petit ou grand (`BODIES`), chacun dans
 ## son lieu ; la phrase et le repère à la première image, puis la marche jusqu'au repère, une
-## bouchée, et le repère qui s'efface. `back` : la vie du petit corps reprise assoiffée, affamée,
+## bouchée, et le repère de l'eau. `back` : la vie du petit corps reprise assoiffée, affamée,
 ## puis au soir, et la phrase de chaque autre état. `all` : tout, dans une seule fenêtre. Une image
 ## par cas. Rend `STEPS: PASS` ; un contrôle qui n'a pas pu se faire est un échec, avec sa raison.
 ## Une ligne `MOVES:` vient de la preuve du vol, dont celle-ci reprend les mains et la vie d'essai.
@@ -110,8 +110,10 @@ func _birth(size: String) -> void:
 	print("STEPS: %s: hunger %.2f, thirst %.2f" % [size, life.now["hunger"], life.now["thirst"]])
 	_check("%s: it ate or drank" % size, life.heard.has(0) or life.heard.has(1))
 	var left: String = life._hud._goal_words
-	var due := "Eau" if life.now["thirst"] < life.DRY else ""
-	_check("%s: the first mark is gone (now '%s')" % [size, left], left.get_slice(",", 0) == due)
+	# Mangé : le repère passe à l'eau si la soif est le besoin suivant (`open_words_proof.gd`).
+	var ate: bool = life.heard.has(0) and life.now["thirst"] < life.now["hunger"]
+	var due := "Eau" if life.now["thirst"] < life.DRY or ate else ""
+	_check("%s: the next mark is right (now '%s')" % [size, left], left.get_slice(",", 0) == due)
 	await _shot("efface-" + size)
 
 
@@ -271,6 +273,7 @@ func _every_state(life: Node3D) -> void:
 	var real: Dictionary = life.now
 	for case: Array in CASES:
 		life.now = real.merged(CALM, true).merged(case[0], true)
+		life.now["need"] = int(life.now["thirst"] < life.now["hunger"])
 		var found: Array = life._pressing()
 		var words: String = case[1]
 		if words.contains("%s"):

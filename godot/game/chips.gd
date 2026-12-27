@@ -41,6 +41,11 @@ func steady(density := 0.6) -> void:
 	_ink.set_shader_parameter("solidity", density)
 
 
+## Encre imposée, comme `GlassBody.hold`.
+func hold(night: float) -> void:
+	_body.hold(night)
+
+
 ## Remplit la pastille de rouge-orangé, ou la rend au verre nu.
 func warn(title: StringName, on: bool) -> void:
 	_pour(DANGER)
