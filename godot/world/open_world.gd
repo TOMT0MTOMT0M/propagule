@@ -851,7 +851,8 @@ func _keep(told: Dictionary) -> bool:
 	return true
 
 
-## Fin du parcours automatique : quelques pas, un portrait avec `--shots`, puis la ligne attendue.
+## Fin du parcours automatique : quelques pas ; avec `--shots`, un portrait, puis la suite
+## d'`open_tour.gd` (plongée, recentrage, nuit) ; enfin la ligne attendue.
 func _end_tour() -> void:
 	await get_tree().create_timer(TOUR * 0.4).timeout
 	Input.action_press("swim_up")
@@ -861,5 +862,9 @@ func _end_tour() -> void:
 	if options.has("shots"):
 		var name_shot := "13-monde-%s.png" % options.get("trame", "garder")
 		await load(PASSAGE).portrait(self, str(options["shots"]).path_join(name_shot))
+		if not options.has("trame"):
+			var more: Node = load("res://world/open_tour.gd").new(self, str(options["shots"]))
+			add_child(more)
+			await more.run()
 	print("GAME: end of the tour")
 	get_tree().quit()

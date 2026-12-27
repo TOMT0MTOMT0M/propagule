@@ -97,7 +97,8 @@ if [ "$START" = creature ]; then
   STEPS="07-boire 08-manger 08-creuser 09-chasseuse 09-charge 10-crepuscule 10-nuit 11-gite 12-aube 12-portee"
 else
   STEPS="00-menu 00-lignees 00-allure 01-lieu 1-debut 2-manger 3-ebauches palier 05-bilan 06-passage
-06a-etiage 06d-lumiere 06e-trame 06e-trame-1-os 06e-trame-2-chair 06e-trame-4-robe 13-monde-garder"
+06a-etiage 06d-lumiere 06e-trame 06e-trame-1-os 06e-trame-2-chair 06e-trame-4-robe 13-monde-garder
+14-surface 15-sous-l-eau 16-recentrage 17-nuit"
   if ! grep -q "^OPEN WORLD: open" "$LOG"; then echo "TOUR: FAIL (le monde ouvert ne s'est jamais ouvert)"; exit 1; fi
 fi
 MISSED=""

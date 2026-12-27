@@ -119,6 +119,17 @@ Il lance le jeu avec fenêtre, `--max-fps 60`, `--autoplay --haste`, et écrit l
 
 `TOUR: PASS` demande : la ligne `GAME: end of the tour`, aucune ligne d'erreur, pas de dépassement de délai. Le verdict nomme les étapes sans capture (`TOUR: PASS, étapes non vues : 09-chasseuse 09-charge`), et la ligne de la ronde aussi : la partie est tirée au hasard, une rencontre peut manquer une fois ; la même étape absente plusieurs parcours de suite est une régression. Liste attendue : `STEPS` dans `tour.sh`, à compléter quand une étape s'ajoute. Les fuites signalées à la fermeture sont notées, pas bloquantes (voir [a-auditer](../a-auditer.md)). Un parcours complet a pris 552 s le 22/12, puis 302 et 317 s dans la nuit du 23/12 (petite fenêtre, un seul à la fois).
 
+**La suite dans le monde ouvert** (`godot/world/open_tour.gd`, seulement sous `--autoplay --shots=`, sans `--trame=`). Après `13-monde-garder`, même fenêtre et même vie :
+
+| Image | Ce qui se joue | Écrite seulement si |
+|---|---|---|
+| `14-surface` | la rive la plus proche où l'on entre à pied, puis la nage, à midi (heure 0,5) | le corps est parti du sec et nage à la surface |
+| `15-sous-l-eau` | la touche de plongée tenue | le corps est à plus de 1 m sous la surface, et l'œil dessous aussi |
+| `16-recentrage` | une course droite, au sec, à travers la limite où l'origine se rapproche du corps | le compteur du jeu (`moves`) a avancé, le corps n'a fait aucun bond de plus de 3 m et court toujours au ras du sol |
+| `17-nuit` | au même endroit, le soir tombe, puis l'heure avance à 2,3 ; l'œil bas, vers le ciel | la règle a annoncé la nuit, l'heure est entre 2,05 et 2,8 et la lumière est celle de la nuit |
+
+Sinon l'image manque, le verdict la nomme dans « étapes non vues » et le journal dit pourquoi : `OPEN TOUR: <image> MISSED at <s> s: <raison>`. Le pilote ne force que la place du corps (posé au sec), l'heure (vers l'avant) et les besoins, qui ne baissent plus ; tout le reste passe par les touches. Le recentrage est mis à portée de course en comptant l'origine un pas plus loin ; c'est ensuite le jeu qui recentre. Limites : une nuit claire à son milieu seulement, ni l'aube ni la pluie, une seule plongée, dans un lac. Ajoute environ 45 s au parcours (petite fenêtre, qualité élevée, 27/12).
+
 ## `net-test.sh` : le réseau
 
 ```bash
