@@ -38,7 +38,7 @@ TARGET_H="${MENAGE_TARGET_H:-48}"
 BUILD_H="${MENAGE_BUILD_H:-2}"
 CACHE_H="${MENAGE_CACHE_H:-12}"
 
-list="$(git worktree list --porcelain)"
+list="$(git -C "$(dirname "${BASH_SOURCE[0]}")" worktree list --porcelain)" # depuis ce fichier : sous out/, git ne trouve aucun dépôt
 main="$(printf '%s\n' "$list" | awk '/^worktree /{print substr($0,10); exit}')"
 W="$(git -C "$main" rev-parse --abbrev-ref HEAD)"
 studio="$main/out/studio"; mkdir -p "$studio"
