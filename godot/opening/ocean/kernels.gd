@@ -36,7 +36,7 @@ layout(push_constant) restrict uniform PushConstants {
 };
 
 // --- HELPER FUNCTIONS ---
-// Source: https://www.shadertoy.com/view/Xt3cDn
+// Source: https://www.shadertoy.com/view/Xt3cDn (nimitz, 2018 ; MIT, licence à confirmer à la source)
 vec2 hash(in uvec2 x) {
 	uint h32 = x.y + 374761393U + x.x*3266489917U;
     h32 = 2246822519U * (h32 ^ (h32 >> 15));

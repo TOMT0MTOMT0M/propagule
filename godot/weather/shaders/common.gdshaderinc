@@ -17,6 +17,7 @@ global uniform sampler2D wx_height_map : filter_linear, repeat_disable;
 global uniform vec3 wx_frame;
 global uniform sampler2D wx_track_map : filter_linear, repeat_disable;
 
+// « Hash without Sine » de David Hoskins (MIT, © 2014) : https://www.shadertoy.com/view/4djSRW
 float wx_hash(vec2 p) {
 	vec3 q = fract(vec3(p.xyx) * 0.1031);
 	q += dot(q, q.yzx + 33.33);

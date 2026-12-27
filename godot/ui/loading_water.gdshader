@@ -13,6 +13,7 @@ const vec3 SHALLOW = vec3(0.030, 0.092, 0.104);
 const vec3 GLOW = vec3(0.17, 0.50, 0.46);
 const vec3 MOTE = vec3(0.62, 0.90, 0.85);
 
+// « Hash without Sine » de David Hoskins (MIT, © 2014) : https://www.shadertoy.com/view/4djSRW
 float hash(vec2 p) {
 	// Sans sinus : aucune cassure sur les grandes coordonnées.
 	vec3 q = fract(vec3(p.xyx) * 0.1031);

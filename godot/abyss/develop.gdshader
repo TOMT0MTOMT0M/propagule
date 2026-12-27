@@ -8,6 +8,7 @@ uniform sampler2D wide_tex : filter_linear, repeat_disable;
 uniform float clock;
 uniform float exposure = 3.2;
 
+// « Hash without Sine » de David Hoskins (MIT, © 2014) : https://www.shadertoy.com/view/4djSRW
 vec3 hash33(vec3 p) {
 	p = fract(p * vec3(0.1031, 0.1030, 0.0973));
 	p += dot(p, p.yxz + 33.33);

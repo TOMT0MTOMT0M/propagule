@@ -34,11 +34,14 @@ vec2 noise_uv(vec2 d, int scale) {
 	return noise_from[scale] + vec2(d.x * k.x - d.y * k.y, d.x * k.y + d.y * k.x) * (TURNS[scale] / 64512.0);
 }
 
+// pcg3d de Mark Jarzynski et Marc Olano (MIT, © 2020) : https://github.com/markjarzynski/PCG3D
+// Le premier des trois tirages, le même que dans `globe/weather.gd`.
 float hash(ivec3 c) {
-	uvec3 q = uvec3(c + 32768) * uvec3(1597334673u, 3812015801u, 2798796415u);
-	uint n = (q.x ^ q.y ^ q.z) * 1597334673u;
-	n ^= n >> 15u;
-	return float(n * 2246822519u >> 8u) / 16777215.0;
+	uvec3 v = uvec3(c + 32768) * 1664525u + 1013904223u;
+	v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+	v ^= v >> 16u;
+	v.x += v.y * v.z;
+	return float(v.x >> 8u) / 16777215.0;
 }
 
 // Près d'un pôle, la carte plane s'étire sans fin : le bruit s'y lit sur la sphère, vue de dessus.

@@ -1,6 +1,7 @@
 extends "res://ui/colony.gd"
 ## Crédits : la licence du jeu, puis les emprunts. Copie de `THIRD_PARTY.md` (hors de `res://`,
-## donc absent d'un jeu exporté) : toute ligne ajoutée là-bas s'ajoute ici.
+## donc absent d'un jeu exporté) : toute ligne ajoutée là-bas s'ajoute ici. Les textes de licence
+## sont dans `res://THIRD_PARTY_NOTICES.txt`.
 
 signal closed
 
@@ -25,6 +26,15 @@ const SECTIONS: Array = [
 			["GodotOceanWaves", "Ethan Truong, la houle de l'ouverture", "MIT"],
 			["OTFFT", "Takuya Okahisa, le calcul de la houle", "MIT"],
 			["Hex-Tiling", "Morten S. Mikkelsen, méthode de pavage du sol", "MIT"],
+			["Bruits, minimum lisse et distances", "Inigo Quilez, peaux, glace et roches", "MIT"],
+			["PCG2D et PCG3D", "Mark Jarzynski et Marc Olano, le hasard des images", "MIT"],
+			["PCG", "Melissa O'Neill, le hasard des roches et des sols", "MIT ou Apache 2.0"],
+			["Hash without Sine", "David Hoskins, le grain des sols et de l'eau", "MIT"],
+			["Quality hashes collection", "nimitz, le hasard de la houle", "MIT, à confirmer"],
+			["hash-prospector", "Christopher Wellons, le hasard de l'ouverture", "domaine public"],
+			["ACES Filmic Tone Mapping Curve", "Krzysztof Narkowicz, la lumière de l'ouverture", "CC0 ou MIT"],
+			["xxHash", "Yann Collet, le semis des sous-bois", "BSD 2 clauses"],
+			["Bibliothèques Rust", "glam, ndshape, nanoserde, venial, heck, libc, proc-macro2, quote, static_assertions, unicode-ident", "MIT ou Apache 2.0"],
 		]
 	],
 	[

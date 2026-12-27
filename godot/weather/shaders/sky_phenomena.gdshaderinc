@@ -10,6 +10,7 @@ uniform vec3 star_to = vec3(0.0);
 uniform float star_age = -1.0;
 uniform vec3 flash_dir = vec3(0.0, 0.2, -1.0); // sommet de la décharge
 
+// « Hash without Sine » de David Hoskins (MIT, © 2014) : https://www.shadertoy.com/view/4djSRW
 float h21(vec2 p) {
 	vec3 q = fract(vec3(p.xyx) * 0.1031);
 	q += dot(q, q.yzx + 33.33);

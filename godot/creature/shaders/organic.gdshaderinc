@@ -1,4 +1,6 @@
 // Bruits en position de repos, avec leur gradient. Aucune texture, aucune UV.
+// Hachage : pcg3d de Mark Jarzynski et Marc Olano (MIT, © 2020) : https://github.com/markjarzynski/PCG3D
+// Bruit à dérivées adapté d'Inigo Quilez (MIT, © 2017) : https://www.shadertoy.com/view/4dffRH
 
 vec3 hash3(ivec3 c) {
 	uvec3 v = uvec3(c + ivec3(32768)) * 1664525u + 1013904223u;

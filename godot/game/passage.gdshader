@@ -6,6 +6,7 @@ uniform float rise = 0.0; // 0 au fond, 1 juste sous la surface
 uniform float opening = 0.0; // 0 fermé, 1 la rive est découverte
 uniform float clock = 0.0;
 
+// « Hash without Sine » de David Hoskins (MIT, © 2014) : https://www.shadertoy.com/view/4djSRW
 float hash(vec2 p) {
 	vec3 q = fract(vec3(p.xyx) * 0.1031);
 	q += dot(q, q.yzx + 33.33);

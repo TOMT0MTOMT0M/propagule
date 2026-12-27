@@ -65,6 +65,7 @@ func dark_at(at: Vector2) -> float:
 
 
 ## Même bruit que le shader : hasard en entiers, sur 32 bits.
+## pcg2d de Mark Jarzynski et Marc Olano (MIT, © 2020) : https://github.com/markjarzynski/PCG3D
 static func _hash(x: int, y: int) -> float:
 	var vx := (x * 1664525 + 1013904223) & 0xFFFFFFFF
 	var vy := (y * 1664525 + 1013904223) & 0xFFFFFFFF

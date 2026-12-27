@@ -22,6 +22,7 @@ const KINDS: Array[String] = ["beater", "retort", "garner", "ember"]
 const STARTING := {"beater": 152.0, "retort": 94.0, "garner": 72.0, "ember": 54.0}
 const HAZE := Color(0.045, 0.135, 0.145)
 ## L'eau au-dessus du fond : la même fonction que `water` dans `trame_water.gdshader`.
+## Son hachage : « Hash without Sine » de David Hoskins (MIT, © 2014) : https://www.shadertoy.com/view/4djSRW
 const SKY := """shader_type sky;
 float hash(vec2 p) {
 	vec3 q = fract(vec3(p.xyx) * 0.1031);

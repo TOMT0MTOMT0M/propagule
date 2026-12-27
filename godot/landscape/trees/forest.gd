@@ -156,10 +156,10 @@ func rows_table() -> Array:
 # --- Sowing --------------------------------------------------------------------------------------
 
 func _hash(x: int, z: int, salt: int) -> float:
-	var h := (x * 374761393 + z * 668265263 + salt * 1442695041 + _seed * 2246822519) & 0xffffffff
-	h = ((h ^ (h >> 13)) * 1274126177) & 0xffffffff
-	h = h ^ (h >> 16)
-	return float(h & 0xffffff) / 16777216.0
+	var h := (x * 374761393 + z * 668265263 + salt * 1442695041 + _seed * 97531) & 0xffffffff
+	h = ((h ^ (h >> 15)) * 2246822519) & 0xffffffff
+	h = ((h ^ (h >> 13)) * 3266489917) & 0xffffffff
+	return float(h ^ (h >> 16)) / 4294967296.0
 
 
 func _sow() -> void:

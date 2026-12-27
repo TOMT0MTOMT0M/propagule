@@ -13,10 +13,11 @@ uniform bool split_on = true;
 uniform bool glow_on = true;
 uniform bool grain_on = true;
 
+// « Hash without Sine » de David Hoskins (MIT, © 2014) : https://www.shadertoy.com/view/4djSRW
 float hash21(vec2 p) {
-	p = fract(p * vec2(443.897, 441.423));
-	p += dot(p, p.yx + 19.19);
-	return fract((p.x + p.y) * p.x);
+	vec3 q = fract(vec3(p.xyx) * 0.1031);
+	q += dot(q, q.yzx + 33.33);
+	return fract((q.x + q.y) * q.z);
 }
 
 // Petit disque de prises : un flou d'objectif, sans les carrés d'une seule lecture de mipmap.

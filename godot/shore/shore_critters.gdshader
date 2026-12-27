@@ -4,6 +4,7 @@ render_mode cull_disabled;
 // qu'avant (ondulation UV.x, battement UV.y), plus le souffle et les pattes.
 // UV2.x : matière (0 peau, 1 œil, 2 crête, 3 patte) ; UV2.y : course d'une patte (0 à l'attache).
 // INSTANCE_CUSTOM : allure, graine, hauteur du bond (m).
+// Hachage et bruit adaptés d'Inigo Quilez (MIT, © 2017) : https://www.shadertoy.com/view/XsXfRH
 
 varying vec3 rest;
 varying float seed;

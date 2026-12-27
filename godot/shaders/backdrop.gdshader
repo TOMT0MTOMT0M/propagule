@@ -10,6 +10,7 @@ uniform vec2 camera_um = vec2(0.0);
 uniform float view_um = 100.0; // hauteur de l'image dans le monde
 
 // Hasard en entiers : exact, donc aucune couture entre deux cases du bruit.
+// Hachage : pcg2d de Mark Jarzynski et Marc Olano (MIT, © 2020) : https://github.com/markjarzynski/PCG3D
 vec2 hash22(vec2 p) {
 	uvec2 v = uvec2(ivec2(floor(p)));
 	v = v * 1664525u + 1013904223u;

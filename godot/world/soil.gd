@@ -304,6 +304,7 @@ func _noise(at: Vector2, pace: float, shift: float) -> float:
 	)
 
 
+## « Hash without Sine » de David Hoskins (MIT, © 2014) : https://www.shadertoy.com/view/4djSRW
 static func _hash(p: Vector2) -> float:
 	var q := Vector3(p.x, p.y, p.x) * 0.1031
 	q -= q.floor()

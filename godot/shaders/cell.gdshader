@@ -38,6 +38,7 @@ varying flat vec4 v_meal[3];
 varying flat vec4 v_rank;
 
 // Hasard en entiers : exact, donc aucune couture entre deux cases du bruit.
+// Hachage : pcg2d de Mark Jarzynski et Marc Olano (MIT, © 2020) : https://github.com/markjarzynski/PCG3D
 vec2 hash22(vec2 p) {
 	uvec2 v = uvec2(ivec2(floor(p)));
 	v = v * 1664525u + 1013904223u;
@@ -83,6 +84,7 @@ mat2 turn(float a) {
 	return mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a)));
 }
 
+// D'après Inigo Quilez (MIT, © Inigo Quilez) : https://iquilezles.org/articles/smin/
 float smin(float a, float b, float k) {
 	float h = max(k - abs(a - b), 0.0) / k;
 	return min(a, b) - h * h * k * 0.25;

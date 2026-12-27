@@ -31,7 +31,7 @@
 - Manette et molette non essayées à la main ; le défilement est vérifié par action simulée.
 - Une partie commencée puis quittée pendant l'ouverture n'a pas de sauvegarde : le menu s'affiche, sans « Continuer ».
 - `snapshot()` de la rive ne garde pas `temper` : c'est `game.gd` qui l'ajoute à l'écriture.
-- `THIRD_PARTY.md` ne liste ni Godot ni godot-rust (les crédits les citent).
+- Les textes de licence sont dans `godot/THIRD_PARTY_NOTICES.txt`, livré avec le jeu, pas affiché par l'écran ; Godot n'emporte pas les `.txt` à l'export sans un filtre (`docs/a-auditer.md`).
 - Après la sortie de l'eau, dans la même séance, `_store` (`game.gd`) écrit encore la cellule : `_world` n'est pas libéré. La nuit sur la rive n'est donc pas sauvegardée avant une reprise. Antérieur à ce lot, à corriger.
 - Jugement du 22/12 (second passage) : **non satisfait** ; ses deux points graves (Strate en double, petit texte) sont corrigés, sans nouveau passage du juge.
 - Restent : la phrase des lignées à aligner à l'œil après tout changement de texte ; rappel LB et RB absent près des onglets d'Image, Commandes et Touches ; « Symétrie » et « Rétablir » sans touche dans l'aide du Kyste ; interrupteurs sans « Oui / Non » ; « Reposer » désactivé très pâle ; le Kyste n'a été capturé qu'à +0 % ; « 100 % = la meilleure des trois » n'est pas dit sur les lignées ; fiche du globe en verre presque nu (`globe/`).

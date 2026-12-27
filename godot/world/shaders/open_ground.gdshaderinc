@@ -55,6 +55,7 @@ uniform sampler2D canopy_map : hint_default_black, filter_linear, repeat_enable;
 uniform sampler2D trunk_map : hint_default_black, filter_linear, repeat_enable;
 const float OPEN_SHADE = 256.0;
 
+// « Hash without Sine » de David Hoskins (MIT, © 2014) : https://www.shadertoy.com/view/4djSRW
 float open_hash(vec2 p) {
 	vec3 q = fract(vec3(p.xyx) * 0.1031);
 	q += dot(q, q.yzx + 33.33);
@@ -77,6 +78,7 @@ float open_noise(vec2 at, vec2 pace, vec2 shift, float span) {
 }
 
 // Hachage des hexagones : leur maille revient tous les 864 × 1 008 rangs, soit 480 unités de matière.
+// pcg2d de Mark Jarzynski et Marc Olano (MIT, © 2020) : https://github.com/markjarzynski/PCG3D
 uvec2 hex_hash(ivec2 id) {
 	int turns = (id.y + 16128) / 1008 - 16;
 	id.y -= turns * 1008;

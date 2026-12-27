@@ -1,6 +1,8 @@
 // Fond de l'Étiage : limon ridé, plaques de vase, gravier, coquille, brins et film d'algues,
 // sous une eau basse où la lumière danse. Au loin le fond se fond dans la couleur de l'eau, la
 // même que celle du ciel (`trame_stage.gd`) : aucune ligne à l'horizon.
+// Hachages : « Hash without Sine » de David Hoskins (MIT, © 2014) : https://www.shadertoy.com/view/4djSRW
+// Bruit à dérivées d'après Inigo Quilez (MIT, © 2017) : https://www.shadertoy.com/view/4dXBRH
 shader_type spatial;
 render_mode cull_back, fog_disabled;
 

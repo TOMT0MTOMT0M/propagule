@@ -27,6 +27,7 @@ const float PULL = 5500.0;
 const float SHORTEST = 0.17;
 const int WAVELETS = 4;
 
+// « Hash without Sine » de David Hoskins (MIT, © 2014) : https://www.shadertoy.com/view/4djSRW
 float hash(vec2 p) {
 	vec3 q = fract(vec3(p.xyx) * 0.1031);
 	q += dot(q, q.yzx + 33.33);

@@ -43,6 +43,7 @@ const float AIR_TOP = 90.0;
 const float CLOUD_LOW = 1.5;
 const float CLOUD_TOP = 4.6;
 
+// `prospector32` de Christopher Wellons (domaine public) : https://github.com/skeeto/hash-prospector
 uint mix_bits(uint h) {
 	h = (h ^ (h >> 15u)) * 0x2c1b3c6du;
 	h = (h ^ (h >> 12u)) * 0x297a2d39u;
@@ -849,6 +850,8 @@ vec3 world(vec3 ro, vec3 rd, float foot_angle, float dither, bool fine) {
 	return color;
 }
 
+// Courbe ACES de Krzysztof Narkowicz (CC0 ou MIT) :
+// https://knarkowicz.wordpress.com/2016/01/06/aces-filmic-tone-mapping-curve/
 vec3 develop(vec3 c) {
 	c *= exposure;
 	c = (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14);

@@ -79,7 +79,9 @@ Emprunts de code possibles (licence admise) :
 | [ambientCG](https://docs.ambientcg.com/license/) | CC0 1.0 (vérifiée) | Matières complètes |
 | [Poly Haven](https://polyhaven.com/license) | CC0 pour les assets (vérifiée) | Déjà utilisé |
 
-Idée seulement, pas de code (aucune licence affichée) : Inigo Quilez, [répétition](https://iquilezles.org/articles/texturerepetition/) et [biplanaire](https://iquilezles.org/articles/biplanar/) ; Ben Golus, [normales en triplanaire](https://bgolus.medium.com/normal-mapping-for-a-triplanar-shader-10bf39dca05a) (page non relue directement) ; [mélange de normales de détail](https://blog.selfshadow.com/publications/blending-in-detail) ; [mélange par hauteur](https://gamedeveloper.com/programming/advanced-terrain-texture-splatting) ; Heitz et Neyret ([HAL](https://hal.archives-ouvertes.fr/LJK/hal-01824773v1)) ; prototype Unity sans licence trouvée.
+Inigo Quilez, [répétition](https://iquilezles.org/articles/texturerepetition/) et [biplanaire](https://iquilezles.org/articles/biplanar/) : les extraits techniques de ses articles sont sous MIT, dit [l'introduction de leur liste](https://iquilezles.org/articles/) (lue le 27/12/2026), pas chaque page. Ses Shadertoy se vérifient un par un : [« Elevated »](https://www.shadertoy.com/view/MdX3Rr) interdit tout réemploi.
+
+Idée seulement, pas de code (aucune licence affichée) : Ben Golus, [normales en triplanaire](https://bgolus.medium.com/normal-mapping-for-a-triplanar-shader-10bf39dca05a) (page non relue directement) ; [mélange de normales de détail](https://blog.selfshadow.com/publications/blending-in-detail) ; [mélange par hauteur](https://gamedeveloper.com/programming/advanced-terrain-texture-splatting) ; Heitz et Neyret ([HAL](https://hal.archives-ouvertes.fr/LJK/hal-01824773v1)) ; prototype Unity sans licence trouvée.
 
 **Interdits** : Megascans/Fab, textures.com (interdit la publication en open source), tout CC-BY-NC.
 

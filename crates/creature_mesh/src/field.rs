@@ -347,6 +347,7 @@ impl Shape {
 }
 
 /// Minimum lisse polynomial : égal à `min` dès que `|a - b| >= k`, plus bas de `k / 4` au plus.
+/// D'après Inigo Quilez (MIT) : <https://iquilezles.org/articles/smin/>.
 fn smooth_min(a: f32, b: f32, k: f32) -> f32 {
     let h = (k - (a - b).abs()).max(0.0) / k;
     a.min(b) - h * h * k * 0.25

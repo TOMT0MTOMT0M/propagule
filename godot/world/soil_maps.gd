@@ -61,6 +61,7 @@ int cell(ivec2 c) {
 	return clamp(c.y, 0, CELLS.y - 1) * CELLS.x + (c.x + CELLS.x * 4) % CELLS.x;
 }
 
+// Mélange PCG de Melissa O'Neill (Apache-2.0 ou MIT, © 2014-2017) : https://github.com/imneme/pcg-c
 float hash(ivec2 c, uint salt) {
 	uint v = uint(c.x) * 1664525u + uint(c.y) * 1013904223u + salt * 747796405u;
 	v = ((v >> ((v >> 28u) + 4u)) ^ v) * 277803737u;

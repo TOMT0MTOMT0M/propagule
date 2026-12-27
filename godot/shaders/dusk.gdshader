@@ -17,6 +17,7 @@ const vec3 NIGHT_BLUE = vec3(0.21, 0.31, 0.46);
 const vec3 NIGHT_VIOLET = vec3(0.28, 0.27, 0.45);
 const vec3 NIGHT_GREEN = vec3(0.17, 0.35, 0.38);
 
+// Hachage : pcg2d de Mark Jarzynski et Marc Olano (MIT, © 2020) : https://github.com/markjarzynski/PCG3D
 vec2 hash22(vec2 p) {
 	uvec2 v = uvec2(ivec2(floor(p)));
 	v = v * 1664525u + 1013904223u;

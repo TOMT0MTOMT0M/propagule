@@ -25,13 +25,13 @@ const ivec2 WIND = ivec2(1024, 512);
 const ivec2 ORIGIN = ivec2(2048, 1024);
 const ivec2 CLOUD = ivec2(4096, 2048);
 
+// pcg3d de Mark Jarzynski et Marc Olano (MIT, © 2020) : https://github.com/markjarzynski/PCG3D
 vec3 hash(ivec3 c) {
-	uvec3 q = uvec3(c + 32768) * uvec3(1597334673u, 3812015801u, 2798796415u);
-	uint n = (q.x ^ q.y ^ q.z) * 1597334673u;
-	uvec3 r = uvec3(n ^ (n >> 15u), n * 2246822519u, n * 3266489917u);
-	r ^= r >> 13u;
-	r *= 1597334673u;
-	return vec3(r >> 8u) / 8388607.5 - 1.0;
+	uvec3 v = uvec3(c + 32768) * 1664525u + 1013904223u;
+	v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+	v ^= v >> 16u;
+	v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+	return vec3(v >> 8u) / 8388607.5 - 1.0;
 }
 
 float noise(vec3 p) {
