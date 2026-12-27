@@ -244,7 +244,7 @@ Une copie de plus seulement si deux lots touchent les mêmes fichiers, ou pour u
 
 Cinq copies au plus par direction : le script donne le compte, il ne bloque pas.
 
-**La file, avec des lots entiers** : une seule demande de lot en attente par direction, plus un passage court (moins de 2 min) s'il le faut. Un lot jamais compilé s'annonce avec `RUST_MINUTES=10`, sinon le journal écrit « DÉPASSE » à dix minutes ; ce mot n'arrête rien. **La séance d'images d'un lot** tient dans une prise de 10 min au plus, garde annoncée à sa vraie durée ; au-delà, rendre la fenêtre et revenir dans la file. La ronde passe devant, mais ne coupe pas une séance commencée.
+**La file, avec des lots entiers** : une seule demande de lot en attente par direction, plus un passage court (moins de 2 min) s'il le faut. Un lot jamais compilé s'annonce avec `RUST_MINUTES=10`, sinon le journal écrit « DÉPASSE » à dix minutes ; ce mot n'arrête rien. **La séance d'images d'un lot** tient dans une prise de 10 min au plus, garde annoncée à sa vraie durée ; au-delà, rendre la fenêtre et revenir dans la file. Six nouveautés au plus par séance (décision 210) y tiennent : 244 prises relevées dans la nuit du 26 au 27/12, 70 s au milieu, 154 s pour les plus longues (une sur dix). Une nouveauté qui demande plus de 90 s, course ou nage, compte pour deux. Le monde ouvert met 30 à 40 s à se charger : grouper les vues dans une même partie. La ronde passe devant, mais ne coupe pas une séance commencée.
 
 ## Taille des fenêtres selon l'usage (idée de Tom, 23/12/2026)
 
