@@ -90,7 +90,7 @@ Aucune de ces lignes n'est appliquée. Les premières attendent les réponses de
 | « Rien ne revient d'une partie à l'autre » | 172 ; spec 018, règle 1 | **Tom** | une exception (choix 8) |
 | « On débloque des parties du corps, des facultés » | 33, contre 42 | **Tom** | garder les déblocages d'apparence et de sons, jamais de capacité |
 | « Chaque choix de l'éditeur change une règle » | 66 | **Tom** | c'est la bonne règle, mais elle n'est pas tenue : dans le monde ouvert, les yeux ne servent à rien |
-| « Jusqu'à 12 joueurs dès la tranche verticale » | `MASTER_PROMPT.md` | **Tom** | annuler, « solo d'abord » (30) l'a remplacé |
+| « Jusqu'à 12 joueurs dès la tranche verticale » | `MASTER_PROMPT.md` | **Tom** | réglé : remplacé par les parties entre amis (211) |
 | Cinq âges, le Legs, les Lamelles, l'Autre | 40, 46, 47 | provisoires | geler ; l'Autre n'est plus la fin du jeu |
 | La couvée passe en dernier | 42, 150, 173 ; spec 026 | provisoires | changer : première vague |
 | Les bêtes montent d'un niveau quand nous avons des petits | 108 ; spec 018, règles 21 et 22 | provisoire | annuler : une bête connue changerait de carrure sans raison visible |
@@ -117,7 +117,7 @@ Le tri complet des 142 décisions de jeu, 26 contradictions entre documents et l
 4. **Que fait « Crier » ?** Un seul geste, se montrer. Chaque bête répond selon sa nature et sa force.
 5. **Combien de fins ?** Une seule : les laisser partir. La page, l'épilogue, le départ et la créature retrouvée sont les morceaux de cette fin.
 6. **Notre espèce peut-elle s'éteindre ?** Jamais pendant qu'on joue. Seulement dans l'épilogue.
-7. **Faut-il préparer le jeu à plusieurs maintenant ?** Non. Une seule précaution, gratuite : l'écosystème avance « jusqu'au jour N », sans dépendre d'un joueur. Le premier pas sera un petit fichier, son espèce envoyée chez un ami, bien après la version solo.
+7. **Et le jeu à plusieurs ?** Tom a tranché depuis (décisions 211 et 212) : des parties entre amis, hébergées par un joueur, menées par le producteur. Dans nos lots, on tient ses six règles, dont la première : le pays a sa propre horloge, qui ne dépend d'aucun joueur.
 
 ## Écarté, et pourquoi
 
