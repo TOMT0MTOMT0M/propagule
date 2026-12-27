@@ -2,6 +2,9 @@ extends "organs.gd"
 ## Qui porte quoi : les organes hérités de la cellule, la chasseuse et les trois héritages. Les
 ## outils qui les posent (brins, membranes, poches) sont dans `organs.gd`.
 
+## Lueur d'un bulbe : une réserve de graisse n'éclaire pas, à peine une braise sous la peau.
+const BULB_GLOW := 0.04
+
 # --- Héritage de la cellule ---
 
 
@@ -289,7 +292,7 @@ func _bulbs(
 			{
 				"skin_color": _tones["base"],
 				"vein_color": _tones["dark"],
-				"glow": 0.7 + 0.3 * force,
+				"glow": BULB_GLOW * (0.7 + 0.3 * force),
 				"glow_color": _tones["glow"],
 				"opacity": 0.8
 			},
