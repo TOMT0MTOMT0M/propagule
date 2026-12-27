@@ -170,7 +170,7 @@ Palettes jamais vues sur le sol, donc retouchées : `red_pit` (litière trop ora
 
 Lectures de texture ajoutées par pixel (estimation, non mesurée) : pierre proche, +6 à +12 pour le corps et autant pour la mousse ; sol proche, +2 sous 8 m ; sol en pente de plus de 29 degrés, une à deux vues de plus par matière (6 lectures chacune avec hexagones) ; sol lointain, +1 à plat, jusqu'à +5 en pente.
 
-Capture : `out/essaim/dir-monde/textures2/tmp/run.sh <dossier> <heure> <vues> [debug]` (script jetable, hors dépôt) ; paires `out/essaim/dir-monde/textures2/paire-*.png`.
+Capture : `out/essaim/dir-monde/textures2/tmp/run.sh <dossier> <heure> <vues> [debug]` (script jetable, hors dépôt) ; paires `out/essaim/dir-monde/textures2/paire-*.jpg`.
 
 **Sol « étiré » au premier plan des versants : cause mesurée (22/12/2026, lieu `brine`).** C'est la vue rasante : la face est vue à 13 degrés, sa matière se tasse 4 à 8 fois en travers du regard et se lit en traînées.
 Preuve : `out/essaim/dir-monde/etire/preuve-rasance.png` (haut : en biais ; bas : le même point de face, sans aucune traînée ; colonne 2 : étirement des projections, de 1 à 2 ; colonne 3 : tassement par la vue, jusqu'à 8 et plus).

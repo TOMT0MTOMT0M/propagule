@@ -55,7 +55,7 @@ Fichiers : `landscape/cover.gd` (préfixes, maillages allégés, doubles d'ombre
 près, comestibles), `river.gd`, `remains.gd` et `features.gd` (doubles d'ombre du béton, des rochers et
 des pièces), `landscape_proof.gd` (clés), `tools/tri_count.gd`.
 
-Images : `out/essaim/dir-monde/triangles/paire-*.png` (à gauche la géométrie d'« ultra », à droite
+Images : `out/essaim/dir-monde/triangles/paire-*.jpg` (à gauche la géométrie d'« ultra », à droite
 « élevé », même passe, temps des shaders arrêté). L'élagage par couverture, sans clé, est actif des deux
 côtés ; les images d'avant le lot sont dans `avant/` (nuages non figés, à comparer avec prudence).
 
