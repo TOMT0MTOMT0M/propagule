@@ -121,12 +121,14 @@ var _save := SAVE
 ## La vie de la lignée ; vide pour la vie sans lignée et les pilotes.
 var _record := {}
 var _file: SaveFile
-## Une autre vie est à cette place : la copier à côté avant d'écrire celle-ci.
+## Une autre vie est à cette place, ou une qui ne se relit pas : la copier avant d'écrire celle-ci.
 var _crowded := false
 ## La planète d'où vient cette vie si ce n'est plus celle-ci ; 0 sinon.
 var _moved := 0
 ## Ce que `WildSim` avait écrit : une vie qui ne s'ouvre pas ne l'efface pas.
 var _old_life := ""
+## Les espèces que la partie gardait : sans troupeaux, on les récrit telles quelles.
+var _old_species := ""
 ## Propre à cette vie : une version d'avant ne l'écrit pas, et sa vie se distingue ainsi de `.bak`.
 var _id := ""
 ## Le joueur sait que sa partie n'a pas pu être écrite : il peut partir quand même.
@@ -308,7 +310,9 @@ func _wake(saved: Dictionary) -> void:
 		build = load(PASSAGE).build_of(_record["trame"], senses)
 		build["temper"] = int(_record.get("temper", 1))
 	_herds.stir = _stir
-	_herds.open(land, player, _seed, _site, born)
+	_old_species = _species_in(saved)
+	_herds.open(land, player, _seed, _site, born, _old_species)
+	_heed_species()
 	_herds.steps.setup(_sound.ambience(), _ground_sound)
 	add_child(_life)
 	if _pilot == null:
@@ -716,8 +720,9 @@ static func plain(path: String) -> SaveFile:
 	return file
 
 
-## La vie d'une lignée. D'une autre version, il en reste la naissance : elle reprend au premier
-## jour, à son lieu, avec son corps. Vide si elle ne se lit plus.
+## La vie d'une lignée. D'une autre version, il en reste la naissance et les espèces, qui ont leur
+## propre version : elle reprend au premier jour, à son lieu, avec son corps. Vide si elle ne se
+## lit plus.
 static func lineage_life(path: String) -> Dictionary:
 	var found := book(path).read()
 	if not found.has_all(BIRTH):
@@ -787,7 +792,43 @@ func _write() -> bool:
 		told["id"] = _id
 	else:
 		told["day"] = _life.now.get("day", _record.get("day", 1))
-	return _keep(told)
+	return _keep(_with_species(told))
+
+
+## Les espèces que cette partie garde. Celles d'une autre graine ne sont pas les siennes.
+func _species_in(saved: Dictionary) -> String:
+	var own := _pilot == null and int(saved.get("seed", _seed)) == _seed
+	return str(saved.get("species", "")) if own else ""
+
+
+## Ce que les troupeaux n'ont pas su relire se garde à côté avant d'être remplacé, et se dit.
+func _heed_species() -> void:
+	match _herds.recalled():
+		OpenHerds.DAMAGED:
+			spare_spoiled("species", "drawn again from the seed")
+		OpenHerds.WORN:
+			spare_spoiled("sheets of species %s" % [_herds.worn()], "drawn again from the seed")
+		OpenHerds.NEWER:
+			push_warning("OPEN WORLD: species of a newer game, left untouched; none is kept today")
+
+
+## Copie la partie, dont un morceau ne se lit plus, avant qu'une écriture le remplace. Copie ratée :
+## rien ne s'écrit tant qu'aucune ne réussit (`_keep`).
+func spare_spoiled(what: String, then: String) -> void:
+	var safe := _file.put_aside(OpenLife.SPOILED)
+	_crowded = _crowded or not safe
+	var told := "kept in %s%s" % [_save, OpenLife.SPOILED] if safe else "no copy yet"
+	push_warning("OPEN WORLD: unreadable %s, %s, %s" % [what, told, then])
+
+
+## Ajoute à ce qu'on écrit les espèces de la partie. Sans troupeaux : celles d'avant.
+func _with_species(told: Dictionary) -> Dictionary:
+	var species := _herds.kept()
+	if species.is_empty():
+		species = _old_species
+	if not species.is_empty():
+		told["species"] = species
+	return told
 
 
 ## Ce que la vie d'une lignée emporte à chaque écriture, la planète et la place. Si la règle ne

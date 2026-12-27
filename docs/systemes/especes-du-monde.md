@@ -7,8 +7,8 @@
 | Sujet | État | Où |
 |---|---|---|
 | Carte, climat, provinces | en jeu | `fauna/atlas.rs:33,38` ; `climate_at` lu dans `herds/sow.rs:176, 244, 257` |
-| Tirage des espèces | en jeu, une fois par partie | `godot_bridge/src/herds.rs:150`, ouvert par `open_herds.gd:133` |
-| Corps d'une espèce | en jeu, tiré à la première approche, sur le fil principal | `godot_bridge/src/herds.rs:192`, puis `fauna.rs:116` |
+| Tirage des espèces | en jeu, une fois par partie | `World::new` (`godot_bridge/src/herds.rs`), ouvert par `open` (`open_herds.gd`) |
+| Corps d'une espèce | en jeu, tiré ou relu de la partie à la première approche, sur le fil principal | `World::body` (`godot_bridge/src/herds.rs`), puis `standing_species` (`fauna.rs`) |
 | Nombre de bêtes par troupeau | en jeu, mais fixe : 3 à 8, 2 à 4 ou 1 à 3 selon le régime, fonction de la graine | `herds/sow.rs:56-73, 163` |
 | Réactions au joueur | en jeu | `herds/mind.rs` par `fauna::react` ; `may_press` dans `herds.rs:322` |
 | Coup d'une bête sur le joueur | en jeu | `open_life.gd:623`, `WildSim.strike` |
@@ -19,9 +19,29 @@
 | Naissances, morts | absentes ; aucune bête ne peut mourir | |
 | Prédation entre espèces | codée dans `eco_sim`, pour des cellules dans l'eau ; absente en jeu | `eco_sim/src/step.rs`, `genome.rs:301` |
 | Mutations, espèces nouvelles | codées dans `eco_sim`, pour l'eau ; absentes en jeu | `eco_sim/src/evolution.rs` |
-| Sauvegarde | la graine, le lieu et la vie du joueur ; ni espèce, ni nombre, ni confiance | `open_world.gd:675`, `core_sim/src/wild/save.rs` |
+| Sauvegarde | la graine, le lieu, la vie du joueur et le corps des espèces déjà bâties ; ni nombre, ni confiance | `_write` (`open_world.gd`), `core_sim/src/wild/save.rs`, `creature_mesh/src/sheet.rs` |
 
-Conséquence : une partie rechargée refait la même faune depuis sa graine. Si `SPECIES_VERSION` ou `FAUNA_VERSION` monte, les bêtes changent (décision 152), jusqu'à l'étape E7-3b.
+Conséquence : une partie rechargée refait la même faune depuis sa graine, sauf le corps des espèces déjà bâties, qu'elle garde (ci-dessous). Si `SPECIES_VERSION` monte, celles-là ne changent pas ; les autres, que personne n'a vues, si. Si `FAUNA_VERSION` ou la planète monte, l'espèce d'un numéro peut devenir une autre : autre climat, autre écart ou autres traits, sa bête change alors (décision 152), jusqu'à l'étape E7-3b. Retoucher les tables de traits de `core_sim` (masse, régimes, lumière) redessine de même les espèces touchées ; changer la façon de bâtir les corps, non.
+
+## Une partie garde ses espèces
+
+Étape E7-1c (spec 018, règles 77 à 79 ; [spec 035](../specs/035-bestiaire.md), règles 19 à 25). Clé `species` (base64) à côté de `life`, dans `partie-monde.sav` comme dans la vie d'une lignée. `SAVE_VERSION` ne bouge pas.
+
+- **Le livre** (`creature_mesh/src/sheet/book.rs`, `Book`) : sa version, le **joueur de référence**, les fiches, une somme. Le joueur de référence est mesuré une fois, à la première ouverture, puis toujours relu : retoucher une statistique ne change plus la faune d'une partie commencée. La masse qui entre dans les traits vient de lui.
+- **La fiche** (`creature_mesh/src/sheet.rs`, `Sheet`) : tout ce qui se voit et s'entend d'une espèce, recette comprise. Pattes, dimensions et danger se recalculent. 147 octets fixes et la recette : 687, 983 et 1 427 octets (la plus petite, la médiane, la plus grande de 500, 26/12/2026). La liste des octets est en tête du fichier.
+- **Quand une espèce y entre** : quand son corps est pris pour vivre dans le monde (`_grow_kind`, `HerdSim.adopt`). `HerdSim.body`, que le menu de debug appelle pour toutes, montre la même bête sans la garder.
+- **Quand une fiche sert** : si la graine **demandée**, le climat, le niveau, les **traits demandés** et le joueur de référence sont ceux du tirage de cette partie (`Sheet::answers`). La graine ne vient que de la partie et du numéro : sans les traits, une autre faune ferait porter la fiche à une autre espèce. Sinon on tire la bête neuve, et sa fiche prend la place ; le journal le dit, avec le numéro. La graine demandée n'est pas toujours celle du corps : quand un plan ne tient pas debout, `standing_species` passe à une graine suivante. La fiche garde les deux.
+- **Un bâti fermé au tirage** reste dans les parties qui l'ont : rien ne se retire de la graine.
+- **À l'ouverture** : les octets gardés entrent par `HerdSim.open`, avant tout jour et tout corps ; `recalled` dit ce qui a été lu, `origin` d'où vient chaque corps. La ligne `HERDS: species …` du journal le répète : `drawn`, `read again`, `replaced` ou `sheet unusable`.
+- **La peau** suit la masse du joueur de référence, pas celle du joueur d'aujourd'hui : grain et duvet ne bougent pas quand il change de corps.
+- **Bloc abîmé** : la partie s'ouvre, les bêtes se tirent de la graine, le fichier est copié en `.abimee` avant d'être récrit, le journal le dit. **Copie ratée** : rien ne s'écrit par-dessus, la copie se retente à chaque écriture, et le joueur lit que sa partie n'a pas pu être gardée. Une vie illisible suit la même règle (`spare_spoiled`, `open_world.gd`).
+- **Une seule fiche abîmée** dans un bloc sain : même copie, le journal donne les numéros, la fiche sort du bloc ; les autres servent. Deux fiches au même numéro : tout le bloc est tenu pour abîmé.
+- **Bloc d'un jeu plus récent** : la partie s'ouvre avec des bêtes tirées de la graine ; le bloc est récrit à l'octet près, et rien de cette séance n'y entre.
+- **Fiche plus récente, ou au corps que ce code refuse**, dans un livre qu'on lit : elle reste, à l'octet près. La bête montrée, elle, est tirée de la graine : elle n'est gardée nulle part, et changera avec le tirage.
+- **Sans troupeaux** (`--no-herds`, pont absent) : le bloc d'avant est récrit tel quel.
+- **Ajouter une variante** (matière, tronc, avant…) : `sheet.rs` ne compile plus sans son code. **Ajouter un bâti ou une clé de fait** : `every_breed_has_a_code` et `every_fact_has_a_code` échouent ; prendre le code libre suivant. Un code ne se réutilise jamais, même celui d'un bâti retiré. **Ajouter un champ à `Species`** : `Sheet::of` ne compile plus ; l'écrire dans la queue numérotée, sans changer de version.
+- **Preuves** : `cargo test --release -p creature_mesh --test sheet` ; `cargo test --release -p godot_bridge herds` ; `godot --headless --path godot --script res://world/species_kept_proof.gd` (`APPDATA` d'essai), `SPECIES KEPT: PASS` ; la même avec `-- --real --out=<dossier>` dans une petite fenêtre, pour le vrai monde quitté et rouvert. Une bête n'y passe pour relue que si elle porte une robe écrite à la main dans sa fiche ; avec `--unread` les fiches ne servent plus et la preuve doit rendre `FAIL`. **Pas faite** : la comparaison image contre image après un vrai changement du générateur.
+- **Limites** : la fiche fige l'animal, pas son dessin : mieux faire les têtes ou les plis se voit aussi sur une bête connue. Une bête chargée d'un bloc abîmé a pu changer, si le tirage a changé depuis. Le joueur n'est prévenu à l'écran ni d'un bloc abîmé ni d'un bloc plus récent. Un jeu d'avant ce lot qui récrit une vie **sans lignée** perd le bloc : il ne recopie pas les clés qu'il ignore. `--site=` sur une partie gardée change la faune, donc les espèces : leurs fiches sont remplacées. Le bloc s'écrit sur le fil du jeu, avec la partie, 50 à 130 Ko de texte ; coût non mesuré ([a-auditer.md](../a-auditer.md)).
 
 ## Ce que ça fait
 
@@ -130,5 +150,5 @@ La porte vers la carte est dans `fauna/atlas.rs`. Tout changement de tirage ou d
 - Masse tenue entre 0,6 et 2 457 kg : au-delà, le niveau ne se lit plus dans la masse. Les fourchettes suivent la règle 7 (décision 125) : 0,2 à 0,6 fois la nôtre un cran au-dessous, 2,5 à 8 fois un cran au-dessus. Aux deux bouts, valeurs provisoires : 0,05 à 0,2 et 8 à 16 (lot E5).
 - La limite « une fois par jour » de la confiance et le gîte partagé sont à l'appelant (E7-6). La blessure de la charge est en jeu.
 - « Coffre large » en altitude n'a pas de trait : laissé de côté avec `dir-creatures`.
-- `traits(gap, player_g)` attend l'écart et la masse du joueur figés au dernier changement de corps de l'espèce (règle 22). Aujourd'hui, ce sont ceux du corps de naissance, refaits à chaque ouverture. Leur sauvegarde n'est pas écrite (E7-3b).
+- `traits(gap, player_g)` attend l'écart et la masse du joueur figés au dernier changement de corps de l'espèce (règle 22). Aujourd'hui, la masse est celle du joueur de référence, gardée avec la partie ; l'écart se refait à chaque ouverture (E7-3b).
 - Rien ne vérifie en jeu que deux espèces d'un même biome ont des corps bien distincts : chaque corps se tire seul, sans la distance que `species::draw` impose aux planches.

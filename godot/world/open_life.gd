@@ -223,9 +223,7 @@ func open(world: Node3D, home: Vector2i, kept: String) -> void:
 		return
 	if not kept.is_empty() and (not sound or bytes.is_empty()):
 		# Une vie illisible gardée plus tôt n'est jamais recouverte.
-		var safe: bool = world._file.put_aside(SPOILED)
-		var told := "kept in %s%s" % [world._save, SPOILED] if safe else "not kept"
-		push_warning("OPEN LIFE: unreadable life, %s, a new one begins" % told)
+		world.spare_spoiled("life", "a new one begins")
 	_sim = sim
 	land = Scene.new(world.land, world._lakes)
 	add_child(land)

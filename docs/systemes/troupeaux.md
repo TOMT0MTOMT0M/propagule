@@ -149,7 +149,7 @@ Le choix du cap commun coûte maintenant 90 lectures au plus par pas (compté da
 - Un corps bâti trop tard (le joueur est déjà à moins de 90 m) laisse le groupe absent jusqu'à ce qu'on s'éloigne.
 - Deux groupes voisins s'évitent, mais ne s'alarment pas l'un l'autre.
 - Au plafond de 24 bêtes, un groupe qui s'éveille peut en endormir un autre, mais jamais à moins de 115 m du joueur (sauf à l'arrivée).
-- Hors périmètre : mourir, être chassée par une autre espèce, se reproduire, la nuit et le gîte, les nombres d'`eco_sim`, la tenue de la confiance, la sauvegarde.
+- Hors périmètre : mourir, être chassée par une autre espèce, se reproduire, la nuit et le gîte, les nombres d'`eco_sim`, la tenue de la confiance, la sauvegarde des groupes. Les corps des espèces, eux, se gardent avec la partie (`HerdSim.open`, `adopt`, `kept` ; [especes-du-monde.md](especes-du-monde.md#une-partie-garde-ses-espèces)).
 - `HerdSim.set_prey(sheltered, wounded, night)` dit aux bêtes l'état du joueur, retenu jusqu'au prochain appel ; `open_life.gd` l'appelle à chaque image.
 - **Coup** : la bête s'arrête contre le joueur, et le joueur contre elle ; la portée d'un coup reste au-delà du contact.
 - Une bête qui a frappé reste contre le joueur, huit secondes au moins, sans reculer.

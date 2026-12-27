@@ -66,7 +66,8 @@ func _entry() -> Dictionary:
 	while not ground.call("is_ready"):
 		await get_tree().process_frame
 	var sim: Object = ClassDB.instantiate("HerdSim")
-	if not sim.call("open", ground, _seed, HOME, CreatureBody.sample(HERO), false):
+	var recipe := CreatureBody.sample(HERO)
+	if not sim.call("open", ground, _seed, HOME, recipe, false, PackedByteArray()):
 		return {}
 	return sim.call("body", _species)
 

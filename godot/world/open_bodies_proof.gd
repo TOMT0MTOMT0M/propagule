@@ -152,7 +152,9 @@ func _bench() -> void:
 	_sim = ClassDB.instantiate("HerdSim")
 	var recipe := CreatureBody.sample(HERO)
 	if not _able_to(
-		"a fauna", _sim.call("open", ground, world_seed, SITE, recipe, false), "no HerdSim world"
+		"a fauna",
+		_sim.call("open", ground, world_seed, SITE, recipe, false, PackedByteArray()),
+		"no HerdSim world"
 	):
 		return
 	var at: Vector2 = Vector2(ground.call("home_mm", SITE)) / 1000.0

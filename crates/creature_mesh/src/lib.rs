@@ -29,6 +29,7 @@ pub mod refine;
 pub mod rig;
 pub mod samples;
 pub mod shape;
+pub mod sheet;
 pub mod skeleton;
 pub mod skin;
 pub mod species;

@@ -77,7 +77,7 @@ impl FaunaSim {
     ///
     /// Un plan qui ne tient pas debout passe à la graine suivante : `seed` rend celle qui a réussi.
     /// Vide si une entrée est mauvaise ou si aucune graine ne tient. Compter de 1 à 100 ms. Ces
-    /// corps changeront encore : ne rien en figer dans une sauvegarde.
+    /// corps changeront encore : une partie en garde la fiche (`creature_mesh::sheet`), pas la graine seule.
     #[func]
     fn species(
         seed: i64,

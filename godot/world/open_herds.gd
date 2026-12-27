@@ -12,6 +12,11 @@ extends Node3D
 ## Un coup vient d'atteindre le joueur, une fois par coup. Ce qu'il coûte est à la règle.
 signal struck(species: int, id: int)
 
+## Ce que rend `recalled` : rien à relire, relu, abîmé, d'un jeu plus récent, ou relu sauf `worn`.
+enum { NOTHING, READ, DAMAGED, NEWER, WORN }
+## D'où vient un corps (`HerdSim.origin`).
+enum { UNKNOWN, DRAWN, KEPT, REPLACED, OUT_OF_REACH }
+
 const Creature := preload("res://locomotion/creature.gd")
 const HerdStance := preload("res://world/herd_stance.gd")
 const LivingSkin := preload("res://creature/scripts/living_skin.gd")
@@ -51,6 +56,8 @@ const REST := 4.0
 const HURRY := 110.0
 ## Profondeur où l'on tient le joueur pour dans l'eau (m).
 const WET := 0.02
+## Une place par origine d'un corps, `UNKNOWN` en tête.
+const ORIGINS: Array[String] = ["unknown", "drawn", "read again", "replaced", "sheet unusable"]
 
 
 ## Une espèce : de quoi en faire naître une bête, et le premier corps, qui calcule la peau.
@@ -118,9 +125,15 @@ var _voices: HerdVoices
 var _bodies: OpenBodies
 
 
-## `recipe` : celle du joueur au départ, dont dépend la taille des espèces.
+## `recipe` : celle du joueur au départ, dont dépend la taille des espèces. `kept_before` : les
+## espèces que la partie garde (`kept`), ou vide.
 func open(
-	land: OpenLand, hero: Creature, world_seed: int, site: String, recipe: PackedByteArray
+	land: OpenLand,
+	hero: Creature,
+	world_seed: int,
+	site: String,
+	recipe: PackedByteArray,
+	kept_before := ""
 ) -> void:
 	_land = land
 	_hero = hero
@@ -138,12 +151,43 @@ func open(
 		return
 	_sim = ClassDB.instantiate("HerdSim")
 	var peaceful := "--peaceful" in OS.get_cmdline_user_args()
-	if not _sim.call("open", land.ground.source, world_seed, site, recipe, peaceful):
+	var order := [land.ground.source, world_seed, site, recipe, peaceful]
+	# Un pont d'avant ne garde pas les espèces.
+	if _sim.has_method("recalled"):
+		order.append(_bytes_of(kept_before))
+	if not _sim.callv("open", order):
 		push_warning("HERDS: no fauna for this world")
 		_sim = null
 		return
 	# Le ruban n'a pas encore de jour : toujours le premier.
 	_sim.call("set_day", 1)
+
+
+## Un texte qui n'est pas du base64 part tel quel : la règle le dira abîmé, sans erreur du moteur.
+static func _bytes_of(text: String) -> PackedByteArray:
+	var base64 := RegEx.create_from_string("^[A-Za-z0-9+/]+={0,2}$")
+	if text.length() % 4 != 0 or base64.search(text) == null:
+		return text.to_utf8_buffer()
+	return Marshalls.base64_to_raw(text)
+
+
+## Ce qu'`open` a lu des espèces de la partie.
+func recalled() -> int:
+	if _sim == null or not _sim.has_method("recalled"):
+		return NOTHING
+	return _sim.call("recalled")
+
+
+## Les espèces dont la fiche gardée ne se lisait pas.
+func worn() -> PackedInt32Array:
+	return _sim.call("worn")
+
+
+## Les espèces bâties pour ce monde, à écrire avec la partie. Vide sans faune.
+func kept() -> String:
+	if _sim == null or not _sim.has_method("kept"):
+		return ""
+	return Marshalls.raw_to_base64(_sim.call("kept"))
 
 
 ## Une image, avant que le joueur avance : les corps ne se traversent pas. `life` : l'état de la vie
@@ -403,20 +447,31 @@ func _grow_kind(species: int) -> void:
 	var from := Time.get_ticks_usec()
 	var kind := Kind.new()
 	_kinds[species] = kind
-	kind.entry = _sim.call("body", species)
+	# `adopt` : la partie garde ce corps.
+	kind.entry = _sim.call("adopt" if _sim.has_method("adopt") else "body", species)
 	if kind.entry.is_empty():
 		push_warning("HERDS: species %d has no body" % species)
 		return
-	var share := float(kind.entry["mass_g"]) / 1000.0 / _hero.motor.mass
+	var origin: int = _sim.call("origin", species) if _sim.has_method("origin") else UNKNOWN
+	if origin == REPLACED:
+		push_warning("HERDS: species %d, its kept sheet is damaged or of another draw" % species)
+	elif origin == OUT_OF_REACH:
+		push_warning(
+			"HERDS: species %d, its kept sheet cannot be shown here, left as it is" % species
+		)
+	# Le joueur du premier jour : la peau ne suit pas celui d'aujourd'hui.
+	var player_g: float = kind.entry.get("player_g", _hero.motor.mass * 1000.0)
+	var share := float(kind.entry["mass_g"]) / player_g
 	kind.look = Looks.species(kind.entry, PLAYER_SIZE * pow(share, 1.0 / 3.0))
 	# Vue de loin : sa peau vient avec des niveaux de détail.
 	kind.look["pattern"]["levels"] = true
 	kind.first = _grow(kind)
 	print(
 		(
-			"HERDS: species %d, seed %d, %s, %s, %d legs, %.0f kg, %s, in %.1f ms"
+			"HERDS: species %d, %s, seed %d, %s, %s, %d legs, %.0f kg, %s, in %.1f ms"
 			% [
 				species,
+				ORIGINS[origin],
 				kind.entry["seed"],
 				kind.entry["habitat"],
 				kind.entry["stature"],

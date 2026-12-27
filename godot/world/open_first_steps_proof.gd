@@ -119,7 +119,7 @@ func _bear(path: String) -> bool:
 	var born: Dictionary = _open_world.book(path).read()
 	if not born.has_all(_open_world.BIRTH):
 		return false
-	for key: String in ["x_mm", "y_mm", "heading", "life", "day"]:
+	for key: String in ["x_mm", "y_mm", "heading", "life", "day", "species"]:
 		born.erase(key)
 	born["planet"] = _open_world.planet()
 	for end: String in ["", ".bak"]:

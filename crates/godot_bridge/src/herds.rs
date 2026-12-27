@@ -17,6 +17,7 @@ use core_sim::shore::{Gait, Temper};
 use core_sim::Vec2;
 use creature_core::{decode, Capabilities};
 use creature_mesh::fauna::{Silhouette, SpeciesTraits};
+use creature_mesh::sheet::{Book, Draw, Found, SheetError};
 use creature_mesh::species::{Climate, Habitat, Reference, Species};
 use godot::prelude::*;
 
@@ -121,14 +122,44 @@ impl Terrain for Laid<'_> {
     }
 }
 
+/// Ce que [`HerdSim::open`] a trouvé dans les octets gardés.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Recalled {
+    Nothing = 0,
+    Read = 1,
+    Damaged = 2,
+    Newer = 3,
+    /// Lus, sauf les fiches de [`Book::drop_damaged`].
+    Worn = 4,
+}
+
+/// D'où vient le corps d'une espèce, dans cette séance.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Origin {
+    Unknown = 0,
+    Drawn = 1,
+    Kept = 2,
+    /// Tirée : sa fiche était abîmée ou d'un autre tirage, elle prend sa place.
+    Replaced = 3,
+    /// Tirée : sa fiche ne sert pas ici, et reste.
+    OutOfReach = 4,
+}
+
 /// La faune de la partie, ses corps déjà tirés et ses groupes.
 struct World {
     fauna: Fauna,
-    player: Reference,
+    /// Le joueur de référence, et les espèces que la partie garde.
+    book: Book,
+    /// Le bloc d'un jeu plus récent, rendu tel quel : rien de cette séance ne le remplace.
+    sealed: Option<Vec<u8>>,
+    recalled: Recalled,
+    /// Fiches illisibles à l'ouverture, sorties du livre.
+    worn: Vec<u32>,
     paces: Paces,
     /// Demi-longueur de son corps, en mm.
     radius_mm: i32,
     bodies: BTreeMap<u32, Option<Species>>,
+    origins: BTreeMap<u32, Origin>,
     sowing: Sowing,
     herds: Herds,
     /// Pour les preuves : seules les espèces paisibles sont posées.
@@ -136,12 +167,14 @@ struct World {
 }
 
 impl World {
+    /// `kept` : ce qu'a rendu [`Self::kept`], ou rien. Des octets qu'on ne lit pas laissent un livre neuf.
     fn new(
         seed: u64,
         ground: &Ground<WorldMap>,
         site: &str,
         player: &[u8],
         peaceful: bool,
+        kept: &[u8],
     ) -> Option<Self> {
         let map = ground.map();
         let (_, birth) = births(map).into_iter().find(|(key, _)| *key == site)?;
@@ -149,14 +182,29 @@ impl World {
         let player = decode(player).ok()?;
         let able = Capabilities::of(&player).ground;
         let fauna = Fauna::draw(seed, &provinces(map), birth)?;
+        let fresh = || Book::new(&Reference::of(&player));
+        let (mut book, mut recalled) = match Book::read(kept) {
+            _ if kept.is_empty() => (fresh(), Recalled::Nothing),
+            Ok(book) => (book, Recalled::Read),
+            Err(SheetError::Damaged) => (fresh(), Recalled::Damaged),
+            Err(SheetError::Newer(_)) => (fresh(), Recalled::Newer),
+        };
+        let worn = book.drop_damaged();
+        if !worn.is_empty() {
+            recalled = Recalled::Worn;
+        }
         Some(Self {
             radius_mm: Silhouette::of(&player).length / 2,
-            player: Reference::of(&player),
+            book,
+            worn,
+            sealed: (recalled == Recalled::Newer).then(|| kept.to_vec()),
+            recalled,
             paces: Paces {
                 walk: able.walk_mm_s as i32,
                 cruise: able.cruise_mm_s as i32,
             },
             bodies: BTreeMap::new(),
+            origins: BTreeMap::new(),
             sowing: Sowing::new(&fauna).around_birth(ground, ground.landing(near)),
             herds: Herds::new(&fauna, RUNG, TEMPER, Load::default()),
             peaceful,
@@ -189,12 +237,34 @@ impl World {
         Some(group)
     }
 
-    /// Le corps d'une espèce face au joueur de départ ; `None` si aucune graine ne tient.
+    fn kept(&self) -> Vec<u8> {
+        self.sealed.clone().unwrap_or_else(|| self.book.write())
+    }
+
+    /// Le corps d'une espèce qui va vivre dans le monde : la partie le garde.
+    fn adopt(&mut self, number: u32) -> Option<&Species> {
+        self.body(number)?;
+        let asked = self.fauna.species.get(number as usize)?.body_seed;
+        let made = self.bodies.get(&number)?.as_ref()?;
+        self.book.keep(made, asked);
+        Some(made)
+    }
+
+    /// Le corps d'une espèce : celui que la partie garde, sinon tiré face au joueur de référence.
+    /// `None` si aucune graine ne tient.
     fn body(&mut self, number: u32) -> Option<&Species> {
-        let (fauna, player) = (&self.fauna, &self.player);
+        let (fauna, book, worn) = (&self.fauna, &self.book, &self.worn);
+        let origins = &mut self.origins;
+        let player = &book.player();
         let made = self.bodies.entry(number).or_insert_with(|| {
             let s = fauna.species.get(number as usize)?;
             let gap = gap_at(fauna.seed, s, RUNG);
+            let climate = Climate {
+                habitat: Habitat::from_code(s.habitat)?,
+                fat: s.fat,
+                fur: s.fur,
+                limbs: s.limbs,
+            };
             let from = s.traits(gap, player.mass_g);
             // Sans `..` : un trait ajouté aux règles ne passe pas inaperçu.
             let core_sim::fauna::SpeciesTraits {
@@ -213,12 +283,22 @@ impl World {
                 flesh,
                 light,
             };
-            let climate = Climate {
-                habitat: Habitat::from_code(s.habitat)?,
-                fat: s.fat,
-                fur: s.fur,
-                limbs: s.limbs,
+            let draw = Draw {
+                seed: s.body_seed,
+                climate,
+                level: gap,
+                traits,
             };
+            let origin = match book.find(number, &draw) {
+                Found::Kept(kept) => {
+                    origins.insert(number, Origin::Kept);
+                    return Some(*kept);
+                }
+                Found::Nothing if !worn.contains(&number) => Origin::Drawn,
+                Found::OutOfReach => Origin::OutOfReach,
+                Found::Nothing | Found::Stale => Origin::Replaced,
+            };
+            origins.insert(number, origin);
             let mut made = standing_species(s.body_seed, &traits, climate, gap, player)?;
             made.number = number;
             Some(made)
@@ -260,8 +340,9 @@ struct Prey {
 impl HerdSim {
     /// Tire la faune de la partie sur la carte de `ground`, qui doit être prête. `site` : le lieu de
     /// naissance (`low_streets`…). `player` : la recette du joueur au départ, dont dépend la taille
-    /// des espèces. `peaceful` : aucune espèce qui attaque, pour les preuves. Faux si l'un manque ; il
-    /// n'y a alors aucune bête. Prend jusqu'à 90 ms : pendant le chargement.
+    /// des espèces. `peaceful` : aucune espèce qui attaque, pour les preuves. `kept` : les espèces que la
+    /// partie garde, ce qu'a rendu `kept()`, ou rien ; `recalled` dit ce qu'on y a lu. Faux si le reste
+    /// manque ; il n'y a alors aucune bête. Prend jusqu'à 90 ms : pendant le chargement.
     #[func]
     fn open(
         &mut self,
@@ -270,6 +351,7 @@ impl HerdSim {
         site: GString,
         player: PackedByteArray,
         peaceful: bool,
+        kept: PackedByteArray,
     ) -> bool {
         self.world = (ground.bind().known()).and_then(|known| {
             World::new(
@@ -278,10 +360,54 @@ impl HerdSim {
                 &site.to_string(),
                 player.as_slice(),
                 peaceful,
+                kept.as_slice(),
             )
         });
         self.ground = Some(ground);
         self.world.is_some()
+    }
+
+    /// Ce que `open` a lu des espèces gardées : 0 rien à lire, 1 toutes, 2 octets abîmés, 3 octets d'un jeu
+    /// plus récent, 4 toutes sauf `worn`. À 2 et 3 les espèces se tirent de la graine ; à 3, `kept` rendra
+    /// ces octets tels quels.
+    #[func]
+    fn recalled(&self) -> i64 {
+        let world = self.world.as_ref();
+        world.map_or(Recalled::Nothing, |w| w.recalled) as i64
+    }
+
+    /// Les espèces dont la fiche était illisible à l'ouverture : la première bête bâtie la remplace.
+    #[func]
+    fn worn(&self) -> PackedInt32Array {
+        let world = self.world.as_ref();
+        world.map_or_else(PackedInt32Array::new, |w| {
+            w.worn.iter().map(|k| *k as i32).collect()
+        })
+    }
+
+    /// D'où vient le corps que `body` ou `adopt` a rendu : 0 pas encore demandé, 1 tiré, 2 relu de sa
+    /// fiche, 3 tiré à la place d'une fiche abîmée ou d'un autre tirage, 4 tiré à côté d'une fiche qui
+    /// reste (corps refusé, ou jeu plus récent).
+    #[func]
+    fn origin(&self, species: i64) -> i64 {
+        let known = |w: &World| w.origins.get(&u32::try_from(species).ok()?).copied();
+        self.world
+            .as_ref()
+            .and_then(known)
+            .unwrap_or(Origin::Unknown) as i64
+    }
+
+    /// Les espèces à garder avec la partie, et le joueur à qui elles se mesurent. Vide sans faune.
+    #[func]
+    fn kept(&self) -> PackedByteArray {
+        let world = self.world.as_ref();
+        world.map_or_else(PackedByteArray::new, |w| w.kept().as_slice().into())
+    }
+
+    /// Comme `body`, pour une espèce qui va vivre dans le monde : la partie garde ce corps.
+    #[func]
+    fn adopt(&mut self, species: i64) -> VarDictionary {
+        self.told(species, World::adopt)
     }
 
     /// Jour de partie, à partir de 1 : à l'ouverture, puis à chaque aube. Les espèces fortes
@@ -381,18 +507,29 @@ impl HerdSim {
 
     /// Le corps d'une espèce, aux clés de `FaunaSim.species`, avec `diet` (0 broute, 1 petite proie,
     /// 2 chasse, 3 charogne, 4 de tout) et `temperament` (0 craintive, 1 territoriale, 2 chasseuse,
-    /// 3 sociable) et `gap`, son écart, de -2 à 2. Vide si elle n'en a pas.
+    /// 3 sociable), `gap`, son écart, de -2 à 2, et `player_g`, la masse du joueur de référence, figée avec
+    /// la partie. Vide si elle n'en a pas.
     #[func]
     fn body(&mut self, species: i64) -> VarDictionary {
+        self.told(species, World::body)
+    }
+
+    fn told(
+        &mut self,
+        species: i64,
+        find: impl FnOnce(&mut World, u32) -> Option<&Species>,
+    ) -> VarDictionary {
         let (Some(world), Ok(number)) = (&mut self.world, u32::try_from(species)) else {
             return VarDictionary::new();
         };
         let (seed, known) = (world.fauna.seed, world.fauna.species.get(number as usize));
         let nature = known.map(|s| (s.diet, s.temperament, gap_at(seed, s, RUNG)));
-        let (Some((diet, temperament, gap)), Some(body)) = (nature, world.body(number)) else {
+        let player_g = world.book.player().mass_g;
+        let (Some((diet, temperament, gap)), Some(body)) = (nature, find(world, number)) else {
             return VarDictionary::new();
         };
         let mut out = species_dictionary(body);
+        out.set("player_g", player_g as i64);
         out.set("diet", diet as i64);
         out.set("temperament", temperament as i64);
         out.set("gap", i64::from(gap));
@@ -620,6 +757,10 @@ mod tests {
     use core_sim::herds::apart;
     use core_sim::planet::center_of;
     use core_sim::planet::grid::CELLS;
+    use creature_core::{encode, Recipe};
+    use creature_mesh::families;
+    use creature_mesh::species::species_of;
+    use std::sync::OnceLock;
 
     #[test]
     fn a_lake_is_deep_and_dry_land_is_not() {
@@ -655,6 +796,245 @@ mod tests {
             let level = map.lake_level_mm(cell_at(at)).unwrap_or(0);
             assert!(Water::new(map).level_mm(-1, at.y.into()) >= level);
         }
+    }
+
+    fn world_at(site: &str, player: &Recipe, kept: &[u8]) -> World {
+        static GROUND: OnceLock<Ground<WorldMap>> = OnceLock::new();
+        let ground = GROUND.get_or_init(|| Ground::world(1));
+        World::new(1, ground, site, &encode(player), false, kept).unwrap()
+    }
+
+    fn world(player: &Recipe, kept: &[u8]) -> World {
+        world_at("meltwater_pool", player, kept)
+    }
+
+    fn born() -> Recipe {
+        families::slab().unwrap()
+    }
+
+    /// Ce que Godot lit d'une espèce, et le reste.
+    fn whole(s: &Species) -> String {
+        format!("{s:?}")
+    }
+
+    fn count(w: &World) -> u32 {
+        w.fauna.species.len() as u32
+    }
+
+    /// Une partie sauvée puis rouverte : les mêmes bêtes, tous champs compris, et le même bloc.
+    #[test]
+    fn a_reopened_life_has_the_same_beasts() {
+        let mut first = world(&born(), &[]);
+        assert_eq!(first.recalled, Recalled::Nothing);
+        let empty = first.kept();
+        assert_eq!(Book::read(&empty).unwrap().player(), Reference::of(&born()));
+        // Regarder un corps, comme le menu de debug, ne le garde pas.
+        assert!(first.body(0).is_some());
+        assert_eq!(first.kept(), empty);
+
+        let met = |w: &mut World| -> Vec<Option<String>> {
+            (0..count(w)).map(|k| w.adopt(k).map(whole)).collect()
+        };
+        let drawn = met(&mut first);
+        assert!(first.origins.values().all(|o| *o == Origin::Drawn));
+        let kept = first.kept();
+        println!(
+            "KEPT: {} species of {}, {} bytes",
+            first.book.len(),
+            count(&first),
+            kept.len()
+        );
+        assert_eq!(first.book.len(), drawn.iter().flatten().count());
+        assert!(kept.len() < 100_000);
+
+        // Une robe qu'aucun tirage ne rend : la bête ne peut venir que de sa fiche.
+        let mut book = Book::new(&first.book.player());
+        let dyed: Vec<Option<String>> = (0..count(&first))
+            .map(|k| {
+                let mut made = first.body(k)?.clone();
+                made.hide.base = [k as u8, 255, 1];
+                let asked = first.fauna.species[k as usize].body_seed;
+                assert!(book.keep(&made, asked));
+                Some(whole(&made))
+            })
+            .collect();
+        for (kept, before) in [(kept, drawn), (book.write(), dyed)] {
+            let mut again = world(&born(), &kept);
+            assert_eq!(again.recalled, Recalled::Read);
+            assert_eq!(again.kept(), kept);
+            assert_eq!(met(&mut again), before);
+            assert_eq!(again.kept(), kept);
+            let bodies = again.bodies.iter().filter(|(_, body)| body.is_some());
+            for (number, _) in bodies {
+                assert_eq!(again.origins[number], Origin::Kept);
+            }
+        }
+    }
+
+    /// Le livre de deux petites bêtes d'un bâti qu'aucune graine ne rend ici, l'un fermé au tirage.
+    fn forged() -> (Vec<u8>, [(u32, String); 2]) {
+        let mut first = world(&born(), &[]);
+        let player = first.book.player();
+        let small: Vec<u32> = (0..count(&first))
+            .filter(|k| {
+                first.fauna.species[*k as usize].start == -1
+                    && first.body(*k).is_some_and(|s| s.level < 0)
+            })
+            .collect();
+        let mut book = Book::new(&player);
+        let mut forge = |number: u32, breed: &str| {
+            let drawn = first.body(number).unwrap().clone();
+            let mut made = (0..200)
+                .find_map(|seed| {
+                    species_of(breed, seed, None, drawn.climate, -1, &player)
+                        .filter(|s| encode(&s.recipe) != encode(&drawn.recipe))
+                })
+                .unwrap();
+            // Le tirage demande toujours les mêmes traits ; c'est le corps qui n'est plus le même.
+            (made.number, made.traits) = (number, drawn.traits);
+            let asked = first.fauna.species[number as usize].body_seed;
+            assert!(book.keep(&made, asked));
+            (number, whole(&made))
+        };
+        let both = [forge(small[0], "spider"), forge(small[1], "courser")];
+        (book.write(), both)
+    }
+
+    /// Le tirage a changé depuis : la bête gardée ne vient plus d'aucune graine, elle reste. Un
+    /// arthropode, fermé au tirage, reste aussi. Et le joueur de référence est celui du premier jour, même
+    /// si ses statistiques ont bougé.
+    #[test]
+    fn a_kept_beast_outlives_the_draw() {
+        let (kept, [(spider, eight), (other, four)]) = forged();
+        let player = Reference::of(&born());
+        for player_now in [born(), families::fan_wing().unwrap()] {
+            let mut again = world(&player_now, &kept);
+            assert_eq!(again.recalled, Recalled::Read);
+            assert_eq!(again.book.player(), player);
+            assert_eq!(again.body(spider).map(whole).as_ref(), Some(&eight));
+            assert_eq!(again.adopt(other).map(whole).as_ref(), Some(&four));
+            assert_eq!(again.kept(), kept);
+        }
+    }
+
+    /// La faune a changé, et le numéro porte une autre espèce, à la même graine demandée : la bête neuve
+    /// prend la place, et l'autre reste.
+    #[test]
+    fn another_species_never_wears_a_kept_sheet() {
+        let (kept, [(spider, eight), (other, four)]) = forged();
+        let becomes = |change: fn(&mut core_sim::fauna::Species)| {
+            let turned = |kept: &[u8]| {
+                let mut w = world(&born(), kept);
+                change(&mut w.fauna.species[spider as usize]);
+                w
+            };
+            let mut moved = turned(&kept);
+            let fresh = moved.adopt(spider).map(whole).unwrap();
+            assert_ne!(fresh, eight);
+            assert_eq!(moved.origins[&spider], Origin::Replaced);
+            let mut after = turned(&moved.kept());
+            assert_eq!(after.body(spider).map(whole), Some(fresh));
+            assert_eq!(after.origins[&spider], Origin::Kept);
+            assert_eq!(after.body(other).map(whole).as_ref(), Some(&four));
+        };
+        // Un autre régime.
+        becomes(|s| {
+            s.diet = core_sim::fauna::Diet::Hunter;
+            s.nature.flesh = 64 - s.nature.flesh.min(20);
+        });
+        // Le même, un cran plus loin : l'écart de la fiche ne bouge pas, la taille demandée si.
+        becomes(|s| {
+            assert_eq!(s.start, -1);
+            s.start = -2;
+        });
+    }
+
+    /// La même graine de partie née ailleurs : les mêmes graines de corps, une autre faune. Ce que ferait
+    /// une planète de plus. Compte les fiches qui auraient servi sans les traits.
+    #[test]
+    fn another_fauna_finds_no_sheet_of_the_first() {
+        let mut first = world(&born(), &[]);
+        for k in 0..count(&first) {
+            first.adopt(k);
+        }
+        let kept = first.kept();
+        for site in ["low_streets", "two_water_lake", "silent_ring"] {
+            let mut other = world_at(site, &born(), &kept);
+            let both = count(&first).min(count(&other));
+            let (mut seeds, mut looser, mut served) = (0, 0, 0);
+            for k in 0..both {
+                let (a, b) = (
+                    &first.fauna.species[k as usize],
+                    &other.fauna.species[k as usize],
+                );
+                let gap = |w: &World, s| gap_at(w.fauna.seed, s, RUNG).clamp(-1, 1);
+                let same = (a.habitat, a.fat, a.fur, a.limbs, gap(&first, a))
+                    == (b.habitat, b.fat, b.fur, b.limbs, gap(&other, b));
+                seeds += u32::from(a.body_seed == b.body_seed);
+                looser += u32::from(same);
+                let player_g = first.book.player().mass_g;
+                let asked = |w: &World, s: &core_sim::fauna::Species| {
+                    s.traits(gap_at(w.fauna.seed, s, RUNG), player_g)
+                };
+                let alike = same && asked(&first, a) == asked(&other, b);
+                other.body(k);
+                let origin = other.origins[&k];
+                assert_eq!(origin == Origin::Kept, alike, "{site} {k} {origin:?}");
+                served += u32::from(alike);
+            }
+            println!(
+                "OTHER FAUNA {site}: {both} numbers, {seeds} same seeds, \
+                 {looser} sheets without the traits, {served} with them"
+            );
+            assert_eq!(seeds, both);
+        }
+    }
+
+    /// Abîmé : les bêtes se tirent de la graine et la partie en garde de neuves. Plus récent : pareil,
+    /// et ses octets restent les siens.
+    #[test]
+    fn an_unread_book_never_stops_a_life() {
+        let mut first = world(&born(), &[]);
+        let drawn = first.adopt(0).map(whole);
+        let kept = first.kept();
+        let mut bent = kept.clone();
+        bent[60] ^= 1;
+        for bytes in [&bent[..], &kept[..kept.len() - 1], &kept[..9], &[7; 300]] {
+            let mut again = world(&born(), bytes);
+            assert_eq!(again.recalled, Recalled::Damaged);
+            assert_eq!(again.adopt(0).map(whole), drawn);
+            assert_eq!(again.kept(), kept);
+        }
+        let mut newer = kept.clone();
+        newer[4] += 1;
+        let newer = sealed(newer);
+        let mut again = world(&born(), &newer);
+        assert_eq!(again.recalled, Recalled::Newer);
+        assert_eq!(again.adopt(0).map(whole), drawn);
+        assert_eq!(again.kept(), newer);
+
+        // Une seule fiche abîmée dans un livre sain : elle se dit, puis se remplace.
+        let mut torn = kept.clone();
+        // Après l'en-tête du livre et de la fiche : la version de la fiche, à zéro.
+        torn[41 + 8] = 0;
+        let mut again = world(&born(), &sealed(torn));
+        assert_eq!(
+            (again.recalled, &again.worn[..]),
+            (Recalled::Worn, &[0][..])
+        );
+        assert_eq!(again.adopt(0).map(whole), drawn);
+        assert_eq!(again.origins[&0], Origin::Replaced);
+        assert_eq!(again.kept(), kept);
+    }
+
+    /// Les mêmes octets, somme refaite.
+    fn sealed(mut bytes: Vec<u8>) -> Vec<u8> {
+        bytes.truncate(bytes.len() - 8);
+        let sum = bytes.iter().fold(0xCBF2_9CE4_8422_2325_u64, |sum, byte| {
+            (sum ^ u64::from(*byte)).wrapping_mul(0x0000_0100_0000_01B3)
+        });
+        bytes.extend(sum.to_le_bytes());
+        bytes
     }
 
     #[test]

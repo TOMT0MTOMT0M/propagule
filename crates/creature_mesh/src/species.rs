@@ -27,7 +27,7 @@ use creature_core::capabilities::Flight;
 use creature_core::{Body, Capabilities, PartKind, Recipe, Segment, SegmentKind, SplitMix64};
 
 /// À incrémenter dès que [`species_from`] rend un autre corps ou une autre robe pour les mêmes
-/// entrées : les bêtes d'une partie en cours changent alors d'aspect. 1 : jusqu'au 26/12/2026.
+/// entrées. Une partie garde les bêtes déjà bâties ([`crate::sheet`]) : les autres seules changent. 1 : jusqu'au 26/12/2026.
 /// 2 : arthropodes, salamandre et tortue basse. 3 : arthropodes à leur vraie masse, et hors du
 /// tirage.
 pub const SPECIES_VERSION: u32 = 3;
