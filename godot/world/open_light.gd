@@ -5,9 +5,23 @@ extends "res://shore/day_light.gd"
 ## Hauteur ajoutée au plus haut de la course (degrés), et cap dont le ciel attend le changement.
 const NOON := 24.0
 const TURN_STEP := 3.0
+## L'aube : le soleil quitte son plus bas en douceur, puis monte à cette vitesse (degrés par heure), celle du
+## matin qui suit. Près de l'horizon, tout change en quelques degrés : une montée plus vive se voit.
+const DAWN_PACE := 28.5
+const DAWN_EASE := 0.24
+const DAWN_STEADY := 3.0 - (14.0 - DAWN_PACE * DAWN_EASE * 0.5) / DAWN_PACE
+## Le soleil près de l'horizon (degrés), et le pas du ciel tant qu'il y est : par pas de `SKY_STEP`, le ciel
+## saute de 14 niveaux sur 255 d'une image à l'autre.
+const LOW_SUN := 9.0
+const LOW_STEP := 0.04
+
+## Hauteur du soleil (degrés) sous laquelle la lampe est la lune (`day_light.gd`).
+const MOON_LAMP := -2.5
 
 ## Le jour tourne ; sinon l'heure est figée, comme avant.
 var runs := false
+## `--dawn=off`, pour comparer : l'aube d'avant, plus brusque et par paliers.
+var _slow := not "--dawn=off" in OS.get_cmdline_user_args()
 ## Le ciel de nuit (`weather/open_sky.gd`), s'il y en a un, et le jour qu'il est.
 var sky: Node
 var day := 1
@@ -27,16 +41,24 @@ func apply(hour: float, rise := 0.0) -> void:
 	if runs and absf(_course() - _turned) > TURN_STEP:
 		_turned = _course()
 		_seen = INF
+	if runs and _slow and absf(height_at(hour)) < LOW_SUN and absf(height_at(hour) - _seen) > LOW_STEP:
+		_seen = INF
 	if runs:
 		_land._environment.ambient_light_energy = _air_power
 	super(hour, rise)
+	if sky != null and height_at(hour) < MOON_LAMP:
+		_land._sun.light_energy *= sky.moon_light(sky.moon_age(sky._seed, day), hour)
 	if sky != null:
 		sky.follow(day, hour)
 
 
 func height_at(hour: float) -> float:
-	if not runs or hour >= 1.0:
+	if not runs or (hour >= 1.0 and (hour < 2.0 or not _slow)):
 		return super(hour)
+	if hour >= DAWN_STEADY:
+		return 5.0 - DAWN_PACE * (3.0 - hour)
+	if hour >= 2.0:
+		return -9.0 + DAWN_PACE * pow(maxf(hour - DAWN_STEADY + DAWN_EASE, 0.0), 2.0) / (2.0 * DAWN_EASE)
 	return lerpf(5.0, 3.0, hour) + NOON * sin(PI * hour)
 
 
@@ -46,4 +68,6 @@ func _course() -> float:
 
 func _way(high: float, turn: float) -> Vector3:
 	var moon := high == MOON.x and turn == MOON.y
+	if moon and sky != null:
+		return sky.moon_way(sky.moon_age(sky._seed, day), _hour)
 	return super(high, _course() if runs and not moon else turn)

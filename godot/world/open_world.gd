@@ -7,7 +7,8 @@ extends Node3D
 ## `--ribbon=run|shots|check|walk|lake|trunk` (pilotes de preuve : `ribbon_pilot.gd`,
 ## `ribbon_walk.gd`, `ribbon_lake.gd`, `ribbon_trunk.gd`),
 ## `--quality=0..3`, `--no-woods` (sans arbres, pour comparer), `--no-herds` (sans bêtes),
-## `--night-sky=off` (sans le ciel de nuit, pour comparer), `--no-music` (sans partition, `docs/son/musique.md`),
+## `--night-sky=off` (sans le ciel de nuit, pour comparer), `--clear-view=off` (feuilles entières devant
+## le corps, pour comparer), `--no-music` (sans partition, `docs/son/musique.md`),
 ## `--debug` (menu F1, `docs/systemes/debug-monde-ouvert.md` ; sa sauvegarde est à part).
 ##
 ## Venu d'une lignée (`game/open_door.gd`), le monde lit sa vie dans un fichier à elle : corps,
@@ -467,6 +468,8 @@ func _process(delta: float) -> void:
 	_recentre()
 	if _debug != null and _debug.tools.flying():
 		_debug.tools.fly(step)
+		if land.woods != null and land.woods.understory != null:
+			land.woods.understory.clear_view(null, step)
 		_look_under(step)
 		return
 	_drive(step)
@@ -490,6 +493,8 @@ func _process(delta: float) -> void:
 	_sea.follow(player.motor.position)
 	if land.woods != null:
 		land.woods.follow(land.walker.camera.global_position)
+		if land.woods.understory != null:
+			land.woods.understory.clear_view(player, step)
 	_herds.follow(step)
 	if _stir != null:
 		_stir.daylight = 1.0 - _light.night

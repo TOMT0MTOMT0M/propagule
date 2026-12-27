@@ -36,9 +36,9 @@ const BOUNCED := 0.85
 ## hors de portée de l'éclairage global, donc aux collines, et partout quand il est coupé. Calés en jeu et
 ## par le calcul de `open_sky_proof.gd` : le sol ne fait que s'assombrir du coucher à la lune, et une colline
 ## reste sous le ciel derrière elle.
-const NIGHTS: Array[float] = [0.0, 0.19, 0.35, 0.62, 0.78, 0.91, 1.0]
-const NEED: Array[float] = [1.0, 1.24, 1.70, 2.15, 2.60, 2.60, 3.0]
-const FAR: Array[float] = [0.0, 0.176, 0.29, 0.74, 0.77, 0.78, 1.66]
+const NIGHTS: Array[float] = [0.0, 0.19, 0.35, 0.47, 0.62, 0.78, 0.91, 1.0]
+const NEED: Array[float] = [1.0, 1.24, 1.70, 1.90, 2.50, 3.10, 3.10, 3.0]
+const FAR: Array[float] = [0.0, 0.176, 0.29, 0.49, 0.72, 0.74, 0.80, 1.66]
 ## Parts de nuit entre lesquelles la brume de distance cesse de lire la carte du ciel, très floue, où l'air
 ## de nuit est bien plus fort que le ciel qu'on voit ; et sa clarté, sous celle du ciel à l'horizon : au
 ## crépuscule, puis de nuit.
@@ -52,6 +52,25 @@ const TURNED_FROM := 30.0
 const TURNED_FULL := 90.0
 const PLAIN_FROM := -0.6
 const PLAIN_FULL := 1.6
+## La lune : nuits d'un cycle ; âge de la première nuit, tiré de la graine ; plus haut de sa course (degrés) et
+## son cap, celui du soleil à midi ; ce qu'elle tourne pendant une nuit, de part et d'autre.
+const CYCLE := 8.0
+const FIRST_AGE := Vector2(0.40, 0.50)
+const MOON_TOP := 55.0
+const MOON_NOON := (DayLight.DUSK_TURN + DayLight.DAWN_TURN) * 0.5
+const MOON_SWING := 45.0
+## Taille du disque, la lune de la rive valant 1 : 1,5° au lieu de 2,4.
+const MOON_SIZE := 0.625
+## Hauteurs (degrés) entre lesquelles elle se met à éclairer, et celle sous laquelle l'air la rougit.
+const MOON_FROM := 2.0
+const MOON_FULL := 9.0
+const MOON_RED := 10.0
+const MOON_LOW_TONE := Vector3(0.80, 0.42, 0.19)
+## Part de la Voie lactée qu'une pleine lune efface.
+const MOON_DROWNS := 0.65
+
+## `--moon=off`, pour comparer : la lune d'avant, fixe et pleine, et ses nuages gris.
+static var still := "--moon=off" in OS.get_cmdline_user_args()
 
 var _seed := 1
 var _dome: ShaderMaterial
@@ -75,7 +94,7 @@ func follow(day: int, hour: float) -> void:
 	var energy := air.background_energy_multiplier
 	_put(&"night", _light.night)
 	_put(&"night_gain", 1.0 / maxf(energy, 0.01))
-	_put(&"moon_dir", moon_way(moon_age(_seed, day), hour))
+	_follow_moon(moon_age(_seed, day), hour)
 	var high: float = _light.height_at(hour)
 	_put(&"cloud_day", cloud_day(high))
 	_put(&"cloud_shade", cloud_shade(high))
@@ -148,20 +167,67 @@ static func _along(row: Array[float], night: float) -> float:
 	return row[-1]
 
 
-## 0 nouvelle, 0,5 pleine. Toujours pleine jusqu'à l'étape 2 de la spec.
-static func moon_age(_world_seed: int, _day: int) -> float:
-	return 0.5
+## 0 nouvelle, 0,5 pleine. Le premier jour est 1. `rand_from_seed` : même graine, même lune.
+static func moon_age(world_seed: int, day: int) -> float:
+	var drawn := float(absi(rand_from_seed(world_seed)[0]) % 1000) / 999.0
+	return fposmod(lerpf(FIRST_AGE.x, FIRST_AGE.y, drawn) + (day - 1) / CYCLE, 1.0)
 
 
-## Vers la lune : celle de la lampe (`shore/day_light.gd`), fixe jusqu'à l'étape 2.
-static func moon_way(_age: float, _hour: float) -> Vector3:
-	var turn := PI + deg_to_rad(DayLight.MOON.y)
-	return Basis.from_euler(Vector3(deg_to_rad(-DayLight.MOON.x), turn, 0.0)).z
+## Vers la lune. Pleine, elle est au plus haut au milieu de la nuit ; au premier quartier elle s'y couche,
+## au dernier elle s'y lève.
+static func moon_way(age: float, hour: float) -> Vector3:
+	if still:
+		var turn := PI + deg_to_rad(DayLight.MOON.y)
+		return Basis.from_euler(Vector3(deg_to_rad(-DayLight.MOON.x), turn, 0.0)).z
+	return _on_course(_moon_turn(age, hour))
 
 
-## Part de lumière de la lune, de 0 à 1 ; entière jusqu'à l'étape 2.
-static func moon_share(_age: float) -> float:
-	return 1.0
+## D'où le soleil éclaire la lune : sur la même course, en avance de son âge.
+static func moon_sun(age: float, hour: float) -> Vector3:
+	return _on_course(_moon_turn(age, hour) + 360.0 * age)
+
+
+## Part de lumière de la lune selon son âge : 1 pleine, 0,45 à la moitié, 0 nouvelle.
+static func moon_share(age: float) -> float:
+	return pow(0.5 - 0.5 * cos(TAU * age), 1.15)
+
+
+## Ce qu'elle éclaire à cette heure, de 0 à 1 : rien sous l'horizon.
+static func moon_light(age: float, hour: float) -> float:
+	if still:
+		return 1.0
+	return moon_share(age) * smoothstep(MOON_FROM, MOON_FULL, _moon_high(age, hour))
+
+
+static func _moon_high(age: float, hour: float) -> float:
+	return rad_to_deg(asin(clampf(moon_way(age, hour).y, -1.0, 1.0)))
+
+
+## Degrés depuis le plus haut de la course, vers le couchant.
+static func _moon_turn(age: float, hour: float) -> float:
+	return 180.0 * (1.0 - 2.0 * age) + MOON_SWING * (hour - 2.0)
+
+
+static func _on_course(turned: float) -> Vector3:
+	var cap := PI + deg_to_rad(MOON_NOON)
+	var top := deg_to_rad(MOON_TOP)
+	var noon := Vector3(sin(cap) * cos(top), sin(top), cos(cap) * cos(top))
+	var west := PI + deg_to_rad(MOON_NOON - 90.0)
+	var turn := deg_to_rad(turned)
+	return noon * cos(turn) + Vector3(sin(west), 0.0, cos(west)) * sin(turn)
+
+
+func _follow_moon(age: float, hour: float) -> void:
+	var light := moon_light(age, hour)
+	_put(&"moon_dir", moon_way(age, hour))
+	if still:
+		return
+	_put(&"moon_sun", moon_sun(age, hour))
+	_put(&"moon_size", MOON_SIZE)
+	_put(&"moon_tone", MOON_LOW_TONE.lerp(Vector3.ONE, smoothstep(0.0, MOON_RED, _moon_high(age, hour))))
+	_put(&"moon_light", light)
+	_put(&"milky_light", 1.0 - MOON_DROWNS * light)
+	_put(&"cloud_moon", 1.0)
 
 
 ## Rang dans `HIGH`, avec sa part entre deux.

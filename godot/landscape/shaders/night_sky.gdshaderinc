@@ -19,6 +19,15 @@ uniform float cloud_shade = 1.0;
 uniform vec3 cloud_turn = vec3(0.0);
 uniform float cloud_hides = 0.0; // à 1, un nuage du jour cache les étoiles et la lune derrière lui
 uniform float star_light = 1.0; // éclat des étoiles, 0 tant que le soir est trop clair pour elles
+// La lune qui bouge et change de phase. Par défaut : celle de la rive, pleine et fixe.
+uniform float moon_size = 1.0; // taille du disque, celle de la rive valant 1
+uniform vec3 moon_sun = vec3(0.0); // d'où vient le soleil pour la lune ; nul, elle est pleine
+uniform vec3 moon_tone = vec3(1.0); // teinte et éclat du disque
+uniform float moon_light = 1.0; // ce que la lune éclaire du ciel et des nuages
+uniform float milky_light = 1.0; // éclat de la Voie lactée, que la lune efface
+// À 1, les nuages de nuit sont opaques et reçoivent la lumière de la lune sur leur bord tourné vers elle ;
+// à 0, ils gardent la clarté de leur cuisson.
+uniform float cloud_moon = 0.0;
 const float CLOUD_SHADED = 0.45; // clarté d'un côté à l'ombre, mesurée sur la cuisson
 
 vec4 dome_at(vec3 dir) {
@@ -71,13 +80,42 @@ vec3 wide_stars(vec3 dir, float spread) {
 	return tint * mag * smoothstep(size, 0.0, d) * (0.36 / size);
 }
 
+// Un nuage de nuit, sur le fond `behind`. Sa cuisson vaut pour un autre soleil : la voûte est relue de
+// proche en proche vers la lune, et ce que la lumière traverse dit l'ombre. Bord clair du côté de la lune,
+// cœur sombre ; et plus elle est loin, plus il est noir.
+vec3 moonlit_cloud(vec3 dir, vec4 heap, float mu, float away, vec3 behind) {
+	vec3 cloud = behind * 0.42;
+	if (moon_light <= 0.0) {
+		return cloud;
+	}
+	vec3 toward = (moon_dir - dir * mu) / sqrt(max(1.0 - mu * mu, 0.000001));
+	float depth = (1.0 - heap.a) * 0.35;
+	float reach = 0.006;
+	for (int i = 0; i < 5; i++) {
+		vec3 at = dir + toward * min(reach, away);
+		depth += 1.0 - dome_at(normalize(vec3(at.x, max(at.y, 0.0), at.z))).a;
+		reach *= 1.9;
+	}
+	// Près du bord, la lumière traverse ; plus loin, les bourgeons viennent de la cuisson, surtout là où
+	// peu de nuage les sépare de la lune : son côté éclairé, lui, est celui d'un autre soleil.
+	float clear = dot(heap.rgb, vec3(0.2126, 0.7152, 0.0722)) / max(1.0 - heap.a, 0.001);
+	float near = 0.05 + 0.30 * exp(-away * 3.2) + 0.65 * exp(-away * 9.0);
+	float lit = near * exp(-depth * 0.6);
+	lit += (0.10 + 0.16 * exp(-away * 1.6)) * smoothstep(0.35, 1.9, clear) * exp(-depth * 0.5);
+	lit *= 0.55 + 0.45 * smoothstep(0.25, 0.9, clear);
+	return cloud + vec3(0.24, 0.285, 0.37) * lit * moon_light;
+}
+
 // Le ciel de nuit, en valeurs finales : fond bleu profond, étoiles, voie lactée, lune, et des
 // nuages que la lune éclaire.
 vec3 night_sky(vec3 dir, float spread, float moon_gain) {
 	float up = max(dir.y, 0.0);
 	float mu = dot(dir, moon_dir);
 	vec3 color = mix(vec3(0.020, 0.034, 0.070), vec3(0.002, 0.005, 0.018), pow(up, 0.45));
-	color += vec3(0.014, 0.022, 0.040) * pow(max(mu, 0.0), 6.0);
+	// Sans lune, le haut du ciel s'assombrit ; l'horizon reste au-dessus du sol, qui ne fait pas plus noir.
+	color *= mix(mix(1.0, 0.55, sqrt(up)), 1.0, moon_light);
+	color += vec3(0.014, 0.022, 0.040) * pow(max(mu, 0.0), 6.0) * moon_light;
+	vec3 behind = color;
 
 	// Nuages : la forme de ceux du jour, et des masses quand le temps se couvre.
 	vec4 heap = dome_at(dir);
@@ -86,6 +124,7 @@ vec3 night_sky(vec3 dir, float spread, float moon_gain) {
 	float fine = fbm(p * 3.6 + big * 1.7);
 	float lid = smoothstep(0.55, 1.0, wx_cloud) * smoothstep(0.22, 0.62, big * 0.75 + fine * 0.35 + wx_cloud * 0.16);
 	float thick = clamp(max((1.0 - heap.a) * smoothstep(0.05, 0.6, wx_cloud + 0.35), lid), 0.0, 1.0);
+	thick = mix(thick, max(1.0 - heap.a, lid), cloud_moon);
 	float relief = mix(dot(heap.rgb, vec3(0.3, 0.5, 0.2)) * 0.6, fine, lid);
 	float open = 1.0 - thick;
 	// `thick` ne dit que la clarté du nuage : par temps clair il en laisse passer près de la moitié.
@@ -100,20 +139,26 @@ vec3 night_sky(vec3 dir, float spread, float moon_gain) {
 	vec3 milky = mix(vec3(0.016, 0.024, 0.052), vec3(0.052, 0.040, 0.042), dust * band) * band * (0.35 + 1.5 * dust * dust) * (1.0 - 0.7 * lane);
 	float wink = 0.85 + 0.15 * sin(TIME * 2.3 + dot(floor(dir * 330.0), vec3(1.7, 3.1, 2.3)));
 	vec3 stars = wide_stars(dir, spread) * wink + wide_stars(dir.zxy * 1.63, spread * 1.63) * (0.12 + 0.5 * band);
-	color += (stars * 1.1 + milky * star_light) * star_light * above * bare * bare;
+	color += (stars * 1.1 + milky * milky_light * star_light) * star_light * above * bare * bare;
 
 	// La lune, grossie pour qu'on la lise : mers sombres, bord adouci, halo.
 	float away = acos(clamp(mu, -1.0, 1.0));
-	float disc = smoothstep(0.0215 + spread, 0.0200 - spread, away);
+	float disc = smoothstep(0.0215 * moon_size + spread, 0.0200 * moon_size - spread, away);
 	if (disc > 0.0) {
 		vec3 side = normalize(cross(moon_dir, vec3(0.0, 1.0, 0.0)));
-		vec2 face = vec2(dot(dir, side), dot(dir, cross(side, moon_dir))) / 0.021;
+		vec2 face = vec2(dot(dir, side), dot(dir, cross(side, moon_dir))) / (0.021 * moon_size);
 		float seas = smoothstep(0.42, 0.72, fbm(face * 2.3 + 4.0));
 		float limb = sqrt(max(1.0 - dot(face, face) * 0.75, 0.0));
 		vec3 rock = vec3(0.62, 0.66, 0.72) * (1.0 - 0.38 * seas) * (0.5 + 0.5 * limb) * (0.85 + 0.3 * fbm(face * 9.0));
-		color = mix(color, rock * moon_gain, disc * min(1.0 - thick * 0.96, mix(1.0, heap.a, cloud_hides)));
+		rock *= moon_tone * moon_gain;
+		if (dot(moon_sun, moon_sun) > 0.0) {
+			// Une boule éclairée d'un côté ; de l'autre, la lumière cendrée sur le fond du ciel.
+			vec3 ball = side * face.x + cross(side, moon_dir) * face.y - moon_dir * sqrt(max(1.0 - dot(face, face), 0.0));
+			rock = behind + rock * mix(0.02, 1.0, smoothstep(-0.05, 0.12, dot(ball, moon_sun)));
+		}
+		color = mix(color, rock, disc * min(1.0 - thick * 0.96, mix(1.0, heap.a, cloud_hides)));
 	}
-	color += vec3(0.10, 0.13, 0.20) * exp(-away * 22.0) * (1.0 - thick * 0.6);
+	color += vec3(0.10, 0.13, 0.20) * exp(-away * 22.0) * (1.0 - thick * 0.6) * moon_light;
 
 	if (shower > 0.0) {
 		color += wx_shower(dir) * bare * above;
@@ -127,6 +172,10 @@ vec3 night_sky(vec3 dir, float spread, float moon_gain) {
 	float rim = thick * (1.0 - thick) * 4.0;
 	cloud += vec3(0.11, 0.14, 0.21) * (rim * pow(max(mu, 0.0), 3.0) + 0.22 * pow(max(mu, 0.0), 14.0) * (1.0 - relief * 0.6));
 	cloud += vec3(0.010, 0.014, 0.024) * rim;
+	if (cloud_moon > 0.0 && thick > 0.0) {
+		vec3 lit = moonlit_cloud(dir, heap, mu, away, behind);
+		cloud = mix(cloud, mix(lit, cloud * moon_light + behind * 0.3, lid), cloud_moon);
+	}
 	color = mix(color, cloud, thick * smoothstep(-0.01, 0.07, dir.y));
 	return mix(color, vec3(0.004, 0.007, 0.012), smoothstep(0.0, -0.08, dir.y));
 }

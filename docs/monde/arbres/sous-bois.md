@@ -42,7 +42,7 @@ Un tronc essaie cinq caps, dans la pente d'abord, et garde celui qui suit le mie
 
 ## Lancer, éteindre, comparer
 
-- Toujours là dans le monde ouvert. `--no-understory` l'éteint, pour comparer.
+- Toujours là dans le monde ouvert. `--no-understory` l'éteint, pour comparer. `--clear-view=off` : sans l'éclaircie devant le corps.
 - `--understory-prints` imprime à la fermeture une empreinte par bloc : deux parties de même graine donnent la même.
 - À la fermeture, la ligne `UNDERSTORY:` donne les blocs semés, les plus longues durées et les quantités à l'hectare.
 - Les formes seules : `godot --path godot --script res://landscape/trees/_understory_preview.gd -- <dossier> [graine]`.
@@ -120,6 +120,29 @@ Sous les feuillus, `_fern` (`understory_sow.gd`) tire un âge et une sorte pour 
 | `fern_old` | cœur et ombre | grande, étalée, cinq frondes rousses |
 
 `FERN_GREEN` (`open_understory.gd`) donne la teinte de chaque forme : une matière de `foliage.gdshader` par teinte, sans changement du shader. La taille varie de 0,62 à 1,28 fois autour de celle de la nappe. Les crosses n'existent qu'à moins de 17 m.
+
+## Devant le corps du joueur
+
+Une fronde entre la caméra et le corps cachait le joueur (26/12/2026). Elle s'éclaircit maintenant en tramage, là où elle le cache et là seulement (`clear_keep`, `foliage.gdshader`).
+
+- **Large comme le corps à l'écran.** Le corps est une ligne de la croupe à la tête, avec un rayon : la demi-largeur du tronc plus 0,3 hauteur de hanche (le haut des pattes). L'effacement s'amincit vers l'œil : il ne troue pas le sous-bois à côté. Plein jusqu'à 0,6 rayon, nul à 1,4.
+- **Devant, jamais contre.** Rien ne s'efface à moins d'un rayon devant le bout le plus proche du corps, ni derrière ; c'est plein à 2,2 rayons. Le corps reste dans les fougères qu'il touche.
+- **Jamais tout.** Il reste 15 % des points de la feuille (`CLEAR_MOST` 0,85).
+- **L'ombre reste entière** : le shader reconnaît la passe d'ombre par `IN_SHADOW_PASS`, vrai pendant les cartes d'ombre (documentation de Godot, « Spatial shaders », section « Global built-ins »).
+
+`clear_view(corps, delta)` donne le corps à chaque image, après la caméra, par deux paramètres communs de `project.godot` : `clear_rump` (croupe, rayon) et `clear_head` (tête, force). L'œil n'en est pas un : c'est la caméra qui dessine. Les bouts suivent la pose avec un retard (`CLEAR_EASE`, 5 par seconde), comptés depuis la racine du corps.
+
+| Corps | Œil | Rayon | Effacé à mi-chemin de l'œil | Entier à partir de |
+|---|---|---|---|---|
+| 380 g | 0,44 m | 3,3 cm | 1 cm autour de l'axe, plus rien à 2,3 cm | 3,3 cm devant le corps |
+| 14,7 kg | 2,00 m | 18 cm | 5 cm autour de l'axe, plus rien à 12,5 cm | 18 cm devant le corps |
+| 230 kg | 3,76 m | 28 cm | 8,5 cm autour de l'axe, plus rien à 20 cm | 28 cm devant le corps |
+
+Au plus 1,6 % de l'image de dos et 3,8 % de côté, au recul de repos. Calcul sur les os et la hanche des corps d'essai ; 380 g et 230 kg sont le corps de 4,08 kg à l'échelle.
+
+**Qui en profite** : les fougères et les feuilles des jeunes arbres du sous-bois (`clear_view` à 1 sur leur matière ; 0 par défaut). **Qui n'en profite pas** : les arbustes et les arbres (même shader, réglage laissé à 0 : effacer les feuilles laisserait les branches nues), l'herbe et les joncs (`grass.gdshader`), les brindilles et le bois mort, et toutes les plantes de la rive.
+
+`--clear-view=off` rend l'image d'avant ; `--clear-view=0.6` règle la part effacée. **Pas encore vu en image** : le grain du tramage à 15 % sous FSR 2, et le bord en caméra tournante.
 
 ## Avec l'herbe
 

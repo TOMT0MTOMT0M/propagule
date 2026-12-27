@@ -77,6 +77,9 @@ static func moon_share(age: float) -> float                   ## part de lumièr
 - **Disque** : 1,5° au lieu de 2,4 (la vraie : 0,5). Phase calculée sur une boule éclairée, mers gardées, lumière cendrée à 2 %, teinte orangée sous 10° de hauteur.
 - **Lampe** : `open_light._way` détourne déjà la direction de la lune (`open_light.gd:42`) ; y rendre `moon_way`, puis multiplier l'énergie par `moon_share`, adoucie : 0,45 à la demi-lune, quand la vraie donne moins de 0,1. Nulle sous 2° de hauteur, en fondu.
 - **Nuages et fond** : `night_sky` les éclaire comme sous une pleine lune. Tout multiplier par un réglage `moon_light` : à 0, nuages presque noirs, fond sombre, Voie lactée entière. Avec lune, éclaircir moins les nuages au-delà de 20° d'elle : les photos les montrent noirs, le shader les laisse gris-bleu partout.
+- **Nuages, écrit** : `cloud_moon` (0 par défaut) les rend opaques ; la voûte cuite est relue cinq fois vers la lune, bord clair et cœur sombre. Un bord reste sous 3,5 fois le ciel à côté de lui.
+- **Lot 2, d'après le `juge` (7,5/10)** : l'aube monte à vitesse constante et le ciel la suit par pas de 0,04° au lieu de 0,6 ; `NEED` relevé de h = 1,4 à 1,6 pour le dessous des arbres, sans remonter les collines du calcul. Le liseré vers le couchant à h = 2,8 est dans la forme cuite : spec 036.
+- La règle 5 se juge au crépuscule pour une lune croissante, à l'aube pour une décroissante : presque pleine, elle a son côté sombre du côté où le soleil passe sous la Terre.
 - **Preuve** : règles 2, 5, 6 et 11 sans fenêtre, sur seize nuits et trois graines ; planche des huit phases ; mêmes vues avec et sans lune, dont une bête à 10 m (règle 7) ; `juge`.
 
 ## Étape 3. Les étoiles

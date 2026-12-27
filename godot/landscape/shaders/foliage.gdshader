@@ -23,6 +23,10 @@ uniform float variation = 0.35;
 uniform vec2 tone_span = vec2(0.82, 1.18); // écart de clarté d'un rameau à l'autre
 uniform float mip_gain = 0.16; // découpe élargie à chaque niveau de réduction
 uniform vec2 edge_fade = vec2(0.06, 0.24); // effacement d'une carte vue par la tranche
+uniform float clear_view = 0.0; // 1 : s'éclaircit entre l'œil et le corps du joueur
+// Le corps du joueur dans le repère de Godot (open_understory.gd) : croupe et rayon, tête et force. Force nulle : rien.
+global uniform vec4 clear_rump;
+global uniform vec4 clear_head;
 
 varying vec3 shade;
 varying float inner;
@@ -30,6 +34,20 @@ varying vec2 seen; // apparu, pas encore disparu
 varying float rise; // hauteur au-dessus du pied (plantes semées)
 
 #include "cloud_light.gdshaderinc"
+
+// Ce qui reste d'une feuille devant le corps, 1 partout ailleurs. Repère de l'œil, tout est ramené au plan z = -1 :
+// ce qui est effacé garde la largeur du corps à l'écran, donc s'amincit vers l'œil au lieu de trouer ses côtés.
+float clear_keep(vec3 at, vec3 rump, vec3 head, float girth) {
+	// Le bout le plus proche commande la profondeur : rien ne s'efface à côté du corps ni derrière lui.
+	float near = min(-rump.z, -head.z);
+	float before = smoothstep(girth, girth * 2.2, near + at.z) * smoothstep(0.0, girth, near);
+	vec2 from = rump.xy / max(-rump.z, 1e-3);
+	vec2 along = head.xy / max(-head.z, 1e-3) - from;
+	vec2 off = at.xy / max(-at.z, 1e-3) - from;
+	off -= along * clamp(dot(off, along) / max(dot(along, along), 1e-6), 0.0, 1.0);
+	float wide = girth / max(near, 1e-3);
+	return 1.0 - before * (1.0 - smoothstep(wide * 0.6, wide * 1.4, length(off)));
+}
 
 void vertex() {
 	vec3 o = MODEL_MATRIX[3].xyz;
@@ -104,6 +122,13 @@ void fragment() {
 	if (lens.y > 0.0 && PROJECTION_MATRIX[3][3] < 0.5) {
 		float keep = max(smoothstep(lens.x, lens.y, length(VERTEX)), 1.0 - smoothstep(lens.z, lens.z * 2.0, rise));
 		ALPHA = keep <= dither ? 0.0 : ALPHA;
+	}
+	// Hors de la passe d'ombre : la plante éclaircie garde son ombre entière.
+	if (clear_view > 0.0 && clear_head.w > 0.0 && !IN_SHADOW_PASS) {
+		vec3 rump = (VIEW_MATRIX * vec4(clear_rump.xyz, 1.0)).xyz;
+		vec3 head = (VIEW_MATRIX * vec4(clear_head.xyz, 1.0)).xyz;
+		float kept = mix(1.0, clear_keep(VERTEX, rump, head, clear_rump.w), clear_view * clear_head.w);
+		ALPHA = kept <= dither ? 0.0 : ALPHA;
 	}
 	ALPHA_SCISSOR_THRESHOLD = 0.42;
 	// L'intérieur de la couronne est plus sombre et plus froid, le bord prend la lumière.

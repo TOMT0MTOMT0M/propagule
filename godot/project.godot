@@ -168,3 +168,11 @@ wx_track_map={
 "type": "sampler2D",
 "value": ""
 }
+clear_rump={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+clear_head={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}

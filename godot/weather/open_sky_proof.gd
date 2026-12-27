@@ -1,5 +1,5 @@
 extends SceneTree
-## Preuve du ciel de nuit du monde ouvert (spec 037, étape 1), sans fenêtre et sans charger le monde : la
+## Preuve du ciel de nuit du monde ouvert (spec 037), sans fenêtre et sans charger le monde : la
 ## vraie lumière (`world/open_light.gd`) sur un paysage de doublure, à des heures écrites.
 ##
 ##   godot --headless --path godot --script res://weather/open_sky_proof.gd
@@ -15,8 +15,13 @@ const OpenSky := preload("res://weather/open_sky.gd")
 const LAKE := preload("res://world/shaders/open_lake.gdshader")
 const KEYS: Array[StringName] = [
 	&"night", &"night_gain", &"moon_dir", &"cloud_day", &"cloud_shade", &"dusk_air",
-	&"star_light", &"cloud_turn", &"cloud_hides"
+	&"star_light", &"cloud_turn", &"cloud_hides", &"moon_sun", &"moon_size", &"moon_tone",
+	&"moon_light", &"milky_light", &"cloud_moon"
 ]
+## Rangs, dans `KEYS`, de ce qui suit la lune : elle vieillit d'un jour à l'autre, à une heure où rien d'elle ne se voit.
+const MOONS: Array[int] = [2, 9, 11, 12, 13]
+const SEEDS: Array[int] = [1, 7, 4021]
+const NIGHTS := 16
 const LUMA := Vector3(0.2126, 0.7152, 0.0722)
 ## Un côté de nuage au soleil et un à l'ombre, tels que cuits (mesurés sur la cuisson refaite).
 const BRIGHT := Vector3(2.7, 2.2, 1.7)
@@ -32,8 +37,8 @@ const DAY_SKY := {
 	1.8: [0.000627, 0.000047, 0.000097],
 	2.2: [0.000014, 0.0, 0.0],
 	2.6: [0.0, 0.000001, 0.000009],
-	2.7: [0.000331, 0.000717, 0.001329],
-	2.75: [0.008334, 0.008485, 0.011559],
+	2.636: [0.000331, 0.000717, 0.001329],
+	2.713: [0.008334, 0.008485, 0.011559],
 }
 ## Clarté du ciel de jour à l'horizon (3° de haut), mêmes trois côtés, puis sa moyenne sur la voûte.
 const HORIZON := {
@@ -45,8 +50,8 @@ const HORIZON := {
 	1.5: [0.0853, 0.0038, 0.0124, 0.0102],
 	1.55: [0.0612, 0.0012, 0.0062, 0.0059],
 	1.6: [0.0431, 0.0002, 0.0028, 0.0032],
-	2.75: [0.0003, 0.0121, 0.0340, 0.0098],
-	2.8: [0.0599, 0.0932, 0.1487, 0.0497],
+	2.713: [0.0003, 0.0121, 0.0340, 0.0098],
+	2.795: [0.0599, 0.0932, 0.1487, 0.0497],
 }
 ## Une colline du fond : part de lumière qu'elle rend, part que la brume lui prend, ce que la carte très
 ## floue garde de l'air de nuit, et le peu qui en arrive sur sa pente. Calés sur les images des étapes 1 et 1 bis.
@@ -55,7 +60,7 @@ const FOGGED := 0.3
 const FOG_BLUR := 0.3
 const DOME_SEEN := 0.1
 ## Part de l'écart clair-sombre d'un gros nuage que l'aube doit garder, par heure.
-const RELIEF := {2.8: 0.5, 2.85: 0.8, 2.9: 0.8, 2.95: 0.8}
+const RELIEF := {2.795: 0.5, 2.873: 0.8, 2.938: 0.8, 2.98: 0.8}
 const LIMIT := 3.5
 ## Une image à 60 par seconde, la nuit, en dormant (huit fois plus vite) : un millième d'heure.
 const IMAGE := 0.001
@@ -119,6 +124,8 @@ func _initialize() -> void:
 	var ends := _read(land)
 	light.apply(0.0)
 	_check("règle 11 : la fin d'un jour est le début du suivant", _near(ends, _read(land)))
+	_moons(land, light)
+	_dawn(land, light)
 
 	var days := 0
 	var changed := 0
@@ -222,6 +229,8 @@ func _read(land: Stand) -> Array:
 
 func _near(a: Array, b: Array) -> bool:
 	for i in a.size():
+		if i in MOONS:
+			continue
 		var gap: float = (a[i] - b[i]).length() if a[i] is Vector3 else absf(a[i] - b[i])
 		if gap > 0.001:
 			return false
@@ -249,23 +258,33 @@ func _white(land: Stand, hour: float, high: float, side: int) -> void:
 	var night: float = land._dome.get_shader_parameter("night")
 	var gain: float = land._dome.get_shader_parameter("night_gain")
 	var moon: Vector3 = land._dome.get_shader_parameter("moon_dir")
-	var turn: float = [Light.DUSK_TURN, Light.MOON.y, 150.0][side]
+	# Vers la lune : à 8° d'elle, là où un bord de nuage est le plus clair.
+	var turn: float = [Light.DUSK_TURN, 0.0, 150.0][side]
 	var way := Basis.from_euler(Vector3(deg_to_rad(-25.0), PI + deg_to_rad(turn), 0.0)).z
+	if side == 1:
+		way = moon.rotated(moon.cross(Vector3.UP).normalized(), deg_to_rad(8.0))
 	var mu := maxf(way.dot(moon), 0.0)
+	var away := way.angle_to(moon)
+	var shine: float = land._dome.get_shader_parameter("moon_light")
 	var worst := 0.0
 	var energy := 1.0 / gain
 	var plain: float = energy * float(DAY_SKY[hour][side])
 	var dark := Vector3(0.020, 0.034, 0.070).lerp(Vector3(0.002, 0.005, 0.018), pow(way.y, 0.45))
-	dark += Vector3(0.014, 0.022, 0.040) * pow(mu, 6.0)
+	dark *= lerpf(lerpf(1.0, 0.55, sqrt(way.y)), 1.0, shine)
+	dark += Vector3(0.014, 0.022, 0.040) * pow(mu, 6.0) * shine
+	var behind := dark
+	dark += Vector3(0.10, 0.13, 0.20) * exp(-away * 22.0) * shine
 	for face: Vector3 in [BRIGHT, SHADY]:
 		var worn := _worn(land, face, way)
 		var day := worn.dot(LUMA) * energy
-		var relief := face.dot(Vector3(0.3, 0.5, 0.2)) * 0.6
-		var cloud := Vector3(0.001, 0.003, 0.009).lerp(
-			Vector3(0.024, 0.033, 0.056), clampf(relief * 2.2 - 0.45, 0.0, 1.0)
-		)
-		cloud += Vector3(0.11, 0.14, 0.21) * 0.22 * pow(mu, 14.0) * (1.0 - relief * 0.6)
-		var thick := smoothstep(0.05, 0.6, 0.35)
+		# Un bord clair : aux deux tiers opaque, un peu de nuage encore entre lui et la lune.
+		var near := 0.05 + 0.30 * exp(-away * 3.2) + 0.65 * exp(-away * 9.0)
+		var clear := face.dot(LUMA)
+		var lit := near * exp(-0.7 * 0.6)
+		lit += (0.10 + 0.16 * exp(-away * 1.6)) * smoothstep(0.35, 1.9, clear) * exp(-0.7 * 0.5)
+		lit *= 0.55 + 0.45 * smoothstep(0.25, 0.9, clear)
+		var cloud := behind * 0.42 + Vector3(0.24, 0.285, 0.37) * lit * shine
+		var thick := 0.65
 		var veiled := dark.lerp(cloud, thick).dot(LUMA)
 		var sky := lerpf(plain, dark.dot(LUMA), night)
 		worst = maxf(worst, lerpf(day, veiled, night) / sky)
@@ -299,6 +318,90 @@ func _hills(land: Stand, light: Light) -> void:
 		var fine := hill <= sky * 1.02 and (not evening or hill <= before * 1.05)
 		_check("colline : h %.2f, %.3f pour un ciel à %.3f au moins" % [hour, hill, sky], fine)
 		before = hill if evening else INF
+
+
+## Seize nuits de trois graines : règles 2, 5, 6 et 11.
+func _moons(land: Stand, light: Light) -> void:
+	var sky: Node = light.sky
+	for world_seed in SEEDS:
+		sky._seed = world_seed
+		var fresh := Stand.new()
+		var other := _light(fresh, world_seed)
+		var same := 0
+		var apart := 0.0
+		var under := 0
+		var wrong := 0
+		var leap := 0.0
+		var seam := 0.0
+		var dark := 0
+		for night in NIGHTS:
+			light.day = night + 1
+			other.day = night + 1
+			var age := OpenSky.moon_age(world_seed, night + 1)
+			var most := 0.0
+			var last := -1.0
+			for i in range(950, 3001, 5):
+				var hour := i * IMAGE
+				light.apply(hour)
+				var moon: Vector3 = land._dome.get_shader_parameter("moon_dir")
+				var shine: float = land._dome.get_shader_parameter("moon_light")
+				var power := land._sun.light_energy
+				if light.height_at(hour) < Light.MOON_LAMP:
+					apart = maxf(apart, rad_to_deg(moon.angle_to(land._sun.basis.z)))
+					under += int(moon.y <= 0.0 and power > 0.0)
+					most = maxf(most, shine)
+					# Énergie de la lampe, d'un pas de cinq images à l'autre.
+					if last >= 0.0:
+						leap = maxf(leap, absf(power - last) / 5.0)
+					last = power
+				else:
+					last = -1.0
+				under += int(moon.y <= 0.0 and shine > 0.0)
+				# Presque pleine, son mince côté sombre ne dit rien. Le soir et le matin, le côté éclairé regarde le soleil du ciel.
+				if i in [1000, 1250, 2800] and age > 0.05 and age < 0.95 and moon.y > 0.0 and absf(age - 0.5) > 0.1 and (age < 0.5) == (i < 2000):
+					var lit: Vector3 = land._dome.get_shader_parameter("moon_sun")
+					var sun: Vector3 = light._way(light.height_at(hour), light._course())
+					var side := lit - moon * lit.dot(moon)
+					wrong += int(side.normalized().dot((sun - moon * sun.dot(moon)).normalized()) < -0.15)
+			dark += int(most < 0.1)
+			other.apply(2.2)
+			light.apply(2.2)
+			same += int(_read(land) == _read(fresh))
+			# Le changement de jour : la lune saute, mais rien d'elle ne pèse sur l'image.
+			light.apply(3.0)
+			seam = maxf(seam, light.night)
+			light.day = night + 2
+			light.apply(0.0)
+			seam = maxf(seam, light.night)
+		light.day = 1
+		var first := OpenSky.moon_age(world_seed, 1)
+		var high := rad_to_deg(asin(OpenSky.moon_way(first, 1.5).y))
+		var whole := 0.5 - 0.5 * cos(TAU * first)
+		print("OPEN-SKY: graine %d, première lune à %.2f, %.0f %% pleine, à %.0f° de haut" % [world_seed, first, whole * 100.0, high])
+		_check("règle 2 : graine %d, %d nuits refaites à l'identique" % [world_seed, same], same == NIGHTS)
+		_check("règle 5 : lampe et lune à %.3f° au plus ; %d fois sous l'horizon et allumée ; %d fois éclairée du mauvais côté" % [apart, under, wrong], apart < 1.0 and under == 0 and wrong == 0)
+		_check("règle 6 : la première lune est grande et haute", whole > 0.5 and high > 30.0)
+		_check("deux ou trois nuits sur huit presque sans lune (%d sur seize)" % dark, dark >= 4 and dark <= 6)
+		_check("règle 11 : lampe %.4f par image au plus, la lune change d'âge de jour (nuit %.3f)" % [leap, seam], leap < 0.02 and seam == 0.0)
+		fresh.free()
+	sky._seed = 1
+
+
+## L'aube, image par image : le soleil monte sans à-coup, et le ciel le suit de près.
+func _dawn(land: Stand, light: Light) -> void:
+	var pace := 0.0
+	var behind := 0.0
+	var before := light.height_at(2.0)
+	for i in 9001:
+		var hour := 2.0 + i / 9000.0
+		light.apply(hour)
+		var high := light.height_at(hour)
+		pace = maxf(pace, high - before)
+		before = high
+		if absf(high) < 8.0:
+			var sent: Vector3 = land._dome.get_shader_parameter("sun_dir")
+			behind = maxf(behind, absf(rad_to_deg(asin(sent.y)) - high))
+	_check("aube : %.2f° par seconde au plus, ciel en retard de %.3f°" % [pace * 60.0, behind], pace * 60.0 < 0.2 and behind < 0.05)
 
 
 func _check(what: String, good: bool) -> void:

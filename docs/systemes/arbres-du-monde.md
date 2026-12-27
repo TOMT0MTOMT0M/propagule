@@ -23,6 +23,10 @@ Les étapes 1 à 3 ne lisent que la carte, avec une marge : deux morceaux voisin
 - **Eau** : aucun pied à moins de 0,5 m au-dessus de l'eau d'un lac, bras compris (`core_sim::planet::lakes`, la règle que lisent aussi la nappe dessinée et les bêtes) ; rien dans une case de lac ou de rivière ; autour, une berge nue de 0 à 18 m. Dans une gorge, rien à moins de 2,3 m au-dessus du lit.
 - **Chemin garanti** : 5 à 7 m ouverts. **Naissance** : cercle de 25 m, donné par l'appelant.
 
+## Le sous-bois devant la caméra
+
+Les fougères et les feuilles des jeunes arbres s'éclaircissent entre l'œil et le corps du joueur ; arbres et arbustes, non. Règle, réglages et `--clear-view=off` : [sous-bois.md](../monde/arbres/sous-bois.md), « Devant le corps du joueur ».
+
 ## Densités mesurées
 
 Graine 1, huit morceaux par biome, hors pentes de plus de 35°, eau et clairières. Entre parenthèses, le plancher de la spec.

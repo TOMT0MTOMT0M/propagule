@@ -2,7 +2,9 @@ extends Node3D
 ## The low storey of the woods of the open world (spec 027): ferns, young trees, fallen trunks,
 ## stumps,
 ## root plates and branches, under the trees that `open_woods.gd` holds. See
-## docs/monde/arbres/sous-bois.md. `--no-understory` leaves the woods without it, to compare.
+## docs/monde/arbres/sous-bois.md. `--no-understory` leaves the woods without it, to compare;
+## `--clear-view=off` leaves the leaves whole between the eye and the player, `--clear-view=0.6` sets how
+## much of them goes.
 ##
 ## The world is cut in blocks of 48 m. A block near the eye goes through four steps:
 ##   1. its trees and its fine ground are there, with those around it: only then, so that the
@@ -82,6 +84,17 @@ const FORGET := 170.0
 ## Reading of the soils, and building of nodes, per frame (µs).
 const BUDGET := 500
 
+## The leaves that thin out in front of the player (`clear_view`, `clear_keep` of this shader).
+const LEAVES := "res://landscape/shaders/foliage.gdshader"
+## How much of a leaf goes there: a trace of it stays, the body is seen through the wood.
+const CLEAR_MOST := 0.85
+## What must stay in sight, in standing heights: added to the half width of the trunk (the top of the
+## legs), and lowered under the spine.
+const CLEAR_LEGS := 0.3
+const CLEAR_SAG := 0.15
+## How fast the two ends follow the pose of the body (per second): a nod of the head moves nothing.
+const CLEAR_EASE := 5.0
+
 ## Soils that bear nothing.
 const BARREN_KINDS: Array[int] = [
 	Soil.NONE,
@@ -150,6 +163,13 @@ var _asleep := false
 var _slept := Vector2.INF
 ## Where the eye was when the squares were last sifted; INF: at the next frame.
 var _sifted := Vector2.INF
+## `clear_view`: its strength, 0 when off; the body it was told (instance id), its radius (m), and its
+## rump and head from the root of its pose.
+var _clear := CLEAR_MOST
+var _clear_of := 0
+var _clear_girth := 0.0
+var _clear_rump := Vector3.ZERO
+var _clear_head := Vector3.ZERO
 
 
 func setup(woods: Node3D, ground: Node3D, world_seed: int) -> void:
@@ -157,6 +177,10 @@ func setup(woods: Node3D, ground: Node3D, world_seed: int) -> void:
 	_ground = ground
 	_seed = world_seed
 	counted.resize(Sower.KINDS)
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--clear-view="):
+			var wanted := argument.get_slice("=", 1)
+			_clear = 0.0 if wanted == "off" else clampf(float(wanted), 0.0, 1.0)
 
 
 ## Once, after the species.
@@ -232,7 +256,7 @@ static func _kind(title: StringName) -> String:
 func _dress() -> void:
 	var skins := {}
 	var fern := ShaderMaterial.new()
-	fern.shader = load("res://landscape/shaders/foliage.gdshader")
+	fern.shader = load(LEAVES)
 	var model: ShaderMaterial = Species.skins("beech")[1]
 	for title: String in ["plants", "plant_detail", "reach"]:
 		fern.set_shader_parameter(title, model.get_shader_parameter(title))
@@ -277,6 +301,8 @@ func _band(source: ShaderMaterial, form: Form, rank: int) -> ShaderMaterial:
 	var two := form.meshes.size() == 2
 	skin.set_shader_parameter("forest_in", CLOSE if rank == 1 else Vector2(-2.0, -1.0))
 	skin.set_shader_parameter("forest_out", CLOSE if two and rank == 0 else REACH[form.layer])
+	if source.shader.resource_path == LEAVES:
+		skin.set_shader_parameter("clear_view", 1.0)
 	_ground.bind(skin)
 	return skin
 
@@ -311,6 +337,45 @@ func is_settled() -> bool:
 	return _eye.is_finite()
 
 
+## Leaves thin out between the eye and this body (`creature.gd`), `null`: nowhere. After the body has moved
+## and the origin too, before the picture. The eye itself is the camera that draws.
+func clear_view(body: Node3D, delta: float) -> void:
+	if _clear <= 0.0:
+		return
+	if body == null or not body.visible or body.rig.pose.is_empty():
+		_clear_of = 0
+		RenderingServer.global_shader_parameter_set(&"clear_head", Vector4.ZERO)
+		return
+	var fresh := _clear_of != body.get_instance_id()
+	if fresh:
+		_clear_of = body.get_instance_id()
+		_clear_girth = CLEAR_LEGS * body.plan.hip_height
+		var trunk := 0.0
+		for i: int in body.plan.trunk:
+			trunk = maxf(trunk, maxf(body.plan.bones[i].radius_head, body.plan.bones[i].radius_tail))
+		_clear_girth += trunk
+	var pose: Array[Transform3D] = body.rig.pose
+	var at: Vector2 = body.motor.position
+	# From the root of the pose: a body that runs, falls or is moved elsewhere leaves nothing behind.
+	var root := Vector3(at.x, pose[0].origin.y, at.y)
+	var front: int = body.plan.head
+	var length: float = body.plan.bones[front].length()
+	var rump: Vector3 = pose[body.plan.trunk[0]].origin - root
+	var head := pose[front].origin + pose[front].basis.y * length - root
+	var share := 1.0 if fresh else 1.0 - exp(-CLEAR_EASE * delta)
+	_clear_rump = _clear_rump.lerp(rump, share)
+	_clear_head = _clear_head.lerp(head, share)
+	root.y -= CLEAR_SAG * body.plan.hip_height
+	var low := root + _clear_rump
+	var high := root + _clear_head
+	RenderingServer.global_shader_parameter_set(
+		&"clear_rump", Vector4(low.x, low.y, low.z, _clear_girth)
+	)
+	RenderingServer.global_shader_parameter_set(
+		&"clear_head", Vector4(high.x, high.y, high.z, _clear)
+	)
+
+
 func recentre(by: Vector2i) -> void:
 	_anchor += by
 	_asleep = false
@@ -339,6 +404,7 @@ func obstacles(at: Vector2, radius: float) -> PackedVector3Array:
 
 func _exit_tree() -> void:
 	RenderingServer.frame_pre_draw.disconnect(_sift)
+	clear_view(null, 0.0)
 	for block in _cooking:
 		WorkerThreadPool.wait_for_task_completion(block.task)
 	var area: float = maxf(stats.blocks, 1.0) * SIDE * SIDE / 1.0e4
