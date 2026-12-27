@@ -142,8 +142,8 @@ func _cases() -> Array[Dictionary]:
 	return cases
 
 
-## Les cinq issues à la suite, deux fois ; les mêmes reçues ; trois chutes ; une charognarde ; et
-## une prise dans le vent.
+## Les cinq issues à la suite, deux fois ; les quatre qui se reçoivent ; trois masses qui tombent
+## dans l'herbe, la plus lourde encore sur la pierre ; une charognarde ; et une prise dans le vent.
 func _plan() -> Array[Array]:
 	var plan: Array[Array] = []
 	var at := 0.5
@@ -153,12 +153,12 @@ func _plan() -> Array[Array]:
 		plan.append([at + 0.16, "bite", [outcome, ME, on, 18.0, 30.0, AHEAD, 0.8]])
 		at += 1.2
 	at += 0.6
-	for outcome: StringName in [BiteSound.STRUGGLING, BiteSound.WOUNDED, BiteSound.KILLED]:
+	for outcome: StringName in BiteSound.OUTCOMES.slice(1):
 		plan.append([at, "bite", [outcome, IT, ME, 60.0, 18.0, RIGHT, 0.9]])
 		at += 1.3
 	at += 0.6
-	for body: Array in [[4.0, "herbe", 3.0], [60.0, "sable", 5.0], [230.0, "pierre", 5.0]]:
-		plan.append([at, "fall", [IT, body[0], body[1], body[2], AHEAD * 3.0]])
+	for body: Array in [[4.0, "herbe"], [60.0, "herbe"], [230.0, "herbe"], [230.0, "pierre"]]:
+		plan.append([at, "fall", [IT, body[0], body[1], 5.0, AHEAD * 3.0]])
 		at += 1.6
 	at += 0.4
 	plan.append([at, "bite", [BiteSound.WOUNDED, 3, IT, 60.0, 30.0, FAR, 1.0]])

@@ -23,7 +23,7 @@ const FAMILIES := {
 }
 ## Tirage de ces familles : un bruit si court peut tomber sur une note. Ceux-ci n'en ont pas, dehors
 ## comme dedans (`bite_measure.py`, `TIMBRE`) ; à reprendre si leur recette change.
-const DRAWS := {"prise": 32, "choc": 13}
+const DRAWS := {"prise": 32, "choc": 91}
 
 
 ## Les noms à donner à la banque avant de jouer.
@@ -121,7 +121,7 @@ static func _slither(variant: int, random_seed: int) -> AudioStreamWAV:
 		at += hold
 	Voices._soften(c, 3800.0)
 	Voices._lift(c, 900.0)
-	return c.to_stream(false, 0.7, 1.6, 0.0)
+	return c.to_stream(false, [0.72, 0.65, 0.6, 0.85][variant], 1.6, 0.0)
 
 
 ## De la chair qui encaisse : un bruit large, éteint en 10 à 15 ms, et la masse derrière, à peine
@@ -139,17 +139,17 @@ static func _hold(variant: int, random_seed: int) -> AudioStreamWAV:
 	var hz: float = [420.0, 370.0, 480.0, 445.0][variant]
 	_flesh(c, 0.004, hz, [0.0085, 0.011, 0.008, 0.01][variant], 2.6)
 	var taut := func(t: float) -> float:
-		return 0.015 * smoothstep(0.0, 0.03, t) * (1.0 - smoothstep(0.25, 0.3, t))
+		return 0.01 * smoothstep(0.0, 0.03, t) * (1.0 - smoothstep(0.25, 0.3, t))
 	c.noise(0.03, 0.3, c.wander(0.3, 0.03, 900.0, 1500.0), taut, 0.4, true)
 	var at := 0.05
 	while at < 0.24:
-		var level := 0.022 * c.rng.randf_range(0.3, 1.0)
+		var level := 0.015 * c.rng.randf_range(0.3, 1.0)
 		var die := c.rng.randf_range(0.0015, 0.004)
 		Voices._tick(c, at, c.rng.randf_range(650.0, 2300.0), die, level)
 		at += 0.007 + 0.05 * pow(c.rng.randf(), 1.6)
 	Voices._soften(c, 3000.0)
 	Voices._lift(c, 85.0)
-	return c.to_stream(false, 0.95, 2.0, 0.0)
+	return c.to_stream(false, [0.727, 0.6, 0.673, 0.591][variant], 4.5, 0.0)
 
 
 static func _weight(variant: int, random_seed: int) -> AudioStreamWAV:
@@ -165,7 +165,7 @@ static func _weight(variant: int, random_seed: int) -> AudioStreamWAV:
 	c.noise(give, 0.28, flesh, Voices._pluck(0.022, 0.055, 1.6), 0.5, true)
 	Voices._soften(c, 1800.0)
 	Voices._lift(c, 75.0)
-	return c.to_stream(false, 0.95, 2.8, 0.0)
+	return c.to_stream(false, [0.82, 0.88, 0.84][variant], 6.0, 0.0)
 
 
 static func _let_go(variant: int, random_seed: int) -> AudioStreamWAV:
@@ -183,10 +183,10 @@ static func _let_go(variant: int, random_seed: int) -> AudioStreamWAV:
 static func _jolt(variant: int, random_seed: int) -> AudioStreamWAV:
 	# Notre propre tronc encaisse : le même coup de chair, bien plus bas, sans résonance.
 	var c := Canvas.new(0.28, 32000, random_seed)
-	_flesh(c, 0.004, [430.0, 380.0, 480.0][variant], [0.0078, 0.0088, 0.007][variant], 1.0)
+	_flesh(c, 0.014, [430.0, 380.0, 480.0][variant], [0.017, 0.018, 0.016][variant], 1.0)
 	Voices._soften(c, 1200.0)
 	Voices._lift(c, 50.0)
-	return c.to_stream(false, 0.9, 1.4, 0.0)
+	return c.to_stream(false, 0.9, 7.0, 0.0)
 
 
 static func _drop_dead(variant: int, random_seed: int) -> AudioStreamWAV:
@@ -201,7 +201,7 @@ static func _drop_dead(variant: int, random_seed: int) -> AudioStreamWAV:
 	c.noise(limbs + 0.07, 0.15, 300.0, Voices._pluck(0.006, 0.02, 0.22), 0.3)
 	Voices._soften(c, 2200.0)
 	Voices._lift(c, 55.0)
-	return c.to_stream(false, 0.8, 1.5, 0.0)
+	return c.to_stream(false, 0.8, 4.0, 0.0)
 
 
 static func _slide(variant: int, random_seed: int, kind: String) -> AudioStreamWAV:

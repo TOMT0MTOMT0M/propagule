@@ -16,12 +16,12 @@ Mis à jour le 27/12/2026. Règles : [spec 026](../specs/026-vivre-dans-le-monde
 
 - **Aucun sang** : pas de déchirure, d'os ni de liquide. L'étude [2] le justifie : une entaille dans la peau s'arrondit au lieu de courir.
 - **De la chair, pas un tambour** : prise, poids, choc reçu et chute sont des bruits larges et très courts (`_flesh`), sans aucun sinus. Un seul sinus amorti y portait 73 à 88 % de l'énergie dans un tiers d'octave ; la pâte frappée et les corps qui tombent, enregistrés, en ont 11 à 30 %.
-- **La réussite s'entend plus fort que l'échec** : tué, blessé, puis les autres, à toutes les masses.
+- **La réussite s'entend plus fort que l'échec** : tué, blessé, puis les autres, à toutes les masses devant le plafond du bus (voir « Limites » pour les plus lourds).
 - **Les coups des autres** : 5 dB de moins (`OTHERS_DB`), en plus de la distance.
 - **Une plaie rouverte** sonne comme `wounded` (quatre variantes, jamais deux fois la même de suite).
 - **L'élan** (`lunge`), à l'appui : un peu d'air, fini avant que la gueule puisse prendre (0,10 s).
-- **Mordu, on entend de dedans** : le même événement, un peu plus grave, aigus coupés à 1 300 Hz. Notre tronc n'est secoué que si la gueule a pris : le choc est presque absent de `too_strong` et de `struggling`. Le côté d'où vient le coup reste sensible.
-- **La chute** : l'épaule, le tronc, puis la tête, sans rebond ; le pas du sol, plus bas ; et, si la bête était lancée, le flanc qui freine sur l'herbe, les grains ou la pierre. Dans l'eau, le clapot sans la glisse.
+- **Mordu, on entend de dedans** : le même événement, un peu plus grave, aigus coupés à 1 300 Hz. Notre tronc n'est secoué que si la gueule a pris : le choc est presque absent de `too_strong` et de `struggling`. Dans `wounded`, il porte le coup, 10 ms après les dents, et la gueule passe derrière ; dans `killed`, c'est l'inverse, pour que le poids qui s'affaisse s'entende (`INSIDE_DB`, `JOLT_DB`). Le côté d'où vient le coup reste sensible (`INSIDE_PAN`).
+- **La chute** : l'épaule, le tronc, puis la tête, sans rebond, de plus en plus grave avec la masse ; le pas du sol, plus bas ; et, si la bête était lancée, le flanc qui freine sur l'herbe, les grains ou la pierre. Dans l'eau, le clapot sans la glisse.
 - **La bouchée** : `bite_chair` et `chew_chair` de la rive, sans goutte ni bulle depuis le 27/12/2026 ; pour une charognarde, le nœud pose `bite_chair` à sa place, sans la faire mâcher.
 - **La voix a sa place** : passé 80 ms, le contact quitte la bande de 120 à 800 Hz, pour le cri de douleur. Seule exception, `killed`, dont la fin tient dans cette bande : la bête est morte.
 - **Rien ne déborde** : un nouvel élan éteint ce qui restait du même corps.
@@ -47,43 +47,44 @@ Notre corps a trois voix, sur `WorldMoves` ; la plus éteinte cède. Les autres 
 
 ## Régler
 
-En tête de `bite_sound.gd` : `LEVELS` (dB par son), `SOFT_DB` (force nulle), `OTHERS_DB` (coups où nous ne sommes pas), `HEFT_DB` et `FALL_HEFT_DB` (dB par décade de masse), `FLESH_PITCH` et `TEETH_PITCH` (hauteur du plus lourd au plus léger), `RELEASE_S`, `INSIDE_HZ`, `JOLT_DB` (choc de notre corps, par issue). Les timbres sont dans `bite_voices.gd` ; y toucher fait refaire le cache d'ambiance. `DRAWS` y fixe le tirage de deux familles : un bruit de 10 ms peut, par hasard, tomber sur une note. Si une recette de chair change, relancer la mesure et, si `TIMBRE` échoue, prendre un autre nombre. Les dents changent peu avec la masse, exprès : une issue doit se reconnaître chez un corps de 4 kg comme chez un de 230 kg.
+En tête de `bite_sound.gd` : `LEVELS` (dB par son), `SOFT_DB` (force nulle), `OTHERS_DB` (coups où nous ne sommes pas), `HEFT_DB` et `FALL_HEFT_DB` (dB par décade de masse), `FLESH_PITCH`, `TEETH_PITCH` et `FALL_PITCH` (hauteur du plus lourd au plus léger), `RELEASE_S`, `INSIDE_HZ`, `INSIDE_DB`, `INSIDE_PAN`, `JOLT_DB` (choc de notre corps, par issue), `OUTCOME_JITTER_DB` (hasard d'une issue, ±0,5 dB). Le bus plafonne à -12 dBFS (`World.MOVE_CEILING_DB`) : passé là, monter un niveau n'ajoute presque rien, il faut une crête plus douce. Les timbres sont dans `bite_voices.gd` ; y toucher fait refaire le cache d'ambiance. La crête y est réglée variante par variante pour `prise`, `poids` et `derobe`, afin que toutes portent autant. `DRAWS` y fixe le tirage de deux familles : un bruit de 10 ms peut, par hasard, tomber sur une note. Si une recette de chair change, relancer la mesure et, si `TIMBRE` échoue, prendre un autre nombre. Les dents changent peu avec la masse, exprès : une issue doit se reconnaître chez un corps de 4 kg comme chez un de 230 kg.
 
 ## Mesures
 
 Rendu du moteur, le 27/12/2026, remonté hors ligne avec les niveaux, les hauteurs, les retards et les filtres des bus. Sur les 200 premières millisecondes : médiane, puis bornes sur 128 cas (quatre masses de 4 à 230 kg pour chacun des deux corps, peau nue ou cuirassée, quatre variantes).
 
-| Issue | Attaque (ms) | Centre du spectre (Hz) | Tiers d'octave le plus fort (% de l'énergie) | Reste de 80 à 230 ms (dB sous la crête) | Force à l'oreille (LUFS sur 125 ms) |
+| Issue | Attaque (ms) | Centre du spectre (Hz) | Tiers d'octave le plus fort (% de l'énergie) | Reste de 80 à 230 ms (dB sous la crête) | Force à l'oreille, peau nue (LUFS sur 125 ms, devant le plafond du bus) |
 |---|---|---|---|---|---|
-| `missed` | 3 | 2 330 (1 910 à 2 722) | 46 | -39 | -26,5 |
+| `missed` | 3 | 2 330 (1 910 à 2 722) | 46 | -39 | -25,4 |
 | `too_strong` | 3 (3 à 4) | 660 (527 à 815) | 70 | -64 | -26,6 |
-| `struggling` | **72** (56 à 99) | 1 721 (1 535 à 2 004) | 31 | -8 | -25,5 |
-| `wounded` | 7 (4 à 14) | 348 (245 à 493) | 22 (15 à 23) | -31 | -24,2 |
-| `killed` | 4 (3 à 12) | 299 (220 à 408) | 19 (15 à 26) | **-13** | -21,6 |
+| `struggling` | **72** (56 à 99) | 1 721 (1 535 à 2 004) | 31 | -8 | -23,0 |
+| `wounded` | 8 (4 à 15) | 359 (246 à 487) | 20 (14 à 25) | -31 | -21,2 |
+| `killed` | 4 (3 à 13) | 319 (244 à 431) | 18 (15 à 22) | **-9** | -18,3 |
 
 **« Trop forte » contre « se débat »**, dans le pire des cas (toutes masses, peaux et variantes croisées) : l'attaque est au moins **9 fois** plus lente, l'instant moyen 2,8 fois plus tardif et le centre 1,9 fois plus haut. Les trois indices vont ensemble, dans le même sens.
 
-Pire cas des autres paires, sur leur meilleur indice : `missed` et `too_strong`, centre à un rapport de 2,3 ; `too_strong` et `wounded`, une note contre un coup mat (tiers d'octave le plus fort, rapport de 2,9 ; leurs centres, eux, peuvent se toucher) ; `wounded` et `killed`, 15 dB sur la fin (même début, c'est voulu) ; `too_strong` et `killed`, 16 dB sur la fin ; les autres, un rapport de 3,9 ou plus.
+Pire cas des autres paires, sur leur meilleur indice : `missed` et `too_strong`, centre à un rapport de 2,3 ; `too_strong` et `wounded`, une note contre un coup mat (tiers d'octave le plus fort, rapport de 2,7 ; leurs centres, eux, peuvent se toucher) ; `wounded` et `killed`, 18 dB sur la fin (même début, c'est voulu) ; `too_strong` et `killed`, 19 dB sur la fin ; les autres, un rapport de 3,9 ou plus.
 
-- **Matière** : prise, poids, choc et chute portent 80 % de leur énergie sur 2,4 octaves au moins, et 24 % au plus dans un tiers d'octave ; reçus, 1,8 octave et 35 % au pire. Variantes recalées en hauteur : 0,60 de ressemblance au plus.
-- **Forces** : à masses égales, `killed` reste au moins 0,7 dB au-dessus de `wounded`, et `wounded` 0,7 dB au-dessus des autres (moyenne des variantes). Le hasard de ±1 dB par coup peut donc inverser deux coups isolés chez les plus gros.
+- **Matière** : prise, poids, choc et chute portent 80 % de leur énergie sur 2,4 octaves au moins, et 25 % au plus dans un tiers d'octave ; reçus, 2,1 octaves et 34 % au pire. Variantes recalées en hauteur : 0,52 de ressemblance au plus.
+- **Forces**, les deux oreilles comptées à part, à masses égales : `killed` reste au moins 2,3 dB au-dessus de `wounded`, et `wounded` 1,1 dB au-dessus des autres. Les quatre `prise` portent autant à 0,1 dB près (2,5 avant), comme les quatre `derobe` (3,0 avant). Pour une gueule de 18 kg, à la sortie du bus et variante contre variante, il reste 2,3 et 1,1 dB au pire : le hasard de ±0,5 dB n'inverse donc plus deux coups.
 - **Frottement** : l'enveloppe de `struggling` s'écarte d'elle-même lissée de 0,30 à 0,37 ; l'élan, de l'air, de 0,15 à 0,17.
-- **Vu de dedans**, « trop forte » et « se débat » restent séparées (19 dB sur la fin au pire) ; `wounded` et `killed`, 10 dB sur la fin ; `too_strong` et une prise ne se séparent plus que par la note (rapport de 1,8 au pire).
-- **Petite enceinte** (rien sous 150 Hz) : `killed` perd 1,8 dB (3 au pire) et garde sa fin, à -11 dB de sa crête, contre -30 pour `wounded`.
+- **Vu de dedans**, « trop forte » et « se débat » restent séparées (12 dB sur la fin au pire). `wounded` et `killed`, reçus par un corps de 18 kg, gardent 17 dB sur la fin. `too_strong` et `wounded` se séparent par la note (deux tiers de l'énergie dans un tiers d'octave, contre un quart), l'attaque (3 ms contre 18) et 3,7 dB de moins au pire.
+- **Être mordu contre mordre**, à la sortie du bus, joueur de 18 kg : -21,6 à -19,8 LUFS reçus d'une bête de 18 à 230 kg, contre -22,5 à -22,0 pour notre `wounded` sur elle. Dans l'extrait : -21,9 (`wounded`) et -22,4 (`killed`) reçus, -23,9 donné ; avant, -27,0 et -25,6 reçus.
+- **Petite enceinte** (rien sous 150 Hz) : `killed` perd 1,6 dB (2,6 au pire) et garde sa fin, à -7 dB de sa crête, contre -30 pour `wounded`.
 - **Dans le vent et la pluie** (vent à mi-force, puis avec une averse, en prairie ; joueur de 18 kg contre 4 à 230 kg). Ce qui dépasse du fond dans le meilleur tiers d'octave, sur 125 ms, médiane et pire cas en dB :
 
 | Fond | `missed` | `too_strong` | `struggling` | `wounded` | `killed` |
 |---|---|---|---|---|---|
-| vent, forêt | 9 (7) | 23 (20) | 9 (7) | 23 (20) | 27 (24) |
-| vent, prairie | 11 (11) | 18 (16) | 8 (6) | 17 (13) | 21 (18) |
-| averse, prairie | 6 (3) | 14 (13) | 5 (3) | 13 (10) | 19 (16) |
+| vent, forêt | 9 (7) | 23 (20) | 9 (6) | 23 (20) | 27 (24) |
+| vent, prairie | 11 (11) | 18 (16) | 7 (6) | 16 (14) | 20 (17) |
+| averse, prairie | 6 (3) | 14 (12) | 5 (3) | 14 (11) | 18 (15) |
 
-- **Bande de la voix** (120 à 800 Hz), de 80 à 230 ms après le choc, sous la crête du même son : `too_strong` -40 dB, `wounded` -31, `struggling` -22, `killed` **-9**.
-- **Débordement** : la plus longue issue finit 0,40 s après le contact ; la gueule peut resservir 0,6 s après, au plus tôt. Le raté du joueur part au plus tard vers 0,35 s et finit avant 0,5 s.
+- **Bande de la voix** (120 à 800 Hz), de 80 à 230 ms après le choc, sous la crête du même son : `too_strong` -40 dB, `wounded` -31, `struggling` -22, `killed` **-6**.
+- **Débordement** : la plus longue issue finit 0,41 s après le contact ; la gueule peut resservir 0,6 s après, au plus tôt. Le raté du joueur part au plus tard vers 0,35 s et finit avant 0,5 s.
 - **Élan** : fini en 80 ms, 18 dB sous le contact.
 - **Variantes** : même graine, mêmes échantillons ; deux variantes ne sont jamais identiques (corrélation de 0,67 au plus, entre deux butées).
-- **Chute**, de 4 à 230 kg : de -32 à -22 dBFS sur 125 ms, centre de 600 à 340 Hz dans l'herbe, 0,82 s au plus, dans l'eau. Repère : un pas de 18 kg dans l'herbe est à -38.
-- **Dans le moteur** (extrait, 33 appels) : tout sort, du bon côté. Une prise à 13 m par une bête de 60 kg s'entend 6 à 8 dB sous la nôtre. L'extrait finit par une prise dans le vent, une bête qui marche à côté.
+- **Chute**, de 4 à 230 kg : de -33 à -22 dBFS sur 125 ms, 0,82 s au plus, dans l'eau. Entre 60 et 230 kg, sur le même sol : 1,7 à 2,6 dB de plus à la sortie du bus, et un centre 20 % plus bas (205 puis 161 Hz dans l'herbe, 189 puis 152 sur la pierre, en échelle d'octaves). Avant : 0,3 dB et 3 Hz. Repère : un pas de 18 kg dans l'herbe est à -38.
+- **Dans le moteur** (extrait, 35 appels) : tout sort, du bon côté. Une prise à 13 m par une bête de 60 kg s'entend 6 à 8 dB sous la nôtre. L'extrait finit par une prise dans le vent, une bête qui marche à côté.
 
 ## Refaire la preuve
 
@@ -96,14 +97,15 @@ python godot/audio/ambience/bite_measure.py <dossier>
 python godot/audio/ambience/bite_measure.py ordre
 ```
 
-La mesure échoue, code de sortie compris, si l'une de ces cibles tombe : `TIMBRE` (80 % de l'énergie sur 1,5 octave au moins, 40 % au plus dans un tiers d'octave, variantes à moins de 0,7 de ressemblance une fois recalées en hauteur), `ORDRE DES FORCES`, `FROTTEMENT` (accrocs de « se débat » au-dessus de ceux de l'élan). `ordre` compare `OUTCOMES` à `Outcome` dans `hunt.rs` et échoue s'ils diffèrent ; la mesure complète commence par là. Sans les fonds, le tableau du vent manque.
+La mesure échoue, code de sortie compris, si l'une de ces cibles tombe : `TIMBRE` (80 % de l'énergie sur 1,5 octave au moins, 40 % au plus dans un tiers d'octave, variantes à moins de 0,7 de ressemblance une fois recalées en hauteur), `ORDRE DES FORCES` (`killed` 2 dB au-dessus de `wounded`, `wounded` 1 dB au-dessus des autres, au pire des masses), `ÊTRE MORDU` (à 18 kg, une prise reçue d'une bête de notre masse ou plus porte au moins autant que la nôtre sur elle, côté et plafond du bus compris), `TUÉ REÇU` (sa fin garde 10 dB de plus que celle de `wounded`), `MASSE DES CHUTES` (de 60 à 230 kg, sur chaque sol, 1,5 dB de plus et un centre 10 % plus bas au moins), `FROTTEMENT` (accrocs de « se débat » au-dessus de ceux de l'élan). `ordre` compare `OUTCOMES` à `Outcome` dans `hunt.rs` et échoue s'ils diffèrent ; la mesure complète commence par là. Sans les fonds, le tableau du vent manque.
 
 ## Limites
 
 - Jamais écouté, jamais essayé en jeu. Mesuré contre le vent et une averse, pas contre les cris, la mer ni un orage.
-- **Être mordu s'entend moins que mordre** (juge, 27/12 : -27,5 et -26,1 LUFS reçus, contre -24,9 et -23,1 donnés) : poussé d'un côté, le coup reçu bute sur le plafond du bus. À corriger d'abord, par `INSIDE_PAN` et une crête plus douce ; réglage en cours.
-- L'ordre des forces tient en moyenne, pas à chaque coup : environ un couple sur cinq s'inverse. Le timbre dit l'issue, le niveau ne fait qu'appuyer.
-- Un corps de 60 kg et un de 230 kg tombent presque pareil : le plafond du bus efface la masse.
+- **`wounded` ne passe les autres issues que de 1,1 dB au pire**, pas des 2 dB visés. Pour y arriver, il faudrait monter `prise` d'environ 1 dB ou baisser `struggling` d'autant, ce que l'accord sur les niveaux exclut.
+- **Au-delà de 18 kg, le plafond du bus resserre l'ordre** : pour une gueule de 60 kg, il reste 1,3 et 0,9 dB en moyenne ; à 230 kg, `struggling` passe devant `wounded` de 0,6 dB. Le timbre dit encore l'issue.
+- Les coups reçus travaillent toujours le plafond, de 2 dB (bête de 18 kg) à 8 dB (230 kg).
+- Reçus par un corps de 230 kg, `wounded` et `killed` se rapprochent (4 dB sur la fin au pire) : notre tronc, très grave, dure presque aussi longtemps que le poids qui s'affaisse.
 - Dans le vent, la fin de `wounded` (les dents qui ressortent) disparaît : il ne reste que le choc.
 - `missed` et `struggling` sont les plus fragiles sous l'averse : 3 dB au-dessus du fond au pire. C'est le prix de l'ordre des forces.
 - La fin de `killed` occupe la bande de la voix. Si un cri d'agonie doit partir au même moment, baisser `poids` dans `LEVELS`.

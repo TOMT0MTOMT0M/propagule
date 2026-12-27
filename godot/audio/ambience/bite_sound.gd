@@ -56,10 +56,10 @@ const LEVELS := {
 	"bute": -8.0,
 	"derobe": -11.5,
 	"prise": -10.0,
-	"poids": -8.5,
+	"poids": -10.7,
 	"lache": -20.0,
-	"choc": -7.5,
-	"chute": -11.0,
+	"choc": -13.5,
+	"chute": -16.0,
 	"traine": -16.0,
 	"meal": -21.0,
 }
@@ -72,6 +72,8 @@ const SOFT_DB := -6.0
 const HEFT_DB := 4.0
 const FALL_HEFT_DB := 6.0
 const FLESH_PITCH := Vector2(0.75, 1.2)
+## Le tronc qui tombe descend plus bas : à ce poids, c'est la hauteur qui dit la masse.
+const FALL_PITCH := Vector2(0.55, 1.2)
 const TEETH_PITCH := Vector2(0.85, 1.12)
 ## Une peau épaisse (`hide` à 1) étouffe la prise de tant de dB, et durcit la butée (hauteur).
 const HIDE_DB := -3.0
@@ -92,12 +94,17 @@ const HUSH_DB_S := 400.0
 ## encaisse (dB sur `choc`) : à plein si la prise tient, à peine sinon.
 const INSIDE_HZ := 1300.0
 const INSIDE_PITCH := 0.88
-const JOLT_DB := {TOO_STRONG: -16.0, STRUGGLING: -14.0, WOUNDED: 0.0, KILLED: 0.0}
+const JOLT_DB := {TOO_STRONG: -16.0, STRUGGLING: -14.0, WOUNDED: 0.0, KILLED: -7.0}
 ## Part du côté gardée : d'où vient le coup se devine encore.
 const OWN_PAN := 0.3
-const INSIDE_PAN := 0.45
+const INSIDE_PAN := 0.25
+## Retrait (dB) de la gueule : un seul des deux porte le coup, sinon les crêtes s'ajoutent et le
+## plafond du bus en retire six. Tué, c'est la gueule : son poids qui s'affaisse dit l'issue.
+const INSIDE_DB := {WOUNDED: -8.0, KILLED: -1.0}
 
 const JITTER_DB := Vector2(-1.0, 1.0)
+## Moins pour les issues : leur ordre s'entend à chaque coup.
+const OUTCOME_JITTER_DB := Vector2(-0.5, 0.5)
 const JITTER_PITCH := 0.03
 ## Voix de notre corps, voix des autres : la plus éteinte cède chez nous ; chez les autres, il faut
 ## être plus fort (`HerdSteps.STEAL_DB`).
@@ -292,7 +299,7 @@ static func parts_of(event: Dictionary, inside := false) -> Array[Array]:
 			# Le poids vient, et rien ne lâche : c'est la fin du son qui le dit.
 			parts.append(_part("poids", push + HIDE_DB * hide, flesh, 0.0))
 		&"fall":
-			parts.append(_part("chute", 0.0, _bend(kg, -0.14, FLESH_PITCH), 0.0))
+			parts.append(_part("chute", 0.0, _bend(kg, -0.2, FALL_PITCH), 0.0))
 			var ground: String = event["ground"]
 			parts.append([ground, World.step_law(kg)[1] - 2.0, _bend(kg, -0.16, FLESH_PITCH), 0.02])
 			var slide: String = SLIDES.get(ground, "traine-souple")
@@ -305,6 +312,7 @@ static func parts_of(event: Dictionary, inside := false) -> Array[Array]:
 			parts.append(["bite_chair", LEVELS["meal"], World.step_law(kg)[0], 0.0])
 	if inside:
 		for part in parts:
+			part[1] += INSIDE_DB.get(event["kind"], 0.0)
 			part[2] *= INSIDE_PITCH
 		var jolt: float = push + JOLT_DB.get(event["kind"], 0.0)
 		parts.append(_part("choc", jolt, _bend(on_kg, -0.12, FLESH_PITCH), 0.0))
@@ -366,7 +374,8 @@ func _sound(event: Dictionary, ear: Transform3D) -> void:
 	slot["leaving"] = false
 	slot["db"] = -80.0
 	_place(slot, ear)
-	var shift := _rng.randf_range(JITTER_DB.x, JITTER_DB.y)
+	var spread := OUTCOME_JITTER_DB if event["kind"] in OUTCOMES else JITTER_DB
+	var shift := _rng.randf_range(spread.x, spread.y)
 	var tune := _rng.randf_range(1.0 - JITTER_PITCH, 1.0 + JITTER_PITCH)
 	for i in PARTS:
 		var player: AudioStreamPlayer = slot["players"][i]
