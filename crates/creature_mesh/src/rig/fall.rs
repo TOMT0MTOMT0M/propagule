@@ -131,7 +131,7 @@ impl Carcass {
         falling.time += delta;
         if falling.time >= falling.length {
             self.pose.clone_from(&self.laid.pose);
-            self.folds = self.dead_folds();
+            self.folds = self.dead_folds(1.0);
             return &self.pose;
         }
         self.drop_to(&mut falling, delta, ground);
@@ -164,8 +164,8 @@ impl Carcass {
         }
         self.known = floor.known;
         self.raise(left);
-        let dead = self.dead_folds();
         let soft = smoothstep(0.0, 1.0, u);
+        let dead = self.dead_folds(soft);
         for (k, mut fold) in dead.into_iter().enumerate() {
             if let Some(was) = falling.folds.get(k) {
                 fold.open = lerp(was.open, fold.open, soft);
@@ -374,6 +374,9 @@ impl Carcass {
         }
         for &i in plan.carried.iter().chain(&plan.wing_carried) {
             all[i] = span(0.0, 0.9, false);
+        }
+        if let Some(mast) = plan.mast {
+            all[mast] = all[plan.head];
         }
         all
     }

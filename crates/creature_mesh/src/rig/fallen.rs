@@ -36,6 +36,8 @@ const CURLED_KNEE: f64 = 1.75 + SLACK;
 const PAW: f64 = 1.05 + SLACK;
 /// Un tibia de corps étalé est presque vertical debout : à terre, il lui faut plus d'un angle droit.
 const SPREAD_KNEE: f64 = 1.65 + SLACK;
+/// Part de l'arc du dos que perd une échine morte.
+const SAG: f64 = 0.85;
 const NECK: f64 = 0.60 + SLACK;
 const HEAD: f64 = 1.00 + SLACK;
 const TAIL: f64 = 0.50 + SLACK;
@@ -288,7 +290,8 @@ pub(super) fn felt(
     }
     let mut master: Vec<usize> = Vec::with_capacity(count);
     for (i, bone) in plan.bones.iter().enumerate() {
-        let rigid = carried[i] || bone.fused;
+        // Un mât d'yeux tourne sur le vif : mort, il pend, comme un cou.
+        let rigid = plan.mast != Some(i) && (carried[i] || bone.fused);
         master.push(match bone.parent {
             Some(parent) if rigid => master[parent],
             _ => i,
@@ -399,6 +402,9 @@ impl<'p, 'f, 'g, 'h> Layer<'p, 'f, 'g, 'h> {
         self.lay_trunk(flat * tilt, bed, luck());
         self.lay_tail(bed, side, luck());
         self.lay_neck(bed, side, [luck(), luck()]);
+        if let Some(mast) = plan.mast {
+            self.drop_bone(mast, self.parent_turn(mast), NECK, &[]);
+        }
         // Celles du dessous d'abord : les autres retombent dessus.
         let mut legs: Vec<usize> = (0..plan.legs.len()).collect();
         legs.sort_by_key(|k| i32::from(plan.legs[*k].side * side > 0.0));
@@ -420,8 +426,10 @@ impl<'p, 'f, 'g, 'h> Layer<'p, 'f, 'g, 'h> {
         let wings = (0..plan.wings.len())
             .map(|k| self.lay_wing(k, bed, side))
             .collect();
-        for i in plan.carried.iter().chain(&plan.wing_carried) {
-            self.follow(*i);
+        for &i in plan.carried.iter().chain(&plan.wing_carried) {
+            if self.master[i] != i {
+                self.follow(i);
+            }
         }
         let limbs = plan.legs.iter().map(|leg| &leg.bones).chain(&plan.arms);
         let loose = limbs.filter(|chain| !self.leans(chain)).count();
@@ -622,6 +630,10 @@ impl<'p, 'f, 'g, 'h> Layer<'p, 'f, 'g, 'h> {
         let plan = self.plan;
         let count = plan.trunk.len();
         let long = count > 6;
+        // Une échine de plus de trois os s'affaisse à plat : l'arc du dos tenait aux muscles. Plus courte,
+        // elle n'y gagne rien, et les pattes d'un petit corps fouetteraient pendant la chute.
+        let along = plan.trunk.iter().map(|i| &plan.bones[*i]);
+        let along = unit(along.map(|b| b.tail - b.head).sum::<Vec3>());
         for (k, &i) in plan.trunk.iter().enumerate() {
             let rank = k as f64 / (count - 1).max(1) as f64;
             let mut turned = base;
@@ -629,6 +641,10 @@ impl<'p, 'f, 'g, 'h> Layer<'p, 'f, 'g, 'h> {
                 // Une échine longue ne reste pas droite : elle ondule au sol.
                 let wave = 0.30 * luck.signum() * (PI * (1.6 * rank + 0.2 * luck)).sin();
                 turned = about(self.up, wave) * turned;
+            }
+            if bed == Bed::Belly && count > 3 {
+                let way = plan.bones[i].direction;
+                turned *= arc(way, slerp(way, along, SAG));
             }
             if long && bed == Bed::Curled {
                 // Vrillée : un bout presque sur le ventre, l'autre sur le dos.
@@ -825,12 +841,42 @@ impl<'p, 'f, 'g, 'h> Layer<'p, 'f, 'g, 'h> {
         let rank = leg.girdle as f64 / (self.plan.girdles.len() - 1).max(1) as f64;
         let back = if drag { -1.3 } else { 1.0 * rank - 0.6 };
         let out = unit(vec3(leg.side, -0.10, back + 0.25 * luck));
-        for (n, i) in self.joints(&leg.bones).into_iter().enumerate() {
+        let free = self.joints(&leg.bones);
+        let Some(&first) = free.first() else { return };
+        let way = self.plan.bones[first].direction;
+        let wanted = self.parent_turn(first) * arc(way, slerp(way, out, 0.9));
+        let before = self.laid.len();
+        let mut best = (f32::INFINITY, 0.0);
+        // Une cuisse tombée trop raide enfonce son tibia, que sa butée empêche de se relever : on la garde
+        // alors un peu plus haute.
+        for rise in [0.0, 0.2, 0.4, 0.6, 0.8, 1.0] {
+            self.spread_chain(leg, &free, wanted, luck, rise);
+            let deep = free.iter().map(|i| self.in_floor(*i, true).max(0.0));
+            let deep = deep.fold(0.0, f32::max);
+            let cost = 2.0 * deep + (0.02 * rise * self.plan.bones[first].length) as f32;
+            self.laid.truncate(before);
+            if cost < best.0 {
+                best = (cost, rise);
+            }
+            if deep < 4.0 * EASE {
+                break;
+            }
+        }
+        self.spread_chain(leg, &free, wanted, luck, best.1);
+    }
+
+    /// La patte étalée, sa cuisse remontée de `rise` radians une fois tombée.
+    fn spread_chain(&mut self, leg: &Leg, free: &[usize], wanted: Mat3, luck: f64, rise: f64) {
+        for (n, &i) in free.iter().enumerate() {
             let among = self.others(i);
             if n == 0 {
-                let way = self.plan.bones[i].direction;
-                let wanted = self.parent_turn(i) * arc(way, slerp(way, out, 0.9));
                 self.drop_bone(i, wanted, WIDE_HIP, &among);
+                let laid = self.turned[i];
+                let axis = (laid * self.plan.bones[i].direction).cross(self.up);
+                if rise > 0.0 && axis.length_squared() > 0.002 {
+                    let raised = about(unit(axis), rise) * laid;
+                    self.put(i, within(self.parent_turn(i), raised, WIDE_HIP));
+                }
                 continue;
             }
             let loose = if i == leg.paw { 0.8 } else { 0.55 + 0.2 * luck };

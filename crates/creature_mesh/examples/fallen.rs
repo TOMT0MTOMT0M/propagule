@@ -10,13 +10,16 @@ use creature_mesh::rig::{
     lay, Ability, Bed, BodyPlan, Capsule, Carcass, Flesh, Frame, Glance, Motion, Rest, Rig, Touch,
 };
 use creature_mesh::species::{draw, species_of, Climate, Habitat, Reference, Species};
-use creature_mesh::{build, dress, families, veil, Dressed, Pattern, Quality, Skeleton};
-use std::collections::HashMap;
+use creature_mesh::{build, dress, families, samples, veil, Dressed, Pattern, Quality, Skeleton};
 use std::error::Error;
 use std::f64::consts::PI;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
+
+mod cloth;
+
+use cloth::Wings;
 
 const PLANS: [&str; 12] = [
     "runner",
@@ -159,6 +162,19 @@ fn subject(name: &str) -> Option<Subject> {
             tint: [[120, 104, 84], [186, 172, 148]],
         });
     }
+    // `corps0` à `corps6` : ceux de `CreatureBody.sample`, avec la graine de `carcass_proof.gd`.
+    if let Some(number) = name.strip_prefix("corps") {
+        let all = samples::all()
+            .ok()?
+            .into_iter()
+            .chain(families::all().ok()?);
+        return Some(Subject {
+            recipe: all.into_iter().nth(number.parse().ok()?)?,
+            seed: -5_123_456_789_i64 as u64,
+            breed: name.to_owned(),
+            tint: [[96, 108, 130], [196, 180, 150]],
+        });
+    }
     let found = if SHELLED.contains(&name) {
         named(name).next()
     } else {
@@ -185,9 +201,11 @@ fn film(folder: &Path, slope: f32, name: &str) -> Result<(), Box<dyn Error>> {
         return Ok(());
     };
     let skin = dress(build(&recipe, Quality::Baked)?, &PATTERN);
-    let plan = Arc::new(BodyPlan::read(&recipe, &skin.mesh.skeleton)?);
+    let plan = Arc::new(plan_of(&recipe, &skin)?);
     let flesh = measured(&plan, &skin);
     let touch = touch_of(&plan, &skin);
+    let mut wings = wings_of(&recipe, &plan, &skin, &flesh);
+    let height = |p: Vec3| -slope.to_radians().tan() * p.z;
     let able = Ability::of(&Capabilities::of(&recipe));
     let mut rig = Rig::new(Arc::clone(&plan), able, flesh.clone())?;
     let heading = std::f64::consts::FRAC_PI_2;
@@ -207,6 +225,7 @@ fn film(folder: &Path, slope: f32, name: &str) -> Result<(), Box<dyn Error>> {
         motion.position[0] += (motion.speed / 60.0) as f32;
         motion.floor_height = f64::from(-tan * motion.position[1]);
         rig.advance(&motion, 1.0 / 60.0, None, &mut slope_ground(slope), whim);
+        wings.step(&plan, rig.pose(), &rig.wings().folds, height);
     }
     let long = (plan.hip_height * 0.5) as f32;
     let at = Vec3::new(
@@ -233,8 +252,7 @@ fn film(folder: &Path, slope: f32, name: &str) -> Result<(), Box<dyn Error>> {
     let mut before = dead.pose().to_vec();
     loop {
         if frames % 3 == 0 || dead.is_settled() {
-            let still = dead.is_settled();
-            let mut scene = Scene::of(&recipe, tint, &plan, &skin, dead.pose(), slope, still);
+            let mut scene = Scene::of(&recipe, tint, &plan, &skin, dead.pose(), &wings, slope);
             let low = Vec3::new(0.5 * long, -0.35 * plan.hip_height as f32, 0.0);
             let (middle, size) = *lens.get_or_insert((scene.middle + low, scene.size * 1.35));
             (scene.middle, scene.size) = (middle, size);
@@ -248,6 +266,7 @@ fn film(folder: &Path, slope: f32, name: &str) -> Result<(), Box<dyn Error>> {
             break;
         }
         dead.advance(1.0 / 60.0, ground);
+        wings.step(&plan, dead.pose(), dead.folds(), height);
         let moved = before
             .iter()
             .zip(dead.pose())
@@ -274,6 +293,20 @@ const PATTERN: Pattern = Pattern {
     seed: 1,
 };
 
+/// Le plan, mât d'yeux compris, comme `BodyCarcass.setup`.
+fn plan_of(recipe: &Recipe, skin: &Dressed) -> Result<BodyPlan, Box<dyn Error>> {
+    let mut plan = BodyPlan::read(recipe, &skin.mesh.skeleton)?;
+    let eyes: Vec<usize> = skin.eyes.iter().map(|eye| eye.bone).collect();
+    plan.find_mast(&eyes);
+    Ok(plan)
+}
+
+fn wings_of(recipe: &Recipe, plan: &BodyPlan, skin: &Dressed, flesh: &[Capsule]) -> Wings {
+    let skeleton = &skin.mesh.skeleton;
+    let lift = Vec3::Y * skeleton.ground_lift();
+    Wings::new(&veil::sheet(recipe, skeleton), plan, flesh, lift)
+}
+
 fn touch_of(plan: &BodyPlan, skin: &Dressed) -> Touch {
     let lift = Vec3::Y * skin.mesh.skeleton.ground_lift();
     let points = skin.mesh.positions.iter().zip(&skin.mesh.weights);
@@ -297,7 +330,7 @@ fn sheet(folder: &Path, slopes: &[f32], plans: &[&str]) -> Result<(), Box<dyn Er
             continue;
         };
         let skin = dress(build(&recipe, Quality::Baked)?, &PATTERN);
-        let plan = BodyPlan::read(&recipe, &skin.mesh.skeleton)?;
+        let plan = Arc::new(plan_of(&recipe, &skin)?);
         let flesh = measured(&plan, &skin);
         let touch = touch_of(&plan, &skin);
         for &slope in slopes {
@@ -308,29 +341,31 @@ fn sheet(folder: &Path, slopes: &[f32], plans: &[&str]) -> Result<(), Box<dyn Er
                 side: 1.0,
                 seed,
             };
-            let laid = lay(&plan, &flesh, &touch, &rest, &mut slope_ground(slope));
+            let ground = &mut slope_ground(slope);
+            let dead = Carcass::lying(Arc::clone(&plan), flesh.clone(), &touch, rest, ground);
+            let laid = dead.laid();
             println!(
-                "{name}-{slope}: {} {:?}, sans appui {}, defaut {:.1} mm",
+                "{name}-{slope}: {} {:?}, sans appui {}, defaut {:.1} mm, corps couche {:.2?}, hanches {:.2} m",
                 breed,
                 laid.bed,
                 laid.loose,
-                laid.fault * 1_000.0
+                laid.fault * 1_000.0,
+                dead.frame(),
+                plan.hip_height
             );
-            // Une aile à plat : le point le plus haut de ses os au-dessus du sol.
-            for (wing, laid_wing) in plan.wings.iter().zip(&laid.wings) {
-                let high = |p: Vec3| p.y + slope.to_radians().tan() * p.z;
-                let tips = wing.rays.iter().flatten().chain(&wing.spar).map(|&i| {
-                    let bone = &plan.bones[i];
-                    high(laid.pose[i].origin + laid.turned[i] * (bone.tail - bone.head))
-                });
-                let top = tips.fold(f32::MIN, f32::max);
-                let root = high(laid_wing.spar[0]);
+            // Deux secondes, comme `DRAPE` de `carcass.gd`.
+            let height = |p: Vec3| -slope.to_radians().tan() * p.z;
+            let mut wings = wings_of(&recipe, &plan, &skin, &flesh);
+            for _ in 0..120 {
+                wings.step(&plan, dead.pose(), dead.folds(), height);
+            }
+            if !plan.wings.is_empty() {
                 println!(
-                    "  aile {}: epaule {root:.2} m, bout le plus haut {top:.2} m",
-                    wing.side
+                    "  toile la plus haute a {:.2} m du sol",
+                    wings.highest(height)
                 );
             }
-            let scene = Scene::of(&recipe, tint, &plan, &skin, &laid.pose, slope, true);
+            let scene = Scene::of(&recipe, tint, &plan, &skin, dead.pose(), &wings, slope);
             for (view, turn, high) in [
                 ("profil", 0.15, 0.42),
                 ("trois-quarts", 0.95, 0.70),
@@ -387,28 +422,6 @@ struct Corner {
     color: Vec3,
 }
 
-/// La toile du banc n'est que portée par ses os, sans poids : elle ferait des arches. On la laisse retomber
-/// sur le corps ou le sol. Dans le jeu, c'est `VeilCloth` qui la calcule ; ceci n'en est pas la preuve.
-fn drape(corners: &mut [Corner], first: usize, slope: f32) {
-    const CELL: f32 = 0.015;
-    let tan = slope.to_radians().tan();
-    let place = |p: Vec3| ((p.x / CELL).round() as i32, (p.z / CELL).round() as i32);
-    let mut tops: HashMap<(i32, i32), f32> = HashMap::new();
-    for corner in &corners[..first] {
-        let top = tops.entry(place(corner.at)).or_insert(f32::MIN);
-        *top = top.max(corner.at.y);
-    }
-    for corner in &mut corners[first..] {
-        let ground = -tan * corner.at.z;
-        let under = tops.get(&place(corner.at)).copied().unwrap_or(ground);
-        let held = under.max(ground) + 0.006;
-        if corner.at.y > held {
-            corner.at.y = held;
-            corner.normal = Vec3::new(0.0, 1.0, tan).normalize();
-        }
-    }
-}
-
 struct Scene {
     corners: Vec<Corner>,
     faces: Vec<[usize; 3]>,
@@ -428,8 +441,8 @@ impl Scene {
         plan: &BodyPlan,
         skin: &Dressed,
         pose: &[Frame],
+        wings: &Wings,
         slope: f32,
-        settled: bool,
     ) -> Self {
         let lift = Vec3::Y * skin.mesh.skeleton.ground_lift();
         let bones = plan.bones.iter().zip(pose);
@@ -478,22 +491,40 @@ impl Scene {
                 carry(eye.center + v * eye.radius, v, &[eye.bone as u16; 4], &one)
             });
         }
-        let cloth = veil::sheet(recipe, &mesh.skeleton);
+        let sheet = veil::sheet(recipe, &mesh.skeleton);
         let first = corners.len();
-        for (k, p) in cloth.positions.iter().enumerate() {
-            let w = &cloth.weights[k];
-            let (at, normal) = carry(*p, cloth.normals[k], &w.bones, &w.weights);
+        for (k, p) in sheet.positions.iter().enumerate() {
+            let w = &sheet.weights[k];
+            let (at, normal) = carry(*p, sheet.normals[k], &w.bones, &w.weights);
             corners.push(Corner {
                 at,
                 normal,
                 color: belly * 0.8,
             });
         }
-        if settled {
-            drape(&mut corners, first, slope);
+        // Nageoires et palmures suivent leurs os ; les ailes, l'étoffe.
+        let fins = sheet.indices.as_chunks::<3>().0.iter();
+        let fins = fins.filter(|t| cloth::is_fin(&sheet, t));
+        faces.extend(fins.map(|t| t.map(|i| i as usize + first)));
+        let mut worn = Vec::new();
+        for panel in wings.panels() {
+            let start = corners.len();
+            for face in cloth::faces(start) {
+                faces.push(face);
+                worn.push(face);
+            }
+            corners.extend(panel.into_iter().map(|at| Corner {
+                at,
+                normal: Vec3::ZERO,
+                color: belly * 0.8,
+            }));
         }
-        let cloth = cloth.indices.as_chunks::<3>().0.iter();
-        faces.extend(cloth.map(|t| t.map(|i| i as usize + first)));
+        for [a, b, c] in worn {
+            let normal = (corners[b].at - corners[a].at).cross(corners[c].at - corners[a].at);
+            for i in [a, b, c] {
+                corners[i].normal += normal;
+            }
+        }
         let (mut low, mut high) = (Vec3::INFINITY, Vec3::NEG_INFINITY);
         for corner in &corners {
             (low, high) = (low.min(corner.at), high.max(corner.at));

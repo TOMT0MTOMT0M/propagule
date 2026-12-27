@@ -9,8 +9,9 @@ const Motor := preload("motor.gd")
 const Rig := preload("rig.gd")
 const LivingSkin := preload("../creature/scripts/living_skin.gd")
 
-## Paupières et gueule d'un mort, de 0 à 1 [estimé, à régler sur image].
-const EYES_SHUT := 0.45
+## Paupières et gueule d'un mort, de 0 à 1 [estimé, à régler sur image]. À 0,45 la fente gardait la moitié
+## de l'œil : il paraissait vivant.
+const EYES_SHUT := 0.8
 const JAW_OPEN := 0.18
 ## Secondes que les voiles mettent à finir de se poser une fois le corps couché.
 const DRAPE := 2.0
@@ -32,6 +33,13 @@ func setup(body: RefCounted, rig: Rig, skin: Dictionary) -> bool:
 	var points: PackedVector3Array = skin.get("vertices", PackedVector3Array())
 	var bones: PackedInt32Array = skin.get("bones", PackedInt32Array())
 	var weights: PackedFloat32Array = skin.get("weights", PackedFloat32Array())
+	# La peau seule : les voiles la suivent, et leur toile cousue au dos porterait le corps.
+	var own: int = skin.get("web_from", points.size())
+	if own > 0 and own < points.size():
+		var slots := roundi(float(bones.size()) / points.size())
+		points = points.slice(0, own)
+		bones = bones.slice(0, own * slots)
+		weights = weights.slice(0, own * slots)
 	if made.call("setup", body, rig.flesh.thick, rig.flesh.taper, points, bones, weights):
 		_made = made
 	return _made != null

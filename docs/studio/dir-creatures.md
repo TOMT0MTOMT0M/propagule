@@ -15,7 +15,7 @@ Cinq lots en cours depuis 21 h 20 (décision 170), fichiers disjoints. Détail d
 | D2, têtes, bouches en étoile comprises | **commité** le 27/12, accepté sur planches du banc ; **dû** : le jeu, après la DLL (yeux d'un corps grandi, famille Dalle) | |
 | Lot 1 : R4 (matière, cuticule, tatou, tortue), R9 (organes, nageoire de queue) | **commité** le 27/12, organes vus dans le monde (1080p, plein écran), matières et têtes vues au studio en vraie peau ; **dû** : `juge`, varan en carreaux et triton craquelé (lot 2), tige des branchies encore plastique (lot 3), corps mouillé puis à demi sec, raccords et œil la nuit | |
 | Peaux (font jouet) | cause trouvée (`peaux/diagnostic.md`) ; pelage C5a refusé, refait et accepté sur image le 27/12, commit suivant ; ensuite R2 et C5 | `pelage/` |
-| Corps mort (spec 034) | **commité** le 27/12 : pose et chute bonnes sur coureur, bipède et tortue (images regardées, banc Godot, plein écran seul) ; **dû** : aile qui reste dressée, bête à dix pattes (deux pieds sous le sol), arthropodes jusqu'à R11 ; appelé par personne tant que `dir-jeu` ne tue pas | |
+| Corps mort (spec 034) | **commité** le 27/12 : pose et chute bonnes sur coureur, bipède et tortue (images regardées, banc Godot, plein écran seul) ; **dû** : corps à longues pattes en arche (tronc versé à 64°, deux essais ratés, `mort/reprise-godot.jpg`), points lumineux encore allumés, arthropodes jusqu'à R11 ; appelé par personne tant que `dir-jeu` ne tue pas | |
 | R7, pattes avant du joueur | en cours dans `pattes/tree`, remise sur la branche | `pattes/R7-provisoire.patch` |
 | R6a, repli de l'aile | quatrième essai à regarder | `aile/essai4.patch` |
 | K3, pose en Rust | correctifs jamais empilés ni compilés sur la branche | `k3/`, notice `k3/branchement.md` |

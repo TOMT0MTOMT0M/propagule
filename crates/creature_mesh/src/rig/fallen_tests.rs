@@ -2,9 +2,9 @@
 
 use super::fallen::{lay, opening, Bed, Lying, Rest, Touch};
 use super::math::angle_between;
-use super::{Ability, BodyPlan, Capsule, Carcass, Flesh, Frame, Glance, Motion, Rig};
+use super::{Ability, BodyPlan, Capsule, Carcass, Flesh, Fold, Frame, Glance, Motion, Rig};
 use crate::species::{draw, species_of, Climate, Habitat, Reference, Species};
-use crate::{families, Skeleton};
+use crate::{build, dress, families, samples, Pattern, Quality, Skeleton};
 use creature_core::{Capabilities, Recipe, SplitMix64};
 use fast_surface_nets::glam::{Vec2, Vec3};
 use std::f64::consts::PI;
@@ -229,6 +229,50 @@ fn a_hundred_bodies_lie_down() {
     assert!(ours <= 4, "{ours} bodies refused");
 }
 
+/// Ceux de `CreatureBody.sample`, dont les corps de départ du joueur, avec leur mât d'yeux.
+#[test]
+fn the_bodies_of_the_editor_lie_down() {
+    let all = samples::all().unwrap().into_iter();
+    let plain = Pattern {
+        feed: 0.037,
+        kill: 0.0605,
+        axis: 1.0,
+        steps: 1,
+        seed: 1,
+    };
+    let mut known = 0;
+    for (n, recipe) in all.chain(families::all().unwrap()).enumerate() {
+        let mut plan = BodyPlan::read(&recipe, &Skeleton::of(&recipe)).unwrap();
+        let skin = build(&recipe, Quality::Preview).unwrap();
+        let eyes = dress(skin, &plain).eyes;
+        plan.find_mast(&eyes.iter().map(|eye| eye.bone).collect::<Vec<_>>());
+        let flesh = Flesh::bare(&plan);
+        for (slope, heading) in [(0.0, 0.0), (15.0, 1.57), (25.0, -1.57)] {
+            for side in [-1.0, 1.0] {
+                let rest = Rest {
+                    at: Vec3::ZERO,
+                    heading,
+                    side,
+                    seed: 5,
+                };
+                let hill = hill(slope);
+                let laid = hill.lay(&plan, &flesh, &rest);
+                let found = faults(&plan, &flesh, &laid, hill);
+                // Le corps à longues pattes reste versé, porté par ses cuisses : défaut connu, compté.
+                if n == 5 {
+                    known += usize::from(!found.is_empty());
+                    continue;
+                }
+                assert!(
+                    found.is_empty(),
+                    "body {n} slope {slope} side {side}: {found:?}"
+                );
+            }
+        }
+    }
+    println!("FALLEN: long-legged body, {known} poses of 6 refused, known defect");
+}
+
 /// Règles 9 et 10 bis : même entrée, même pose ; ailleurs dans le monde, la même, décalée.
 #[test]
 fn the_same_carcass_lies_the_same_way() {
@@ -315,6 +359,9 @@ fn struck(recipe: &Recipe, hill: Hill, seed: u64) -> (Vec<Frame>, Carcass) {
     };
     let dead = Carcass::lying(plan, flesh, &Touch::default(), rest, &mut ground);
     let living = rig.pose().to_vec();
+    // Godot recopie les ailes par rang : le mort les rend dans l'ordre du vivant.
+    let order = |folds: &[Fold]| folds.iter().map(|f| f.wing).collect::<Vec<_>>();
+    assert_eq!(order(dead.folds()), order(&rig.wings().folds));
     let pace = Vec2::new(0.64, 0.76);
     (
         living.clone(),

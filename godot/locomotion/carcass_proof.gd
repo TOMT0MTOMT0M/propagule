@@ -21,9 +21,6 @@ const FALLEN := 3.0
 ## Le jumeau retrouvé mort, au pire (m) ; un os sous le sol, au pire, en part de la hanche.
 const ALIKE := 0.002
 const SUNK := 0.25
-## Défaut connu, dit à chaque passage : deux pieds de la bête à dix pattes passent sous le sol.
-const SINKS := 6
-const SINKS_BY := 0.5
 
 var _creature: GDScript = load("res://locomotion/creature.gd")
 var _looks: GDScript = load("res://creature/scripts/skin_presets.gd")
@@ -111,10 +108,7 @@ func _one(number: int) -> void:
 		low = minf(low, place.origin.y)
 		high = maxf(high, place.origin.y)
 	var hip: float = body.plan.hip_height
-	var most := (SINKS_BY if number == SINKS else SUNK) * hip
-	_check("%s: a bone %.3f m under ground" % [name, low], low > -most)
-	if low < -SUNK * hip:
-		print("CARCASS: KNOWN DEFECT, %s: a bone %.3f m under ground" % [name, low])
+	_check("%s: a bone %.3f m under ground" % [name, low], low > -SUNK * hip)
 	var frame: Dictionary = body.lying_frame()
 	_check("%s: lying frame" % name, frame.get("tall", 0.0) > 0.0 and frame.get("girth", 0.0) > 0.0)
 	_check("%s: feeding point" % name, body.feeding_point(rest + Vector3(3, 0, 0)).is_finite())

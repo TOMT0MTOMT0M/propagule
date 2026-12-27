@@ -2,16 +2,18 @@
 //! ([`Carcass::lying`]) ou tombe d'abord de la pose vivante ([`Carcass::fall`], dans `fall.rs`).
 
 use super::fall::Falling;
-use super::fallen::{felt, lay_on, span, Feeler, Floor, Lying, Rest, Touch};
+use super::fallen::{felt, lay_on, span, Bed, Feeler, Floor, Lying, Rest, Touch};
 use super::flesh::Capsule;
 use super::math::*;
 use super::{BodyPlan, Fold, Frame, Ground};
 use fast_surface_nets::glam::{Mat3, Vec3};
 use std::collections::HashMap;
+use std::f64::consts::FRAC_PI_2;
 use std::sync::Arc;
 
-/// Une aile morte telle que l'étoffe la lit : ni ouverte, ni rangée.
-const DEAD_OPEN: f64 = 0.4;
+/// Repli de l'éventail d'une aile morte : assez ouvert pour que la toile suive ses rayons couchés. Au-delà
+/// de 0,2 l'étoffe la rangerait contre le dos, en lame dressée.
+const DEAD_FAN: f64 = 0.2;
 
 /// Un corps mort, qui tombe ou qui gît.
 #[derive(Clone, Debug)]
@@ -54,7 +56,7 @@ impl Carcass {
             laid,
             falling: None,
         };
-        made.folds = made.dead_folds();
+        made.folds = made.dead_folds(1.0);
         made
     }
 
@@ -66,11 +68,17 @@ impl Carcass {
             .collect()
     }
 
-    /// Les ailes telles que l'étoffe les lit, tirées de la pose du moment.
-    pub(super) fn dead_folds(&self) -> Vec<Fold> {
+    /// Les ailes telles que l'étoffe les lit, tirées de la pose du moment, dans l'ordre de celles du corps
+    /// vivant : par paire. `soft` : où en est la chute, de 0 à 1.
+    pub(super) fn dead_folds(&self, soft: f64) -> Vec<Fold> {
         let plan = &*self.plan;
         let turned = self.turned(&self.pose);
         let way = |i: usize| turned[i] * plan.bones[i].direction;
+        let behind = if self.laid.bed == Bed::Flank {
+            FRAC_PI_2
+        } else {
+            0.0
+        };
         let wings = plan.wings.iter().enumerate();
         let made = wings.map(|(k, wing)| {
             let mut spar: Vec<Vec3> = wing.spar.iter().map(|i| self.pose[*i].origin).collect();
@@ -80,7 +88,7 @@ impl Carcass {
                 wing: k,
                 side: wing.side,
                 pair: wing.pair,
-                open: DEAD_OPEN,
+                open: 0.0,
                 rate: 0.0,
                 spar,
                 inner: wing.rays.iter().map(|ray| way(ray[0])).collect(),
@@ -90,12 +98,15 @@ impl Carcass {
                     .map(|ray| way(ray[ray.len() - 1]))
                     .collect(),
                 length: wing.rays.iter().map(|ray| long(ray) as f32).collect(),
-                fan: smoothstep(0.0, 0.72, 1.0 - DEAD_OPEN),
-                arm: smoothstep(0.10, 0.88, 1.0 - DEAD_OPEN),
-                frame: turned[wing.trunk],
+                fan: DEAD_FAN,
+                arm: 1.0,
+                // L'étoffe reste du côté `frame.x`. Sur le flanc, les deux ailes sont derrière le dos.
+                frame: turned[wing.trunk] * about_ahead(behind * wing.side * soft),
             }
         });
-        made.collect()
+        let mut made: Vec<Fold> = made.collect();
+        made.sort_by_key(|fold| fold.pair);
+        made
     }
 
     pub(super) fn tip(&self, i: usize) -> Vec3 {
