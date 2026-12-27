@@ -12,7 +12,7 @@ Le plan complet et les décisions de départ sont dans `MASTER_PROMPT.md`. L'org
 - `crates/creature_mesh` : champ implicite, maillage, poids, UV, LOD, pose du corps. Rust pur.
 - `crates/core_sim` : règles, ECS (`bevy_ecs` seul), écosystème, évolution, génération. Aucune dépendance à Godot.
 - `crates/eco_sim` : populations par zone, prédation, mutations, spéciation. Rust pur.
-- `crates/protocol`, `crates/server`, `crates/transport` : commandes et états versionnés, boucle autoritaire, canaux. En sommeil tant que le solo passe d'abord.
+- `crates/protocol`, `crates/server`, `crates/transport` : commandes et états versionnés, boucle autoritaire, canaux. Chantier du producteur depuis le 27/12 (parties entre amis, spec 038).
 - `crates/godot_bridge` : pont gdext. Seule crate qui dépend de Godot.
 - `godot/` : rendu, interface, sons, éditeurs, contrôles. Aucune règle de jeu.
 - `docs/` : `propositions/` (design et `decisions.md`), `specs/` (une spec par chantier), `systemes/` (une page par système : ce qu'il fait, comment le lancer et le régler, ses limites), `technique/`, `optimisation/`, `references/`, `adr/`, `studio/` (charte, plan, un tableau par direction), `CHECKLIST.md`, `ETAT.md`.
@@ -105,6 +105,8 @@ Au plus cinq tentatives sur un même problème, puis expliquer le blocage. Un ag
 ## Priorité : le solo d'abord (décision de Tom, 22/12/2026)
 
 Le multijoueur est mis de côté : aucune tâche réseau, aucun test à plusieurs. Une partie solo se joue contre des bots, qui passent par les mêmes commandes qu'un joueur. On garde ce qui rendra l'ajout simple : règles dans le serveur local, déterminisme.
+
+**Mise à jour du 27/12/2026 (décisions 211 à 213)** : le multijoueur revient, en parties entre amis hébergées par un joueur dans son jeu, sans serveur en ligne, à vendre sur Steam. Le producteur mène ce chantier lui-même (spec 038) ; les cinq directions restent sur le solo et ne prennent aucune tâche réseau, mais tiennent les six règles de la spec 038, « Ce que le solo doit tenir dès maintenant ».
 
 ## Références et modèles 3D
 
