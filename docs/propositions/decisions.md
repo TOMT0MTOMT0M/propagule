@@ -13,7 +13,7 @@ Tom a délégué ces choix le 22/12/2026 : « les agents choisissent ce qui est 
 | 7 | Comment pilote-t-on la cellule ? | Par direction voulue : la cellule active ses propulseurs pour s'orienter. Une cellule mal équilibrée dérive. | spec 001 |
 | 8 | Version de Godot | 4.7.2, gdext 0.5.6. | ADR 0001 |
 | 9 | Code de Thrive | Aucun portage ni copie tant que la question Steam n'est pas réglée. | ADR 0003 |
-| 10 | Steam et GPL | Aucune crate du jeu ne dépend de Steamworks ; un petit programme séparé parlera à Steam. | ADR 0003 |
+| 10 | Steam et GPL | Aucune crate du jeu ne dépend de Steamworks ; un petit programme séparé parlera à Steam. **Remplacée le 27/12 par la décision 213** : liaison directe dans `crates/transport`, derrière l'option `steam` éteinte par défaut ; le programme séparé reste le repli. | ADR 0003, puis 213 |
 | 11 | Cible de rendu | Photoréaliste et jouable : 60 images/s en 1080p sur une RTX 3060 Ti (décision de Tom lui-même). | Tom |
 | 12 | Où vivent les documents de design ? | Dans `docs/propositions/`. | orchestrateur |
 | 13 | Où se passe le jeu ? | Sur la vraie Terre, après les humains : côtes et reliefs remodelés, retour du froid par endroits. Un monde plausible, fondé sur la science (décision de Tom lui-même). | Tom, `monde.md` |
