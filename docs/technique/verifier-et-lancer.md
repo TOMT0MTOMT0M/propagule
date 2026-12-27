@@ -220,6 +220,32 @@ Le producteur pose le fichier `out/studio/TOM-JOUE` dans l'arbre principal, et l
 
 Modifier `window-token.sh` : écrire le nouveau à côté, puis `mv -f`. Bash lit un script au fil de son exécution ; réécrit sur place, il casse ceux qui le lisent. Toutes les copies se renvoient à celle de l'arbre principal : pour en essayer une, la poser dans un dépôt git vide.
 
+## Plusieurs agents dans une même copie de travail (décision 208, 27/12/2026)
+
+Mesuré le 27/12 à 1 h : une copie neuve pèse 66 Mo, un dossier de compilation de 1 à 5 Go. Une cinquantaine de copies étaient ouvertes, 116 Go restaient sur le SSD, qui est aussi le disque de Windows. **Ce sont les dossiers de compilation qui coûtent** : cinquante, à 3 Go, rempliraient le disque.
+
+**Une copie par lot assemblé, et une seule compilation, celle de la direction.**
+
+1. La direction crée la copie du lot, `out/essaim/<direction>/<lot>/tree`, et écrit à côté `LOT.md` : un morceau par agent, avec la liste exacte de ses fichiers. Deux morceaux ne nomment jamais le même fichier.
+2. Un fichier que plusieurs morceaux doivent toucher (`lib.rs`, `Cargo.toml`, `project.godot`, `open_world.gd`, une page de `docs/`) n'est à personne : chaque agent écrit les lignes à y mettre dans `<morceau>.md`, à côté de `LOT.md`, et la direction les pose à l'assemblage.
+3. L'agent n'écrit que ses fichiers. Dans cette copie il ne lance **ni `cargo`, ni `cargo fmt --all`, ni Godot, ni aucune commande git qui écrit** (`add`, `commit`, `stash`, `checkout`, `reset`, `clean`) : chacune touche les fichiers des autres. Pour lire : `git diff -- <ses fichiers>`.
+4. Il rend la main avec ses fichiers, ses lignes à poser et ce qui n'est pas prouvé.
+5. La direction assemble : lignes communes, `bash scripts/uid.sh`, formatage, une compilation, les tests, puis une séance d'images. Un morceau qui casse : le mettre de côté (`git diff -- <ses fichiers> > <morceau>.patch`, puis rendre ces fichiers à la branche ; ses fichiers neufs se déplacent à la main), le rendre à son agent, commiter le reste.
+
+Une copie de plus seulement si deux lots touchent les mêmes fichiers, ou pour un essai avant et après. Un dossier de compilation reste propre à sa copie : jamais partagé entre deux arbres.
+
+**Seuils**, dits par `bash scripts/machine.sh` :
+
+| Libre | Ce qui s'arrête |
+|---|---|
+| moins de 100 Go sur le SSD, ou de 12 Go de mémoire | `COPIE: NON` : ni copie ni agent de plus ; finir et ranger d'abord |
+| moins de 80 Go sur le SSD | plus aucune compilation : la file refuse (`RUST: REFUSED`, code 75), la ronde comprise |
+| moins de 8 Go de mémoire | ni compilation ni fenêtre ne part |
+
+Cinq copies au plus par direction : le script donne le compte, il ne bloque pas.
+
+**La file, avec des lots entiers** : une seule demande de lot en attente par direction, plus un passage court (moins de 2 min) s'il le faut. Un lot jamais compilé s'annonce avec `RUST_MINUTES=10`, sinon le journal écrit « DÉPASSE » à dix minutes ; ce mot n'arrête rien. **La séance d'images d'un lot** tient dans une prise de 10 min au plus, garde annoncée à sa vraie durée ; au-delà, rendre la fenêtre et revenir dans la file. La ronde passe devant, mais ne coupe pas une séance commencée.
+
 ## Taille des fenêtres selon l'usage (idée de Tom, 23/12/2026)
 
 | Usage | Taille | Comment |

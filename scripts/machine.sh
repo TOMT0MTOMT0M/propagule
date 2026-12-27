@@ -6,6 +6,7 @@
 # Les passages Rust se comptent sur toute la machine, projets confondus : ils partagent disque et mémoire.
 # « RUST: OUI » ne réserve rien : `bash scripts/rust.sh test -p <crate>` attend et prend sa place (26/12/2026).
 # « IMAGE: OUI » ne remplace pas le jeton : vue.sh, tour.sh et les bancs prennent leur place eux-mêmes.
+# « COPIE: OUI|NON » : peut-on ouvrir une copie de travail ou un agent de plus (décision 208) ?
 # Drapeau : out/studio/TOM-JOUE dans l'arbre principal, posé et retiré par le producteur.
 # Deux fenêtres pleines au plus et deux petites, surveillées (décision 171) : règle et seuils en tête de scripts/window-token.sh, qui les tient.
 # Limites : docs/studio/README.md, « La machine ».
@@ -13,6 +14,9 @@ set -u
 # Passages cargo de front : trois, moins un par grande fenêtre ouverte (décisions 170 et 171), réglé dans scripts/rust-token.sh.
 RAM_MIN="${MACHINE_RAM_MIN:-8}"           # Go libres pour lancer une compilation ou une fenêtre (décision 153)
 DISK_MIN="${MACHINE_DISK_MIN:-80}"        # Go libres sur le disque qui porte out/ (le SSD, décisions 144 et 159)
+COPY_DISK_MIN=100                        # Go libres pour ouvrir une copie : 20 de marge avant l'arrêt des compilations
+COPY_RAM_MIN=12                          # Go de mémoire libre pour ouvrir une copie ou un agent
+COPY_MAX=5                               # copies par direction
 VIDEO_MIN="${WINDOW_PHOTO_NEED:-3000}"    # Mo libres pour ouvrir une fenêtre (même seuil que window-token.sh)
 
 # Depuis ce fichier, pas depuis le dossier courant : sous out/, git ne trouve aucun dépôt, et ni TOM-JOUE ni l'alerte n'étaient vus.
@@ -51,3 +55,8 @@ elif [ -z "$video" ]; then echo "IMAGE: NON (mémoire vidéo illisible)"
 elif [ "$video" -lt "$VIDEO_MIN" ]; then echo "IMAGE: NON (moins de $VIDEO_MIN Mo de mémoire vidéo libre)"
 elif [ "$windows" -ge "$most" ]; then echo "IMAGE: ATTENTE ($windows fenêtre(s) ouverte(s) sur $most : le jeton fait patienter)"
 else echo "IMAGE: OUI"; fi
+# Copies de travail par direction : « monde 14, son 11 ».
+copies="$(git -C "$main" worktree list --porcelain 2>/dev/null | sed -n 's#^worktree .*/out/essaim/dir-\([a-z]*\)/.*#\1#p' | sort | uniq -c | sort -rn | awk '{printf "%s%s %s", (NR>1?", ":""), $2, $1}')"
+if [ -n "$room" ] && [ "$room" -lt "$COPY_DISK_MIN" ]; then echo "COPIE: NON (moins de $COPY_DISK_MIN Go libres ; ouvertes : ${copies:-aucune})"
+elif [ -n "${ram:-}" ] && [ "$ram" -lt "$COPY_RAM_MIN" ]; then echo "COPIE: NON (moins de $COPY_RAM_MIN Go de mémoire libre ; ouvertes : ${copies:-aucune})"
+else echo "COPIE: OUI, sous $COPY_MAX par direction (ouvertes : ${copies:-aucune})"; fi

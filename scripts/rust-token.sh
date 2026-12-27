@@ -20,6 +20,8 @@
 #  - Une place de plus, trois en tout au plus, quand une fenêtre en a retiré une mais que la machine a de la marge :
 #    14 Go libres, processeur occupé à moins de 60 % depuis 9 s, et aucun `rustc` en cours.
 #  - Journal : out/studio/rust.log.
+#  - Sous 80 Go libres sur le disque de out/ (celui de Windows) : le script s'arrête, code 75, « REFUSED ». Attendre ne
+#    libère rien, et un disque plein arrêterait la machine sans que Tom puisse la relancer (décision 208, 27/12).
 #  - Rien sous 8 Go de mémoire libre. Tom joue : le script s'arrête, code 75, « <RUST_VERDICT>: REFUSED ».
 # Une copie dans un arbre d'agent se renvoie à celle de l'arbre principal.
 # L'arbre principal se cherche depuis ce fichier, pas depuis le dossier courant : sous out/, qui mène au SSD,
@@ -30,6 +32,7 @@ if [ -f "$_rust_home" ] && ! [ "${BASH_SOURCE[0]}" -ef "$_rust_home" ]; then
 fi
 RUST_MAX="${MACHINE_RUST_MAX:-3}"
 RUST_RAM_MIN="${MACHINE_RAM_MIN:-8}"
+RUST_DISK_MIN="${MACHINE_DISK_MIN:-80}" # Go libres, le même seuil que machine.sh
 RUST_RAM_MORE=14
 RUST_CPU_MORE=60
 _rust_studio="${_rust_home%/scripts/*}/out/studio"
@@ -137,6 +140,11 @@ _rust_next() {
   [ -n "$fresh" ] || { fresh="$best"; _round=1; }
   _next="${fresh##* }"
 }
+# Go libres sur le disque de out/, dans _room ; vide s'il est illisible.
+_rust_disk() {
+  _room="$(df -BG "$_rust_studio" 2>/dev/null)"; _room="${_room##*$'\n'}"
+  read -r _ _ _ _room _ <<< "$_room"; _room="${_room//[!0-9]/}"
+}
 _rust_try() {
   local gate="$_rust_studio/rust.gate" k dir id _held _ram _cap _wanted=0 _busy _rustc=1 more=0 got=1
   _rust_free_ram
@@ -185,7 +193,7 @@ _rust_try() {
   return $got
 }
 rust_token_take() {
-  local who="${1:-?}" waited=0 ticket="" short=1 last _dir _next _round=0 _why="mon tour" _marked=0 _raw=0 now dir id
+  local _room who="${1:-?}" waited=0 ticket="" short=1 last _dir _next _round=0 _why="mon tour" _marked=0 _raw=0 now dir id
   who="${who//[$'\t\r\n']/ }"
   # Déjà sous une place (script appelé par un script) : la même sert, elle n'est ni reprise ni rendue ici.
   if [ -n "${PROPAGULE_RUST_PLACE:-}" ]; then
@@ -212,7 +220,14 @@ rust_token_take() {
     elif [ $((waited % 30)) -eq 0 ]; then touch -c "$ticket"; fi
     _rust_next
     if [ "$_next" != "${ticket##*/}" ]; then _why="mon tour"
-    elif _rust_try "$who"; then break; fi
+    else
+      _rust_disk
+      if [ -n "$_room" ] && [ "$_room" -lt "$RUST_DISK_MIN" ]; then
+        rm -f "$ticket"; _rust_note "! refusé, disque : $_room Go libres, $RUST_DISK_MIN au moins ($who)"
+        echo "${RUST_VERDICT:-RUST}: REFUSED ($_room Go libres sur le disque de out/, $RUST_DISK_MIN au moins : bash scripts/menage.sh --faire, puis prévenir dir-technique)"; exit 75
+      fi
+      _rust_try "$who" && break
+    fi
     [ $((waited % 60)) -eq 0 ] && echo "jeton Rust: $who attend depuis $waited s ($_why)" >&2
     sleep 3; waited=$((waited + 3))
   done
