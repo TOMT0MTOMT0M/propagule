@@ -53,12 +53,13 @@ if [ "$MODE" = "--auto" ]; then
 fi
 
 lock="$studio/menage.lock"
-if ! mkdir "$lock" 2>/dev/null; then
+own=1; [ "$named" = $'\n' ] || own=0 # copies nommées : rien de commun avec un ménage complet en cours, pas de verrou
+if [ "$own" = 1 ] && ! mkdir "$lock" 2>/dev/null; then
   if [ $(( now - $(stat -c %Y "$lock") )) -gt 3600 ]; then rmdir "$lock" 2>/dev/null; fi
   mkdir "$lock" 2>/dev/null || { echo "MÉNAGE: un autre ménage tourne déjà"; exit 0; }
 fi
 objs="$studio/menage.objets.$$"
-trap 'rm -f "$objs"; rmdir "$lock" 2>/dev/null' EXIT
+trap 'rm -f "$objs"; [ "$own" = 0 ] || rmdir "$lock" 2>/dev/null' EXIT
 git -C "$main" rev-list --objects "$W" | cut -d' ' -f1 | sort > "$objs"
 
 removed=0; kept=0; todo=0; settled=$'\n'
