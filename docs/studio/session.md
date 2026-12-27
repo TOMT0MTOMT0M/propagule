@@ -421,3 +421,36 @@ Tom est toujours absent et ne peut pas rallumer le PC. L'alerte à une seule fen
 **En cours** : « boire » et vasques (commit commun), puis ronde ; lot 1 de `dir-jeu` (perception, morsure, gueule, bestiaire, portées) ; lot 1 de `dir-creatures` (peaux R4, organes, nageoire, poil, pattes avant) ; lot 2 de `dir-monde` (huit morceaux, deux séances) ; sons de la première vague chez `dir-son`, en attente de leurs règles ; eau touchée en commit commun.
 
 **Attend Tom** : ses dix choix de gameplay ; le pilote de la carte à réinstaller ; Steam (ADR 0003 et dépendance accordés par la décision 212 ; restent le compte Steamworks à ouvrir et son oui pour télécharger le SDK de Valve) ; l'essai HEVC du film à trancher ; les arthropodes sortis du jeu (202) ; les douze plans de corps de `dir-creatures` (209, décision à elle).
+
+### 27/12, 10 h : arrêt de la journée sur ordre de Tom, note de reprise (producteur)
+
+Ordre de Tom vers 8 h 30 : « chaque direction finit ses tâches en cours et ensuite on s'arrête aujourd'hui ». Les cinq directions ont dit « fini », chacune avec sa note de reprise ; aucun programme du studio ne tourne, aucune copie de travail n'est ouverte, les files sont vides. **Rien ne repart sans un mot de Tom.**
+
+**Version jouable de Tom : `bd62b4e`**, ronde réussie à 9 h 54 (vérification, parcours 21 captures, rive 11 captures, DLL `b2f0dc7db9db`). Rondes de la nuit : `dd6bd08` réussie, `b965599` échouée (clippy sur un lot commité trop tôt), `4b521d4`, `f38983d`, `12130e4` et `bd62b4e` réussies. 84 commits depuis 3 h, branche poussée.
+
+**Entré dans cette version depuis 3 h** : boire aux vasques ; page de lignée ; corps morts ; têtes à vraie peau, pelage, robe moins noire (décision 265) ; bestiaire en 3D ; vraie pause ; noms des espèces ; portées, trois petits dont un gardé ; troupeaux qui ne disparaissent plus près de l'eau (270) ; pluie visible et air de chaque pays (271) ; horloge du pays et nuit dormie en accéléré (272) ; grandes chutes dans l'eau, image et son ; sons selon la taille, pluie qui couvre les pas. Une vie neuve commence dans le monde ouvert : l'ancienne partie n'est plus proposée (décision 214), son fichier est copié à côté.
+
+**Pas prouvé, à dire tel quel** :
+- la nuit dormie accélérée et l'aube du monde ouvert : le parcours ne les joue pas ; mesurées seulement en petite fenêtre, réglage bas, 38 s environ au lieu de 26 sur une machine chargée ;
+- la pluie de jour dans le monde ouvert, la brume du matin avec la vraie météo, le sol du gîte sous l'averse ;
+- les sons de la nuit du 27 : personne ne les a écoutés ; morsure, silence avant une charge et dormir dehors restent muets tant que `dir-jeu` ne les appelle pas ;
+- les corrections des trois échecs des tests longs : dans le code, suite longue pas rejouée ;
+- le pelage et la course en mouvement, le bestiaire à la souris et à la manette, tout coût par image.
+
+**Défauts vus sur les captures de la dernière ronde** : le joueur reste très sombre de jour (tête presque noire) et n'est qu'une silhouette la nuit ; une tache pâle reste sur le flanc de l'ailé ; le repère « Eau, 27 m » s'affiche pendant qu'on nage dans un lac ; les cartes des trois petits ne montrent que le gain, aucun prix, et les petits s'y ressemblent trop.
+
+**Premiers gestes à la reprise, par direction** (détail dans chaque note) :
+- `dir-technique` (`out/essaim/dir-technique/REPRISE.md`) : rejouer la suite longue ; les rayures fines dans l'ombre du joueur qui court.
+- `dir-jeu` (`docs/studio/dir-jeu.md`) : la soif, n° 1 (une minute perdue tue à 3 à 5 naissances sur 250, par calcul) ; le repère d'eau en nageant ; appeler les sons muets ; lots rangés : boire et nager, souches et troncs, signes avant une charge, bestiaire.
+- `dir-creatures` (`out/essaim/dir-creatures/A-REPRENDRE.md`) : les cinq lots renvoyés par le juge (robe commune, hanche, oreilles) ; le prix sur les cartes des petits ; le joueur trop sombre.
+- `dir-monde` (`out/essaim/dir-monde/REPRISE.md`) : images de la pluie et de la brume avec la vraie météo ; petits objets, ruines R1, faux reflet, colonne de la gerbe, rangés sans commit.
+- `dir-son` (`docs/studio/dir-son.md`, « Arrêt du 27/12 ») : quatre questions pour l'oreille de Tom ; naissance, révélation, se montrer, gestes avant la charge, rangés.
+
+**Multijoueur (spec 038), producteur** : M1 à M3 faits ; M4 commité des deux côtés (`52df7cc` Rust, `532c3cb` Godot), preuves `NET-AMI-ROBOT`, `NET-AMIS` et `NET-AMIS-GODOT` PASS. Rien n'a été vu à l'écran et le vrai `open_world.gd` n'a jamais passé : la preuve Godot tourne sur une doublure. À la reprise :
+1. donner à `dir-jeu` les deux correctifs à poser ensemble, `out/essaim/producteur/multi/D-open_world.patch` et `D-game.patch` (ils s'appliquaient à 8 h 35 ; à revérifier, `open_world.gd` a bougé depuis) ;
+2. essai dans le vrai jeu avec la seule fenêtre permise : le corps d'un ami à l'écran ;
+3. lot Rust : `SKY_VERSION` dans `world_stamp`, le lieu du pays par sa clé plutôt que par son rang, la perte de l'hôte comptée en temps réel (`net-amis.sh` a échoué une fois sur quatre), le défaut `species` du robot ;
+4. spec 038, hors périmètre : l'annonce d'une naissance 25 s à l'avance et l'horloge de l'hôte ; l'horloge du pays (272) est à relire contre la règle « le pays passe la nuit quand tous dorment » à plusieurs ;
+5. M5, l'écran Héberger et Rejoindre ; Steam après la réponse de Tom.
+
+**Attend Tom** : ses dix choix de `docs/propositions/gameplay-complet.md` ; oui ou non pour télécharger la crate `steamworks`, et le compte Steamworks ; le pilote de la carte à réinstaller, puis la levée de l'alerte « une seule fenêtre » (toujours posée, aucune nouvelle erreur depuis le 26/12 à 22 h 04) ; remplacer sa clé ElevenLabs, affichée cette nuit dans un journal local (rien dans le dépôt) ; dire si `python server.py` (ports 8080, 8443, 8765, hors dépôt) est à lui ; l'écoute des sons ; l'essai à la manette ; les décisions provisoires de la nuit (221, 239, 244, 248, 265 à 272).
