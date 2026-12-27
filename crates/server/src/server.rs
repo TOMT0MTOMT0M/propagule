@@ -20,6 +20,10 @@ const MAX_PACKETS_PER_CLIENT: u32 = 8;
 const COMMAND_BURST: u32 = 15;
 /// Événements gardés pour un client qui n'acquitte pas.
 const MAX_QUEUED_EVENTS: usize = 256;
+/// Événements de lien gardés si le jeu ne les lit pas.
+const MAX_LINK_EVENTS: usize = 256;
+/// Les refus, que n'importe quel inconnu provoque, n'occupent pas plus que cette part.
+const MAX_QUEUED_REFUSALS: usize = MAX_LINK_EVENTS / 2;
 /// Silence toléré, en pas.
 const TIMEOUT: u32 = 10 * TICK_HZ;
 /// Délai pour prouver, par un premier `Input`, qu'on a reçu le `Welcome`.
@@ -56,6 +60,30 @@ pub struct ServerStats {
     pub accepted_commands: u64,
     pub rejected_commands: u64,
     pub timeouts: u64,
+}
+
+/// Ce qui arrive au lien, vu de l'hôte.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ServerLink {
+    Joined {
+        player: PlayerId,
+        peer: PeerId,
+    },
+    /// Parti de lui-même.
+    Left {
+        player: PlayerId,
+        peer: PeerId,
+    },
+    /// Muet trop longtemps.
+    Lost {
+        player: PlayerId,
+        peer: PeerId,
+    },
+    /// Peut se répéter pour un même invité, qui redemande tant que le refus n'est pas arrivé.
+    Refused {
+        peer: PeerId,
+        reason: Refusal,
+    },
 }
 
 struct Session {
@@ -100,6 +128,7 @@ pub struct Server<T: Transport> {
     clock: u32,
     paused: bool,
     stats: ServerStats,
+    links: VecDeque<ServerLink>,
 }
 
 impl<T: Transport> Server<T> {
@@ -114,6 +143,7 @@ impl<T: Transport> Server<T> {
             clock: 0,
             paused: false,
             stats: ServerStats::default(),
+            links: VecDeque::new(),
         }
     }
 
@@ -127,6 +157,21 @@ impl<T: Transport> Server<T> {
 
     pub fn stats(&self) -> ServerStats {
         self.stats
+    }
+
+    /// Ce qui est arrivé au lien depuis le dernier appel. Les plus anciens faits se perdent si
+    /// personne ne les lit.
+    pub fn take_link_events(&mut self) -> Vec<ServerLink> {
+        self.links.drain(..).collect()
+    }
+
+    /// Ferme la partie : chaque client l'apprend tout de suite, ou par le silence de l'hôte si
+    /// le message se perd. Ne produit pas d'événement de lien.
+    pub fn shutdown(&mut self) {
+        let peers: Vec<PeerId> = self.sessions.keys().copied().collect();
+        for peer in peers {
+            self.close(peer);
+        }
     }
 
     /// Joueurs dont la session est établie.
@@ -194,14 +239,16 @@ impl<T: Transport> Server<T> {
             }
             Ok(ClientMessage::Bye { token }) => {
                 if self.authenticate(peer, token).is_some() {
-                    self.close(peer);
+                    if let Some(player) = self.close(peer) {
+                        self.note(ServerLink::Left { player, peer });
+                    }
                 }
             }
             Err(error) => {
                 self.stats.rejected_messages += 1;
                 if !self.sessions.contains_key(&peer) {
                     if matches!(error, DecodeError::WrongVersion(_)) {
-                        self.send(peer, &ServerMessage::Refused(Refusal::WrongVersion));
+                        self.refuse(peer, Refusal::WrongVersion);
                     }
                     self.transport.forget(peer);
                 }
@@ -213,7 +260,7 @@ impl<T: Transport> Server<T> {
         if !self.sessions.contains_key(&peer) {
             let taken = |id: &PlayerId| self.sessions.values().any(|s| s.player == *id);
             let Some(player) = (1..=self.config.max_clients).find(|id| !taken(id)) else {
-                self.send(peer, &ServerMessage::Refused(Refusal::Full));
+                self.refuse(peer, Refusal::Full);
                 self.transport.forget(peer);
                 return;
             };
@@ -264,6 +311,7 @@ impl<T: Transport> Server<T> {
             tell_species(session, &self.world);
             self.world.join(player);
             self.broadcast(peer, Event::PlayerJoined { player });
+            self.note(ServerLink::Joined { player, peer });
         }
         self.sessions.get_mut(&peer)
     }
@@ -326,14 +374,15 @@ impl<T: Transport> Server<T> {
             .collect();
         for peer in silent {
             self.stats.timeouts += 1;
-            self.close(peer);
+            if let Some(player) = self.close(peer) {
+                self.note(ServerLink::Lost { player, peer });
+            }
         }
     }
 
-    fn close(&mut self, peer: PeerId) {
-        let Some(session) = self.sessions.remove(&peer) else {
-            return;
-        };
+    /// Rend le joueur qui quitte le monde, s'il y était entré.
+    fn close(&mut self, peer: PeerId) -> Option<PlayerId> {
+        let session = self.sessions.remove(&peer)?;
         self.send(peer, &ServerMessage::Closed);
         self.transport.forget(peer);
         if session.confirmed {
@@ -341,6 +390,21 @@ impl<T: Transport> Server<T> {
             self.world.leave(player);
             self.broadcast(peer, Event::PlayerLeft { player });
         }
+        session.confirmed.then_some(session.player)
+    }
+
+    fn refuse(&mut self, peer: PeerId, reason: Refusal) {
+        self.send(peer, &ServerMessage::Refused(reason));
+        if self.links.len() < MAX_QUEUED_REFUSALS {
+            self.note(ServerLink::Refused { peer, reason });
+        }
+    }
+
+    fn note(&mut self, event: ServerLink) {
+        if self.links.len() == MAX_LINK_EVENTS {
+            self.links.pop_front();
+        }
+        self.links.push_back(event);
     }
 
     fn broadcast(&mut self, except: PeerId, event: Event) {

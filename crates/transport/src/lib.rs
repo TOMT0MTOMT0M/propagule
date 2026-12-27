@@ -7,8 +7,10 @@
 //! - [`memory`] : canal mémoire, pour le solo.
 //! - [`udp`] : UDP, pour les tests et le serveur dédié, avec latence et perte
 //!   simulées en option.
+//! - [`both`] : deux transports réunis sous un seul serveur.
 //! - [`steam`] : emplacement réservé.
 
+pub mod both;
 pub mod memory;
 pub mod steam;
 pub mod udp;

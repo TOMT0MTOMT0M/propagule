@@ -8,10 +8,11 @@ mod bot;
 mod client;
 mod interest;
 mod pacer;
+pub mod party;
 mod server;
 
 pub use bot::Bot;
-pub use client::{Client, ClientState};
+pub use client::{Client, ClientLink, ClientState, Loss};
 pub use interest::{interest_radius, observe};
 pub use pacer::Pacer;
-pub use server::{Server, ServerConfig, ServerStats};
+pub use server::{Server, ServerConfig, ServerLink, ServerStats};

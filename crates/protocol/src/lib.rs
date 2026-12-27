@@ -9,6 +9,7 @@
 //! Une recette d'espèce est un `Event` : livrée une fois, jamais dans les vues.
 
 mod messages;
+pub mod party;
 mod replica;
 mod view;
 mod wire;
