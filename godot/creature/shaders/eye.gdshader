@@ -67,6 +67,7 @@ uniform float gape = 0.0;
 
 varying vec3 local;
 varying vec3 rest;
+varying float eye_radius; // rayon du globe dans le monde
 
 vec2 lid_plane(vec3 p) {
 	vec2 q = mix(p.xy, vec2(p.y, p.x), lid_side);
@@ -90,24 +91,42 @@ float outside(vec3 p) {
 	return max(d, abs(q.x) - WIDE);
 }
 
+// Hauteur de la paupière au-dessus du globe, en rayons, à la direction `p` et à la distance `d` de
+// son bord. Au bord, elle passe sous la surface du globe : aucun jour entre les deux, de quelque côté
+// qu'on regarde. Puis l'ourlet s'arrondit, le pli de la paupière du haut le suit, et la peau
+// redescend vers la joue.
+float lid_rise(vec3 p, float d) {
+	float hem = smoothstep(-0.05, 0.09, d) * mix(0.115, 0.05, lid);
+	float tuck = max(smoothstep(0.20, 0.75, d), 1.0 - smoothstep(0.10, 0.50, p.z)) * 0.045;
+	float upper = smoothstep(0.0, 0.45, lid_plane(p).y);
+	float to_furrow = (d - 0.15) * 16.0;
+	float to_brow = (d - 0.27) * 6.0;
+	float furrow = exp(-to_furrow * to_furrow) * 0.022 * (1.0 - lid);
+	float brow = exp(-to_brow * to_brow) * mix(0.075, 0.03, lid);
+	// Fermée, les deux bords se touchent au-dessus du globe, jamais dessous.
+	return mix(-0.035, 0.015, lid) + hem - tuck * (1.0 - 0.7 * lid) + upper * (brow - furrow);
+}
+
 void vertex() {
 	local = VERTEX;
+	eye_radius = length(MODEL_MATRIX[0].xyz);
 	if (shell > 0.5) {
 		vec3 p = normalize(VERTEX);
 		float d = outside(p);
-		float rim = exp(-pow((d - 0.07) * 8.0, 2.0)) * (1.0 - 0.75 * lid);
-		// Arcade : un bourrelet au-dessus, qui avance et fait de l'ombre.
-		float brow = exp(-pow((p.y - 0.62) * 3.6, 2.0)) * smoothstep(-0.1, 0.5, p.z);
-		float r = 1.035 + 0.055 * rim + mix(0.15, 0.06, lid) * brow;
+		float r = 1.0 + lid_rise(p, d);
 		// Fermée, elle s'étale sur le pourtour : son bord passe sous la peau, on ne lit pas de disque.
 		r += 0.17 * lid * (1.0 - smoothstep(0.45, 0.95, p.z));
-		// L'arrière rentre dans la tête.
-		r = mix(0.9, r, smoothstep(-0.25, 0.2, p.z));
+		// L'arrière rentre dans la tête, toujours autour du globe.
+		r = mix(0.93, r, smoothstep(-0.25, 0.2, p.z));
 		float wrinkle = noise_d(p * 7.0).x * 0.04 * smoothstep(0.1, 0.4, d);
 		VERTEX = p * (r + wrinkle);
-		NORMAL = normalize(p + vec3(0.0, (p.y - 0.62) * brow * 1.1, 0.0));
+		// La sphère seule : le relief de l'ourlet et du pli s'ajoute par pixel.
+		NORMAL = p;
 		// Fermée, la paupière prend la lumière comme la joue : presque à plat.
 		NORMAL = normalize(mix(NORMAL, vec3(0.0, 0.0, 1.0), 0.45 * lid * smoothstep(0.0, 0.5, p.z)));
+	} else {
+		// Le dos du globe se retire : au bout d'un pédoncule, il dépassait sous la paupière.
+		VERTEX *= mix(0.84, 1.0, smoothstep(-0.10, 0.35, VERTEX.z));
 	}
 	// Les paupières closes s'aplatissent sur l'orbite (le globe avec elles) : pas de bille.
 	float flat_to = 1.0 - shut_flat * lid * step(0.0, VERTEX.z);
@@ -123,6 +142,16 @@ void vertex() {
 		vec3 slid = VERTEX + vec3(0.0, travel * held * lid, 0.0);
 		rest = (rest_place * vec4(slid, 1.0)).xyz;
 	}
+}
+
+// Normale d'une surface soulevée de `height` mètres : comme `bump`, sur une hauteur déjà connue.
+vec3 relief(vec3 view_pos, vec3 n, float height) {
+	vec3 sx = dFdx(view_pos), sy = dFdy(view_pos);
+	vec3 r1 = cross(sy, n), r2 = cross(n, sx);
+	float det = dot(sx, r1);
+	vec3 raised = abs(det) * n - sign(det) * (dFdx(height) * r1 + dFdy(height) * r2);
+	float size = length(raised);
+	return size > 1e-20 ? raised / size : n;
 }
 
 void fragment() {
@@ -189,17 +218,21 @@ void fragment() {
 				* within * lid;
 		col = col * (1.0 + 0.55 * lips) + vec3(0.010, 0.008, 0.007) * lips;
 		// Liseré au bord quand l'œil est ouvert ; fermé, il ne reste qu'un trait fin.
-		float edge = 1.0 - smoothstep(0.015, mix(0.08, 0.05, lid), max(d_lid, 0.0));
+		float edge = 1.0 - smoothstep(0.012, 0.05, max(d_lid, 0.0));
 		edge *= 1.0 - smoothstep(0.75, 0.9, abs(q.x)) * lid;
 		float open_ring = (1.0 - smoothstep(0.05, 0.3, d_lid)) * (1.0 - lid);
 		col *= 1.0 - 0.4 * open_ring;
 		float wet = smoothstep(-0.02, 0.12, soak - coat_here.y * 0.9) * smoothstep(0.02, 0.12, soak);
 		col *= mix(1.0, 0.45, wet);
 		ALBEDO = mix(clamp(col, vec3(0.004), vec3(0.9)), vec3(0.008, 0.005, 0.004), edge);
-		NORMAL = bump(VERTEX, normalize(NORMAL), rest, grad, unit_scale);
+		// L'épaisseur de la paupière : la pente de sa hauteur, au pixel près, là où le maillage
+		// n'a que quelques sommets.
+		vec3 hide_normal = relief(VERTEX, normalize(NORMAL), lid_rise(p, d_lid) * eye_radius);
+		NORMAL = bump(VERTEX, hide_normal, rest, grad, unit_scale);
 		float rough = dry_roughness + micro_tone * 0.10 + slow.x * 0.12 + crease * 0.12;
-		ROUGHNESS = clamp(mix(mix(rough, 0.16, wet), 0.35, edge), 0.12, 1.0);
-		SPECULAR = 0.3 * (1.0 - edge) * (1.0 - 0.6 * crease);
+		// Le bord touche le globe : une muqueuse, mouillée.
+		ROUGHNESS = clamp(mix(mix(rough, 0.16, wet), 0.22, edge), 0.12, 1.0);
+		SPECULAR = mix(0.3 * (1.0 - 0.6 * crease), 0.45, edge * (1.0 - lid));
 		AO = (1.0 - crease * 0.55) * (1.0 - 0.3 * open_ring);
 		AO_LIGHT_AFFECT = 0.45;
 		EMISSION = vec3(0.0);
@@ -238,6 +271,11 @@ void fragment() {
 		// Ombre de la paupière du haut sur le globe.
 		float under = smoothstep(-0.30, 0.0, d_lid);
 		ALBEDO = col * (1.0 - 0.75 * under);
+		// La larme remonte contre la paupière du bas : un liseré qui accroche le ciel.
+		vec2 slit = lid_plane(p);
+		float tear = smoothstep(-0.09, -0.02, d_lid) * smoothstep(0.0, -0.2, slit.y) * (1.0 - lid);
+		vec3 rise = mat3(VIEW_MATRIX * MODEL_MATRIX) * mix(vec3(0.0, 1.0, 0.0), vec3(1.0, 0.0, 0.0), lid_side);
+		NORMAL = normalize(normalize(NORMAL) + rise / max(length(rise), 1e-6) * 0.7 * tear);
 		ROUGHNESS = 0.03;
 		SPECULAR = 0.5;
 		SSS_STRENGTH = 0.0;

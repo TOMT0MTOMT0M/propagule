@@ -576,6 +576,61 @@ const COVERS := {
 		"edge_amount": 0.35,
 		"mottle": 0.3,
 	},
+	# Cuirasse du tatou (`cuticle.gd`, `shields`) : deux boucliers, des bandes, le reste à petites écailles.
+	"banded":
+	{
+		"armour": 1,
+		"plate_size": 0.016,
+		"plate_depth": 0.10,
+		"plate_edge": 0.30,
+		"plate_jitter": 0.7,
+		"mosaic": 0.0,
+		"micro_ratio": 3.0,
+		"micro_depth": 0.05,
+		"dry_roughness": 0.65,
+		"scatter": 0.15,
+		"translucency": 0.15,
+		"dust": 0.16,
+		"mark_amount": 0.10,
+		"mark_soft": 0.20,
+		"edge_amount": 0.0,
+		"mottle": 0.16,
+	},
+	# Carapace de la tortue (de même) : grands écussons alignés sur le dos.
+	"scuted":
+	{
+		"armour": 2,
+		"plate_size": 0.026,
+		"plate_depth": 0.13,
+		"plate_edge": 0.28,
+		"plate_jitter": 0.8,
+		"mosaic": 0.0,
+		"micro_ratio": 4.0,
+		"micro_depth": 0.05,
+		"dry_roughness": 0.60,
+		"scatter": 0.15,
+		"translucency": 0.15,
+		"dust": 0.14,
+		"mark_amount": 0.18,
+		"mark_soft": 0.16,
+		"edge_amount": 0.0,
+		"mottle": 0.18,
+	},
+	# Cuticule d'arthropode : lisse, coupée aux seuls segments et articulations (`cuticle.gd`).
+	"cuticle":
+	{
+		"cuticle": 1.0,
+		"plate_size": 0.02,
+		"plate_depth": 0.0,
+		"micro_depth": 0.0,
+		"dry_roughness": 0.27,
+		"scatter": 0.05,
+		"translucency": 0.1,
+		"dust": 0.22,
+		"mark_amount": 0.0,
+		"edge_amount": 0.0,
+		"mottle": 0.22,
+	},
 	# Verrues : gros tubercules serrés sur le dos et les flancs.
 	"warts":
 	{
@@ -594,6 +649,15 @@ const COVERS := {
 		"mottle": 0.55,
 	},
 }
+## Le dessin de la cuirasse par stature : le tatou est le seul `armoured`, la tortue la seule `squat` à plaques.
+## Toute autre bête à plaques garde le pavage.
+const ARMOURED := {"armoured": "banded", "squat": "scuted"}
+## Statures d'arthropodes : leurs plaques sont une cuticule, pas un pavage.
+const JOINTED: Array[String] = ["crown", "hexapod", "myriapod"]
+## Clarté la plus haute du fond d'une cuticule.
+const CUTICLE_BRIGHTEST := 0.42
+## Motif de la robe vers la marque de chaque segment (`plate_mark` du shader).
+const MOTIFS: Array[String] = ["", "bands", "spots", "mesh"]
 ## Les clés de `COVERS` qui sont des longueurs relatives au corps.
 const COVER_LENGTHS: Array[String] = [
 	"fold_size", "fold_depth", "plate_size", "wart_size", "bead_size"
@@ -684,6 +748,10 @@ static func species(species: Dictionary, size: float) -> Dictionary:
 	var depth := _part(hide, "depth_pm")
 	var gloss := _part(hide, "gloss_pm")
 	var density := _part(hide, "density_pm")
+	if cover == "plates" and str(species.get("stature", "")) in JOINTED:
+		cover = "cuticle"
+	elif cover == "plates":
+		cover = ARMOURED.get(str(species.get("stature", "")), cover)
 	if cover == "down" and species.has("fur"):
 		# La fourrure du milieu (0 à 3) prime sur le tirage de la robe.
 		density = clampf(float(species["fur"]) / 3.0, 0.0, 1.0)
@@ -713,8 +781,19 @@ static func species(species: Dictionary, size: float) -> Dictionary:
 			skin["freckles"] = lerpf(0.2, 1.0, density)
 		"warts":
 			skin["wart_density"] = lerpf(0.45, 0.98, density)
+		"banded", "scuted":
+			# Corne mate, à peine marquée par la robe.
+			skin["dry_roughness"] = lerpf(0.70, 0.60, gloss)
+			look["bands_drawn"] = density
 		"plates":
 			skin["plate_jitter"] = lerpf(0.25, 0.85, density)
+		"cuticle":
+			# Lisse et vernie, ou mate et finement grenue.
+			var matt := density > 0.62
+			skin["dry_roughness"] = lerpf(0.74, 0.64, gloss) if matt else lerpf(0.35, 0.21, gloss)
+			skin["cuticle_grain"] = lerpf(0.10, 0.22, depth) if matt else 0.02
+			skin["hatch"] = 0.5 if matt else 1.0
+			skin["plate_mark"] = maxi(MOTIFS.find(str(hide.get("motif", ""))), 0)
 		"leather":
 			skin["fold_across"] = lerpf(1.6, 3.6, density)
 	skin["mark_level"] = 0.50
@@ -722,6 +801,17 @@ static func species(species: Dictionary, size: float) -> Dictionary:
 	skin["belly_soft"] = 0.13
 	look["skin"] = skin
 	_wear(look, hide)
+	if cover == "cuticle":
+		# Le motif reste dans le ton du fond.
+		var ground: Color = skin["color_base"]
+		# Une cuticule est sombre à moyenne : une robe claire y ferait de la porcelaine.
+		if ground.v > CUTICLE_BRIGHTEST:
+			ground = Color.from_hsv(ground.h, minf(ground.s * 1.35 + 0.08, 0.8), CUTICLE_BRIGHTEST)
+			skin["color_base"] = ground
+		# Le liseré reste dans le ton du fond, à peine teinté par l'accent.
+		skin["color_cuff"] = ground.lightened(0.14).lerp(skin["color_mark"], 0.10)
+		skin["color_mark"] = ground.darkened(0.5) if ground.v > 0.3 else ground.lightened(0.16)
+		skin["color_belly"] = ground.lerp(skin["color_belly"], 0.25)
 	if cover == "slick" or str(species.get("habitat", "")) == "amphibious":
 		# Peau d'amphibien : la limite entre dos et ventre est haute et franche.
 		skin["belly_level"] = 0.46
@@ -732,7 +822,7 @@ static func species(species: Dictionary, size: float) -> Dictionary:
 		look["down"] = int(lerpf(9000.0, 48000.0, density))
 		# `LivingSkin` borne le brin à 65 mm.
 		look["down_length"] = minf(lerpf(0.03, 0.065, density) * size, 0.055)
-		# Le poil ne tient qu'au dos : de la teinte de la peau, sa limite ne se voit pas.
+		# De la teinte de la peau : là où le poil se raréfie, sa limite ne se voit pas.
 		look["down_root"] = base
 		look["down_tip"] = base.lerp(accent, 0.15).lightened(lerpf(0.08, 0.2, density))
 	return look

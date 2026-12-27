@@ -107,7 +107,7 @@ impl Habitat {
 pub struct Climate {
     pub habitat: Habitat,
     pub fat: u8,
-    /// Sans effet là où aucune bête ne porte de duvet.
+    /// Longueur et densité du poil ; sans effet sur une bête qui n'en porte pas.
     pub fur: u8,
     /// Longueur des pattes et de tout ce qui dépasse.
     pub limbs: u8,
@@ -160,7 +160,9 @@ pub(crate) struct Milieu {
     sole: i32,
     web: i32,
     swims: bool,
-    /// Cuirasse que tous y portent, en millièmes du rayon du corps.
+    /// Au sec, la peau d'un amphibien est à verrues plutôt que lisse.
+    dry: bool,
+    /// Cuirasse que tous y portent, sauf sous le poil ou le mucus, en millièmes du rayon du corps.
     pub shell_pm: u32,
     covers: &'static [Cover],
     /// Ni rouge orangé vif ni jaune d'or vif.
@@ -172,26 +174,33 @@ pub(crate) struct Milieu {
 }
 
 impl Milieu {
-    pub(crate) fn wears(&self, cover: Cover) -> bool {
+    fn wears(&self, cover: Cover) -> bool {
         self.covers.contains(&cover)
     }
 
-    /// La matière de la peau : le duvet dès que la fourrure le demande, des plaques ou des écailles
-    /// sur une cuirasse, sinon une de celles du milieu.
-    pub(crate) fn cover(&self, rng: &mut SplitMix64, fur: u8, armoured: bool) -> Cover {
-        if fur >= 2 && self.wears(Cover::Down) {
+    /// La matière de la peau : une de celles du bâti (`worn`), que ce milieu porte aussi. Le poil dès que
+    /// la fourrure le demande. Si aucune ne va, l'animal garde sa matière ordinaire : une tortue des glaces
+    /// a ses écussons, dans les couleurs de la glace. Deux nuances : une peau nue (le cuir d'abord) ne se
+    /// couvre de poil qu'au froid, et un triton au sec a des verrues.
+    pub(crate) fn cover(&self, rng: &mut SplitMix64, worn: &[Cover], fur: u8) -> Cover {
+        if fur >= 2 && worn.contains(&Cover::Down) {
             return Cover::Down;
         }
-        let hard = |c: &Cover| matches!(c, Cover::Plates | Cover::Scales);
-        let fits = |c: &&Cover| **c != Cover::Down || fur > 0;
-        let some: Vec<Cover> = self.covers.iter().filter(fits).copied().collect();
-        let shells: Vec<Cover> = some.iter().filter(|c| hard(c)).copied().collect();
-        match (armoured && !shells.is_empty(), some.is_empty()) {
-            (true, _) => pick(rng, &shells),
-            // Un milieu de duvet, sans fourrure demandée : la peau nue.
-            (_, true) => Cover::Leather,
-            _ => pick(rng, &some),
+        let furry = fur > 0 && worn[0] != Cover::Leather;
+        let fits = |c: &&Cover| self.wears(**c) && (**c != Cover::Down || furry);
+        let some: Vec<Cover> = worn.iter().filter(fits).copied().collect();
+        if some.is_empty() && self.dry && worn.contains(&Cover::Warts) {
+            Cover::Warts
+        } else if some.is_empty() {
+            worn[0]
+        } else {
+            pick(rng, &some)
         }
+    }
+
+    /// Des bêtes à plaques ou à écailles y vivent : la défense y épaissit la cuirasse.
+    pub(crate) fn hardens(&self) -> bool {
+        self.wears(Cover::Plates) || self.wears(Cover::Scales)
     }
 }
 
@@ -203,6 +212,7 @@ const PLAIN: Milieu = Milieu {
     sole: 100,
     web: 0,
     swims: false,
+    dry: false,
     shell_pm: 0,
     covers: &[Cover::Leather],
     grounds: &[],
@@ -306,6 +316,7 @@ const MILIEUX: [Milieu; 13] = [
     },
     // Prairie : paille, bruns, longues pattes, petits pieds durs.
     Milieu {
+        dry: true,
         fat: (0, 1),
         fur: (0, 1),
         limbs: (2, 3),
@@ -340,6 +351,7 @@ const MILIEUX: [Milieu; 13] = [
     },
     // Savane : sable, bruns.
     Milieu {
+        dry: true,
         mass: (15, 60),
         fat: (0, 1),
         fur: (0, 1),
@@ -358,6 +370,7 @@ const MILIEUX: [Milieu; 13] = [
     },
     // Désert : sable, ocre pâle, quelques bêtes de roche sombre, peu de motif.
     Milieu {
+        dry: true,
         mass: (0, 22),
         fat: (0, 0),
         limbs: (3, 3),

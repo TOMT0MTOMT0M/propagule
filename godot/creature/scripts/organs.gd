@@ -13,6 +13,9 @@ const Tones := preload("res://creature/scripts/coat_tones.gd")
 const GRID := 14.0
 ## Part d'une lueur qui reste en plein jour, quand elle n'est faite que pour l'ombre.
 const DAY_GLOW := 0.08
+## Ce qu'est un sommet d'appendice, dans CUSTOM0.w : 0, un ruban ; un tube ; une peau de crête.
+const TUBE := 1.0
+const WEB := 2.0
 
 var _points: PackedVector3Array
 var _normals: PackedVector3Array
@@ -77,6 +80,68 @@ func setup(
 	# Une espèce tirée garde ses yeux là où sa recette les met, sans visage ajouté.
 	if mast_face:
 		_plan_face(data)
+
+
+## Comme `nearest`, parmi les seuls sommets que porte un des os `held` et à moins de `reach` : une
+## pièce du flanc ne se plante pas dans le doigt d'aile qui le frôle. Rien de tel : le plus proche.
+func nearest_on(at: Vector3, held: PackedInt32Array, reach: float) -> int:
+	var low: PackedVector3Array = _grid["low"]
+	var items: Array[PackedInt32Array] = _grid["items"]
+	var side: Vector3 = Vector3.ONE * _grid["side"]
+	var best := -1
+	var away := reach * reach
+	for c in low.size():
+		if at.distance_squared_to(at.clamp(low[c], low[c] + side)) > away:
+			continue
+		for i in items[c]:
+			var d := _points[i].distance_squared_to(at)
+			if d < away and held.has(bone_of(i)):
+				away = d
+				best = i
+	return best if best >= 0 else nearest(at)
+
+
+## Le pied d'une pièce sous `guess` : `at`, le sommet qui la porte ; `place`, le point de la peau ;
+## `normal`. La place glisse à plat autour du sommet : une rangée de pieds reste une ligne, elle ne
+## saute pas d'un sommet à l'autre.
+func settle(guess: Vector3, held: PackedInt32Array, reach: float) -> Dictionary:
+	var i := nearest_on(guess, held, reach)
+	var n := _normals[i]
+	var slip := guess - _points[i]
+	slip -= n * slip.dot(n)
+	var most: float = float(_grid["side"]) * 0.12
+	return {"at": i, "place": _points[i] + slip.limit_length(most), "normal": n}
+
+
+## Point d'une chaîne d'os à `at` mètres de son début : `center`, `radius`, `ahead` (le sens de la
+## chaîne) et `dorsal`, le côté du dos : au-dessus d'un tronc couché, derrière un cou dressé.
+static func along_bones(plan: RefCounted, chain: PackedInt32Array, at: float) -> Dictionary:
+	var left := maxf(at, 0.0)
+	for k in chain.size():
+		var bone: RefCounted = plan.bones[chain[k]]
+		var length: float = bone.length()
+		if left > length and k < chain.size() - 1:
+			left -= length
+			continue
+		var t := clampf(left / maxf(length, 0.0001), 0.0, 1.0)
+		var from: Vector3 = bone.head
+		var to: Vector3 = bone.tail
+		var ahead := (to - from).normalized()
+		var dorsal := Vector3(0.0, ahead.z, -ahead.y)
+		return {
+			"center": from.lerp(to, t),
+			"radius": lerpf(bone.radius_head, bone.radius_tail, t),
+			"ahead": ahead,
+			"dorsal": dorsal.normalized() if dorsal.length() > 0.01 else Vector3.UP
+		}
+	return {"center": Vector3.ZERO, "radius": 0.1, "ahead": Vector3.BACK, "dorsal": Vector3.UP}
+
+
+static func chain_length(plan: RefCounted, chain: PackedInt32Array) -> float:
+	var total := 0.0
+	for i in chain:
+		total += plan.bones[i].length()
+	return total
 
 
 ## Range les sommets par case : `side`, le côté d'une case ; `low`, le coin bas de chaque case
@@ -195,6 +260,7 @@ func material(name: String, values: Dictionary, sail := false) -> void:
 		"n": PackedVector3Array(),
 		"uv": PackedVector2Array(),
 		"uv2": PackedVector2Array(),
+		"t": PackedFloat32Array(),
 		"c": PackedFloat32Array(),
 		"b": PackedInt32Array(),
 		"w": PackedFloat32Array(),
@@ -266,40 +332,227 @@ func bristle(
 			m.i.append_array([a, a + 1, a + 2, a + 1, a + 3, a + 2])
 
 
-## Une vibrisse : tube fin, effilé jusqu'au rien, courbé par `bend` (en longueurs) et planté dans
-## la peau. Vue de n'importe où, elle reste ronde, jamais en planche.
-func whisker(
-	name: String, at: int, way: Vector3, bend: Vector3, length: float, width: float
+## Tube fermé, rond sous tous les angles, le long de `path` (places au repos, pied enfoncé dans la
+## peau). `seats` : le sommet qui porte chaque anneau, ou un seul pour tous ; `radii` et `soft` :
+## rayon et souplesse de chaque anneau (0 au pied, 1 au bout). Le shader rend `way * length * soft`,
+## retiré ici : deux tubes de mêmes `way`, `length` et `phase` bougent d'un seul tenant.
+func tube(
+	name: String,
+	seats: PackedInt32Array,
+	path: PackedVector3Array,
+	radii: PackedFloat32Array,
+	soft: PackedFloat32Array,
+	way: Vector3,
+	length: float,
+	phase: float,
+	sides := 6
 ) -> void:
 	var m: Dictionary = _mesh[name]
 	var first: int = m.v.size()
-	var phase := _random.randf() * TAU
-	way = way.normalized()
-	var side := way.cross(Vector3.UP if absf(way.y) < 0.9 else Vector3.RIGHT).normalized()
-	var other := way.cross(side)
-	var root := _points[at] - _normals[at] * width
-	const RINGS := 12
-	const SIDES := 5
-	for k in RINGS + 1:
-		var s := float(k) / RINGS
-		var w := width * 0.5 * (1.0 - 0.9 * s)
-		for e in SIDES + 1:
-			var turn := TAU * e / SIDES
-			var round := (side * cos(turn) + other * sin(turn)) * w
+	var last := path.size() - 1
+	var turn := Vector3.ZERO
+	for k in last + 1:
+		var ahead := (path[mini(k + 1, last)] - path[maxi(k - 1, 0)]).normalized()
+		if k == 0:
+			turn = ahead.cross(Vector3.UP if absf(ahead.y) < 0.9 else Vector3.RIGHT)
+		# Porté d'un anneau au suivant : le tube ne se vrille pas.
+		turn = (turn - ahead * turn.dot(ahead)).normalized()
+		var other := ahead.cross(turn)
+		var at := seats[mini(k, seats.size() - 1)]
+		var center := path[k] - way * length * soft[k]
+		for e in sides + 1:
+			var angle := TAU * e / sides
+			var out := turn * cos(angle) + other * sin(angle)
 			_vertex(
 				m,
 				at,
-				root + round + bend * length * s * s,
+				center + out * radii[k],
 				way,
-				Vector2(float(e) / SIDES, s),
-				Vector2(length, phase)
+				Vector2(float(e) / sides, soft[k]),
+				Vector2(length, phase),
+				Vector3.ZERO,
+				out,
+				TUBE
 			)
-		if k == RINGS:
+		if k == last:
 			continue
-		for e in SIDES:
-			var a := first + k * (SIDES + 1) + e
-			var b := a + SIDES + 1
+		for e in sides:
+			var a := first + k * (sides + 1) + e
+			var b := a + sides + 1
 			m.i.append_array([a, a + 1, b, a + 1, b + 1, b])
+
+
+## Une vibrisse : tube fin, effilé jusqu'au rien, courbé par `bend` (en longueurs) et planté dans
+## la peau.
+func whisker(
+	name: String, at: int, way: Vector3, bend: Vector3, length: float, width: float
+) -> void:
+	const RINGS := 12
+	var phase := _random.randf() * TAU
+	way = way.normalized()
+	var root := _points[at] - _normals[at] * width
+	var path := PackedVector3Array()
+	var radii := PackedFloat32Array()
+	var soft := PackedFloat32Array()
+	for k in RINGS + 1:
+		var s := float(k) / RINGS
+		path.append(root + (way * s + bend * s * s) * length)
+		# Un pied un peu renflé : le poil sort d'un follicule.
+		radii.append(width * 0.5 * (1.0 - 0.9 * s + 0.9 * exp(-s * 26.0)))
+		soft.append(s)
+	tube(name, PackedInt32Array([at]), path, radii, soft, way, length, phase, 5)
+
+
+## Un panache de branchie : une tige ronde et charnue, courbée par `bend` (en longueurs), et deux
+## rangs de filaments fins qui en partent sur toute sa longueur. `seat` : `settle`.
+func plume(
+	stem: String,
+	fringe: String,
+	seat: Dictionary,
+	way: Vector3,
+	bend: Vector3,
+	length: float,
+	width: float,
+	barbs: int
+) -> void:
+	const RINGS := 9
+	var phase := _random.randf() * TAU
+	way = way.normalized()
+	var seats := PackedInt32Array([seat["at"]])
+	var out: Vector3 = seat["normal"]
+	var root: Vector3 = seat["place"] - out * width * 0.6
+	var path := PackedVector3Array()
+	var radii := PackedFloat32Array()
+	var soft := PackedFloat32Array()
+	for k in RINGS + 1:
+		var s := float(k) / RINGS
+		path.append(root + (way * s + bend * s * s) * length)
+		radii.append(width * 0.5 * (0.2 + 0.8 * pow(1.0 - s, 0.8) + 0.8 * exp(-s * 12.0)))
+		soft.append(s)
+	tube(stem, seats, path, radii, soft, way, length, phase, 7)
+	for k in barbs:
+		for side: float in [-1.0, 1.0]:
+			var s := lerpf(0.14, 0.97, (k + _random.randf() * 0.7) / barbs)
+			var ahead := (way + bend * 2.0 * s).normalized()
+			var rank := ahead.cross(out)
+			# Une tige qui part droit de la peau : n'importe quel travers convient.
+			rank = rank.normalized() if rank.length() > 0.05 else ahead.cross(Vector3.UP)
+			var lean := ahead * 0.6 + rank * side * 0.9 + Vector3.DOWN * 0.35
+			lean += Vector3(_random.randfn(), _random.randfn(), _random.randfn()) * 0.12
+			var long := (
+				length * 0.34 * sin(PI * lerpf(0.2, 0.88, s)) * _random.randf_range(0.75, 1.1)
+			)
+			var from := root + (way * s + bend * s * s) * length
+			var ways := lean.normalized() * long
+			var give := minf(long / length, 0.4) * 0.8
+			tube(
+				fringe,
+				seats,
+				PackedVector3Array(
+					[from, from + ways * 0.5, from + ways + Vector3.DOWN * long * 0.14]
+				),
+				PackedFloat32Array([width * 0.075, width * 0.055, width * 0.015]),
+				PackedFloat32Array([s, s + give * 0.45, s + give]),
+				way,
+				length,
+				phase,
+				3
+			)
+
+
+## Bourrelet de peau à demi enfoui, qui suit `guesses` le long du corps : la lèvre d'une fente.
+## `lift` : ce qui en sort, en rayons.
+func welt(
+	name: String,
+	guesses: PackedVector3Array,
+	held: PackedInt32Array,
+	reach: float,
+	radius: float,
+	lift: float
+) -> void:
+	var seats := PackedInt32Array()
+	var path := PackedVector3Array()
+	var radii := PackedFloat32Array()
+	var soft := PackedFloat32Array()
+	for k in guesses.size():
+		var seat := settle(guesses[k], held, reach)
+		var t := float(k) / maxi(guesses.size() - 1, 1)
+		var r := radius * sqrt(sin(PI * lerpf(0.03, 0.97, t)))
+		var place: Vector3 = seat["place"] + seat["normal"] * r * lift
+		# Deux points au même endroit n'ont pas de sens entre eux.
+		if not path.is_empty() and place.distance_to(path[-1]) < radius * 0.05:
+			continue
+		seats.append(seat["at"])
+		path.append(place)
+		radii.append(r)
+		soft.append(0.0)
+	if path.size() < 3:
+		return
+	var way := (path[-1] - path[0]).normalized()
+	tube(name, seats, path, radii, soft, way, 0.0, 0.0, 6)
+
+
+## Une crête : la peau du dos se soulève en deux joues qui se rejoignent, portées par des rayons
+## ronds qui la dépassent. `line` : les pieds (`settle`), `cuts` par intervalle entre deux rayons ;
+## `ways` : la pousse à chaque pied ; `heights` : la hauteur de chaque rayon, en mètres ; `thick` :
+## demi-épaisseur au pied.
+func crest(
+	name: String,
+	line: Array[Dictionary],
+	ways: PackedVector3Array,
+	heights: PackedFloat32Array,
+	cuts: int,
+	thick: float
+) -> void:
+	const ROWS := 6
+	var m: Dictionary = _mesh[name]
+	var tall := PackedFloat32Array()
+	for k in line.size():
+		var ray := mini(k / cuts, heights.size() - 1)
+		var part := float(k % cuts) / cuts
+		var next := heights[mini(ray + 1, heights.size() - 1)]
+		# Entre deux rayons, le bord libre se creuse.
+		tall.append(lerpf(heights[ray], next, part) * (1.0 - 0.24 * sin(PI * part)))
+	for side: float in [-1.0, 1.0]:
+		var first: int = m.v.size()
+		var out := Vector3(side, 0.15, 0.0).normalized()
+		for k in line.size():
+			var root: Vector3 = line[k]["place"] - line[k]["normal"] * thick * 0.5
+			for r in ROWS + 1:
+				var s := float(r) / ROWS
+				var half := thick * (0.06 + 0.94 * pow(1.0 - s, 2.6))
+				_vertex(
+					m,
+					line[k]["at"],
+					root + Vector3(side * half, 0.0, 0.0),
+					ways[k],
+					Vector2(float(k) / cuts, s),
+					Vector2(tall[k], k * 0.4 / cuts),
+					Vector3.ZERO,
+					out,
+					WEB
+				)
+			if k == line.size() - 1:
+				continue
+			for r in ROWS:
+				var a := first + k * (ROWS + 1) + r
+				var b := a + ROWS + 1
+				m.i.append_array([a, a + 1, b, a + 1, b + 1, b])
+	for ray in heights.size():
+		var k := ray * cuts
+		var high := heights[ray]
+		if k >= line.size() or high < thick * 0.5:
+			continue
+		var root: Vector3 = line[k]["place"] - line[k]["normal"] * thick * 0.5
+		var path := PackedVector3Array()
+		var radii := PackedFloat32Array()
+		var soft := PackedFloat32Array()
+		for s: float in [0.0, 0.2, 0.45, 0.7, 0.9, 1.08]:
+			path.append(root + ways[k] * high * s)
+			radii.append(thick * (0.05 + 0.33 * pow(1.0 - s / 1.08, 0.8)))
+			soft.append(s)
+		var seats := PackedInt32Array([line[k]["at"]])
+		tube(name, seats, path, radii, soft, ways[k], high, ray * 0.4, 5)
 
 
 ## Membrane tendue d'un bout à l'autre d'une ligne de sommets ; `heights` en mètres.
@@ -325,6 +578,8 @@ func sail(name: String, line: PackedInt32Array, heights: PackedFloat32Array, way
 				m.i.append_array([a, a + 1, a + 2, a + 1, a + 3, a + 2])
 
 
+## `out` : la vraie normale de la peau de la pièce, pour un `TUBE` ou une `WEB` (NORMAL, elle, porte
+## la pousse).
 func _vertex(
 	m: Dictionary,
 	at: int,
@@ -332,9 +587,15 @@ func _vertex(
 	way: Vector3,
 	uv: Vector2,
 	uv2: Vector2,
-	clump := Vector3.ZERO
+	clump := Vector3.ZERO,
+	out := Vector3.ZERO,
+	kind := 0.0
 ) -> void:
-	m.c.append_array([clump.x, clump.y, clump.z])
+	if kind == 0.0:
+		# Le shader ne la lit pas : un travers quelconque.
+		out = way.cross(Vector3.UP if absf(way.y) < 0.9 else Vector3.RIGHT).normalized()
+	m.t.append_array([out.x, out.y, out.z, 1.0])
+	m.c.append_array([clump.x, clump.y, clump.z, kind])
 	m.v.append(place)
 	m.n.append(way)
 	m.uv.append(uv)
@@ -354,6 +615,7 @@ func finish() -> void:
 		arrays.resize(Mesh.ARRAY_MAX)
 		arrays[Mesh.ARRAY_VERTEX] = m.v
 		arrays[Mesh.ARRAY_NORMAL] = m.n
+		arrays[Mesh.ARRAY_TANGENT] = m.t
 		arrays[Mesh.ARRAY_TEX_UV] = m.uv
 		arrays[Mesh.ARRAY_TEX_UV2] = m.uv2
 		arrays[Mesh.ARRAY_CUSTOM0] = m.c
@@ -361,7 +623,7 @@ func finish() -> void:
 		arrays[Mesh.ARRAY_WEIGHTS] = m.w
 		arrays[Mesh.ARRAY_INDEX] = m.i
 		var mesh := ArrayMesh.new()
-		var format := Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+		var format := Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, format)
 		var node := MeshInstance3D.new()
 		node.mesh = mesh
@@ -520,9 +782,16 @@ func bone_of(at: int) -> int:
 	return _bones[best]
 
 
-## Poche molle. `voice` : elle gonfle au cri ; `beat` : part qui suit le souffle.
+## Poche molle. `voice` : elle gonfle au cri ; `beat` : part qui suit le souffle. `lean` : couchée
+## sur la peau, `radii` en travers, en épaisseur puis vers l'avant ; sinon dans les axes du corps.
 func sac(
-	at: int, radii: Vector3, sink: float, values: Dictionary, voice: float, beat: float
+	at: int,
+	radii: Vector3,
+	sink: float,
+	values: Dictionary,
+	voice: float,
+	beat: float,
+	lean := false
 ) -> void:
 	# Aucune poche sur le mât : elle couvrirait le visage.
 	if bone_of(at) == _mast:
@@ -542,7 +811,7 @@ func sac(
 	node.mesh = ball
 	node.material_override = skin
 	var place := _points[at] - _normals[at] * sink
-	pin(node, bone_of(at), Transform3D(Basis(), place))
+	pin(node, bone_of(at), Transform3D(_lying(_normals[at]) if lean else Basis(), place))
 	_sacs.append(
 		{
 			"node": node,
@@ -557,6 +826,15 @@ func sac(
 			"pace": Vector3.ZERO
 		}
 	)
+
+
+## Repère posé sur la peau : Y le long de `up`, Z vers l'avant du corps.
+static func _lying(up: Vector3) -> Basis:
+	var fore := Vector3.BACK - up * up.z
+	if fore.length() < 0.2:
+		fore = Vector3.UP - up * up.y
+	fore = fore.normalized()
+	return Basis(up.cross(fore), up, fore)
 
 
 ## Un œil qui cligne : sa matière est à lui seul.

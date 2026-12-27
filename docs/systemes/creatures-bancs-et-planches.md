@@ -25,6 +25,14 @@ Forme générale (Git Bash), arguments de la scène après `--` :
 | `locomotion/veil_film.tscn` | douze vignettes des ailes et des chairs |
 | `scenes/creature_proof.tscn` | studio photo de peaux fixes précalculées |
 
+## Shaders des bancs seulement
+
+Aucun ne sert dans le jeu.
+
+- `godot/creature/shaders/hair.gdshader` : le duvet des peaux fixes, un ruban courbé par instance. Appelé par `creature_proof.gd` (`_hair`), pour la seule créature 1 (`hair` = 18 000 dans `skin_presets.gd`). Réglages : `width`, `root_color`, `tip_color`. Limite : ni vent, ni eau, ni os ; le pelage du jeu est `down.gdshader` ([peau](creatures-peau.md)).
+- `godot/creature/shaders/studio_sky.gdshader` : le ciel du studio photo, une boîte à lumière et une bande froide sur fond sombre. Appelé par `creature_proof.gd` (`_environment`). Réglages : `tint`, `level`. Limite : place et taille des lumières écrites dans le shader.
+- `godot/locomotion/shaders/soil.gdshader` : le sol d'essai, terre sèche et mousse rase sur le plat. Appelé par `locomotion/ground.gd`, que chargent `locomotion_proof.gd`, les films qui en héritent et `creature_proof.gd` (corps qui marchent). Réglage : la texture `grain`. Limite : couleurs écrites dans le shader, ni pluie ni trace ; le sol du jeu est ailleurs ([sol du monde](sol-du-monde.md)).
+
 ## Touches de `locomotion_proof`
 
 ZQSD ou flèches ; Maj courir ; Espace sauter, tenu : voler ; Ctrl piquer ou plonger ; X freiner ; souris et molette ; V crier ; 1 à 7 ou Tab changer de corps ; B voir les appuis ; Échap libère la souris. Manette : stick gauche, gâchettes, A, B, X, Y.

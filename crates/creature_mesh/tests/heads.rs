@@ -289,11 +289,16 @@ fn the_head_follows_the_plan() {
     let mut wrong: Vec<String> = Vec::new();
     let (mut hoofed, mut cats, mut tubes) = (0, 0, 0);
     let hoofs = ["courser", "camelid", "rooter", "sloper", "duiker", "hulk"];
-    for breed in hoofs.into_iter().chain(["stalker", "weasel", "badger"]) {
-        for species in named(breed, 60).iter().filter(|s| s.front.is_skull()) {
+    // Tous les bâtis à avant court, sauf ceux qui ont un bec : un arrondi rare ne se voit qu'au nombre.
+    let clawed = [
+        "stalker", "weasel", "badger", "hound", "prowler", "otter", "burrower", "jerboa", "glider",
+    ];
+    for breed in hoofs.into_iter().chain(clawed) {
+        let hoof = hoofs.contains(&breed);
+        let seeds = if hoof { 60 } else { 300 };
+        for species in named(breed, seeds).iter().filter(|s| s.front.is_skull()) {
             let kind = face(&species.recipe).unwrap().kind;
-            let hoof = hoofs.contains(&breed);
-            let cat = breed == "stalker"
+            let cat = !hoof
                 && species.front == Front::Short
                 && species.recipe.diet() == Some(Diet::Omnivore);
             let tube = !hoof && species.front == Front::Taper;
@@ -313,7 +318,10 @@ fn the_head_follows_the_plan() {
         }
     }
     let tried = (hoofed, cats, tubes);
-    assert!(hoofed > 100 && cats > 5 && tubes > 10, "too few: {tried:?}");
+    assert!(
+        hoofed > 100 && cats > 500 && tubes > 100,
+        "too few: {tried:?}"
+    );
     let few = &wrong[..wrong.len().min(12)];
     assert!(
         wrong.is_empty(),

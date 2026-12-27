@@ -108,6 +108,10 @@ Galets : on ne creuse pas, on déplace. Seule une force de plus de 700 N marque 
 
 Les éjectas sont des mottes rondes posées une par case, au hasard : un bruit seuillé donnait des pavés alignés.
 
+### L'ancienne empreinte des bancs
+
+`godot/locomotion/shaders/print.gdshader` : une tache sombre à trois doigts, posée à plat sur le sol. Appelé par `locomotion_proof.gd` (`_build_prints`, 600 traces au plus) et les films qui en héritent, jamais par le jeu. Aucun réglage. Limite : même forme pour tous les pieds, sans creux ni bourrelet.
+
 ## Limites
 
 - La carte fait quelques millimètres à 1,2 cm par point (monde ouvert) : une griffe fine d'un petit corps s'y arrondit.

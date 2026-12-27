@@ -23,7 +23,8 @@ pub struct Sheet {
     pub normals: Vec<Vec3>,
     /// En travers du panneau (0 et 1 sur les os), puis de l'attache au bord libre.
     pub uv: Vec<[f32; 2]>,
-    /// Largeur du panneau en mètres, puis 0 pour une voile de vol, 1 pour une nageoire.
+    /// Largeur du panneau en mètres, puis 0 pour une voile de vol, 1 pour une palmure, 2 pour une
+    /// nageoire à rayons (en travers : du pied au bord libre ; vers le bout : d'un rayon à l'autre).
     pub panel: Vec<[f32; 2]>,
     pub weights: Vec<SkinWeights>,
     pub indices: Vec<u32>,
@@ -211,7 +212,7 @@ fn panel(sheet: &mut Sheet, bones: &[Bone], a: &Edge, b: &Edge, scallop: f32, ki
             let reach = s * (1.0 - scallop * bow);
             let (p, q) = (along(a, reach), along(b, reach));
             let gap = p.at.distance(q.at);
-            let lift = Vec3::Y * (BILLOW * gap * bow * (1.0 - kind));
+            let lift = Vec3::Y * (BILLOW * gap * bow * (1.0 - kind).max(0.0));
             sheet.positions.push(p.at.lerp(q.at, t) + lift);
             sheet.uv.push([t, s]);
             sheet.panel.push([width, kind]);
@@ -254,7 +255,7 @@ fn strip(sheet: &mut Sheet, bones: &[Bone], i: usize, veil: Veil, near: [Option<
         (_, VeilKind::Web) => (flat(Vec3::X), -flat(Vec3::X)),
         _ => (Vec3::ZERO, 2.0 * flat(-Vec3::Z)),
     };
-    // Au bout du membre, la nageoire se fend entre ses deux lobes ; la palmure s'arrondit.
+    // Au bout du membre, une voile dépasse ; la palmure s'arrondit.
     let last = !(bones.iter()).any(|b| b.parent == Some(i));
     let run = |by: f32| axis * if last { end * by } else { 0.0 };
     let (lobe, middle) = match veil.kind {
@@ -263,11 +264,15 @@ fn strip(sheet: &mut Sheet, bones: &[Bone], i: usize, veil: Veil, near: [Option<
     };
     let pin = |at: Vec3| Pin { at, bone: i };
     let spine = vec![pin(bone.head), pin(bone.tail + middle)];
-    let kind = if veil.kind == VeilKind::Membrane {
-        0.0
-    } else {
-        1.0
+    let kind = match veil.kind {
+        VeilKind::Membrane => 0.0,
+        VeilKind::Fin => 2.0,
+        _ => 1.0,
     };
+    // Le dernier os d'une nageoire l'ouvre en éventail : ses rayons partent de l'os, le dernier dans
+    // son axe. Les deux moitiés ont ce rayon en commun : la nageoire est d'une pièce autour du bout
+    // de la queue, au lieu de deux lobes que la chair séparait.
+    let fanned_out = last && veil.kind == VeilKind::Fin;
     // Même direction pour les deux vertèbres d'un joint, sinon la nageoire s'y fend.
     let joined = |way: Vec3, near: Option<usize>| match (bone.kind, near) {
         (SegmentKind::Axis, Some(k)) => {
@@ -279,9 +284,15 @@ fn strip(sheet: &mut Sheet, bones: &[Bone], i: usize, veil: Veil, near: [Option<
     for way in [up, down] {
         if way != Vec3::ZERO && start.max(end) > 0.0 {
             let (from, to) = (joined(way, near[0]), joined(way, near[1]));
-            let rim = [bone.head + from * start, bone.tail + to * end + lobe];
-            let bulge = if last { -0.1 } else { 0.0 };
-            panel(sheet, bones, &spine, &rim.map(pin).to_vec(), bulge, kind);
+            let corner = |out: f32, back: f32| bone.tail + (to * out + axis * back) * end;
+            let mut rim = vec![pin(bone.head + from * start)];
+            if fanned_out {
+                rim.extend([corner(1.0, 0.45), corner(0.92, 0.85), corner(0.0, 0.66)].map(pin));
+            } else {
+                rim.push(pin(bone.tail + to * end + lobe));
+            }
+            let bulge = if last && !fanned_out { -0.1 } else { 0.0 };
+            panel(sheet, bones, &spine, &rim, bulge, kind);
         }
     }
 }
@@ -334,6 +345,23 @@ mod tests {
     use super::*;
     use crate::families;
     use creature_core::Capabilities;
+
+    /// Les deux moitiés d'une nageoire de queue se touchent sur tout leur rayon du milieu.
+    #[test]
+    fn a_tail_fin_is_one_piece() {
+        let recipe = families::fan_wing().unwrap();
+        let sheet = sheet(&recipe, &Skeleton::of(&recipe));
+        let each = (ALONG + 1) * (ACROSS + 1);
+        let fins: Vec<&[Vec3]> = (sheet.positions.chunks(each).zip(sheet.panel.chunks(each)))
+            .filter(|(_, panel)| panel[0][1] == 2.0)
+            .map(|(points, _)| points)
+            .collect();
+        assert_eq!(fins.len(), 2, "une moitié dessus, une dessous");
+        let middle = ALONG * (ACROSS + 1);
+        for (a, b) in fins[0][middle..].iter().zip(&fins[1][middle..]) {
+            assert!(a.distance(*b) < 1e-4, "{a} {b}");
+        }
+    }
 
     /// La voile qu'on voit est celle qui porte : même surface que les gènes, à un cinquième près.
     #[test]

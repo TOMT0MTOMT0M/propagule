@@ -19,6 +19,7 @@ use crate::families;
 pub use crate::fronts::Front;
 use crate::fronts::{sprouts, MAST, MAST_EYES, STALK};
 use crate::samples::{muscle, rebuilt, Build, Draft};
+use crate::species::Cover;
 use creature_core::capabilities::Flight;
 use creature_core::tissue::{Claws, Foot, Joint, Organ, OrganKind, Tissue, Veil, VeilKind};
 use creature_core::{
@@ -2829,9 +2830,9 @@ impl Identity {
         self.0.breed().map_or(0, |b| b.shell_pm())
     }
 
-    /// Une cuticule partout : ni poil, ni peau nue.
-    pub(crate) fn is_jointed(&self) -> bool {
-        self.0.breed().is_some_and(Breed::is_pointed)
+    /// Les matières que porte ce bâti, la plus ordinaire d'abord.
+    pub(crate) fn covers(&self) -> &'static [Cover] {
+        self.0.breed().map_or(&[Cover::Leather], |b| b.covers)
     }
 
     /// Si le bâti a sa propre masse : la plus faible admise et celle de cette graine, face à un joueur de

@@ -41,6 +41,25 @@ uniform float wart_size = 0.02;
 uniform float wart_depth = 0.0;
 uniform float wart_density = 0.3;
 
+group_uniforms cuticle; // arthropodes (`cuticle.gd`) ; à zéro, rien ne change
+uniform float cuticle = 0.0; // 1 : ni écailles ni pavage, des coupures aux seuls segments
+uniform float cuticle_grain = 0.0;
+uniform float hatch = 0.0; // ponctuation et microrayures
+uniform vec3 color_cuff : source_color = vec3(0.0); // liseré au bord des articles
+uniform int plate_mark = 0; // sur chaque segment : 1 bande, 2 tache au milieu du dos, 3 deux taches
+uniform vec4 shell[80]; // par os : arceaux, coupure au début, à la fin, genre (-1 dos, 1 queue, 0 membre)
+uniform vec4 span[80]; // par os : abscisse du début, de la fin, largeur de la coupure à chacun
+uniform int host[80]; // os dont la peau suit les coupures : lui-même, ou le tronc pour une hanche soudée
+uniform float elytra = -1e9; // avancée où finissent les élytres, au repos
+uniform float folium = -1e9; // avancée où finit l'abdomen d'une araignée, au repos
+
+group_uniforms armour; // cuirasse d'un tatou ou d'une tortue (`cuticle.gd`) ; à zéro, rien ne change
+uniform int armour = 0; // 1 : deux boucliers et des bandes ; 2 : écussons alignés sur le dos
+uniform vec4 hull; // au repos : avancée de l'arrière et de l'avant de la coque, hauteur de son axe, son bord
+uniform vec4 dome; // demi-largeur, hauteur au-dessus de l'axe, écailles sur un tour, longueur d'une rangée
+uniform vec4 bands; // avancée où commencent et finissent les bandes, leur nombre, relief
+uniform vec4 naked; // avancée de la nuque, abscisse où la patte s'écaille, anneau de queue
+
 group_uniforms surface;
 uniform float dry_roughness = 0.7;
 uniform float wetness = 0.0;
@@ -110,12 +129,81 @@ varying vec4 baked;
 varying float height;
 varying vec3 limb; // axe de l'os porteur
 varying float depth_under; // mètres sous la surface
+varying flat int own_bone;
+varying vec4 path; // abscisse sur la colonne, sur le membre, puis part des poids de chacun
+varying vec3 onward; // sens des abscisses croissantes
 varying vec4 knot; // articulation la plus proche, force des fronces
 varying vec2 ray; // part de rayon d'aile (0 ou 1), place de la racine (0) au bout (1)
 
 // Un détail s'efface quand sa cellule passe de deux pixels à un seul.
 float cell_fade(float px, float size) {
 	return 1.0 - smoothstep(0.5, 1.0, px / size);
+}
+
+// Une bande de tatou : écailles allongées dans le sens du corps, bord arrière posé sur la suivante.
+// Rend le relief en mètres, le sillon, et l'usure claire du bord.
+vec3 band_at(float along, float pitch, float around, float width) {
+	float f = fract(along);
+	float side = (0.5 - abs(fract(around) - 0.5)) * width;
+	float groove = smoothstep(0.0, 0.16 * width, side);
+	float step_up = smoothstep(0.0, 0.08, f);
+	float h = bands.w * ((1.0 - f) * step_up + 0.30 * groove);
+	float seam = max(1.0 - smoothstep(0.02, 0.12, f), (1.0 - groove) * 0.45);
+	return vec3(h, seam, smoothstep(0.08, 0.14, f) * (1.0 - smoothstep(0.2, 0.42, f)));
+}
+
+// La cuirasse en un point du repos : relief en mètres, sillon, clarté de l'écaille. `px`, mètres par pixel :
+// au loin, un joint de tortue s'élargit au pixel et pâlit d'autant.
+vec3 armour_at(vec3 p, float px) {
+	if (armour == 1) {
+		float turn = atan(p.x, p.y - hull.z) / TAU;
+		float width = TAU * dome.x / dome.z;
+		float along = (p.z - bands.x) / (bands.y - bands.x);
+		if (along > 0.0 && along < 1.0) {
+			float pitch = (bands.y - bands.x) / bands.z;
+			return band_at(along * bands.z, pitch, turn * dome.z, width);
+		}
+		// Un bouclier : de petites écailles rondes, en rangées décalées d'une demi-écaille.
+		float row = (p.z - (along <= 0.0 ? bands.x : bands.y)) / dome.w;
+		// Vers la queue le tour se resserre : deux fois moins d'écailles, au changement de rangée.
+		float count = p.z - fract(row) * dome.w < hull.x + 0.75 * dome.x ? dome.z * 0.5 : dome.z;
+		float slot = turn * count + 0.5 * mod(floor(row), 2.0);
+		float d = length(vec2(fract(row) - 0.5, fract(slot) - 0.5));
+		float bead = 1.0 - smoothstep(0.18, 0.56, d);
+		return vec3(bead * bands.w * 0.42, smoothstep(0.40, 0.62, d), bead * 0.35);
+	}
+	// Tortue : cinq plaques au milieu du dos, quatre de chaque côté en quinconce, une rangée au bord.
+	float half_long = (hull.y - hull.x) * 0.5;
+	vec3 q = normalize(vec3(p.x / dome.x, (p.y - hull.z) / dome.y, (p.z - hull.x) / half_long - 1.0));
+	const float EDGE = 0.24;
+	float d;
+	if (q.y < EDGE) {
+		float slot = fract(atan(q.x, q.z) / PI * 12.0);
+		d = min(min(slot, 1.0 - slot) * PI / 12.0 * half_long, (EDGE - q.y) * dome.y);
+	} else {
+		float u = 0.5 + 0.5 * clamp(q.z / 0.97, -1.0, 1.0);
+		float f = fract(u * 5.0);
+		float border = 0.42 - 0.12 * abs(f - 0.5) * 2.0;
+		float lat = abs(q.x);
+		float cross_seam;
+		if (lat < border) {
+			// Les deux bouts vont jusqu'à la rangée du bord.
+			float k = clamp(u * 5.0, 0.5, 4.5);
+			cross_seam = min(fract(k), 1.0 - fract(k));
+		} else {
+			float k = clamp(u * 5.0 - 0.5, 0.5, 3.5);
+			cross_seam = min(fract(k), 1.0 - fract(k));
+		}
+		d = min(cross_seam * 0.4 * half_long, min(abs(lat - border) * dome.x, (q.y - EDGE) * dome.y));
+	}
+	float wide = dome.w;
+	float plate = smoothstep(0.0, wide, d);
+	// Stries d'accroissement, parallèles au bord, de plus en plus faibles vers le centre.
+	float rings = sin(d / wide * 5.2) * exp(-d / (wide * 4.0)) * smoothstep(wide * 0.6, wide * 1.4, d);
+	float heart = smoothstep(wide * 1.5, wide * 6.0, d);
+	float line = max(wide * 0.8, px * 1.5);
+	float seam = (1.0 - smoothstep(line * 0.19, line, d)) * wide * 0.8 / line;
+	return vec3(bands.w * (plate + 0.035 * rings + 0.6 * heart), seam, heart);
 }
 
 vec3 turn_about(vec3 v, vec3 axis, float angle) {
@@ -145,6 +233,24 @@ void vertex() {
 	VERTEX += loose * max(1.0 - smoothstep(0.15, 0.55, CUSTOM1.y), jolt.y * 0.8);
 	// Autour d'une articulation pliée, la peau glisse sur le muscle et se fronce.
 	int own = int(UV2.x + 0.5);
+	own_bone = own;
+	if (cuticle > 0.0 || armour > 0) {
+		// L'abscisse le long des os, mêlée par les poids : continue d'un os à l'autre.
+		own_bone = host[own];
+		vec2 sum = vec2(0.0), pull = vec2(0.0);
+		ivec4 near_by = ivec4(CUSTOM2 + 0.5);
+		for (int k = 0; k < 4; k++) {
+			int b = host[near_by[k]];
+			vec3 from = joint_near[b].xyz, to = joint_far[b].xyz - from;
+			float t = clamp(dot(CUSTOM0.xyz - from, to) / max(dot(to, to), 1e-8), -1.0, 2.0);
+			int kind = shell[b].w == 0.0 ? 1 : 0;
+			sum[kind] += CUSTOM3[k] * mix(span[b].x, span[b].y, t);
+			pull[kind] += CUSTOM3[k];
+		}
+		path = vec4(sum / max(pull, vec2(1e-5)), pull);
+		vec3 way = joint_far[own_bone].xyz - joint_near[own_bone].xyz;
+		onward = way * sign(span[own_bone].y - span[own_bone].x) / max(length(way), 1e-4);
+	}
 	vec4 a = joint_near[own], b = joint_far[own];
 	float to_a = distance(rest, a.xyz), to_b = distance(rest, b.xyz);
 	knot = to_a < to_b ? a : b;
@@ -230,7 +336,7 @@ void fragment() {
 		crease += clamp(-h, 0.0, 1.0) * 0.75 * min(zone, 1.0);
 	}
 
-	if (knot.w > 0.01) {
+	if (knot.w > 0.01 && cuticle <= 0.0) {
 		// Des plis fins en travers du membre, serrés contre l'articulation et rompus par endroits :
 		// larges, réguliers et noirs, ils cerclaient la patte d'anneaux.
 		vec3 axis = normalize(limb);
@@ -243,10 +349,67 @@ void fragment() {
 		crease += pow(0.5 - 0.5 * sin(turn), 4.0) * 0.3 * seen;
 	}
 
+	// Où va quoi sur un corps cuirassé : la coque, puis de petites écailles sur la tête, le bas des pattes et la
+	// queue. Le reste est nu.
+	float tiles = 1.0 - cuticle;
+	float shield = 0.0;
+	float shield_seam = 0.0;
+	float shield_tone = 0.0;
+	if (armour > 0) {
+		float width = armour == 1 ? dome.w : dome.w * 1.5;
+		float ends = smoothstep(hull.x - width, hull.x, rest.z) * (1.0 - smoothstep(hull.y, hull.y + width, rest.z));
+		float turn = abs(atan(rest.x, rest.y - hull.z));
+		float rim = 1.0 - smoothstep(hull.w - 0.05, hull.w, turn);
+		shield = ends * rim * smoothstep(0.35, 0.6, path.z);
+		float scaly = smoothstep(naked.x, naked.x + width * 2.0, rest.z) * smoothstep(0.25, 0.45, dorsal);
+		scaly = max(scaly, smoothstep(0.5, 0.8, path.w) * smoothstep(naked.y, naked.y * 1.25, path.y));
+		float behind = 1.0 - smoothstep(hull.x - width * 2.0, hull.x - width, rest.z);
+		tiles = max(scaly, behind) * (1.0 - shield);
+		// Sous le pixel, un dessin net scintille en marche : il se fond dans sa valeur moyenne.
+		float seen = cell_fade(px, dome.w * 0.5);
+		if (shield > 0.0) {
+			vec3 here = armour_at(rest, px);
+			if (seen > 0.0) {
+				float e = max(px, dome.w * 0.03);
+				vec3 rise = vec3(armour_at(rest + vec3(e, 0.0, 0.0), px).x, armour_at(rest + vec3(0.0, e, 0.0), px).x,
+						armour_at(rest + vec3(0.0, 0.0, e), px).x) - here.x;
+				grad += clamp(rise / e, vec3(-1.4), vec3(1.4)) * shield * seen;
+			}
+			vec2 mean = vec2(here.y, 0.25);
+			if (armour == 1) {
+				// Les bandes, bien plus larges que les écailles, se lisent plus loin qu'elles : une onde douce.
+				float along = (rest.z - bands.x) / (bands.y - bands.x);
+				float inside = step(0.0, along) * step(along, 1.0);
+				float wave = cos(TAU * along * bands.z) * cell_fade(px, (bands.y - bands.x) / bands.z * 0.4);
+				mean = vec2(0.17 + 0.17 * inside * wave, 0.17);
+			}
+			shield_seam = mix(mean.x, here.y, seen) * shield;
+			shield_tone = mix(mean.y, here.z, seen) * shield;
+			lost += 0.12 * shield * (1.0 - seen);
+		}
+		// Le bord de la coque, une ligne nette.
+		float lip = smoothstep(hull.w - 0.10, hull.w - 0.04, turn) * rim * ends * smoothstep(0.35, 0.6, path.z);
+		shield_seam = max(shield_seam, lip * 0.7 * cell_fade(px, dome.x * 0.06));
+		if (naked.z > 0.0 && behind > 0.0) {
+			// La queue : des anneaux.
+			float f = fract(path.x / naked.z);
+			float ring_seen = cell_fade(px, naked.z * 0.12);
+			float ring = mix(0.45, smoothstep(0.0, 0.10, f) * (1.0 - f), ring_seen);
+			float gap = mix(0.07, 1.0 - smoothstep(0.02, 0.12, f), ring_seen);
+			grad += normalize(onward + vec3(1e-6)) * (smoothstep(0.0, 0.05, f) * (1.0 - smoothstep(0.05, 0.14, f)) * 0.7 - 0.12)
+					* behind * path.z * ring_seen;
+			shield_seam = max(shield_seam, gap * behind * path.z * 0.8);
+			shield_tone = max(shield_tone, ring * 0.3 * behind * path.z);
+		}
+		crease += shield_seam * 0.8;
+	}
+
 	// 2. Plaques ou écailles.
-	float border; vec3 slope; vec3 to; vec3 rnd;
-	cells((rest + slow.yzw * plate_size * 0.35) / plate_size, plate_jitter, border, slope, to, rnd);
-	float fade = 1.0 - smoothstep(0.22, 0.6, px / plate_size);
+	float border = 1.0; vec3 slope = vec3(0.0); vec3 to = vec3(0.0); vec3 rnd = vec3(0.5);
+	if (cuticle < 1.0) {
+		cells((rest + slow.yzw * plate_size * 0.35) / plate_size, plate_jitter, border, slope, to, rnd);
+	}
+	float fade = (1.0 - smoothstep(0.22, 0.6, px / plate_size)) * tiles;
 	float t = clamp(border / plate_edge, 0.0, 1.0);
 	float belly_flat = mix(0.55, 1.0, smoothstep(0.2, 0.6, dorsal));
 	float depth = plate_depth * belly_flat * (0.75 + 0.5 * rnd.x);
@@ -258,7 +421,7 @@ void fragment() {
 
 	// 3. Grain fin de l'épiderme.
 	float micro = plate_size / micro_ratio;
-	float micro_fade = 1.0 - smoothstep(0.22, 0.6, px / micro);
+	float micro_fade = (1.0 - smoothstep(0.22, 0.6, px / micro)) * (1.0 - cuticle);
 	float micro_tone = 0.0;
 	if (micro_fade > 0.0) {
 		float mb; vec3 ms; vec3 mt; vec3 mr;
@@ -285,6 +448,110 @@ void fragment() {
 			float pore = smoothstep(0.28, 0.05, q) * step(0.6, wr.z);
 			crease += pore * 0.6 * wart_fade;
 			wart_top = bell * wart_fade;
+		}
+	}
+
+	// 5. Cuticule : arceaux du dos qui se recouvrent vers l'arrière, étuis des pattes, élytres.
+	float membrane = 0.0;
+	float cuff = 0.0;
+	float shaded = 0.0; // bord arrière de la plaque
+	float stamp = 0.0; // sa bande ou sa tache
+	float scuff = 0.0; // éclat inégal
+	float wing = 0.0; // élytres
+	if (cuticle > 0.0) {
+		vec4 cut = shell[own_bone], reach = span[own_bone];
+		bool leg = cut.w == 0.0;
+		float s = leg ? path.y : path.x;
+		// Là où membre et tronc se partagent la peau, aucune coupure.
+		float hold = smoothstep(0.55, 0.85, leg ? path.w : path.z);
+		float len = reach.y - reach.x;
+		float arcs = max(cut.x, 1.0);
+		float pitch = max(abs(len) / arcs, 1e-4);
+		float k = clamp(round((s - reach.x) / len * arcs), 0.0, arcs);
+		float on = (k < 0.5 ? cut.y : (k > arcs - 0.5 ? cut.z : 1.0)) * hold;
+		float ahead = s - mix(reach.x, reach.y, k / arcs);
+		float wide = mix(reach.z, reach.w, k / arcs);
+		vec3 axis = normalize(onward + vec3(1e-6));
+		float d = abs(ahead) / wide;
+		if (cut.w < 0.0) {
+			// Un arceau monte à peine vers l'arrière, s'arrondit, et couvre le début du suivant.
+			float seen = on * cell_fade(px, wide * 0.5);
+			float back = -ahead / wide;
+			membrane = smoothstep(-0.05, 0.10, back) * (1.0 - smoothstep(0.35, 0.8, back)) * seen;
+			cuff = smoothstep(-0.8, -0.55, back) * (1.0 - smoothstep(-0.25, -0.05, back)) * seen;
+			float lip = smoothstep(-0.5, 0.0, back) * (1.0 - smoothstep(0.0, 0.3, back));
+			float swell = (1.0 - smoothstep(-0.5, 0.0, back)) * (1.0 - smoothstep(0.0, 0.5 * pitch, ahead));
+			grad += axis * (1.3 * lip - 0.16 * swell * step(0.0, ahead)) * seen;
+			shaded = (1.0 - smoothstep(0.0, 0.5 * pitch, ahead)) * step(0.0, ahead) * on;
+		} else {
+			// Un étui : il s'arrête, la peau souple et sombre passe en creux.
+			float seen = on * cell_fade(px, wide);
+			membrane = (1.0 - smoothstep(0.55, 0.85, d)) * seen;
+			cuff = smoothstep(0.85, 1.0, d) * (1.0 - smoothstep(1.5, 1.9, d)) * seen;
+			grad += axis * sign(ahead) * smoothstep(0.4, 0.7, d) * (1.0 - smoothstep(0.8, 1.1, d)) * 1.1 * seen;
+			shaded = 0.6 * (1.0 - smoothstep(0.0, 0.35 * pitch, abs(ahead))) * on;
+		}
+		// 0 au milieu de la plaque, 1 à ses bords.
+		float off = 1.0 - 2.0 * min(abs(ahead) / pitch, 0.5) + mid.x * 0.10;
+		// Passé le bout de l'os, on est déjà au bord : la bande ne reprend pas. Une tache, elle, enjambe.
+		float past = max(-(s - reach.x) / len, (s - reach.y) / len) * arcs;
+		float inner = max(off, smoothstep(0.0, 0.08, past));
+		float both = cut.y * cut.z * hold;
+		float top = smoothstep(0.45, 0.7, dorsal);
+		if (plate_mark == 1 || (leg && plate_mark == 3)) {
+			stamp = (1.0 - smoothstep(0.30, 0.55, inner)) * both * (leg ? 0.7 : 1.0);
+		} else if (plate_mark > 1 && !leg) {
+			float side = plate_mark == 2 ? rest.x : abs(rest.x) - 0.55 * pitch;
+			float round_off = length(vec2(off * 0.5, side / pitch)) + mid.x * 0.03;
+			stamp = (1.0 - smoothstep(0.17, 0.25, round_off)) * both * top;
+		}
+		if (rest.z < elytra) {
+			// Deux élytres : une suture droite au milieu du dos, du pronotum à la pointe, et des stries.
+			float line = joint_reach * 0.045;
+			float seam = 1.0 - smoothstep(0.3, 1.0, abs(rest.x) / line);
+			seam *= smoothstep(0.4, 0.55, dorsal) * cell_fade(px, line) * smoothstep(0.55, 0.85, path.z);
+			membrane = max(membrane, seam * 0.9);
+			grad.x += sign(rest.x) * seam * 0.7;
+			float stria = joint_reach * 0.30;
+			float turn = fract(abs(rest.x) / stria) - 0.5;
+			float groove_at = 1.0 - smoothstep(0.0, 0.20, abs(turn));
+			groove_at *= smoothstep(0.45, 0.7, dorsal) * cell_fade(px, stria * 0.16) * smoothstep(0.55, 0.85, path.z);
+			grad.x += sign(rest.x) * sign(turn) * groove_at * 0.13;
+			crease += groove_at * 0.10;
+			wing = smoothstep(0.55, 0.85, path.z);
+		}
+		if (rest.z < folium) {
+			// Le dos d'une araignée : une file de losanges flous, inégaux.
+			float lobe = 0.5 + 0.5 * cos(TAU * (rest.z / (joint_reach * 1.7) + broad.x * 0.35));
+			float half_width = max(joint_reach * (0.26 + 0.60 * lobe + 0.45 * mid.x), 0.02 * joint_reach);
+			stamp = (1.0 - smoothstep(0.35, 1.25, abs(rest.x) / half_width)) * smoothstep(0.55, 0.85, dorsal) * 0.8;
+		}
+		crease += membrane * 0.7;
+		if (hatch > 0.0) {
+			// Ponctuation : des piqûres éparses. Rayures : de fines lignes de niveau, étirées.
+			float pit = joint_reach * 0.10;
+			float pit_fade = cell_fade(px, pit * 0.4) * (1.0 - membrane);
+			if (pit_fade > 0.0) {
+				float pb; vec3 ps; vec3 pt; vec3 pr;
+				cells(rest / pit + 7.0, 0.9, pb, ps, pt, pr);
+				float q = length(pt) / mix(0.12, 0.24, pr.y);
+				if (q < 1.0 && pr.x > 0.35) {
+					grad += pt / max(length(pt), 1e-4) * q * (1.0 - q) * 2.6 * hatch * pit_fade;
+					crease += (1.0 - q) * 0.16 * hatch * pit_fade;
+				}
+			}
+			vec3 brush = vec3(3.1, 2.3, 0.35) / (joint_reach * 0.5);
+			vec4 mark_at = noise_d(rest * brush + slow.x * 0.8);
+			float scratch = (1.0 - smoothstep(0.0, 0.035, abs(mark_at.x))) * smoothstep(0.0, 0.3, mid.x + broad.x);
+			scratch *= cell_fade(px, joint_reach * 0.02) * hatch;
+			grad += mark_at.yzw * sign(mark_at.x) * 0.05 * scratch;
+			scuff = scratch * 0.18 + (broad.x * 0.34 + mid.x * 0.26 + smoothstep(0.05, 0.3, slow.x) * 0.16) * hatch;
+		}
+		if (cuticle_grain > 0.0) {
+			float fine = joint_reach * 0.045;
+			float grain_fade = cell_fade(px, fine);
+			grad += noise_d(rest / fine).yzw * cuticle_grain * (1.0 - membrane) * grain_fade;
+			lost += cuticle_grain * 0.3 * (1.0 - grain_fade);
 		}
 	}
 
@@ -329,6 +596,23 @@ void fragment() {
 	}
 	col *= 1.0 + (rnd.z - 0.5) * 0.30 * fade + micro_tone * 0.22;
 	col *= mix(vec3(1.0), vec3(1.10, 1.02, 0.92), wart_top * 0.8);
+
+	if (armour > 0) {
+		// La coque, un ton plus sombre que la peau nue ; l'écaille usée plus claire, le sillon plus sombre.
+		col *= mix(1.0, 0.80, shield);
+		col *= 1.0 + shield_tone * 0.30;
+		col = mix(col, color_edge, shield_seam * 0.45);
+	}
+	if (cuticle > 0.0) {
+		// Le dos plus sombre que les flancs, le bord arrière plus sombre que le milieu de la plaque.
+		col *= mix(1.22, 0.74, smoothstep(0.25, 0.85, dorsal + slow.x * 0.12));
+		col = mix(col, color_mark * (1.0 + mid.x * 0.4), stamp * 0.8);
+		col *= 1.0 - 0.42 * shaded;
+		// Les élytres plus sombres que le pronotum.
+		col *= 1.0 - 0.42 * wing;
+		col = mix(col, color_cuff, cuff * 0.6);
+		col = mix(col, color_edge * 0.45, membrane);
+	}
 
 	// Sang sous les tissus fins et les zones claires.
 	float flush = thin * thin * 0.28 + belly * 0.12;
@@ -502,7 +786,7 @@ void fragment() {
 	float dirt = 0.0;
 	if (dust > 0.0) {
 		float up = smoothstep(0.55, 0.95, dorsal);
-		dirt = dust * clamp(up * (0.45 + broad.x * 1.3) + crease * 0.45 + slow.x * 0.35, 0.0, 1.0);
+		dirt = dust * clamp(up * (0.45 + broad.x * 1.3) + crease * 0.45 + slow.x * 0.35 + membrane * 1.5, 0.0, 1.0);
 		float splash = height + mud_height * (broad.x * 0.8 + slow.x * 0.35);
 		float mud = 1.0 - smoothstep(mud_height * 0.62, mud_height, splash);
 		dirt = max(dirt, mud * step(0.001, mud_height) * (0.80 + 0.35 * mid.x) * (1.0 - 0.35 * crease));
@@ -568,6 +852,7 @@ void fragment() {
 	film = max(film, build_edge);
 	lost *= 1.0 - build_edge;
 	float rough = dry_roughness + micro_tone * 0.10 + slow.x * 0.12 + crease * 0.12 - wart_top * 0.05;
+	rough = mix(max(rough + scuff, min(rough, 0.17)), 0.75, membrane);
 	rough = mix(rough, 0.95, dirt);
 	film *= 1.0 - crust;
 	rough = mix(rough, 0.92, crust);

@@ -7,6 +7,7 @@ const SKIN := preload("res://creature/shaders/skin.gdshader")
 const EYE := preload("res://creature/shaders/eye.gdshader")
 const DOWN := preload("res://creature/shaders/down.gdshader")
 const Organs := preload("res://creature/scripts/organs_heritage.gd")
+const Cuticle := preload("res://creature/scripts/cuticle.gd")
 const STRAND_STEPS := 4
 ## Os que connaît le shader de peau (`lag`, `tone`...) ; au-delà, ceux de rendu des voiles.
 const SHADER_BONES := 80
@@ -127,6 +128,11 @@ func dress(
 	_material.shader = SKIN
 	for key: String in look["skin"]:
 		_material.set_shader_parameter(key, look["skin"][key])
+	if look["skin"].has("cuticle"):
+		_cut_shell("cuticle", Cuticle.cuts(plan))
+	elif look["skin"].has("armour"):
+		var kind: int = look["skin"]["armour"]
+		_cut_shell("armour", Cuticle.shields(plan, kind, look.get("bands_drawn", 0.5)))
 	_material.set_shader_parameter("mouth", data["mouth"])
 	# La zone vive va avec le fond du préréglage : une robe d'éditeur qui le change l'éteint.
 	var hue: Dictionary = look["skin"]
@@ -188,6 +194,14 @@ func dress(
 		_wear_down.call_deferred()
 	_data = {}
 	_kit = {}
+
+
+## Réglages lus sur le corps ; s'il ne se lit pas, la peau reste sans cuticule ni cuirasse.
+func _cut_shell(kind: String, cuts: Dictionary) -> void:
+	if cuts.is_empty():
+		_material.set_shader_parameter(kind, 0)
+	for key: String in cuts:
+		_material.set_shader_parameter(key, cuts[key])
 
 
 func _process(_delta: float) -> void:

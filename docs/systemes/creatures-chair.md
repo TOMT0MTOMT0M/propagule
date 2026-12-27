@@ -61,7 +61,7 @@ Cinq familles, nettement différentes de profil et de face : courte et large (`S
 2. un os trapu ou des pattes d'oiseau : un bec ;
 3. un sabot : une tête haute, quel que soit le museau tiré ;
 4. un os effilé (bout sous 0,48 de la nuque, avant `Taper`) : un tube trois fois sur cinq, sinon un long museau ;
-5. chez un carné, un bout étroit (sous 0,646 de la nuque, un peu plus sur une tête longue, avant `Snout`) : un long museau ; sinon une tête courte (`Short`, `Broad`) ;
+5. chez un carné, un bout étroit (sous 0,631 de la nuque, un peu plus sur une tête longue, avant `Snout`) : un long museau ; sinon une tête courte (`Short`, `Broad`) ;
 6. chez un brouteur, une nuque mince (sous 0,192 de la longueur, avant `Wedge`) : une tête haute ; sinon une tête courte.
 
 La recette n'écrit pas l'avant tiré : les points 4 à 6 le retrouvent aux proportions que `head_of` (`fauna/frame.rs`) lui donne. Les seuls hasards, le tube et la variation dans une famille (profil, mâchoire, épaisseur du museau ou longueur du bec), viennent de la place de l'œil et de la direction de la tête. Rien n'est lu en millimètres. La famille peut changer d'une version du jeu à l'autre (décision 172). La recette, les statistiques et la masse ne changent pas : seule la chair change.
@@ -110,7 +110,7 @@ Le coureur pèse 50 kg pour 0,82 m au garrot, le lourd 1 057 kg pour 1,27 m. Ces
 - Têtes : le museau en tube est souvent trop fin pour que la grille montre la fente de la bouche ; les avants à tourelle, en dôme ou à pédoncules gardent l'ancienne tête ; pas d'oreilles, ce qui laisse les têtes nues de face.
 - Salamandre géante : la tête est deux fois plus large que haute, mais le tronc derrière elle reste rond et dépasse de face ; le bout du sillon de la bouche reste marqué au lieu de s'effacer tout à fait.
 - Trompe : la bouche est sous le crâne, et le repas l'amène à la nourriture (`rig.mouth_rest`) : la trompe, plus longue, peut alors entrer dans le sol, ce qui n'a pas été essayé en jeu.
-- Tête et arrondi : le format écrit des millimètres entiers. Refaite plus petite (`CreatureBody.resized`, le monde de debug seulement), une tête de moins de 5 cm de nuque peut passer un seuil et changer de famille : trois sur cent environ. Aucun petit du jeu ne passe par là. Pour la même raison, un avant court de 14 à 16 mm de nuque se lit parfois comme un museau étroit. À la moitié d'une bête déjà minuscule, le plancher de 3 mm du format écrase le museau et l'ancienne tête revient.
+- Tête et arrondi : le format écrit des millimètres entiers. Refaite plus petite (`CreatureBody.resized`, le monde de debug seulement), une tête de moins de 5 cm de nuque peut passer un seuil et changer de famille : 1 à 3 sur cent. Aucun petit du jeu ne passe par là. Un avant court et un museau donnent parfois le même os au millimètre près, et rien d'autre dans la recette ne les distingue : le doute va à la tête courte, et un museau de carné sur quatre en prend une (mesuré le 27/12 sur 1 426 museaux). Remède prévu au lot 2 : un bout de `Snout` plus fin dans `frame.rs`. À la moitié d'une bête déjà minuscule, le plancher de 3 mm du format écrase le museau et l'ancienne tête revient.
 - Le bord haut des ongles du lourd est dentelé.
 - Le coureur s'accroupit de 12 à 15 % en marche et garde un pli en haut de la cuisse. Le corriger demande de changer ensemble `godot/locomotion/rig.gd` et `rig/gait.rs`.
 - Deux pieds qui se recouvrent au repos ont une face plate l'un contre l'autre.

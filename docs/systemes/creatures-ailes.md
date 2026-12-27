@@ -112,3 +112,7 @@ Non vérifié : autres corps que le 3, ailes en jeu sur la rive, repli après un
 - Plané : la paire arrière, petite et presque à plat, se lit peu de profil.
 - Voiles sans rayons (planeur) : elles se dessinent mais ne se déploient pas.
 - `bash scripts/smoke.sh` à repasser fenêtres Godot fermées (le lot n'a pas pu le lancer).
+
+Nageoires (`VeilKind::Fin`) : `panel.y` vaut 2 (1 pour une palmure, 0 pour une aile). `UV.x` va du pied au bord libre, `UV.y`
+d'un rayon au suivant. Le dernier os s'ouvre en éventail dont les deux moitiés partagent le rayon du milieu ; le shader dessine
+neuf intervalles de rayons par panneau, dédoublés vers le bord, et entaille le bord entre eux.

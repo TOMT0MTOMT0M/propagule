@@ -21,10 +21,8 @@ func grow_heritage(genes: Dictionary, data: Dictionary, plan: RefCounted) -> voi
 	_shade_only = true
 	_antennae(data, head, genes["beater"])
 	if genes["beater"] > 1.05:
-		var rear: float = chest if winged else lerpf(back, chest, 0.05)
-		var front: float = skull.head.z - head * 0.25
-		var tall: float = u * clampf(0.30 + 0.24 * (genes["beater"] - 1.0), 0.30, 0.60)
-		_crest(rear, front, u, tall)
+		var tall: float = u * clampf(0.26 + 0.24 * (genes["beater"] - 1.0), 0.26, 0.55)
+		_crest(plan, u, tall, winged)
 	_gills(plan, u, genes["retort"])
 	_bulbs(plan, u, back, chest, genes["garner"], winged)
 	_lure(plan, u, genes["ember"])
@@ -129,37 +127,71 @@ func _antennae(data: Dictionary, head: float, force: float, ember := Color.TRANS
 			)
 
 
-## Voile en lambeaux sur l'échine, en deux rangs ouverts en V : elle continue le dos et fonce vers
-## le bout, comme la crinière du zèbre.
-func _crest(rear: float, front: float, u: float, tall: float) -> void:
+## La crête : une seule voile de peau née de l'échine, tendue entre des rayons ronds, nulle à ses
+## deux bouts (anatomie-aquatique, « collées comme des cartons » ; robes-et-raccords, règle 5). Elle
+## suit les os du dos, pas les cotes z : sur un cou dressé, une tranche de z sautait de la nuque au
+## poitrail, et la voile tombait en feuille droite. Elle s'arrête
+## au bas du cou ; un corps ailé, dont les voiles repliées couvrent le dos, n'en a qu'une basse sur
+## le garrot et la nuque.
+func _crest(plan: RefCounted, u: float, tall: float, winged: bool) -> void:
+	const CUTS := 3
 	material(
 		"sail",
 		{
 			"root_color": _tones["base"],
 			"tip_color": _tones["dark"],
 			"opacity": 1.0,
-			"ribs": 1.0,
+			"ribs": 0.6,
 			"ragged": 1.0,
-			"sway": 0.16,
-			"droop": 0.20
+			"sway": 0.10,
+			"droop": 0.12
 		},
 		true
 	)
-	var line := ridge_line(rear, front, 18, u * 0.06)
-	for side in [-1.0, 1.0]:
-		var heights := PackedFloat32Array()
-		for k in line.size():
-			var t := float(k) / maxi(line.size() - 1, 1)
-			var lobe := absf(sin(t * 9.0 + (0.0 if side < 0.0 else 1.9)))
-			heights.append(
-				tall * pow(sin(PI * clampf(t * 0.86 + 0.07, 0.0, 1.0)), 0.6) * (0.35 + 0.65 * lobe)
-			)
-		if line.size() > 1:
-			sail("sail", line, heights, Vector3(side * 0.55, 0.9, -1.0))
+	var trunk := PackedInt32Array(plan.trunk)
+	var neck := PackedInt32Array(plan.neck)
+	var chain := trunk + neck
+	chain.append(plan.head)
+	var body := chain_length(plan, trunk)
+	var nape := chain_length(plan, neck)
+	var from := body * (0.9 if winged else 0.05)
+	var to := body + nape * (0.6 if winged else 0.3)
+	from = clampf(from, 0.0, maxf(to - u * 0.4, 0.0))
+	if winged:
+		tall *= 0.6
+	var rays := clampi(roundi((to - from) / (u * 0.075)) + 1, 6, 22)
+	var heights := PackedFloat32Array()
+	for k in rays:
+		var t := float(k) / (rays - 1)
+		var high := tall * pow(sin(PI * t), 0.7) * _random.randf_range(0.72, 1.1)
+		heights.append(high * (0.78 if k % 3 == 1 else 1.0))
+	heights[0] = 0.0
+	heights[-1] = 0.0
+	var line: Array[Dictionary] = []
+	var ways := PackedVector3Array()
+	var columns := (rays - 1) * CUTS + 1
+	for k in columns:
+		var t := float(k) / (columns - 1)
+		var step := (to - from) / (columns - 1)
+		var here := along_bones(plan, chain, lerpf(from, to, t))
+		# Le sens du dos se lit sur ses deux voisins aussi : il tourne sans casser à l'articulation.
+		var before := along_bones(plan, chain, lerpf(from, to, t) - step * 2.0)
+		var after := along_bones(plan, chain, lerpf(from, to, t) + step * 2.0)
+		var dorsal: Vector3 = here["dorsal"] * 2.0 + before["dorsal"] + after["dorsal"]
+		var ahead: Vector3 = here["ahead"] * 2.0 + before["ahead"] + after["ahead"]
+		dorsal = dorsal.normalized()
+		var r: float = here["radius"]
+		var seat := settle(here["center"] + dorsal * r * 1.25, chain, r * 2.0)
+		seat["place"] = Vector3(0.0, seat["place"].y, seat["place"].z)
+		line.append(seat)
+		var wave := 0.07 * sin(k * 0.9)
+		ways.append((dorsal * 0.9 - ahead.normalized() * 0.6 + Vector3(wave, 0, 0)).normalized())
+	crest("sail", line, ways, heights, CUTS, u * 0.028)
 
 
-## Branchies externes de part et d'autre du cou, couleur de chair et sans lueur ; une poche
-## à la gorge si la cornue a grossi.
+## Branchies externes de part et d'autre du cou : trois panaches par côté, tige ronde et filaments,
+## sortis d'une fente que borde un pli de peau (anatomie-aquatique, larve d'amphibien). Couleur de
+## chair, sans lueur ; une poche à la gorge si la cornue a grossi.
 func _gills(plan: RefCounted, u: float, force: float) -> void:
 	# La tige du bas sort de la gorge, celle du haut du cou : chacune a la teinte de sa peau.
 	for stalk in 3:
@@ -168,39 +200,55 @@ func _gills(plan: RefCounted, u: float, force: float) -> void:
 			{
 				"root_color": (_tones["throat"] as Color).lerp(_tones["base"], stalk * 0.5),
 				"tip_color": _tones["flesh"],
-				"sway": 0.20,
-				"droop": 0.20
+				"sway": 0.12,
+				"droop": 0.16,
+				"moist": 0.7
 			}
 		)
+	# Mêmes balancements que les tiges : un filament ne quitte pas la sienne.
+	material(
+		"fringe",
+		{
+			"root_color": (_tones["flesh"] as Color).darkened(0.45),
+			"tip_color": _tones["flesh"],
+			"sway": 0.12,
+			"droop": 0.16,
+			"moist": 0.8
+		}
+	)
 	var neck: RefCounted = (
 		plan.bones[plan.neck[0]] if not plan.neck.is_empty() else plan.bones[plan.trunk[-1]]
 	)
 	var root: Vector3 = neck.head.lerp(neck.tail, 0.75)
 	var r: float = neck.radius_tail
+	var held := PackedInt32Array(plan.trunk) + PackedInt32Array(plan.neck)
+	held.append(plan.head)
 	var long := maxf(u * clampf(0.20 + 0.34 * (force - 1.0), 0.14, 0.55), neck.radius_tail * 1.7)
-	for side in [-1.0, 1.0]:
+	for side: float in [-1.0, 1.0]:
 		for stalk in 3:
-			var i := nearest(
-				root + Vector3(side * r * 1.3, r * (stalk * 0.6 - 0.45), -stalk * r * 0.3)
+			var seat := settle(
+				root + Vector3(side * r * 1.3, r * (stalk * 0.6 - 0.45), -stalk * r * 0.3),
+				held,
+				r * 2.5
 			)
-			# Vers le côté et le bas : les voiles, elles, montent.
-			var way := Vector3(side, stalk * 0.38 - 0.42, -0.75).normalized()
-			strand("gill%d" % stalk, i, way, Vector3.UP, long, u * 0.026)
-			for barb in 7:
-				var spread := Vector3(
-					_random.randf_range(-0.2, 0.2),
-					_random.randf_range(-0.6, 0.6),
-					_random.randf_range(-0.4, 0.4)
+			# Vers le côté et l'arrière, puis la tige se recourbe le long du cou.
+			var way := Vector3(side, stalk * 0.38 - 0.42, -0.75)
+			var bend := Vector3(-side * 0.22, 0.10, -0.32)
+			plume("gill%d" % stalk, "fringe", seat, way, bend, long, minf(u * 0.05, r * 0.3), 12)
+		# La fente, dessous et devant les tiges ; puis la lèvre de peau qui la couvre par l'avant.
+		for lip in 2:
+			var guesses := PackedVector3Array()
+			for k in 11:
+				var t := k / 10.0
+				var v := lerpf(-0.75, 2.75, t)
+				var fore := r * (0.04 + 0.22 * lip + 0.12 * sin(PI * t))
+				guesses.append(
+					root + Vector3(side * r * 1.3, r * (v * 0.6 - 0.45), fore - v * r * 0.3)
 				)
-				strand(
-					"gill%d" % stalk,
-					i,
-					way + spread * 0.7,
-					Vector3.UP,
-					long * _random.randf_range(0.3, 0.75),
-					u * 0.012,
-					true
-				)
+			if lip == 0:
+				welt("fringe", guesses, held, r * 2.5, r * 0.10, -0.55)
+			else:
+				welt("gill1", guesses, held, r * 2.5, r * 0.13, -0.15)
 	if force < 1.15:
 		return
 	var middle: Vector3 = neck.head.lerp(neck.tail, 0.5)
@@ -215,25 +263,29 @@ func _gills(plan: RefCounted, u: float, force: float) -> void:
 
 
 ## Bulbes de réserve : le long du dos, ou bas sur les flancs quand des voiles couvrent le dos.
+## Toujours portés par le tronc, couchés sur sa peau et enfoncés de presque la moitié.
 func _bulbs(
-	_plan: RefCounted, u: float, back: float, chest: float, force: float, winged: bool
+	plan: RefCounted, u: float, back: float, chest: float, force: float, winged: bool
 ) -> void:
 	var count := clampi(roundi(3.0 * force), 2, 9)
 	var size := u * clampf(0.038 + 0.016 * force, 0.04, 0.08)
+	var trunk := PackedInt32Array(plan.trunk)
 	var line := ridge_line(back, chest - u * 0.12, count, u * 0.08)
-	for k in line.size():
-		var i := line[k]
+	var body := chain_length(plan, trunk)
+	for k in count if winged else line.size():
 		var side := 1.0 if k % 2 == 0 else -1.0
+		var i := 0
 		if winged:
-			var z := lerpf(back, chest, float(k) / maxi(count - 1, 1))
-			i = nearest(Vector3(side * u * 0.6, point(line[k]).y - u * 0.32, z))
+			var here := along_bones(plan, trunk, body * lerpf(0.12, 0.85, k / maxf(count - 1, 1)))
+			var r: float = here["radius"]
+			i = nearest_on(here["center"] + Vector3(side * 0.95, -0.45, 0.0) * r, trunk, r * 2.0)
 		else:
-			i = nearest(point(i) + Vector3(side * u * 0.24, 0, 0))
+			i = nearest_on(point(line[k]) + Vector3(side * u * 0.24, 0, 0), trunk, u * 0.5)
 		var own := size * _random.randf_range(0.7, 1.3)
 		sac(
 			i,
-			Vector3(own, own * 0.75, own * 1.45),
-			own * 0.30,
+			Vector3(own, own * 0.8, own * 1.45),
+			own * 0.36,
 			{
 				"skin_color": _tones["base"],
 				"vein_color": _tones["dark"],
@@ -242,7 +294,8 @@ func _bulbs(
 				"opacity": 0.8
 			},
 			0.2,
-			0.08
+			0.08,
+			true
 		)
 
 
@@ -275,12 +328,25 @@ func _lure(plan: RefCounted, u: float, force: float) -> void:
 		}
 	)
 	var brow: Vector3 = skull.head.lerp(skull.tail, 0.42)
-	var i := nearest(brow + Vector3.UP * head)
+	var held := PackedInt32Array([plan.head])
+	var seat := settle(brow + Vector3.UP * head, held, head * 2.0)
+	var i: int = seat["at"]
 	var way := Vector3(0.0, 1.0, 1.05).normalized()
 	var long := minf(head * clampf(1.0 + 0.5 * (force - 1.0), 0.95, 1.4), u * 0.55)
 	var width := head * 0.11
-	strand("stalk", i, way, Vector3.RIGHT, long, width)
-	var tip := point(i) - normal(i) * width * 0.3 + way * long
+	# Un pied de chair large comme deux fois la tige, qui s'y effile, puis une hampe qui se courbe.
+	var bend := Vector3(0.0, -0.14, 0.08)
+	var root: Vector3 = seat["place"] - seat["normal"] * width * 0.5
+	var path := PackedVector3Array()
+	var radii := PackedFloat32Array()
+	var soft := PackedFloat32Array()
+	for s: float in [0.0, 0.05, 0.1, 0.16, 0.24, 0.36, 0.5, 0.65, 0.8, 0.92, 1.0]:
+		path.append(root + (way * s + bend * s * s) * long)
+		var foot := exp(-s * 9.0)
+		radii.append(width * (0.17 + 0.12 * (1.0 - s) + 0.9 * foot + 0.12 * exp((s - 1.0) * 14.0)))
+		soft.append(s)
+	tube("stalk", PackedInt32Array([i]), path, radii, soft, way, long, 0.0, 9)
+	var tip := path[-1]
 	var size := head * clampf(0.11 * force, 0.10, 0.20)
 	var pearl := SphereMesh.new()
 	pearl.radius = 1.0
@@ -317,25 +383,17 @@ func _lure(plan: RefCounted, u: float, force: float) -> void:
 
 ## Un filament pendu à un point en l'air, porté par les os du sommet `at`.
 func _hang(name: String, at: int, root: Vector3, way: Vector3, length: float, width: float) -> void:
-	var m: Dictionary = _mesh[name]
-	var first: int = m.v.size()
 	var phase := _random.randf() * TAU
 	way = way.normalized()
-	var side := way.cross(Vector3.FORWARD).normalized()
+	var path := PackedVector3Array()
+	var radii := PackedFloat32Array()
+	var soft := PackedFloat32Array()
 	for k in STEPS + 1:
 		var s := float(k) / STEPS
-		for e in 2:
-			_vertex(
-				m,
-				at,
-				root + side * width * (1.0 - 0.8 * s) * (e - 0.5),
-				way,
-				Vector2(e, s),
-				Vector2(length, phase)
-			)
-		if k < STEPS:
-			var a := first + k * 2
-			m.i.append_array([a, a + 1, a + 2, a + 1, a + 3, a + 2])
+		path.append(root + way * length * s)
+		radii.append(width * 0.5 * (1.0 - 0.8 * s))
+		soft.append(s)
+	tube(name, PackedInt32Array([at]), path, radii, soft, way, length, phase, 4)
 
 
 # --- Trois héritages ---
@@ -641,29 +699,19 @@ func _grow_pale(
 	)
 	var root: Vector3 = neck.head.lerp(neck.tail, 0.75)
 	var r: float = neck.radius_tail
+	var held := PackedInt32Array(plan.trunk) + PackedInt32Array(plan.neck)
+	held.append(plan.head)
 	for side in [-1.0, 1.0]:
 		for stalk in 3:
-			var i := nearest(
-				root + Vector3(side * r * 1.3, r * (stalk * 0.65 - 0.35), -stalk * r * 0.35)
+			var seat := settle(
+				root + Vector3(side * r * 1.3, r * (stalk * 0.65 - 0.35), -stalk * r * 0.35),
+				held,
+				r * 2.5
 			)
-			var way := Vector3(side, stalk * 0.55 - 0.15, -0.85).normalized()
+			var way := Vector3(side, stalk * 0.55 - 0.15, -0.85)
+			var bend := Vector3(-side * 0.25, 0.08, -0.25)
 			var long := u * (0.70 - 0.10 * absf(stalk - 1))
-			strand("gill", i, way, Vector3.UP, long, u * 0.030)
-			for barb in 12:
-				var spread := Vector3(
-					_random.randf_range(-0.2, 0.2),
-					_random.randf_range(-0.7, 0.7),
-					_random.randf_range(-0.5, 0.5)
-				)
-				strand(
-					"gill",
-					i,
-					way + spread * 0.7,
-					Vector3.UP,
-					long * _random.randf_range(0.35, 0.85),
-					u * 0.011,
-					true
-				)
+			plume("gill", "gill", seat, way, bend, long, minf(u * 0.05, r * 0.3), 16)
 		for k in 3:
 			var z: float = mouth[0] - mouth[2] * (0.1 + 0.2 * k)
 			var i := nearest(Vector3(side * head * 0.2, mouth[1] - head * 0.1, z))

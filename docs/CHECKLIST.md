@@ -744,7 +744,7 @@ Reportée par Tom à la fin (décision 119), rouverte par lui le 26/12 pour une 
 | 🟧 | Peau souple : glissement sur les muscles, plis aux articulations, tremblement des chairs à l'impact | fait et vu sur planche pour les plis (`soft_flesh.gd`, `skin.gdshader`) ; chair à l'impact trop discrète, à juger en film ; non essayé en jeu (tri 27/12 : fusion, lot 2, dir-creatures) |
 | ✅ | Recette format 3 : bouche, yeux, régime, `compose`, sens mesurés | la Trame appelle `TrameSim.compose` (`game/trame_passage.gd`, `editor/trame.gd`) et la rive reçoit les sens (`set_build`) |
 | ✅ | Faune tirée par graine : chasseurs, espèces, robes | 56 espèces au plus par planète, corps, robe et niveau tirés de la graine (`d24da46`, `24a53cc`), vivantes dans le monde ouvert (`cacd4fd`, `930443d`) ; `juge` jamais passé sur les troupeaux |
-| 🟧 | Yeux crédibles : paupières, éclat de nuit, une orbite par œil | en jeu ; œil posé à la place montrée au joueur (`07cf3a6`) ; vu sur planche, pas jugé en jeu ([page](systemes/creatures-peau.md)) (tri 27/12 : fusion, lot 1, dir-creatures) |
+| 🟧 | Yeux crédibles : paupières, éclat de nuit, une orbite par œil | paupière ajustée au globe, commitée le 27/12 et vue de près dans le monde, de jour ; reste l'œil de près la nuit ([page](systemes/creatures-peau.md)), dir-creatures |
 | 🟧 | Pattes traînées en vol, genoux sans à-coups | vol et pas vus sur planche ; nage refaite, le corps est assis dans l'eau (`54a45aa`) ; galop refait (R6, 27/12) ([page](systemes/creatures-pose-et-allures.md)) (tri 27/12 : fusion, marche R6, dir-creatures) |
 | ✅ | Animation de construction du corps | `creature/build/body_build.gd`, jouée dans la Trame (`trame_stage.gd`, `trame_breath.gd`), vue sur les captures |
 
@@ -836,11 +836,11 @@ Le socle du monde ouvert (23 au 25 décembre), jamais inscrit ici avant, est com
 |---|---|---|
 | ✅ | Joueur et bêtes posés par le pont Rust (K3) | `f57956f`, branché, dans la version jouable à la prochaine ronde ; même pose que l'ancien moteur à 3 mm près, recentrage vu en jeu ; pas vu : un corps retenu contre un arbre en pente |
 | 🟧 | Sept arthropodes de 1 à 50 kg (décisions 200 et 202) | codés (`b4bd7f7`), masses corrigées et **sortis du tirage** (`1cee20d`) : le `juge` refuse les sept ; retour un par un (tri 27/12 : en cours, lot 2 de dir-creatures) |
-| 🟧 | Cuirasse et matière (R4), pièces d'arthropode (R11) | R4 assemblé, pas commité ; R11 écrit (`arthropodes.patch`, spec `46d94a6`), pas commité (tri 27/12 : en cours, lots 1 et 2 de dir-creatures) |
+| 🟧 | Cuirasse et matière (R4), pièces d'arthropode (R11) | R4 commité le 27/12 (matières, cuticule, tatou, tortue), vu au studio, pas en jeu ; R11 écrit (`arthropodes.patch`, spec `46d94a6`), pas commité : lot 2 de dir-creatures |
 | 🟧 | Têtes (D2) | commitées le 27/12, acceptées sur planches du banc ; DLL à poser, puis à voir dans le jeu (yeux trop petits sur un corps grandi à revérifier) |
 | 🟧 | Pattes avant du joueur (R7) | en reprise, pas commitées (tri 27/12 : en cours, lot 2 de dir-creatures) |
 | 🟧 | Marche (R6) : cuisse, foulée, cadence | commitée le 27/12 avec le cou en fuite et la patte d'amont ; vue sur planches fixes, pas encore en mouvement dans le jeu |
-| 🟧 | Peaux qui font jouet (décisions 186 et 207) | règles 21 à 23 de la spec 023 ; lot écrit, pas commité (tri 27/12 : en cours, lot 1 de dir-creatures, puis R2 et C5) |
+| 🟧 | Peaux qui font jouet (décisions 186 et 207) | organes et matières commités le 27/12 (œil, collerette, nageoire, branchies), vus dans le monde ; pelage refait et accepté sur image, commit suivant ; robes et grain de peau à faire (R2, C5), dir-creatures |
 | 🟧 | Douze plans de corps de plus (décision 209) | dix rendus sur douze, pas commités ; chacun naît **fermé au tirage**, ouvert après un regard (tri 27/12 : en cours, lot 2 de dir-creatures) |
 
 ### Les sons

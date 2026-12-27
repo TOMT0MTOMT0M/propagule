@@ -11,6 +11,7 @@
 
 use super::{HunterKind, Posture, Stature, Trunk};
 use crate::fronts::Front;
+use crate::species::Cover;
 use creature_core::tissue::Foot;
 
 /// Un point de l'axe du corps dans le plan médian : hauteur, avancée, rayon.
@@ -104,7 +105,34 @@ pub(crate) struct Breed {
     pub plant: &'static [Front],
     pub flesh: &'static [Front],
     pub odd: &'static [Front],
+    /// Matières que porte l'animal lu, la plus ordinaire d'abord. Le milieu choisit parmi elles.
+    pub covers: &'static [Cover],
 }
+
+/// Poil : antilope, cerf, félin, canidé, ours, loutre, fouisseurs, sauteurs (`docs/references/plans-de-corps`
+/// pour les animaux repères, `anatomie-mammiferes` § 7, `pieces-de-surface` § 4). Ras au chaud, dense au froid.
+const HAIR: &[Cover] = &[Cover::Down];
+/// Oiseaux : plume (`pieces-de-surface` § 4). Le duvet est la matière la plus proche que l'on sache peindre.
+const FEATHER: &[Cover] = &[Cover::Down];
+/// Poil clairsemé sur une peau épaisse : tapir, oryctérope. [E]
+const THIN_HAIR: &[Cover] = &[Cover::Down, Cover::Leather];
+/// Rhinocéros : peau nue, en poil au seul froid, comme le rhinocéros laineux (`anatomie-mammiferes` § 7).
+const WOOLLY: &[Cover] = &[Cover::Leather, Cover::Down];
+/// Hippopotame : peau nue partout (`robes-et-raccords`, photo de l'hippopotame).
+const BARE_HIDE: &[Cover] = &[Cover::Leather];
+/// Varan (`pieces-de-surface` § 5).
+const SCALE: &[Cover] = &[Cover::Scales];
+/// Bipède en balance : écailles ; duvet au froid et là où le milieu n'a pas d'écailles, comme une autruche
+/// en savane. [E]
+const SCALE_OR_DOWN: &[Cover] = &[Cover::Scales, Cover::Down];
+/// Tatou et tortue, toujours cuirassés (`tatou-et-tortue`) ; arthropodes, cuticule (`robes-et-raccords` § 4).
+const PLATE: &[Cover] = &[Cover::Plates];
+/// Crocodile : écussons, ou écailles (`pieces-de-surface` § 5). Jamais de poil (spec 023, règle 16).
+const SCUTE: &[Cover] = &[Cover::Plates, Cover::Scales];
+/// Salamandre géante : peau nue et humide, partout (`pieces-de-surface` § 5, `anatomie-aquatique` § 6).
+const MUCUS: &[Cover] = &[Cover::Slick];
+/// Triton, crapaud : la même, lisse ou à verrues.
+const MUCUS_OR_WARTS: &[Cover] = &[Cover::Slick, Cover::Warts];
 
 /// Antilope : métatarse aussi long que le tibia, sabot.
 const HOOF_HIND: &Limb = &[
@@ -358,6 +386,7 @@ pub(super) const BREEDS: &[Breed] = &[
         plant: &[Wedge],
         flesh: &[Snout, Wedge],
         odd: &[Siphon, Shield],
+        covers: HAIR,
     },
     Breed {
         name: "hound",
@@ -394,6 +423,7 @@ pub(super) const BREEDS: &[Breed] = &[
         plant: &[Wedge, Snout],
         flesh: &[Snout, Short, Snout],
         odd: &[Shield],
+        covers: HAIR,
     },
     Breed {
         name: "stalker",
@@ -431,6 +461,7 @@ pub(super) const BREEDS: &[Breed] = &[
         plant: &[Gnaw, Wedge],
         flesh: &[Short, Snout, Short],
         odd: &[Siphon],
+        covers: HAIR,
     },
     // Hautes : guanaco, élan, okapi. La patte fait la hauteur autant que le cou.
     Breed {
@@ -468,6 +499,7 @@ pub(super) const BREEDS: &[Breed] = &[
         plant: &[Wedge],
         flesh: &[Wedge, Snout],
         odd: &[Siphon],
+        covers: HAIR,
     },
     Breed {
         name: "browser",
@@ -499,6 +531,7 @@ pub(super) const BREEDS: &[Breed] = &[
         plant: &[Wedge, Broad],
         flesh: &[Snout, Wedge],
         odd: &[Siphon, Shield],
+        covers: HAIR,
     },
     Breed {
         name: "sloper",
@@ -535,6 +568,7 @@ pub(super) const BREEDS: &[Breed] = &[
         plant: &[Wedge, Taper],
         flesh: &[Wedge, Snout],
         odd: &[Shield, Siphon],
+        covers: HAIR,
     },
     // Massives : rhinocéros, hippopotame, tapir.
     Breed {
@@ -567,6 +601,7 @@ pub(super) const BREEDS: &[Breed] = &[
         plant: &[Wedge, Broad],
         flesh: &[Broad, Snout],
         odd: &[Shield],
+        covers: WOOLLY,
     },
     Breed {
         name: "wallower",
@@ -598,6 +633,7 @@ pub(super) const BREEDS: &[Breed] = &[
         plant: &[Broad, Wedge],
         flesh: &[Broad, Snout],
         odd: &[Siphon],
+        covers: BARE_HIDE,
     },
     Breed {
         name: "rooter",
@@ -629,6 +665,7 @@ pub(super) const BREEDS: &[Breed] = &[
         plant: &[Taper, Wedge, Broad],
         flesh: &[Broad, Taper],
         odd: &[Siphon],
+        covers: THIN_HAIR,
     },
     // Bipèdes : le tronc penché que la queue équilibre, l'autruche, le tronc droit sur bassin court.
     Breed {
@@ -663,6 +700,7 @@ pub(super) const BREEDS: &[Breed] = &[
         plant: &[Wedge, Gnaw],
         flesh: &[Snout, Short],
         odd: &[Shield],
+        covers: SCALE_OR_DOWN,
     },
     Breed {
         name: "ratite",
@@ -695,6 +733,7 @@ pub(super) const BREEDS: &[Breed] = &[
         plant: &[Taper, Wedge, Snout],
         flesh: &[Taper, Snout],
         odd: &[Siphon],
+        covers: FEATHER,
     },
     Breed {
         name: "loper",
@@ -727,6 +766,7 @@ pub(super) const BREEDS: &[Breed] = &[
         plant: &[Gnaw, Broad],
         flesh: &[Short, Taper],
         odd: &[Siphon],
+        covers: THIN_HAIR,
     },
     // Échassiers : héron, avocette.
     Breed {
@@ -760,6 +800,7 @@ pub(super) const BREEDS: &[Breed] = &[
         plant: &[Taper, Snout],
         flesh: &[Taper],
         odd: &[Siphon],
+        covers: FEATHER,
     },
     Breed {
         name: "stilt",
@@ -787,6 +828,7 @@ pub(super) const BREEDS: &[Breed] = &[
         plant: &[Taper, Gnaw],
         flesh: &[Taper, Snout],
         odd: &[Siphon],
+        covers: FEATHER,
     },
     // Garrot haut : hyène, gnou.
     Breed {
@@ -819,6 +861,7 @@ pub(super) const BREEDS: &[Breed] = &[
         plant: &[Wedge, Broad],
         flesh: &[Snout, Short, Broad],
         odd: &[Shield],
+        covers: HAIR,
     },
     Breed {
         name: "grazer",
@@ -855,6 +898,7 @@ pub(super) const BREEDS: &[Breed] = &[
         plant: &[Wedge, Broad],
         flesh: &[Wedge, Snout],
         odd: &[Shield, Siphon],
+        covers: HAIR,
     },
     // Croupe haute : agouti, céphalophe.
     Breed {
@@ -887,6 +931,7 @@ pub(super) const BREEDS: &[Breed] = &[
         plant: &[Gnaw, Wedge],
         flesh: &[Taper, Gnaw],
         odd: &[Siphon],
+        covers: HAIR,
     },
     Breed {
         name: "duiker",
@@ -918,6 +963,7 @@ pub(super) const BREEDS: &[Breed] = &[
         plant: &[Wedge, Gnaw],
         flesh: &[Snout, Wedge],
         odd: &[Shield, Siphon],
+        covers: HAIR,
     },
     // Bosse : bison, ours.
     Breed {
@@ -950,6 +996,7 @@ pub(super) const BREEDS: &[Breed] = &[
         plant: &[Wedge, Broad],
         flesh: &[Broad, Wedge],
         odd: &[Shield],
+        covers: HAIR,
     },
     Breed {
         name: "bruin",
@@ -981,6 +1028,7 @@ pub(super) const BREEDS: &[Breed] = &[
         plant: &[Broad, Wedge],
         flesh: &[Snout, Broad],
         odd: &[Siphon],
+        covers: HAIR,
     },
     // Longues : loutre, belette.
     Breed {
@@ -1019,6 +1067,7 @@ pub(super) const BREEDS: &[Breed] = &[
         plant: &[Gnaw, Broad],
         flesh: &[Snout, Broad, Short],
         odd: &[Siphon],
+        covers: HAIR,
     },
     Breed {
         name: "weasel",
@@ -1056,6 +1105,7 @@ pub(super) const BREEDS: &[Breed] = &[
         plant: &[Gnaw, Taper],
         flesh: &[Short, Snout, Taper],
         odd: &[Siphon],
+        covers: HAIR,
     },
     // Fouisseurs : blaireau, wombat, oryctérope.
     Breed {
@@ -1088,6 +1138,7 @@ pub(super) const BREEDS: &[Breed] = &[
         plant: &[Gnaw, Broad],
         flesh: &[Taper, Snout],
         odd: &[Star, Siphon],
+        covers: HAIR,
     },
     Breed {
         name: "burrower",
@@ -1119,6 +1170,7 @@ pub(super) const BREEDS: &[Breed] = &[
         plant: &[Gnaw, Broad],
         flesh: &[Short, Broad],
         odd: &[Star],
+        covers: HAIR,
     },
     Breed {
         name: "delver",
@@ -1155,6 +1207,7 @@ pub(super) const BREEDS: &[Breed] = &[
         plant: &[Taper, Gnaw],
         flesh: &[Taper],
         odd: &[Siphon, Star],
+        covers: THIN_HAIR,
     },
     // Sauteurs : wallaby, gerboise.
     Breed {
@@ -1189,6 +1242,7 @@ pub(super) const BREEDS: &[Breed] = &[
         plant: &[Wedge, Gnaw],
         flesh: &[Snout, Taper],
         odd: &[Siphon],
+        covers: HAIR,
     },
     Breed {
         name: "jerboa",
@@ -1222,6 +1276,7 @@ pub(super) const BREEDS: &[Breed] = &[
         plant: &[Gnaw, Taper],
         flesh: &[Short, Taper],
         odd: &[Siphon],
+        covers: HAIR,
     },
     // Cuirassées : tatou, tortue.
     Breed {
@@ -1259,6 +1314,7 @@ pub(super) const BREEDS: &[Breed] = &[
         plant: &[Gnaw, Wedge],
         flesh: &[Taper, Snout],
         odd: &[Siphon],
+        covers: PLATE,
     },
     // Huit pattes, le corps en deux parties : araignée, scorpion.
     Breed {
@@ -1307,6 +1363,7 @@ pub(super) const BREEDS: &[Breed] = &[
         plant: &[Bare],
         flesh: &[Bare],
         odd: &[Dome],
+        covers: PLATE,
     },
     Breed {
         name: "scorpion",
@@ -1366,6 +1423,7 @@ pub(super) const BREEDS: &[Breed] = &[
         plant: &[Bare],
         flesh: &[Bare],
         odd: &[Bare],
+        covers: PLATE,
     },
     // Six pattes, le corps en trois parties : coléoptère, fourmi, mante.
     Breed {
@@ -1415,6 +1473,7 @@ pub(super) const BREEDS: &[Breed] = &[
         plant: &[Bare],
         flesh: &[Dome],
         odd: &[Dome],
+        covers: PLATE,
     },
     Breed {
         name: "ant",
@@ -1458,6 +1517,7 @@ pub(super) const BREEDS: &[Breed] = &[
         plant: &[Bare],
         flesh: &[Dome],
         odd: &[Bare],
+        covers: PLATE,
     },
     Breed {
         name: "mantis",
@@ -1497,6 +1557,7 @@ pub(super) const BREEDS: &[Breed] = &[
         plant: &[Bare],
         flesh: &[Bare],
         odd: &[Bare],
+        covers: PLATE,
     },
     // Un anneau par paire de pattes, et un pour la tête : scolopendre, cloporte. Sept paires : une
     // recette ne porte pas plus de 80 os.
@@ -1556,6 +1617,7 @@ pub(super) const BREEDS: &[Breed] = &[
         plant: &[Bare],
         flesh: &[Bare],
         odd: &[Bare],
+        covers: PLATE,
     },
     Breed {
         name: "trundler",
@@ -1618,6 +1680,7 @@ pub(super) const BREEDS: &[Breed] = &[
         plant: &[Dome],
         flesh: &[Dome],
         odd: &[Dome],
+        covers: PLATE,
     },
     // Basses et larges, au ras du sol : salamandre géante, tortue.
     Breed {
@@ -1660,6 +1723,7 @@ pub(super) const BREEDS: &[Breed] = &[
         plant: &[Bare],
         flesh: &[Bare],
         odd: &[Bare],
+        covers: MUCUS,
     },
     Breed {
         name: "tortoise",
@@ -1697,6 +1761,7 @@ pub(super) const BREEDS: &[Breed] = &[
         plant: &[Short],
         flesh: &[Short],
         odd: &[Short],
+        covers: PLATE,
     },
     // Écartées : varan, salamandre.
     Breed {
@@ -1735,6 +1800,7 @@ pub(super) const BREEDS: &[Breed] = &[
         plant: &[Wedge, Short],
         flesh: &[Snout, Taper],
         odd: &[Shield, Turret],
+        covers: SCALE,
     },
     Breed {
         name: "newt",
@@ -1771,6 +1837,7 @@ pub(super) const BREEDS: &[Breed] = &[
         plant: &[Broad, Short],
         flesh: &[Broad, Short],
         odd: &[Stalks],
+        covers: MUCUS_OR_WARTS,
     },
     // Ailées : planeur à quatre pattes, coureur ailé, long bec.
     Breed {
@@ -1808,6 +1875,7 @@ pub(super) const BREEDS: &[Breed] = &[
         plant: &[Gnaw, Wedge],
         flesh: &[Short, Snout],
         odd: &[Shield],
+        covers: HAIR,
     },
     Breed {
         name: "soarer",
@@ -1835,6 +1903,7 @@ pub(super) const BREEDS: &[Breed] = &[
         plant: &[Wedge, Taper],
         flesh: &[Snout, Taper],
         odd: &[Siphon],
+        covers: FEATHER,
     },
     Breed {
         name: "pelican",
@@ -1862,6 +1931,7 @@ pub(super) const BREEDS: &[Breed] = &[
         plant: &[Taper, Broad],
         flesh: &[Taper],
         odd: &[Siphon],
+        covers: FEATHER,
     },
 ];
 
@@ -1914,6 +1984,7 @@ const LURKERS: &[Breed] = &[
         plant: &[],
         flesh: &[Snout, Taper, Broad],
         odd: &[],
+        covers: SCUTE,
     },
     Breed {
         name: "gulper",
@@ -1944,6 +2015,7 @@ const LURKERS: &[Breed] = &[
         plant: &[],
         flesh: &[Broad, Short],
         odd: &[],
+        covers: MUCUS_OR_WARTS,
     },
     Breed {
         name: "creeper",
@@ -1980,6 +2052,7 @@ const LURKERS: &[Breed] = &[
         plant: &[],
         flesh: &[Short, Broad],
         odd: &[],
+        covers: SCALE,
     },
 ];
 

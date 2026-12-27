@@ -29,8 +29,8 @@ use creature_core::{Body, Capabilities, PartKind, Recipe, Segment, SegmentKind, 
 /// À incrémenter dès que [`species_from`] rend un autre corps ou une autre robe pour les mêmes
 /// entrées. Une partie garde les bêtes déjà bâties ([`crate::sheet`]) : les autres seules changent. 1 : jusqu'au 26/12/2026.
 /// 2 : arthropodes, salamandre et tortue basse. 3 : arthropodes à leur vraie masse, et hors du
-/// tirage.
-pub const SPECIES_VERSION: u32 = 3;
+/// tirage. 4 : la matière de la peau vient du bâti.
+pub const SPECIES_VERSION: u32 = 4;
 /// Corps trop proches d'un autre avant de changer de lignée de graines.
 pub const TRIES: u32 = 32;
 /// Graines d'une recherche. Avec les échanges de cartes ([`SWAPS`]), une espèce en essaie quatre fois
@@ -960,9 +960,14 @@ fn born(
     let motif = pick(&mut rng, &[Motif::Spots, Motif::Bands, Motif::Mesh]);
 
     let milieu = climate.habitat.milieu();
-    let shelled = milieu.wears(Cover::Plates) || milieu.wears(Cover::Scales);
+    let cover = milieu.cover(&mut rng, plan.covers(), climate.fur);
+    // Ni le poil ni le mucus ne cachent une cuirasse qu'on ne verrait pas. Sous un cuir, elle en est
+    // l'épaisseur : celui d'un rhinocéros, plissé, est sa cuirasse.
+    let tough = !matches!(cover, Cover::Down | Cover::Slick);
+    let shelled = tough && milieu.hardens();
     let defence = i32::from(traits.defence.min(63));
-    let mut armor_pm = milieu.shell_pm as i32 + rng.range(0, 12) * i32::from(milieu.shell_pm > 0);
+    let own = if tough { milieu.shell_pm as i32 } else { 0 };
+    let mut armor_pm = own + rng.range(0, 12) * i32::from(own > 0);
     if level > 0 && gear.spikes > 0 && shelled {
         armor_pm += 42 + defence * 3 / 4;
     } else if level == 0 && shelled {
@@ -1026,10 +1031,13 @@ fn born(
         body: flesh,
         able: c,
     } = drawn.made;
-    let mut cover = milieu.cover(&mut rng, climate.fur, flesh.armor_g * 100 > c.mass_g * 4);
-    if plan.is_jointed() {
-        cover = Cover::Plates;
-    }
+    // Une cuirasse forte se voit, si le bâti sait la porter.
+    let hard = |c: &Cover| matches!(c, Cover::Plates | Cover::Scales);
+    let heavy = flesh.armor_g * 100 > c.mass_g * 4;
+    let cover = match plan.covers().iter().copied().find(hard) {
+        Some(shell) if heavy && !hard(&cover) => shell,
+        _ => cover,
+    };
     let mut made = Species {
         number: 0,
         seed,

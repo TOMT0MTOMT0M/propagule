@@ -2,7 +2,7 @@
 
 Origine : retour de Tom, 25/12/2026. Les créatures font « très irréel », certaines seulement sont crédibles ; il faut plus de diversité, et bien plus de pattes, poils, cornes, peaux, yeux et formes, dans la faune comme dans l'éditeur.
 
-État au 26/12 : C1, C1b, C2 et C3 commités, jamais jugés avec la peau ; D1 (première moitié de C3b) commité, vu au banc seulement ; R1 commité, R7 en cours ; les autres lots R à faire. Chiffres : [mammifères](../references/anatomie-mammiferes.md), [aquatiques](../references/anatomie-aquatique.md), [pièces de surface](../references/pieces-de-surface.md). Beaucoup y sont des estimations, marquées comme telles : chaque lot regarde de vraies photos avant de s'en servir.
+État au 26/12 : C1, C1b, C2 et C3 commités, jamais jugés avec la peau ; D1 (première moitié de C3b) commité, vu au banc seulement ; R1 commité ; R4 (matières et cuticule) et R9 commités le 27/12 ; C5a (pelage) refusé sur image, en reprise ; R7 (pattes avant) en reprise ; les autres lots R à faire. Chiffres : [mammifères](../references/anatomie-mammiferes.md), [aquatiques](../references/anatomie-aquatique.md), [pièces de surface](../references/pieces-de-surface.md). Beaucoup y sont des estimations, marquées comme telles : chaque lot regarde de vraies photos avant de s'en servir.
 
 ## But
 

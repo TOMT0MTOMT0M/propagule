@@ -18,6 +18,13 @@
 
 La géométrie de la peau, le motif et les creux sont calculés en Rust (`creature_mesh`), dans un fil (`grow_skin`, `skin_ready`, `take_skin`).
 
+### Shaders des poils, des organes et du bruit
+
+- `appendage.gdshader` : crins, antennes, crête, branchies, tige et filaments du leurre, barbillons. Appelé par `organs.gd` (`material`), une matière par sorte de pièce. Réglages : `sway` (balancement), `droop` (chute), `raise` (dressé ou couché), `give` (part de la traîne suivie), `ribs` et `ragged` (rayons et bord entaillé d'une voile), `glow`. Limites : le balancement est une onde fixe, le vent n'agit que par `lag`, le même pour toutes les pièces du corps ; un ruban sans `ribs` est éclairé selon sa pousse, pas selon sa face.
+- `down.gdshader` : les brins du duvet, en rubans face à la caméra. Appelé par `living_skin.gd` (`dress`), si `down` dépasse 0. Réglages : `root_color`, `tip_color`, `width`.
+- `sac.gdshader` : les poches molles (gorge, bulbes) et la perle du leurre, avec veines et cœur lumineux. Appelé par `organs.gd` (`sac`) et `organs_heritage.gd` (`_lure`). Réglages : `skin_color`, `vein_color`, `glow`, `glow_color`, `opacity` ; le gonflement est l'échelle du nœud (`live`), pas le shader. Limite : aucun `soak`, une poche ne fonce pas sous la pluie.
+- `organic.gdshaderinc` : ne dessine rien. Bruit avec gradient (`noise_d`), cellules d'écailles et de pores (`cells`), relief (`bump`), sans texture ni UV. Inclus par `skin`, `eye`, `down`, `appendage`, `sac`, `veil`, `wing`, le sol du studio (`ground`) et `build_bone`, `build_muscle` (construction du corps). Aucun réglage. Limites : `cells` lit 27 cases par appel ; rien ne s'efface au loin, c'est à l'appelant de le faire.
+
 ## Voir
 
 - Banc qui marche : `godot/scenes/locomotion_proof.tscn` (voir [bancs](creatures-bancs-et-planches.md)).
@@ -25,13 +32,32 @@ La géométrie de la peau, le motif et les creux sont calculés en Rust (`creatu
 
 ## L'œil
 
-- Un globe et des paupières par œil, portés par l'os de l'œil, enfoncés dans la peau.
+- Un globe et des paupières par œil, portés par l'os de l'œil, enfoncés dans la peau. Le bord de la paupière passe sous la
+  surface du globe : aucun jour entre les deux, même au bout d'un pédoncule. La hauteur de la paupière est une seule
+  fonction (`lid_rise` : ourlet arrondi, pli, arcade), lue par les sommets et par le relief de chaque pixel. Le dos du globe
+  est rentré de 16 % : il ne dépasse plus dessous. Bord de paupière mouillé, larme contre la paupière du bas.
 - Sclère sombre, iris fibreux, pupille réglable (`pupil` : fente, barre, rond).
 - Éclat de nuit (`shine`, `shine_tone`, `night`), visible selon l'angle.
 - La paupière porte le grain de la joue, avec une fente sombre quand elle est close.
 - Clignement irrégulier, plus rapide à l'alerte (`organs.gd`, `live`).
 - La chasseuse : fente verticale et éclat rouge-orangé (dans `_add_eyes`).
 - Une orbite par œil dans la peau, 8 au plus (`MAX_ORBITS`, tableau `orbits`).
+
+## La forme des organes hérités
+
+Règle commune : une pièce naît de la peau. `settle` donne le sommet qui la porte, choisi parmi les seuls os permis (tronc, cou,
+tête), et une place qui ne saute pas d'un sommet à l'autre. `along_bones` donne le dos et le flanc d'après les os.
+
+| Organe | Forme | Fonction |
+|---|---|---|
+| Crête | une voile à deux joues, épaisse au pied, tendue entre des rayons ronds ; nulle aux deux bouts, bord entaillé entre les rayons ; du bassin au bas du cou, ou basse sur garrot et nuque pour un corps ailé | `_crest`, `crest` |
+| Branchies | trois panaches par côté : tige ronde courbée et deux rangs de filaments, sortis d'une fente bordée d'un pli de peau | `_gills`, `plume`, `welt` |
+| Leurre | hampe ronde sur un pied de chair, perle, filaments ronds | `_lure`, `tube` |
+| Bulbes | couchés sur la peau du tronc, enfoncés de presque la moitié ; bas sur les flancs pour un corps ailé | `_bulbs`, `sac` (`lean`) |
+
+`appendage.gdshader` lit la sorte de chaque sommet dans `CUSTOM0.w` (0 ruban, 1 tube, 2 peau de crête) ; tubes et peau portent
+leur vraie normale dans `TANGENT`, car `NORMAL` y porte la pousse. Un tube bouge d'un seul tenant avec un autre s'ils ont mêmes
+`way`, `length` et `phase` : c'est ce qui tient les filaments à leur tige.
 
 ## Mouillé, froid, météo
 
@@ -121,7 +147,7 @@ Fenêtre 1080p, avec le jeton des fenêtres.
 ## Crête, duvet, chairs
 
 - Crête et crins : brins fins et inégaux, couchés par la vitesse, hérissés à l'alerte.
-- Duvet : sur le dos et la nuque seulement, planté dans la peau, coupé au loin.
+- Duvet : sur le dos et la nuque seulement, planté dans la peau, coupé au loin. Un pelage de tout le corps a été écrit puis refusé sur image le 27/12 (poils épars sur des écailles) : à reprendre.
 - Leurre : la perle luit à la couleur de la touche vive, à peine le jour, plus pâle quand on a faim ; sa lampe n'éclaire l'eau et la roche que la nuit (`Organs.night`, donné par `LivingSkin.weather`).
 - Chairs : ventre, gorge et cuisses retardent sur leur os ; la peau fronce aux articulations pliées, par plis fins et rompus (larges, réguliers et noirs, ils cerclaient les pattes d'anneaux ; adoucis le 25/12).
 - Réception d'un saut ou d'un vol : les chairs continuent de descendre (`impact`, vitesse × 1,6) et le corps se tasse (`squash`, de -0,07 à 0,12 × `hip_height`).
@@ -137,6 +163,61 @@ Fenêtre 1080p, avec le jeton des fenêtres.
 | Rebond à la réception | `creature.gd`, `_land` |
 | Débattement des chairs | `soft_flesh.gd`, `setup` |
 | Distance du duvet | réglage vidéo `down_range` (25 m par défaut) |
+
+## Cuticule des arthropodes (lot R4, 26/12)
+
+La matière `plates` d'une stature `crown`, `hexapod` ou `myriapod` devient, dans Godot seulement, une cuticule : ni écailles ni pavage, des coupures aux seules limites de segments et articulations. Rien ne change dans la recette. `tatou` et `tortoise` ont leur propre dessin (section suivante). À `cuticle = 0`, le shader rend la même image qu'avant : antilope identique au pixel sur trois vues au studio, aux quatre prises de la cuticule. Pas confirmé depuis l'ajout de `armour` : à la prise des plaques l'antilope était ailleurs dans la scène, et le sol changeait aussi. À la lecture, tout le code ajouté est sous condition ou multiplié par un.
+
+- **Où couper** (`godot/creature/scripts/cuticle.gd`) : lu sur le plan du corps. Scolopendre et cloporte, un arceau par paire de pattes ; scorpion, le dos en arceaux et chaque anneau de queue ; fourmi et mante, l'abdomen ; coléoptère, deux élytres (corps à six pattes, sans taille fine, avec un creux avant le pronotum) ; araignée, l'abdomen d'un bloc.
+- **Sans dents de scie** : chaque os porte une abscisse, et le shader la mêle par les poids de la peau. Couper sur l'os dominant du sommet crantait les bords. Là où membre et tronc se partagent la peau, aucune coupure.
+- **Les hanches soudées suivent les arceaux du tronc** (`host`).
+- **Toutes les longueurs sont des parts du corps** (article, hauteur de hanche), jamais des mètres.
+
+| Uniforme | Effet | Réglé par |
+|---|---|---|
+| `cuticle` | 0 : rien ; 1 : cuticule | `COVERS["cuticle"]` |
+| `cuticle_grain` | grain fin d'une cuticule mate | tirage (`depth_pm`), 0,20 pour l'araignée |
+| `hatch` | piqûres, microrayures, éclat inégal | 1 vernie, 0,5 mate |
+| `color_cuff` | liseré au bord des articles, dans le ton du fond | robe éclaircie, un dixième d'accent |
+| `color_base` | plafonné à une clarté de 0,42 : plus clair, l'élytre faisait porcelaine | `CUTICLE_BRIGHTEST` |
+| `plate_mark` | par segment : 1 bande, 2 tache, 3 deux taches | motif de la robe |
+| `shell`, `span`, `host` | coupures, abscisses et porteurs, os par os | `cuticle.gd` |
+| `elytra`, `folium` | où finissent les élytres (plus sombres que le pronotum, striés) et l'abdomen d'araignée (file de losanges flous) | `cuticle.gd` |
+| `dry_roughness` | 0,21 à 0,35 vernie, 0,64 à 0,74 mate | tirage (`gloss_pm`, `density_pm`) |
+
+Dans le shader : dos plus sombre que les flancs, bord arrière de chaque plaque plus sombre, poussière dans les coupures. Coût non mesuré (décision 119) : un mélange de quatre os par sommet et un semis de cellules par pixel, seulement sur ces corps.
+
+Défauts connus au 27/12 (quatre prises au studio, `R4-cuticule-4.jpg` ; pas vu en jeu, ces bâtis sont fermés au tirage) :
+
+- Taches du cloporte recalculées après la quatrième prise, revues entières à celle des plaques (`R4-plaques.jpg`).
+- Poils de l'araignée : retirés, 9 000 brins étaient animés sans se voir. À reprendre avec le pelage.
+- Paupières de l'araignée, et du duvet là où on n'en attend pas : à regarder à R11.
+- Cloporte déchiré au départ des pattes, avec de petits trous : le maillage nu l'est déjà, la peau n'y peut rien (lot R11, dans la chair).
+- Formes, pour R11 : cloporte en étoile autour des pattes, boule du scorpion trop grosse, bosses des hanches le long des élytres, yeux de vertébré, pattes finies en pied, pinces trop petites.
+
+## Cuirasse du tatou et carapace de la tortue (lot R4, 27/12)
+
+`plates` ne donne plus de pavage au hasard. Dans Godot seulement, la stature `armoured` (`tatou`, seul de sa stature) devient `banded` et la stature `squat` (`tortoise`, seule à plaques de la sienne) devient `scuted`. Référence : [`tatou-et-tortue.md`](../references/tatou-et-tortue.md). La recette ne change pas. Une autre bête à plaques garderait le pavage `COVERS["plates"]`, mais aucune n'arrive jusque-là : le tirage n'en a pas d'autre, et les chasseurs de l'Affût (`lurker`) ne passent pas par `species()`. Plus personne ne dessine donc ce pavage.
+
+- **Tatou** : boucliers d'épaules et de croupe en petites écailles rangées, 3 à 9 bandes entre les deux (`density_pm`), queue annelée, petites écailles sur la tête et le bas des pattes, ventre et haut des pattes nus.
+- **Tortue** : cinq écussons au milieu du dos, quatre de chaque côté en quinconce, une rangée au bord ; le reste comme le tatou. Son bâti n'a que cette matière.
+- **Où** (`cuticle.gd`, `shields`) : tout vient du tronc, des ceintures et de la nuque, au repos. Le dessin suit donc la peau quand le corps plie.
+
+| Uniforme | Effet |
+|---|---|
+| `armour` | 0 : rien ; 1 : tatou ; 2 : tortue |
+| `hull` | avancée de l'arrière et de l'avant de la coque, hauteur de son axe, angle de son bord |
+| `dome` | demi-largeur, hauteur sur l'axe, écailles sur un tour (54), longueur d'une rangée ou largeur d'un joint |
+| `bands` | début et fin des bandes, leur nombre, relief en mètres |
+| `naked` | nuque, hauteur où la patte s'écaille, longueur d'un anneau de queue |
+
+Vu au studio le 27/12 : deux tatous, deux tortues, de profil, de dos et au pas ; pas encore en jeu. Reste : la rangée du bord de la tortue s'interrompt sur les cuisses, son cou et ses pattes sont trop longs pour une tortue (à reprendre au lot des bâtis), le tatou garde la teinte tirée, parfois verte, et l'un des deux (graine 3) a des pointes à la croupe (à reprendre au lot des bâtis).
+
+Rugosité 0,60 à 0,70 ; motif de la robe à 10 % (tatou) et 18 % (tortue). Coût non mesuré : quatre calculs du dessin par pixel, sur ces deux bâtis seulement, et un seul au loin.
+
+**Au loin**, un dessin plus fin que le pixel scintillerait en marche : écailles, bandes, anneaux de queue et bord de coque se fondent dans leur valeur moyenne. Les bandes du tatou, plus larges, deviennent une onde douce ; les joints de la tortue s'élargissent au pixel et pâlissent d'autant. Pas encore regardé en image.
+
+Un corps qui ne se lit pas (sans plan, sans pattes, un os de longueur nulle) garde une peau sans cuticule ni cuirasse.
 
 ## Tenu, pas tenu (planche B3, bancs `c3` ailée et `c9` chasseuse)
 

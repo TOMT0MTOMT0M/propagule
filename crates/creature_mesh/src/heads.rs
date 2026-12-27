@@ -139,8 +139,12 @@ impl Face {
 const TAPERED: f32 = 0.48;
 /// Bout sur nuque : au-dessous, un museau étroit de coureur ; au-dessus, la mâchoire courte d'un félin ou
 /// la gueule large d'un ours. Le seuil monte de `LONGER` par nuque de longueur au-delà de `MIDDLING`.
-const NARROW: f32 = 0.646;
-const LONGER: f32 = 0.03;
+///
+/// Les deux nuages se recouvrent : arrondis au millimètre, un avant court et un museau donnent parfois le
+/// même os (31 mm à la nuque, 20 au bout), et rien d'autre dans la recette ne dit l'avant tiré. Le doute va
+/// au félin : le seuil passe sous tous les avants courts mesurés, et un museau sur quatre prend une tête courte.
+const NARROW: f32 = 0.631;
+const LONGER: f32 = 0.02;
 const MIDDLING: f32 = 4.8;
 /// Nuque sur longueur : au-dessous, la longue tête d'un brouteur.
 const SLENDER: f32 = 0.192;

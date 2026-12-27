@@ -143,7 +143,7 @@ fn draft_of(recipe: &Recipe, pattern: &Pattern, stop: &Stop) -> Skin {
 /// Ce corps a-t-il des ailes ? Leurs os de rendu réécrivent des sommets de la peau après coup
 /// (`wing_bones`) : l'écart mesuré des niveaux ne vaudrait plus.
 fn winged(recipe: &Recipe, skeleton: &Skeleton) -> bool {
-    // `panel` : 0 en second pour une voile de vol, 1 pour une nageoire.
+    // `panel` : 0 en second pour une voile de vol, 1 pour une palmure, 2 pour une nageoire.
     let panels = veil::sheet(recipe, skeleton).panel;
     panels.iter().any(|p| p[1] == 0.0)
 }
