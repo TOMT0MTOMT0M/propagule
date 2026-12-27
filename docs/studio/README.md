@@ -54,6 +54,9 @@ Fichiers partagés : `docs/CHECKLIST.md` (chacun ses lignes), `docs/propositions
 - **Une copie de travail par lot assemblé, pas une par agent**, et personne n'y compile que la direction. La méthode et les seuils (disque, mémoire, cinq copies par direction) : `docs/technique/verifier-et-lancer.md`, « Plusieurs agents dans une même copie ». `COPIE: NON` dans `machine.sh` : on n'ouvre ni copie ni agent.
 - Une seule demande de lot en attente par direction dans la file Rust, plus un passage court ; une séance d'images de lot : 10 min au plus par prise.
 - Si le lot assemblé casse, la direction rend le morceau fautif à son agent et commite le reste : un morceau raté ne retient pas les autres.
+- **Le `juge` repasse sur chaque lot assemblé qui se voit ou s'entend** (décision 210), sur les images et extraits déjà pris par la direction : ni fenêtre ni compilation. Un juge pour quatre nouveautés au plus, plusieurs de front si besoin. Ce que la direction juge bon est commité sans l'attendre ; ce qu'il refuse retourne à son agent, deux reprises au plus, et reste hors du jeu en attendant.
+- **Six nouveautés visibles au plus par séance de fenêtre** : au-delà, deux lots.
+- **Un `reviewer` relit chaque lot assemblé en entier**, pour ce qui casse entre deux morceaux ; trois pour les règles, les sauvegardes et le générateur.
 - `juge`, `reviewer` et éclaireurs ne comptent pas dans ces dix.
 - Consigne complète à chaque agent : but, fichiers permis, cibles chiffrées, barreau de preuve attendu, dossier de sortie, rapport de dix lignes au plus. Un agent bien briefé vaut mieux que trois.
 - Un agent lit avec Grep et des extraits, pas des fichiers entiers.
