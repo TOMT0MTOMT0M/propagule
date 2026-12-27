@@ -176,7 +176,8 @@ window_token_release() {
   done
   [ -n "${WINDOW_TOKEN_BEATS:-}" ] && kill $WINDOW_TOKEN_BEATS 2>/dev/null
   [ -n "${WINDOW_TOKEN_WANTED:-}" ] && rm -f "$WINDOW_TOKEN_WANTED"
-  if [ -n "${WINDOW_TOKEN_ROUND:-}" ] && [ "$(cat "$WINDOW_TOKEN_ROUND" 2>/dev/null)" = "$$" ]; then rm -f "$WINDOW_TOKEN_ROUND"; fi
+  # WINDOW_ROUND_KEEP=1 : la ronde enchaîne un autre parcours ; son annonce reste, deux minutes au plus.
+  if [ "${WINDOW_ROUND_KEEP:-0}" != 1 ] && [ -n "${WINDOW_TOKEN_ROUND:-}" ] && [ "$(cat "$WINDOW_TOKEN_ROUND" 2>/dev/null)" = "$$" ]; then rm -f "$WINDOW_TOKEN_ROUND"; fi
   WINDOW_TOKEN_ROUND=""; WINDOW_TOKEN_WANTED=""; WINDOW_TOKENS=""; WINDOW_TOKEN_IDS=""; WINDOW_TOKEN_BEATS=""
   return 0
 }
