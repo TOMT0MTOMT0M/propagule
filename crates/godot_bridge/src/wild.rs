@@ -12,6 +12,7 @@ use std::thread::JoinHandle;
 
 use core_sim::planet::height::Ground;
 use core_sim::planet::lakes::Lakes;
+use core_sim::planet::sky::{Birth, Moment};
 use core_sim::planet::{fresh_level_mm, WorldMap, WIDTH_MM};
 use core_sim::shore::Temper;
 use core_sim::vitals::{Body, DAWN, DUSK, FULL, NIGHT};
@@ -23,21 +24,43 @@ use godot::prelude::*;
 
 use crate::creature::senses_in;
 use crate::one_world::slot;
+use crate::weather::{self, later};
 use crate::world_ground::WorldGround;
 
 /// Pas joués au plus en un appel : après un gel, le jeu reprend au lieu de rattraper.
 const MAX_STEPS: u32 = 10;
 /// Une plante à portée de bouche est à moins de tant (mm).
 const NEAR_MM: i32 = 8_000;
+/// Décalage d'essai le plus grand de l'heure du ciel, en secondes : trente ans.
+const LEAD_S: i64 = 1_000_000_000;
 
 /// La vie d'une partie, l'eau de sa carte et les plantes déjà semées.
 struct Life {
     wild: Wild,
     springs: Springs,
     squares: BTreeMap<u32, Vec<Plant>>,
+    /// Où et quand la lignée est née : la trêve du premier matin (spec 028, règle 6).
+    births: [Birth; 1],
 }
 
 impl Life {
+    fn new(wild: Wild, springs: Springs, home: Vec2) -> Self {
+        Self {
+            wild,
+            springs,
+            squares: BTreeMap::new(),
+            births: [Birth {
+                at: on_map(home),
+                moment: Moment::of(1, 0),
+            }],
+        }
+    }
+
+    /// L'heure du pays, celle que lit le ciel.
+    fn moment(&self) -> Moment {
+        Moment::of(self.wild.day(), self.wild.clock())
+    }
+
     /// Ce que la bouche et le corps trouvent là, d'après la carte. Un carré que Godot n'a pas encore
     /// reçu (`plants`) n'offre rien : on ne mange que ce qui est dessiné.
     fn look_around(&self, ground: &Ground<WorldMap>, s: &mut Senses) {
@@ -313,6 +336,8 @@ struct WildSim {
     untouchable: bool,
     /// Debug : part de pas que `hasten` n'a pas encore rendue.
     ahead: f64,
+    /// Essai : secondes d'avance de l'heure lue par `weather`. Ni la règle ni la sauvegarde ne le voient.
+    lead: i64,
 }
 
 #[godot_api]
@@ -408,6 +433,7 @@ impl WildSim {
             sower.forget();
         }
         let springs = (ground.bind().known()).map(|known| Springs::read(known.map()));
+        let home = config.home;
         self.ground = Some(ground);
         let Some(springs) = springs else {
             self.life = None;
@@ -420,11 +446,8 @@ impl WildSim {
             wild.resettle();
         }
         let sound = saved.is_empty() || old.is_some();
-        self.life = Some(Life {
-            wild: old.unwrap_or_else(|| Wild::new(config)),
-            springs,
-            squares: BTreeMap::new(),
-        });
+        let wild = old.unwrap_or_else(|| Wild::new(config));
+        self.life = Some(Life::new(wild, springs, home));
         sound
     }
 
@@ -765,6 +788,41 @@ impl WildSim {
         Vector2i::new(den.x, den.y)
     }
 
+    /// Le temps qu'il fait en un lieu (mm du monde), à l'heure de la partie et avec la trêve de naissance :
+    /// clés et unités de `WorldGround.weather`. Vide tant que la carte n'est pas prête ou que la vie n'est
+    /// pas ouverte. L'heure saute après une mort et court au gîte : au rendu de lisser.
+    #[func]
+    fn weather(&self, at: Vector2i) -> VarDictionary {
+        let (Some(ground), Some(life)) = (&self.ground, &self.life) else {
+            return VarDictionary::new();
+        };
+        let ground = ground.bind();
+        let view = ground.view(&life.births);
+        let then = later(life.moment(), self.lead);
+        weather::told(view.map(|view| view.read(on_map(millimetres(at)), then)))
+    }
+
+    /// Secondes de jeu avant la prochaine averse, à l'heure de la partie : voir `WorldGround.next_rain`. Ne
+    /// tient pas compte de `weather_ahead` : `weather_ahead(next_rain(at))` mène à la première goutte,
+    /// autant de fois qu'on l'écrit.
+    #[func]
+    fn next_rain(&self, at: Vector2i) -> i64 {
+        let (Some(ground), Some(life)) = (&self.ground, &self.life) else {
+            return -1;
+        };
+        let ground = ground.bind();
+        let view = ground.view(&life.births);
+        view.and_then(|view| view.next_rain(on_map(millimetres(at)), life.moment()))
+            .unwrap_or(-1)
+    }
+
+    /// Essai : `weather` lit le ciel d'ici tant de secondes de jeu (avant, si c'est négatif). 0 au départ ;
+    /// remplace le décalage d'avant. Ni la vie, ni les bêtes, ni la sauvegarde n'en savent rien.
+    #[func]
+    fn weather_ahead(&mut self, seconds: i64) {
+        self.lead = seconds.clamp(-LEAD_S, LEAD_S);
+    }
+
     /// Reprise après une mort : le corps est à reposer à `den()`. Faux s'il n'y a rien à reprendre.
     #[func]
     fn retry(&mut self) -> bool {
@@ -908,7 +966,9 @@ fn millimetres(at: Vector2i) -> Vec2 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::weather::View;
     use core_sim::herds::apart;
+    use core_sim::planet::sky::Sky;
     use core_sim::planet::{basins_near, DEPTH_MM};
 
     fn sow(ground: &Ground<WorldMap>, square: u32) -> Vec<Plant> {
@@ -925,6 +985,65 @@ mod tests {
         assert!(clock_at(9.0) < DAWN);
     }
 
+    fn born_at(ground: &Ground<WorldMap>, home: Vec2) -> Life {
+        let config = WildConfig {
+            home,
+            mercy: true,
+            ..WildConfig::default()
+        };
+        Life::new(Wild::new(config), Springs::read(ground.map()), home)
+    }
+
+    /// La vie lit son ciel à son heure et avec sa naissance, décalage compris ; et le lire, même des jours
+    /// plus loin, ne change ni la vie ni ses octets.
+    #[test]
+    fn the_weather_ahead_is_the_one_of_the_rule_and_leaves_the_life_alone() {
+        let world = slot(1);
+        let ground = world.get_or_init(|| Ground::world(1));
+        let map = ground.map();
+        let sky = Sky::shared(map);
+        let (mut spared, mut rains) = (0, 0);
+        for (_, near) in map.birthplaces() {
+            let home = ground.landing(near);
+            let (mut read, mut left) = (born_at(ground, home), born_at(ground, home));
+            let births = [Birth {
+                at: home,
+                moment: Moment::of(1, 0),
+            }];
+            for step in 0..240u32 {
+                let mut s = Senses {
+                    player: home,
+                    ..Senses::default()
+                };
+                read.look_around(ground, &mut s);
+                let mut twin = s;
+                let view = View {
+                    map,
+                    sky: &sky,
+                    births: &read.births,
+                };
+                // Les trois premières minutes, puis au-delà : la trêve, et sa fin.
+                let lead = i64::from(step) * 5;
+                let then = Moment::of(1, step).after(lead * i64::from(TICK_HZ));
+                let (weather, soil) = view.read(home, later(read.moment(), lead));
+                assert_eq!(weather, sky.weather(map, home, then, &births));
+                assert_eq!(soil, sky.soil(map, home, then, &births));
+                if lead < 180 {
+                    assert_eq!(weather.rain + weather.snowfall, 0);
+                }
+                let free = sky.weather(map, home, then, &[]);
+                spared += i32::from(free.rain > weather.rain);
+                rains += i32::from(weather.rain > 0);
+                read.step(&mut s);
+                left.step(&mut twin);
+                assert_eq!(s, twin);
+            }
+            assert_eq!(read.wild, left.wild);
+            assert_eq!(read.wild.save(), left.wild.save());
+        }
+        assert!(rains > 0 && spared > 0, "{rains} rains, {spared} spared");
+    }
+
     /// Deux vies jumelles vont de plante en plante, puis à l'eau, l'action tenue. Après chaque pas,
     /// l'une ne relit que le repas ; l'autre relit tout, comme avant.
     #[test]
@@ -934,15 +1053,9 @@ mod tests {
         let home = ground.landing(ground.map().birthplaces()[1].1);
         let life = || {
             let near = forage::squares_around(home, 200_000).into_iter();
-            Life {
-                wild: Wild::new(WildConfig {
-                    home,
-                    mercy: true,
-                    ..WildConfig::default()
-                }),
-                springs: Springs::read(ground.map()),
-                squares: near.map(|k| (k, sow(ground, k))).collect(),
-            }
+            let mut life = born_at(ground, home);
+            life.squares = near.map(|k| (k, sow(ground, k))).collect();
+            life
         };
         let (mut new, mut old) = (life(), life());
         let plants = new.squares.values().flatten().take(12);

@@ -2,7 +2,7 @@
 
 `crates/core_sim/src/planet/sky.rs` (spec [028](../specs/028-meteo-du-monde-ouvert.md), étape 1). Le temps qu'il fait en un lieu de la planète, à une heure du monde. Tout est en entiers, rien n'est gardé : une sauvegarde n'a que l'horloge à écrire.
 
-**État : la règle est écrite, le ciel et la pluie ne sont pas encore dessinés** : il ne pleut pas dans une partie (étapes 2 à 5 de la spec). La météo de la rive (`godot/weather/director.gd`, spec [006](../specs/006-meteo.md)) est à part et ne change pas.
+**État : la règle est écrite et Godot peut la lire, mais aucune scène ne la dessine** : il ne pleut pas dans une partie (étapes 2 à 5 de la spec). La météo de la rive (`godot/weather/director.gd`, spec [006](../specs/006-meteo.md)) est à part et ne change pas.
 
 ## Ce qu'elle rend
 
@@ -28,6 +28,33 @@ let soon = sky.weather(&map, at, now.after(300), &births); // dix secondes plus 
 | `snow_mm` | mm, 450 au plus | `wx_snow_depth` (m) |
 
 `Sky` garde le climat de la carte vu de loin (3 612 nœuds, un tous les 768 m) : il ne dépend que de la planète et ne change jamais. Il retient la graine de sa carte : le lire avec une autre arrête le programme en debug. L'éclair lui-même (où, quand) n'est pas décidé ici.
+
+## Depuis Godot
+
+`crates/godot_bridge/src/weather.rs`. Deux portes, une seule lecture : `WildSim` dans une partie, `WorldGround` sans vie ouverte (pilote, preuves). `at` : un `Vector2i` en millimètres du monde ; `x` peut dépasser un tour.
+
+| Appel | Ce qu'il rend | Coût (release, debug) | Quand |
+|---|---|---|---|
+| `WildSim.weather(at)` | le temps à l'heure de la partie, avec la trêve de naissance | 0,04 ms, 0,4 ms | deux fois par seconde, au lieu du joueur |
+| `WildSim.next_rain(at)` | secondes de jeu avant la prochaine averse, ou −1 | 1,9 ms, 26 ms | essais et appels rares, jamais à chaque image |
+| `WildSim.weather_ahead(seconds)` | rien : `weather` lira le ciel tant de secondes plus tard (plus tôt si c'est négatif) | nul | essais ; 0 remet l'heure de la partie |
+| `WorldGround.weather(at, day, clock)` | le même dictionnaire, sans trêve ; `day` à partir de 1, `clock` en pas (30 par seconde, 18 000 par jour) | 0,04 ms, 0,4 ms | pilote et preuves |
+| `WorldGround.next_rain(at, day, clock)` | comme ci-dessus, sans trêve | 1,9 ms, 26 ms | pilote et preuves |
+
+Tant que le ciel n'est pas prêt (juste après la carte), `weather` rend un dictionnaire vide et `next_rain` −1, comme « pas d'averse avant deux jours » : lire d'abord `weather`.
+
+Les coûts sont calculés sur ceux de la règle (« Mesures »), pas mesurés à travers le pont. Tout se passe sur le fil appelant.
+
+| Clé du dictionnaire | Unité |
+|---|---|
+| `cover`, `rain`, `snowfall`, `fog`, `storm`, `wet`, `puddle`, `ice` | de 0 à 1 |
+| `snow_depth` | mètres, 0,45 au plus |
+| `wind` | `Vector2`, m/s : vers l'est, vers le sud |
+| `temperature` | °C, heure et nuages compris |
+
+- Le dictionnaire est vide tant que la carte et son ciel ne sont pas prêts, ou, pour `WildSim`, tant que la vie n'est pas ouverte : tester `is_empty()`.
+- `next_rain` cherche sur deux jours du monde (vingt minutes de jeu), toutes les quatre secondes. Il ignore l'averse en cours et la neige, et peut manquer une averse de moins de quatre secondes. −1 : rien d'ici là, ou carte pas prête.
+- `weather_ahead(next_rain(at))` mène à la première goutte. `next_rain` ne tient pas compte du décalage : on peut le refaire autant de fois qu'on veut. Ni la vie, ni les bêtes, ni la sauvegarde n'en savent rien.
 
 ## Comment elle marche
 
@@ -124,4 +151,5 @@ Tout changement monte `SKY_VERSION` et change les empreintes figées des tests. 
 - Une naissance ajoutée en cours de partie arrête d'un coup l'averse qui tombe là : la trêve est entière dès l'heure de naissance. Elle monte pendant l'heure du monde qui précède (25 s de jeu) : l'hôte devra donc annoncer la naissance une heure à l'avance.
 - À plusieurs, chaque joueur lit encore sa propre horloge : deux joueurs côte à côte n'auraient pas le même temps. Il faudra l'heure de l'hôte.
 - La glace éternelle n'est pas dans `Soil` : seulement ce qui est tombé depuis deux jours.
+- **La vie ne sait pas encore qu'il pleut** : `WildSim.tick` reçoit la pluie et le soleil de Godot, qui ne les tient pas du ciel d'ici. À l'étape 5, `WildSim` les lira lui-même, à l'heure de la partie et sans l'avance de `weather_ahead` ; Godot ne dira plus que l'abri. Ne jamais recopier la pluie affichée, lissée, dans la règle.
 - `weather.temperature` compte l'heure et les nuages ; `Senses::warmth` du monde ouvert, non. À accorder à l'étape 5, sinon le froid compterait deux fois la nuit.

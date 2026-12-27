@@ -25,6 +25,7 @@ mod solo;
 mod trame;
 mod veil_cloth;
 mod walker;
+mod weather;
 mod wild;
 mod wing_bones;
 mod world_ground;

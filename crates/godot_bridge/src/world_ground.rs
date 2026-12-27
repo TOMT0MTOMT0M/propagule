@@ -12,6 +12,7 @@ use std::time::Instant;
 
 use core_sim::planet::height::{Ground, Ring, Tile, POINTS};
 use core_sim::planet::lakes::Lakes;
+use core_sim::planet::sky::{Birth, Sky};
 use core_sim::planet::{fresh_level_mm, heard, WorldMap, DEPTH_MM, WIDTH_MM};
 use core_sim::woods::Woods;
 use core_sim::Vec2;
@@ -24,6 +25,7 @@ use crate::one_world::{slot, Slot};
 use crate::pond::{gap, Job, Pond, Water};
 use crate::pools::{self, Sheets};
 use crate::slope_places;
+use crate::weather::{self, View};
 
 /// Un point du monde ; `x` peut dépasser un tour.
 fn world_point(x: i64, y: i64) -> Vec2 {
@@ -79,6 +81,8 @@ struct Shared {
     ground: Arc<Slot>,
     /// Les lacs de la carte, communs aux nappes, aux bois et aux bêtes.
     lakes: OnceLock<Arc<Lakes>>,
+    /// Le ciel de la carte, calculé avec elle par le premier fil prêt.
+    sky: OnceLock<Arc<Sky>>,
     desk: Mutex<Desk>,
     bell: Condvar,
     /// Les nappes à bâtir, et ce qui réveille leurs deux fils.
@@ -88,6 +92,21 @@ struct Shared {
 }
 
 impl Shared {
+    fn new(seed: u64, beds: bool) -> Self {
+        Self {
+            seed,
+            beds,
+            ground: slot(seed),
+            lakes: OnceLock::new(),
+            sky: OnceLock::new(),
+            desk: Mutex::default(),
+            bell: Condvar::new(),
+            pond: Mutex::default(),
+            sluice: Condvar::new(),
+            stop: AtomicBool::new(false),
+        }
+    }
+
     fn desk(&self) -> MutexGuard<'_, Desk> {
         self.desk.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -96,8 +115,23 @@ impl Shared {
         self.pond.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn work(&self) {
+    /// Le monde et son ciel : calculés ici ou attendus. Pour les fils, jamais pour le fil principal.
+    fn world(&self) -> &Ground<WorldMap> {
         let ground = self.ground.get_or_init(|| Ground::world(self.seed));
+        self.sky.get_or_init(|| Sky::shared(ground.map()));
+        ground
+    }
+
+    fn view<'a>(&'a self, births: &'a [Birth]) -> Option<View<'a>> {
+        Some(View {
+            map: self.ground.get()?.map(),
+            sky: self.sky.get()?,
+            births,
+        })
+    }
+
+    fn work(&self) {
+        let ground = self.world();
         while let Some(key) = self.next() {
             let start = Instant::now();
             let load = ground
@@ -120,7 +154,7 @@ impl Shared {
     /// aussi, et prépare entre-temps les autres lacs : les bêtes se sèment sur le fil principal et ne
     /// doivent pas attendre une nappe.
     fn pour(&self, spare: bool, made: &Sender<(usize, Water)>) {
-        let ground = self.ground.get_or_init(|| Ground::world(self.seed));
+        let ground = self.world();
         let lakes = self.lakes(ground);
         if spare {
             self.pond().prepare(0..lakes.all.len());
@@ -259,17 +293,7 @@ struct Crew {
 
 impl Crew {
     fn new(seed: u64, beds: bool) -> Self {
-        let shared = Arc::new(Shared {
-            seed,
-            beds,
-            ground: slot(seed),
-            lakes: OnceLock::new(),
-            desk: Mutex::default(),
-            bell: Condvar::new(),
-            pond: Mutex::default(),
-            sluice: Condvar::new(),
-            stop: AtomicBool::new(false),
-        });
+        let shared = Arc::new(Shared::new(seed, beds));
         // Deux cœurs restent au jeu.
         let cores = std::thread::available_parallelism().map_or(1, usize::from);
         let mut hands: Vec<_> = (0..cores.saturating_sub(2).clamp(1, THREADS))
@@ -444,6 +468,11 @@ impl WorldGround {
     /// Le sol et la carte, une fois calculés.
     pub(crate) fn known(&self) -> Option<&Ground<WorldMap>> {
         self.crew()?.shared.ground.get()
+    }
+
+    /// Le ciel de la carte, une fois calculés l'un et l'autre, avec les naissances dont il tient compte.
+    pub(crate) fn view<'a>(&'a self, births: &'a [Birth]) -> Option<View<'a>> {
+        self.crew()?.shared.view(births)
     }
 
     fn crew(&self) -> Option<&Crew> {
@@ -882,6 +911,31 @@ impl WorldGround {
             "ridge" => f64::from(heard.ridge) / 1_000.0,
         }
     }
+
+    /// Le temps qu'il fait en un lieu (mm ; `x` peut dépasser un tour), au jour `day` (à partir de 1) et à
+    /// l'horloge `clock` (en pas de la règle, 30 par seconde, 18 000 par jour) ; vide tant que la carte
+    /// n'est pas prête. Le monde seul, sans trêve de naissance : dans une partie, `WildSim.weather`.
+    /// Clés : `cover`, `rain`, `snowfall`, `fog`, `storm`, `wet`, `puddle`, `ice` (0 à 1), `snow_depth` (m),
+    /// `wind` (Vector2, m/s : vers l'est, vers le sud) et `temperature` (°C, heure et nuages compris). Une
+    /// lecture : environ 0,04 ms en release, 0,4 ms en debug. Règle : `core_sim::planet::sky`.
+    #[func]
+    fn weather(&self, at: Vector2i, day: i64, clock: i64) -> VarDictionary {
+        let at = world_point(at.x.into(), at.y.into());
+        let view = self.view(&[]);
+        weather::told(view.map(|view| view.read(at, weather::moment_of(day, clock))))
+    }
+
+    /// Secondes de jeu avant la première goutte de la prochaine averse, mêmes arguments que `weather` ; -1 :
+    /// pas avant deux jours, ou carte pas prête. La neige ne compte pas, ni l'averse en cours. Au plus 303
+    /// lectures du ciel, sur le fil appelant : environ 1,9 ms en release, 26 ms en debug. Réservé aux essais
+    /// et aux appels rares, jamais à chaque image. Une averse de moins de quatre secondes peut lui échapper.
+    #[func]
+    fn next_rain(&self, at: Vector2i, day: i64, clock: i64) -> i64 {
+        let at = world_point(at.x.into(), at.y.into());
+        let view = self.view(&[]);
+        view.and_then(|view| view.next_rain(at, weather::moment_of(day, clock)))
+            .unwrap_or(-1)
+    }
 }
 
 #[cfg(test)]
@@ -890,6 +944,21 @@ mod tests {
     use crate::lakes::sheet;
     use crate::pond::tests::check;
     use std::time::Duration;
+
+    /// Pas de ciel tant que la carte ou lui manque : `weather` rend alors un dictionnaire vide. Le fil de
+    /// chargement les donne ensemble.
+    #[test]
+    fn no_weather_before_the_map_and_its_sky() {
+        // Un monde que personne n'a calculé.
+        assert!(Shared::new(910_012, true).view(&[]).is_none());
+        let shared = Shared::new(1, true);
+        let map = shared.ground.get_or_init(|| Ground::world(1)).map();
+        assert!(shared.view(&[]).is_none());
+        shared.world();
+        let view = shared.view(&[]).unwrap();
+        assert!(std::ptr::eq(view.map, map));
+        assert!(std::ptr::eq(view.sky, &*Sky::shared(map)));
+    }
 
     /// Par les fils, deux morceaux de chaque anneau avec leur semis, et toutes les nappes : au bit près
     /// ce que rend l'appel direct, dans l'ordre des numéros, sur trois mondes.
