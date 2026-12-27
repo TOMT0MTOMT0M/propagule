@@ -38,6 +38,7 @@ fi
 MAIN="$(cd "$(git rev-parse --git-common-dir)/.." && pwd)"
 WINDOW_VERDICT=TOUR # Tom joue : le jeton arrête ce script, « TOUR: REFUSED », code 75
 . scripts/window-token.sh
+. scripts/compresser-prises.sh
 window_token_take "tour $OUT" "$HOLD"
 # Sauvegarde et réglages à part : les parcours ne touchent ni la partie ni les réglages de Tom
 # (sous Windows, user:// suit APPDATA). Dossier gardé d'un parcours à l'autre (cache de
@@ -62,12 +63,16 @@ case " ${ARGS[*]:-} " in *" --perf="*) SIZE=1920x1080 ;; esac
 timeout "$LIMIT" "$GODOT" --path godot --max-fps 60 --windowed --resolution "$SIZE" --position 0,0 -- \
   --autoplay --haste "--shots=$ABS" ${ARGS[@]+"${ARGS[@]}"} >"$LOG" 2>&1
 CODE=$?
+# Images compressées, parcours réussi ou non (GARDER-PNG dans le dossier pour garder les .png).
+# La ronde garde sa place jusqu'au bout : personne ne s'intercale entre ses deux parcours.
+[ "$ROUND" = 1 ] || window_token_release
+compress_shots "$OUT"
 
 PATTERN="^SCRIPT ERROR|^SHADER ERROR|^ERROR:|Parse Error"
 # Fuites signalées par le moteur à la fermeture : notées, pas bloquantes.
 LEAKS="RID allocations of type|resources still in use at exit|Leaked instance|were leaked at exit|were never freed|Pages in use exist at exit"
 ERRORS=$(grep -E "$PATTERN" "$LOG" | grep -Ev "$LEAKS" | wc -l)
-echo "TOUR: $(ls "$OUT" | grep -c '\.png$') captures, $ERRORS lignes d'erreur, code $CODE"
+echo "TOUR: $(ls "$OUT" | grep -Ec '\.(png|jpg)$') captures, $ERRORS lignes d'erreur, code $CODE"
 if [ "$ERRORS" -gt 0 ]; then
   echo "TOUR: FAIL (erreurs dans $LOG)"
   grep -E -A1 "$PATTERN" "$LOG" | grep -Ev "$LEAKS" | grep -v "^--" | paste - - | sort | uniq -c | sort -rn | head -n 20
@@ -96,5 +101,5 @@ else
   if ! grep -q "^OPEN WORLD: open" "$LOG"; then echo "TOUR: FAIL (le monde ouvert ne s'est jamais ouvert)"; exit 1; fi
 fi
 MISSED=""
-for s in $STEPS; do [ -f "$OUT/$s.png" ] || MISSED="$MISSED $s"; done
+for s in $STEPS; do [ -f "$OUT/$s.png" ] || [ -f "$OUT/$s.jpg" ] || MISSED="$MISSED $s"; done
 if [ -n "$MISSED" ]; then echo "TOUR: PASS, étapes non vues :$MISSED"; else echo "TOUR: PASS (toutes les étapes vues)"; fi

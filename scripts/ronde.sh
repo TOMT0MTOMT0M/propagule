@@ -74,7 +74,7 @@ if [ "${RONDE_RIVE:-1}" = 1 ]; then
     note "$SHA VERIFY PASS, TOUR PASS, RIVE FAIL : $(grep -E '^TOUR:' "$ROOT/out/studio/ronde-rive.log" | tr '\n' ' ') (journal $TOUR-rive/run.log)"
     exit 1
   fi
-  SHORE=" ; RIVE PASS ($(ls "$TOUR-rive" | grep -c '\.png$') captures$(sed -n 's/^TOUR: PASS, \(étapes non vues :.*\)/, \1/p' "$ROOT/out/studio/ronde-rive.log" | tail -n 1))"
+  SHORE=" ; RIVE PASS ($(ls "$TOUR-rive" | grep -Ec '\.(png|jpg)$') captures$(sed -n 's/^TOUR: PASS, \(étapes non vues :.*\)/, \1/p' "$ROOT/out/studio/ronde-rive.log" | tail -n 1))"
 fi
 HAD="$(cat out/verif/installed 2>/dev/null)"
 if [ -n "$HAD" ] && [ "$HAD" != "$SHA" ] && git merge-base --is-ancestor "$SHA" "$HAD" 2>/dev/null; then
@@ -85,5 +85,5 @@ else
 fi
 FROZEN="$(FIGER_DLL="$DLL" FIGER_IMPORTED="$TREE/godot/.godot" bash scripts/figer-jouable.sh "$SHA" 2>&1 | head -n 1)"
 MISSED="$(sed -n 's/^TOUR: PASS, \(étapes non vues :.*\)/, \1/p' "$ROOT/out/studio/ronde-tour.log" | tail -n 1)"
-note "$SHA VERIFY PASS, TOUR PASS ($(ls "$TOUR" | grep -c '\.png$') captures$MISSED)$SHORE ; $BRIDGE ; $FROZEN"
+note "$SHA VERIFY PASS, TOUR PASS ($(ls "$TOUR" | grep -Ec '\.(png|jpg)$') captures$MISSED)$SHORE ; $BRIDGE ; $FROZEN"
 case "$FROZEN" in *FROZEN*) exit 0 ;; *) exit 1 ;; esac

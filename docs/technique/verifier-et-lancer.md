@@ -22,6 +22,7 @@ Sans fenêtre (`--headless`), Godot ne dessine rien : ni captures, ni shaders co
 | `world-check.sh` | le monde ouvert, 12 s sans erreur, en petite fenêtre | oui | non | `WORLD-CHECK: PASS` ou `FAIL` |
 | `rust-tests.sh` | tous les tests Rust, une fois chacun, de front | non | non | `RUST-TESTS: PASS` ou `FAIL` |
 | `net-test.sh` | réseau, **à la main** (hors de `verify.sh` depuis le 23/12) | non | non | `NET: PASS` ou `FAIL` |
+| `net-amis.sh` | partie entre amis (spec 038) : un hôte et deux invités en vrais processus ; l'hôte est tué, les invités l'annoncent | non | non, il lui faut `cargo build -p server --examples` | `NET-AMIS: PASS` ou `FAIL` |
 | `shot.sh` | une capture d'une scène | oui | non | `SHOT: PASS` ou `FAIL` |
 | `install-bridge.sh` | pose dans le jeu la DLL du dernier état vérifié | non | non | `BRIDGE: INSTALLED`, `SAME` ou `FAIL` |
 | `film/deposer.sh`, `film/file.sh` | un bout du jeu filmé en pleine qualité, pour le juger en mouvement : [tourner-un-film.md](tourner-un-film.md) | oui, par le jeton | non | `FILM: PASS` ou `FAIL`, une ligne par prise |
@@ -113,6 +114,8 @@ TOUR_TIMEOUT=1200 bash scripts/tour.sh
 ```
 
 Il lance le jeu avec fenêtre, `--max-fps 60`, `--autoplay --haste`, et écrit les captures et `run.log` dans le dossier de sortie. Il utilise la DLL déjà en place (il ne compile rien).
+
+**Images compressées toutes seules** (27/12, décision 162) : `vue.sh` et `tour.sh` passent leurs captures par `compresser.sh` à la fin. Le `.png` devient un `.jpg` du même nom, et `VUE: PASS` donne le nom du fichier qui reste. Restent en `.png` : les images de moins de 300 Ko ou avec de la transparence, tout ce qui est hors de `out/`, et les dossiers qui contiennent un fichier `GARDER-PNG` (à poser **avant** une mesure au pixel près). Une compression ratée garde les `.png` et ne change pas le verdict. Le code est dans `scripts/compresser-prises.sh`.
 
 `TOUR: PASS` demande : la ligne `GAME: end of the tour`, aucune ligne d'erreur, pas de dépassement de délai. Le verdict nomme les étapes sans capture (`TOUR: PASS, étapes non vues : 09-chasseuse 09-charge`), et la ligne de la ronde aussi : la partie est tirée au hasard, une rencontre peut manquer une fois ; la même étape absente plusieurs parcours de suite est une régression. Liste attendue : `STEPS` dans `tour.sh`, à compléter quand une étape s'ajoute. Les fuites signalées à la fermeture sont notées, pas bloquantes (voir [a-auditer](../a-auditer.md)). Un parcours complet a pris 552 s le 22/12, puis 302 et 317 s dans la nuit du 23/12 (petite fenêtre, un seul à la fois).
 
