@@ -86,7 +86,7 @@ L'Anneau Muet, dixième lieu, est caché : il attend que Tom joue. Hors de cette
 
 **Ce que le joueur y gagne**
 13. **Chaque îlot a une raison d'y aller**, connue de la règle : un creux où dormir, ou un point de vue à 2 m au moins au-dessus du sol voisin. Deux îlots sur trois au moins ont le creux [P].
-14. **Le creux est un gîte.** On y dort comme au gîte de naissance ([spec 026](026-vivre-dans-le-monde-ouvert.md), règles 11 à 13) : les bêtes s'arrêtent dehors, on s'y relève après une mort. Il a une entrée, et une hauteur sous toit donnée par la règle. Un corps trop grand n'y entre pas, et ne s'y voit pas proposer de dormir.
+14. **Le creux est un gîte.** On y dort comme au gîte de naissance ([spec 026](026-vivre-dans-le-monde-ouvert.md), règles 11 à 13) : les bêtes s'arrêtent dehors, on s'y relève après une mort. Il a une entrée, et une hauteur sous toit donnée par la règle. Un corps trop grand n'y entre pas : il dort à son pied, sur une couche de terre tassée ([spec 043](043-le-gite-grandit.md), règles 2, 11 et 13). Un creux ne sert donc de gîte que si la règle trouve, à moins de 25 m, un rond libre : au sec, sans arbre ni pièce, 19° de pente au plus, 4,5 m de rayon (corps de 4 t). Sinon, la place est refusée, ou l'îlot garde un point de vue pour raison d'y aller.
 15. **Le danger vient des bêtes, pas des pierres.** Rien ne s'écroule, rien ne blesse. Un îlot sur quatre a une territoriale ou une chasseuse installée à moins de 60 m [P], dans les limites de la spec 018. Jamais au quartier de naissance.
 16. **On ne traverse pas une pièce.** Corps, bêtes et caméra s'arrêtent dessus comme sur un tronc. Un corps assez grand enjambe ce qui est bas.
 17. **Rien n'est dit.** Ni nom de ville, ni texte à lire, ni corps, ni objet d'enfant. Aucune icône sur la carte. Le repère vient du paysage.
@@ -173,7 +173,7 @@ Grottes et merveilles (spec 017, lot 7 bis). L'Anneau Muet et l'irradiation. Fou
 
 - **Barreau 0, dix graines** (R2, R4) : règles 2 à 4 et 6 à 13, une par test ; nombre d'îlots entre les bornes ; un quartier par planète ; mêmes octets en debug et en release ; couture est-ouest. Chemins garantis relus avec `slope::path::first_block`. Un robot qui suit les neuf chemins garantis note le temps entre deux ruines vues à 300 m.
 - **R6** : sol identique au bit près hors des emprises ; tests de la planète, des parois et des chemins toujours verts.
-- **Sans fenêtre** (R3, R5) : `REMAINS: PASS`. Marcher contre chaque forme, dormir dans un creux, mourir et s'y relever, un corps trop grand refusé, recentrage, quitter et revenir.
+- **Sans fenêtre** (R3, R5) : `REMAINS: PASS`. Marcher contre chaque forme, dormir dans un creux, mourir et s'y relever, un corps trop grand qui dort au pied du creux, recentrage, quitter et revenir.
 - **Images** : R1, planche au banc. R3, un îlot en prairie, en forêt tempérée et au désert, à 100 m, 5 m et 20 cm. R4, le quartier depuis la naissance, puis sous l'eau. R7, la même vue à 1 km avant et après. Réglage « élevé » noté.
 - **`juge`**, sans texte : « Qu'est-ce que c'est ? » à 100 m et à 5 m. Il doit répondre « une ruine », sans hésiter avec un rocher. 7,5 sur 10 au moins.
 - **Branchement** : `open_world.gd` crée `open_remains` au chargement, dans toute partie, sans argument de lancement.
