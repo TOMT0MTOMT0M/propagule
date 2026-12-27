@@ -64,14 +64,17 @@ Les voix des créatures et la Trame n'ont pas de cache sur disque.
 | `music/mixing.gd` | niveaux et fondus de la musique |
 | `voice/voice_body.gd` | anatomie sonore déduite du corps |
 | `voice/voice_gestures.gd` | les émotions (contours d'un cri) |
+| `voice/gestures_reply.gd` | les gestes d'une bête mordue ou qui répond, lus par `voice_gestures.gd` |
 | `voice/voice_synth.gd` | synthèse d'un cri |
 | `voice/creature_voice.gd` | lecteur d'un individu |
-| `voice/herd_voices.gd` | voix des troupeaux du monde ouvert |
+| `voice/herd_voices.gd` | voix des troupeaux du monde ouvert : qui parle, quand, d'où |
+| `voice/herd_render.gd` | leur synthèse et leur volume, sans état |
+| `voice/herd_form.gd` | la forme de voix d'une espèce, tirée de sa graine |
 | `voice/herd_steps.gd` | pas des troupeaux du monde ouvert |
 | `trame/trame_sound.gd` | nœud du son de la Trame |
 | `trame/trame_mix.gd` | règles : quel son, à quel niveau |
 | `trame/trame_voices.gd` | recettes de la Trame |
-| `audio_proof.gd`, `audio_bench.gd`, `mix_proof.gd`, `ambience/ambience_proof.gd`, `ambience/steps_proof.gd`, `ambience/life_proof.gd`, `ambience/feed_proof.gd`, `ambience/wake_proof.gd`, `ambience/moves_proof.gd`, `ambience/open_world_proof.gd`, `ambience/bite_proof.gd`, `voice/voice_proof.gd`, `voice/herd_proof.gd`, `trame/trame_proof.gd`, `music/render.gd` | exports et essais, pas utilisés en jeu |
+| `audio_proof.gd`, `audio_bench.gd`, `mix_proof.gd`, `ambience/ambience_proof.gd`, `ambience/steps_proof.gd`, `ambience/life_proof.gd`, `ambience/feed_proof.gd`, `ambience/wake_proof.gd`, `ambience/moves_proof.gd`, `ambience/open_world_proof.gd`, `ambience/bite_proof.gd`, `voice/voice_proof.gd`, `voice/herd_proof.gd`, `voice/reply_proof.gd`, `trame/trame_proof.gd`, `music/render.gd` | exports et essais, pas utilisés en jeu |
 
 Un autre son existe hors de ce dossier : `godot/game/ebb_sound.gd` (sortie de l'eau), tenu par la direction jeu.
 

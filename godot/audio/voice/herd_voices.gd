@@ -10,14 +10,27 @@ extends Node
 ##                                    `bodies` : id -> place `Vector3` des bêtes posées et dessinées
 ##   moved(by)                        l'origine s'est rapprochée de `by` (m)
 ##   clear()                          voyage : tout le monde se tait sans clic
+## Ce qu'une bête répond (`gestures_reply.gd`) ; le jeu dit l'issue, aucune conduite ne change :
+##   bitten(by, on, issue)            une morsure, à l'instant du choc : `issue` est un numéro de
+##                                    `Bite` ; `by` et `on` : numéros de bêtes (le joueur, ou
+##                                    personne : tout autre nombre)
+##   answer(id, issue, gap, wear)     le joueur s'est montré : &"yield", &"waver", &"charge" ;
+##                                    `gap` de -2 à 2 (force de la bête), `wear` de 0 à 1
+##   prepare_answers(numero)          calcule ces trois voix-là ; sans quoi la première manque
+## Synthèse : `herd_render.gd`.
 
 ## Un appel décidé, puis un appel qui sonne (preuves).
 signal called(kind: String, id: int)
 signal voiced(kind: String, id: int, species: int)
 
+## `core_sim::hunt::Outcome`, mêmes numéros.
+enum Bite { MISSED, TOUGH, WOUNDED, KILLED, STRUGGLING }
+
 const Body := preload("res://audio/voice/voice_body.gd")
 const Synth := preload("res://audio/voice/voice_synth.gd")
 const Form := preload("res://audio/voice/herd_form.gd")
+const Reply := preload("res://audio/voice/gestures_reply.gd")
+const Render := preload("res://audio/voice/herd_render.gd")
 const Mix := preload("res://audio/ambience/ambience_mix.gd")
 const Buses := preload("res://audio/sound_buses.gd")
 const Conductor := preload("res://audio/music/conductor.gd")
@@ -29,39 +42,43 @@ const WALK := 2
 const FLEE := 3
 const THREATEN := 4
 const CHARGE := 5
+## Une carcasse reste dans les fiches : elle ne compte plus dans son groupe.
+const DOWN := 7
 ## `core_sim::fauna::Temperament` craintif : fuit ou ignore, même attaquée (`react`).
 const FEARFUL := 0
 
-const CONTACT := "contact"
-const ALERT := "alert"
-const FLIGHT := "flight"
-const THREAT := "threat"
+const CONTACT := Render.CONTACT
+const ALERT := Render.ALERT
+const FLIGHT := Render.FLIGHT
+const THREAT := Render.THREAT
 ## Ordre de calcul : ce qu'on risque d'entendre d'abord.
 const KINDS: Array[String] = [ALERT, FLIGHT, CONTACT, THREAT]
 const VARIANTS := {CONTACT: 4, ALERT: 3, FLIGHT: 4, THREAT: 2}
 const PRIORITY := {CONTACT: 0, ALERT: 2, FLIGHT: 2, THREAT: 3}
-## Volume visé de chaque appel (LUFS, blocs de 400 ms les plus forts), le même pour toutes les
-## espèces : une grosse bête ne s'entend pas moins qu'une petite. Et la crête jamais dépassée.
-const LOUD_LUFS := {CONTACT: -24.0, ALERT: -19.0, FLIGHT: -20.0, THREAT: -18.0}
-const CREST_DB := -6.6
-## Part d'énergie visée entre 120 et 800 Hz, là où une petite enceinte rend le corps d'une voix.
-const BODY_BAND := Vector2(120.0, 800.0)
-const BODY_SHARE := 0.6
-## Fondamentale la plus haute (Hz), et coupure des aigus (Hz, 24 dB par octave).
-const CEILING_HZ := {CONTACT: 750.0, ALERT: 1150.0, FLIGHT: 1150.0, THREAT: 330.0}
-const TOP_HZ := {CONTACT: 2800.0, ALERT: 3200.0, FLIGHT: 3000.0, THREAT: 2600.0}
-## Au-dessus de ce coude (Hz), la hauteur d'un petit corps se tasse au lieu de monter : les petites
-## bêtes restent plus aiguës que les grosses sans devenir stridentes.
-const KNEE_HZ := 420.0
-const KNEE_POWER := 0.45
-const CARRIER_TOP_HZ := 1500.0
-## Relève des harmoniques avant la coupure : sans elle, un appel au calme n'est presque qu'une
-## raie grave, proche d'un bourdon.
-const LIFT := {CONTACT: 0.91, ALERT: 0.8, FLIGHT: 0.8, THREAT: 0.85}
-## Fondu d'entrée (s), au moins ; une voix grave, faite d'impulsions espacées, en demande trois.
-const FADE_IN_S := 0.042
-const FADE_IN_MOST_S := 0.07
-const FADE_OUT_S := 0.025
+## Distance (m) sous laquelle les voix de la morsure d'une espèce se calculent. Une bête ne répond
+## qu'à 20 m au plus : le reste est le temps du calcul.
+const PREPARE_M := 60.0
+## Bêtes d'une même espèce qui répondent à la fois.
+const ANSWERING_MOST := 2
+## Une seconde morsure avant cette durée rouvre la plaie (`vitals::WOUND`).
+const WOUND_S := 60.0
+## Silence (s) entre le choc et la voix, pour laisser les mâchoires s'entendre : tuée, leur bruit
+## tient 250 ms dans la bande de la voix ; blessée, la place est libre après 80 ms.
+const AFTER_BITE_S := {
+	Reply.HURT: 0.08,
+	Reply.REOPENED: 0.08,
+	Reply.STRUGGLE: 0.12,
+	Reply.HUFF: 0.3,
+	Reply.DEATH: 0.32,
+}
+## Une bête sortie des fiches garde sa place le temps de son dernier souffle.
+const GONE_S := 3.0
+## Une annonce (menace, charge) dont la gorge est prise attend, puis s'abandonne passé ce retard
+## (s) : elle doit précéder le départ, 1,6 s après la posture.
+const LATE_MOST_S := 1.0
+## Fils qui calculent des voix à la fois, toutes espèces confondues.
+const BUILDERS := 2
+
 ## `HerdSim.body.diet` (broute, petite proie, chasse, charogne, de tout) en part de chair.
 const DIETS: Array[float] = [0.1, 0.35, 0.9, 0.75, 0.5]
 
@@ -94,10 +111,13 @@ const GROUP_M := 40.0
 var _rng := RandomNumberGenerator.new()
 var _world_seed := 0
 var _time := 0.0
-## numéro -> {seed, mass_kg, reach, body, form, kinds} ; `kinds` : les appels rendus ou demandés.
+## numéro -> {seed, mass_kg, reach, body, form, temperament, kinds, near, bank}. `kinds` : les voix
+## rendues ou demandées ; `near` : une de ses bêtes a été à portée de morsure ; `bank` :
+## {appel -> [AudioStreamWAV]}, partagé avec les fils, sous `_mutex`.
 var _species := {}
-## numéro -> {appel -> [AudioStreamWAV]} ; partagé avec les fils, sous `_mutex`.
-var _bank := {}
+## Voix à calculer, {known, kind, turn}, et fils au travail : sous `_mutex` aussi.
+var _jobs: Array[Dictionary] = []
+var _builders := 0
 var _mutex := Mutex.new()
 var _tasks: Array[int] = []
 var _cancelled := false
@@ -108,11 +128,19 @@ var _queue: Array[Dictionary] = []
 var _slots: Array[Dictionary] = []
 ## "espèce appel" -> dernière variante jouée.
 var _last := {}
+## Tirage à part, pour choisir la prise d'une réponse. Un appel ordinaire qu'une réponse fait taire
+## ne tire pas la sienne : les tirages suivants en sont décalés.
+var _reply_rng := RandomNumberGenerator.new()
+## id -> instant de la dernière plaie ; id -> instant de la mort ; id -> dernière fiche.
+var _wounds := {}
+var _dead := {}
+var _gone := {}
 
 
 func setup(world_seed: int) -> void:
 	_world_seed = world_seed
 	_rng.seed = hash("herd voices %d" % world_seed)
+	_reply_rng.seed = hash("herd replies %d" % world_seed)
 	Buses.ensure()
 	for i in SLOTS:
 		var bus := StringName(BUS % i)
@@ -135,6 +163,7 @@ func setup(world_seed: int) -> void:
 			"leaving": false,
 			"next": {},
 			"gain": 0.0,
+			"soft": 0.0,
 		}
 		_slots.append(slot)
 
@@ -149,19 +178,29 @@ func species(number: int, entry: Dictionary) -> void:
 	var body := body_of(entry)
 	var mass: float = body.mass_kg
 	var big := clampf(log(mass / 40.0) / log(10.0), 0.0, 1.0)
-	var kinds := kinds_of(entry)
+	_mutex.lock()
+	_jobs = _jobs.filter(
+		func(job: Dictionary) -> bool: return not is_same(job["known"], _species.get(number))
+	)
+	_mutex.unlock()
+	var none: Array[String] = []
 	_species[number] = {
 		"seed": own,
 		"mass_kg": mass,
 		"reach": lerpf(REACH.x, REACH.y, big),
 		"body": body,
 		"form": Form.draw(own, body),
-		"kinds": kinds,
+		"kinds": none,
+		"temperament": int(entry.get("temperament", -1)),
+		"near": false,
+		"bank": {},
 	}
-	_mutex.lock()
-	_bank[number] = {}
-	_mutex.unlock()
-	_start_build(number, kinds)
+	_want(number, kinds_of(entry))
+
+
+## Les voix de `answer`, à demander quand le joueur peut se montrer à cette espèce.
+func prepare_answers(number: int) -> void:
+	_want(number, _replies(number, false))
 
 
 ## Les appels à préparer d'avance : une craintive ne menace jamais.
@@ -169,6 +208,25 @@ static func kinds_of(entry: Dictionary) -> Array[String]:
 	var kinds := KINDS.duplicate()
 	if int(entry.get("temperament", -1)) == FEARFUL:
 		kinds.erase(THREAT)
+	return kinds
+
+
+## Les réponses d'un tempérament : une craintive ne menace ni ne charge jamais, même à moitié, et
+## reste muette quand la morsure glisse sur elle.
+static func replies_of(temperament: int) -> Array[String]:
+	var kinds := Reply.KINDS.duplicate()
+	if temperament == FEARFUL:
+		for kind: String in [Reply.CHARGE, Reply.WAVER, Reply.HUFF]:
+			kinds.erase(kind)
+	return kinds
+
+
+## Celles de la morsure, ou celles de `answer`.
+func _replies(number: int, bite: bool) -> Array[String]:
+	var kinds: Array[String] = []
+	for kind in replies_of(_species[number]["temperament"]):
+		if (kind in Reply.BITE_KINDS) == bite:
+			kinds.append(kind)
 	return kinds
 
 
@@ -206,156 +264,39 @@ static func body_of(entry: Dictionary) -> Body:
 	return Body.from_body(measures, own, 0)
 
 
-## Un appel prêt à jouer. Mêmes corps, forme, appel et numéro : mêmes échantillons.
-static func render_call(
-	body: Body, form: Dictionary, kind: String, index: int
-) -> PackedFloat32Array:
-	var voice: Body = body.copy()
-	voice.ceiling_hz = CEILING_HZ[kind]
-	voice.carrier_top = CARRIER_TOP_HZ
-	voice.formant_scale *= Form.PLACES[form["place"]]
-	voice.figure = Form.figure(form, kind, voice.mass_kg)
-	# La seconde membrane d'une syrinx sonne au-dessus de la première.
-	if voice.source == Body.Source.SYRINX:
-		voice.ceiling_hz /= 1.4
-	var base := voice.base_pitch()
-	if base > KNEE_HZ:
-		voice.tune *= KNEE_HZ * pow(base / KNEE_HZ, KNEE_POWER) / base
-	var out := Synth.render(voice, "herd_" + kind, index)
-	var before := 0.0
-	for n in out.size():
-		var x := out[n]
-		out[n] = x - float(LIFT[kind]) * before
-		before = x
-	_fill_body(out)
-	Synth._cut(out, TOP_HZ[kind], false)
-	out = _trim(out)
-	_level(out, LOUD_LUFS[kind])
-	# Les fondus après le volume : l'arrondi des crêtes raidirait l'attaque.
-	_fade(out, clampf(3.0 / voice.base_pitch(), FADE_IN_S, FADE_IN_MOST_S))
-	return out
-
-
-## Remonte la bande du corps quand la voix n'y met pas assez : harmoniques tirées de la voix
-## elle-même (la fondamentale reste grave), puis la bande renforcée.
-static func _fill_body(out: PackedFloat32Array) -> void:
-	for attempt in 2:
-		var band := out.duplicate()
-		Synth._cut(band, BODY_BAND.x * 1.15, true)
-		Synth._cut(band, BODY_BAND.y * 0.85, false)
-		var inside := pow(Synth._rms(band), 2.0)
-		var whole := pow(Synth._rms(out), 2.0)
-		var share := inside / maxf(whole, 1e-12)
-		if share >= BODY_SHARE:
-			return
-		if share < 0.2 and attempt == 0:
-			var peak := Synth._peak(out)
-			var rich := out.duplicate()
-			for n in rich.size():
-				var x := rich[n] / peak
-				rich[n] = tanh(6.0 * x) * 0.5 + absf(x)
-			Synth._cut(rich, BODY_BAND.x * 1.15, true)
-			Synth._cut(rich, BODY_BAND.y * 0.85, false)
-			var add := sqrt(whole) / maxf(Synth._rms(rich), 1e-9)
-			for n in out.size():
-				out[n] += rich[n] * add
-			continue
-		var rest := maxf(whole - inside, 1e-12)
-		var boost := sqrt(BODY_SHARE / (1.0 - BODY_SHARE) * rest / maxf(inside, 1e-12)) - 1.0
-		for n in out.size():
-			out[n] += band[n] * clampf(boost, 0.0, 8.0)
-		return
-
-
-## Coupe le blanc de tête, pour que le fondu d'entrée tombe sur le son.
-static func _trim(samples: PackedFloat32Array) -> PackedFloat32Array:
-	var loud := Synth._peak(samples)
-	var first := 0
-	while first < samples.size() - 1 and absf(samples[first]) < 0.02 * loud:
-		first += 1
-	return samples.slice(maxi(first - 1, 0))
-
-
-static func _fade(out: PackedFloat32Array, seconds: float) -> void:
-	var rise := int(seconds * Synth.RATE)
-	var fall := int(FADE_OUT_S * Synth.RATE)
-	var end := out.size() - 1
-	for n in out.size():
-		var edge := minf(1.0, float(n) / rise) * minf(1.0, float(end - n) / fall)
-		out[n] *= edge * edge * (3.0 - 2.0 * edge)
-
-
-## Amène au volume voulu ; ce qui passerait la crête est arrondi.
-static func _level(out: PackedFloat32Array, target: float) -> void:
-	var crest := db_to_linear(CREST_DB)
-	var gain := db_to_linear(target - loudness(out))
-	for n in out.size():
-		out[n] = crest * tanh(out[n] * gain / crest)
-
-
-## Volume BS.1770 sans porte du bloc de 400 ms le plus fort, filtres recalculés à 32 kHz.
-static func loudness(samples: PackedFloat32Array) -> float:
-	var y := samples.duplicate()
-	_weigh_shelf(y)
-	Synth._cut(y, 38.0, true)
-	var size := int(0.4 * Synth.RATE)
-	var sums := PackedFloat64Array([0.0])
-	for v in y:
-		sums.append(sums[-1] + v * v)
-	var top := 0.0
-	var at := 0
-	while true:
-		var stop := mini(at + size, y.size())
-		top = maxf(top, (sums[stop] - sums[at]) / size)
-		if stop >= y.size():
-			break
-		at += size / 4
-	return -0.691 + 10.0 * log(top + 1e-12) / log(10.0)
-
-
-## Plateau aigu de +4 dB au-dessus de 1,7 kHz (la tête de l'auditeur).
-static func _weigh_shelf(y: PackedFloat32Array) -> void:
-	var amp := pow(10.0, 4.0 / 40.0)
-	var w := TAU * 1681.0 / Synth.RATE
-	var alpha := sin(w) / sqrt(2.0)
-	var root := 2.0 * sqrt(amp) * alpha
-	var a0 := (amp + 1.0) - (amp - 1.0) * cos(w) + root
-	var b0 := amp * ((amp + 1.0) + (amp - 1.0) * cos(w) + root) / a0
-	var b1 := -2.0 * amp * ((amp - 1.0) + (amp + 1.0) * cos(w)) / a0
-	var b2 := amp * ((amp + 1.0) + (amp - 1.0) * cos(w) - root) / a0
-	var a1 := 2.0 * ((amp - 1.0) - (amp + 1.0) * cos(w)) / a0
-	var a2 := ((amp + 1.0) - (amp - 1.0) * cos(w) - root) / a0
-	var x1 := 0.0
-	var x2 := 0.0
-	var y1 := 0.0
-	var y2 := 0.0
-	for n in y.size():
-		var x := y[n]
-		var v := b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2
-		x2 = x1
-		x1 = x
-		y2 = y1
-		y1 = v
-		y[n] = v
-
-
 ## Vrai quand tous les appels attendus de ces espèces sont calculés.
 func is_ready() -> bool:
+	return _species.keys().all(func(number: int) -> bool: return _is_made(number, KINDS))
+
+
+## Vrai quand les réponses demandées pour cette espèce sont calculées ; faux si aucune ne l'est.
+func replies_ready(number: int) -> bool:
+	var known: Dictionary = _species.get(number, {"kinds": []})
+	var asked: bool = known["kinds"].any(func(kind: String) -> bool: return kind in Reply.KINDS)
+	return asked and _is_made(number, Reply.KINDS)
+
+
+## Parmi ces voix, celles qu'on a demandées sont-elles toutes là ?
+func _is_made(number: int, among: Array[String]) -> bool:
+	var known: Dictionary = _species[number]
 	_mutex.lock()
-	var ready := _species.keys().all(
-		func(number: int) -> bool:
-			var kinds: Array[String] = _species[number]["kinds"]
-			return kinds.all(func(kind: String) -> bool: return _bank[number].has(kind))
+	var made: bool = known["kinds"].all(
+		func(kind: String) -> bool: return kind not in among or known["bank"].has(kind)
 	)
 	_mutex.unlock()
-	return ready
+	return made
 
 
 func follow(
 	delta: float, orders: Array[Dictionary], bodies: Dictionary, listener: Transform3D, night: float
 ) -> void:
 	_time += delta
+	for call in _queue:
+		if call.has("after"):
+			call["at"] = _time + call["after"]
+			call.erase("after")
 	var members := _read(orders, bodies)
+	_prepare_near(bodies, listener)
 	for key: Variant in members:
 		_watch_group(key, members[key], bodies, night)
 	for key: Variant in _groups.keys():
@@ -368,7 +309,9 @@ func follow(
 func moved(by: Vector3) -> void:
 	for slot in _slots:
 		slot["at"] -= by
-	for beast: Dictionary in _beasts.values():
+		if not slot["next"].is_empty():
+			slot["next"]["at"] -= by
+	for beast: Dictionary in _beasts.values() + _gone.values():
 		beast["at"] -= by
 
 
@@ -377,9 +320,80 @@ func clear() -> void:
 	_queue.clear()
 	_groups.clear()
 	_beasts.clear()
+	_gone.clear()
+	_wounds.clear()
+	_dead.clear()
 	for slot in _slots:
 		slot["leaving"] = true
 		slot["next"] = {}
+
+
+## Une morsure. Rien pour le joueur ni pour une bête inconnue.
+func bitten(by: int, on: int, issue: int) -> void:
+	# Une gueule qui se ferme ne crie plus, sauf le dernier souffle.
+	if not _dead.has(by):
+		_silence(by)
+	if issue == Bite.MISSED or _dead.has(on):
+		return
+	match issue:
+		Bite.TOUGH:
+			_reply(on, Reply.HUFF)
+		Bite.STRUGGLING:
+			_reply(on, Reply.STRUGGLE)
+		Bite.WOUNDED:
+			var again: bool = _time - float(_wounds.get(on, -INF)) < WOUND_S
+			_wounds[on] = _time
+			_silence(on)
+			_reply(on, Reply.REOPENED if again else Reply.HURT)
+		Bite.KILLED:
+			_silence(on)
+			_reply(on, Reply.DEATH)
+			_dead[on] = _time
+			_wounds.erase(on)
+
+
+## Ce que fait une bête quand le joueur se montre. À appeler au premier pas de l'annonce pour la
+## charge : la voix tombe `Reply.CHARGE_END_S` plus tard, juste avant le départ.
+func answer(id: int, issue: StringName, gap: int = 0, wear: float = 0.0) -> void:
+	var kind := String(issue)
+	if kind not in [Reply.YIELD, Reply.WAVER, Reply.CHARGE]:
+		push_error("herd voices: unknown answer %s" % issue)
+		return
+	var soft := 0.0
+	if kind != Reply.CHARGE:
+		soft = Reply.GAP_DB * clampi(gap, -2, 2) + Reply.WEAR_DB * clampf(wear, 0.0, 1.0)
+	_reply(id, kind, soft)
+
+
+func _reply(id: int, kind: String, soft: float = 0.0) -> void:
+	var beast := _known(id)
+	if beast.is_empty() or _dead.has(id) or not _species.has(beast["species"]):
+		return
+	if kind not in replies_of(_species[beast["species"]]["temperament"]):
+		return
+	# Deux gueules dans la même image : l'effort n'efface pas le cri de blessée.
+	var lighter := (KINDS + Reply.KINDS).filter(
+		func(other: String) -> bool: return _weight(other) <= _weight(kind)
+	)
+	_hush([id], lighter)
+	# L'heure est posée par `follow`, une fois l'horloge à l'image du choc.
+	var after: float = AFTER_BITE_S.get(kind, 0.0)
+	_queue.append({"at": INF, "after": after, "kind": kind, "id": id, "soft": soft})
+	called.emit(kind, id)
+
+
+## Ce que cette bête disait s'éteint, et ce qu'elle allait dire est oublié.
+func _silence(id: int) -> void:
+	for slot in _slots:
+		if not slot["next"].is_empty() and slot["next"]["id"] == id:
+			slot["next"] = {}
+		if slot["id"] == id and slot["player"].playing:
+			slot["leaving"] = true
+	_hush([id], KINDS + Reply.KINDS)
+
+
+func _known(id: int) -> Dictionary:
+	return _beasts.get(id, _gone.get(id, {}))
 
 
 ## Voix qui sonnent, pour les preuves.
@@ -401,24 +415,73 @@ func _join_done() -> void:
 			_tasks.remove_at(i)
 
 
-func _start_build(number: int, kinds: Array[String]) -> void:
+## Demande ces voix, une seule fois chacune.
+func _want(number: int, kinds: Array[String]) -> void:
 	_join_done()
 	var known: Dictionary = _species[number]
-	# Une copie : `kinds` peut grandir pendant que le fil le parcourt.
-	var work := _build.bind(number, known["body"], known["form"], kinds.duplicate())
-	_tasks.append(WorkerThreadPool.add_task(work, false, "herd voice"))
-
-
-func _build(number: int, body: Body, form: Dictionary, kinds: Array[String]) -> void:
+	_mutex.lock()
 	for kind in kinds:
-		var made: Array[AudioStreamWAV] = []
-		for i: int in VARIANTS[kind]:
-			if _cancelled:
-				return
-			made.append(Synth.to_wav(render_call(body, form, kind, i)))
+		if kind not in known["kinds"]:
+			known["kinds"].append(kind)
+			_jobs.append({"known": known, "kind": kind, "turn": _turn(kind)})
+	var more := clampi(_jobs.size(), 0, BUILDERS - _builders)
+	_builders += more
+	_mutex.unlock()
+	for i in more:
+		_tasks.append(WorkerThreadPool.add_task(_build, false, "herd voice"))
+
+
+## Les appels d'origine de toutes les espèces d'abord, l'alerte en tête ; puis la morsure.
+static func _turn(kind: String) -> int:
+	return KINDS.find(kind) if kind in KINDS else KINDS.size() + Reply.KINDS.find(kind)
+
+
+## Les voix de la morsure, dès qu'une bête de l'espèce est assez près.
+func _prepare_near(bodies: Dictionary, listener: Transform3D) -> void:
+	for id: int in _beasts:
+		var number: int = _beasts[id]["species"]
+		if not _species.has(number) or _species[number]["near"] or not bodies.has(id):
+			continue
+		if _beasts[id]["posture"] != DOWN and listener.origin.distance_to(bodies[id]) < PREPARE_M:
+			_species[number]["near"] = true
+			_want(number, _replies(number, true))
+
+
+## Un fil : la voix la plus pressée, puis la suivante, jusqu'à la dernière.
+func _build() -> void:
+	while true:
 		_mutex.lock()
-		_bank[number][kind] = made
+		if _cancelled or _jobs.is_empty():
+			_builders -= 1
+			_mutex.unlock()
+			return
+		var first := 0
+		for i in _jobs.size():
+			if _jobs[i]["turn"] < _jobs[first]["turn"]:
+				first = i
+		var job: Dictionary = _jobs.pop_at(first)
 		_mutex.unlock()
+		var made := _takes(job["known"], job["kind"])
+		_mutex.lock()
+		job["known"]["bank"][job["kind"]] = made
+		_mutex.unlock()
+
+
+func _takes(known: Dictionary, kind: String) -> Array[AudioStreamWAV]:
+	var made: Array[AudioStreamWAV] = []
+	var body: Body = known["body"]
+	var form: Dictionary = known["form"]
+	var replies := kind in Reply.KINDS
+	for i: int in Reply.VARIANTS[kind] if replies else VARIANTS[kind]:
+		if _cancelled:
+			break
+		var samples: PackedFloat32Array
+		if replies:
+			samples = Render.render_reply(body, form, known["temperament"], kind, i)
+		else:
+			samples = Render.render_call(body, form, kind, i)
+		made.append(Synth.to_wav(samples))
+	return made
 
 
 # --- Ce que disent les fiches ---
@@ -453,21 +516,45 @@ func _read(orders: Array[Dictionary], bodies: Dictionary) -> Dictionary:
 		beast["wary"] = order.get("wary")
 		if bodies.has(id):
 			beast["at"] = bodies[id]
-		var pressing := posture == THREATEN or posture == CHARGE
-		var pressed := not fresh and (was == THREATEN or was == CHARGE)
-		if pressing and not pressed and _time - beast["threat_at"] > THREAT_EVERY_S:
+			beast["placed"] = true
+		var pressing := _is_pressing(posture)
+		var pressed := not fresh and _is_pressing(was)
+		if (
+			pressing
+			and not pressed
+			and not _dead.has(id)
+			and _time - beast["threat_at"] > THREAT_EVERY_S
+		):
 			beast["threat_at"] = _time
 			_call(0.0, THREAT, id)
 		var key: Variant = order.get("group")
 		if key == null:
 			key = _cluster(id, beast, bodies)
 		beast["group"] = key
+		if posture == DOWN or _dead.has(id):
+			# Tombée sans morsure annoncée : elle se tait aussi.
+			if was != DOWN and not _dead.has(id):
+				_silence(id)
+			continue
 		if not members.has(key):
 			members[key] = []
 		members[key].append(id)
 	for id: int in _beasts.keys():
 		if not seen.has(id):
+			if _beasts[id].has("placed"):
+				_gone[id] = _beasts[id]
+				_gone[id]["left"] = _time
 			_beasts.erase(id)
+	for id: int in _gone.keys():
+		if _time - float(_gone[id]["left"]) > GONE_S:
+			_gone.erase(id)
+	for id: int in _wounds.keys():
+		if _time - float(_wounds[id]) > WOUND_S:
+			_wounds.erase(id)
+	for id: int in _dead.keys():
+		var lies: bool = _beasts.has(id) and _beasts[id]["posture"] == DOWN
+		if _time - float(_dead[id]) > GONE_S and not lies:
+			_dead.erase(id)
 	return members
 
 
@@ -595,45 +682,90 @@ func _speak(bodies: Dictionary, listener: Transform3D) -> void:
 		return
 	_queue = _queue.filter(func(call: Dictionary) -> bool: return call["at"] > _time)
 	due.sort_custom(
-		func(a: Dictionary, b: Dictionary) -> bool: return PRIORITY[a["kind"]] > PRIORITY[b["kind"]]
+		func(a: Dictionary, b: Dictionary) -> bool: return _rank(a["kind"]) > _rank(b["kind"])
 	)
-	for call in due:
+	for i in due.size():
+		var call: Dictionary = due[i]
 		var id: int = call["id"]
-		if not _beasts.has(id) or not bodies.has(id):
+		var kind: String = call["kind"]
+		var beast := _known(id)
+		if kind != Reply.DEATH and (_dead.has(id) or beast.get("posture") == DOWN):
 			continue
-		var number: int = _beasts[id]["species"]
-		var at: Vector3 = bodies[id]
+		if _is_awaited(id, kind, _queue + due.slice(i + 1)):
+			if _may_wait(call, beast):
+				_queue.append(call)
+			continue
+		# Une bête tuée quitte les fiches : son dernier souffle sonne là où elle était.
+		var last_breath: bool = kind == Reply.DEATH and beast.has("placed")
+		if not last_breath and (not _beasts.has(id) or not bodies.has(id)):
+			continue
+		var number: int = beast["species"]
+		var at: Vector3 = bodies.get(id, beast["at"])
 		if not _species.has(number) or listener.origin.distance_to(at) >= _species[number]["reach"]:
 			continue
-		var stream := _pick(number, call["kind"])
+		var stream := _pick(number, kind)
 		if stream == null:
 			continue
-		var slot := _free_slot(PRIORITY[call["kind"]], id)
+		var slot := _reply_slot(kind, id, number) if kind in Reply.KINDS else _free_slot(kind, id)
 		if slot.is_empty():
 			continue
-		var next := {"stream": stream, "kind": call["kind"], "id": id, "species": number, "at": at}
+		var next := {"stream": stream, "kind": kind, "id": id, "species": number, "at": at}
+		next["seed"] = beast.get("seed", id)
+		next["soft"] = call.get("soft", 0.0)
+		next["due"] = call["at"]
 		if slot["player"].playing:
 			slot["leaving"] = true
 			slot["next"] = next
 		else:
 			_start(slot, next, listener)
-		Conductor.heard_call(call["kind"], listener.origin.distance_to(at))
-		voiced.emit(call["kind"], id, number)
+		Conductor.heard_call(kind, listener.origin.distance_to(at))
+		voiced.emit(kind, id, number)
+
+
+## Une autre voix passe avant celle-ci dans la même gorge. Entre le choc et sa voix, une mordue ne
+## dit rien d'autre ; une annonce laisse aussi finir ce qui sonne. `coming` : les appels à venir.
+func _is_awaited(id: int, kind: String, coming: Array[Dictionary]) -> bool:
+	var before := func(other: String) -> bool:
+		return other in Reply.KINDS and (kind in KINDS or _weight(other) > _weight(kind))
+	if coming.any(
+		func(call: Dictionary) -> bool: return call["id"] == id and before.call(call["kind"])
+	):
+		return true
+	if kind != THREAT and kind != Reply.CHARGE:
+		return false
+	return _slots.any(
+		func(slot: Dictionary) -> bool:
+			var next: Dictionary = slot["next"]
+			if not next.is_empty() and next["id"] == id and before.call(next["kind"]):
+				return true
+			return slot["player"].playing and slot["id"] == id and before.call(slot["kind"])
+	)
+
+
+## Une annonce garde son heure et attend la fin d'une voix de morsure : sans elle, la bête mordue
+## chargerait en silence. Le grondement tombe si la bête a changé d'avis.
+func _may_wait(call: Dictionary, beast: Dictionary) -> bool:
+	if _time - float(call["at"]) > LATE_MOST_S or beast.is_empty():
+		return false
+	return call["kind"] == Reply.CHARGE or call["kind"] == THREAT and _is_pressing(beast["posture"])
+
+
+static func _is_pressing(posture: int) -> bool:
+	return posture == THREATEN or posture == CHARGE
 
 
 ## Une variante au hasard, jamais la précédente. Null tant que le calcul n'est pas fini. Un appel
 ## qu'on n'avait pas préparé part au calcul : il sonnera la fois suivante.
 func _pick(number: int, kind: String) -> AudioStreamWAV:
 	_mutex.lock()
-	var made: Array = _bank[number].get(kind, [])
+	var made: Array = _species[number]["bank"].get(kind, [])
 	_mutex.unlock()
 	if made.is_empty():
-		var kinds: Array[String] = _species[number]["kinds"]
-		if kind not in kinds:
-			kinds.append(kind)
-			_start_build(number, [kind])
+		_want(number, [kind])
 		return null
 	var key := "%d %s" % [number, kind]
+	if kind in Reply.KINDS:
+		return made[Reply.take(made.size(), _last, key, _reply_rng)]
 	var last: int = _last.get(key, -1)
 	var index := _rng.randi_range(0, made.size() - (2 if last >= 0 else 1))
 	if last >= 0 and index >= last:
@@ -642,8 +774,58 @@ func _pick(number: int, kind: String) -> AudioStreamWAV:
 	return made[index]
 
 
+static func _rank(kind: String) -> int:
+	return Reply.PRIORITY[kind] if kind in Reply.KINDS else PRIORITY.get(kind, 0)
+
+
+## Dans une même gorge : ce qui pèse plus coupe ce qui pèse moins.
+static func _weight(kind: String) -> float:
+	return Reply.THROAT.get(kind, _rank(kind))
+
+
+## Ce que dit une voix, ou ce qu'elle dira une fois l'autre tue ; vide si elle est libre.
+static func _held(slot: Dictionary) -> String:
+	if not slot["next"].is_empty():
+		return slot["next"]["kind"]
+	return slot["kind"] if slot["player"].playing else ""
+
+
+## La voix d'une réponse : deux bêtes d'une espèce au plus répondent à la fois, une plus pressante
+## prend la place de la moins pressante. Une annonce de charge ne cède jamais à une autre bête : la
+## mordue crie alors en plus des deux.
+func _reply_slot(kind: String, id: int, number: int) -> Dictionary:
+	var others := _slots.filter(
+		func(slot: Dictionary) -> bool:
+			var told: int = slot["species"] if slot["next"].is_empty() else slot["next"]["species"]
+			var who: int = slot["id"] if slot["next"].is_empty() else slot["next"]["id"]
+			return _held(slot) in Reply.KINDS and told == number and who != id
+	)
+	if others.size() >= ANSWERING_MOST:
+		others.sort_custom(
+			func(a: Dictionary, b: Dictionary) -> bool: return _rank(_held(a)) < _rank(_held(b))
+		)
+		var weakest: Dictionary = others[0]
+		var least := _rank(_held(weakest))
+		if least >= Reply.PRIORITY[Reply.CHARGE]:
+			return _free_slot(kind, id) if _rank(kind) > Reply.PRIORITY[Reply.CHARGE] else {}
+		if least >= _rank(kind):
+			return {}
+		if not _slots.any(
+			func(slot: Dictionary) -> bool: return slot["id"] == id and _held(slot) != ""
+		):
+			return weakest
+		# Déjà en train de crier : la réponse prend sa propre gorge, et l'autre bête se tait.
+		var own := _free_slot(kind, id)
+		if not own.is_empty():
+			weakest["leaving"] = true
+			weakest["next"] = {}
+		return own
+	return _free_slot(kind, id)
+
+
 ## Une voix libre, ou la moins prioritaire si l'appel passe devant ; vide sinon.
-func _free_slot(rank: int, id: int) -> Dictionary:
+func _free_slot(kind: String, id: int) -> Dictionary:
+	var rank := _rank(kind)
 	var found := {}
 	var lowest := rank
 	for slot in _slots:
@@ -651,30 +833,38 @@ func _free_slot(rank: int, id: int) -> Dictionary:
 		if not slot["next"].is_empty():
 			held = slot["next"]["kind"]
 		var busy: bool = slot["player"].playing or not slot["next"].is_empty()
-		# Une bête n'a qu'une gorge.
-		if busy and slot["id"] == id:
-			return slot if PRIORITY.get(held, 0) < rank else {}
+		# Une bête n'a qu'une gorge, même quand sa voix attend qu'une autre s'éteigne.
+		if busy and (slot["id"] == id or slot["next"].get("id") == id):
+			return slot if _weight(held) < _weight(kind) else {}
 		if not busy:
 			found = slot
 			lowest = -1
-		elif PRIORITY.get(held, 0) < lowest:
+		elif _rank(held) < lowest:
 			found = slot
-			lowest = PRIORITY[held]
+			lowest = _rank(held)
 	return found
 
 
 func _start(slot: Dictionary, next: Dictionary, listener: Transform3D) -> void:
-	for key: String in ["kind", "id", "species", "at"]:
+	for key: String in ["kind", "id", "species", "at", "soft"]:
 		slot[key] = next[key]
 	slot["leaving"] = false
 	slot["next"] = {}
 	var player: AudioStreamPlayer = slot["player"]
 	player.stream = next["stream"]
-	var own := posmod(hash(_beasts.get(next["id"], {}).get("seed", next["id"])), 1000)
+	var own := posmod(hash(_beasts.get(next["id"], next).get("seed", next["id"])), 1000)
 	player.pitch_scale = 0.96 + 0.00008 * own
 	_place(slot, listener, 1.0)
 	player.volume_db = slot["gain"]
-	player.play()
+	if next["kind"] != Reply.CHARGE:
+		player.play()
+		return
+	# La charge finit à l'heure : jamais étirée, et prise en route si une autre voix l'a retardée.
+	player.pitch_scale = 1.0
+	var late: float = maxf(_time - float(next["due"]), 0.0)
+	if late > 0.0:
+		player.volume_db = -60.0
+	player.play(minf(late, Reply.CHARGE_PEAK_S))
 
 
 ## Suit la bête, et mène chaque voix qui s'en va jusqu'au silence.
@@ -685,7 +875,7 @@ func _carry(delta: float, bodies: Dictionary, listener: Transform3D) -> void:
 		if player.playing and not slot["leaving"]:
 			if bodies.has(id) and _beasts.has(id):
 				slot["at"] = bodies[id]
-			else:
+			elif slot["kind"] != Reply.DEATH:
 				slot["leaving"] = true
 			_place(slot, listener, 1.0 - exp(-delta * 10.0))
 			player.volume_db = move_toward(player.volume_db, slot["gain"], RAMP_DB_S * delta)
@@ -703,7 +893,7 @@ func _place(slot: Dictionary, listener: Transform3D, t: float) -> void:
 	var reach: float = _species[slot["species"]]["reach"]
 	var to: Vector3 = slot["at"] - listener.origin
 	var far := clampf(to.length() / reach, 0.0, 1.0)
-	slot["gain"] = level_db(to.length(), reach)
+	slot["gain"] = level_db(to.length(), reach) + float(slot["soft"])
 	var side := to.normalized().dot(listener.basis.x) if to.length() > 0.01 else 0.0
 	var pan := side * lerpf(PAN.x, PAN.y, far) * smoothstep(1.0, 8.0, to.length())
 	var cutoff: float = CUTOFF.x * pow(CUTOFF.y / CUTOFF.x, sqrt(far))

@@ -6,6 +6,7 @@ extends SceneTree
 ## `fauna` : {graine de partie: [espèces aux clés de `HerdSim.body`, plus `temperament`]}.
 
 const Herd := preload("res://audio/voice/herd_voices.gd")
+const Render := preload("res://audio/voice/herd_render.gd")
 const Synth := preload("res://audio/voice/voice_synth.gd")
 const Form := preload("res://audio/voice/herd_form.gd")
 
@@ -97,11 +98,13 @@ func _calls(fauna: Dictionary) -> void:
 		for kind: String in Herd.KINDS:
 			for i: int in Herd.VARIANTS[kind]:
 				var from := Time.get_ticks_usec()
-				var samples := Herd.render_call(body, form, kind, i)
+				var samples := Render.render_call(body, form, kind, i)
 				spent += Time.get_ticks_usec() - from
 				seconds += float(samples.size()) / Synth.RATE
 				if i == 0:
-					same = same and samples == Herd.render_call(Herd.body_of(entry), form, kind, i)
+					same = (
+						same and samples == Render.render_call(Herd.body_of(entry), form, kind, i)
+					)
 				Synth.to_wav(samples).save_to_wav(out.path_join("%s_%s_%d.wav" % [name, kind, i]))
 		print("  %s %s" % [name, meta[name]])
 	var file := FileAccess.open(out.path_join("especes.json"), FileAccess.WRITE)

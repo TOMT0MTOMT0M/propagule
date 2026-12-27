@@ -15,6 +15,8 @@ const ATTACKS := [
 	[0.0, 0.95, 1.0, 0.95, 0.9, 0.85, 0.8, 0.0],
 ]
 
+const Reply := preload("res://audio/voice/gestures_reply.gd")
+
 const TABLE := {
 	"call":
 	{
@@ -217,6 +219,15 @@ const TABLE := {
 }
 
 
+## Le geste d'une émotion, dans la table d'ici ou dans celle d'un lot.
+static func of(emotion: String) -> Dictionary:
+	for table: Dictionary in [TABLE, Reply.TABLE]:
+		if table.has(emotion):
+			return table[emotion]
+	push_error("voice: no gesture for %s" % emotion)
+	return TABLE["call"]
+
+
 static func sample(curve: PackedFloat32Array, x: float) -> float:
 	var at := clampf(x, 0.0, 1.0) * (curve.size() - 1)
 	var i := mini(int(at), curve.size() - 2)
@@ -225,7 +236,7 @@ static func sample(curve: PackedFloat32Array, x: float) -> float:
 
 ## Le plan d'un cri : liste de syllabes avec début, durée, contours tirés au hasard.
 static func plan(emotion: String, size_scale: float, rng: RandomNumberGenerator) -> Array:
-	var gesture: Dictionary = TABLE[emotion]
+	var gesture: Dictionary = of(emotion)
 	if gesture.has("notes"):
 		return _sung(gesture)
 	var count := rng.randi_range(gesture.syllables[0], gesture.syllables[1])
@@ -339,7 +350,7 @@ static func _sung(gesture: Dictionary) -> Array:
 
 ## Le geste teinté par l'état (faim, froid, peur, fatigue) : souffle, rugosité, niveau.
 static func colored(emotion: String, body: RefCounted) -> Dictionary:
-	var gesture: Dictionary = TABLE[emotion].duplicate()
+	var gesture: Dictionary = of(emotion).duplicate()
 	gesture.breath = (
 		float(gesture.breath) + 0.3 * body.cold + 0.1 * body.fear + 0.14 * body.fatigue
 	)
@@ -353,7 +364,7 @@ static func colored(emotion: String, body: RefCounted) -> Dictionary:
 
 ## Applique au plan l'accent de l'espèce puis l'état. Le chant accordé (motif) n'est pas touché.
 static func shape(syllables: Array, emotion: String, body: RefCounted) -> Array:
-	if TABLE[emotion].has("notes"):
+	if of(emotion).has("notes"):
 		return syllables
 	var stretch: float = (
 		body.tempo

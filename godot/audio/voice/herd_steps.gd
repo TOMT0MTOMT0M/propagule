@@ -93,7 +93,9 @@ const CROWD_DB := 4.0
 ## Ce que les pas cèdent (dB) à un cri fort : il doit rester 6 dB au-dessus d'eux dans son médium.
 const YIELD_DB := -6.0
 ## Les appels qui l'obtiennent. Le contact, au calme, n'a rien à couvrir : il ferait pomper les pas.
-const URGENT: Array[String] = [HerdVoices.ALERT, HerdVoices.FLIGHT, HerdVoices.THREAT]
+const URGENT: Array[String] = [
+	HerdVoices.ALERT, HerdVoices.FLIGHT, HerdVoices.THREAT, "charge", "hurt", "reopened", "death"
+]
 ## Secondes laissées à un cri, la menace comprise (1,5 s).
 const CALL_S := 1.6
 ## Crête du bus des voix (dB), la plus haute depuis le début du cri, où ils cèdent peu, puis tout :
