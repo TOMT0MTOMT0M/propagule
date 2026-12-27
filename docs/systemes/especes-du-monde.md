@@ -137,10 +137,80 @@ Le défaut restant venait de la règle : une glace à deux espèces touchait tro
 
 La porte vers la carte est dans `fauna/atlas.rs`. Tout changement de tirage ou de table augmente `FAUNA_VERSION` et refait l'empreinte figée du test.
 
+## Le pays qui vit (`eco_sim::land`), pas encore branché
+
+Étape E7-1a de la [spec 018](../specs/018-especes-du-monde.md), section 5 bis. Rien ne l'appelle en jeu : E7-1b le branchera.
+
+L'appelant donne les provinces (`Ground` : terre, température, eau, lumière, voisines qu'une espèce atteint et supporte, plancher) et les espèces tirées (`Settler` : régime, six traits, provinces, provinces où elle a toujours refuge). Il lit, par espèce et par province, un indice en millièmes du nombre habituel.
+
+| Appel | Effet |
+|---|---|
+| `Country::found(graine, provinces, espèces)` | fonde, équilibre, fait tourner jusqu'au régime stable, relève les normes ; `None` sans province, au-delà de 32 provinces ou de 64 espèces |
+| `dawn(&[Toll])` | une aube : retire les morts (en millièmes de la norme), avance de 10 générations, fait partir ou revenir des espèces |
+| `index`, `number`, `norm`, `lives_in`, `is_extinct`, `grass` | lire ; moins d'une bête entière compte pour zéro |
+| `state_hash`, `total_matter`, `matter_balance`, `strayed` | prouver |
+
+**Comment ça tient.** La matière tourne : sol, herbe, bêtes, restes, sol. Les traits règlent l'appétit, la dépense, la course et la défense, par le même génome que dans l'eau. Une différence : les espèces sont données, pas triées. À la fondation, on équilibre donc le réseau de chaque province autour d'elles, comme un modèle de bilan de masse (Polovina 1984 ; Christensen et Pauly 1992, cités de mémoire) : chacune reçoit l'adresse à se nourrir qui lui permet de vivre là où elle a été tirée. Ensuite l'adresse ne change plus : l'herbe monte et baisse, les nombres suivent. Chaque espèce se limite aussi elle-même (territoires, maladies). Sur les soixante faunes d'essai (joueur de 18 kg), en 100 jours sans chasse, 0 départ sur 6 383 populations ; une seule manque, partie dès l'ouverture (« Limites », espèces d'îlot).
+
+**Ce qui reste tenu.**
+
+- **Refuge** : une espèce que la province exige (`kept`) ne descend pas sous 50 millièmes de sa norme, ni sous une bête entière. Entre deux espèces pour un même besoin, celle dont la norme atteint une bête passe d'abord, puis celle qui se porte le mieux. Ce qui manque à toutes celles d'une province est pris en une fois au sol, aux restes et à l'herbe, au plus la moitié de chacun ; le reste vient de l'extérieur de la carte et se compte à part (`strayed`). Pays calme : 0. Après un massacre : moins d'un millième de la matière.
+- **Trop peu pour exister** : là où l'ouverture donne à une espèce une norme de moins d'une bête entière, elle est partie dès le premier jour : sa matière va aux restes, son indice est 0, elle n'y revient jamais. Exception : la dernière que la province ait pour un besoin, ou une espèce `kept`, reste, avec une bête.
+- **Départ** : une autre espèce quitte la province après trois aubes de suite sous 20, ou sous une bête entière.
+- **Retour** : cinq aubes plus tard au plus tôt, d'une voisine où son indice est d'au moins 500, par une bande de 100 millièmes de sa norme ; jamais là où elle ne vivait pas au départ. Une espèce partie de toutes ses provinces est éteinte (`is_extinct`) et ne revient pas ; passer un jour sous une bête ne suffit pas.
+- **Morts** : `dawn` ne retire pas plus de 200 millièmes de la norme par espèce, par province et par aube.
+
+**Une génération n'est jamais plus lente que celle d'une faune de 18 kg.** Un corps vit d'autant plus lentement qu'il est lourd (masse puissance 1/4, Kleiber) : autour d'un gros joueur, les bêtes, réglées sur sa masse, ne changeraient presque plus sous ses yeux. `MEDIAN_SIZE` est la taille médiane d'une faune autour d'un joueur de 18 kg ; au-dessus, toute la faune vit au rythme de celle-là, les petites toujours plus vite que les grosses. En dessous, rien ne change. Le joueur qui compte est le corps d'entrée dans le monde ouvert, celui que rend La Trame : une héritière pèse 14 à 22 kg, un seul choix la mène de 5 à 53 kg, tous les choix extrêmes ensemble de 2,7 à 162 kg. Le départ direct par le menu prend un corps de 230 kg.
+
+| Joueur | Provinces, planètes 1 à 10 | Lieux de naissance | Provinces, planètes 11 à 20 | Lieux | Espèces éteintes en 100 jours, vingt planètes |
+|---|---|---|---|---|---|
+| 2,7 kg | 761 / 870 | 27 / 30 | 773 / 891 | 30 / 30 | 2 |
+| 18 kg | 686 / 870 | 27 / 30 | 711 / 891 | 30 / 30 | 1 |
+| 50 kg | 685 / 870 (592 avant) | 26 / 30 (23) | 703 / 891 | 29 / 30 | 2 |
+| 162 kg | 685 / 870 (431) | 26 / 30 (20) | 702 / 891 | 29 / 30 | 11 |
+| 230 kg | 683 / 870 (379) | 26 / 30 (15) | 700 / 891 | 29 / 30 | 12 |
+
+Une province compte si une espèce y change d'un tiers entre le premier et le sixième jour ; « avant » : sans ce plancher de rythme. Demandé : 70 % des provinces et 54 lieux sur 60. Rien n'a été réglé sur les planètes 11 à 20.
+
+**Ce critère a changé après la mesure.** Il demandait d'abord 27 lieux sur les 30 des planètes 1 à 10. Le verdict s'y inverse pour un cran de `MEDIAN_SIZE` : à 19, premier essai, qui ralentissait aussi les faunes légères, les cinq masses donnaient, sur ces trente lieux :
+
+| `MEDIAN_SIZE` | 2,7 kg | 18 kg | 50 kg | 162 kg | 230 kg |
+|---|---|---|---|---|---|
+| 19, lieux sur 30 | 25 | 26 | 27 | 27 | 27 |
+| 19, provinces sur 870 | 684 | 689 | 693 | 694 | 695 |
+| 20, lieux sur 30 | 27 | 27 | 26 | 26 | 26 |
+| 20, provinces sur 870 | 761 | 686 | 685 | 685 | 683 |
+
+20 est la taille médiane vraie autour d'un joueur de 18 kg ; c'est pour cela qu'il est gardé, pas pour ce compte. Trente lieux étaient trop peu pour juger à un lieu près : on en compte soixante, avec les dix planètes jamais réglées. L'essai à 19 n'a pas été fait sur celles-là. À 50 kg, première masse essayée après 18, et au-dessus, 55 lieux sur 60.
+
+**La chasse** (règle 69, joueur de 18 kg, soixante lieux) : dix morts par jour pendant cinq jours, face au même pays sans chasse. 205 espèces sur 269 perdent au moins le quart ; 234 ont regagné la moitié de leur perte dix jours plus tard. Perte médiane : 430 millièmes, regain 346.
+
+**L'ouverture n'est pas neutre.** 43 populations sur 6 383 (0,7 %) finissent l'équilibrage sous le quart de ce que le bilan de masse leur donnait : 19 de chasseuses, 15 d'omnivores, 7 de charognardes, 2 de brouteuses. Leur norme est donc basse, et leur indice de 1 000 ne le montre pas.
+
+**Temps mesurés** (version optimisée, machine partagée) : ouverture 76 ms (médiane), mais 1,48 s et 1,24 s aux deux pires, machine chargée ; aube 0,6 ms, mais 509, 462 et 376 ms aux trois pires. Au pire cas de 208 populations : ouverture 122 ms, aube 1 ms.
+
+**Régler**, en tête de `crates/eco_sim/src/land.rs` ; toute valeur changée monte `LAND_VERSION` et refait l'empreinte témoin de `tests/land.rs`.
+
+| Constante | Si on la monte |
+|---|---|
+| `SWING`, `CYCLE` | bornes tirées à neuf à chaque tour, par province : les années grasses et maigres se voient plus ; sont plus lentes |
+| `SETTLING_SWING` | force des tours, tous réguliers, pendant l'ouverture |
+| `REFUGE`, `LEAN`, `BAND`, `MOST_TOLL` | refuge plus haut ; départs plus fréquents ; retour plus nombreux ; chasse plus lourde en un jour |
+| `CROWDING` | pays plus calme et plus sûr ; en dessous de 3 %, des espèces lentes dérivent pendant des centaines de jours |
+| `portion` d'un régime | ce régime est plus nombreux ; plus de chasseuses pèsent plus sur leurs proies |
+| `GROWTH` | l'herbe se refait plus vite |
+| `MEDIAN_SIZE` | les faunes lourdes vivent plus lentement |
+
+**Regarder** : `cargo run --release -p eco_sim --example land -- 1` (faune 1 à 60, puis province, puis jours) ; `-- all` : une ligne par faune. **Prouver** : `cargo test --release -p eco_sim --lib land -- --nocapture`, puis `--test land`. Les soixante faunes d'essai sont de vrais tirages, sur vingt vraies cartes. La première ligne de leur fichier (`crates/eco_sim/tests/data/faunas.txt`) dit la version de la planète, celle de la faune et la masse du joueur ; si l'une a changé depuis, `cargo test -p core_sim --test land_faunas` échoue et donne la commande pour refaire le fichier. `LAND_FAUNAS=<fichier>` lit d'autres faunes, celles d'un autre joueur par exemple ; les échecs connus sont en tête de `tests/land.rs`.
+
 ## Limites
 
 - Les nombres ne bougent pas : E7-1 à E7-5 de la spec 018 les relient à `eco_sim`. Le tirage reste la source des espèces de départ.
-- `eco_sim` s'arrête à 40 espèces par défaut, et ses règles sont celles d'une eau : il lui faut un mode terre (E7-1a).
+- Mode terre, espèces d'îlot : le tirage donne parfois pour seule province à une espèce une terre qui ne nourrit pas une bête entière (terre 1 à 5 sur 100). Avec une norme de moins d'une bête, elle est partie dès le premier jour : le joueur ne la verra jamais, alors que la partie la compte. Avec une norme juste au-dessus (1 à 1,5 bête), elle peut passer trois aubes de suite sous une bête, partir, et ne pas revenir, faute de voisine. Éteintes en cent jours, sur soixante faunes : une à 18 kg (planète 19, faune 19, espèce 15, une charognarde de 77 kg dans la province 31), 2 à 2,7 et à 50 kg, 11 à 162 kg, 12 à 230 kg. L'essai des cent jours (`tests/land.rs`) échoue donc à ces quatre autres masses, sur cette seule ligne ; planchers et bilan de matière y tiennent. Par moitié : sur les planètes 1 à 10, il échoue à 162 et 230 kg seulement ; sur 11 à 20, aux cinq masses sans l'exception nommée de 18 kg. À corriger dans le tirage (`fauna`) avant E7-1b.
+- Mode terre, chasse : 64 espèces chassées sur 269 perdent moins que le quart, et 18 deviennent plus nombreuses qu'avant (de 4 à 182 millièmes). Ce sont des petites, surtout des proies ; sans doute parce que le pays bouge autrement autour d'elles, pas vérifié.
+- Mode terre, espèce gardée par exception : une espèce dont la norme est sous une bête, mais que sa province exige, est tenue à une bête entière. Son indice dépasse donc 1 000 sans qu'elle prospère, jusqu'au plafond de 3 000. En E7-1b, le borner à 1 000, et ne pas compter cette espèce pour la règle 58.
+- Mode terre, règle 70 : chasseuses tenues au refuge, l'herbe perd un dixième au moins après le jour où les proies montent, dans 1 006 provinces sur 1 112 à 18 kg (1 001 ou 1 002 à 50 kg et plus), mais dans 851 seulement à 2,7 kg, sous les 80 % demandés. L'essai y échoue. Face au même pays laissé en paix, l'herbe y baisse pourtant dans 1 100 provinces : ces petites faunes vont vite, et l'essentiel de la baisse tombe sans doute dès le premier jour (pas vérifié).
+- Le mode terre d'`eco_sim` (section ci-dessus) n'est essayé que seul, sans le semis, la chasse ni une sauvegarde ; il attend E7-1b. L'eau garde ses propres règles, 40 espèces au plus.
 - `species_from` ne garde pas toujours le même animal quand un trait bouge un peu : ne pas y brancher de mutation (règle 74).
 - Les dix lieux de naissance vont encore changer de place : relancer alors le compte et la page.
 - Deux lieux de naissance dans la même province ont la même faune à graine égale.

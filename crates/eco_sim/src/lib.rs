@@ -9,6 +9,8 @@
 //! Le lieu de départ est une donnée, [`Site`] : sel, acidité, oxygène, trouble, polluants,
 //! rayonnement et courant décident de ce qui peut y vivre.
 //!
+//! À côté de l'eau, [`land`] fait vivre un pays : les espèces de terre, province par province.
+//!
 //! Tout est en entiers ou en virgule fixe Q16 : même graine et mêmes appels, même
 //! [`World::state_hash`] partout.
 //!
@@ -22,10 +24,15 @@
 
 #![forbid(unsafe_code)]
 
+// The test data of `tests/data` name the crate from outside.
+#[cfg(test)]
+extern crate self as eco_sim;
+
 mod evolution;
 pub mod fixed;
 pub mod genome;
 mod hash;
+pub mod land;
 pub mod rng;
 pub mod site;
 mod step;

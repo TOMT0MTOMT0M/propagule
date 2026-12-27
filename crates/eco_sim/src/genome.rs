@@ -271,7 +271,7 @@ fn match_one(optimum: u8, tolerance: u8, value: i64) -> i64 {
 }
 
 /// Parabole : 1 à l'optimum, 0 à `width` de là.
-fn bell(optimum: u8, width: i64, value: i64) -> i64 {
+pub(crate) fn bell(optimum: u8, width: i64, value: i64) -> i64 {
     let gap = (i64::from(optimum) - value).abs().min(width);
     ONE - gap * gap * ONE / (width * width)
 }
@@ -307,12 +307,20 @@ pub fn catchability(hunter: &Genome, prey: &Genome) -> i64 {
         return 0;
     }
     let fit = ONE - off * off * ONE / (reach * reach);
+    mul(mul(fit, chase(hunter, prey)), armour(prey))
+}
+
+/// Course, en Q16 : à vitesse égale autour de 1, plus si le chasseur va plus vite.
+pub(crate) fn chase(hunter: &Genome, prey: &Genome) -> i64 {
     // Une cellule ancrée court moins bien.
     let pace = |g: &Genome| i64::from(g.speed) * (128 - i64::from(g.anchor)) / 128;
     let (fast, chased) = (pace(hunter), pace(prey));
-    let chase = (64 + 2 * fast) * ONE / (64 + fast + chased);
-    let armour = 64 * ONE / (64 + 2 * i64::from(prey.defence));
-    mul(mul(fit, chase), armour)
+    (64 + 2 * fast) * ONE / (64 + fast + chased)
+}
+
+/// Part d'une attaque qui passe la défense, en Q16.
+pub(crate) fn armour(prey: &Genome) -> i64 {
+    64 * ONE / (64 + 2 * i64::from(prey.defence))
 }
 
 /// Ressemblance de deux génomes, en Q16 : 1 pour des jumeaux, 0 au-delà de [`KINSHIP_REACH`].

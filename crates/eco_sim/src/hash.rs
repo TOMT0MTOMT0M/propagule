@@ -5,20 +5,22 @@ use crate::rng::RNG_VERSION;
 use crate::world::World;
 use crate::MODEL_VERSION;
 
-struct Fnv(u64);
+pub(crate) const FNV_START: u64 = 0xCBF2_9CE4_8422_2325;
+
+pub(crate) struct Fnv(pub u64);
 
 impl Fnv {
-    fn add(&mut self, value: u64) {
+    pub fn add(&mut self, value: u64) {
         for byte in value.to_le_bytes() {
             self.0 = (self.0 ^ u64::from(byte)).wrapping_mul(0x0100_0000_01B3);
         }
     }
 
-    fn add_signed(&mut self, value: i64) {
+    pub fn add_signed(&mut self, value: i64) {
         self.add(value as u64);
     }
 
-    fn add_genome(&mut self, genome: &Genome) {
+    pub fn add_genome(&mut self, genome: &Genome) {
         let Genome {
             size,
             speed,
@@ -62,7 +64,7 @@ impl World {
     /// Empreinte de tout l'état, paramètres et tirage compris. Deux mondes de même empreinte ont
     /// le même avenir.
     pub fn state_hash(&self) -> u64 {
-        let mut hash = Fnv(0xCBF2_9CE4_8422_2325);
+        let mut hash = Fnv(FNV_START);
         hash.add(u64::from(MODEL_VERSION));
         hash.add(u64::from(RNG_VERSION));
         let p = &self.params;
