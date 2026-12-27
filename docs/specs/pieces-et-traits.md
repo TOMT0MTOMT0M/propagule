@@ -105,20 +105,25 @@ Au tirage, à terme : 47 pièces, soit 19 communes, 22 rares, 6 exceptionnelles.
 
 ## Les dix à faire d'abord
 
-Choisies pour se voir à 15 m, se répartir sur le corps, ne pas attendre la chasse, et s'appuyer sur du code qui existe. Huit rares, deux exceptionnelles, dont trois de peau ou de voix pour la garantie. Elles demandent une vingtaine de portées pour être toutes vues, soit cinq à sept heures de jeu (tirage simulé).
+Choisies pour se voir à 15 m, se répartir sur le corps, ne pas attendre la chasse, et s'appuyer sur du code qui existe. Huit rares, deux exceptionnelles, dont quatre de peau ou de voix, dont deux rares, pour la garantie. Elles demandent une vingtaine de portées pour être toutes vues, soit cinq à sept heures de jeu (tirage simulé).
 
 | Rang | Pièce | Animal réel | Ce qui manque |
 |---|---|---|---|
 | 1 | Damier (71, R) | girafe | un motif ; la moins chère, et elle rend la garantie possible |
 | 2 | Voix frottée (31, R) | tenrec rayé | la donner au corps du joueur ; une écoute par Tom |
-| 3 | Branchies (56, R) | axolotl | relier l'organe au dessin ; la soif à terre |
-| 4 | Queue grasse (12, R) | gecko léopard | le dessin de la faune sur le joueur ; une réserve dans la faim |
+| 3 | Robe noire (52, X) | panthère noire | la teinte, et des marques qui se lisent encore |
+| 4 | Branchies (56, R) | axolotl | relier l'organe au dessin ; la soif à terre |
 | 5 | Voile dorsale (5, R) | basilic vert | le même transfert ; un terme dans la chaleur |
-| 6 | Grandes oreilles (38, R) | fennec | la lame, son mouvement, l'écoute du danger |
-| 7 | Cornes (15, R) | mouflon | le tube, le socle au front, l'effet sur « se montrer » |
-| 8 | Cuirasse (7, R) | tatou | la voir ; qu'elle protège enfin |
-| 9 | Peau de vol (55, X) | écureuil volant | la tendre sur un corps sans voile ; la course gênée |
-| 10 | Robe noire (52, X) | panthère noire | la teinte, et des marques qui se lisent encore |
+| 6 | Cuirasse (7, R) | tatou | la voir ; qu'elle protège enfin |
+| 7 | Voix empruntée (66, X) | oiseau-lyre | la voix de l'espèce qu'on regarde, sur le joueur ; la graine de voix par espèce existe |
+| 8 | Queue grasse (12, R) | gecko léopard | le dessin de la faune sur le joueur ; une réserve dans la faim |
+| 9 | Grandes oreilles (38, R) | fennec | la lame, son mouvement, l'écoute du danger |
+| 10 | Cornes (15, R) | mouflon | le tube, le socle au front, l'effet sur « se montrer » |
+
+**Ordre et choix de `dir-creatures` (27/12)**, lus dans le code, sans essai :
+- **Peau de vol (55) écartée des dix** : tendre une toile sur un corps sans voile demande d'écrire son repli, sa course et ses attaches. La voix empruntée prend sa place, même rareté.
+- **Oreilles et cornes en dernier** : même lot, écrit, pas compilé, et l'héritage efface aujourd'hui les cornes. S'il tarde, le dos moussu (68, R) remplace les cornes.
+- **Le poids tient toujours** : la portée fixe le poids visé, puis réduit le corps entier pour y arriver (10 % de cornes : environ 3 % de taille en moins). Ce qui casse, ce sont la perte ailleurs (15 % au plus) et **l'équilibre entre les pieds** : `fits` regarde surtout ces deux-là. À essayer d'abord : la queue grasse sur les bipèdes et les petits corps, puis les cornes.
 
 **Non vérifié** : les animaux viennent de connaissances générales. Avant chaque pièce, une fiche de `docs/references/` ou `/reference`. « Fouille » et « grimpe non jouées » : cherchées dans `godot/world` et `core_sim/src/wild.rs`, pas essayées en jeu.
 
@@ -127,9 +132,9 @@ Choisies pour se voir à 15 m, se répartir sur le corps, ne pas attendre la cha
 1. Antennes, branchies, bulbes et leurre sont sur tous les corps nés d'une cellule. Peut-on les poser et les retirer un par un, ou seulement en changer la force ?
 2. `Quirk::Sail` et `Quirk::Ballast` se posent-ils sur une recette du joueur, ou seulement sur un bâti de la faune ?
 3. Où ranger une pièce : dans la recette (format 3, codes inconnus refusés) ou à côté, avec la robe ? Oreilles et cornes demandent-elles un format 4 ?
-4. Une pièce plus une nature tiennent-elles dans 65 à 115 % du poids, sur les quatre familles ? Laquelle casse en premier ?
+4. *Répondu plus haut (27/12) :* le poids tient, l'équilibre casse en premier.
 5. Une peau de vol sur un marcheur : possible en couvée, ou seulement à La Trame ?
 6. `traits_of(espèce)` : peut-on dire en trois clés au plus ce qu'une espèce porte, depuis `Quirk`, `Front`, `Tail`, `Cover` et `Motif` ?
 7. La cuirasse : la rendre visible par des anneaux, des plaques de peau, ou les deux ?
 8. Vessie, jarrets et corps fin ne se distinguent pas de la mère sur la planche « avant ». La version en cours les rend-elle visibles à 4 m ?
-9. Quelle pièce des dix faut-il écarter ou remplacer, et par quoi ?
+9. *Répondu plus haut (27/12) :* la peau de vol, remplacée par la voix empruntée.
