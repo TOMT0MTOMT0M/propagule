@@ -840,7 +840,7 @@ Le socle du monde ouvert (23 au 25 décembre), jamais inscrit ici avant, est com
 | 🟧 | Têtes (D2) | commitées le 27/12, acceptées sur planches du banc ; DLL à poser, puis à voir dans le jeu (yeux trop petits sur un corps grandi à revérifier) |
 | 🟧 | Pattes avant du joueur (R7) | en reprise, pas commitées (tri 27/12 : en cours, lot 2 de dir-creatures) |
 | 🟧 | Marche (R6) : cuisse, foulée, cadence | commitée le 27/12 avec le cou en fuite et la patte d'amont ; vue sur planches fixes, pas encore en mouvement dans le jeu |
-| 🟧 | Peaux qui font jouet (décisions 186 et 207) | organes et matières commités le 27/12 (œil, collerette, nageoire, branchies), vus dans le monde ; pelage refait et accepté sur image, commit suivant ; robes et grain de peau à faire (R2, C5), dir-creatures |
+| 🟧 | Peaux qui font jouet (décisions 186 et 207) | organes et matières commités le 27/12 (œil, collerette, nageoire, branchies), vus dans le monde ; pelage refait et commité (`fur.gd`), vu au studio, jamais dans une scène du jeu ; robes et grain de peau à faire (R2, C5), dir-creatures |
 | 🟧 | Douze plans de corps de plus (décision 209) | dix rendus sur douze, pas commités ; chacun naît **fermé au tirage**, ouvert après un regard (tri 27/12 : en cours, lot 2 de dir-creatures) |
 
 ### Les sons

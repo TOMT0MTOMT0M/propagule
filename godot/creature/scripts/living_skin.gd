@@ -8,7 +8,7 @@ const EYE := preload("res://creature/shaders/eye.gdshader")
 const DOWN := preload("res://creature/shaders/down.gdshader")
 const Organs := preload("res://creature/scripts/organs_heritage.gd")
 const Cuticle := preload("res://creature/scripts/cuticle.gd")
-const STRAND_STEPS := 4
+const Fur := preload("res://creature/scripts/fur.gd")
 ## Os que connaît le shader de peau (`lag`, `tone`...) ; au-delà, ceux de rendu des voiles.
 const SHADER_BONES := 80
 ## Taille du tableau `orbits` du shader de peau.
@@ -48,11 +48,11 @@ const SHAPE: Array[String] = ["vertices", "coat"]
 const REST_OF_SKIN: Array[String] = [
 	"normals", "life", "muscle", "rest", "bones", "weights", "indices", "lods"
 ]
-## Les duvets déjà semés, un par espèce : planter les brins prend plus d'une seconde.
+## Les pelages déjà semés, un par espèce : planter les touffes prend une fraction de seconde.
 const DOWNS_KEPT := 16
 ## Le duvet ne se dessine que sous `down_range`. Sa maille, elle, n'est posée qu'à moins de
 ## `DOWN_ON` mètres au-delà, et retirée passé `DOWN_OFF` : le moteur garde par corps une copie
-## animée de chaque brin, en mémoire vidéo, même hors de portée.
+## animée de chaque touffe, en mémoire vidéo, même hors de portée.
 const DOWN_ON := 10.0
 const DOWN_OFF := 20.0
 static var _downs := {}
@@ -111,6 +111,7 @@ func dress(
 		return
 	look = Organs.Tones.legible(look)
 	var marks := _marks(data)
+	look = Fur.worn(look)
 	_data = data
 	_kit = _kit_of(data, look, marks)
 	mesh = _mesh_of(_kit, data, marks)
@@ -173,16 +174,19 @@ func dress(
 		# Invisible de loin : autant de triangles skinnés en moins.
 		down.visibility_range_end = float(VideoSettings.value("down_range", 25.0))
 		_down_node = down
-		_down_job = _plant(self, data, look["down"], minf(look["down_length"], 0.065), marks)
+		var map := Fur.regions(plan)
+		var longest := minf(look["down_length"], Fur.LONGEST)
+		_down_job = _plant(self, data, map, longest, marks)
 		down.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var fluff := ShaderMaterial.new()
 		fluff.shader = DOWN
-		# Le pied du brin prend la couleur de la peau : il n'y a pas de poil posé dessus.
-		var hide: Color = look["skin"].get("color_base", look["down_root"])
-		fluff.set_shader_parameter("root_color", (look["down_root"] as Color).lerp(hide, 0.7))
-		fluff.set_shader_parameter(
-			"tip_color", (look["down_tip"] as Color).lerp(hide, 0.3).lightened(0.06)
-		)
+		# La touffe prend la couleur de la peau à sa racine, motif compris.
+		Fur.tint(fluff, look, data)
+		Fur.comb(_material, map, longest)
+		# Sans portée réglée, il se voit à toute distance.
+		var seen_to := down.visibility_range_end
+		fluff.set_shader_parameter("reach", seen_to if seen_to > 0.0 else 1e6)
+		fluff.set_shader_parameter("jaw_bone", _jaw_bone)
 		_fluff = fluff
 		down.material_override = fluff
 		skeleton.add_child(down)
@@ -230,6 +234,8 @@ func _wear_down() -> void:
 ## Souffle en mètres, tonus de 0 à 1 par os.
 func live(breath: float, tone: PackedFloat32Array) -> void:
 	_material.set_shader_parameter("breath", breath)
+	if _fluff != null:
+		_fluff.set_shader_parameter("breath", breath)
 	if tone == _tone_said:
 		return
 	_tone_said = tone.duplicate()
@@ -259,12 +265,14 @@ func weather(
 	if _fluff != null:
 		_fluff.set_shader_parameter("squash", squash)
 		_fluff.set_shader_parameter("flow", air)
-		_fluff.set_shader_parameter("jolt", jolt.x)
+		_fluff.set_shader_parameter("jolt", jolt)
 
 
 ## Retard des chairs et flexion des articulations, os par os (`locomotion/soft_flesh.gd`).
 func wobble(lag: PackedVector4Array, near: PackedVector4Array, far: PackedVector4Array) -> void:
 	_material.set_shader_parameter("lag", lag)
+	if _fluff != null:
+		_fluff.set_shader_parameter("lag", lag)
 	_material.set_shader_parameter("joint_near", near)
 	_material.set_shader_parameter("joint_far", far)
 
@@ -286,10 +294,14 @@ func jaw(open: float, side: float) -> void:
 	)
 	var back := _mouth.z
 	var hinge := Vector3(0.0, _mouth.y + _mouth.w * back, _mouth.x - back)
-	_material.set_shader_parameter("jaw_hinge", turn * hinge)
-	_material.set_shader_parameter("jaw_axis", (turn.basis * Vector3.RIGHT).normalized())
-	# Décalage : un dixième de la longueur de bouche au plus.
-	_material.set_shader_parameter("jaw", Vector2(open * _gape, side * _mouth.z * 0.1))
+	# Le poil du menton suit la mâchoire.
+	for worn: ShaderMaterial in [_material, _fluff]:
+		if worn == null:
+			continue
+		worn.set_shader_parameter("jaw_hinge", turn * hinge)
+		worn.set_shader_parameter("jaw_axis", (turn.basis * Vector3.RIGHT).normalized())
+		# Décalage : un dixième de la longueur de bouche au plus.
+		worn.set_shader_parameter("jaw", Vector2(open * _gape, side * _mouth.z * 0.1))
 
 
 ## Gorgée : place de 0 (sous la tête) à 1 (poitrail), force de 0 à 1.
@@ -742,12 +754,21 @@ func _eyeball(
 ## qu'il n'est pas fini. Le premier se sème et s'emballe dans un fil à part : les corps restent nus
 ## une à deux secondes, puis `skin` le porte s'il est assez près.
 static func _plant(
-	skin: Node, data: Dictionary, count: int, longest: float, marks: Dictionary
+	skin: Node, data: Dictionary, map: Dictionary, longest: float, marks: Dictionary
 ) -> Dictionary:
-	var key := [count, longest]
+	var key := [longest]
 	var seen := {}
 	for name: String in [
-		"vertices", "normals", "indices", "coat", "muscle", "bones", "weights", "eyes"
+		"vertices",
+		"normals",
+		"indices",
+		"coat",
+		"muscle",
+		"bones",
+		"weights",
+		"eyes",
+		"mouth",
+		"nostril"
 	]:
 		seen[name] = data[name]
 		key.append(marks[name] if marks.has(name) else hash(data[name]))
@@ -763,9 +784,11 @@ static func _plant(
 	_watch_exit()
 	# L'appelant garde le droit d'écrire dans `data` : le fil ne lit que ses propres copies.
 	seen["eyes"] = (data["eyes"] as Array).duplicate(true)
+	# Hors de la clé : l'éditeur y range la pousse, qui ne change rien aux touffes.
+	seen["life"] = data["life"]
 	job["task"] = WorkerThreadPool.add_task(
 		func() -> void:
-			var fluff := _down(seen, count, longest)
+			var fluff := Fur.sow(seen, map, longest)
 			if not _closing:
 				_planted.call_deferred(job, fluff)
 	)
@@ -794,6 +817,7 @@ static func _watch_exit() -> void:
 ## À la fermeture : attend les fils en cours, semis coupés court, tant que ce script existe encore.
 static func _close() -> void:
 	_closing = true
+	Fur.close()
 	for task: int in _sowing:
 		WorkerThreadPool.wait_for_task_completion(task)
 	for task: int in _preparing:
@@ -810,115 +834,6 @@ static func _close() -> void:
 ## Vrai quand aucun duvet n'est en cours de semis : à attendre avant une photo.
 static func down_ready() -> bool:
 	return _sowing.is_empty()
-
-
-## Duvet du dos et de la nuque, jamais sous le corps : là, la chair bouge sans les brins et ils
-## flotteraient. Chaque brin est un ruban sans largeur, planté dans la peau (point, normale et
-## attributs interpolés dans son triangle) et pondéré comme le sommet le plus proche.
-static func _down(data: Dictionary, count: int, longest: float) -> ArrayMesh:
-	var random := RandomNumberGenerator.new()
-	random.seed = 11
-	var points: PackedVector3Array = data["vertices"]
-	var normals: PackedVector3Array = data["normals"]
-	var coat: PackedFloat32Array = data["coat"]
-	var skin_bones: PackedInt32Array = data["bones"]
-	var skin_weights: PackedFloat32Array = data["weights"]
-	var triangles: PackedInt32Array = data["indices"]
-	var place := PackedVector3Array()
-	var along := PackedVector3Array()
-	var uv := PackedVector2Array()
-	var tint := PackedVector2Array()
-	var follow := PackedFloat32Array()
-	var clumps := PackedFloat32Array()
-	var muscle: PackedVector2Array = data["muscle"]
-	var eyes: Array = data["eyes"]
-	var bones := PackedInt32Array()
-	var weights := PackedFloat32Array()
-	var indices := PackedInt32Array()
-	var sweep := Vector3(0.0, -0.35, -1.0)
-	var grown := 0
-	for attempt in count * 8:
-		if grown >= count or _closing:
-			break
-		var t := random.randi_range(0, triangles.size() / 3 - 1) * 3
-		var u := random.randf()
-		var v := random.randf()
-		if u + v > 1.0:
-			u = 1.0 - u
-			v = 1.0 - v
-		var share := Vector3(1.0 - u - v, u, v)
-		var ia := triangles[t]
-		var ib := triangles[t + 1]
-		var ic := triangles[t + 2]
-		var a := ia
-		if share.y > share.x and share.y >= share.z:
-			a = ib
-		elif share.z > share.x and share.z > share.y:
-			a = ic
-		var dorsal := coat[ia * 4 + 1] * share.x + coat[ib * 4 + 1] * share.y
-		dorsal += coat[ic * 4 + 1] * share.z
-		# Ni sous le corps, ni sur les pieds et le museau, trop minces.
-		var bare := smoothstep(0.45, 0.62, coat[a * 4 + 2])
-		if dorsal < 0.55 or random.randf() > smoothstep(0.55, 0.95, dorsal) * (1.0 - bare):
-			continue
-		var root := points[ia] * share.x + points[ib] * share.y + points[ic] * share.z
-		var out := (
-			(normals[ia] * share.x + normals[ib] * share.y + normals[ic] * share.z).normalized()
-		)
-		var near_eye := false
-		for eye: Dictionary in eyes:
-			near_eye = near_eye or root.distance_to(eye["center"]) < float(eye["radius"]) * 5.0
-		if near_eye:
-			continue
-		var jitter := Vector3(random.randfn(), random.randfn(), random.randfn()) * 0.28
-		var up := (out + sweep * 0.55 + jitter * 0.6).normalized()
-		var lean := sweep - up * sweep.dot(up)
-		if lean.length() < 0.01:
-			continue
-		lean = lean.normalized()
-		var length := (
-			longest * lerpf(0.25, 0.85, pow(random.randf(), 2.0)) * lerpf(0.4, 1.1, dorsal)
-		)
-		root -= out * 0.006
-		# Le cœur de la mèche mouillée : le centre d'une case de 4,5 cm.
-		var clump := (root / 0.045).floor() * 0.045 + Vector3.ONE * 0.0225 - root
-		var first := place.size()
-		var tone := random.randf()
-		for k in STRAND_STEPS + 1:
-			var s := float(k) / STRAND_STEPS
-			for side in 2:
-				place.append(root + (up * s * 0.8 + lean * s * s * 0.8) * length)
-				along.append((up * 0.8 + lean * s * 1.6).normalized())
-				uv.append(Vector2(side, s))
-				tint.append(Vector2(tone, length))
-				follow.append_array([muscle[a].x, muscle[a].y, dorsal, 0.0])
-				clumps.append_array([clump.x, clump.y, clump.z])
-				bones.append_array(skin_bones.slice(a * 4, a * 4 + 4))
-				weights.append_array(skin_weights.slice(a * 4, a * 4 + 4))
-			if k < STRAND_STEPS:
-				var at := first + k * 2
-				indices.append_array([at, at + 1, at + 2, at + 1, at + 3, at + 2])
-		grown += 1
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = place
-	arrays[Mesh.ARRAY_NORMAL] = along
-	arrays[Mesh.ARRAY_TEX_UV] = uv
-	arrays[Mesh.ARRAY_TEX_UV2] = tint
-	arrays[Mesh.ARRAY_CUSTOM0] = follow
-	arrays[Mesh.ARRAY_CUSTOM1] = clumps
-	arrays[Mesh.ARRAY_BONES] = bones
-	arrays[Mesh.ARRAY_WEIGHTS] = weights
-	arrays[Mesh.ARRAY_INDEX] = indices
-	var fluff := ArrayMesh.new()
-	if place.is_empty():
-		return fluff
-	var format := (
-		(Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
-		| (Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)
-	)
-	fluff.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, format)
-	return fluff
 
 
 ## Moyenne des attributs cuits de la peau à moins de `reach` d'un point du repos ; à défaut, ceux du

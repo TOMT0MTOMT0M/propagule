@@ -11,6 +11,7 @@
 | `godot/creature/scripts/organs_heritage.gd` | qui porte quoi : organes hérités de la cellule (`grow_heritage`), chasseuse, trois héritages (`grow`) |
 | `godot/creature/scripts/coat_tones.gd` | les teintes des pièces, déduites de la robe |
 | `godot/creature/scripts/skin_presets.gd` | préréglages de peau, d'œil, de duvet, de voix |
+| `godot/creature/scripts/fur.gd` | pelage : longueur et sens par os (`regions`), semis (`sow`), robe (`tint`), sens du poil pour la peau (`comb`), matière d'un corps à poil (`worn`) |
 | `godot/creature/shaders/` | `skin`, `eye`, `down`, `appendage`, `sac` |
 | `godot/locomotion/creature.gd` | météo, mouillure, froid, souffle, réception |
 | `godot/locomotion/soft_flesh.gd` | chairs molles et plis |
@@ -21,7 +22,7 @@ La géométrie de la peau, le motif et les creux sont calculés en Rust (`creatu
 ### Shaders des poils, des organes et du bruit
 
 - `appendage.gdshader` : crins, antennes, crête, branchies, tige et filaments du leurre, barbillons. Appelé par `organs.gd` (`material`), une matière par sorte de pièce. Réglages : `sway` (balancement), `droop` (chute), `raise` (dressé ou couché), `give` (part de la traîne suivie), `ribs` et `ragged` (rayons et bord entaillé d'une voile), `glow`. Limites : le balancement est une onde fixe, le vent n'agit que par `lag`, le même pour toutes les pièces du corps ; un ruban sans `ribs` est éclairé selon sa pousse, pas selon sa face.
-- `down.gdshader` : les brins du duvet, en rubans face à la caméra. Appelé par `living_skin.gd` (`dress`), si `down` dépasse 0. Réglages : `root_color`, `tip_color`, `width`.
+- `down.gdshader` : les touffes du pelage, rubans courbes d'une image de mèches peinte par `fur.gd`. Appelé par `living_skin.gd` (`dress`), si `down` dépasse 0. Réglages : `root_gain`, `tip_gain`, `grizzle`, `reach`.
 - `sac.gdshader` : les poches molles (gorge, bulbes) et la perle du leurre, avec veines et cœur lumineux. Appelé par `organs.gd` (`sac`) et `organs_heritage.gd` (`_lure`). Réglages : `skin_color`, `vein_color`, `glow`, `glow_color`, `opacity` ; le gonflement est l'échelle du nœud (`live`), pas le shader. Limite : aucun `soak`, une poche ne fonce pas sous la pluie.
 - `organic.gdshaderinc` : ne dessine rien. Bruit avec gradient (`noise_d`), cellules d'écailles et de pores (`cells`), relief (`bump`), sans texture ni UV. Inclus par `skin`, `eye`, `down`, `appendage`, `sac`, `veil`, `wing`, le sol du studio (`ground`) et `build_bone`, `build_muscle` (construction du corps). Aucun réglage. Limites : `cells` lit 27 cases par appel ; rien ne s'efface au loin, c'est à l'appelant de le faire.
 
@@ -70,7 +71,8 @@ Aucun script commité n'appelle ces deux fonctions : la rive passe par sa mété
 
 - `soak` monte vite dans l'eau, lentement sous la pluie, redescend ensuite. Le dos et ce qui regarde le ciel sèchent d'abord, le ventre, les plis et les creux en dernier.
 - Peau trempée (`skin.gdshader`) : couleur × 0,5 et saturée à 1,35 (`pelage-et-cuir-mouilles.md` : la moitié de la clarté reste), vernis 0,15 à 0,70 par nappes, grain noyé, filets qui ruissellent sur les flancs ; ce qui regarde le ciel prend une lueur douce, éteinte la nuit.
-- Duvet, crins et appendices : collés en mèches (`CUSTOM1` / `CUSTOM0`), raccourcis de 20 % environ, couchés, sombres. Paupières : couleur × 0,45 ; duvet : × 0,55.
+- Pelage : un corps à poil trempé n'a ni goutte, ni filet, ni vernis ; sa teinte tombe de moitié, ses touffes s'affinent et se collent.
+- Crins et appendices : collés en mèches (`CUSTOM0`), raccourcis de 20 % environ, couchés, sombres. Paupières : couleur × 0,45.
 - Ailes (`wing.gdshader`) : couleur × 0,45, saturation 0,9, de l'attache (sèche d'abord) au bord libre ; `ROUGHNESS` 0,34, `SPECULAR` 0,18, reflet du soleil resserré. Un reflet large blanchissait la toile.
 - La buée part en une bouffée par expiration (deux émetteurs en alternance, 12 particules, 1,3 s), restée dans l'air derrière le corps ; taille `hip_height` × 0,28, opacité 0,5 à 0,65, à moins de 15 m, hors de l'eau.
 - La nuit est lue sur la luminosité du ciel.
@@ -137,7 +139,7 @@ Une seule fonction, `coat_tones.gd` (`of`), déduit les teintes de la peau (`loo
 - Rien de ce qui est gardé n'est modifié ensuite. Matières, squelette, `Skin` et organes restent propres à chaque bête.
 - **En fond** : `prepare_ahead(données, apparence, avec_maillage)` fait ce travail dans un fil et rend un billet, `ready`. `prepare_here` sert à un appelant déjà dans un fil. Un corps posé avant la fin prépare tout lui-même, sans attendre.
 - **Buée** : volute, fondu et gonflement sont communs à tous les corps (`_brew`).
-- **Duvet** : la maille n'est posée qu'à moins de 10 m au-delà de `down_range` (35 m par défaut) et retirée passé 20 m (45 m), dans `_wear_down`. Le moteur garde une copie animée des brins par corps, même quand ils sont hors de portée.
+- **Pelage** : la maille des touffes n'est posée qu'à moins de 10 m au-delà de `down_range` (35 m par défaut) et retirée passé 20 m (45 m), dans `_wear_down`. Le moteur garde une copie animée des touffes par corps, même quand ils sont hors de portée.
 
 ## Bancs de la peau et des ailes
 
@@ -154,10 +156,10 @@ Fenêtre 1080p, avec le jeton des fenêtres.
 - Coût : peau 14,4 à 14,6 ms par image avant comme après ; ailes non mesurées. À confirmer au calme.
 - Non regardés dans l'état final : contre-jour, ailes mouillées en Roux, vue de l'éditeur, le jeu lui-même.
 
-## Crête, duvet, chairs
+## Crête, pelage, chairs
 
 - Crête et crins : brins fins et inégaux, couchés par la vitesse, hérissés à l'alerte.
-- Duvet : sur le dos et la nuque seulement, planté dans la peau, coupé au loin. Un pelage de tout le corps a été écrit puis refusé sur image le 27/12 (poils épars sur des écailles) : à reprendre.
+- Pelage (`fur.gd`) : tout ou rien. Un corps à poil a toute sa peau peinte en poil couché (`fur`, `nap` de `skin.gdshader`) et des touffes par-dessus (`down.gdshader`) là où le poil dépasse 9 mm ; un corps à écailles, à cuir ou nu n'en a aucune. Longueur par os (dos, garrot, nuque et queue longs ; ventre 0,3 ; jambe 0,2 ; pied 0,08 ; museau 0,07), mêlée par les poids. Densité tirée de l'aire de peau : 4,4 épaisseurs, 76 000 sommets au plus (9 500 à 12 600 touffes). Couleur calculée à la racine comme celle de la peau : un changement du pigment dans `skin.gdshader` se reporte dans `pigment_at`. Au loin, moins de touffes, toujours les mêmes, et plus larges ; elles rentrent dans la peau avant `down_range`. Le bout est tramé par pixel et par image : il compte sur FSR 2. Dans une vue sans anticrénelage temporel (éditeur, portrait), il garde un grain fin.
 - Leurre : la perle luit à la couleur de la touche vive, à peine le jour, plus pâle quand on a faim ; sa lampe n'éclaire l'eau et la roche que la nuit (`Organs.night`, donné par `LivingSkin.weather`).
 - Chairs : ventre, gorge et cuisses retardent sur leur os ; la peau fronce aux articulations pliées, par plis fins et rompus (larges, réguliers et noirs, ils cerclaient les pattes d'anneaux ; adoucis le 25/12).
 - Réception d'un saut ou d'un vol : les chairs continuent de descendre (`impact`, vitesse × 1,6) et le corps se tasse (`squash`, de -0,07 à 0,12 × `hip_height`).
@@ -167,12 +169,13 @@ Fenêtre 1080p, avec le jeton des fenêtres.
 
 | Quoi | Où |
 |---|---|
-| Couleurs, écailles, plis, mouillure de base, œil, duvet (`down`, `down_length`) | `skin_presets.gd` |
+| Couleurs, écailles, plis, mouillure de base, œil, pelage (`down` : 0 non, 1 oui ; `down_length`) | `skin_presets.gd` |
+| Touffes : largeur sur longueur (`ASPECT`), motif suivi sur la longueur (`ALONG`), touffes couchées du ventre (`HUNG`), plafond de sommets (`MOST`) | `fur.gd` |
 | Uniformes de la peau et de l'œil | en tête des shaders |
 | Vitesse de mouillage et de séchage | `creature.gd`, `_weather_step` |
 | Rebond à la réception | `creature.gd`, `_land` |
 | Débattement des chairs | `soft_flesh.gd`, `setup` |
-| Distance du duvet | réglage vidéo `down_range` (25 m par défaut) |
+| Distance du pelage | réglage vidéo `down_range` (25 m par défaut) |
 
 ## Cuticule des arthropodes (lot R4, 26/12)
 

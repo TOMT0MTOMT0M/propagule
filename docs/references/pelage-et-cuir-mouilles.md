@@ -32,3 +32,11 @@ Cuir nu (éléphant, hippopotame) : la recherche sur Commons n'a rien donné d'u
 - [Lézard ocellé](https://commons.wikimedia.org/w/index.php?search=Timon+lepidus+male&title=Special:MediaSearch&type=image) et [Timon lepidus](https://en.wikipedia.org/wiki/Timon_lepidus) : gorge et ventre jaune-vert, taches bleues au bas des flancs, dos plus dense, bords bruités.
 - [Martin-pêcheur](https://commons.wikimedia.org/wiki/Category:Alcedo_atthis) (description) : dessus bleu, dessous orange.
 - Pour le jeu : la couleur vive va à la gorge et au bas des flancs, le dos se densifie, les bouts foncent. Une peau mouillée réelle garde environ la moitié de sa clarté ; la brillance fait le reste (le × 0,2 « stylisé exprès » est abandonné).
+
+## Pelage sec : masse, contour, longueur (27/12/2026, photos regardées sur Commons, aucune copiée)
+
+- Loup gris, hiver ([Wolf](https://en.wikipedia.org/wiki/Wolf), page lue) : 60 à 70 mm au milieu du dos ; poils de garde du garrot de 90 mm au plus d'ordinaire, 110 à 130 mm au maximum ; crête sur le garrot et le haut du cou ; poil court, serré et raide du coude jusqu'au-dessus du talon.
+- [Loup d'Eurasie](https://commons.wikimedia.org/wiki/File:Eurasian_wolf_2.jpg) (Mas3cf, CC BY-SA 4.0) et [loup marchant](https://commons.wikimedia.org/wiki/File:Canis_lupus_265b.jpg) (Chris Muiden, CC BY-SA 3.0) : masse fondue ; mèches lisibles au dos et au cou par leurs bouts sombres ; collerette ; pattes lisses ; contour flou.
+- [Renard roux](https://commons.wikimedia.org/wiki/File:Vulpes_vulpes_ssp_fulvus.jpg) (Joanne Redwood, CC0) : stries fines vers l'arrière et le bas ; queue deux fois plus grosse que son os ; pattes rases.
+- [Bison](https://commons.wikimedia.org/wiki/File:American_bison_in_Yellowstone_National_Park.jpg) (Frank Schulenburg, CC BY-SA 4.0) : laine courte sur la croupe, manteau long sur la bosse, la tête et l'avant-bras ; bas des pattes ras.
+- Non trouvé : une mesure par région pour le ventre, le museau et la queue. Les parts de `godot/creature/scripts/fur.gd` y sont estimées.

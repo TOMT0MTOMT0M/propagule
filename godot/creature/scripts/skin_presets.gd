@@ -224,10 +224,7 @@ const WALKERS: Array[Dictionary] = [
 		},
 		"more_eyes": [[2.7, 1.5, 0.62], [4.4, 1.9, 0.40]],
 		"pattern": {"feed": 0.034, "kill": 0.0615, "axis": 2.6, "steps": 3000, "seed": 5},
-		"down": 2600,
-		"down_length": 0.090,
-		"down_root": Color(0.09, 0.09, 0.06),
-		"down_tip": Color(0.46, 0.47, 0.32),
+		"down": 0,
 		"voice": {"mouth": 0.7, "roughness": 0.25, "diet": 0.3, "individual": 5},
 	},
 	{
@@ -377,10 +374,7 @@ const FAMILIES: Array[Dictionary] = [
 			"glow": 0.12,
 		},
 		"pattern": {"feed": 0.037, "kill": 0.0600, "axis": 2.0, "steps": 3000, "seed": 4},
-		"down": 5200,
-		"down_length": 0.060,
-		"down_root": Color(0.14, 0.08, 0.18),
-		"down_tip": Color(0.47, 0.32, 0.35),
+		"down": 0,
 		"voice": {"mouth": 0.6, "roughness": 0.3, "diet": 0.5, "individual": 14},
 	},
 	{
@@ -416,7 +410,7 @@ const FAMILIES: Array[Dictionary] = [
 		"voice": {"mouth": 0.9, "roughness": 0.5, "diet": 0.5, "individual": 21},
 	},
 	{
-		# Échasses : cuir gris bleuté, pattes noires, tête d'os qui pend.
+		# Échasses : pelage court gris bleuté, pattes noires, tête d'os qui pend.
 		"title": "Échasses",
 		"base": 1,
 		"scale": 0.55,
@@ -440,10 +434,8 @@ const FAMILIES: Array[Dictionary] = [
 		},
 		"more_eyes": [[1.8, 1.4, 0.7], [3.4, 1.7, 0.5]],
 		"pattern": {"feed": 0.035, "kill": 0.0615, "axis": 1.6, "steps": 3000, "seed": 17},
-		"down": 1500,
-		"down_length": 0.16,
-		"down_root": Color(0.05, 0.05, 0.06),
-		"down_tip": Color(0.34, 0.34, 0.36),
+		"down": 1,
+		"down_length": 0.10,
 		"voice": {"mouth": 0.8, "roughness": 0.35, "diet": 0.8, "individual": 27},
 	},
 	{
@@ -485,7 +477,8 @@ const FAMILIES: Array[Dictionary] = [
 ]
 
 ## Grain d'une matière d'espèce : longueurs en fraction de la longueur du corps, sauf mention.
-## `down` : brins du duvet. Chaque entrée ne dit que ce qu'elle change des défauts du shader.
+## `down` : 1 si le corps porte un pelage (`fur.gd`), 0 sinon.
+## Chaque entrée ne dit que ce qu'elle change des défauts du shader.
 const COVERS := {
 	# Cuir : plis fins en travers, grain fin, peau mate et poussiéreuse. Plus creusés, les plis
 	# bossellent les membres minces.
@@ -526,15 +519,16 @@ const COVERS := {
 		"edge_amount": 0.55,
 		"mottle": 0.25,
 	},
-	# Duvet : fourrure courte et dense, mate, aux pointes claires ; le motif s'y fond.
+	# Pelage : poil couché, mat, sans grain de peau (`fur.gd` pose les touffes) ; le motif s'y fond.
 	"down":
 	{
+		"fur": 1.0,
 		"plate_size": 0.010,
-		"plate_depth": 0.04,
-		"micro_depth": 0.12,
-		"dry_roughness": 0.96,
-		"scatter": 0.6,
-		"translucency": 0.9,
+		"plate_depth": 0.0,
+		"micro_depth": 0.02,
+		"dry_roughness": 0.92,
+		"scatter": 0.0,
+		"translucency": 0.0,
 		"mark_amount": 0.85,
 		"mark_soft": 0.20,
 		"edge_amount": 0.1,
@@ -819,9 +813,10 @@ static func species(species: Dictionary, size: float) -> Dictionary:
 	if cover == "down":
 		var base: Color = skin["color_base"]
 		var accent: Color = skin["color_mark"]
-		look["down"] = int(lerpf(9000.0, 48000.0, density))
-		# `LivingSkin` borne le brin à 65 mm.
-		look["down_length"] = minf(lerpf(0.03, 0.065, density) * size, 0.055)
+		look["down"] = 1
+		# Ras au chaud, long au froid ; `LivingSkin` le borne à 90 mm.
+		look["down_length"] = lerpf(0.028, 0.056, density) * size
+		look["grizzle"] = lerpf(0.15, 0.5, density)
 		# De la teinte de la peau : là où le poil se raréfie, sa limite ne se voit pas.
 		look["down_root"] = base
 		look["down_tip"] = base.lerp(accent, 0.15).lightened(lerpf(0.08, 0.2, density))

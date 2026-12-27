@@ -34,8 +34,8 @@ Caché, le corps garde tout ce qui compte hors de l'image : mouvement, pose (don
 
 | Quoi | Où | Règle |
 |---|---|---|
-| Duvet au loin | `living_skin.gd`, `dress` | `visibility_range_end` = réglage vidéo `down_range` (25 m) |
-| Semis du duvet | `living_skin.gd`, `_plant` | un duvet par peau, partagé par tous les individus (`DOWNS_KEPT`, 16 gardés), semé dans un fil à part. Le premier corps reste nu une à deux secondes ; un banc attend `down_ready()` avant de photographier |
+| Pelage au loin | `living_skin.gd`, `dress` | `visibility_range_end` = réglage vidéo `down_range` (25 m) ; avant cette portée, les touffes se font moins nombreuses et plus larges, puis rentrent dans la peau (`reach` de `down.gdshader`) |
+| Semis du pelage | `living_skin.gd`, `_plant` ; `fur.gd`, `sow` | un pelage par peau, partagé par tous les individus (`DOWNS_KEPT`, 16 gardés), semé dans un fil à part. Le premier corps reste peint en poil couché, sans touffes, une fraction de seconde (0,16 à 0,30 s au studio) ; un banc attend `down_ready()` avant de photographier |
 | Paupières, buée | `living_skin.gd` | portée de 40 m et 15 m |
 | Uniformes `tone`, `soak`, `night`, `lid` | `living_skin.gd`, `organs.gd` | écrits seulement s'ils changent |
 | Rayons au sol des pattes en vol | `rig.gd`, `_high_above` | aucun au-delà de `AIRBORNE_HIPS` (3) hauteurs de hanche et à plus de `LANDING_S` (0,6 s) du sol |

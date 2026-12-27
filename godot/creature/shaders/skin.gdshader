@@ -60,6 +60,10 @@ uniform vec4 dome; // demi-largeur, hauteur au-dessus de l'axe, écailles sur un
 uniform vec4 bands; // avancée où commencent et finissent les bandes, leur nombre, relief
 uniform vec4 naked; // avancée de la nuque, abscisse où la patte s'écaille, anneau de queue
 
+group_uniforms coat; // pelage (`fur.gd`) ; à zéro, rien ne change
+uniform float fur = 0.0; // 1 : du poil couché à la place des écailles et du grain
+uniform vec4 nap[80]; // par os : sens du poil au repos, sa longueur en mètres
+
 group_uniforms surface;
 uniform float dry_roughness = 0.7;
 uniform float wetness = 0.0;
@@ -234,7 +238,12 @@ void vertex() {
 	// Autour d'une articulation pliée, la peau glisse sur le muscle et se fronce.
 	int own = int(UV2.x + 0.5);
 	own_bone = own;
-	if (cuticle > 0.0 || armour > 0) {
+	if (fur > 0.0) {
+		// Un corps à poil n'a ni cuticule ni cuirasse : les mêmes sorties portent le sens et la longueur du poil.
+		vec4 way = nap[held.x] * CUSTOM3.x + nap[held.y] * CUSTOM3.y + nap[held.z] * CUSTOM3.z + nap[held.w] * CUSTOM3.w;
+		onward = way.xyz;
+		path = vec4(way.w, 0.0, 0.0, 0.0);
+	} else if (cuticle > 0.0 || armour > 0) {
 		// L'abscisse le long des os, mêlée par les poids : continue d'un os à l'autre.
 		own_bone = host[own];
 		vec2 sum = vec2(0.0), pull = vec2(0.0);
@@ -336,7 +345,7 @@ void fragment() {
 		crease += clamp(-h, 0.0, 1.0) * 0.75 * min(zone, 1.0);
 	}
 
-	if (knot.w > 0.01 && cuticle <= 0.0) {
+	if (knot.w > 0.01 && cuticle <= 0.0 && fur <= 0.0) {
 		// Des plis fins en travers du membre, serrés contre l'articulation et rompus par endroits :
 		// larges, réguliers et noirs, ils cerclaient la patte d'anneaux.
 		vec3 axis = normalize(limb);
@@ -351,7 +360,7 @@ void fragment() {
 
 	// Où va quoi sur un corps cuirassé : la coque, puis de petites écailles sur la tête, le bas des pattes et la
 	// queue. Le reste est nu.
-	float tiles = 1.0 - cuticle;
+	float tiles = 1.0 - max(cuticle, fur);
 	float shield = 0.0;
 	float shield_seam = 0.0;
 	float shield_tone = 0.0;
@@ -406,7 +415,7 @@ void fragment() {
 
 	// 2. Plaques ou écailles.
 	float border = 1.0; vec3 slope = vec3(0.0); vec3 to = vec3(0.0); vec3 rnd = vec3(0.5);
-	if (cuticle < 1.0) {
+	if (cuticle < 1.0 && fur < 1.0) {
 		cells((rest + slow.yzw * plate_size * 0.35) / plate_size, plate_jitter, border, slope, to, rnd);
 	}
 	float fade = (1.0 - smoothstep(0.22, 0.6, px / plate_size)) * tiles;
@@ -421,7 +430,7 @@ void fragment() {
 
 	// 3. Grain fin de l'épiderme.
 	float micro = plate_size / micro_ratio;
-	float micro_fade = (1.0 - smoothstep(0.22, 0.6, px / micro)) * (1.0 - cuticle);
+	float micro_fade = (1.0 - smoothstep(0.22, 0.6, px / micro)) * (1.0 - max(cuticle, fur));
 	float micro_tone = 0.0;
 	if (micro_fade > 0.0) {
 		float mb; vec3 ms; vec3 mt; vec3 mr;
@@ -449,6 +458,35 @@ void fragment() {
 			crease += pore * 0.6 * wart_fade;
 			wart_top = bell * wart_fade;
 		}
+	}
+
+	// 4 bis. Poil couché : un bruit étiré dans le sens du poil, par échantillons mis bout à bout. Deux
+	// tailles, le poil et la mèche ; chacune s'efface quand elle passe sous le pixel.
+	float strands = 0.0;
+	if (fur > 0.0) {
+		vec3 skin_n = normalize(cross(dFdx(rest), dFdy(rest)));
+		vec3 comb = onward - skin_n * dot(onward, skin_n);
+		comb /= max(length(comb), 1e-3);
+		float lock = clamp(path.x * 0.28, 0.0035, 0.014);
+		float lock_seen = cell_fade(px, lock * 1.4);
+		float hair_seen = cell_fade(px, 0.0045);
+		vec3 lean = vec3(0.0);
+		if (lock_seen > 0.0) {
+			for (int k = -2; k <= 2; k++) {
+				vec4 s = noise_d(rest / lock + comb * float(k) * 0.9);
+				strands += s.x * 0.34 * lock_seen;
+				lean += s.yzw * 0.09 * lock_seen;
+			}
+		}
+		if (hair_seen > 0.0) {
+			for (int k = -2; k <= 2; k++) {
+				vec4 s = noise_d(rest / 0.0022 + comb * float(k) * 0.9 + 17.0);
+				strands += s.x * 0.30 * hair_seen;
+				lean += s.yzw * 0.06 * hair_seen;
+			}
+		}
+		grad += (lean - comb * dot(lean, comb)) * fur;
+		crease += clamp(-strands, 0.0, 1.0) * 0.45 * fur;
 	}
 
 	// 5. Cuticule : arceaux du dos qui se recouvrent vers l'arrière, étuis des pattes, élytres.
@@ -596,6 +634,7 @@ void fragment() {
 	}
 	col *= 1.0 + (rnd.z - 0.5) * 0.30 * fade + micro_tone * 0.22;
 	col *= mix(vec3(1.0), vec3(1.10, 1.02, 0.92), wart_top * 0.8);
+	col *= 1.0 + clamp(strands, -0.6, 0.6) * 0.55 * fur;
 
 	if (armour > 0) {
 		// La coque, un ton plus sombre que la peau nue ; l'écaille usée plus claire, le sillon plus sombre.
@@ -818,7 +857,8 @@ void fragment() {
 	float bead = 0.0;
 	vec3 bead_grad = vec3(0.0);
 	// Trempée, toute peau porte des gouttes ; elles restent un peu après le film.
-	float damp = smoothstep(0.0, 0.3, soak - dorsal * 0.45) * (1.0 - under);
+	// Un pelage boit l'eau : ni goutte posée, ni filet, ni vernis, seulement des mèches sombres et collées.
+	float damp = smoothstep(0.0, 0.3, soak - dorsal * 0.45) * (1.0 - under) * (1.0 - fur);
 	float bead_at = bead_size > 0.0 ? bead_size : plate_size * 0.9;
 	float bead_fade = bead_size > 0.0 || damp > 0.0 ? cell_fade(px, bead_at) : 0.0;
 	if (bead_size <= 0.0) {
@@ -836,14 +876,14 @@ void fragment() {
 	}
 	// Ruissellement : de fins filets qui descendent les flancs.
 	float run = 0.0;
-	float run_fade = cell_fade(px, 0.03);
+	float run_fade = cell_fade(px, 0.03) * (1.0 - fur);
 	if (soaked > 0.01 && run_fade > 0.0) {
 		float line = noise_d(vec3(rest.x * 30.0, rest.y * 5.0 + TIME * 0.35, rest.z * 30.0)).x;
 		run = smoothstep(0.075, 0.015, abs(line - 0.08)) * soaked * run_fade
 				* smoothstep(0.2, 0.45, dorsal) * (1.0 - smoothstep(0.8, 0.98, dorsal));
 	}
 	// L'eau noie le grain : le reflet s'élargit en plages au lieu de pétiller.
-	grad *= 1.0 - max(film * 0.35, soaked * (0.4 + 0.3 * pool));
+	grad *= 1.0 - max(film * 0.35, soaked * (0.4 + 0.3 * pool)) * (1.0 - fur);
 	vec3 n = bump(VERTEX, geo_n, rest, mix(grad, bead_grad, bead), unit_scale);
 	// Un pixel ne regarde jamais l'envers de la peau.
 	n = normalize(n + VIEW * max(0.0, 0.04 - dot(n, VIEW)));
@@ -864,9 +904,10 @@ void fragment() {
 	col *= mix(1.0, 0.8, bead);
 	// Trempée, la peau perd la moitié de sa clarté et sa couleur se sature.
 	float grey = dot(col, vec3(0.25, 0.65, 0.10));
-	col = mix(col, max(mix(vec3(grey), col, 1.35), vec3(0.0)) * 0.5, soaked);
+	col = mix(col, max(mix(vec3(grey), col, mix(1.35, 1.12, fur)), vec3(0.0)) * 0.5, soaked);
 	rough = mix(rough, mix(0.30, 0.15, pool) + 0.04 * abs(mid.x), soaked * (1.0 - crust));
 	rough = mix(rough, 0.08, run);
+	rough = mix(rough, max(rough, 0.48), fur);
 	// Sous l'eau, l'absorption écrase tout : on relève la peau sans la faire luire.
 	col = mix(col, col * 1.35 + vec3(0.003, 0.006, 0.006), under);
 	if (sheen > 0.0) {
@@ -877,7 +918,7 @@ void fragment() {
 
 	ALBEDO = clamp(col, vec3(0.003), vec3(0.9));
 	// Le ciel dans l'eau : une large plage claire sur le contour du dessus, éteinte la nuit.
-	float water_on = max(max(soaked * (0.45 + 0.55 * pool), bead), run) * (1.0 - crust);
+	float water_on = max(max(soaked * (0.45 + 0.55 * pool), bead), run) * (1.0 - crust) * (1.0 - 0.75 * fur);
 	vec3 mirror = vec3(0.0);
 	if (water_on > 0.0) {
 		// Normale presque lisse : à 6 m le reflet doit tenir en une plage, pas en grains.
@@ -902,7 +943,7 @@ void fragment() {
 	ROUGHNESS = clamp(rough, 0.05, 1.0);
 	SPECULAR = mix(0.42, 0.55 - 0.15 * soaked + 0.2 * soaked * pool, film) * (1.0 - crease * 0.6) * (1.0 - shade * 0.7);
 	// Le vernis suit la forme lisse du corps : trempé, il donne le grand reflet du soleil.
-	CLEARCOAT = film * mix(0.7, 0.15 + 0.55 * pool, soaked);
+	CLEARCOAT = film * mix(0.7, 0.15 + 0.55 * pool, soaked) * (1.0 - fur);
 	CLEARCOAT_ROUGHNESS = mix(0.12, 0.18, soaked);
 	AO = (1.0 - crease * 0.45) * (1.0 - hollow * 0.35) * (1.0 - shade * 0.7);
 	AO_LIGHT_AFFECT = 0.45;

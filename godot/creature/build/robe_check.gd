@@ -210,7 +210,7 @@ func _skin_colors(look: Dictionary) -> Array[Color]:
 	for key: String in ["root_color", "edge_color", "mark_color"]:
 		if veil.has(key):
 			out.append(veil[key])
-	if int(look["down"]) > 0:
+	if int(look["down"]) > 0 and look.has("down_root"):
 		out.append_array([look["down_root"], look["down_tip"]] as Array[Color])
 	return out
 
