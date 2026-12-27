@@ -32,6 +32,7 @@ Le temps change dans le monde ouvert. On voit la pluie arriver, elle mouille le 
 8. Pluie, éclaboussures, sol et corps mouillés, flaques, brouillard, éclairs, neige qui tombe et couvre. Rien ne tombe sous un abri ni sous l'eau.
 9. Un voyage, un recentrage de l'origine et une reprise de partie ne font sauter ni le ciel, ni la pluie, ni les flaques.
 10. Temps sec : aucun coût. Rien n'est dessiné, rien n'est écrit, et le sol garde sa variante sèche (`OPEN_DRY`, lot M1).
+    - Écart provisoire (27/12), règles 10 et 11 : le jeu prend la variante entière du sol par temps sec aussi, et n'en change jamais ; son coût au sec n'est pas mesuré.
 11. Les deux variantes du sol sont prêtes au chargement ; passer de l'une à l'autre ne se voit pas et ne fige pas l'image. Le changement se fait avant la première goutte, à ciel couvert.
 
 ## Étapes, un commit chacune

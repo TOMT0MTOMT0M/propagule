@@ -96,12 +96,13 @@ func build(path: String, patch: String, dry := is_dry()) -> Shader:
 	return _make(path, FileAccess.get_file_as_string(patch), TUNED, settled)
 
 
-## Pas de météo dans le monde ouvert, sauf un temps d'essai demandé par `--weather=`.
+## Le sol du monde ouvert suit le temps qu'il fait, sauf devant un pont qui ne le dit pas, avec `--rain=off`,
+## ou sous un temps d'essai sec (`--weather=sec`).
 static func is_dry() -> bool:
 	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("--weather="):
 			return argument == "--weather=sec"
-	return true
+	return "--rain=off" in OS.get_cmdline_user_args() or not ClassDB.class_has_method(&"WorldGround", &"weather")
 
 
 ## L'herbe : les fonctions communes de `patch`, sans ce qui est propre au maillage du sol, et `ours`.

@@ -78,19 +78,32 @@ void fragment() {
 	sun_at = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	// Complement of the near meshes' dither (forest_skins.gd): they relay without a hole.
 	float dither = lod_dither(FRAGCOORD.xy, TIME, PROJECTION_MATRIX[3][3] > 0.5);
-	float view_pick = fract(dither * 7.13 + 0.37);
-	float frame = view_pick < frames.z ? frames.y : frames.x;
+	// From one photograph to the next. Where both show leaves they are blended; where only one does, the pixel is drawn:
+	// a still pattern one pixel wide, moved by the golden ratio 60 times a second, which the temporal upscaler averages.
+	// Stretching the dither itself (dither * 7.13) drew oblique stripes it could not smooth, in any weather.
+	float turned = smoothstep(0.2, 0.8, frames.z);
+	float hop = PROJECTION_MATRIX[3][3] > 0.5 ? 0.0 : floor(fract(TIME / 64.0) * 3840.0 + 0.5); // shadows stay still
+	float view_pick = fract(lod_dither(FRAGCOORD.xy + vec2(7.0, 13.0), 0.0, true) + hop * 0.61803399);
 	vec2 inside = clamp(UV, vec2(0.004), vec2(0.996));
-	vec2 uv = (vec2(frame, frames.w) + inside) / grid;
-	// The view is drawn per pixel: explicit gradients, or the GPU falls back to the smallest mip.
+	vec2 uv = (vec2(turned < 1.0 ? frames.x : frames.y, frames.w) + inside) / grid;
+	// Explicit gradients: the cells of the two views do not touch, the GPU would fall back to the smallest mip.
 	vec2 dx = dFdx(UV) / grid;
 	vec2 dy = dFdy(UV) / grid;
 	vec4 c = textureGrad(shots, uv, dx, dy);
 	vec4 n = textureGrad(shot_normals, uv, dx, dy);
+	float solid = c.a;
+	if (turned > 0.0 && turned < 1.0) {
+		uv = (vec2(frames.y, frames.w) + inside) / grid;
+		vec4 next = textureGrad(shots, uv, dx, dy);
+		solid = view_pick < turned ? next.a : c.a;
+		// Both maps are weighted by the coverage: the view without leaves here brings nothing.
+		c = mix(c, next, turned);
+		n = mix(n, textureGrad(shot_normals, uv, dx, dy), turned);
+	}
 	vec2 px = max(fwidth(UV) * shot_px, vec2(1.0));
-	ALPHA = dither < band ? clamp(c.a * (1.0 + 0.22 * log2(max(px.x, px.y))), 0.0, 1.0) : 0.0;
+	ALPHA = dither < band ? clamp(solid * (1.0 + 0.22 * log2(max(px.x, px.y))), 0.0, 1.0) : 0.0;
 	ALPHA_SCISSOR_THRESHOLD = 0.58;
-	// Both maps are weighted by the coverage, whatever the mip.
+	// Back from the weighting by the coverage, whatever the mip.
 	vec3 color = c.rgb / max(c.a, 0.02) * 0.8;
 	n = clamp(n / max(c.a, 0.02), 0.0, 1.0);
 	vec2 across = n.xy * 2.0 - 1.0;

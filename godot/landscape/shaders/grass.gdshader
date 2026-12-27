@@ -108,7 +108,13 @@ void vertex() {
 		// La neige tasse le pré et enfouit le pied des brins.
 		local.y *= 1.0 - 0.35 * wx_snow * (1.0 - reed);
 		// Dans une flaque, seules les pointes dépassent.
+#ifdef OPEN_WORLD
+		// Un brin sur cinq en sort presque entier.
+		float open_out = step(0.8, fract(COLOR.r * 9.1 + rnd.w * 5.3));
+		local.y *= 1.0 - mix(0.82, 0.25, open_out) * puddle_at(o.xz, b.xy, over, 0.0) * (1.0 - reed);
+#else
 		local.y *= 1.0 - 0.82 * puddle_at(o.xz, b.xy, over, 0.0) * (1.0 - reed);
+#endif
 #ifdef OPEN_WORLD
 		// Devant le corps et tout contre un œil bas, le brin est plus court. L'ombre reste entière.
 		if (near_grass.y > 0.0 && PROJECTION_MATRIX[3][3] < 0.5) {

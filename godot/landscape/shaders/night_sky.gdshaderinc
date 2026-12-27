@@ -34,6 +34,9 @@ uniform float milky_light = 1.0; // éclat de la Voie lactée, que la lune effac
 // À 1, les nuages de nuit sont opaques et reçoivent la lumière de la lune sur leur bord tourné vers elle ;
 // à 0, ils gardent la clarté de leur cuisson.
 uniform float cloud_moon = 0.0;
+// À 1, un ciel de pluie se ferme pour de bon : une couche basse, presque unie, sans soleil ni cumulus derrière
+// (`weather/open_sky.gd`) ; 0 sur la rive.
+uniform float rain_lid = 0.0;
 const float CLOUD_SHADED = 0.45; // clarté d'un côté à l'ombre, mesurée sur la cuisson
 
 // Moutonnement du ciel couvert. En marche, son propre bruit, que le vent emporte : la voûte, elle, glisse.
@@ -44,10 +47,28 @@ float lid_grain(vec3 dir, float up) {
 	return 1.0 - smoothstep(0.42, 0.68, fbm(dir.xz / (up + 0.35) * 2.2 - dome_drift * 1.63));
 }
 
+// Part du ciel que la couche de pluie ferme : 1 au plein temps de pluie, exactement, pour que rien ne passe.
+float rain_shut() {
+	return rain_lid * smoothstep(0.0, 0.85, wx_cloud);
+}
+
+// La couche de pluie, vue de dessous : du gris moyen à l'horizon à un peu plus clair au zénith, à peine marbrée
+// (un dixième), par grandes masses que le vent emporte.
+vec3 rain_layer(vec3 dir) {
+	float up = max(dir.y, 0.0);
+	vec2 at = dir.xz / (up + 0.35);
+	float broad = fbm(at * 0.9 - dome_drift * 0.67);
+	float fine = fbm(at * 2.6 - dome_drift * 1.92 + broad * 0.8);
+	// Vers l'horizon, la marbrure se tasse et s'efface.
+	float marble = 1.0 + ((broad - 0.47) * 0.42 + (fine - 0.47) * 0.16) * smoothstep(0.02, 0.35, up);
+	return mix(vec3(0.405, 0.427, 0.465), vec3(0.525, 0.552, 0.595), sqrt(up)) * marble;
+}
+
 // Nuages et voile du jour posés sur le fond d'atmosphère `base`.
 vec3 sky_cover(vec3 dir, vec3 base) {
 	float up = max(dir.y, 0.0);
-	if (up > 0.0) {
+	float shut = rain_shut();
+	if (up > 0.0 && shut < 1.0) {
 		vec4 cloud = dome_at(dir);
 		// Au-delà de cette clarté, c'est du soleil : les deux parts s'ajoutent, le relief ne s'inverse pas.
 		float clear = dot(cloud.rgb, vec3(0.2126, 0.7152, 0.0722)) / max(1.0 - cloud.a, 0.001);
@@ -74,8 +95,13 @@ vec3 sky_cover(vec3 dir, vec3 base) {
 		base = base * cloud.a + lit;
 	}
 	// Ciel couvert : voûte grise, plus claire au zénith, soleil noyé.
-	vec3 lid = mix(vec3(0.42, 0.45, 0.50), vec3(0.62, 0.66, 0.74), up) * (0.85 + 0.3 * lid_grain(dir, up)) * cloud_shade;
-	base = mix(base, lid, wx_cloud * 0.95);
+	if (shut < 1.0) {
+		vec3 lid = mix(vec3(0.42, 0.45, 0.50), vec3(0.62, 0.66, 0.74), up) * (0.85 + 0.3 * lid_grain(dir, up)) * cloud_shade;
+		base = mix(base, lid, wx_cloud * 0.95);
+	}
+	if (shut > 0.0) {
+		base = mix(base, rain_layer(dir) * cloud_shade, shut);
+	}
 	// Sous l'horizon : sol sombre, pour que l'ambiance vienne surtout d'en haut.
 	return mix(base, vec3(0.05, 0.05, 0.035), smoothstep(0.0, -0.12, dir.y));
 }
@@ -143,6 +169,11 @@ vec3 night_sky(vec3 dir, float spread, float moon_gain) {
 	float thick = clamp(max((1.0 - heap.a) * smoothstep(0.05, 0.6, wx_cloud + 0.35), lid), 0.0, 1.0);
 	thick = mix(thick, max(1.0 - heap.a, lid), cloud_moon);
 	float relief = mix(dot(heap.rgb, vec3(0.3, 0.5, 0.2)) * 0.6, fine, lid);
+	// Sous la pluie, une seule couche, presque unie : ni cumulus, ni trou, ni étoile.
+	float shut = rain_shut();
+	lid = max(lid, shut);
+	thick = max(thick, shut);
+	relief = mix(relief, 0.46 + 0.10 * (big - 0.47) + 0.06 * (fine - 0.47), shut);
 	float open = 1.0 - thick;
 	// `thick` ne dit que la clarté du nuage : par temps clair il en laisse passer près de la moitié.
 	float bare = min(open, mix(1.0, heap.a, cloud_hides));

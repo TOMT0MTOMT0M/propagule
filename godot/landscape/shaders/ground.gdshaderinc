@@ -57,6 +57,9 @@ float river_level(float z) {
 
 // Flaque : part d'eau stagnante dans les replats bas. Le sol la dessine, l'herbe s'y couche.
 float puddle_at(vec2 w, vec2 slope, float over, float tracked) {
+#ifdef OPEN_WORLD
+	return open_puddle(w, wx_puddle, over, tracked).x;
+#endif
 	if (wx_puddle <= 0.001 || over <= 0.0) {
 		return 0.0;
 	}

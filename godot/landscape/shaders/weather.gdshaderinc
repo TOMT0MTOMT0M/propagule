@@ -45,6 +45,33 @@ float wind_force() {
 	return clamp(length(wx_wind) / 3.0, 0.3, 2.6) + wx_gust * 0.8;
 }
 
+// Ronds de pluie du monde ouvert, `p` en mètres : 3 à 15 cm de large, un tiers à une demi-seconde, une centaine à la
+// fois par mètre carré. Des rides de capillarité, vers 25 cm/s. Rend une pente.
+vec2 rain_dimples(vec2 p, float time, float density) {
+	const float CELL = 0.085;
+	vec2 slope = vec2(0.0);
+	vec2 q = p / CELL;
+	vec2 cell = floor(q);
+	for (int y = -1; y <= 1; y++) {
+		for (int x = -1; x <= 1; x++) {
+			vec2 c = cell + vec2(float(x), float(y));
+			float seed = wx_cell(c);
+			float phase = time * (1.9 + seed * 1.1) + seed * 9.0;
+			float turn = mod(floor(phase), 512.0);
+			float drop = wx_cell(c + turn * 1.3);
+			if (drop > density) {
+				continue;
+			}
+			vec2 d = q - (c + 0.15 + 0.7 * vec2(wx_cell(c + turn * 1.7), drop / max(density, 0.01)));
+			float r = length(d);
+			float life = fract(phase);
+			float front = r - life * mix(0.25, 0.88, wx_cell(c + turn * 2.3));
+			slope += d / max(r, 0.001) * sin(front * 34.0) * smoothstep(0.22, 0.0, abs(front)) * (1.0 - life);
+		}
+	}
+	return slope;
+}
+
 // Ronds de pluie sur une nappe : une goutte par case, à un instant propre à la case. Rend une pente.
 vec2 rain_rings(vec2 p, float time, float density) {
 	vec2 slope = vec2(0.0);

@@ -90,7 +90,7 @@ La mousse des troncs, du bois mort et des pierres passe par la même fonction (8
 
 **Les nuages de nuit** (`moonlit_cloud`). La voûte cuite est relue cinq fois de proche en proche vers la lune : ce qu'il y a de nuage en chemin dit l'ombre. Le bord tourné vers elle s'éclaire, le cœur reste plus sombre que le ciel. Le détail des bourgeons vient de la cuisson, affaibli là où le nuage cache la lune. Sans lune : 0,42 fois le ciel derrière, une découpe noire, et les prises ne sont pas faites.
 
-La voûte grise du ciel couvert (`wx_cloud`) suit aussi `cloud_shade` : le jour où la météo arrive, un ciel couvert ne sera pas blanc la nuit.
+La voûte grise du ciel couvert (`wx_cloud`) suit aussi `cloud_shade` : un ciel couvert n'est pas blanc la nuit. Les gouttes de pluie prennent la couleur de l'air de nuit, jamais plus claires ([pluie-du-monde-ouvert.md](pluie-du-monde-ouvert.md)).
 
 ## Ce qui se réveille avec `night`
 

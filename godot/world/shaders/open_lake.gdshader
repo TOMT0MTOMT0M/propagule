@@ -433,12 +433,12 @@ void fragment() {
 	glint_bent = vec3(lean_side * lean_side + lean_tall * lean_tall, lean_side.x * lean_side.y + lean_tall.x * lean_tall.y);
 	vec3 up = normalize(vec3(lean.x, 1.0, lean.y));
 	float splat = 0.0;
-	if (wx_rain > 0.01 && dist < 30.0) {
+	if (wx_rain > 0.01 && dist < 12.0) {
 		vec2 spot = mod(world.xz, OPEN_STEP);
-		vec2 ring = rain_rings(spot, TIME, wx_rain) + rain_rings(spot * 1.9 + 7.3, TIME * 1.15, wx_rain) * 0.7;
-		float near_ = smoothstep(30.0, 10.0, dist);
-		up = normalize(up + vec3(ring.x, 0.0, ring.y) * 0.45 * near_);
-		splat = smoothstep(0.15, 0.9, length(ring)) * near_;
+		vec2 ring = rain_dimples(spot, TIME, wx_rain);
+		float near_ = smoothstep(12.0, 4.0, dist);
+		up = normalize(up + vec3(ring.x, 0.0, ring.y) * 0.30 * near_);
+		splat = smoothstep(0.35, 1.1, length(ring)) * 0.35 * near_;
 	}
 	vec3 vn = normalize((VIEW_MATRIX * vec4(up, 0.0)).xyz);
 

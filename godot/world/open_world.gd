@@ -10,6 +10,8 @@ extends Node3D
 ## `--night-sky=off` (sans le ciel de nuit, pour comparer), `--clear-view=off` (feuilles entières devant
 ## le corps, pour comparer), `--no-music` (sans partition, `docs/son/musique.md`),
 ## `--clouds=move` (les nuages avancent ; sans elle, la voûte fixe : `docs/systemes/nuages.md`),
+## `--weather=sec|pluie|neige|crue` (un temps d'essai figé, la règle se tait), `--rain-now` (arriver vingt
+## secondes avant l'averse), `--rain=off` (il ne pleut jamais, comme avant),
 ## `--debug` (menu F1, `docs/systemes/debug-monde-ouvert.md` ; sa sauvegarde est à part).
 ##
 ## Venu d'une lignée (`game/open_door.gd`), le monde lit sa vie dans un fichier à elle : corps,
@@ -37,7 +39,9 @@ const OpenCamera := preload("res://world/open_camera.gd")
 const OpenSea := preload("res://world/open_sea.gd")
 const OpenSky := preload("res://weather/open_sky.gd")
 const OpenClouds := preload("res://weather/open_clouds.gd")
+const OpenRain := preload("res://weather/open_rain.gd")
 const OpenSound := preload("res://audio/ambience/open_world_sound.gd")
+const Shelter := preload("res://landscape/shelter.gd")
 const Soil := preload("res://world/soil.gd")
 const OpenLakes := preload("res://world/open_lakes.gd")
 const WaterStir := preload("res://landscape/water_stir.gd")
@@ -74,6 +78,14 @@ const HOME := "meltwater_pool"
 const FAMILY := 1
 const SKIN_SIZE := 0.44
 const NOWHERE := Vector2(1.0e7, 1.0e7)
+## Attente entre deux lectures du temps qu'il fait (s), et saut de l'horloge au-delà duquel il se pose d'un
+## coup (ms) : au gîte, elle avance de quatre secondes d'une lecture à l'autre.
+const WEATHER_EVERY := 0.5
+const WEATHER_LEAP := 20_000
+## Attente la plus longue du premier ciel, derrière le rideau (ms).
+const WEATHER_WAIT := 3000
+## `--rain-now` : on arrive tant de secondes avant l'averse.
+const RAIN_LEAD := 20
 
 ## Posé par le menu (`game/open_door.gd`) : `seed`, `site`, `fresh` (une vie neuve), `menu` (on y
 ## retourne par la pause), `record` (le fichier d'une lignée). Les arguments de la ligne de commande
@@ -126,6 +138,15 @@ var _moves := OpenMoves.new(self)
 ## Ce qu'on entend (`docs/son/monde-ouvert.md`), et l'attente avant de redemander où l'on est (s).
 var _sound: OpenSound
 var _hear_left := 0.0
+## La pluie qui tombe (`docs/systemes/pluie-du-monde-ouvert.md`) ; nul avec `--rain=off`.
+var _rain: OpenRain
+## Le temps que dit la règle, vide si elle se tait ; l'attente avant de le relire ; l'heure de la lecture.
+var _weather := {}
+var _weather_left := 0.0
+var _weather_at := 0
+## Sans vie ouverte, `--rain-now` avance l'heure lue de tant (ms) ; -1 : ce n'est pas demandé, ou pas fait.
+var _weather_lead := -1
+var _rain_now := false
 var _pilot: RibbonPilot
 var _seed := 1
 ## Le lieu de naissance : les bêtes et le gîte en dépendent.
@@ -302,6 +323,11 @@ func _wake(saved: Dictionary) -> void:
 	add_child(_under)
 	await _under.warm()
 	await _warm_waters()
+	if options.get("rain", "") != "off":
+		_rain = OpenRain.new()
+		_rain.setup(land, _water_over)
+		add_child(_rain)
+		await _rain.warm()
 	add_child(player)
 	_camera.fit(player)
 	if saved.has("x_mm") and not options.has("at"):
@@ -323,6 +349,10 @@ func _wake(saved: Dictionary) -> void:
 		_clouds = OpenClouds.new(_seed, _light)
 		_clouds.bind(land._dome)
 		_clouds.bind(land._water)
+	# Après `_on_weather`, qui rend au soleil sa pleine force : la lumière du jour repart de là.
+	land.weather.changed.connect(func(_values: Dictionary) -> void: _light.take_day())
+	if _rain != null:
+		_rain.light = _light
 	# Un tour à blanc : le premier recentrage n'aura pas à découvrir les propriétés.
 	Rebase.new(Vector3.ZERO, Vector3.INF).apply(player)
 	if _stir != null:
@@ -354,6 +384,8 @@ func _wake(saved: Dictionary) -> void:
 		await _life.open(self, home, _old_life)
 		if not options.has("no-music"):
 			add_child(Conductor.new(self, true))
+	_rain_now = options.has("rain-now")
+	await _meet_weather()
 	if _clouds != null:
 		# L'heure et la course du soleil sont connues : la vie est ouverte.
 		await _clouds.warm(_cloud_clock(), _cloud_eye())
@@ -445,6 +477,7 @@ func travel(at: Vector2, heading: float) -> void:
 	_camera.snap()
 	_camera.face(heading)
 	_life.settle()
+	_read_weather(true)
 	is_open = true
 
 
@@ -581,6 +614,7 @@ func _process(delta: float) -> void:
 		_debug.tools.hasten(step)
 	_life.follow(step)
 	_moves.follow(step)
+	_heed_weather(step)
 	_light.day = _life.now.get("day", 1)
 	_light.apply(_life.hour())
 	_camera.follow(step, player, _life.is_resting(), false, _pilot != null, _time, 0.0)
@@ -604,6 +638,101 @@ func _process(delta: float) -> void:
 	if _since_save > SAVE_EVERY:
 		_since_save = 0.0
 		_write()
+
+
+## La règle dit-elle le temps ici ? Pas sous un temps d'essai, ni devant un pont d'avant.
+func _has_weather() -> bool:
+	return _rain != null and not options.has("weather") and land.ground.source.has_method("weather")
+
+
+## Le temps du premier regard : posé d'un coup, avant que l'image se montre. Le ciel de la règle peut être
+## prêt un peu après le sol : on l'attend, `WEATHER_WAIT` au plus ; plus tard, il se posera à sa première lecture.
+func _meet_weather() -> void:
+	var from := Time.get_ticks_msec()
+	_read_weather(true)
+	if not _has_weather():
+		return
+	while _weather.is_empty() and Time.get_ticks_msec() - from < WEATHER_WAIT:
+		await (Engine.get_main_loop() as SceneTree).process_frame
+		_read_weather(true)
+
+
+## Une image du temps qu'il fait, avant la lumière. Lu deux fois par seconde, lissé à chaque image.
+func _heed_weather(delta: float) -> void:
+	_weather_left -= delta
+	if _weather_left <= 0.0:
+		_read_weather(false)
+	if _has_weather() and not _weather.is_empty():
+		land.weather.follow(_weather, delta)
+
+
+## `at_once` : une arrivée. Une horloge qui recule (une mort) ou qui saute en est une aussi.
+func _read_weather(at_once: bool) -> void:
+	_weather_left = WEATHER_EVERY
+	# D'abord : le toit vaut aussi pour un temps d'essai.
+	_cover_den()
+	if not _has_weather():
+		return
+	var now := _cloud_clock()
+	var told := _told_weather(now)
+	if told.is_empty():
+		return
+	var gone := now - _weather_at
+	if at_once or _weather.is_empty() or gone < 0 or gone > WEATHER_LEAP:
+		land.weather.follow(told, INF)
+	_weather_at = now
+	_weather = told
+
+
+## La vie dit le temps de son heure, trêve du premier matin comprise ; sans elle (un pilote), le monde le
+## dit pour l'heure que la lumière affiche. Vide tant que la carte n'est pas prête.
+func _told_weather(now: int) -> Dictionary:
+	var place := place_mm()
+	var life: RefCounted = _life._sim
+	if life != null and life.has_method("weather"):
+		var here: Dictionary = life.call("weather", place)
+		if not _rain_now or here.is_empty():
+			return here
+		_rain_now = false
+		if here["rain"] > 0.0:
+			return here
+		life.call("weather_ahead", _lead_to(life.call("next_rain", place)))
+		return life.call("weather", place)
+	var source: Object = land.ground.source
+	var at := _day_clock(now)
+	if _rain_now:
+		var here: Dictionary = source.call("weather", place, at.x, at.y)
+		if here.is_empty():
+			return here
+		_rain_now = false
+		_weather_lead = 0
+		if here["rain"] <= 0.0:
+			_weather_lead = _lead_to(source.call("next_rain", place, at.x, at.y)) * 1000
+	if _weather_lead >= 0:
+		# L'heure des pilotes est figée : l'averse avance avec le temps qui passe.
+		at = _day_clock(now + _weather_lead + int(_time * 1000.0))
+	return source.call("weather", place, at.x, at.y)
+
+
+## Le jour et l'horloge de la règle (30 pas par seconde) à cette heure du monde (ms).
+static func _day_clock(at_ms: int) -> Vector2i:
+	return Vector2i(at_ms / OpenClouds.DAY_MS + 1, at_ms % OpenClouds.DAY_MS * 30 / 1000)
+
+
+## `next_rain` ne compte pas l'averse en cours, et rend -1 s'il n'y en a pas avant deux jours. Une seule fois
+## par partie : il coûte 1,9 ms (26 en debug).
+func _lead_to(wait: int) -> int:
+	print("OPEN WORLD: next rain in %d s" % wait)
+	return maxi(wait - RAIN_LEAD, 0)
+
+
+## Le sol reste sec sous le toit du gîte, et rien n'y tombe. À redire quand l'origine bouge.
+func _cover_den() -> void:
+	if _rain == null:
+		return
+	var at := _den.global_position if _den.is_inside_tree() else Vector3.ZERO
+	var roof := Vector4(at.x, at.z, Shelter.COVER, at.y + float(Shelter.ROOF["roots"]))
+	_rain.cover(roof if _den.is_inside_tree() else Vector4.ZERO)
 
 
 ## Le son : où l'on est deux fois par seconde, le corps à chaque image. Sans `heard` dans le pont,
@@ -752,6 +881,9 @@ func shift_origin(by: Vector2i) -> void:
 	_herds.recentre(by)
 	_lakes.place(player.motor.position)
 	_life.recentre()
+	if _rain != null:
+		_rain.recentre(Vector2(shift.x, shift.z))
+		_cover_den()
 	if _trunks != null:
 		_trunks.recentre()
 	_tread()

@@ -960,12 +960,22 @@ void fragment() {
 		n = normalize(mix(n, base, film * 0.35));
 	}
 	// Pluie : sol assombri et lustré, puis flaques dans les replats bas.
-	color *= mix(1.0, 0.60, wx_wetness);
-	rough = mix(rough, 0.35, wx_wetness * 0.65);
-	rough = max(rough, 0.45 * wx_wetness);
+	float rained = wx_wetness;
+#ifdef OPEN_WORLD
+	// Sous le toit du gîte, le sol reste sec : ni pluie, ni flaque.
+	float open_roof = smoothstep(shelter.z - 0.5, shelter.z, distance(world.xz, shelter.xy));
+	rained *= open_roof;
+#endif
+	color *= mix(1.0, 0.60, rained);
+	rough = mix(rough, 0.35, rained * 0.65);
+	rough = max(rough, 0.45 * rained);
 	float splat = 0.0;
 	float standing = seep;
 	float melted = 0.0; // flaque libre : la vieille neige du lieu y a fondu
+#ifdef OPEN_WORLD
+	float open_sheet = 0.0; // la même, et la normale de son eau, pour le reflet du ciel
+	vec3 open_still = vec3(0.0, 1.0, 0.0);
+#endif
 	color *= mix(1.0, 0.45, seep);
 	rough = mix(rough, 0.06, seep);
 	n = normalize(mix(n, vec3(0.0, 1.0, 0.0), seep));
@@ -973,21 +983,54 @@ void fragment() {
 	// Sous le toit du gîte, aucune goutte ne touche le sol.
 	float dry = step(shelter.z, distance(world.xz, shelter.xy));
 	if (!far_ground && wx_rain > 0.01 && dist < 14.0) {
+#ifdef OPEN_WORLD
+		splat = smoothstep(0.4, 1.0, length(rain_dimples(world.xz * 2.1 + 2.0, TIME * 1.3, wx_rain * 0.35))) * smoothstep(7.0, 2.0, dist) * 0.25 * dry;
+#else
 		splat = smoothstep(0.4, 1.0, length(rain_rings(world.xz * 3.3 + 2.0, TIME * 1.3, wx_rain * 0.7))) * smoothstep(14.0, 4.0, dist) * 0.85 * dry;
+#endif
 	}
 	if (!far_ground && wx_puddle > 0.001 && over > 0.0) {
+#ifdef OPEN_WORLD
+		vec3 open_water = open_puddle(world.xz, wx_puddle * open_roof, over, tracked);
+		float pool = open_water.x;
+		// Autour de l'eau, un bord détrempé qui se fond dans le sol.
+		color *= mix(1.0, 0.74, open_water.y);
+		rough = mix(rough, 0.32, 0.7 * open_water.y);
+#else
 		float pool = puddle_at(world.xz, b.xy, over, tracked);
+#endif
 		standing = max(standing, pool);
 		melted = smoothstep(0.02, 0.35, pool);
 		if (pool > 0.0) {
 			vec3 still = vec3(0.0, 1.0, 0.0);
+			float still_rough = 0.03;
+#ifdef OPEN_WORLD
+			if (wx_rain > 0.01) {
+				// Au-delà de quelques mètres, les ronds passent sous le pixel : l'eau est dépolie d'autant.
+				float open_near = smoothstep(9.0, 3.5, dist);
+				still_rough = mix(0.03, mix(0.16, 0.05, open_near), dry);
+				if (open_near > 0.0) {
+					vec2 ring = (rain_dimples(world.xz, TIME, wx_rain) + rain_dimples(world.xz * 0.8 + 7.3, TIME * 0.9, wx_rain) * 0.8) * open_near * dry;
+					still = normalize(vec3(ring.x * 0.85, 1.0, ring.y * 0.85));
+					splat = smoothstep(0.35, 1.1, length(ring)) * 0.08 * pool;
+				}
+			}
+#else
 			if (wx_rain > 0.01 && dist < 14.0) {
 				vec2 ring = rain_rings(world.xz, TIME, wx_rain) * dry;
 				still = normalize(vec3(ring.x * 0.55, 1.0, ring.y * 0.55));
 				splat = smoothstep(0.15, 0.9, length(ring)) * smoothstep(14.0, 5.0, dist) * pool;
 			}
+#endif
+#ifdef OPEN_WORLD
+			// Le fond : la boue trempée, que l'eau trouble couvre peu à peu.
+			color = mix(color, mix(color * 0.85, vec3(0.026, 0.020, 0.013), 0.75 * open_water.z), pool);
+			open_sheet = pool;
+			open_still = still;
+#else
 			color = mix(color, color * 0.22, pool);
-			rough = mix(rough, 0.03, pool);
+#endif
+			rough = mix(rough, still_rough, pool);
 			n = normalize(mix(n, still, pool));
 			ao = mix(ao, 1.0, pool);
 		}
@@ -1011,8 +1054,11 @@ void fragment() {
 	EMISSION = vec3(0.13, 0.155, 0.18) * splat * ring_light * (1.0 - white);
 	ROUGHNESS = rough;
 	// Un film mince éteint le reflet ; une flaque, elle, est un vrai plan d'eau.
-	SPECULAR = mix(0.35 * (1.0 - 0.65 * wx_wetness), 0.6, standing * (1.0 - white));
+	SPECULAR = mix(0.35 * (1.0 - 0.65 * rained), 0.6, standing * (1.0 - white));
 #ifdef OPEN_WORLD
+	// Une flaque renvoie 2 % de ce qui est au-dessus d'elle, comme toute eau : 0,354 ici. En dessous, le moteur plafonne
+	// aussi le reflet rasant (50 fois ces 2 %) : à 0,28, il en perdait 37 %, et l'eau avait l'air de goudron.
+	SPECULAR = mix(SPECULAR, 0.354, melted * (1.0 - white));
 	SPECULAR *= 1.0 - 0.35 * open_mud;
 	// Le fond luit, mais ce reflet ne doit pas le blanchir ; l'eau qui y remonte garde le sien.
 	SPECULAR *= 1.0 - 0.55 * trodden * (1.0 - standing);
@@ -1030,6 +1076,14 @@ void fragment() {
 #endif
 	sun_specular = SPECULAR;
 #ifdef OPEN_WORLD
+	// Sous la pluie, son reflet du ciel est calculé ici, et celui du moteur coupé d'autant ; le soleil garde le sien.
+	open_sheet *= pool_sky_low.a * (1.0 - white);
+	if (open_sheet > 0.0) {
+		vec4 mirror = open_mirror(normalize(CAMERA_POSITION_WORLD - world), open_still, open_shade(world.xz));
+		EMISSION += mirror.rgb * open_sheet;
+		ALBEDO *= 1.0 - mirror.a * open_sheet;
+		SPECULAR *= 1.0 - open_sheet;
+	}
 	sun_specular *= 1.0 - 0.6 * gleam; // le soleil, lui, n'y entre pas
 #endif
 	AO = ao;

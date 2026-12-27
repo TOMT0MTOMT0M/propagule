@@ -145,6 +145,11 @@ static var orange := "--dusk-belt=off" in OS.get_cmdline_user_args()
 
 ## `--cloud-dusk=off`, pour comparer : le dessous des nuages bleu-vert le soir.
 static var teal := "--cloud-dusk=off" in OS.get_cmdline_user_args()
+## La couche de pluie, à l'horizon puis au zénith : celle de `rain_layer` (`night_sky.gdshaderinc`), que les flaques
+## renvoient (`open_mirror`, `open_ground.gdshaderinc`).
+const RAIN_SKY: Array[Vector3] = [Vector3(0.405, 0.427, 0.465), Vector3(0.525, 0.552, 0.595)]
+## `--rain-sky=thin`, pour comparer : sous la pluie, le voile gris d'avant, qui laissait voir soleil et cumulus.
+static var thin_lid := "--rain-sky=thin" in OS.get_cmdline_user_args()
 
 var _seed := 1
 var _dome: ShaderMaterial
@@ -193,6 +198,8 @@ func follow(day: int, hour: float) -> void:
 	_put(&"cloud_hides", 1.0)
 	_put(&"star_light", star_light(high))
 	_put(&"star_air", 1.0)
+	_put(&"rain_lid", 0.0 if thin_lid else 1.0)
+	_mirror(cloud_shade(high) * energy, 0.0 if thin_lid else _light.shut(_light._land._grade.cloud) * (1.0 - _light.night))
 	_put(&"low_sky", 0.0 if bare_low else low_sky(high))
 	_put(&"dusk_belt", Vector4.ZERO if orange else dusk_belt(high))
 	var made := smoothstep(NIGHT_MADE, 1.0, _light.night)
@@ -217,6 +224,21 @@ func follow(day: int, hour: float) -> void:
 		air.fog_aerial_perspective = _haze_sky * (1.0 - alone)
 		var bright := air.fog_light_color.srgb_to_linear().get_luminance() * air.fog_light_energy
 		air.fog_light_energy *= lerpf(1.0, minf(haze / maxf(bright, 0.001), 1.0), alone)
+
+
+## La couche de pluie que les flaques renvoient, dite au sol. `day` : sa clarté à cette heure ; `share` : part du reflet
+## calculé, le reste au moteur, qui a le vrai ciel, clair ou de nuit.
+func _mirror(day: float, share: float) -> void:
+	var ground: Variant = _light._land.get(&"ground")
+	if ground == null or ground.get(&"near_material") == null:
+		return
+	var low := RAIN_SKY[0] * day
+	var seen := [Vector4(low.x, low.y, low.z, share), RAIN_SKY[1] * day]
+	if _sent.get(&"pool_sky") == seen:
+		return
+	_sent[&"pool_sky"] = seen
+	ground.near_material.set_shader_parameter(&"pool_sky_low", seen[0])
+	ground.near_material.set_shader_parameter(&"pool_sky_high", seen[1])
 
 
 ## Lumière directe qui reste aux nuages sous un soleil à `high` degrés.
@@ -301,8 +323,13 @@ static func moonless(moon: float, cover: float, bounced := true) -> float:
 
 ## Couvert des arbres autour du joueur, de 0 à 1, sur une quinzaine de mètres : il vient et s'en va en marchant.
 func _cover() -> float:
+	return 0.0 if _light.night <= HELD_NIGHT else covered()
+
+
+## Le même, à toute heure.
+func covered() -> float:
 	var shade: Variant = _light._land.ground.get("shade")
-	if shade == null or _light.night <= HELD_NIGHT:
+	if shade == null:
 		return 0.0
 	var sum := 0.0
 	for k in 9:

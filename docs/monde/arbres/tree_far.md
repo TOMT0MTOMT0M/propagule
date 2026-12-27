@@ -13,6 +13,8 @@ Tout est moyenné **en linéaire et pondéré par la couverture**, à chaque mip
 
 **La lumière.** Même loi que le feuillage proche (`leaf_light`), plus deux choses que les cartes n'ont pas : l'ombre propre de la couronne (`self_shade`, `self_floor`, `self_light` : la face opposée au soleil et les creux sont à l'ombre, aucune carte d'ombre ne les dessine ici ; les creux viennent du canal « ciel vu », bois compris) et l'ombre du bois serré au pied (`shade_floor`, selon l'encombrement).
 
+**D'une photo à l'autre.** Entre deux azimuts, un arbre n'a besoin des deux photos que sur 60 % du trajet (`turned`). Là où les deux ont des feuilles, elles se mélangent ; là où une seule en a, le pixel est tiré au sort : trame fixe d'un pixel, décalée du nombre d'or 60 fois par seconde (immobile dans les ombres). Avant, le tirage était la trame du relais multipliée par 7,13 : cela détruisait sa répartition et dessinait des **bandes obliques**, que FSR2 ne lissait pas. On les a crues venues de la pluie ; elles sont aussi dans un film par temps sec (`nuages-en-marche.mp4`, mêmes arbres), collées à l'écran, et la mise au point floue du corps cadré les cachait ailleurs. Simulé sur une moyenne d'images, le nouveau tirage laisse un grain fin et sans bandes, au pire égal, au mieux un tiers plus faible.
+
 **La carrure.** Chaque arbre est étiré selon sa place : largeur 0,84 à 1,12, hauteur 0,86 à 1,14. **La même formule est dans `forest_skins.gd`** ; changer l'une sans l'autre fait sauter les arbres au relais.
 
 | Paramètre | Valeur | Rôle |
@@ -30,7 +32,7 @@ Tout est moyenné **en linéaire et pondéré par la couverture**, à chaque mip
 
 **Coût.** Connu avant ce lot : 0,55 à 0,8 ms pour les silhouettes seules (spec 019, à confirmer). Pas remesuré depuis (décision 119). Mémoire inchangée : deux atlas RGBA8. Préparation des photos : 5 à 7 s contre 2 à 3 s avant, une fois au chargement.
 
-**Limites.** Aucune ombre portée d'un arbre sur l'autre au-delà du relais ; deux photos fondues par la trame, donc un léger grain entre deux azimuts ; vue plongeante approchée par une inclinaison de la carte.
+**Limites.** Aucune ombre portée d'un arbre sur l'autre au-delà du relais ; entre deux azimuts, un léger grain au bord des feuillages, et deux lectures de plus par pixel ; vue plongeante approchée par une inclinaison de la carte.
 
 ## Les shaders des arbres lointains de la rive
 

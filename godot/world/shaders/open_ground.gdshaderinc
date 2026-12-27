@@ -246,6 +246,55 @@ vec2 open_shade(vec2 at) {
 	return vec2(textureLod(canopy_map, at / OPEN_SHADE, 0.0).r, 1.0 - smoothstep(66.0, 86.0, distance(at, open_eye)));
 }
 
+// Les flaques d'une longue pluie : eau libre, bord mouillé (0 à 1 chacun), puis profondeur (0 à 1, pleine à 5 cm).
+// `full` : `wx_puddle`. L'eau tient là
+// où le sol, à 1,5 m à la ronde, remonte de tous côtés ; un bruit de quelques centimètres y découpe ce que la carte
+// (un point tous les 37 cm) ne dit pas. Plus rien passé 5 à 6,5 % de pente, ni au loin. La litière, le sable et le
+// pied des arbres boivent. Le sol dessine l'eau, l'herbe s'y couche : un seul calcul, par `puddle_at`.
+const float PUDDLE_REACH = 1.5;
+
+vec3 open_puddle(vec2 at, float full, float over, float tracked) {
+	float away = distance(at, open_eye);
+	if (full <= 0.001 || over <= 0.0 || away > 150.0) {
+		return vec3(0.0);
+	}
+	float east = open_lod_a(map_uv(at + vec2(PUDDLE_REACH, 0.0)), 0.0).x;
+	float west = open_lod_a(map_uv(at - vec2(PUDDLE_REACH, 0.0)), 0.0).x;
+	float south = open_lod_a(map_uv(at + vec2(0.0, PUDDLE_REACH)), 0.0).x;
+	float north = open_lod_a(map_uv(at - vec2(0.0, PUDDLE_REACH)), 0.0).x;
+	float fall = length(vec2(east - west, south - north)) / (2.0 * PUDDLE_REACH);
+	if (fall > 0.065) {
+		return vec3(0.0);
+	}
+	vec4 here = open_lod_a(map_uv(at), 0.0);
+	// Creux sous les quatre points d'autour (m), moins ce que la pente laisse filer.
+	float hollow = (east + west + south + north) * 0.25 - here.x - 0.3 * PUDDLE_REACH * fall;
+	float grain = open_noise(at, vec2(0.8), vec2(3.0), OPEN_STEP) * 0.50 + open_noise(at, vec2(1.9), vec2(0.0), OPEN_STEP) * 0.35
+			+ open_noise(at, vec2(5.3), vec2(11.0), OPEN_STEP) * 0.15;
+	float deep = hollow + 0.12 * (grain - 0.5) + 0.02 * tracked - mix(0.055, 0.004, full) - 0.10 * (1.0 - smoothstep(0.0, 0.15, full));
+	if (deep < -0.07) {
+		return vec3(0.0);
+	}
+	// De près, des mottes de 4 à 11 cm percent et creusent le bord : ni courbe lisse, ni trait.
+	deep += 0.006;
+	if (away < 40.0) {
+		float clods = open_noise(at, vec2(9.0), vec2(31.0), OPEN_STEP) * 0.6 + open_noise(at, vec2(24.0), vec2(53.0), OPEN_STEP) * 0.4;
+		deep += 0.036 * (clods - 0.5) * (1.0 - smoothstep(12.0, 40.0, away));
+	}
+	vec4 cloak = textureLod(cloak_map, (at + open_home) / OPEN_WORLD_SIZE, 0.0);
+	vec4 coast = textureLod(coast_map, (at + open_home) / OPEN_WORLD_SIZE, 0.0);
+	vec2 shade = open_shade(at);
+	float beach = smoothstep(0.03, 0.12, coast.w) * (1.0 - smoothstep(0.8, 1.4, over / mix(0.55, 2.8, coast.x)));
+	float soak = max(max(shade.x * shade.y, cloak.x * 0.8), max(cloak.w * 0.8, beach));
+	deep -= 0.10 * soak + 0.10 * smoothstep(0.050, 0.065, fall) + 0.10 * smoothstep(90.0, 150.0, away);
+	// Une vasque a déjà son eau.
+	deep -= 0.10 * smoothstep(0.0, 0.05, -here.y);
+	// Le bord : un halo pâle, puis 5 à 10 cm de boue gorgée, un quart plus sombre que la terre autour.
+	float damp = 0.25 * smoothstep(-0.046, -0.026, deep) + 0.75 * smoothstep(-0.028, -0.008, deep);
+	// Un film d'abord, qui laisse voir la boue, puis la nappe.
+	return vec3(smoothstep(0.0, 0.022, deep), damp, clamp(deep / 0.05, 0.0, 1.0));
+}
+
 // Part du sol que l'herbe couvre selon le pays : clairsemée sous les arbres, drue dans les clairières,
 // en plaques partout. Double dans `soil.gd` (`_lawn`).
 float open_share(vec4 lawn, vec2 shade, float broad, float fine) {
@@ -426,6 +475,20 @@ float open_bed(float damp) {
 vec3 open_turf(vec3 moss, float grass) {
 	float lum = dot(moss, vec3(0.2126, 0.7152, 0.0722));
 	return mix(moss, lum * vec3(1.42, 1.02, 0.52), smoothstep(0.05, 0.5, grass) * smoothstep(0.15, 0.65, open_lawn.z) * 0.85);
+}
+
+// La couche de pluie qu'une flaque renvoie : à l'horizon (`a` : part du reflet calculé ici, le reste au moteur), puis au
+// zénith. Posé par `weather/open_sky.gd`. Le moteur seul rend le même ciel, plus flou au loin.
+uniform vec4 pool_sky_low = vec4(0.0);
+uniform vec3 pool_sky_high = vec3(0.0);
+
+// Ce que l'eau renvoie du ciel, et la part de lumière que cela retire au fond (Fresnel, indice de l'eau : 2 % vue
+// d'en haut, 26 % à 14 degrés, la moitié à 7). `to_eye` : vers l'œil ; `shade` : `open_shade`.
+vec4 open_mirror(vec3 to_eye, vec3 up, vec2 shade) {
+	float bare = 1.0 - clamp(dot(up, to_eye), 0.0, 1.0);
+	float share = 0.02 + 0.98 * bare * bare * bare * bare * bare;
+	vec3 above = mix(pool_sky_low.rgb, pool_sky_high, sqrt(max(reflect(-to_eye, up).y, 0.0)));
+	return vec4(above * share * (1.0 - 0.85 * shade.x * shade.y), share);
 }
 
 // Dans `fragment`, seul code qui suit : la couche d'un rôle dépend du point.

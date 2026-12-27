@@ -20,7 +20,8 @@ const NIGHT_BLUE := 0.0064
 const KEYS: Array[StringName] = [
 	&"night", &"night_gain", &"moon_dir", &"cloud_day", &"cloud_shade", &"dusk_air",
 	&"star_light", &"cloud_turn", &"cloud_hides", &"moon_sun", &"moon_size", &"moon_tone",
-	&"moon_light", &"milky_light", &"cloud_moon", &"low_sky", &"star_air", &"dusk_belt", &"cloud_dusk"
+	&"moon_light", &"milky_light", &"cloud_moon", &"low_sky", &"star_air", &"dusk_belt", &"cloud_dusk",
+	&"rain_lid"
 ]
 ## Rangs, dans `KEYS`, de ce qui suit la lune : elle vieillit d'un jour à l'autre, à une heure où rien d'elle ne se voit.
 const MOONS: Array[int] = [2, 9, 11, 12, 13]

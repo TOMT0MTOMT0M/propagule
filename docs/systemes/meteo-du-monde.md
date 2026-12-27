@@ -2,7 +2,7 @@
 
 `crates/core_sim/src/planet/sky.rs` (spec [028](../specs/028-meteo-du-monde-ouvert.md), étape 1). Le temps qu'il fait en un lieu de la planète, à une heure du monde. Tout est en entiers, rien n'est gardé : une sauvegarde n'a que l'horloge à écrire.
 
-**État : la règle est écrite et Godot peut la lire, mais aucune scène ne la dessine** : il ne pleut pas dans une partie (étapes 2 à 5 de la spec). La météo de la rive (`godot/weather/director.gd`, spec [006](../specs/006-meteo.md)) est à part et ne change pas.
+**État : la règle est écrite, Godot la lit, et le monde ouvert en montre la pluie** : ciel couvert, gouttes, sol mouillé, flaques ([pluie-du-monde-ouvert.md](pluie-du-monde-ouvert.md)). Neige, brume, glace et orage sont calculés mais pas montrés, et ni la vie ni le son n'en savent rien (reste des étapes 2 à 5 de la spec). La météo de la rive (`godot/weather/director.gd`, spec [006](../specs/006-meteo.md)) est à part et ne change pas.
 
 ## Ce qu'elle rend
 
@@ -141,7 +141,7 @@ Tout changement monte `SKY_VERSION` et change les empreintes figées des tests. 
 
 ## Limites
 
-- Vu sur les cartes (planète version 8, graine 1, jour 12), pas encore en jeu : la limite entre deux ceintures ondule, mais un front s'y arrête encore en quelques centaines de mètres. Au bord d'un désert, le ciel passe du gris au bleu sur deux ou trois kilomètres. Les nuages débordent plus loin de la pluie qu'avant (6 km au lieu de 4) : le ciel est plus souvent gris en pays humide.
+- Vu sur les cartes (planète version 8, graine 1, jour 12) ; en jeu, la pluie est montrée ([pluie-du-monde-ouvert.md](pluie-du-monde-ouvert.md)), mais ces passages n'y ont pas été regardés : la limite entre deux ceintures ondule, mais un front s'y arrête encore en quelques centaines de mètres. Au bord d'un désert, le ciel passe du gris au bleu sur deux ou trois kilomètres. Les nuages débordent plus loin de la pluie qu'avant (6 km au lieu de 4) : le ciel est plus souvent gris en pays humide.
 - La part de pluie est tenue par biome, pas en chaque lieu : au bord d'un pays humide, un lieu de désert reçoit jusqu'à 11 % de pluie, presque toute en bruine, et une forêt humide près d'un désert descend à 11 %.
 - Les fronts vont à 63 et 66 m/s, le vent au sol à 18 m/s au plus (presque nul là où deux ceintures se rencontrent et s'annulent) : c'est le prix d'une averse de une à trois minutes.
 - L'horloge du corps saute : une reprise après une mort la ramène avant le crépuscule, et le temps qu'il fait revient avec elle. Au gîte, elle court huit fois plus vite : la météo aussi. Le rendu doit lisser.
