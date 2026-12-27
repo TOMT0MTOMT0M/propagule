@@ -6,7 +6,7 @@ Une ligne = qui demande, ce qu'il faut (entrées, sorties), pourquoi, et l'état
 
 ## Reconstructions de la DLL
 
-**DLL posée : `12130e4`, 27/12/2026 à 8 h 51.** Tout ce qui est commité jusque-là est dedans, même si sa ligne dit encore « par la ronde » ou « à refaire ». La ronde pose la DLL : une ligne n'est utile que pour un besoin particulier.
+**DLL posée : `bd62b4e`, 27/12/2026 à 9 h 54.** Tout ce qui est commité jusque-là est dedans, même si sa ligne dit encore « par la ronde » ou « à refaire ». La ronde pose la DLL : une ligne n'est utile que pour un besoin particulier.
 
 | Date | Raison | Profil | État |
 |---|---|---|---|
