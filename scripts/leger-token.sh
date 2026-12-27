@@ -3,6 +3,7 @@
 # preuve sans fenêtre). Une seule pour tout le studio, à côté des places Rust : il n'attend plus derrière cargo.
 #   . /t/propagule/scripts/leger-token.sh; leger_token_take <qui>
 # Ni cargo, ni fenêtre, ni calcul sur plus de deux cœurs : pour cela, rust-token.sh et window-token.sh. 5 min au plus par passage.
+# Le moteur se lance par scripts/leger-lance.py, qui tient ces deux cœurs et le délai.
 # Ordre d'arrivée. Rien sous 8 Go de mémoire libre ni pendant une mesure au calme ; REFUSED, code 75, si Tom joue.
 # La place tombe à la sortie du script, ou dès que son processus est mort. Journal : out/studio/leger.log.
 _leger_home="$(cd "$(dirname "${BASH_SOURCE[0]}")" && cd "$(git rev-parse --git-common-dir)/.." && pwd)/out/studio"
