@@ -114,7 +114,7 @@ Rappel : jamais en baissant une distance, une densité, une résolution ou en co
 
 ## Herbe : ce que les cascades du soleil redessinent (comptage de `dir-creatures`, 22/12, 21 h 45)
 
-Outil : `godot --path godot res://tools/shadow_count.tscn` (compte les triangles et les appels de la passe d'ombre en « élevé », puis retire l'ombre d'une famille à la fois ; aucun temps mesuré). Un seul point de vue (départ de la rive) ; journal `out/essaim/dir-creatures/ombres/count-1.log`.
+Outil : `godot --path godot res://tools/shadow_count.tscn` (compte les triangles et les appels de la passe d'ombre en « élevé », puis retire l'ombre d'une famille à la fois ; aucun temps mesuré). Un seul point de vue (départ de la rive) ; journal supprimé au ménage du 27/12/2026.
 
 | Famille | Triangles dans les cascades | Part | Appels |
 |---|---|---|---|

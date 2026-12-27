@@ -103,7 +103,7 @@ Compteurs de temps par étape dans `godot/locomotion/clock.gd`, éteints sauf `-
 "$PROPAGULE_GODOT" --path godot res://locomotion/film.tscn --fixed-fps 60 -- --clock
 ```
 
-Mesure sur les sept corps des bancs, fenêtre ouverte, machine non réservée (ordre de grandeur, pas une référence : la référence est à `dir-technique`, `docs/studio/perf.md`). Journaux : `out/essaim/dir-creatures/perf-1/base-film.log` et `base-vol.log`.
+Mesure sur les sept corps des bancs, fenêtre ouverte, machine non réservée (ordre de grandeur, pas une référence : la référence est à `dir-technique`, `docs/studio/perf.md`). Journaux supprimés au ménage du 27/12/2026 : les chiffres utiles sont ci-dessous.
 
 | Étape | Film de marche (ms par image, 7 corps) | Film de vol | Par appel |
 |---|---|---|---|
