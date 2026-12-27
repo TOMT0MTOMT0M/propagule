@@ -1,6 +1,6 @@
 # Le bestiaire : ce que le joueur a vraiment vu
 
-État au 27/12/2026 : lot B1, la règle et le fichier en Rust, écrits avec leurs essais. **Rien en jeu** : personne n'appelle encore ce code (B3), et aucun écran ne l'affiche (B4) ; les deux viennent au lot 2. Règle : [spec 035](../specs/035-bestiaire.md), règles 1 à 17, 20, 26, 27, 32, 34 et 35 ; décision 172. Code : `crates/core_sim/src/bestiary.rs` et `bestiary/save.rs`.
+État au 27/12/2026 : lot B1, la règle et le fichier en Rust, écrits avec leurs essais ; lot B2, la silhouette et la bête en 3D. **Rien en jeu** : personne n'appelle encore ce code (B3), et aucun écran ne l'affiche (B4) ; les deux viennent au lot 2. Règle : [spec 035](../specs/035-bestiaire.md), règles 1 à 17, 20, 26, 27, 32, 34 et 35 ; décision 172. Code : `crates/core_sim/src/bestiary.rs` et `bestiary/save.rs`.
 
 ## Ce que ça fait
 
@@ -45,6 +45,21 @@ Tous au début de `bestiary.rs`, aucun essayé en jeu.
 8. `set_player` donne la recette du joueur pour sa silhouette.
 
 Pour le menu (B4) : `Header::load` rend clé, graine, lieu, date, joueur et nombre de fiches sans lire les fiches ; `Journey::load` ouvre un voyage en lecture seule, qui ne peut ni changer ni s'écrire.
+
+## La silhouette et la bête en 3D (lot B2)
+
+Deux pièces que l'écran (B4) appelle ; personne ne les appelle encore.
+
+- **La silhouette** : `creature_mesh::outline::outline(&recette, Veils)`, rendue à Godot par `FaunaSim.outline`, dessinée par `godot/creature/outline.gd`. Elle vient de la recette seule : les formes sont celles de la peau (`anatomy::pieces`), lues de profil sur une grille de 176 cases dans la plus grande dimension, puis suivies, allégées et remplies de triangles. Aucune peau n'est construite, et la même recette rend toujours le même contour. Hauteur et longueur sont celles du corps debout, sans aile ni voile. Une aile se montre levée : repliée, de profil, on ne la verrait pas.
+- **La bête** : `godot/creature/sheet_stage.gd`, un `SubViewportContainer` à fond transparent. Le corps est celui du monde (`locomotion/creature.gd`), dans un monde à lui, à l'origine ; la caméra tourne avec ses lampes. Ordre : silhouette, ébauche, peau entière (règle 46). Un corps se pose caché et ne se montre que quand sa tête tient. Une recette illisible rend le signal `refused` (règle 36). L'ombre au sol est peinte (une tache sous le corps, une sous chaque pied) : une ombre portée ne se pose pas sur un fond transparent. Limite : Godot coupe la diffusion sous la peau (SSS) dans une vue transparente et le dit une fois au journal ; la chair y est un peu plus mate que dans le monde.
+
+| Constante de `sheet_stage.gd` | Valeur | Sens |
+|---|---|---|
+| `TURN`, `REST` | 40 s le tour, 5 s | règle 41 |
+| `DELAY` | 0,12 s | feuilleter plus vite ne lance aucun calcul |
+| `SETTLE`, `SETTLE_MOST`, `CALM`, `CALM_STEPS` | 48, 240, 0,4 %, 16 | pas cachés, et ce qu'on appelle une tête qui tient |
+
+Preuve : `cargo test -p creature_mesh --test outline`, et `trial` de `sheet_stage.gd`, sans fenêtre (`SHEET: PASS`). Un bâti neuf s'ajoute à la liste `BREEDS` de `tests/outline.rs`.
 
 ## Le fichier
 

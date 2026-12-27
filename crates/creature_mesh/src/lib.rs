@@ -25,6 +25,7 @@ pub mod lod;
 pub mod mammals;
 mod masses;
 pub mod mesher;
+pub mod outline;
 pub mod refine;
 pub mod rig;
 pub mod samples;

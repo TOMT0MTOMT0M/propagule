@@ -229,5 +229,5 @@ Effacer les anciennes créatures (accord de Tom à demander à part). Renommer, 
 
 1. **Les noms des filles.** Le lot des noms s'arrête à 56 espèces ; E7-5 en crée d'autres. À étendre avant B6 sans changer les 56 premiers.
 2. **Les phrases des faits** (« deux fois ta masse ») dites dans une autre partie : on garde « ta », car c'était son corps ce jour-là. À entendre à la lecture.
-3. **La silhouette d'un corps à voiles** : contour des os seuls, ou avec les voiles ? À trancher sur image en B2.
+3. **La silhouette d'un corps à voiles** : tranchée sur image le 27/12, avec les voiles, ailes levées. Les os seuls font un éventail de baguettes.
 4. **Mémoire vidéo** d'une seconde scène ouverte par-dessus le monde arrêté : inconnue. À regarder en B5, à mesurer avec le reste de l'optimisation.

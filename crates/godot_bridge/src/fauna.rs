@@ -6,6 +6,7 @@
 use core_sim::fauna::MOST_SPECIES;
 use creature_core::{decode, encode};
 use creature_mesh::fauna::{self, HunterKind, Motif, SpeciesTraits};
+use creature_mesh::outline::{self, Veils};
 use creature_mesh::species::{
     species_from, species_of, Climate, Habitat, Reference, Species, TRIES,
 };
@@ -131,6 +132,49 @@ impl FaunaSim {
             },
             |s| species_dictionary(&s),
         )
+    }
+
+    /// La silhouette pleine d'une bête de profil, tirée de sa recette, sans construire sa peau : quelques
+    /// millisecondes, à garder par l'appelant. En mètres, `x` vers l'avant (la tête), `y` vers le haut, 0 au
+    /// sol, `x` = 0 sous le milieu de la masse. `points` : toutes les boucles bout à bout ; `rings` : le rang
+    /// du premier point de chacune, puis le total ; `triangles` : le plein, jours retirés ; `box` : tout ce
+    /// qui est dessiné ; `height` et `length` : le corps debout, sans aile ni voile. `veils` faux : les os
+    /// d'une aile sans sa toile. Vide si la recette est illisible.
+    #[func]
+    fn outline(recipe: PackedByteArray, veils: bool) -> VarDictionary {
+        let Ok(recipe) = decode(recipe.as_slice()) else {
+            return VarDictionary::new();
+        };
+        let kind = if veils { Veils::Drawn } else { Veils::Bare };
+        let shape = outline::outline(&recipe, kind);
+        let mut points = PackedVector2Array::new();
+        let mut rings = PackedInt32Array::new();
+        let mut low = Vector2::new(f32::MAX, f32::MAX);
+        let mut high = Vector2::new(f32::MIN, f32::MIN);
+        for ring in &shape.rings {
+            rings.push(points.len() as i32);
+            for [x, y] in ring {
+                let at = Vector2::new(*x, *y);
+                low = low.coord_min(at);
+                high = high.coord_max(at);
+                points.push(at);
+            }
+        }
+        if points.is_empty() {
+            return VarDictionary::new();
+        }
+        rings.push(points.len() as i32);
+        let triangles: PackedInt32Array = (shape.triangles.iter().flatten())
+            .map(|i| *i as i32)
+            .collect();
+        vdict! {
+            "points" => &points,
+            "rings" => &rings,
+            "triangles" => &triangles,
+            "box" => Rect2::new(low, high - low),
+            "height" => f64::from(shape.height),
+            "length" => f64::from(shape.length),
+        }
     }
 }
 
