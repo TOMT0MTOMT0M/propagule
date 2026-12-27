@@ -187,6 +187,8 @@ struct Stage<T> {
     closest: f32,
     time: f32,
     wall: Wall,
+    /// Le rang d'une bête qui ne bouge pas, quoi qu'on lui dise.
+    rooted: Option<u32>,
 }
 
 impl<T: Terrain> Stage<T> {
@@ -206,6 +208,7 @@ impl<T: Terrain> Stage<T> {
             closest: f32::MAX,
             time: 0.0,
             wall: None,
+            rooted: None,
         }
     }
 
@@ -218,7 +221,9 @@ impl<T: Terrain> Stage<T> {
         self.bodies.retain(|id, _| told.iter().any(|b| b.id == *id));
         for beast in &self.beasts {
             let body = (self.bodies.entry(beast.id)).or_insert_with(|| Body::new(beast));
-            body.follow(beast, &self.build, &mut self.land, self.wall);
+            if self.rooted != Some(beast.id % 8) {
+                body.follow(beast, &self.build, &mut self.land, self.wall);
+            }
         }
         let places: Vec<Vec2> = self.bodies.values().map(|b| b.at).collect();
         for (i, a) in places.iter().enumerate() {
@@ -930,6 +935,142 @@ fn a_wall_the_ground_does_not_show_is_walked_around() {
         assert!(s.beasts.len() == 6 && longest <= 5, "{longest}");
         assert!(!flees || s.nearest() > 8.0, "{}", s.nearest());
     }
+}
+
+/// Un groupe paisible à ces places (la première est son coin), le joueur au loin.
+fn herd_at<F: Fn(f32, f32) -> f32>(places: &[[f32; 2]], build: Build, ground: F) -> Stage<Land<F>> {
+    let mut s = scene(Temperament::Fearful, 0, 1, ground, [-110.0, 0.0]);
+    let id = squares_around(STAGE, 0)[0].1;
+    let group = Group {
+        id,
+        species: 0,
+        seed: 77,
+        at: STAGE,
+        places: places.iter().map(|at| place(*at)).collect(),
+        instead: vec![],
+        sheltered: false,
+        stays: false,
+    };
+    s.herds.lay(id, Some(group));
+    s.herds.embody(0, build);
+    s.build = build;
+    s
+}
+
+const FOUR: [[f32; 2]; 4] = [[0.0, 0.0], [1.6, -1.8], [-3.4, 0.3], [2.6, 2.5]];
+
+/// Écart moyen de la dernière du groupe aux quatre premières.
+fn astray<T: Terrain>(s: &Stage<T>, rank: usize) -> f32 {
+    let at: Vec<Vec2> = s.bodies.values().map(|b| b.at).collect();
+    (0..4).map(|k| metres(at[rank], at[k])).sum::<f32>() / 4.0
+}
+
+/// Des bêtes séparées des leurs par un talus trop raide, sans fin : elles essaient de les rejoindre,
+/// renoncent, broutent où elles sont, et réessaient plus tard. Bouger n'est pas avancer.
+#[test]
+fn beasts_cut_off_by_a_bank_do_not_pace_up_and_down() {
+    for (bank, lone) in [(5.0, 1), (9.0, 1), (7.0, 2)] {
+        let ground = move |x: f32, _: f32| 3.0 + 3.0 * (x - bank).clamp(0.0, 2.0);
+        let beyond = (0..lone).map(|k| [bank + 5.0, 3.0 * k as f32]);
+        let places: Vec<[f32; 2]> = FOUR.into_iter().chain(beyond).collect();
+        let mut s = herd_at(&places, BUILD, ground);
+        s.tick();
+        for rank in 4..places.len() {
+            // Secondes à marcher sans se rapprocher des siennes, à brouter pas à pas, à regarder.
+            let (mut vain, mut steps, mut looks, mut nearest) = (0, 0, 0, f32::MAX);
+            let mut before = vec![astray(&s, rank)];
+            for _ in 0..300 {
+                let was = s.bodies.values().nth(rank).expect("elle vit").at;
+                s.play(1.0, None, STILL);
+                let at = s.bodies.values().nth(rank).expect("elle vit").at;
+                let recent = before
+                    .iter()
+                    .rev()
+                    .take(20)
+                    .copied()
+                    .fold(f32::MAX, f32::min);
+                before.push(astray(&s, rank));
+                let gains = before[before.len() - 1] < recent - 0.1;
+                let (moved, posture) = (metres(was, at), s.beasts[rank].posture);
+                vain += u32::from(moved > 0.3 && posture == Posture::Walk && !gains);
+                steps += u32::from(moved > 0.1 && posture == Posture::Graze);
+                looks += u32::from(posture == Posture::Watch);
+                nearest = nearest.min(apart(place([bank + 2.0, 0.0]), at).x as f32 / 1e3);
+            }
+            println!("talus à {bank} m, bête {rank} : {vain} s sans gain, {steps} s de petits pas, {looks} s tête levée, à {nearest:.1} m du talus");
+            assert!(nearest < 1.5, "elle essaie : {nearest}");
+            assert!(vain < 170, "{vain} s à faire les cent pas");
+            assert!(steps > 5 && looks > 5, "figée : {steps}, {looks}");
+        }
+    }
+}
+
+/// Une voisine qui ne bouge pas tient la place d'une autre : celle-ci s'arrête à côté.
+#[test]
+fn a_neighbour_on_her_place_does_not_make_her_spin() {
+    for from in [[10.0, 0.0], [0.0, 11.0], [3.0, -11.0]] {
+        // La place de la troisième : à 3,11 m du coin, à 4,8 radians.
+        let place_of_third = [3.11 * 4.8_f32.sin(), 3.11 * 4.8_f32.cos()];
+        let mut s = herd_at(&[[0.0; 2], place_of_third, from], BUILD, |_, _| 3.0);
+        s.rooted = Some(1);
+        let mut most = 0.0_f32;
+        for _ in 0..3 {
+            s.bodies.values_mut().for_each(|b| b.turned = 0.0);
+            s.play(30.0, None, STILL);
+            most = s.bodies.values().map(|b| b.turned).fold(most, f32::max);
+        }
+        println!("place prise, depuis {from:?} : {most:.0} rad en 30 s au plus");
+        assert!(most < 12.0, "elle tourne : {most} rad en 30 s");
+    }
+}
+
+/// Une petite espèce : patte de 12 cm, un demi-mètre par seconde au pas.
+const SMALL: Build = Build {
+    leg: 0.12,
+    sprint: 3.0,
+    radius: 0.15,
+    mass_g: 2_000,
+};
+
+/// Derrière un mur de 18 m que le sol ne montre pas, elle finit par rejoindre les siennes : par le
+/// détour, ou parce que le groupe a changé de coin (l'essai ne distingue pas les deux).
+#[test]
+fn a_beast_behind_a_wall_still_joins_the_herd() {
+    for build in [BUILD, SMALL] {
+        let places: Vec<[f32; 2]> = FOUR.into_iter().chain([[12.0, 0.0]]).collect();
+        let mut s = herd_at(&places, build, |_, _| 3.0);
+        s.wall = Some([5.0, 9.0]);
+        let joined = (0..240).find(|_| {
+            s.play(1.0, None, STILL);
+            astray(&s, 4) < 5.0
+        });
+        println!("mur, patte de {} m : arrivée {joined:?} s", build.leg);
+        assert!(joined.is_some(), "patte de {} m", build.leg);
+    }
+}
+
+/// Un mur entre le gîte et leur coin : lassées du siège, elles rentrent quand même toutes.
+#[test]
+fn a_wall_does_not_keep_the_besiegers_from_home() {
+    let mut s = scene(Temperament::Territorial, 1, 3, meadow, [5.0, 0.0]);
+    s.player.radius_mm = 500;
+    let mut waited = 0.0;
+    while s.count(Posture::Charge) == 0 {
+        s.play(DT * 1.5, None, WALK);
+        waited += DT;
+        assert!(waited < 20.0, "elle ne charge pas");
+    }
+    while metres(s.player.at, place([30.0, 0.0])) > 0.1 {
+        s.play(DT * 1.5, Some(([30.0, 0.0], 7.0)), RUN);
+    }
+    s.player.sheltered = true;
+    s.wall = Some([10.0, 8.0]);
+    let out = |s: &Stage<_>| (s.bodies.values().map(|b| metres(b.at, STAGE))).fold(0.0, f32::max);
+    s.play(10.0, None, STILL);
+    assert!(out(&s) > 20.0, "elles l'ont suivi");
+    s.play(110.0, None, STILL);
+    println!("siège, mur : la plus loin à {:.0} m de chez elles", out(&s));
+    assert!(out(&s) < 9.0, "{}", out(&s));
 }
 
 #[test]

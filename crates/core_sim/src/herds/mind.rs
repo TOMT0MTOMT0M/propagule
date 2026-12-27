@@ -75,6 +75,18 @@ mod tuning {
     pub const SHUN_OVER: f32 = 20.0;
     pub const SHUN_FOR: (f32, f32) = (3.0, 12.0);
     pub const TRIES: u32 = 4;
+    /// Un but dont on ne s'approche plus, de tant de mètres au moins, s'abandonne : après tant de
+    /// secondes pour un petit pas ; pour aller plus loin, le temps d'un détour de tant de mètres à
+    /// son allure, et jamais moins que devant un obstacle (`TRIES` fois plus). La même place ne se
+    /// retente qu'à `AFRESH` mètres de là : au même endroit, l'essai serait le même.
+    pub const NEARER: f32 = 0.3;
+    pub const VAIN: f32 = 3.0;
+    pub const DETOUR: f32 = 15.0;
+    pub const AFRESH: f32 = 4.0;
+    /// Une voisine à moins de `ROOM` de nos deux corps se contourne, avec cette force : à cet écart,
+    /// l'attirance d'un but et le recul s'annulent.
+    pub const ROOM: f32 = 1.5;
+    pub const YIELD: f32 = 3.0;
     /// Entre deux déplacements du groupe, et leur longueur.
     pub const STAY: (f32, f32) = (35.0, 80.0);
     pub const SHIFT: (f32, f32) = (12.0, 24.0);
@@ -243,6 +255,12 @@ struct Mind {
     /// Caps où quelque chose d'invisible l'a arrêtée, et temps qui reste à les éviter.
     shunned: Vec<(f32, f32)>,
     tries: u32,
+    /// Le but suivi, le plus près qu'elle en a été, et le temps passé sans faire mieux.
+    aim: Option<V2>,
+    nearest: f32,
+    vain: f32,
+    /// La place qu'elle n'a pas pu gagner, et d'où elle y a renoncé.
+    forsaken: Option<(V2, V2)>,
     /// Elle vient de s'y heurter.
     bumped: bool,
     // Face au joueur : lequel, et où.
@@ -300,6 +318,8 @@ pub struct Herd {
     bored: f32,
     /// Lassé d'un joueur à l'abri, le groupe rentre sans plus s'occuper de lui.
     leaving: bool,
+    /// Rentrée d'un siège, elle ne renonce pas à sa place, même le groupe calmé.
+    homing: bool,
     minds: Vec<Mind>,
 }
 
@@ -375,6 +395,10 @@ impl Mind {
             check: 0.0,
             shunned: Vec::new(),
             tries: 0,
+            aim: None,
+            nearest: 0.0,
+            vain: 0.0,
+            forsaken: None,
             bumped: false,
             foe_id: PLAYER,
             foe: [0.0; 2],
@@ -476,7 +500,7 @@ impl Mind {
         self.posture = posture;
         self.pace = 0.0;
         self.course = self.heading;
-        self.goal = None;
+        (self.goal, self.aim) = (None, None);
         self.tries = 0;
         self.start_from_here();
     }
@@ -536,6 +560,21 @@ impl Mind {
         }
     }
 
+    /// Vrai si elle s'approche encore de `goal`, à `far` mètres. Bouger ne suffit pas : coupée de sa
+    /// place par un talus, elle ferait les cent pas.
+    fn nears(&mut self, goal: V2, far: f32, patience: f32, delta: f32) -> bool {
+        if self.aim != Some(goal) || far < self.nearest - NEARER {
+            (self.aim, self.nearest, self.vain) = (Some(goal), far, 0.0);
+        }
+        self.vain += delta;
+        self.vain < patience
+    }
+
+    /// Elle a renoncé à cette place, et n'a pas assez bougé depuis pour l'aborder autrement.
+    fn forsook(&self, place: V2) -> bool {
+        (self.forsaken).is_some_and(|(at, from)| at == place && length(sub(self.at, from)) < AFRESH)
+    }
+
     /// Un regard au loin, au hasard, un peu devant.
     fn look_out(&mut self) {
         let to = self.heading + between(&mut self.rng, (-1.4, 1.4));
@@ -561,9 +600,9 @@ impl Mind {
         for near in around {
             let apart = sub(self.at, near.at);
             let gap = length(apart);
-            let keep = near.reach + 1.5;
+            let keep = near.reach + ROOM;
             if gap < keep {
-                way = add(way, unit(apart), 3.0 * (1.0 - gap / keep));
+                way = add(way, unit(apart), YIELD * (1.0 - gap / keep));
             }
         }
         let wanted = heading_of(if length(way) > 0.05 { way } else { wish });
@@ -718,6 +757,7 @@ impl Herd {
             fails: 0,
             bored: 0.0,
             leaving: false,
+            homing: false,
             minds: (places.iter().enumerate())
                 .map(|(rank, at)| {
                     let (id, seed) = group.beast(rank);
@@ -1074,6 +1114,13 @@ impl Herd {
         if self.mood == Mood::Shift && self.clock > 1.0 {
             let there = self.minds.iter().all(|m| m.posture != Posture::Walk);
             if there || self.clock > 45.0 {
+                let forsook =
+                    |(rank, m): &(usize, &Mind)| m.is_up() && m.forsook(self.slot(*rank, build));
+                let lost = self.minds.iter().enumerate().filter(forsook).count();
+                if 2 * lost > self.up().count() {
+                    // Le coin ne se gagne pas : on reste où l'on est.
+                    self.corner = self.inmost();
+                }
                 self.enter(Mood::Calm);
             }
         }
@@ -1142,6 +1189,7 @@ impl Herd {
             }
             self.next_shift = between(&mut self.minds[0].rng, STAY);
         }
+        self.homing &= mood == Mood::Calm;
         (self.mood, self.clock, self.review) = (mood, 0.0, 0.0);
         self.scan = Scan::default();
     }
@@ -1320,7 +1368,7 @@ impl Herd {
     /// Assez menacé : tout le groupe rentre, et se repose comme après une chasse.
     fn go_home(&mut self, build: &Build) {
         self.enter(Mood::Shift);
-        (self.corner, self.leaving) = (self.home, true);
+        (self.corner, self.leaving, self.homing) = (self.home, true, true);
         for rank in 0..self.minds.len() {
             let goal = self.slot(rank, build);
             let mind = &mut self.minds[rank];
@@ -1422,7 +1470,7 @@ impl Herd {
                 let Some(goal) = m.goal else {
                     return self.idle(m, kind, on);
                 };
-                on.walk_to(m, goal);
+                on.walk_to(m, goal, self.homing);
             }
             // Au calme, ou pas encore alertée.
             _ => self.idle(m, kind, on),
@@ -1433,7 +1481,7 @@ impl Herd {
     fn idle<T: Terrain>(&self, m: &mut Mind, kind: &Kind, on: &mut Turn<T>) {
         let build = on.build;
         if let Some(goal) = m.goal {
-            return on.walk_to(m, goal);
+            return on.walk_to(m, goal, self.homing);
         }
         if !on.leave_bad_ground(m) {
             return;
@@ -1458,7 +1506,9 @@ impl Herd {
         }
         let rank = (m.id % MOST) as usize;
         let slot = self.slot(rank, build);
-        let strayed = length(sub(m.at, slot)) > 1.5 * build.spacing() + 3.0;
+        // Une place abandonnée ne l'attire plus : elle broute où elle est.
+        let forsook = m.forsook(slot);
+        let strayed = !forsook && length(sub(m.at, slot)) > 1.5 * build.spacing() + 3.0;
         let roll = m.rng.below(100);
         if !strayed && !looking && roll < 40 {
             return m.look_out();
@@ -1471,7 +1521,12 @@ impl Herd {
         } else if roll < 85 {
             // Un petit pas, plutôt devant, sans quitter le coin.
             let home = heading_of(sub(slot, m.at));
-            let pull = (length(sub(slot, m.at)) / build.spacing()).min(1.0);
+            let pull = if forsook {
+                0.0
+            } else {
+                length(sub(slot, m.at)) / build.spacing()
+            }
+            .min(1.0);
             let way = m.heading + between(&mut m.rng, (-1.0, 1.0));
             let way = way + turn(way, home) * pull;
             let far = between(&mut m.rng, (0.8, 2.5)) + 0.5 * build.radius;
@@ -1548,20 +1603,39 @@ struct Turn<'a, 'b, T> {
 }
 
 impl<T: Terrain> Turn<'_, '_, T> {
-    fn walk_to(&mut self, m: &mut Mind, goal: V2) {
+    /// Une voisine arrêtée tient ce but, et la bête est déjà contre elle : elle n'ira pas plus près.
+    fn is_taken(&self, at: V2, goal: V2) -> bool {
+        self.around.iter().any(|near| {
+            let rim = (near.reach + ROOM) * (1.0 - 1.0 / YIELD);
+            length(near.velocity) < 0.1
+                && length(sub(goal, near.at)) < rim
+                && length(sub(at, near.at)) < rim + NEARER
+        })
+    }
+
+    /// Va à `goal`, et s'y arrête. Celle qui ne s'en approche plus y renonce, sauf `stubborn`.
+    fn walk_to(&mut self, m: &mut Mind, goal: V2, stubborn: bool) {
         let to = sub(goal, m.at);
         let far = length(to);
         // Broutant, elle marche tête basse ; pour aller plus loin, elle la relève.
         let small = far < 3.5 && m.posture == Posture::Graze;
         let stroll = self.build.stroll();
         let speed = if small { 0.55 * stroll } else { stroll };
-        let mut moving = far > 0.4 + 0.3 * self.build.leg;
+        let there = far <= 0.4 + 0.3 * self.build.leg || self.is_taken(m.at, goal);
+        let mut moving = !there;
         if moving && !m.go(to, speed.min(0.3 + far), self.around, self.eyes, self.delta) {
             // Un petit pas ne vaut pas un détour.
             m.tries += 1;
             moving = !small && m.tries < TRIES;
         }
+        if moving && !stubborn {
+            let long = (DETOUR / stroll.max(0.1)).max(VAIN * TRIES as f32);
+            moving = m.nears(goal, far, if small { VAIN } else { long }, self.delta);
+        }
         if !moving {
+            if !(there || small || stubborn) {
+                m.forsaken = Some((goal, m.at));
+            }
             m.stand(m.posture);
             return;
         }
@@ -1619,6 +1693,7 @@ fn room_for<T: Terrain>(sown: &[V2], room: f32, eyes: &mut Eyes<T>) -> Vec<V2> {
 
 /// Menacer, charger, chasser. Rien ne part sans [`Zeal::warning`] secondes d'annonce, face au joueur.
 fn press<T: Terrain>(m: &mut Mind, kind: &Kind, allowed: &[u32], on: &mut Turn<T>) {
+    m.aim = None;
     if !allowed.contains(&m.id) {
         m.break_off();
         m.watch(m.foe);
