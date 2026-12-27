@@ -19,7 +19,7 @@ Les consignes des agents sont dans `.claude/` : [essaim.md](../.claude/essaim.md
 
 | Document | À quoi il sert | État |
 |---|---|---|
-| [ETAT.md](ETAT.md) | Le jeu aujourd'hui, comment le lancer, retours de l'essai de Tom, ce qui n'est pas vérifié | à jour au 22/12/2026, après-midi |
+| [ETAT.md](ETAT.md) | Le jeu aujourd'hui, comment le lancer, retours de l'essai de Tom, ce qui n'est pas vérifié | à jour au 27/12/2026, 2 h |
 | [ROADMAP.md](ROADMAP.md) | Où on en est, jalons, dette, demandes en attente | à jour |
 | [a-auditer.md](a-auditer.md) | Vérifications remises à plus tard | en partie dépassé (Tom a joué à la main à midi) ; recoupe la « dette » de la ROADMAP |
 | [CHECKLIST.md](CHECKLIST.md) | Checklist des recherches et idées : fait, à moitié, à faire | tenue par les directions ; synthèse sans les derniers ajouts de Tom |

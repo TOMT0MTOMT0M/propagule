@@ -1,198 +1,233 @@
 # Reste à faire
 
-Toutes les lignes ⬜ ou 🟧 de [CHECKLIST.md](../CHECKLIST.md), à l'état du commit `ee41f09` (23 décembre 2026), rangées par direction propriétaire ([charte](README.md)) puis par valeur pour le joueur (1 : se voit dès l'essai ; 2 : se remarque ; 3 : détail ou plus tard). Établie en lisant le code, rien n'a été lancé.
+État au 27 décembre 2026, 2 h 15 (commit `9f0965a`). Relu depuis la liste du 23/12, les tableaux des directions et leurs notes de reprise. Rien n'a été lancé. Ce qui marche déjà : [ETAT.md](../ETAT.md). Le tableau de chaque direction fait foi pour l'avancement heure par heure.
 
-« Court » : seulement à brancher, à mesurer ou à essayer. « Long » : à écrire. Une rangée peut regrouper plusieurs lignes voisines (colonne « Lignes »). Un même sujet peut compter deux fois quand la check-list le suit dans deux sections (retour de Tom et ligne d'origine).
+**États.** ⬜ rien d'écrit ; 🟧 commencé : le plus souvent un correctif hors du dépôt, ou du code que le jeu n'appelle pas.
+**Valeur pour le joueur.** 1 : se voit dès l'essai ; 2 : se remarque ; 3 : détail ou plus tard.
+**[PRÉALABLE]** : une autre ligne attend celle-ci. Les passer d'abord. La colonne « Attend » dit l'inverse.
 
-| Direction | Lignes ouvertes | dont court | dont long |
-|---|---|---|---|
-| dir-jeu | 129 | 30 | 99 |
-| dir-monde | 78 | 26 | 52 |
-| dir-creatures | 35 | 15 | 20 |
-| dir-son | 3 | 3 | 0 |
-| dir-technique | 9 | 9 | 0 |
-| Tom seul (à la fin) | 3 | 3 | 0 |
-| **Total** | **257** | **86** | **171** |
+## Les préalables, dans l'ordre où ils bloquent
 
-**À faire d'abord** : reconstruire la DLL et refiger la version jouable (`dir-technique`) ; la version que lance `JOUER.cmd` date de `77e2deb` et ne contient presque rien des corrections des retours.
+| N° | À faire avant | Débloque | Qui | État |
+|---|---|---|---|---|
+| P1 | **Pose des bêtes et du joueur par le pont** (K3) | la marche (R6), le corps mort, le corps enfoui en altitude ; passe avant « boire » d'un commun accord | `dir-technique` | 🟧 essais verts, dernière relecture |
+| P2 | **« Boire » et les vasques**, un seul commit, planète version 8 | messages et repères, horloge du pays, manger une bête (T5), fonds des lacs et des vasques, M6 | `dir-jeu`, `dir-monde` | 🟧 preuves en jeu en cours |
+| P3 | **L'horloge du pays** : heure, jour et plantes mangées sortent de la vie du joueur | E7-1b, puis les bêtes partagées à plusieurs | `dir-jeu` | ⬜ après P2 |
+| P4 | **La sauvegarde en deux : le monde d'un côté, la vie de l'autre** | la mémoire du pays (E7-3b), la partie hébergée par un ami | `dir-jeu`, avec `dir-technique` | ⬜ avec P3 |
+| P5 | **E7-1a**, le pays simulé à terre | E7-1b, et tout l'écosystème après lui | `dir-jeu` | 🟧 écrit, pas commité |
+| P6 | **La pose du corps mort** ([spec 034](../specs/034-corps-mort.md)) | tuer (T6), les charognardes (T7) | `dir-creatures` | 🟧 pose acceptée ; après P1 |
+| P7 | **La planche des portées** : trois petits qu'on distingue sans lire | la scène des petits, donc toute la couvée | `dir-creatures`, `dir-jeu` | 🟧 planche « avant » : 4 petits sur 12 ; formes en reprise |
+| P8 | **La tête qui monte d'un coup** à la deuxième image de vie | la bête en 3D du bestiaire, la naissance des petits | `dir-creatures` | ⬜ après P1 |
+| P9 | **Une vraie taille pour les bêtes à +2** | mordre en jeu (T4) | `dir-creatures` | ⬜ |
+| P10 | **Les noms des espèces** | le bestiaire en jeu (B3) | `dir-jeu` | 🟧 correctif |
+| P11 | **Le menu de pause** | ouvrir le bestiaire en jeu (B5), la musique plus basse en pause | `dir-jeu` | 🟧 correctif |
+| P12 | **`species_kin`** : le corps d'une fille ressemble à sa mère | la dérive et les espèces nouvelles (E7-4, E7-5) | `dir-creatures` | ⬜ après les têtes |
+| P13 | **La règle de la météo** ([spec 028](../specs/028-meteo-du-monde-ouvert.md), étape 1) | pluie, neige, leurs sons, la pluie qui couvre les pas | `dir-monde` | 🟧 retouches jamais compilées |
+| P14 | **Planète 3a** (volcans, cap de départ, biomes) | les rivières dessinées, puis leur son | `dir-monde` | 🟧 une paroi rouge, graine 6 |
+| P15 | **Réponse de Tom au choix 1** de la [proposition](../propositions/gameplay-complet.md) | le lot « mourir » | Tom | attend |
+| P16 | **Tom joue la première vague** | la deuxième vague, la couleur des années | Tom | attend |
+| P17 | **Pilote de la carte réinstallé, alerte levée** | deux fenêtres, mesures d'images par seconde, tri de l'herbe | Tom | attend |
+| P18 | **Compte Steamworks et contrat de Valve** | le transport Steam (M7) | Tom | attend |
+
+## Compte
+
+| Direction | Lignes |
+|---|---|
+| `dir-jeu` | 36 |
+| `dir-monde` | 24 |
+| `dir-creatures` | 22 |
+| `dir-son` | 10 |
+| `dir-technique` | 11 |
+| Producteur | 7 |
+| Attend Tom | 9 |
+| **Total** | **119** |
+
+Une ligne peut réunir plusieurs lignes de la check-list. Les sections « Gelé » et « Retiré » ne sont pas comptées.
 
 ## `dir-jeu`
 
-| Valeur | Élément | État | Ce qui manque | Durée | Lignes | Section |
-|---|---|---|---|---|---|---|
-| 1 | Trame : muscles et peau sur le squelette | 🟧 | brancher les choix de chair (pont puis écran) | court | 1 | Retours |
-| 1 | Trame jugée buggée | 🟧 | rejouer à la main, nommer les défauts, corriger | court | 1 | Retours |
-| 1 | Se cacher dans l'herbe haute | 🟧 | appeler `ShoreSim.look(cap, hauteur d'herbe)` avant chaque pas dans `shore_stage.gd` ; il donne aussi le cap du corps à la règle | court | 1 | 2.8 |
-| 1 | Murs invisibles (retour) | 🟧 | revoir les rayons des ruines et `features.clear` (avec `dir-monde`) | court | 1 | Retours |
-| 1 | Caméra qui traverse (retour) | 🟧 | essayer à la main : gîte, mur, sol, vol | court | 1 | Retours |
-| 1 | Monde vivant, première tranche | 🟧 | essayer petites bêtes et mottes à la main | court | 1 | Retours |
-| 1 | Courbe des vingt premières minutes | 🟧 | jamais jouée à la main | court | 1 | 4.2 |
-| 1 | Âge I, la Goutte | 🟧 | rejouer à la main le rythme adouci | court | 1 | 4.7 |
-| 1 | Manette | 🟧 | jouer tous les écrans à la manette | court | 1 | Spec 008 |
-| 1 | Sons prêts non branchés | 🟧 | appels à poser dans `shore_stage.gd`, `shore_mounds.gd`, `shore_critters.gd`, `ebb.gd` (détail dans `dir-jeu.md`) | court | 1 | 5, 011-016 |
-| 1 | Son de pas en boucle (retour) | 🟧 | passer le point de pose à `footstep` (`_on_step`) ; DLL | court | 1 | Retours |
-| 1 | Trame : squelette d'abord | 🟧 | D1 au pont (`dir-technique`) et aux boutons du temps 1 ; queue, appuis, jambes (D2 à D4, `dir-creatures`) à écrire | long | 1 | Retours |
-| 1 | Trame : placer librement yeux et bouche | ⬜ | zones (`dir-creatures`), `TrameSim.spots` (`dir-technique`), visée à l'écran | long | 1 | Retours |
-| 1 | Collisions sur tout le décor (retour) | ⬜ | `landscape/obstacles.gd` (`dir-monde`) puis déplacement joueur et faune dans `shore/` | long | 1 | Retours |
-| 1 | Monde trop vide : carcasse, nids, troupeau, volées, poissons | ⬜ | à écrire sous `shore/life/` (poissons `dir-monde`, silhouettes `dir-creatures`) | long | 1 | Retours |
-| 1 | Monde trop vide : proies, happer, découvertes, rivaux, congénère | ⬜ | spec, règle Rust, DLL, affichage | long | 1 | Retours |
-| 1 | Événements de la Donne visibles | 🟧 | troupeau, carcasse, éboulis, éclosion à dessiner (avec `dir-monde`, `dir-creatures`) | long | 1 | 5, 011-016 |
-| 1 | Six chasseurs | 🟧 | Affût et Aplomb à voir en jeu ; Éventail, Pilleuse, Rivale à écrire | long | 1 | 4.7 |
-| 2 | Trame : rien à travers le corps | 🟧 | codé, à essayer à la main | court | 1 | Retours |
-| 2 | Sortie de l'eau (retour) | 🟧 | juger en jeu ; brancher `wake_sound.gd` dans `ebb.gd` | court | 1 | Retours |
-| 2 | Nids d'œufs | 🟧 | donner des places à `trame_passage.apply` et les dessiner | court | 1 | 2.8 |
-| 2 | Règles de justice | 🟧 | rejouer à la main ; rien pour les cellules | court | 1 | 4.2 |
-| 2 | Énergie et étoffe | 🟧 | écrit dans `rules.rs`, à rejouer | court | 1 | 4.1 |
-| 2 | Options (image, son, commandes) | 🟧 | essayer à la main, clavier et manette | court | 1 | 4.7 |
-| 2 | Sauvegarde et trois lignées | 🟧 | test de reprise ; migrations à écrire | court | 1 | 4.7 |
-| 2 | Nuit toujours finissable | 🟧 | essai sur 200 graines | court | 1 | Spec 008 |
-| 2 | Maladie, eau croupie, irradiation | 🟧 | essayer l'eau croupie ; zone irradiée à écrire | court | 1 | 4.7 |
-| 2 | Interface de cellule lisible | 🟧 | revoir à l'image | court | 1 | 3.1 |
-| 2 | Météo par région | 🟧 | essayer une nuit entière | court | 1 | 7 |
-| 2 | Trame : couleur et personnalisation | ⬜ | temps « Robe » : reprendre `out/essaim/dir-jeu/robe`, le garder sur la rive | long | 1 | Retours |
-| 2 | Le Kyste relié aux règles | 🟧 | prix, achats, `send_reshape` au pont (`dir-technique`) | long | 1 | 4.1 |
-| 2 | Âge II, le Souffle | 🟧 | suite d'âge après les premiers jours | long | 1 | 4.7 |
-| 2 | Accessibilité | 🟧 | vitesse du monde à écrire ; manette à essayer | long | 1 | 4.2 |
-| 2 | Météo en Rust | 🟧 | sol glissant, brouillard, pluie qui couvre les pas | long | 1 | Spec 006 |
-| 2 | Spec 013, branchements de la rive | ⬜ | spec puis règle | long | 1 | 5, 011-016 |
-| 2 | Espèces minimales, valeur de la nourriture et dangers par site | 🟧 | `eco_sim` par site et valeurs par site à écrire | long | 2 | 7 |
-| 2 | Écosystème relié au jeu | ⬜ | `eco_sim` à brancher (spec 012, tranche 4) | long | 1 | Spec 002 |
-| 2 | Les neuf sites : espèces et dangers propres | 🟧 | à écrire (avec `dir-monde` pour le relief) | long | 9 | 4.5 |
-| 2 | Cuvette en zones, champs locaux, Souffle du soir | ⬜/🟧 | à écrire dans `core_sim` | long | 3 | 4.1 |
-| 2 | La forme agit ; organites actuels | 🟧 | défense par la forme à écrire | long | 2 | 4.1 |
-| 2 | 5 à 8 espèces à niches | 🟧 | une à quatre espèces à ajouter | long | 1 | 4.1 |
-| 2 | Proie vivante, perles, découvertes | 🟧 | compléter en cellule | long | 3 | 4.2 |
-| 2 | Arbre de lignée, pistes, conditions de déblocage | 🟧 | à écrire | long | 3 | 4.2, 4.3 |
-| 2 | Mort d'une créature qui coûte | 🟧 | à écrire | long | 1 | 6 |
-| 3 | Objets non libérés à la fermeture | 🟧 | nommer le `Node2D` orphelin (`print_orphan_nodes`) et le libérer | court | 1 | Retours |
-| 3 | Sauvegarde écrite très souvent | ⬜ | ne pas récrire un contenu identique (`game/save_file.gd` `write`) | court | 1 | Retours |
-| 3 | Déterminisme 10 minutes | 🟧 | allonger le test de `core_sim` | court | 1 | Spec 008 |
-| 3 | Le courant porte | 🟧 | tester la traversée par le gué | court | 1 | Spec 008 |
-| 3 | Anneau Muet | 🟧 | cliquer à la main ; règle d'irradiation et mémoire à écrire | court | 1 | 7 |
-| 3 | Contraste et réfraction de l'interface | 🟧 | remesurer | court | 1 | Spec 003 |
-| 3 | Dire qui est dangereux | 🟧 | juger les chevrons (`marks.gd`) | court | 1 | 3.1 |
-| 3 | Voile de vent | 🟧 | envoyer le vent ordinaire et les ascendances à `set_updraft` | court | 1 | 4.4 |
-| 3 | Couvée : partenaire | 🟧 | à écrire | long | 1 | 4.7 |
-| 3 | Nom de la lignée | 🟧 | à écrire | long | 1 | 4.7 |
-| 3 | Tempête | 🟧 | règle à écrire | long | 1 | 4.7 |
-| 3 | Organites de site, héritage, Cuvette par site | ⬜ | à écrire | long | 3 | 4.5 |
-| 3 | Onze organites sans code | ⬜ | à écrire | long | 11 | 4.1 |
-| 3 | Grappe, kyste dormant | ⬜/🟧 | à écrire | long | 2 | 4.1 |
-| 3 | Multijoueur (mis de côté) | 🟧 | hors session | long | 3 | 4.1, 6 |
-| 3 | Dix moments mis en scène | ⬜ | à écrire | long | 1 | 4.2 |
-| 3 | Familles de déblocages absentes, défis par site | ⬜ | à écrire | long | 9 | 4.3 |
-| 3 | Parures, lueurs, sons et récompenses restants | 🟧 | à écrire (`dir-son` pour les sons) | long | 4 | 4.3, 4.7 |
-| 3 | Profil tenu par le serveur | 🟧 | à écrire | long | 1 | 4.3 |
-| 3 | Âges III à V, souches et milieux | ⬜ | hors prototype : à décider par Tom avant | long | 4 | 4.7 |
-| 3 | Dents, queue, mains, maîtrise (spec 005) | ⬜ | à écrire (avec `dir-creatures`) | long | 1 | Spec 005 |
-| 3 | Mort qui nourrit | 🟧 | nourriture rendue en Rust | long | 1 | 1.1 |
-| 3 | Abri, pluie de nourriture, courant, nuit soudaine (cellule) | ⬜/🟧 | règles et événements à écrire | long | 4 | 1.1 |
-| 3 | Falaise et ascendance | 🟧 | reprendre `flight/` avec le vrai relief | long | 1 | 2.8 |
-| 3 | Objets à manipuler (secouer, pousser, casser, gué, boue, tronc) | ⬜/🟧 | règles d'interaction à écrire (décor `dir-monde`) | long | 12 | 2.8, 2.7, 2.9 |
-| 3 | Terrier à creuser | 🟧 | à écrire | long | 1 | 2.8 |
+Première vague de la proposition : lignes marquées V1. Deux files au plus, les bêtes et la vie ; la page de lignée et le bestiaire à côté.
+
+| Valeur | Élément | État | Ce qui manque | Attend |
+|---|---|---|---|---|
+| 1 | **[PRÉALABLE P2]** Boire là où l'on voit de l'eau (demande de Tom, 155) | 🟧 | preuves en jeu, empreintes à figer, commit commun avec les vasques | P1 |
+| 1 | Messages et repères (lot O) : textes lisibles sous l'eau, repère « Eau » juste, repère qui saute au recentrage | 🟧 | essais, images, `juge` à nouveau (5,5 et 6,5/10 avant) | P2 |
+| 1 | V1. Ce que les bêtes savent de toi : tapi, de nuit, dans l'eau ; Calme, Vive et Rude | 🟧 | assemblé (lot 1) ; corrections des relectures, essai en jeu | |
+| 1 | Corps normal au départ direct du menu, au lieu de 230 kg | ⬜ | avec la ligne précédente | |
+| 1 | V1. Dormir dehors, sous un arbre (spec 026, règles 12, 13 et 15) | ⬜ | règle, geste, son | P2 |
+| 1 | V1. Mourir ramène au gîte à l'aube suivante | ⬜ | tout | P15 |
+| 1 | V1. La couvée dans le monde ouvert : la première nuit au gîte, trois petits | ⬜ | règle, scène au gîte, son | P7, P8 |
+| 1 | V1. Mordre : règle, réponse des bêtes, gueule (T1 à T3) | 🟧 | assemblé (lot 1) ; essais, images, commit ; geste illisible sur deux corps | |
+| 1 | V1. Mordre en jeu, sans tuer (T4) | ⬜ | pont, touche F, clic droit ou RB | T1 à T3, P9 |
+| 1 | V1. Se montrer : « Crier » devient un geste qui impose ou provoque | ⬜ | quatre lots, beaucoup de réglages | T4 |
+| 1 | V1. Tuer et manger une bête (T5 et T6) | ⬜ | manger, puis la mort montrée | P2, P6, T4 |
+| 2 | V1. Page de lignée, « Laisser vivre sans toi » | 🟧 | dernière reprise après refus du `juge` ; `LINEAGE: PASS` sans fenêtre | |
+| 2 | V1. Bestiaire, règle et voyage (B1) | 🟧 | essais du lot assemblé, trois relectures | |
+| 2 | V1. Bestiaire, le regard et l'écran (B3, B4) | 🟧 | jamais compilés | B1, B2, P2, P10 |
+| 3 | Bestiaire : l'ouvrir en jeu (B5), formes et parentés (B6) | ⬜ | tout | P11 ; E7-5 |
+| 1 | **[PRÉALABLE P5]** E7-1a, le pays simulé à terre | 🟧 | second tour (planète 8), îlot dans `fauna`, commit | |
+| 1 | **[PRÉALABLE P3]** Horloge du pays | ⬜ | petit lot ; relire les parties existantes | P2 |
+| 1 | **[PRÉALABLE P4]** Sauvegarde séparée en monde et vie | ⬜ | trois relectures, comme toute sauvegarde | P3 |
+| 1 | E7-1b, les groupes grossissent, diminuent, changent de place | ⬜ | brancher `eco_sim`, que rien n'appelle | P3, P5 |
+| 2 | E7-3b, le pays se souvient de ta chasse | ⬜ | tout | P4, T6 |
+| 2 | E7-2, les bêtes se chassent entre elles | ⬜ | règle 63 à réécrire (60 m, alors que les groupes naissent à 80) | E7-1b |
+| 2 | E7-6, confiance et crainte, avec oubli | ⬜ | règle 27 à changer | E7-1b |
+| 3 | E7-4 et E7-5, dérive et espèces nouvelles | ⬜ | tout | P12, E7-3b |
+| 3 | E7-7 et E7-8, niveaux, berceaux, rivales | ⬜ | tout ; la proposition veut annuler les niveaux qui montent | couvée |
+| 1 | **[PRÉALABLE P11]** Menu de pause dans le monde ouvert | 🟧 | relire, essayer, `juge` | |
+| 1 | Signes avant une charge : phrase, cri, chevrons, regard en arrière | ⬜ | consigne écrite | |
+| 2 | **[PRÉALABLE P10]** Un nom pour chaque espèce | 🟧 | deux documents à reporter, preuve | |
+| 2 | Caméra : gros troncs, et intérieur du gîte | 🟧 | troncs à coder, gîte à essayer | |
+| 2 | Parois du gîte et bois mort : la créature les traverse | ⬜ | vérifier d'abord : signalé le 25/12, avant les collisions | |
+| 2 | Règles du vol : monter à bout de souffle, qui vole ou non | ⬜ | une proposition à montrer à Tom | Tom |
+| 2 | Reprendre de l'ancienne rive : réserves de La Trame, allure, secousses réduites, guide coupé, dépôts de la Strate | ⬜ | [liste](../systemes/rive-vers-monde-ouvert.md) | |
+| 2 | La Trame : rejouer à la main ; accélérer (J2) ; queue, bipède, squelette affiché sans attendre la peau | 🟧 | boutons et prix ; le bipède est refusé par le `juge` | `dir-creatures` |
+| 2 | Verre et affichage (J1), retouches de l'arrivée | 🟧 | images, `juge` | |
+| 3 | Règles pures (J3), entrée dans le monde (J5) | 🟧 | essais ; J5 pas écrit | |
+| 3 | Maladie et eau croupie à essayer ; zone irradiée, Anneau Muet | 🟧 | essai en jeu ; règle à écrire | |
+| 3 | Terrier à creuser, objets à pousser ou casser, grimper | ⬜ | troisième vague pour creuser ; le reste sans date | |
 
 ## `dir-monde`
 
-| Valeur | Élément | État | Ce qui manque | Durée | Lignes | Section |
-|---|---|---|---|---|---|---|
-| 1 | Effets d'objectif (retour) | 🟧 | corriger les franges, paires en « élevé », coût, commiter un effet par commit (spec 016) | court | 1 | Retours |
-| 1 | Nuit lisible et noire | 🟧 | juger en jeu | court | 1 | 3.2 |
-| 2 | Pas sur galets | 🟧 | `trail.gd` `matter_on` doit rendre `galets` | court | 1 | 1.3 |
-| 2 | Neige détruite par la créature | 🟧 | battement d'ailes, branches, boue et herbe | court | 1 | Ajouts de Tom |
-| 2 | Traces et empreintes | 🟧 | juger la lisibilité | court | 1 | 1.2 |
-| 2 | Objets 3D de vestiges et de métal | 🟧 | semer `godot/props/` dans le paysage | court | 4 | 1.5, 2.6, 4.5 |
-| 2 | Ouverture qui suit le site | 🟧 | jouer de bout en bout | court | 1 | 7 |
-| 2 | Liste du rendu réaliste depuis les fiches | ⬜ | à dresser avec coûts | long | 1 | Retours |
-| 2 | Insectes et ce qui vole | 🟧 | papillons, aigrettes (avec `dir-jeu`) | long | 2 | 1.2 |
-| 2 | Petite faune et grands vols | ⬜/🟧 | larves, vers, vols au loin | long | 2 | 1.3 |
-| 2 | Kit des 30 matières | 🟧 | matières à compléter | long | 6 | 2.6 |
-| 3 | Macro-variation, LUT, contre-jour | 🟧 | compléter et juger | court | 3 | 2.5 |
-| 3 | Sol : densités, éboulis | 🟧 | juger à la main | court | 3 | 2.7, 2.9 |
-| 3 | Lierre, béton, terre au pied | 🟧 | compléter | court | 1 | 2.10 |
-| 3 | Halo, organites, effets de cellule | 🟧 | juger à l'image | court | 3 | 3.1 |
-| 3 | Arbres, éclair, ouverture, cratère | 🟧 | vérifier à l'image | court | 4 | 3.2 |
-| 3 | Éclair adouci des abysses | 🟧 | option à appliquer | court | 1 | 6 |
-| 3 | Détail selon la taille | 🟧 | vérifier à la main | court | 1 | 7 |
-| 3 | BC7 et couverture alpha dans les mips | ⬜ | à écrire dans `gpu_bake.gd` | long | 1 | Optimisation |
-| 3 | Géants en demi-résolution | ⬜ | à écrire | long | 1 | Optimisation |
-| 3 | Ombre géante, éclair au contact (cellule) | 🟧 | événements à écrire | long | 2 | 1.1 |
-| 3 | Éboulement, marée qui ouvrent un passage | 🟧 | images et passage à écrire | long | 2 | 1.4 |
-| 3 | Lumière du vivant et lueurs qui répondent | 🟧 | à écrire | long | 2 | 1.2, 1.4 |
-| 3 | Lichen, croûte calcaire, strate humaine | ⬜/🟧 | à écrire | long | 3 | 1.2 |
-| 3 | Pierre taillée, verre, rouille, vestiges de 2200 | ⬜/🟧 | à écrire | long | 4 | 1.5, 6 |
-| 3 | Tessons, ménisques, branches qui plient | 🟧 | à écrire | long | 3 | 1.3 |
-| 3 | Alevins, sillage, vapeur, floraison | ⬜/🟧 | à écrire | long | 4 | 1.4 |
-| 3 | Détails de cellule (ciliés, rotifère, fuseau, halo par lieu) | 🟧 | à écrire | long | 5 | 1.3, 1.4 |
-| 3 | Blessure qui se referme | ⬜ | à écrire (règle `dir-jeu`) | long | 1 | 1.4 |
-| 3 | Cellule : gouttes, barillet, absorption, réfraction | ⬜/🟧 | à écrire | long | 4 | 1.1, 2.4 |
-| 3 | Débandage, anisotrope, matériaux par biome | ⬜ | à écrire | long | 2 | 2.4, 2.5 |
-| 3 | Affluents, lacs, eaux dormantes, rivière en Rust | ⬜ | à écrire | long | 3 | 2.7, 2.9 |
-| 3 | Abri dans un vestige creux | 🟧 | intérieur à écrire | long | 1 | 2.8 |
-| 3 | De vraies forêts | ⬜ | âges, arbres morts | long | 1 | 2.9 |
-| 3 | Terre de 6200 racontée | 🟧 | chronologie à montrer | long | 1 | 4.5 |
-| 3 | Abysses noirs en jeu | 🟧 | brancher `abyss/` | long | 1 | 7 |
+| Valeur | Élément | État | Ce qui manque | Attend |
+|---|---|---|---|---|
+| 1 | **[PRÉALABLE P2]** Vasques : règle et dessin livrés à `dir-jeu` | 🟧 | commit commun ; essais longs (graines 11 à 40) après | |
+| 1 | Nuages qui avancent (spec 036, étape 2) | 🟧 | essai après la ronde, puis images | |
+| 1 | Nuit : reprise de la lune et de l'aube (7 et 7,5/10) | 🟧 | correctif attendu ; sous les arbres, trop clair | |
+| 1 | Fond des lacs et des vasques, galets au ras du sol, boue | 🟧 | lacs 6,5 et vasques 5,5 acceptés ; galets 4,5 et boue 6 à reprendre | P2 pour les fonds |
+| 1 | **[PRÉALABLE P13]** Règle de la météo | 🟧 | compiler, trois relectures | |
+| 1 | Pluie, neige et brume à l'écran dans le monde ouvert | ⬜ | variante du sol à préparer | P13 |
+| 1 | **[PRÉALABLE P14]** Planète 3a : volcans, cap de départ, biomes | 🟧 | graine 6 ; change la planète, donc à grouper | |
+| 1 | Rivières dessinées, puis ravines et gorges | ⬜ | méthode écrite ; prévenir `dir-son` | P14 |
+| 2 | Étoiles, puis mer de nuit (spec 037, étapes 3 et 4) | ⬜ | la mer est dans le lot en cours | |
+| 2 | Eau : grandes chutes, sillage de dos, ondes en mer | 🟧 | écrits, images à prendre | |
+| 2 | Sols : touffes trop régulières, biomes jamais vus, lisières, rives mouillées | 🟧 | étapes 2a-bis et 2b ; `juge` à repasser | |
+| 2 | Sable des rives de lac | ⬜ | consigne écrite | sols |
+| 2 | Points noirs sur l'écorce au soleil bas | ⬜ | cause supposée, aucun remède essayé | |
+| 2 | Feuilles mortes au pied des troncs ; ombre des branches tombées | ⬜ | la seconde tient en une ligne | |
+| 2 | Traces : petits corps sur sable sec, neige et boue de près | 🟧 | jamais vues ; sous 400 g, presque rien | |
+| 2 | Rivages variés, falaises, canyons, mesas | ⬜ | après la planète 3a | P14 |
+| 2 | Vraies ombres des nuages, puis météo dans le ciel | ⬜ | spec 036, étapes 3 à 5 | nuages |
+| 3 | Couleur des bonnes et mauvaises années | 🟧 | écrite, branchée nulle part, volontairement | P16 |
+| 3 | Glace des vasques en pays froid | ⬜ | correctif proposé | P2 |
+| 3 | Lieux remarquables de la planète : ruines, voûtes, vestiges, grottes (ADR 0006) | ⬜ | le paysage façonné n'existe que sur la rive | |
+| 3 | Petite vie : insectes, vols au loin, poissons, papillons | ⬜ | avec `dir-jeu` | |
+| 3 | Aurore, étoiles filantes, orages dans le monde ouvert | ⬜ | existent sur la rive | P13 |
+| 3 | Départ du film (M5), génération (M6) | 🟧 | jamais lancés ; à reporter sur la branche | P2 pour M6 |
+| 3 | Tri de l'herbe (spec 029) | 🟧 | sept mesures dues | P17 |
 
 ## `dir-creatures`
 
-| Valeur | Élément | État | Ce qui manque | Durée | Lignes | Section |
-|---|---|---|---|---|---|---|
-| 1 | Manger et boire (retour) | 🟧 | finir et commiter `feeding.gd` et la pose ; DLL ; puis `dir-jeu` appelle `feed` dans la rive | court | 1 | Retours |
-| 1 | Chasseurs sous la montagne (retour) | ⬜ | faire partir les rayons du sol de plus haut (`creature.gd`, `rig.gd`, `feet.rs`) | court | 1 | Retours |
-| 1 | Joueur sous la montagne (retour) | 🟧 | même correction ; garde-fou posé | court | 1 | Retours |
-| 2 | Ailes : traversées et tissu | 🟧 | finir atterrissage et piqué ; juger en jeu | court | 2 | Ajouts de Tom |
-| 2 | Peau souple | 🟧 | essayer en jeu | court | 1 | Ajouts de Tom |
-| 2 | Yeux crédibles | 🟧 | juger en jeu | court | 1 | Ajouts de Tom |
-| 2 | Pattes en vol, galop et nage | 🟧 | finir le galop et la nage | court | 1 | Ajouts de Tom |
-| 2 | Faune tirée : espèces | 🟧 | poser `species_body` sur la rive (avec `dir-jeu`) | court | 1 | Ajouts de Tom |
-| 2 | Matières de créature et peau mouillée | 🟧 | juger en jeu, LOD à mesurer | court | 2 | 2.4 |
-| 3 | Mouillé : un seul include | 🟧 | unifier (avec `dir-monde`) | court | 1 | 2.5 |
-| 3 | Vernis de la peau, écailles | 🟧 | juger à l'image | court | 2 | 2.5, 3.2 |
-| 3 | Motifs par réaction-diffusion | 🟧 | les porter sur plus de corps en jeu | court | 1 | 6 |
-| 3 | Corps étranges justifiés | 🟧 | document seulement | long | 1 | 6 |
-| 3 | Grimpe | 🟧 | geste et état de marche à écrire | long | 1 | 4.4 |
-| 3 | Fouissage | 🟧 | geste des pattes et terrier à écrire | long | 1 | 4.4 |
-| 3 | Amplitudes et muscles animés | 🟧 | à écrire ou à juger en jeu | long | 4 | 2.1, 2.2, 4.4 |
-| 3 | Marche sans pattes | 🟧 | à écrire | long | 1 | 2.1 |
-| 3 | Phrase « pourquoi » chiffrée | ⬜ | limite à afficher dans la Trame (avec `dir-jeu`) | long | 1 | 4.4 |
-| 3 | Organes étranges : peau noire, plastique, métal, électricité, gaz | ⬜/🟧 | à écrire | long | 5 | 4.4 |
-| 3 | Lanternes, gorge, venin, mue, branchies | ⬜/🟧 | à écrire | long | 5 | 4.4 |
-| 3 | Poses de sommeil, parade, groupe | 🟧 | à écrire | long | 1 | 1.4 |
+| Valeur | Élément | État | Ce qui manque | Attend |
+|---|---|---|---|---|
+| 1 | Lot 1 : matière et cuticule (R4), organes (R9), nageoire, pelage | 🟧 | essais Rust verts à 2 h 14 ; clippy, DLL, images, `juge` | |
+| 1 | Têtes et museaux (D2) | 🟧 | reprise : trompe, gueule écartée, étoile | |
+| 1 | **[PRÉALABLE P7]** Portées : trois petits distincts | 🟧 | formes à changer, dérive des lignées à tenir | aile repliée |
+| 1 | **[PRÉALABLE P6]** Corps mort | 🟧 | commit, puis la chute | P1 |
+| 1 | Marche (R6) : cuisse, foulée, pentes | 🟧 | rendu ; un essai à rejouer ; prévenir `dir-son` | P1 |
+| 1 | Peaux qui font jouet : brillance (R2), robes (C5) | ⬜ | cause trouvée, règles 21 à 23 de la spec 023 | R4, D2 |
+| 1 | Aile repliée du joueur : hachures en course, paquet en lambeaux | 🟧 | troisième série de prises | |
+| 1 | Cou qui se pince en fuite | ⬜ | cause trouvée avec R6 | R6 |
+| 2 | **[PRÉALABLE P8]** Tête qui monte à la deuxième image | ⬜ | défaut ancien | P1 |
+| 2 | **[PRÉALABLE P9]** Vraie taille des bêtes à +2 | ⬜ | `species.rs` | |
+| 2 | Pattes avant du joueur à l'endroit (R7) | 🟧 | échasses à pattes longues : coude contre genou | |
+| 2 | Bestiaire : la bête en 3D depuis sa fiche (B2) | 🟧 | planche à prendre | P8 |
+| 2 | Arthropodes : formes et pièces (R11), carapaces | 🟧 | rendu, à assembler ; retour au tirage un par un, après le `juge` (202) | |
+| 2 | Dix plans de corps neufs (décision 209) | 🟧 | écrits, fermés au tirage ; à voir un par un | |
+| 2 | Cornes et oreilles (C4), recette au format 4 | 🟧 | relecture, planche | |
+| 2 | **[PRÉALABLE P12]** `species_kin` | ⬜ | chiffres dans la spec 018 | R4, D2 |
+| 2 | Moins de sosies d'un monde à l'autre (R3) | ⬜ | 16 sur 39 comparaisons, viser 9 | R4 |
+| 2 | Corps du joueur au niveau de la faune (R8), R5, R10 | ⬜ | spec 023 | R6, R7 |
+| 2 | Glissade et nage : appuis, nuque, palmures | ⬜ | vus par le `juge` dans la pose par le pont | R6 |
+| 2 | Bipède ou quadrupède (D3), jambes (D4) | 🟧 | course des échasses, croupe de la dalle | |
+| 3 | Pose quand une bête bute ou pousse | ⬜ | piloter par `against` | R6, corps mort |
+| 3 | Grimpe, fouissage, sommeil, parade, organes étranges, corps sans pattes | ⬜ | sans date | |
 
 ## `dir-son`
 
-| Valeur | Élément | État | Ce qui manque | Durée | Lignes | Section |
-|---|---|---|---|---|---|---|
-| 2 | Musique à quatre notes | 🟧 | écoute de Tom puis retouches | court | 1 | 4.7 |
-| 2 | Voix des créatures | 🟧 | passer régime et bouche ; écoute | court | 1 | 7 |
-| 3 | Silence qui trahit | 🟧 | écouter ; autres effets à décider | court | 1 | 1.2 |
+| Valeur | Élément | État | Ce qui manque | Attend |
+|---|---|---|---|---|
+| 1 | Sons de la morsure et réponses des bêtes | 🟧 | assembler, mesurer ; voix en reprise | commit avec T4 |
+| 2 | Dormir dehors, pluie sur les pas, naissance des petits | 🟧 | correctifs | leurs règles |
+| 2 | Se montrer : céder, hésiter, charger | 🟧 | correctif | la règle, validée par Tom |
+| 2 | Grandes chutes dans l'eau : son au-delà de la pleine force | ⬜ | plafond de `parts_of` | lot d'eau de `dir-monde` |
+| 2 | Mesurer de nouveau le galop | ⬜ | la foulée sonne boiteuse | R6 |
+| 2 | Musiques de danger et de mort au niveau des nouvelles scènes | ⬜ | `conductor.gd` ; écart entre musique et eau à mesurer | |
+| 2 | Souffle du joueur dans le monde ouvert | ⬜ | pas branché | |
+| 3 | Rivières et météo audibles | 🟧 | prêtes, muettes | P13, P14 |
+| 3 | Planète : l'essayer avec l'image, sur quatre lieux | 🟧 | une fenêtre | |
+| 3 | Racines du hêtre, contact des troncs sur la roche | 🟧 | 7/10 ; fichiers tenus par `dir-monde` | |
 
 ## `dir-technique`
 
-| Valeur | Élément | État | Ce qui manque | Durée | Lignes | Section |
-|---|---|---|---|---|---|---|
-| 1 | Pont et version jouable à jour | 🟧 | reconstruire la DLL et refiger `out/jouable` sur HEAD : rien des corrections des retours n'y est | court | 1 | 5, 011-016 |
-| 1 | Vitesse du quadrupède (retour) | 🟧 | écrit (`077582b`) ; DLL à refaire, puis essayer (avec `dir-creatures`) | court | 1 | Retours |
-| 1 | Pattes qui tressautent (retour) | 🟧 | écrit (`4c4f186`) ; DLL à refaire, puis `--rig=both` et la rive (avec `dir-creatures`) | court | 1 | Retours |
-| 2 | Cache disque et chauffe au chargement | 🟧 | relire, prouver et intégrer les arbres `out/essaim/dir-technique/` | court | 1 | 5, 011-016 |
-| 2 | 30 images/s au moins | 🟧 | mesure au calme sur HEAD à faire | court | 1 | Optimisation |
-| 2 | Finir la passe d'optimisation (retour) | 🟧 | mesure finale au calme et tableau avant/après | court | 1 | Retours |
-| 3 | Niveaux d'animation selon la distance | 🟧 | écrit, gain à mesurer (avec `dir-creatures`) | court | 1 | Optimisation |
-| 3 | GI en demi-résolution | 🟧 | gain seul à mesurer | court | 1 | Optimisation |
-| 3 | Coût de l'interface sous 1 ms | 🟧 | niveaux allégé et minimal à mesurer | court | 1 | Optimisation |
+| Valeur | Élément | État | Ce qui manque | Attend |
+|---|---|---|---|---|
+| 1 | **[PRÉALABLE P1]** Pose des bêtes et du joueur par le pont (K3, lot 3) | 🟧 | dernière relecture, commit | |
+| 1 | Corps enfoui au-dessus de 140 m : **défaut de la version jouable** | 🟧 | correction en cours, relue par `dir-creatures` ; à voir en jeu | P1 |
+| 1 | Prochaine ronde : lune et fougères (`b061b1d`), puis « boire » | ⬜ | se recaler avant de copier une DLL neuve | P2 |
+| 1 | Mesures finales : toundra sous 30 images/s le 26/12, rien depuis | ⬜ | « élevé » et « ultra », une à la fois | P17 |
+| 2 | Deux arrêts de 26 et 44 s, non expliqués | 🟧 | pas reproduits | |
+| 2 | Première image floue après un recentrage | ⬜ | cause supposée : le flou de mouvement | |
+| 2 | Attente avant le monde ouvert (22,5 s) et préchargement | 🟧 | chaîne essayée, retirée faute de gain | |
+| 2 | Reflets des lacs : mèches blanches, bords en escalier | 🟧 | avec `dir-monde` | |
+| 3 | Semis des bois par le lecteur de zone | ⬜ | mêmes valeurs, plus vite | P2 |
+| 3 | Cache de terrain commun aux essais ; captures compressées d'office | ⬜ | pas commencé | |
+| 3 | Objets non libérés à la fermeture | 🟧 | 19 au dernier compte (23/12), notés, non bloquants | |
 
-## Ce que seul Tom peut faire
+## Producteur
 
-Lignes ouvertes qui n'attendent que lui :
+Multijoueur entre amis (décisions 211 à 213). Les cinq directions n'y prennent aucune tâche.
 
-| Élément | État | Geste | Section |
-|---|---|---|---|
-| Sons aigus et saturés (retour) | 🟧 | écouter en jouant | Retours |
-| Rendu « enregistré » (décision 26) | 🟧 | juger à l'oreille | 2.10 |
-| Plaisir de jeu | 🟧 | test des cinq questions | Spec 008 |
+| Valeur | Élément | État | Ce qui manque | Attend |
+|---|---|---|---|---|
+| 2 | **[PRÉALABLE]** Socle : lien, hôte et invités en processus séparés, rencontre (M1 à M3) | 🟧 | essais Rust lancés à 2 h 10 ; `NET-AMIS` de bout en bout, relecture, commit avec la spec 038 | |
+| 2 | Le corps d'un ami dans le monde ouvert (M4) | ⬜ | premier pas visible ; une visite n'écrit rien | M1 à M3 |
+| 2 | Écran « Héberger, Rejoindre » (M5) | ⬜ | tout | M4 |
+| 2 | Transport Steam, salon entre amis (M7) | ⬜ | derrière l'option `steam`, éteinte par défaut | P18 |
+| 3 | Bêtes, coups et sauvegarde partagés | ⬜ | une spec et un ADR ; 58 appels directs à sortir | P3, P4, E7-1b |
+| 2 | Second temps du débranchement de la rive | ⬜ | déménager ce que le monde ouvert lui emprunte, puis supprimer | choix 10 de Tom |
+| 3 | Trier les décisions provisoires et les textes dépassés | ⬜ | note 9 de la proposition : 26 contradictions | réponses de Tom |
 
-Et, sans ligne propre :
+## Attend Tom
 
-- **Écouter** : aucun son n'a jamais été entendu (extraits dans `out/studio/son/`) : musique, voix, pas, gestes, sons de la Trame.
-- **Jouer à la main**, clavier puis manette, du menu au deuxième jour, sur une version jouable à jour.
-- **Valider les décisions provisoires** 40 à 96 de [decisions.md](../propositions/decisions.md) (hors 85, 86, 88, 89, qui viennent de lui), et les valeurs des specs 009 à 016.
-- **Juger en jeu** la vitesse, la sortie de l'eau, les effets d'objectif, la nuit.
+| Élément | Geste |
+|---|---|
+| **Jouer** la version du 27/12, 2 h 13 (`4ad71df`) | du menu au deuxième jour, puis ses retours |
+| **[PRÉALABLE P15]** Les dix choix de gameplay | numéro et « oui » ou « non » ; seul le 1 retient la première vague |
+| **[PRÉALABLE P16]** Jouer la première vague quand elle sera là | la deuxième ne s'ouvre pas avant |
+| **[PRÉALABLE P17]** Pilote de la carte graphique | le réinstaller, puis faire lever l'alerte à une fenêtre |
+| **[PRÉALABLE P18]** Steam | compte Steamworks, contrat du SDK ; avis juridique avant la vente |
+| Règles à trancher | vol à bout de souffle ; qui vole ; corps carnivore du joueur ; carcasse qui ne change pas ; deux secondes pour le bestiaire |
+| Écouter et essayer la manette | jamais fait ; extraits dans `out/studio/son/` |
+| Antivirus de Windows | exclure ou non les dossiers du projet : pas le goulot, d'après la mesure |
+| Décisions provisoires | de 40 à 213 dans [decisions.md](../propositions/decisions.md), hors celles qui viennent de lui |
+
+## Gelé
+
+À ne pas rouvrir sans une décision. Gardé pour ne rien perdre de la liste du 23/12.
+
+- **Phase cellule**, fermée par Tom le 25/12 : organites sans code, grappe et kyste dormant, abri, pluie de nourriture, courant, cuvette en zones, défense par la forme, perles et découvertes, prix du Kyste, effets d'image de la cellule.
+- **Ancienne rive** (décision 140) : chasseurs fixes, événements et présages de la Donne, neuf sites façonnés, nids, falaises, gué, anneau de vent, abri dans un vestige, matières et lueurs propres à ses sites. Ce qui mérite de survivre est dans la [liste de passage](../systemes/rive-vers-monde-ouvert.md).
+- **Progression** : arbre de lignée, familles de déblocages, défis par site, dix moments mis en scène, trois souches. La proposition demande d'en annuler une partie.
+- **Âges suivants** : tribu, civilisation, espace. Choix 9 de Tom.
+- **Optimisation** (décision 119) : BC7, demi-résolution, niveaux d'animation, coût de l'interface. À la fin, sauf ce qui casse.
+
+## Retiré depuis le 23/12, fait
+
+| Ce qui était ouvert | Commit |
+|---|---|
+| Trame : squelette et chair choisis, robe, yeux et bouche placés | `30d83ba`, `efdd96c`, `4c6add6`, `bec0e20` |
+| Collisions du décor et murs invisibles (rive) ; troncs (monde ouvert) | `379b76e` ; `e540260` |
+| Manger et boire avec un geste | `7f22e87`, `b3ccc35` |
+| Personne sous la montagne | `7b7a5eb`, `b49b103`, `319bd63` |
+| Sons prêts et point de pose des pas branchés | `8c65620`, `22d0315` |
+| Herbe haute lue par les chasseurs de la rive | `8c65620` |
+| Sauvegarde récrite sans raison ; objet orphelin | `b7c980d` |
+| Effets d'objectif | `46dd4f8`, `d8a6949`, `b364bb9` |
+| Pas sur galets ; petits objets semés | `e018438` ; `657d8f9` |
+| Cache et chauffe au chargement | `43564aa`, `bddfd08`, `8efcad7` |
+| Faune tirée de la graine, posée dans le monde | `37d0ad1`, `cacd4fd`, `930443d` |
+| Planète, globe et film tirés de la graine | `311308f`, `9fdb0f5`, `a449646` |
+| DLL et version jouable à jour | ronde `4ad71df`, 27/12, 2 h 13 |
+
+Fait ne veut pas dire validé : Tom n'a rejugé ni La Trame, ni la caméra, ni les sons.
