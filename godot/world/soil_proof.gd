@@ -3,6 +3,11 @@ extends SceneTree
 ## code du shader, tel qu'`open_shader.gd` le fabrique, de `float w[5];` à la fin des poids du monde
 ## ouvert, tourne en calcul sur des points tirés au hasard ; `Soil.roles` refait les mêmes.
 ##
+## Rien ne pousse sous l'eau douce : là où la carte est à -1 ou moins, l'herbe doit valoir zéro des deux côtés.
+##
+## Le type de sol rendu (`weights_at`, `kind_at`) suit ce que le shader peint loin des côtes : la vase seulement
+## dans la terre, jamais dans le sable ni dans la neige. Sur les mêmes points, puis au fond de trois vasques.
+##
 ## `godot --path godot --resolution 200x120 --script res://world/soil_proof.gd` ; rend `SOIL: PASS` ou `SOIL: FAIL`.
 
 const OpenShader := preload("res://world/open_shader.gd")
@@ -12,6 +17,12 @@ const COUNT := 4096
 const NEAR := 0.02
 ## Points où un tirage de bruit tombe juste au bord d'une case, au plus.
 const STRAY := 0.01
+## Au fond d'une vasque : terre et couverture du pays (`EARTH` et `CLOAK` de `soil_maps.gd`), et le sol attendu.
+const BEDS: Array[Array] = [
+	["desert", Vector4(0.440, 0.300, 0.180, 0.00), Vector4(0.00, 0.03, 0.50, 1.0), Soil.WET_SAND],
+	["ice", Vector4(0.640, 0.690, 0.750, 0.00), Vector4(0.00, 0.00, 0.06, 1.0), Soil.SNOW],
+	["forest", Vector4(0.092, 0.071, 0.048, 0.80), Vector4(1.00, 0.10, 0.06, 0.0), Soil.MUD],
+]
 
 const HEAD := """#version 450
 layout(local_size_x = 64) in;
@@ -43,6 +54,17 @@ class Bench:
 	var earth := Vector4.ZERO
 	var cloak := Vector4.ZERO
 	var canopy := 0.0
+	var map_a := Vector4.ZERO
+	var map_b := Vector4.ZERO
+
+	func sample(_x: float, _z: float) -> Vector4:
+		return map_a
+
+	func sample_extra(_x: float, _z: float) -> Vector4:
+		return map_b
+
+	func water_y(_z: float) -> float:
+		return 0.0
 
 	func read(_at: Vector2) -> Array[Vector4]:
 		return [coast, Vector4.ZERO, lawn, earth, cloak]
@@ -74,7 +96,7 @@ func _initialize() -> void:
 			random.randf(),
 			0.0,
 			random.randf_range(-0.01, 4.0),
-			random.randf(),
+			random.randf_range(-2.0, 1.0),
 			random.randf(),
 			maxf(random.randf_range(-1.0, 1.0), 0.0),
 			random.randf_range(-0.6, 0.6),
@@ -109,6 +131,9 @@ func _initialize() -> void:
 	var worst := 0.0
 	var off := 0
 	var other := 0
+	var drowned := 0.0
+	var inland := 0
+	var painted := 0
 	for i in COUNT:
 		var v := func(k: int) -> Vector4:
 			var j := i * 28 + k * 4
@@ -130,20 +155,70 @@ func _initialize() -> void:
 			best = k if mine[0][k] > mine[0][best] else best
 			theirs = k if got[i * 12 + k] > got[i * 12 + theirs] else theirs
 		gap = maxf(gap, absf(mine[2] - got[i * 12 + 5]))
+		if a.y <= -1.0:
+			drowned = maxf(drowned, maxf(mine[2], got[i * 12 + 5]))
 		for k in 4:
 			gap = maxf(gap, absf(mine[1][k] - got[i * 12 + 8 + k]))
+		if got[i * 12 + 8] == 0.0:
+			bench.map_a = a
+			bench.map_b = v.call(2)
+			inland += 1
+			painted += int(_is_misnamed(soil, bench, Vector2(at.x, at.y), got[i * 12 + 7]))
 		worst = maxf(worst, gap)
 		off += int(gap > NEAR)
 		other += int(best != theirs)
+	var beds := _beds(soil, bench)
 	bench.free()
-	var good := off <= COUNT * STRAY and other <= COUNT * STRAY
+	var good := off <= COUNT * STRAY and other <= COUNT * STRAY and drowned == 0.0
+	good = good and inland > 0 and painted <= inland * STRAY and beds.is_empty()
+	print("SOIL KINDS: %d of %d inland points misnamed, beds %s" % [painted, inland, "ok" if beds.is_empty() else ", ".join(beds)])
 	print(
 		(
-			"SOIL: %s %d points, worst gap %.4f, %d beyond %.2f, %d with another main soil"
-			% ["PASS" if good else "FAIL", COUNT, worst, off, NEAR, other]
+			"SOIL: %s %d points, worst gap %.4f, %d beyond %.2f, %d with another main soil, grass under water %.4f"
+			% ["PASS" if good else "FAIL", COUNT, worst, off, NEAR, other, drowned]
 		)
 	)
 	quit(0 if good else 1)
+
+
+## Loin des côtes, le rôle 4 se partage comme le shader le peint (`loam`, `snowy` et `dune` de
+## `terrain_body.gdshaderinc`). `pool` : la part mouillée que le shader a trouvée.
+func _is_misnamed(soil: Soil, bench: Bench, at: Vector2, pool: float) -> bool:
+	var shares := soil.weights_at(at)
+	var ground := 0.0
+	for kind: int in [Soil.SNOW, Soil.DRY_SAND, Soil.WET_SAND, Soil.MUD, Soil.BARE_EARTH, Soil.ASH]:
+		ground += shares[kind]
+	if ground < 0.001:
+		return false
+	var soaked := maxf(1.0 - smoothstep(0.10, 0.42, bench.map_a.x), pool)
+	var white := smoothstep(0.45, 0.60, minf(bench.earth.x, bench.earth.z))
+	var sand := (1.0 - white) * bench.cloak.w
+	var earth := (1.0 - white) * (1.0 - bench.cloak.w)
+	return (
+		absf(shares[Soil.SNOW] / ground - white) > NEAR
+		or absf(shares[Soil.WET_SAND] / ground - sand * soaked) > NEAR
+		or absf(shares[Soil.DRY_SAND] / ground - sand * (1.0 - soaked)) > NEAR
+		or absf(shares[Soil.MUD] / ground - earth * soaked) > NEAR
+	)
+
+
+## Les fonds de `BEDS` qui rendent un autre sol que l'attendu ; vide si tout va bien.
+func _beds(soil: Soil, bench: Bench) -> PackedStringArray:
+	var wrong := PackedStringArray()
+	bench.map_a = Vector4(5.0, -1.5, 0.0, 0.0)
+	bench.map_b = Vector4(0.0, 0.0, 1.0, 0.5)
+	bench.coast = Vector4.ZERO
+	bench.lawn = Vector4(0.5, 1.0, 0.5, 0.0)
+	bench.canopy = 0.0
+	for bed in BEDS:
+		bench.earth = bed[1]
+		bench.cloak = bed[2]
+		for i in 64:
+			var kind := soil.kind_at(Vector2(i * 7.3, i * 3.1))
+			if kind != bed[3]:
+				wrong.append("%s: %s" % [bed[0], Soil.name_of(kind)])
+				break
+	return wrong
 
 
 ## Le noyau : les fonctions du shader dont les poids ont besoin, puis le morceau de `fragment`.
@@ -207,7 +282,7 @@ void main() {
 	float blot = 0.5;
 	%s
 	out_[i * 3u] = vec4(w[0], w[1], w[2], w[3]);
-	out_[i * 3u + 1u] = vec4(w[4], grass, damp, 0.0);
+	out_[i * 3u + 1u] = vec4(w[4], grass, damp, open_wet);
 	out_[i * 3u + 2u] = open_soil;
 }
 """

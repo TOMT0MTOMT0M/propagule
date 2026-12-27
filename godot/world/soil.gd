@@ -121,15 +121,18 @@ func weights_at(at: Vector2) -> PackedFloat32Array:
 		out[MOSS if earth.w >= 0.0 else LICHEN] = w[1]
 		out[PEBBLES] = w[3] * soil.x
 		out[GRAVEL] = w[3] * (1.0 - soil.x)
-		# Dans les terres : sable, neige tassée, cendre du volcan, ou terre.
-		var bare := w[4] * (1.0 - soil.x) * (1.0 - soaked)
+		# Dans les terres : sable, neige tassée, cendre du volcan, ou terre. Au bord d'une vasque ou d'un lac, le
+		# shader ne peint de vase ni dans le sable ni dans la neige : le sable y est mouillé, la neige reste neige.
+		var inland := w[4] * (1.0 - soil.x)
+		var bare := inland * (1.0 - soaked)
 		var fire: float = land.fire
 		var white := smoothstep(0.45, 0.60, minf(earth.x, earth.z))
-		out[SNOW] = bare * white
+		out[SNOW] = inland * white
 		out[ASH] = bare * (1.0 - white) * fire
 		out[DRY_SAND] = bare * (1.0 - white) * (1.0 - fire) * cloak.w
-		w[4] -= bare * (white + (1.0 - white) * (fire + (1.0 - fire) * cloak.w))
-	out[WET_SAND] = w[4] * sandy * soaked
+		out[WET_SAND] = inland * soaked * (1.0 - white) * cloak.w
+		w[4] = maxf(w[4] - out[SNOW] - out[ASH] - out[DRY_SAND] - out[WET_SAND], 0.0)
+	out[WET_SAND] += w[4] * sandy * soaked
 	out[DRY_SAND] += w[4] * sandy * (1.0 - soaked)
 	out[MUD] = w[4] * (1.0 - sandy) * maxf(soaked, soil.x)
 	out[BARE_EARTH] = w[4] * (1.0 - sandy) * (1.0 - maxf(soaked, soil.x))
@@ -227,10 +230,11 @@ static func beach(over: float, coast: Vector4, grain: Vector3) -> Vector4:
 	)
 	var off := (up - 0.46 - grain.x * 0.36 - grain.y * 0.10) / 0.045
 	var wrack := exp(-off * off) * smoothstep(-0.12, 0.16, grain.y + grain.z * 0.4 + grain.x * 0.3)
+	wrack *= smoothstep(0.16, 0.34, coast.w)
 	return Vector4(part, stones * (1.0 - 0.85 * mud), mud, wrack * part * coast.x)
 
 
-## Double d'`open_pool` : la part de vase mouillée autour d'une vasque.
+## Double d'`open_pool` : la part de vase mouillée au fond et autour d'une vasque ou d'un lac.
 static func _pool(damp: float, grain: Vector3) -> float:
 	var near := maxf(-damp, 0.0)
 	var torn := near + grain.z * 0.55 + grain.y * 0.20

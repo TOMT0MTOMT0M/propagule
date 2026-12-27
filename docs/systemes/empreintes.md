@@ -54,6 +54,9 @@ Sous le manteau de la rive (`snow.gd`), un corps n'enfonce jamais de plus de 0,6
 
 **Sable sec** (`dune`, même fichier, monde ouvert) : la lèvre a la teinte du sable, et n'éclaircit que de 13 % en moyenne au plus, de 2 à 8 mm de haut ; sa forme se lit par sa pente et son ombre. Le sable mouillé, à moins de 40 cm au-dessus de l'eau, est dessiné comme la boue et garde un liseré clair.
 
+**Boue et vase** (`trodden`, `loam`, même fichier, monde ouvert) : le fond tassé tombe à 40 % de la teinte de la surface, 55 % sur la vase déjà sombre d'une vasque ou d'un lac, berge et fond ; les doigts, profonds et dans l'ombre, foncent moins. Les mottes y sont aplanies de 70 %, et, au soleil, le reflet (`SPECULAR`) baisse de 55 %. Avant, le fond de l'empreinte paraissait jusqu'à 2,4 fois plus clair que la boue, à cause du soleil et du reflet. L'eau qui remonte au fond garde le sien. Ni le sable (sec ou mouillé), ni la neige, ni la cendre ne changent.
+À l'ombre du bord (`gleam`), le fond rend le ciel : `SPECULAR` vers 0,5, rugosité vers 0,30, selon le grain de la vase ; le soleil n'y entre pas.
+
 Preuve : `godot --headless --path godot --script res://landscape/footprints_proof.gd`. Elle compare le pied du maillage, le tampon, le creux demandé et la trace dessinée, de 0,2 à 500 kg, au pas et en course ; verdict `FOOTPRINTS: PASS`. Photos regardées : `docs/references/traces-au-sol.md`.
 
 ## Les sols

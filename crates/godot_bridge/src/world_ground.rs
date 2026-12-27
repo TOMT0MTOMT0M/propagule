@@ -15,6 +15,7 @@ use core_sim::planet::lakes::Lakes;
 use core_sim::planet::{fresh_level_mm, heard, WorldMap, DEPTH_MM, WIDTH_MM};
 use core_sim::woods::Woods;
 use core_sim::Vec2;
+use godot::classes::Os;
 use godot::prelude::*;
 
 use crate::banks::{self, Banks};
@@ -71,6 +72,8 @@ struct Desk {
 
 struct Shared {
     seed: u64,
+    /// Marquer le sol des lacs ; faux avec `--lake-bed=off`, pour comparer.
+    beds: bool,
     /// Calculé par le premier fil prêt, ici ou dans `PlanetMap` ; les autres l'attendent, le fil
     /// principal jamais.
     ground: Arc<Slot>,
@@ -99,7 +102,7 @@ impl Shared {
             let start = Instant::now();
             let load = ground
                 .tile(key.0, key.1, key.2, &self.stop)
-                .map(|tile| self.sow(ground, key, tile));
+                .and_then(|tile| self.sow(ground, key, tile));
             let micros = start.elapsed().as_micros() as i64;
             let mut desk = self.desk();
             desk.running.remove(&key);
@@ -155,11 +158,22 @@ impl Shared {
         }
     }
 
-    /// Finit un morceau sur les hauteurs qu'on vient de calculer : mouille le tour des vasques, puis, pour
-    /// un morceau moyen, dresse leurs nappes et sème.
-    fn sow(&self, ground: &Ground<WorldMap>, (ring, cx, cy): Key, mut tile: Tile) -> Load {
+    /// Finit un morceau sur les hauteurs qu'on vient de calculer : mouille les vasques, les lacs et leur
+    /// tour, puis, pour un morceau moyen, dresse les nappes des vasques et sème. `None` : le
+    /// monde se ferme, et un morceau inachevé ne sort pas d'ici.
+    fn sow(&self, ground: &Ground<WorldMap>, key: Key, mut tile: Tile) -> Option<Load> {
+        let (ring, cx, cy) = key;
         let pools = pools::around(ground, ring, cx, cy);
         pools::soak(&pools, ring, &mut tile);
+        // `flood` peut attendre une nappe : pas quand le monde se ferme.
+        if self.beds {
+            let stop = &self.stop;
+            if stop.load(Ordering::Relaxed)
+                || !pools::flood(self.lakes(ground), ground, key, &mut tile, stop)
+            {
+                return None;
+            }
+        }
         let (pools, mut banks) = match ring {
             Ring::Middle => (
                 Sheets::new(&pools),
@@ -187,12 +201,12 @@ impl Shared {
                 .chain(std::mem::take(&mut banks.shrubs))
                 .collect()
         });
-        Load {
+        Some(Load {
             tile,
             plants,
             pools,
             banks,
-        }
+        })
     }
 
     /// Le plus petit rang en attente ; dort s'il n'y a rien. `None` : il faut s'arrêter.
@@ -232,8 +246,9 @@ fn away(lakes: &Lakes, number: usize, at: [i64; 2]) -> i64 {
     lake.map_or(i64::MAX, |lake| gap(lake.corner, lake.size, at))
 }
 
-/// Les fils d'un monde. À la libération, chacun s'arrête à la ligne de points en cours (quelques
-/// millisecondes, la fin d'un semis, ou celle de la carte si elle se calcule encore) et est attendu : aucun ne survit à l'objet, ni à la bibliothèque.
+/// Les fils d'un monde. À la libération, chacun s'arrête à la rangée de points en cours, du sol ou de la marque
+/// des lacs, et est attendu : aucun ne survit à l'objet, ni à la bibliothèque. Trois calculs vont jusqu'à leur
+/// fin : un semis, la nappe d'un lac et la carte du monde. Un morceau interrompu est jeté : ni montré, ni gardé.
 struct Crew {
     shared: Arc<Shared>,
     hands: Vec<JoinHandle<()>>,
@@ -243,9 +258,10 @@ struct Crew {
 }
 
 impl Crew {
-    fn new(seed: u64) -> Self {
+    fn new(seed: u64, beds: bool) -> Self {
         let shared = Arc::new(Shared {
             seed,
+            beds,
             ground: slot(seed),
             lakes: OnceLock::new(),
             desk: Mutex::default(),
@@ -476,12 +492,15 @@ const PER_METRE: f32 = 1.0 / 0.375;
 #[godot_api]
 impl WorldGround {
     /// Choisit le monde et lance les fils. Rappelé, il abandonne l'ancien monde et ses demandes.
+    /// `--lake-bed=off` laisse le sol des lacs comme celui des prés.
     #[func]
     fn configure(&mut self, seed: i64) {
         self.crew = None;
         self.held.clear();
         self.laid.clear();
-        self.crew = Some(Crew::new(seed as u64));
+        let words = Os::singleton().get_cmdline_user_args();
+        let bare = |word: &GString| *word == "--lake-bed=off";
+        self.crew = Some(Crew::new(seed as u64, !words.as_slice().iter().any(bare)));
     }
 
     /// À partir d'ici, chaque morceau moyen calculé vient avec ses arbres (`plants`) ; à appeler
@@ -878,7 +897,7 @@ mod tests {
     #[ignore = "trois planètes, une minute en release"]
     fn the_threads_give_what_a_direct_call_gives() {
         for seed in [2, 11, 2_882] {
-            let mut crew = Crew::new(seed);
+            let mut crew = Crew::new(seed, true);
             let place = Arc::clone(&crew.shared.ground);
             let ground = place.get_or_init(|| Ground::world(seed));
             let home = ground.landing(ground.map().birthplaces()[0].1);
@@ -918,10 +937,15 @@ mod tests {
             assert!(waters.is_empty());
             for Done { key, load, .. } in done {
                 let stop = AtomicBool::new(false);
-                let tile = ground.tile(key.0, key.1, key.2, &stop).unwrap();
+                let mut tile = ground.tile(key.0, key.1, key.2, &stop).unwrap();
+                let near = pools::around(ground, key.0, key.1, key.2);
+                pools::soak(&near, key.0, &mut tile);
+                assert!(pools::flood(&lakes, ground, key, &mut tile, &stop));
                 assert!(tile.heights == load.tile.heights);
                 assert!(tile.map_a == load.tile.map_a && tile.map_b == load.tile.map_b);
                 let plants: Option<Vec<f32>> = (key.0 == Ring::Middle).then(|| {
+                    let own = near.iter().filter(|pool| pool.is_own());
+                    let banks = banks::grow(ground, (key.1, key.2), own);
                     let plants = woods.sow(
                         ground.map(),
                         key.1,
@@ -932,6 +956,7 @@ mod tests {
                     );
                     (plants.iter())
                         .flat_map(|p| [p.x, p.y, p.z, p.yaw, p.scale, f32::from(p.kind)])
+                        .chain(banks.shrubs)
                         .collect()
                 });
                 assert_eq!(plants, load.plants);

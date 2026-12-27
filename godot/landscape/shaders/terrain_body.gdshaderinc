@@ -140,24 +140,61 @@ struct Ground {
 	vec2 lod;
 	Relief first;
 	Relief second;
+#ifdef OPEN_WORLD
+	float soft; // 0 vu de haut, 1 au ras du sol : les flancs s'arrondissent
+	float low; // de plus, œil à moins d'un mètre du sol : les matières partagent un seul niveau
+#endif
 };
 
 vec2 relief_plane(vec3 at, int view) {
 	return view == 0 ? at.xz : (view == 1 ? at.zy : at.xy);
 }
 
+// Hauteur de la matière (0 à 1) vers part de la profondeur (1 au fond). Vu de haut, une courbe en S fait
+// ressortir les pierres ; au ras du sol, elle en faisait des bornes à flancs droits : la pente y est égale.
+float relief_fall(Ground g, float h) {
+	float cut = 1.0 - smoothstep(0.15, 0.85, h);
+#ifdef OPEN_WORLD
+	cut = mix(cut, 1.0 - clamp((h - 0.08) / 0.84, 0.0, 1.0), g.soft);
+#endif
+	return cut;
+}
+
+#ifdef OPEN_WORLD
+// Au ras du sol, seules les pierres (galets, gravier) gardent toute leur profondeur : lichen, terre, mousse
+// et feuilles font un tapis, pas des marches.
+float relief_soft(int layer) {
+	return RELIEF_DEPTH[layer] * (layer == 3 || layer == 10 ? 1.0 : 0.5);
+}
+#endif
+
 float relief_depth(Ground g, vec3 at) {
 	vec2 p = relief_plane(at, g.view);
 	float h0 = relief_height(layers, float(g.layer.x), g.first, p * g.scale.x, g.lod.x);
-	float d0 = (1.0 - smoothstep(0.15, 0.85, h0)) * RELIEF_DEPTH[g.layer.x];
+	float d0 = relief_fall(g, h0) * RELIEF_DEPTH[g.layer.x];
 	if (g.weight.y <= 0.0) {
+#ifdef OPEN_WORLD
+		d0 = mix(d0, relief_fall(g, h0) * relief_soft(g.layer.x), g.low);
+#endif
 		return d0;
 	}
 	float h1 = relief_height(layers, float(g.layer.y), g.second, p * g.scale.y, g.lod.y);
-	float d1 = (1.0 - smoothstep(0.15, 0.85, h1)) * RELIEF_DEPTH[g.layer.y];
+	float d1 = relief_fall(g, h1) * RELIEF_DEPTH[g.layer.y];
 	vec2 v = g.weight * (0.25 + vec2(h0, h1));
 	vec2 k = max(v - max(v.x, v.y) + 0.16, vec2(0.0));
-	return (d0 * k.x + d1 * k.y) / (k.x + k.y);
+	float depth = (d0 * k.x + d1 * k.y) / (k.x + k.y);
+#ifdef OPEN_WORLD
+	// La matière qui perce n'est pas la moins profonde : une roche plate ne gagne que dans les trous entre
+	// les galets, et s'y dessinait à hauteur de leurs sommets, en plateau à pic. Un seul niveau pour les
+	// deux, celui qui les départage : égal des deux côtés du bord, il ne saute pas.
+	if (g.low > 0.0) {
+		float level = dot(v, k) / ((k.x + k.y) * max(g.weight.x, 0.001)) - 0.25;
+		float bottom = mix(relief_soft(g.layer.x), relief_soft(g.layer.y),
+				0.5 * smoothstep(0.35, 1.0, g.weight.y / max(g.weight.x, 0.001)));
+		depth = mix(depth, relief_fall(g, level) * bottom, g.low);
+	}
+#endif
+	return depth;
 }
 
 // Teinte et clarté des trois échelles, appliquées au sol proche et lointain ; `rough_shift` à part.
@@ -191,6 +228,10 @@ void fragment() {
 	float seep = 0.0; // eau au fond des empreintes
 #ifdef OPEN_WORLD
 	float open_mud = 0.0; // vase d'une vasque
+	float drowned = 0.0; // fond sous l'eau d'une vasque ou d'un lac
+	float unwet = 0.95; // sa rugosité avant d'être mouillé
+	float trodden = 0.0; // fond d'une empreinte dans la boue
+	float gleam = 0.0; // sa part à l'ombre, qui luit
 #endif
 	if (far_ground) {
 		// Au loin : teintes de couverture, le détail vient des arbres et de la brume.
@@ -314,6 +355,13 @@ void fragment() {
 		float raised = 0.0; // part de l'effet, 0 à 1
 		float sunk_part = 0.0; // profondeur touchée, 0 (crête) à 1 (fond)
 		vec3 crest = vec3(0.0); // pente du relief, en plus des normales des matières
+		// Où la matière est lue, et l'empreinte du pixel sur elle : au point touché, sauf sur un flanc raide.
+		vec3 laid = at;
+		vec3 laid_dx = wdx;
+		vec3 laid_dy = wdy;
+#ifdef OPEN_WORLD
+		float folded = 0.0; // flanc raide vu au ras du sol, 0 à 1
+#endif
 		if (ground_relief && hex_tiling) {
 			float size = clamp(walker.w / 0.24, 0.5, 1.4);
 			vec3 look = normalize(world - CAMERA_POSITION_WORLD);
@@ -321,6 +369,10 @@ void fragment() {
 			raised = smoothstep(15.0 * size, 6.0 * size, dist) * smoothstep(0.02, 0.14, facing);
 			if (raised > 0.0) {
 				Ground g;
+#ifdef OPEN_WORLD
+				g.soft = (1.0 - smoothstep(0.35, 0.70, facing));
+				g.low = g.soft * (1.0 - smoothstep(0.45, 0.85, facing * dist)); // `facing * dist` : hauteur de l'œil
+#endif
 				g.view = share.x >= max(share.y, share.z) ? 0 : (share.y >= share.z ? 1 : 2);
 				g.layer = ivec2(0, 1);
 				for (int i = 1; i < 5; i++) {
@@ -336,6 +388,18 @@ void fragment() {
 				}
 				g.weight = vec2(w[g.layer.x], w[g.layer.y]);
 				g.weight.y *= step(0.35 * g.weight.x, g.weight.y);
+#ifdef OPEN_WORLD
+				// La deuxième matière change le long d'une ligne du sol : juste avant, elle s'efface vers le
+				// fond, sinon cette ligne devenait un mur droit.
+				if (g.low > 0.0 && g.weight.y > 0.0) {
+					float third = 0.0;
+					for (int i = 0; i < 5; i++) {
+						third = max(third, i == g.layer.x || i == g.layer.y ? 0.0 : w[i]);
+					}
+					float ahead = smoothstep(0.0, 0.25 * g.weight.x, g.weight.y - third);
+					g.weight.y = mix(g.weight.y, mix(0.35 * g.weight.x, g.weight.y, ahead), g.low);
+				}
+#endif
 				vec2 spin = vec2(g.layer.x == 2 ? 0.2 : 1.0, g.layer.y == 2 ? 0.2 : 1.0);
 				g.scale = vec2(role_scale(g.layer.x), role_scale(g.layer.y));
 				g.layer = ivec2(role_layer(g.layer.x), role_layer(g.layer.y));
@@ -351,6 +415,9 @@ void fragment() {
 				float texel = sqrt(length(wdx) * length(wdy)) * float(textureSize(layers, 0).x);
 				// Un cran plus flou : des hauteurs trop fines s'étirent en coulures sur les flancs.
 				g.lod = max(log2(max(texel * g.scale, vec2(1.0))), vec2(0.0)) + 0.8;
+#ifdef OPEN_WORLD
+				g.lod += vec2(0.8 * g.low); // les fines rainures des flancs se lisaient en rayures droites
+#endif
 				float deepest = max(RELIEF_DEPTH[g.layer.x], g.weight.y > 0.0 ? RELIEF_DEPTH[g.layer.y] : 0.0) * raised;
 				// En vue rasante, le trajet est borné : sinon la matière glisse.
 				float fall = max(facing, 0.22);
@@ -386,14 +453,36 @@ void fragment() {
 				}
 				float hit = mix(before_t, t, clamp(before_gap / max(before_gap - gap, 1e-5), 0.0, 1.0));
 				at = world + look * hit;
+				laid = at;
 				// Flancs des bosses : deux voisins donnent la pente, le soleil les prend ou non.
 				float here = relief_depth(g, at);
 				sunk_part = clamp(here / max(RELIEF_DEPTH[g.layer.x], 0.001), 0.0, 1.0);
 				vec3 along = normalize(cross(base, vec3(0.0, 0.0, 1.0)));
 				vec3 across_ = cross(along, base);
-				const float REACH = 0.012;
-				crest = (along * (relief_depth(g, at + along * REACH) - here)
-						+ across_ * (relief_depth(g, at + across_ * REACH) - here)) / REACH * raised;
+				float nearby = 0.012;
+#ifdef OPEN_WORLD
+				nearby = mix(nearby, 0.020, g.low);
+#endif
+				crest = (along * (relief_depth(g, at + along * nearby) - here)
+						+ across_ * (relief_depth(g, at + across_ * nearby) - here)) / nearby * raised;
+#ifdef OPEN_WORLD
+				// La matière est une photo prise de dessus. Le long d'une paroi le point ne bouge presque plus
+				// en plan : le même texel coulait du sommet au pied. La lecture remonte donc sur la pierre d'autant
+				// que l'on est descendu : la paroi porte la couleur de sa pierre, à la bonne échelle.
+				float steepness = length(crest);
+				if (g.soft > 0.0 && steepness > 0.01) {
+					const float SPAN = 0.022;
+					vec3 uphill = -crest / steepness;
+					float drop = (here - relief_depth(g, at + uphill * SPAN)) * raised;
+					float climb = max(drop - 0.25 * SPAN, 0.0) * g.soft;
+					folded = smoothstep(0.0, 0.006, climb);
+					laid = at + uphill * climb;
+					// Une paroi fait face au regard : le pixel n'y est pas allongé comme sur le sol.
+					float pixel = min(length(wdx), length(wdy));
+					laid_dx = mix(wdx, along * pixel, folded);
+					laid_dy = mix(wdy, across_ * pixel, folded);
+				}
+#endif
 				crest *= min(1.0, 0.7 / (length(crest) + 1e-4));
 			}
 		}
@@ -412,7 +501,7 @@ void fragment() {
 			if (w[i] > 0.02) {
 				float near_hex = hex * smoothstep(0.15, 0.35, w[i] / lead);
 				bool stone = i == 2;
-				skins[i] = sample_slope(role_layer(i), role_scale(i), at, wdx, wdy, share, second, near_hex, stone ? 0.2 : 1.0, bumps[i]);
+				skins[i] = sample_slope(role_layer(i), role_scale(i), laid, laid_dx, laid_dy, share, second, near_hex, stone ? 0.2 : 1.0, bumps[i]);
 				if (i == 1) {
 					// La mousse calculée a des grains alignés : ils sont à peine adoucis, puis
 					// regroupés en touffes inégales, et bossellent moins que la pierre.
@@ -466,6 +555,10 @@ void fragment() {
 		// Creux : les fonds voient moins de ciel et de soleil que les crêtes.
 		color *= mix(1.0, mix(1.12, 0.80, sunk_part), raised);
 		ao *= mix(1.0, mix(1.0, 0.62, sunk_part), raised);
+#ifdef OPEN_WORLD
+		// Le pied d'une pierre reste dans l'ombre : la couleur du dessus n'y descend pas entière.
+		color *= 1.0 - 0.35 * folded * sunk_part;
+#endif
 		// Grande variation de teinte, pour casser l'uniformité.
 		// Deux bruits de la carte cuite : une texture ici revenait tous les 47 m.
 		vec2 zones = toned.rg;
@@ -586,6 +679,7 @@ void fragment() {
 					for (int y = -1; y <= 1; y++) {
 						for (int x = -1; x <= 1; x++) {
 							vec2 id = base_cell + vec2(float(x), float(y));
+							// « Hash without Sine » de David Hoskins (MIT, © 2014) : https://www.shadertoy.com/view/4djSRW
 							vec3 q = fract(vec3(id.xyx) * vec3(0.1031, 0.1030, 0.0973));
 							q += dot(q, q.yzx + 33.33);
 							vec2 off = cell - id - fract((q.xx + q.yz) * q.zy);
@@ -760,6 +854,23 @@ void fragment() {
 			// Le fond n'est qu'un peu plus sombre (la cendre, elle, découvre un fond clair) : le creux
 			// se lit par son relief, pas par sa teinte. Le bourrelet de matière retournée est clair.
 			float shade = mix(1.0, kept.z, packed * gentle * mix(mix(0.22, 0.32, soaked), 1.0, ash));
+#ifdef OPEN_WORLD
+			// Boue et vase (`MUD` de `soil.gd` ; ni sable, ni neige) : sous le pied la terre se tasse,
+			// l'eau y remonte. Le fond est bien plus sombre que la surface et ses mottes sont écrasées
+			// (`docs/references/traces-au-sol.md`). Les doigts, profonds, sont déjà dans l'ombre : ils foncent
+			// moins, comme un fond sous l'eau, qu'`open_bed` a déjà assombri.
+			float loam = part[4] / total * max(soaked, max(open_soil.x, open_wet))
+					* (1.0 - mix(open_cloak.w, 1.0 - open_soil.z, open_soil.x))
+					* (1.0 - smoothstep(0.45, 0.60, min(open_earth.r, open_earth.b))) * (1.0 - ash);
+			trodden = smoothstep(0.10, 0.60, loam) * smoothstep(0.1, 0.6, packed) * sunk;
+			if (trodden > 0.0) {
+				vec3 plain = mix(open_earth.rgb, vec3(0.098, 0.083, 0.060), open_soil.x);
+				float clods = dot(color, vec3(0.2126, 0.7152, 0.0722)) / max(dot(plain, vec3(0.2126, 0.7152, 0.0722)), 0.001);
+				gleam = trodden * clamp(clods, 0.4, 1.5);
+				color /= mix(1.0, clamp(clods, 0.4, 2.0), 0.7 * trodden * (1.0 - open_mud));
+				color *= mix(1.0, mix(0.40, 0.55, max(open_mud, smoothstep(1.0, 1.3, -a.y))), trodden * (1.0 - 0.35 * smoothstep(0.012, 0.048, deep)));
+			}
+#endif
 			color *= shade * (1.0 + mix(0.9, 0.6, soaked) * rim * (0.5 + crumb) * (1.0 - 0.85 * pebbles));
 			// Plus le creux est profond, plus il découvre de matière humide.
 			color *= 1.0 - 0.28 * smoothstep(0.012, 0.048, deep) * (1.0 - ash);
@@ -772,6 +883,9 @@ void fragment() {
 			float hidden = sunk + rim + near_heap > 0.0 ? trace_shade(at, kept.xy) * lit * gentle : 0.0;
 			color *= (1.0 + 0.26 * facing * lit) * (1.0 - 0.22 * hidden);
 			color *= 1.0 - 0.10 * smoothstep(0.3, 1.2, length(slope)) * (1.0 - ash);
+#ifdef OPEN_WORLD
+			gleam *= max(hidden, max(-facing, 0.0) * lit);
+#endif
 			rough = mix(rough, 0.55, packed * soaked * (1.0 - ash) * 0.7);
 			ao *= (1.0 - 0.10 * sunk) * (1.0 - 0.25 * hidden);
 			// Litière, mousse, herbe, galets : ce qui est couché ou retourné sous le pied fonce par
@@ -833,11 +947,15 @@ void fragment() {
 		color = max(mix(vec3(dot(color, vec3(0.2126, 0.7152, 0.0722))), color, 1.0 + 0.25 * wet), vec3(0.0));
 		// Film d'eau : presque un miroir juste au-dessus de la ligne, puis de moins en moins.
 		float film = smoothstep(0.55, 1.0, wet) * smoothstep(0.16, 0.0, over);
+#ifdef OPEN_WORLD
+		unwet = rough;
+		drowned = open_bed_matte * smoothstep(1.02, 1.15, -a.y);
+#endif
 		rough = mix(rough, mix(0.8, 0.25, smoothstep(-0.02, 0.03, over)), wet * 0.85);
 		rough = mix(rough, 0.16, film * (0.35 + 0.65 * smoothstep(0.55, 0.3, skins[4].h)) * step(0.02, w[4]));
 #ifdef OPEN_WORLD
 		// Trempée mais trouble : le ciel n'y fait qu'un lustre, l'eau seule est un miroir.
-		rough = mix(rough, 0.52, 0.9 * open_mud);
+		rough = mix(rough, mix(0.52, 0.40, smoothstep(0.5, 1.0, -a.y)), 0.9 * open_mud);
 #endif
 		n = normalize(mix(n, base, film * 0.35));
 	}
@@ -895,9 +1013,25 @@ void fragment() {
 	// Un film mince éteint le reflet ; une flaque, elle, est un vrai plan d'eau.
 	SPECULAR = mix(0.35 * (1.0 - 0.65 * wx_wetness), 0.6, standing * (1.0 - white));
 #ifdef OPEN_WORLD
-	SPECULAR *= 1.0 - 0.55 * open_mud;
+	SPECULAR *= 1.0 - 0.35 * open_mud;
+	// Le fond luit, mais ce reflet ne doit pas le blanchir ; l'eau qui y remonte garde le sien.
+	SPECULAR *= 1.0 - 0.55 * trodden * (1.0 - standing);
+	// À l'ombre du bord, le soleil ne le blanchit plus : la vase mouillée y rend le ciel, un peu plus sur ses
+	// grains que dans leurs creux. Sans cela le fond, à contre-jour, était un trou noir.
+	gleam *= (1.0 - white) * (1.0 - standing);
+	SPECULAR = mix(SPECULAR, 0.5, 0.6 * gleam);
+	ROUGHNESS = mix(rough, min(rough, 0.30), 0.6 * gleam);
+	// Un sable mouillé luit par le film d'eau qui le couvre ; noyé, il n'a plus de film. Entre l'eau et le quartz il
+	// ne reste qu'un huitième du reflet, sur le grain nu : sans cela, chaque ride du fond luisait comme du cuir. Le
+	// soleil y descend aussi plus droit, et creuse moins le relief.
+	ROUGHNESS = mix(ROUGHNESS, max(unwet, 0.80), drowned);
+	SPECULAR = mix(SPECULAR, 0.18, drowned);
+	n = normalize(mix(n, base, 0.45 * drowned));
 #endif
 	sun_specular = SPECULAR;
+#ifdef OPEN_WORLD
+	sun_specular *= 1.0 - 0.6 * gleam; // le soleil, lui, n'y entre pas
+#endif
 	AO = ao;
 	AO_LIGHT_AFFECT = 0.4;
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);

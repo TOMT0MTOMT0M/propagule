@@ -157,6 +157,16 @@ func build(world_seed: int, layers: Texture2DArray, detail: Texture2DArray) -> b
 	near_material.set_shader_parameter("layer_detail", detail)
 	near_material.set_shader_parameter("dice", Remains._roll())
 	near_material.set_shader_parameter("open_melt", MELT)
+	var asked := OS.get_cmdline_user_args()
+	# Le fond des vasques et des lacs, presque noir en tout pays, comme avant (`open_bed`, `open_mire`).
+	if "--pool-bed=off" in asked:
+		near_material.set_shader_parameter("open_bed_lit", 0.0)
+	# Le fond noyé qui luit au soleil comme un sable mouillé, comme avant.
+	if "--matte-bed=off" in asked:
+		near_material.set_shader_parameter("open_bed_matte", 0.0)
+	# La laisse de mer en feuilles mortes, comme avant (`open_layers`).
+	if "--wrack=leaves" in asked:
+		near_material.set_shader_parameter("open_wrack_reed", 0.0)
 	bind(near_material)
 	share(near_material)
 	_tell("canopy_map", shade.canopy)

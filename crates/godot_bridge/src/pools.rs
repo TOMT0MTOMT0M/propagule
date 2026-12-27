@@ -1,12 +1,17 @@
 //! Les vasques d'un morceau de sol : leurs nappes prêtes à dessiner, et la terre mouillée autour. Où est
 //! l'eau se décide dans `core_sim::planet::basins` ; ici, des mètres et des triangles. Tout se fait sur le
 //! fil qui vient de calculer le morceau : ses vasques sont déjà cherchées, les relire ne coûte rien.
+//! Le sol des lacs y reçoit la même marque que celui des vasques ([`flood`]).
 
 use core_sim::planet::height::{Ground, Ring, Tile, POINTS};
+use core_sim::planet::lakes::Lakes;
 use core_sim::planet::{basins_near, WorldMap, DEPTH_MM, WIDEST_MM, WIDTH_MM};
 use core_sim::Vec2;
 use godot::prelude::Vector3;
 use std::f32::consts::TAU;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use crate::pond::gap;
 
 /// Côtés du disque d'une nappe. Le sol le découpe : seule compte la marge sous la berge.
 const SIDES: usize = 24;
@@ -151,14 +156,117 @@ pub(crate) fn soak(pools: &[Pool], ring: Ring, tile: &mut Tile) {
                 } else {
                     far - pool.edge_at(z.atan2(x))
                 };
-                let wet = soaked(over, past);
-                if wet > 0.0 {
-                    let byte = at * 16 + 4;
-                    tile.map_a[byte..byte + 4].copy_from_slice(&(-wet).to_le_bytes());
-                }
+                wetten(tile, at, soaked(over, past));
             }
         }
     }
+}
+
+/// Écrit de combien ce point est mouillé ; le plus mouillé l'emporte.
+fn wetten(tile: &mut Tile, at: usize, wet: f32) {
+    let damp = &mut tile.map_a[at * 16 + 4..at * 16 + 8];
+    let known = f32::from_le_bytes([damp[0], damp[1], damp[2], damp[3]]);
+    if wet > 0.0 && -wet < known {
+        damp.copy_from_slice(&(-wet).to_le_bytes());
+    }
+}
+
+/// Marque le sol des lacs comme celui des vasques, d'après la seule règle de l'eau (`Lakes::level_mm`) : le
+/// fond, puis la berge mouillée. Rien d'autre que la carte A ne change. Loin ou au-dessus de tout lac, aucune
+/// nappe n'est demandée ; sinon, le premier morceau attend celle qui se calcule. `stop` est lu à chaque rangée ;
+/// `false` : il s'est levé avant la fin, et ce morceau, marqué en partie, ne doit pas servir.
+#[must_use]
+pub(crate) fn flood(
+    lakes: &Lakes,
+    ground: &Ground<WorldMap>,
+    (ring, cx, cy): (Ring, i64, i64),
+    tile: &mut Tile,
+    stop: &AtomicBool,
+) -> bool {
+    let (step, side) = (ring.step_mm(), ring.side_mm());
+    let (left, top) = (cx * side, cy * side);
+    let middle = [left + side / 2, top + side / 2];
+    let half = side * 71 / 100;
+    let near = (lakes.all.iter()).filter(|lake| gap(lake.corner, lake.size, middle) <= half * half);
+    let Some(highest) = near.map(|lake| lake.level_mm).max() else {
+        return true;
+    };
+    // Aucun bras ne monte plus haut que son lac.
+    let high = metres_of(highest.into()) + SOAK;
+    if tile.low >= high {
+        return true;
+    }
+    // Du sol à l'eau, dans le morceau et autour : l'eau du voisin mouille la berge d'ici, et les deux
+    // écrivent le même nombre au bord commun.
+    let pace = metres_of(step);
+    let apron = reach(pace);
+    let points = POINTS as i64;
+    let wide = points + 2 * apron;
+    let out = apron * step;
+    let mut zone = ground.zone(
+        (left - out, top - out),
+        (left + side + out, top + side + out),
+    );
+    let mut over: Vec<f32> = Vec::with_capacity((wide * wide) as usize);
+    for j in -apron..points + apron {
+        if stop.load(Ordering::Relaxed) {
+            return false;
+        }
+        over.extend((-apron..points + apron).map(|i| {
+            let inside = (0..points).contains(&i) && (0..points).contains(&j);
+            let own = inside.then(|| tile.heights[(j * points + i) as usize]);
+            if own.is_some_and(|earth| earth >= high) {
+                return f32::INFINITY;
+            }
+            let (x, y) = (left + i * step, top + j * step);
+            let Some(level) = lakes.level_mm(ground, x, y) else {
+                return f32::INFINITY;
+            };
+            let earth = match own {
+                Some(earth) => (earth * 1_000.0).round() as i64,
+                None => zone.height_mm(x, y).into(),
+            };
+            metres_of(earth - i64::from(level))
+        }));
+    }
+    for j in 0..points {
+        if stop.load(Ordering::Relaxed) {
+            return false;
+        }
+        for i in 0..points {
+            let here = (j + apron) * wide + i + apron;
+            let wet = by_lake(&over, wide, here, pace);
+            wetten(tile, (j * points + i) as usize, wet);
+        }
+    }
+    true
+}
+
+/// Points à lire autour d'une berge : la portée de la terre mouillée, et un pas de plus.
+fn reach(pace: f32) -> i64 {
+    (SOAK_REACH / pace) as i64 + 1
+}
+
+/// De combien un point est mouillé par un lac. `over` : du sol à l'eau (m) en chaque point d'une grille de
+/// `wide` par rangée, au pas de `pace` ; infini hors de la nappe.
+fn by_lake(over: &[f32], wide: i64, at: i64, pace: f32) -> f32 {
+    let here = over[at as usize];
+    if here >= SOAK {
+        return 0.0;
+    }
+    let mut past = if here <= 0.0 { 0.0 } else { SOAK_REACH };
+    if here > 0.0 {
+        let reach = reach(pace);
+        for (i, j) in (-reach..=reach).flat_map(|j| (-reach..=reach).map(move |i| (i, j))) {
+            let there = over[(at + j * wide + i) as usize];
+            if there <= 0.0 {
+                // Le bord est entre ce point d'eau et le précédent, là où la pente croise l'eau.
+                let far = (i as f32).hypot(j as f32) * pace;
+                past = past.min((far * here / (here - there)).max(far - pace));
+            }
+        }
+    }
+    soaked(here, past)
 }
 
 /// `over` : du sol au niveau de l'eau ; `past` : au-delà du bord de l'eau (m).
@@ -212,7 +320,8 @@ impl Sheets {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::AtomicBool;
+    use core_sim::planet::grid::CELL_MM;
+    use core_sim::planet::lakes::Lake;
 
     /// Le morceau moyen de la première vasque trouvée : le bord de sa nappe est sous terre, le fond est
     /// marqué profond, et hors des vasques rien ne change.
@@ -237,21 +346,205 @@ mod tests {
             let earth = ground.height_mm(mm(v.x, cx), mm(v.z, cy)) as f32 / 1_000.0;
             assert!(earth > v.y + 0.03, "{v} sur {earth}");
         }
-        let read = |tile: &Tile, at: usize| {
-            f32::from_le_bytes(tile.map_a[at * 16 + 4..at * 16 + 8].try_into().unwrap())
-        };
         let mut deepest = 0.0_f32;
         for at in 0..POINTS * POINTS {
             let (x, z) = ((at % POINTS) as f32 * 1.5, (at / POINTS) as f32 * 1.5);
             let close = |pool: &Pool| (x - pool.x).hypot(z - pool.z) < pool.radius + SOAK_REACH;
             if pools.iter().any(close) {
-                deepest = deepest.min(read(&tile, at));
+                deepest = deepest.min(damp(&tile, at));
             } else {
-                assert_eq!(read(&tile, at).to_bits(), read(&bare, at).to_bits());
+                assert_eq!(damp(&tile, at).to_bits(), damp(&bare, at).to_bits());
             }
         }
         assert!((-2.0..-1.5).contains(&deepest), "{deepest}");
         assert_eq!(tile.map_b, bare.map_b);
+        // Les lacs passent ensuite : ils n'assèchent ni ne remontent le fond d'une vasque.
+        let mut both = ground.tile(Ring::Middle, cx, cy, &never).unwrap();
+        soak(&pools, Ring::Middle, &mut both);
+        let lakes = Lakes::shared(ground.map());
+        let key = (Ring::Middle, cx, cy);
+        assert!(flood(&lakes, &ground, key, &mut both, &never));
+        for at in 0..POINTS * POINTS {
+            assert!(damp(&both, at) <= damp(&tile, at));
+        }
+    }
+
+    fn damp(tile: &Tile, at: usize) -> f32 {
+        f32::from_le_bytes(tile.map_a[at * 16 + 4..at * 16 + 8].try_into().unwrap())
+    }
+
+    /// Le milieu de chaque case d'un lac (mm).
+    fn middles(lake: &Lake) -> impl Iterator<Item = (i64, i64)> + '_ {
+        let cell = i64::from(CELL_MM);
+        let middle = move |at: i64| at * cell + cell / 2;
+        (lake.cells.iter()).map(move |(column, row)| (middle(*column), middle(*row)))
+    }
+
+    /// Le morceau fin d'une rive et son voisin de l'est, avant et après la marque des lacs.
+    #[test]
+    fn a_lake_bed_is_marked_and_the_dry_land_is_not() {
+        let ground = Ground::world(1);
+        let lakes = Lakes::shared(ground.map());
+        let step = Ring::Fine.step_mm();
+        let side = Ring::Fine.side_mm();
+        // Un petit lac : du milieu d'une de ses cases, dans l'eau, vers l'est jusqu'à la rive.
+        let mut small: Vec<&Lake> = lakes.all.iter().collect();
+        small.sort_by_key(|lake| lake.cells.len());
+        let wet = |x: i64, y: i64| {
+            let level = lakes.level_mm(&ground, x, y);
+            level.is_some_and(|level| ground.height_mm(x, y) < level)
+        };
+        let (mut x, y) = (small.into_iter().flat_map(middles))
+            .find(|(x, y)| wet(*x, *y))
+            .unwrap();
+        while wet(x, y) {
+            x += step;
+        }
+        let (cx, cy) = (x.div_euclid(side), y.div_euclid(side));
+        let never = AtomicBool::new(false);
+        let made = |cx: i64| {
+            let bare = ground.tile(Ring::Fine, cx, cy, &never).unwrap();
+            let mut tile = ground.tile(Ring::Fine, cx, cy, &never).unwrap();
+            let key = (Ring::Fine, cx, cy);
+            assert!(flood(&lakes, &ground, key, &mut tile, &never));
+            (bare, tile)
+        };
+        let (bare, tile) = made(cx);
+        // Le monde se ferme : la marque s'arrête et le dit.
+        let closing = AtomicBool::new(true);
+        let mut cut = ground.tile(Ring::Fine, cx, cy, &never).unwrap();
+        let key = (Ring::Fine, cx, cy);
+        assert!(!flood(&lakes, &ground, key, &mut cut, &closing));
+        assert!(tile.heights == bare.heights && tile.map_b == bare.map_b);
+        let (mut under, mut bank, mut dry) = (0, 0, 0);
+        for at in 0..POINTS * POINTS {
+            let (i, j) = ((at % POINTS) as i64, (at / POINTS) as i64);
+            let level = lakes.level_mm(&ground, cx * side + i * step, cy * side + j * step);
+            let over = level.map_or(f32::INFINITY, |level| {
+                tile.heights[at] - metres_of(level.into())
+            });
+            let (before, after) = (damp(&bare, at), damp(&tile, at));
+            assert!(before >= 0.0);
+            // Hauteur, ruissellement et roche ne bougent jamais.
+            assert!(bare.map_a[at * 16..at * 16 + 4] == tile.map_a[at * 16..at * 16 + 4]);
+            assert!(bare.map_a[at * 16 + 8..at * 16 + 16] == tile.map_a[at * 16 + 8..at * 16 + 16]);
+            if over < -0.001 {
+                let bed = -1.0 - (-over / DEEP).min(1.0);
+                assert!((after - bed).abs() < 0.01, "{after} à {over} m de l'eau");
+                under += 1;
+            } else if over > SOAK {
+                assert_eq!(before.to_bits(), after.to_bits());
+                dry += 1;
+            } else if over > 0.001 && after < 0.0 {
+                assert!(after > -1.0, "{after} à {over} m de l'eau");
+                bank += 1;
+            }
+        }
+        assert!(under > 0 && bank > 0 && dry > 0, "{under} {bank} {dry}");
+        // Les deux voisins écrivent la même chose à leur bord commun.
+        let (_, east) = made(cx + 1);
+        for j in 0..POINTS {
+            let (here, there) = (damp(&tile, (j + 1) * POINTS - 1), damp(&east, j * POINTS));
+            assert!((here - there).abs() < 0.01, "{here} contre {there}");
+        }
+    }
+
+    /// La mer garde sa carte : le premier morceau noyé trouvé loin de tout lac.
+    #[test]
+    fn the_sea_bed_is_left_alone() {
+        let ground = Ground::world(1);
+        let lakes = Lakes::shared(ground.map());
+        let side = Ring::Fine.side_mm();
+        let across = i64::from(WIDTH_MM) / side;
+        let (cx, cy) = (0..i64::from(DEPTH_MM) / side)
+            .flat_map(|cy| (0..across).step_by(8).map(move |cx| (cx, cy)))
+            .find(|(cx, cy)| {
+                let deep = ground.height_mm(cx * side + side / 2, cy * side + side / 2) < -15_000;
+                let at = [cx * side, cy * side];
+                deep && (lakes.all.iter())
+                    .all(|lake| gap(lake.corner, lake.size, at) > 4 * side * side)
+            })
+            .unwrap();
+        let never = AtomicBool::new(false);
+        let bare = ground.tile(Ring::Fine, cx, cy, &never).unwrap();
+        let mut tile = ground.tile(Ring::Fine, cx, cy, &never).unwrap();
+        let key = (Ring::Fine, cx, cy);
+        assert!(flood(&lakes, &ground, key, &mut tile, &never));
+        assert!(tile.map_a == bare.map_a && tile.map_b == bare.map_b);
+    }
+
+    /// Des rives droites, de presque plates à raides, aux deux pas du sol : la marque descend du bord au sec
+    /// sans marche, et s'arrête à trois mètres au plus.
+    #[test]
+    fn a_shore_dries_without_a_step() {
+        for ring in [Ring::Fine, Ring::Middle] {
+            let pace = metres_of(ring.step_mm());
+            let apron = reach(pace);
+            let count = (12.0 / pace) as i64;
+            let wide = count + 2 * apron;
+            for slope in [0.01, 0.05, 0.17, 0.38, 1.0] {
+                // Le bord de l'eau est à quatre mètres et des poussières du premier point relevé.
+                let away = |i: i64| (i - apron) as f32 * pace - 4.1;
+                let over: Vec<f32> = (0..(2 * apron + 1) * wide)
+                    .map(|at| slope * away(at % wide))
+                    .collect();
+                let line: Vec<f32> = (0..count)
+                    .map(|i| by_lake(&over, wide, apron * wide + apron + i, pace))
+                    .collect();
+                for (i, pair) in line.windows(2).enumerate() {
+                    let (near, far) = (pair[0], pair[1]);
+                    assert!(far <= near + 1e-3, "pente {slope} : {near} puis {far}");
+                    let most = pace * (1.0 / SOAK_REACH + slope / DEEP) + 1e-3;
+                    assert!(
+                        near - far <= most,
+                        "pente {slope}, point {i} : {near} puis {far}"
+                    );
+                }
+                for (i, wet) in line.iter().enumerate() {
+                    let away = away(i as i64 + apron);
+                    assert_eq!(*wet >= 1.0, away <= 0.0);
+                    assert!(away < SOAK_REACH || *wet == 0.0);
+                }
+            }
+        }
+    }
+
+    /// Où regarder : par lac de la graine 1, sa rive la plus douce et la plus raide, sur 40 m. Une ligne `RIVE`
+    /// chacune : place au bord (m), cap vers l'eau (degrés, de l'est vers le sud), profondeurs à 5, 10, 20 et 40 m.
+    #[test]
+    #[ignore = "one world: run in release"]
+    fn lake_shores_to_look_at() {
+        let ground = Ground::world(1);
+        let lakes = Lakes::shared(ground.map());
+        for (number, lake) in lakes.all.iter().enumerate() {
+            let mut shores: Vec<(f64, String)> = Vec::new();
+            for (x, y) in middles(lake) {
+                let deep = |x: i64, y: i64| {
+                    let level = lakes.level_mm(&ground, x, y);
+                    level.map_or(-1.0, |level| {
+                        f64::from(level - ground.height_mm(x, y)) / 1_000.0
+                    })
+                };
+                // Les quatre points cardinaux : de l'eau de cette case vers la rive, 60 m au plus.
+                for (turn, (i, j)) in [(1, 0), (0, 1), (-1, 0), (0, -1)].into_iter().enumerate() {
+                    let at = |mm: i64| deep(x + i * mm, y + j * mm);
+                    let Some(edge) = (1..60).map(|m| m * 1_000).find(|mm| at(*mm) <= 0.0) else {
+                        continue;
+                    };
+                    let depths = [5_000, 10_000, 20_000, 40_000].map(|mm| at(edge - mm));
+                    if at(0) > 0.0 && depths.iter().all(|deep| *deep > 0.0) {
+                        let (x, y) = ((x + i * edge) / 1_000, (y + j * edge) / 1_000);
+                        let course = (turn * 90 + 180) % 360;
+                        let line = format!("RIVE {number} {x},{y} cap {course} : {depths:.1?} m");
+                        shores.push((depths[2], line));
+                    }
+                }
+            }
+            shores.sort_by(|a, b| a.0.total_cmp(&b.0));
+            for (_, line) in shores.first().iter().chain(&shores.last()) {
+                println!("{line}");
+            }
+        }
     }
 
     #[test]

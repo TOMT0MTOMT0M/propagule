@@ -139,7 +139,8 @@ vec3 open_grain(vec2 at) {
 }
 
 // Une rive à `over` mètres au-dessus de la mer : part de la rive, galets, vase, laisse. Le haut de la
-// plage, la crête de galets et la laisse ondulent chacun à leur façon : aucune bande constante.
+// plage, la crête de galets et la laisse ondulent chacun à leur façon : aucune bande constante. La mer ne
+// jette rien loin d'elle : passé une soixantaine de mètres, un sol à la hauteur de la laisse n'en porte pas.
 // `open_beach`, `open_country` et `open_weights` ont leur double dans `soil.gd` ; `soil_proof.gd` les compare.
 vec4 open_beach(float over, vec4 coast, vec3 grain) {
 	float near = smoothstep(0.03, 0.12, coast.w);
@@ -153,7 +154,8 @@ vec4 open_beach(float over, vec4 coast, vec3 grain) {
 	float ridge = smoothstep(0.30, 0.75, up) * 0.34 - 0.12;
 	float stones = smoothstep(0.40, 0.66, coast.y + ridge + grain.x * 0.75 + grain.y * 0.55 + grain.z * 0.20);
 	float off = (up - 0.46 - grain.x * 0.36 - grain.y * 0.10) / 0.045;
-	float wrack = exp(-off * off) * smoothstep(-0.12, 0.16, grain.y + grain.z * 0.4 + grain.x * 0.3);
+	float wrack = exp(-off * off) * smoothstep(-0.12, 0.16, grain.y + grain.z * 0.4 + grain.x * 0.3)
+			* smoothstep(0.16, 0.34, coast.w);
 	return vec4(part, stones * (1.0 - 0.85 * mud), mud, wrack * part * coast.x);
 }
 
@@ -268,12 +270,6 @@ void open_drench(inout float w[5], inout float grass, float pool) {
 	grass *= 1.0 - pool;
 }
 
-// Le fond d'une vasque, couvert de vase sombre dès qu'il est profond : sans elle, l'eau vue d'en haut n'est
-// qu'une tache sur un sable pâle.
-float open_bed(float damp) {
-	return 1.0 - 0.62 * smoothstep(1.02, 1.70, -damp);
-}
-
 // L'humidité que lit la teinte de l'herbe : la berge, négative dans la carte, est mouillée et non sèche.
 float open_moist(float damp) {
 	return damp >= 0.0 ? damp : mix(0.30, 0.75, smoothstep(0.0, 0.5, -damp));
@@ -322,7 +318,11 @@ float role_scale(int role) {
 	return max(round(scale * 3.2), 1.0) / 3.2;
 }
 
-// Les couches des rôles 0 (litière ou chaume), 3 (galets, ou gravier anguleux loin des rives) et 4 (sable,
+// La laisse de mer : 1, des rubans d'algues et d'herbes marines séchés (la couche du chaume) ; 0, les feuilles
+// mortes des bois, comme avant (`--wrack=leaves`).
+uniform float open_wrack_reed = 1.0;
+
+// Les couches des rôles 0 (litière, chaume ou laisse), 3 (galets, ou gravier anguleux loin des rives) et 4 (sable,
 // ou terre et vase) en ce point. Deux matières qui se partagent un rôle passent de l'une à l'autre sans
 // saut de teinte (`open_dye`) ; leur grain se mêle en mouchetures sur toute la transition.
 ivec3 open_layers(vec4 soil, vec4 cloak, vec2 cover, vec2 at) {
@@ -330,7 +330,9 @@ ivec3 open_layers(vec4 soil, vec4 cloak, vec2 cover, vec2 at) {
 			+ open_noise(at, vec2(40.0), vec2(47.0), OPEN_STEP) * 0.45;
 	float pick = 0.05 + 0.9 * fleck;
 	float beach = smoothstep(0.0, 0.25, soil.x);
-	return ivec3(cover.y * (1.0 - smoothstep(0.0, 0.1, soil.w)) > (cover.x + cover.y) * (1.0 - pick) ? 12 : litter_layer,
+	float wrack = smoothstep(0.0, 0.1, soil.w);
+	bool stalks = cover.y * (1.0 - wrack) > (cover.x + cover.y) * (1.0 - pick) || wrack * open_wrack_reed > pick;
+	return ivec3(stalks ? 12 : litter_layer,
 			beach > pick ? 3 : 10,
 			mix(1.0 - cloak.w, soil.z, beach) < pick ? 11 : silt_layer);
 }
@@ -348,13 +350,21 @@ vec3 open_mean(int layer) {
 // matière de près. La litière garde la sienne.
 vec3 open_dye(int role, vec3 color, vec4 soil, ivec3 picked) {
 	if (role == 0) {
+		float wrack = smoothstep(0.0, 0.15, soil.w);
 		if (picked.x == 12) {
 			// Le chaume : doré en pays sec, gris-brun ailleurs, sali par la terre qu'il couvre.
 			vec3 straw = mix(vec3(0.120, 0.098, 0.064), vec3(0.235, 0.178, 0.100), smoothstep(0.25, 0.95, open_lawn.z));
-			color *= mix(straw, open_earth.rgb, 0.22) / (open_mean(12) * site_soil * litter_tint);
+			straw = mix(straw, open_earth.rgb, 0.22);
+			// La laisse : rubans presque noirs, gris-beige là où le soleil les a blanchis, par paquets.
+			float reed = wrack * open_wrack_reed;
+			if (reed > 0.0) {
+				float faded = smoothstep(0.40, 0.72, open_noise(open_spot, vec2(1.7), vec2(11.0), OPEN_STEP));
+				straw = mix(straw, mix(vec3(0.052, 0.042, 0.030), vec3(0.150, 0.128, 0.098), faded), reed);
+				wrack -= reed;
+			}
+			color *= straw / (open_mean(12) * site_soil * litter_tint);
 		}
-		// La laisse : algues et bois flotté, sombres.
-		return color * mix(vec3(1.0), vec3(0.50, 0.50, 0.40), smoothstep(0.0, 0.15, soil.w));
+		return color * mix(vec3(1.0), vec3(0.50, 0.50, 0.40), wrack);
 	}
 	if (role == 1) {
 		// Le lichen de la toundra : croûtes pâles, et par taches la mousse rousse et l'arbrisseau ras.
@@ -385,14 +395,31 @@ float open_clods(vec2 at) {
 	return smoothstep(0.30, 0.70, lump);
 }
 
+// Part du fond et de la berge clairs d'une vasque ou d'un lac : 1, ou 0 pour ceux d'avant, presque noirs partout (`--pool-bed=off`).
+uniform float open_bed_lit = 1.0;
+
 // Sa teinte avant que l'eau la fonce : un brun terne, à peine teinté par la terre du pays, presque noir au ras de
-// l'eau (`damp` = -1) et plus clair vers l'herbe. `color` : le sol dessous, dont elle garde le grain.
+// l'eau (`damp` = -1) et plus clair vers l'herbe. Une terre déjà sombre fonce deux fois moins : l'eau qui la
+// trempe la noircit encore ensuite. `color` : le sol dessous, dont elle garde le grain.
 vec3 open_mire(vec3 color, float clod, float damp) {
 	const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 	float land = max(dot(open_earth.rgb, LUMA), 0.001);
 	float grain = clamp(dot(color, LUMA) / land, 0.35, 1.70);
 	vec3 umber = mix(vec3(1.17, 0.98, 0.80) * land, open_earth.rgb, 0.25);
-	return umber * grain * mix(1.10, 0.45, smoothstep(0.35, 1.0, -damp)) * (0.65 + 0.70 * clod);
+	float edge = mix(mix(0.45, 0.85, open_bed_lit), 0.45, smoothstep(0.09, 0.24, land));
+	return umber * grain * mix(1.10, edge, smoothstep(0.35, 1.0, -damp)) * (0.65 + 0.70 * clod);
+}
+
+// Part du fond mat sous l'eau : 1, ou 0 pour le fond d'avant, qui luisait au soleil (`--matte-bed=off`).
+uniform float open_bed_matte = 1.0;
+
+// Le fond d'une vasque ou d'un lac, couvert de vase dès qu'il est profond : sans elle, l'eau vue d'en haut n'est qu'une tache
+// sur un sable pâle. Une terre sombre, déjà foncée par l'eau, n'en perd qu'un cinquième : plus, l'eau vue d'en
+// haut est noire au lieu de laisser voir son fond.
+float open_bed(float damp) {
+	float pale = smoothstep(0.09, 0.24, dot(open_earth.rgb, vec3(0.2126, 0.7152, 0.0722)));
+	float least = mix(0.38, 0.80, open_bed_lit * (1.0 - pale));
+	return 1.0 - (1.0 - least) * smoothstep(1.02, 1.70, -damp);
 }
 
 // Le pied du pré : là où l'herbe est sèche, la mousse laisse voir chaume et terre.
