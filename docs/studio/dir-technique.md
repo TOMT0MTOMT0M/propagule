@@ -1,15 +1,18 @@
 # Tableau de `dir-technique`
 
-## État au 27/12/2026, 2 h 20
+## État au 27/12/2026, 3 h 50
 
 Fait foi avant tout ce qui suit. Note de reprise complète : `out/essaim/dir-technique/REPRISE.md`.
 
 - **Film de présentation : livré** (32 plans, 2 min 53). File de tournage et montage par cette direction ; bilan : [bilan-film-2026-12-26.md](bilan-film-2026-12-26.md). Remonté depuis les prises après le ménage : son identique, images identiques à la compression près.
-- **Version jouable : `4ad71df`**, ronde PASS (27/12, 2 h 13), 28 captures regardées, rien de cassé, DLL posée (`8fa86c5705a9`). Dedans, en plus de `f189c0a` : réglage du gel (`134f84e`), espèces gardées (`998869f`), eau remuée (`ff408bd`), nuages lointains (`7f35385`), empreintes (`ae45a4a`), nuit (`89cb78c`), son de la planète (`3199553`, `a7919a2`). Les captures ne montrent que les empreintes ; le reste est prouvé par ses lots.
-- **Défaut dans cette version** : un corps né au-dessus de 140 m d'altitude est enfoui sous le sol (sous -60 m, il flotte), voyage et partie reprise compris. Prouvé sans fenêtre, pas vu en jeu ; correction en cours, relue par `dir-creatures`.
+- **Version jouable : `dd6bd08`**, ronde PASS (27/12, 3 h 44), 32 captures regardées, rien de cassé, DLL posée (`c7e13332d6b6`). En plus de `4ad71df` : pose du joueur et des bêtes par le pont (`f57956f`), corps qui trouve son sol à toute altitude (`37af205`, jamais vu en jeu sur une montagne), socle des parties entre amis (`9a686f3`).
+- **La ronde joue le monde ouvert** (`dd6bd08`) : nage, plongée, course à travers un recentrage, nuit ; 44 s de plus, une image seulement si le jeu confirme le fait. Pas jouées : aube, pluie, plongée en mer.
+- **Défauts vus aux captures** : de nuit, corps du joueur presque noir et étoiles dans la brume de l'horizon (`dir-monde` corrige les deux).
 - **Fenêtres : une seule depuis 22 h 04**, jusqu'au retour de Tom (erreur du pilote de la carte : [verifier-et-lancer.md](../technique/verifier-et-lancer.md), « Alerte du 26/12 »). Une seule file aussi, par ordre d'arrivée (`d9cab90`).
 - **File des compilations** (décision 205, `92768de`, `6818e44`) : un tour par direction, passages courts d'abord, ronde devant tout, dépassement du double écrit au journal. De 23 h 34 à 23 h 39 : 14 passages, 3 min d'attente en moyenne, 6 min 25 au plus (31 min avant). La troisième place à côté d'une fenêtre n'a pas encore été vue en vrai.
-- **Prochaine ronde** : pose des bêtes en Rust (relue, `juge` passé, dernière suite en attente), naissance en altitude, boire (`dir-jeu`).
+- **Prochaine ronde** : boire (`dir-jeu`), puis mort et R6 (`dir-creatures`).
+- **En cours** : tests longs lancés pour la première fois (`f024769`, la faune d'abord) ; emprunts à déclarer et trois hachages à remplacer ; grain de l'ombre du soleil sur les corps en course (filtre laissé au réglage par défaut de Godot).
+- **Files** : captures compressées toutes seules (`5907195`) ; tickets rafraîchis à l'heure réelle (`e67761b`) ; une petite fenêtre passe devant, jamais à côté (`81ab746`) ; annonce de la ronde gardée entre ses parcours (`ff4d609`) ; place à part pour un passage sans fenêtre ni compilation (`720d986`).
 - **Image bloquée en course** : cause trouvée (verrou du tri partagé entre fils), réglage `134f84e` gardé : 7 gels en 302 s sans lui, aucun en 438 s avec, sous charge. Pas expliqués : deux arrêts de 26 et 44 s. [image-bloquee.md](../technique/image-bloquee.md).
 - **Dix agents par direction** (décision 208) : une copie par lot assemblé, plancher de disque dans la file Rust (80 Go), `COPIE: OUI|NON` dans `machine.sh` (`5f04327`).
 - **Antivirus mesuré** : moins d'une seconde sur une petite compilation, 15 à 45 s sur une copie neuve. Pas le goulot ; exclure des dossiers est à Tom, rien n'est touché.
