@@ -6,6 +6,10 @@
 uniform bool sky_baked = false;
 uniform sampler2D sky_ray : filter_linear, repeat_disable;
 uniform sampler2D sky_haze : filter_linear, repeat_disable;
+// Ce que l'air du pays porte de poussière et d'humidité (`world/open_air.gd`) ; 1 partout ailleurs.
+uniform vec3 site_dust = vec3(1.0);
+// Et ce qu'il fait à son bleu : rien à l'horizon, tout à 14 degrés de haut.
+uniform vec3 site_ray = vec3(1.0);
 // Soleil près de l'horizon : ce que le bas du ciel, loin de lui, prend au ciel plus haut (`weather/open_sky.gd`).
 // À 0, partout ailleurs que dans le monde ouvert, rien ne change.
 uniform float low_sky = 0.0;
@@ -29,7 +33,8 @@ vec3 sky_air(vec3 dir, vec3 sun, int steps) {
 	vec2 size = vec2(textureSize(sky_ray, 0));
 	vec2 at = vec2(mu * 0.5 + 0.5, sqrt(clamp((dir.y - 0.004) / 0.996, 0.0, 1.0)));
 	at = (at * (size - 1.0) + 0.5) / size;
-	return sky_shade(textureLod(sky_ray, at, 0.0).rgb, textureLod(sky_haze, at, 0.0).rgb, mu);
+	vec3 blue = mix(vec3(1.0), site_ray, clamp(dir.y * 4.0, 0.0, 1.0));
+	return sky_shade(textureLod(sky_ray, at, 0.0).rgb * blue, textureLod(sky_haze, at, 0.0).rgb * site_dust, mu);
 }
 
 // Le calcul ne suit qu'un rebond : loin du soleil, l'ombre de la Terre y tombe de moitié en trois degrés. En

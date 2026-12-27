@@ -36,6 +36,7 @@ const SaveFile := preload("res://game/save_file.gd")
 const RibbonPilot := preload("res://world/ribbon_pilot.gd")
 const RibbonWalk := preload("res://world/ribbon_walk.gd")
 const OpenCamera := preload("res://world/open_camera.gd")
+const OpenAir := preload("res://world/open_air.gd")
 const OpenSea := preload("res://world/open_sea.gd")
 const OpenSky := preload("res://weather/open_sky.gd")
 const OpenClouds := preload("res://weather/open_clouds.gd")
@@ -345,6 +346,9 @@ func _wake(saved: Dictionary) -> void:
 	if options.get("night-sky", "") != "off":
 		_light.sky = OpenSky.new(_seed, land._dome, _light)
 		add_child(_light.sky)
+	if OpenAir.wanted(options.get("country-air", "")):
+		_light.country = OpenAir.new(land, ground.soil_maps.climate)
+	ground.soil_maps.climate = PackedByteArray()
 	if OpenClouds.wanted(options.get("clouds", "")):
 		_clouds = OpenClouds.new(_seed, _light)
 		_clouds.bind(land._dome)
@@ -616,6 +620,8 @@ func _process(delta: float) -> void:
 	_moves.follow(step)
 	_heed_weather(step)
 	_light.day = _life.now.get("day", 1)
+	if _light.country != null:
+		_light.country.follow(Vector2(place_mm()) / 1000.0, step)
 	_light.apply(_life.hour())
 	_camera.follow(step, player, _life.is_resting(), false, _pilot != null, _time, 0.0)
 	_look_under(step)

@@ -181,6 +181,8 @@ var lawn: ImageTexture
 ## Terre nue du pays (couleur), mousse ou lichen ; ce qui la couvre : litière, chaume, pierres, sable.
 var earth: ImageTexture
 var cloak: ImageTexture
+## Climat de la carte du monde (température, eau, lumière, biome), que l'air du pays prend une fois (`open_air.gd`).
+var climate := PackedByteArray()
 
 var _map: Object
 var _images: Array[Image] = []
@@ -216,6 +218,7 @@ func poll() -> bool:
 			return false
 		_fields.append(_map.call("overview", _fields.size()))
 		if _fields.size() == FIELDS:
+			climate = _fields[1]
 			_map = null
 			_task = WorkerThreadPool.add_task(_bake.bind(_fields, _made, _shown), true, "soil maps")
 			_fields = []

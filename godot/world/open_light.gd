@@ -42,6 +42,8 @@ var _pierces := "--rain-sky=thin" in OS.get_cmdline_user_args()
 ## Le ciel de nuit (`weather/open_sky.gd`), s'il y en a un, et le jour qu'il est.
 var sky: Node
 var day := 1
+## L'air du pays (`open_air.gd`) ; nul, celui d'avant.
+var country: RefCounted
 var _hour := 0.0
 var _turned := INF
 ## L'air du jour, que la nuit efface et que l'aube doit rendre.
@@ -51,6 +53,8 @@ var _air_power := 1.0
 func take_day() -> void:
 	_air_power = _land._environment.ambient_light_energy
 	super()
+	if country != null:
+		country.take()
 
 
 func apply(hour: float, rise := 0.0) -> void:
@@ -75,6 +79,8 @@ func apply(hour: float, rise := 0.0) -> void:
 		_land._sun.light_specular = 1.0 - closed
 	if sky != null and height_at(hour) < MOON_LAMP:
 		_land._sun.light_energy *= sky.moon_light(sky.moon_age(sky._seed, day), hour)
+	if country != null:
+		country.apply(hour, height_at(hour), night, sky)
 	if sky != null:
 		sky.follow(day, hour)
 
@@ -100,7 +106,7 @@ func height_at(hour: float) -> float:
 		return 5.0 - DAWN_PACE * (3.0 - hour)
 	if hour >= 2.0:
 		return -9.0 + DAWN_PACE * pow(maxf(hour - DAWN_STEADY + DAWN_EASE, 0.0), 2.0) / (2.0 * DAWN_EASE)
-	return lerpf(5.0, 3.0, hour) + NOON * sin(PI * hour)
+	return lerpf(5.0, 3.0, hour) + (NOON if country == null else NOON + country.noon) * sin(PI * hour)
 
 
 ## L'éclairage global reste allumé toute la nuit : `open_sky.gd` met l'air de nuit dans la carte qu'il lit.
