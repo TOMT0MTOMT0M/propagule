@@ -1,19 +1,19 @@
 # Tableau de `dir-technique`
 
-## État au 27/12/2026, 3 h 50
+## État au 27/12/2026, 5 h
 
 Fait foi avant tout ce qui suit. Note de reprise complète : `out/essaim/dir-technique/REPRISE.md`.
 
 - **Film de présentation : livré** (32 plans, 2 min 53). File de tournage et montage par cette direction ; bilan : [bilan-film-2026-12-26.md](bilan-film-2026-12-26.md). Remonté depuis les prises après le ménage : son identique, images identiques à la compression près.
-- **Version jouable : `dd6bd08`**, ronde PASS (27/12, 3 h 44), 32 captures regardées, rien de cassé, DLL posée (`c7e13332d6b6`). En plus de `4ad71df` : pose du joueur et des bêtes par le pont (`f57956f`), corps qui trouve son sol à toute altitude (`37af205`, jamais vu en jeu sur une montagne), socle des parties entre amis (`9a686f3`).
+- **Version jouable : `4b521d4`**, ronde PASS (27/12, 4 h 57), 32 captures regardées, rien de cassé, DLL posée (`332f85398de7`). En plus de `dd6bd08` : boire (`422a727`), page de lignée (`7250e4d`), corps mort (`166b747`), têtes (`f373f62`), nuit lisible (`98ccc7f`), emprunts (`27571df`). Planète version 8 : une partie en cours ouvre une vie neuve. Le parcours ne montre ni vasque bue, ni corps mort, ni page de lignée.
 - **La ronde joue le monde ouvert** (`dd6bd08`) : nage, plongée, course à travers un recentrage, nuit ; 44 s de plus, une image seulement si le jeu confirme le fait. Pas jouées : aube, pluie, plongée en mer.
-- **Défauts vus aux captures** : de nuit, corps du joueur presque noir et étoiles dans la brume de l'horizon (`dir-monde` corrige les deux).
+- **Défauts vus aux captures** : de nuit, corps du joueur encore trop noir ; hautes herbes proches pliées en angles nets (dits à `dir-monde`). Corps morts à longues pattes mal couchés (`dir-creatures` reprend).
 - **Fenêtres : une seule depuis 22 h 04**, jusqu'au retour de Tom (erreur du pilote de la carte : [verifier-et-lancer.md](../technique/verifier-et-lancer.md), « Alerte du 26/12 »). Une seule file aussi, par ordre d'arrivée (`d9cab90`).
 - **File des compilations** (décision 205, `92768de`, `6818e44`) : un tour par direction, passages courts d'abord, ronde devant tout, dépassement du double écrit au journal. De 23 h 34 à 23 h 39 : 14 passages, 3 min d'attente en moyenne, 6 min 25 au plus (31 min avant). La troisième place à côté d'une fenêtre n'a pas encore été vue en vrai.
-- **Prochaine ronde** : boire (`dir-jeu`), corps mort (`166b747`) et têtes (`f373f62`, `dir-creatures`), une fois leur lint passé ; R6 ensuite.
-- **Bêtes qui tournent sur place** : `everywhere_ten_minutes` échoue au Puits rouge, planète 2 (1 cas sur 20). Un agent cherche la cause.
+- **Prochaine ronde** : correctif des bêtes aux cent pas (`tremble`), R6 et ailes (`dir-creatures`), confort (`dir-jeu`), nuages en marche si le troisième essai passe.
+- **Bêtes qui tournent sur place** : cause trouvée, un talus longé sans jamais renoncer, depuis `0ae62d5` au moins. Correctif prêt (`tremble.patch`), trois relectures en cours.
 - **Consigne à tout agent** : ne jamais afficher l'environnement du terminal, ni une variable en KEY, TOKEN, SECRET ou PASSWORD, y compris dans un journal.
-- **En cours** : tests longs (`f024769`), la faune sur dix planètes passe (69 s), le reste continue par morceaux.
+- **En cours** : tests longs sur `4b521d4`. Sur `dd6bd08` : 22 réussis sur 30, un échec (les bêtes ci-dessous), sept pas joués.
 - **Emprunts déclarés** (`27571df`) : huit sources de plus dans `THIRD_PARTY.md`, avis livrés avec le jeu (`godot/THIRD_PARTY_NOTICES.txt`), trois hachages remplacés. Restent : les en-têtes de `godot/landscape/` après le lot de `dir-monde` ; la licence de nimitz (bruit de la houle), que l'écran des crédits dit « à confirmer » ; à l'export Steam, embarquer le `.txt` et ajouter les avis des composants de Godot.
 - **Grain sur les corps en course : aucun réglage d'ombre n'y suffit**, rien n'est posé. Mesures et correctif de côté dans `out/essaim/dir-technique/grain-ombre/`. Piste transmise à `dir-creatures` : la voile est posée par une texture, FSR 2 ne la voit pas bouger.
 - **À chercher** : sur le globe, stries fines sur la glace dès le deuxième lancement, relief lisse au premier (cache `user://satellite/` soupçonné ; `emprunts/zoom-glace.png`).
