@@ -21,20 +21,20 @@ Nombre de lignes, recompté le 27 décembre à 3 h. Le tableau des fichiers 01 �
 
 | Section | ✅ | 🟧 | ⬜ | ❌ | Total |
 |---|---|---|---|---|---|
-| 1. Sélection des idées | 34 | 33 | 8 | 0 | 75 |
-| 2. Études | 36 | 39 | 5 | 0 | 80 |
-| 3. Audits | 13 | 10 | 0 | 0 | 23 |
+| 1. Sélection des idées | 28 | 39 | 8 | 0 | 75 |
+| 2. Études | 34 | 41 | 5 | 0 | 80 |
+| 3. Audits | 11 | 12 | 0 | 0 | 23 |
 | 4. Propositions | 43 | 48 | 38 | 0 | 129 |
-| 5. Specs | 28 | 10 | 2 | 0 | 40 |
+| 5. Specs | 27 | 11 | 2 | 0 | 40 |
 | 6. Décisions | 9 | 7 | 0 | 0 | 16 |
 | 7. Demandes de Tom | 7 | 11 | 0 | 0 | 18 |
-| Ajouts de Tom du 22 décembre | 4 | 6 | 0 | 0 | 10 |
+| Ajouts de Tom du 22 décembre | 3 | 7 | 0 | 0 | 10 |
 | Retours de l'essai du 22 au soir | 8 | 18 | 1 | 0 | 27 |
 | Chantiers des 26 et 27 décembre | 18 | 28 | 12 | 0 | 58 |
-| **Total à suivre** | **200** | **210** | **66** | **0** | **476** |
+| **Total à suivre** | **188** | **222** | **66** | **0** | **476** |
 | Optimisation, reportée | 0 | 6 | 2 | 0 | 8 |
 | Annulées | 0 | 0 | 0 | 46 | 46 |
-| **Toutes les lignes** | **200** | **216** | **68** | **46** | **530** |
+| **Toutes les lignes** | **188** | **228** | **68** | **46** | **530** |
 
 ## Tri du 27 décembre, 3 h
 
@@ -123,12 +123,12 @@ Les 295 lignes ouvertes ont été triées par quatre agents, dans le code, les c
 | État | Idée | Preuve |
 |---|---|---|
 | ✅ | P1 Vent à plusieurs échelles | `wind.gdshaderinc` ; bruissement des feuilles selon le vent (`world_ambience.gd` `leaves`, joué sur la rive) |
-| ✅ | P2 Caustiques (reflets occultés par la berge, passe 6) | `landscape/shaders/water.gdshader` (caustiques) |
+| 🟧 | P2 Caustiques (reflets occultés par la berge, passe 6) | `landscape/shaders/water.gdshader` (caustiques) (27/12, relevé de `dir-monde` : vrai sur l'ancienne rive ou dans le paysage seulement, pas dans le monde ouvert ; voir [fait / manquant](monde/rendu-realiste-fait-manquant.md)) |
 | ✅ | P3 Eau qui absorbe | `water.gdshader` (`absorb`) |
-| ✅ | P4 Reflets du ciel | `water.gdshader` (`reflection_steps`) |
-| ✅ | P5 Sol sec, mouillé, boueux | `terrain.gdshader`, `weather.gdshaderinc` |
-| ✅ | P6 Pluie et pas dans l'eau | `landscape/splash.gd`, ondes (`trail.gd`), son de pas dans l'eau (`shore_stage.gd` `_carry`) |
-| ✅ | P7 Ombres de nuages | `cloud_light.gdshaderinc`, inclus dans les matières du paysage |
+| 🟧 | P4 Reflets du ciel | `water.gdshader` (`reflection_steps`) (27/12, relevé de `dir-monde` : vrai sur l'ancienne rive ou dans le paysage seulement, pas dans le monde ouvert ; voir [fait / manquant](monde/rendu-realiste-fait-manquant.md)) |
+| 🟧 | P5 Sol sec, mouillé, boueux | `terrain.gdshader`, `weather.gdshaderinc` (27/12, relevé de `dir-monde` : vrai sur l'ancienne rive ou dans le paysage seulement, pas dans le monde ouvert ; voir [fait / manquant](monde/rendu-realiste-fait-manquant.md)) |
+| 🟧 | P6 Pluie et pas dans l'eau | `landscape/splash.gd`, ondes (`trail.gd`), son de pas dans l'eau (`shore_stage.gd` `_carry`) (27/12, relevé de `dir-monde` : vrai sur l'ancienne rive ou dans le paysage seulement, pas dans le monde ouvert ; voir [fait / manquant](monde/rendu-realiste-fait-manquant.md)) |
+| 🟧 | P7 Ombres de nuages | `cloud_light.gdshaderinc`, inclus dans les matières du paysage (27/12, relevé de `dir-monde` : vrai sur l'ancienne rive ou dans le paysage seulement, pas dans le monde ouvert ; voir [fait / manquant](monde/rendu-realiste-fait-manquant.md)) |
 | ✅ | P8 Feuilles translucides (feuille vive à contre-jour) | `leaf_light.gdshaderinc` |
 | ✅ | P9 Ciel et heure dorée | `sky.gdshader`, `glsl_clouds.gd` |
 | ✅ | P10 Nuit étoilée et Voie lactée (ciel unique, audit monde n° 10) | rive (`landscape/shaders/sky.gdshader`, `shore/night_sky.gd`) ; monde ouvert : lune à phases et étoiles (`d213e31`, `b061b1d`), suite en fin de fichier ; aurore et étoiles filantes sur la rive seulement |
@@ -157,7 +157,7 @@ Les 295 lignes ouvertes ont été triées par quatre agents, dans le code, les c
 | ✅ | Brins et feuilles mortes | couches `micro`, `litter` |
 | ✅ | Clignement et frissons des autres | la chasseuse cligne et regarde (`organs.gd`, `shore_stage.gd`) |
 | 🟧 | Branches et arbres qui plient | le vent fait bouger les arbres du monde ouvert (`trees/bark.gdshader`) ; ils ne plient pas au passage d'un corps (tri 27/12 : doublon de la ligne sur les pousseurs pour buissons et arbre abattu) |
-| ✅ | Nuages, horizon, relief lointain | `relief`, `canopy`, ombres de nuages (`cloud_light.gdshaderinc`) |
+| 🟧 | Nuages, horizon, relief lointain | `relief`, `canopy`, ombres de nuages (`cloud_light.gdshaderinc`) (27/12, relevé de `dir-monde` : vrai sur l'ancienne rive ou dans le paysage seulement, pas dans le monde ouvert ; voir [fait / manquant](monde/rendu-realiste-fait-manquant.md)) |
 | 🟧 | Grands vols, hordes au loin | troupeaux de trois à huit bêtes dans le monde ouvert (`cacd4fd`) ; ni vols, ni hordes au loin (tri 27/12 : à lancer, dir-monde, petite vie) |
 | 🟧 | Sons fins selon la taille | pas selon le sol et la masse, galets compris (`e018438`), pas des troupeaux (`60a5e92`) ; jamais écoutés (tri 27/12 : à lancer, dir-son, bruits fins selon la taille) |
 
@@ -253,7 +253,7 @@ Les fichiers **31 à 38** (descendants, mutations, voler, nager, prédateurs, vi
 | ✅ | 2 Teintes par touffes et zones | `ground.gdshaderinc`, `grass.gdshader` |
 | ✅ | 3 Occlusion analytique sous la créature | `terrain.gdshader` l. 204 |
 | 🟧 | 4 Vraies matières de créature avec LOD (audit monde n° 4) | `living_skin.gd` sur tout corps ; niveaux de détail du maillage, branchés dans le monde ouvert (`fbfd1d1`, `b23fbdf`), gain non mesuré ; les peaux « font jouet » (décision 186) (tri 27/12 : fusion, lot 1, dir-creatures) |
-| ✅ | 5 Brume structurée | `mist.gdshader` |
+| 🟧 | 5 Brume structurée | `mist.gdshader` (27/12, relevé de `dir-monde` : vrai sur l'ancienne rive ou dans le paysage seulement, pas dans le monde ouvert ; voir [fait / manquant](monde/rendu-realiste-fait-manquant.md)) |
 | 🟧 | 7 Transmittance et peau mouillée (P25, peau qui sèche) | `skin.gdshader`, `creature.gd` : mouillée par la pluie et la nage, sèche du dos au ventre ; fait et vu sur planche, stade à moitié sec peu lisible, non essayé en jeu (tri 27/12 : fusion, lot 1, dir-creatures) |
 | 🟧 | 8 Absorption cumulée entre corps | alpha prémultiplié dans `cell.gdshader`, pas d'absorption vraie (tri 27/12 : gelé, cellule fermée) |
 | ⬜ | 9 Réfraction du fond par les cellules | aucune lecture d'écran dans `cell.gdshader` (tri 27/12 : gelé, cellule fermée) |
@@ -325,7 +325,7 @@ Aucune règle Rust d'objet interactif n'existe. 🟧 = le décor est là, sans i
 
 | État | Lot | Preuve |
 |---|---|---|
-| ✅ | 1 La rivière vit | courant, écume, caustiques, anneaux, son de rivière, sur la rive |
+| 🟧 | 1 La rivière vit | courant, écume, caustiques, anneaux, son de rivière, sur la rive (27/12, relevé de `dir-monde` : vrai sur l'ancienne rive ou dans le paysage seulement, pas dans le monde ouvert ; voir [fait / manquant](monde/rendu-realiste-fait-manquant.md)) |
 | 🟧 | 2 Le sol raconte | `undergrowth.gd`, `splash.gd` ; non jugé à la main (tri 27/12 : doublon des lignes sur les traces de pas et l'eau touchée) |
 | 🟧 | 3 De vraies forêts | monde ouvert : forêts semées, jeunes feuillus, fougères de plusieurs âges, troncs couchés, souches (`80eceab`, `6934c3a`), pieds évasés (`da54721`, `juge` 7) ; arbres jugés 6/10, arbres morts sur pied semés, un sur quinze hors arbustes (`woods.rs`, `open_woods.gd`), pas vérifiés en image (tri 27/12 : à lancer, dir-monde, pied des troncs) |
 | 🟧 | 5 Premières actions | manger, boire, dormir, creuser les mottes ; ni pousser ni casser (tri 27/12 : doublon des lignes sur le galet, la pierre, la brindille et l'arbuste, et sur « Mordre, tuer, manger ») |
@@ -373,8 +373,8 @@ Aucune règle Rust d'objet interactif n'existe. 🟧 = le décor est là, sans i
 | ✅ | 1 Noirs et blancs du paysage | exposition 0,95, `SCREEN`, bloom 0 |
 | ✅ | 2 Pied de l'herbe | `grass.gdshader` (-0,04, `AO_LIGHT_AFFECT` 0,20) |
 | 🟧 | 3 Arbres à l'échelle | rameaux recomposés (`gpu_bake.gd`) ; non revu à l'image (tri 27/12 : doublon de la ligne sur les vraies forêts) |
-| ✅ | 5 Pluie fine | `rain.gdshader` 2 mm |
-| ✅ | 6 Neige en relief | surface déplacée et congères (`godot/snow/`) |
+| 🟧 | 5 Pluie fine | `rain.gdshader` 2 mm (27/12, relevé de `dir-monde` : vrai sur l'ancienne rive ou dans le paysage seulement, pas dans le monde ouvert ; voir [fait / manquant](monde/rendu-realiste-fait-manquant.md)) |
+| 🟧 | 6 Neige en relief | surface déplacée et congères (`godot/snow/`) (27/12, relevé de `dir-monde` : vrai sur l'ancienne rive ou dans le paysage seulement, pas dans le monde ouvert ; voir [fait / manquant](monde/rendu-realiste-fait-manquant.md)) |
 | ✅ | 7 Mousse sur trois axes | `solid.gdshader` |
 | ✅ | 8 Vraie rive | `water.gdshader` `edge` 0,12 |
 | 🟧 | 9 Nuit qui reste la nuit | rive : lune et liseré ; monde ouvert : nuages éteints avec le soleil, crépuscule continu (`d213e31`, `89cb78c`, `juge` 7,5/10) ; sous les arbres, pleine nuit plus claire que le crépuscule (tri 27/12 : fusion, lot 2, dir-monde) |
@@ -620,7 +620,7 @@ Les 15 organes étranges :
 | ✅ | Globaux `wx_*` dans `project.godot` | section `[shader_globals]` |
 | ✅ | Six événements rares | `director.gd` |
 | 🟧 | Règles portées en Rust | temps du jour tiré et froid en Rust ; règle de la météo du monde ouvert écrite ([spec 028](specs/028-meteo-du-monde-ouvert.md)), pas commitée (tri 27/12 : fusion, météo étape 1, dir-monde) |
-| ✅ | Météo ajoutée aux autres scènes | dans le paysage et sur l'ancienne rive ; **pas dans le monde ouvert**, toujours au sec |
+| 🟧 | Météo ajoutée aux autres scènes | dans le paysage et sur l'ancienne rive ; **pas dans le monde ouvert**, toujours au sec (27/12, relevé de `dir-monde` : vrai sur l'ancienne rive ou dans le paysage seulement, pas dans le monde ouvert ; voir [fait / manquant](monde/rendu-realiste-fait-manquant.md)) |
 
 ### 007 Déblocages
 
@@ -737,7 +737,7 @@ Reportée par Tom à la fin (décision 119), rouverte par lui le 26/12 pour une 
 
 | État | Élément | Ce qu'on trouve |
 |---|---|---|
-| ✅ | Neige volumétrique : épaisseur réelle, le corps s'y enfonce | `snow/snow.gd` : manteau à congères, surface déplacée près de la créature, enfoncement selon la masse ; ralentissement et coût à porter en Rust (`out/essaim/vague-10/besoins-pont.md`) |
+| 🟧 | Neige volumétrique : épaisseur réelle, le corps s'y enfonce | `snow/snow.gd` : manteau à congères, surface déplacée près de la créature, enfoncement selon la masse ; ralentissement et coût à porter en Rust (`out/essaim/vague-10/besoins-pont.md`) (27/12, relevé de `dir-monde` : vrai sur l'ancienne rive ou dans le paysage seulement, pas dans le monde ouvert ; voir [fait / manquant](monde/rendu-realiste-fait-manquant.md)) |
 | 🟧 | Neige détruite par la créature : sillon du corps, empreintes profondes, neige poussée et projetée, traces qui se recomblent sous la chute | fait et vu sur captures (`snow/snow_map.gd`, `spray.gd`) ; poudre au battement d'ailes et neige des branches peu visibles, boue et herbe : le corps couche l'herbe seulement (tri 27/12 : attend la météo (P13)) |
 | 🟧 | Ailes sans traversée du corps : collisions voiles/corps/sol au repos, au pliage et en vol | à moitié : aile fermée propre sur planche (`9d467f0`) ; contact à l'atterrissage et piqué corrigés depuis (`8409b11`, `a34a884`), sans preuve trouvée, 1,5 cm de traversée sous l'eau, rayons qui se croisent ; chantier en cours (`veil_cloth.gd`, `wing_pose.gd`) ; non revu en jeu (tri 27/12 : fusion, lot 2, dir-creatures) |
 | 🟧 | Voiles et peaux simulées comme un tissu : tension, plis, flottement au vent et à la vitesse, inertie au battement | ailes : fait et vu sur planche (`veil_cloth.gd`, `veil_rig.gd`, `wing.gdshader`) ; atterrissage et piqué à finir ; nageoires non simulées ; vent fort sur la rive à juger (tri 27/12 : fusion, lot 2, dir-creatures) |
