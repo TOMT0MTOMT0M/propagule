@@ -17,6 +17,8 @@ Béton, brique, mortier, tôle et fer rouillés du paysage. Décor seulement : a
 
 **Bruit.** Les motifs ne sont pas des images : ils se calculent à partir d'un volume de tirages de 32 cases de côté (`_roll()`, uniforme `dice`), fabriqué une fois au chargement. Les premiers essais tiraient chaque case dans le shader et coûtaient cinq à six fois plus.
 
+**Bruits de la terre du gîte.** `landscape/shaders/den_noise.gdshaderinc`, inclus par le seul `den_earth.gdshader` : bruit, cellules et relief calculés en volume, à la position du monde, donc sans étirement ni raccord sur les parois. Il lit le même volume `dice`, que `shelter.gd` lui donne. Limite : le bruit se répète toutes les 32 cases.
+
 **Terre du gîte.** Horizons du gravier clair à l'humus noir, cailloux pris à demi, suintements luisants, mousse près de l'entrée. Sous la souche : une motte, treize racines contre le plafond et 46 touffes de radicelles (`_root_plate`) ; ce décor ne compte ni dans les collisions ni dans la forme de l'abri. La peau du dedans suit des normales adoucies (`shell`, `calm`).
 
 ## Réglages

@@ -49,6 +49,8 @@ La couverture vient de l'emprise moyenne des feuillages, calculée sur les maill
 
 `forest_bench.tscn -- --biome=maquis --quality=2 --shots=<dossier>`, avec `--clumps` pour comparer arbustes seuls et bouquets, `--seeds=a,b` pour deux graines.
 
+Le sol du banc est `godot/landscape/trees/bench_ground.gdshader` : litière et mousse sous le bois, pré ailleurs. Banc d'essai seulement, posé par `forest_bench.gd`. `dry` (1 dans le maquis) donne la terre ocre, les cailloux et la paille ; `mark` peint le sol en rose pour le compter ; `far_shade` assombrit le sol sous le couvert au-delà du relais.
+
 Images de référence : `out/essaim/dir-son/maquis/final/` (5, 50 et 500 m) et `out/essaim/dir-son/maquis/avant-apres.jpg`.
 
 ## Limites

@@ -26,6 +26,7 @@ La planète à plat, aux teintes du satellite (`satellite/tints.gd`). Ma positio
 
 - « Aller au sol… » : cherche à moins de 500 m, puis à cinq lieux probables de la carte au plus ; un message le dit si rien n'est trouvé. Gravier, terre craquelée, cendre, neige et glace sont grisés : le monde ne les dessine pas encore.
 - « Aller au biome… » : la case à terre la plus proche, loin des lisières si possible.
+- Le dessin : `godot/world/debug/debug_map.gdshader` (teintes des biomes, ombrage du relief, mer, lacs, rivières), posé par `debug_map.gd`. `view_from` et `view_size` : la part de la carte montrée. La taille de la carte (1344 × 672) est écrite dans les deux fichiers : changer les deux.
 
 ## Créature
 

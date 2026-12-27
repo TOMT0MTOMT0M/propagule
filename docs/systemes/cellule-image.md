@@ -29,6 +29,8 @@ Chaque individu a sa nuance, près de celle de son espèce, un contour à lui (6
 ## Où est le code
 
 - `godot/shaders/cell.gdshader` : matières dans `field()`, numéro lu dans `v_rank.w` (dernier texel de `deform_tex`). Une seule matière est calculée par cellule.
+- `godot/shaders/food.gdshader` : la nourriture (goutte d'huile, miette, fibre, perle) et les petits effets (grain de lumière, anneau de prise, matière perdue, lambeau et nuage d'une cellule morte, sillage), un rectangle par élément. Posé par `cell_proof.gd` et `cell_remains.gd`, et par `kyste/basin.gd` pour les grains du bassin. `INSTANCE_CUSTOM` porte le hasard, l'avancement (digestion ou vie), le genre (0 à 9) et l'attrait ; `clock` l'anime. Ni jaune ni orangé dans les quatre nourritures : ces couleurs ont un sens.
+- `godot/shaders/glow.gdshader` : la lumière du vivant dans les zones sombres, un halo et quelques points qui clignotent. Posé par `cell_dusk.gd`, au plus 320 lueurs (`MAX_GLOWS`) ; `GLOWING_CELLS` (0,4) et `GLOWING_FOOD` (0,3) disent quelle part luit, `GLOWS` les teintes, froides.
 - `godot/scripts/cell_proof.gd` : `_matter_of` et `_tone_of` (mare tirée), `WILD_MATTER` (repli), `HUES` (bornes de teinte), `PLAYER_PIGMENT`.
 - `godot/game/lineages.gd` : teinte des lignées rivales.
 - `godot/scripts/cell_giants.gd` : silhouettes géantes au loin, sous le plan de jeu.
@@ -44,3 +46,21 @@ Chaque individu a sa nuance, près de celle de son espèce, un contour à lui (6
 - Dans les zones sombres, les teintes s'éteignent : on reconnaît la forme plus que la couleur.
 - Billes vertes, plastes et lignées rivales : vus sur planche, pas encore croisés en partie.
 - Fond : + 0,13 ms pour les quatre shaders (même mesure appariée) ; scripts `cell_dusk.gd` et `cell_proof.gd` pas mesurés ; le mouvement n'a été jugé que sur six images fixes d'une nage. De près, l'eau reste pauvre par endroits.
+
+## Les shaders du milieu sans soleil (scène d'essai)
+
+Rien de ceci n'est dans le jeu : seule la scène `godot/scenes/abyss_proof.tscn` (`godot/abyss/abyss_proof.gd`) s'en sert. Principe, passes et coût attendu : [perf/abyss-proof.md](../perf/abyss-proof.md). Tous sont dans `godot/abyss/`.
+
+| Shader | Ce qu'il dessine | Ce qui compte |
+|---|---|---|
+| `abyss_common.gdshaderinc` | rien : bruits, lecture de l'eau remuée (`agitation_at`), colonies du fond, couleurs d'émission | `FIELD_SPAN` et `AGITATION_TAU` sont recopiés dans `abyss_proof.gd` : changer les deux |
+| `cells.gdshader` | les quatre sortes de cellules, un rectangle chacune | dessiné deux fois : image nette, puis émission seule (`light_pass`) dans la carte de lumière |
+| `microbes.gdshader` | les minuscules, qui s'allument quand l'eau est remuée | même double passage (`light_pass`) |
+| `motes.gdshader` | la neige organique | ne luit jamais seule : son éclat est la lumière diffusée là où elle flotte |
+| `ground_bake.gdshader` | le fond, cuit une fois en 2048×2048 : hauteur, tapis pourpre, tapis vert, film rouge | coûteux exprès, il ne tourne que sur une image ; se répète tous les 200 µm (`GROUND_SPAN`) |
+| `ground.gdshader` | le fond à l'écran, éclairé par la pente de la lumière diffusée | lit la carte cuite (`ground_tex`) |
+| `field_stamp.gdshader` | la marque d'une nageuse dans le champ d'agitation | force par instance, tirée de la vitesse |
+| `field_fade.gdshader` | l'oubli de ce champ, tiré vers zéro à chaque image | `forget`, calculé avec `AGITATION_TAU` (1,1 s) |
+| `field_glow.gdshader` | la lueur de l'eau remuée et des colonies, versée dans la carte de lumière | lit le champ (`field_tex`) |
+| `blur.gdshader` | le flou de la carte de lumière, une direction par passe | `step_uv` : direction et pas |
+| `develop.gdshader` | l'image finale : halo de l'eau, bruit de capteur, courbe | `exposure` (3,2) |

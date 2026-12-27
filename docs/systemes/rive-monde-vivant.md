@@ -81,6 +81,7 @@ Tout le neuf va dans `godot/shore/life/` (`shore_stage.gd` fait 1359 lignes : n'
 
 - **Petites bêtes** (`b65cdab`, `shore/shore_critters.gd`) : 18 sauteurs sur la berge, 22 filantes dans l'herbe, entre 3 et 22 m du joueur. Elles lisent le rayon de bruit du joueur, détalent quand elles l'entendent et reviennent au calme ; la chasseuse les dérange aussi. Décor seul, rien de sauvegardé, couche absente si le corps est trop petit ou trop grand pour les voir. Aspect refait en `15f946c` (`shore_critters.gdshader`) : sauteur d'une seule peau mouchetée, filante à plaques, moins de 800 triangles chacun. Restent la paupière du sauteur, qui traverse l'œil comme une corne, sa peau trop lisse, et des bêtes presque invisibles à 5 m. Image : `out/essaim/dir-jeu/betes-images/planche.jpg`.
 - **Mottes à creuser** (`94680dd`, aspect refait en `57e2bad`, `shore/shore_mounds.gd`, `shore_places.gd`) : huit places, tirées de la graine et du relief, dont trois près de la sortie de l'eau ; tenir « agir » creuse, un tubercule sort. Règle en Rust, force en sol meuble (décision 93). Une nuit commencée avant les mottes se reprend sans elles. Image : `out/essaim/dir-jeu/mottes-images/finales/`.
+- **La plante des mottes** : `godot/shore/shore_mound_plant.gdshader` (nervures, revers plus pâle, prise au vent du paysage), posé par `shore_mounds.gd` ; les racines du monde ouvert reprennent le même maillage (`world/open_life.gd`). Les couleurs viennent des sommets, `COLOR.a` est la souplesse au vent.
 
 ### T1.1 Les petites bêtes qui fuient (les allures deviennent visibles)
 

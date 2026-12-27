@@ -41,6 +41,16 @@ Un objet sorti de cette passe n'a plus de vecteur de mouvement propre. S'il boug
 
 `tone_bake.gd` calcule une fois, sur la carte graphique, une carte 2048² de la zone jouable : `tone_zones` (r, g), plaques roussies (b), plaques d'échelle du sol (a). `ground.gd` (`bind`) la donne à toute matière liée ; seul le sol proche la lit (`terrain.gdshader`), à la place de six bruits par pixel. Sans calcul sur la carte graphique, le shader garde ses bruits (`tone_baked` faux). Gain non mesuré.
 
+## Les shaders communs du paysage
+
+Dans `godot/landscape/shaders/`.
+
+| Fichier | Ce qu'il fait | Qui s'en sert | Ce qui compte |
+|---|---|---|---|
+| `tone.gdshaderinc` | `tone_zones` : plaques de teinte de 3 à 7 m et grandes zones de 25 à 60 m. `lod_dither` : la trame des relais entre niveaux de détail | sol, imposteurs, lacs, et tout ce qui inclut `cloud_light.gdshaderinc` | `tone_bake.gd` en garde une copie exacte : changer les deux. La trame saute à chaque image, l'image a donc besoin de l'upscaling temporel pour la lisser |
+| `wind.gdshaderinc` | le vent : une houle large (`wind_gust`), puis le frisson de chaque plante (`wind_at`) | herbe, feuillage, petites choses du sol, arbres de près et de loin, plantes de `props/` | direction et force viennent de `wx_wind` et `wx_gust` ; `wind_power` (1) règle l'ensemble, 0 pour photographier les arbres. `wind_at` borne la poussée à 0,55 |
+| `creature.gdshader` | la peau tachetée de la capsule qui remplace la créature | `landscape_proof.gd`, sur `walker.gd` | scène d'essai du paysage seulement : sur la rive et dans le monde ouvert, `stand_aside` cache la capsule |
+
 ## Limites
 
 - Priorité des roches non mesurée à part.

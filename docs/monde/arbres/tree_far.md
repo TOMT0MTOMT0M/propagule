@@ -31,3 +31,12 @@ Tout est moyenné **en linéaire et pondéré par la couverture**, à chaque mip
 **Coût.** Connu avant ce lot : 0,55 à 0,8 ms pour les silhouettes seules (spec 019, à confirmer). Pas remesuré depuis (décision 119). Mémoire inchangée : deux atlas RGBA8. Préparation des photos : 5 à 7 s contre 2 à 3 s avant, une fois au chargement.
 
 **Limites.** Aucune ombre portée d'un arbre sur l'autre au-delà du relais ; deux photos fondues par la trame, donc un léger grain entre deux azimuts ; vue plongeante approchée par une inclinaison de la carte.
+
+## Les shaders des arbres lointains de la rive
+
+La rive n'utilise pas `tree_far` : elle a ses propres cartes, plus anciennes, dans `godot/landscape/shaders/`. Le monde ouvert ne les pose pas.
+
+| Shader | Ce qu'il dessine | Qui le pose | Ce qui compte |
+|---|---|---|---|
+| `impostor.gdshader` | un arbre lointain : une carte tournée vers l'œil, huit prises de vue, éclairée par sa carte de normales | `cover.gd` : le relais des arbres proches et les bois au-delà de 186 m | `enter` et `reach` : distances d'apparition et de disparition ; `tint` : teinte des feuilles du lieu. Les bois lointains ne portent pas d'ombre |
+| `impostor_bake.gdshader` | les photographies elles-mêmes : couleur, puis normale | `impostors.gd`, une fois au chargement, 256 px par vue | `as_normal` choisit la carte, `wood` l'écorce ou les rameaux. La couleur est rangée divisée par 0,4, et `impostor.gdshader` la remultiplie : changer les deux |

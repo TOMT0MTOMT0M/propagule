@@ -21,6 +21,8 @@ Pages de la direction Monde (paysage, ciel, eau, météo, globe). Écrites le 22
 
 Météo, sans page à elle : sous le toit du gîte (disque de 2 m autour de `den.place`, hauteur par gîte dans `Shelter.ROOF`), ni goutte, ni éclat, ni flocon, ni rond au sol, ni goutte sur l'objectif. `landscape_proof.gd` transmet le gîte au module météo (`renderer.set_shelter`) et au terrain (uniform `shelter`).
 
+Les shaders de la météo (pluie, neige, rideaux, météorite) sont décrits dans la [spec 006](../specs/006-meteo.md), « Les shaders ».
+
 ## Pages encore à écrire, par les lots en cours
 
 | Page attendue | Lot |

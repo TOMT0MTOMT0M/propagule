@@ -13,6 +13,7 @@ Utilisé pour l'eau, le menu, le globe, l'ouverture et la rive. Il reste au moin
 - `godot/ui/loading_veil.gd` : le dessin et la liste `TIPS` des conseils ; fond `godot/ui/loading_water.gdshader`. Il étend `godot/bake/curtain.gd`.
 - `godot/game/loading.gd` : `prefetch(path)` (lecture en fil) et `behind(paths, id, mots, build)`.
 - `godot/game/game.gd` : les appels. Le voile du globe attend `planet_ready`, la fin du calcul de la planète.
+- `godot/game/passage.gdshader` : l'image du passage vers la rive ou le monde ouvert quand l'Étiage ne le montre pas : on monte du fond vers la surface, puis l'air s'ouvre en rond. Posé par `godot/game/passage.gd`. `rise` (0 au fond, 1 sous la surface) suit `climb` ; `opening` (0 fermé, 1 ouvert) suit `surface`, appelé pour la rive seulement.
 
 ## S'en servir
 

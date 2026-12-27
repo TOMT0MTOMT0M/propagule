@@ -11,6 +11,7 @@ Affichage seul : aucune règle du jeu ne lit la carte.
 | `godot/landscape/traces.gd` | La carte et sa passe de calcul (GPU) |
 | `godot/landscape/trail.gd` | Registre des corps, `matter_at`, ondes de l'eau (calculées à part) |
 | `godot/landscape/shaders/traces.gdshaderinc` | Lecture de la carte, une constante `TRACE_*` par matière |
+| `godot/landscape/shaders/trail.gdshaderinc` | Lecture de la plante couchée (`trail_at`, pour l'herbe et le feuillage) et de la fenêtre (`trail_mask`) ; déclare aussi `waves`, les ondes, pour l'eau de la rive. `trail.gd` pose `trail`, `waves` et `trail_frame` (centre, côté, actif). L'effet s'efface au bord de la fenêtre |
 | `godot/landscape/shaders/terrain.gdshader` | Boue, sable, mousse, galets, terre, cendre |
 | `godot/snow/snow.gd`, `snow_surface.gdshader` | Neige : écrit les os et les pattes, creuse sa surface |
 | `godot/landscape/tools/traces_shot.gd` et `.tscn` | Scène d'essai |

@@ -67,6 +67,22 @@ Une scène qui a déjà son `WorldEnvironment` et son soleil (détecté, ou `man
 | Halo à 22° et faux soleils | soleil bas ou moyen, froid, voile fin | 30 % |
 | Arc-en-ciel | pluie qui vient de cesser, soleil entre 2 et 42°, trouées | dès que possible |
 
+## Les shaders
+Dans `godot/weather/shaders/`. `weather/renderer.gd` les pose et règle leur nombre et leur `light` d'après l'état ; ils lisent les `wx_*`. En jeu, seule la rive charge ce module (`landscape_proof.gd`) ; le monde ouvert ne le charge pas.
+
+| Shader | Ce qu'il dessine | Réglages et limites |
+|---|---|---|
+| `rain.gdshader` | les traits de pluie, deux champs qui suivent la caméra | `box` (14 m de côté, 36 m pour le lointain), `RAIN` et `RAIN_FAR` dans `renderer.gd` ; un trait garde au moins un pixel de large, sinon la mise à l'échelle temporelle l'efface |
+| `splash.gdshader` | les gouttelettes des impacts au sol | `reach` (12 m), `SPLASHES` ; invisible au-delà de 11 m et sans carte des hauteurs |
+| `snow.gdshader` | les flocons, en trois couches | `box`, `size`, `soft`, `opacity` par couche ; ils deviennent des traits par grand vent |
+| `curtain.gdshader` | les rideaux lointains de pluie ou de neige, sur deux cylindres autour de la caméra | `radius` (14 et 30 m) ; remplace des gouttes qu'on ne dessine pas |
+| `drift.gdshader` | la chasse-neige et les embruns au ras du sol | 420 voiles, au-dessus de 6 m/s de vent ; ne se dessine pas sans carte des hauteurs |
+| `debris.gdshader` | les feuilles arrachées par la tempête | 260 au plus, au-dessus de 10 m/s de vent et sous 3 cm de neige |
+| `puff.gdshader` | la poussière et la fumée d'une météorite | `kind` : 0 colonne qui dure, 1 mur de poussière, 2 panache ; `age` depuis l'impact |
+| `shock.gdshader` | l'onde de choc dans l'air, une bulle qui déforme le fond à son bord | `strength`, de 1 à 0 en 0,9 s ; dessinée avant la poussière, qu'elle recopierait sinon |
+| `lens.gdshader` | les gouttes sur l'objectif | `amount`, d'après la pluie ; rien sous le toit du gîte |
+| `river.gdshader` | l'eau du bras mort : crue, trouble, ronds de pluie, gel | terrain d'essai seulement (`test_ground.gd`) ; l'eau du jeu est ailleurs |
+
 ## Références
 Passe du 22/12 : coup d'œil aux vignettes de Wikimedia Commons (poussière d'explosion au sol : volutes opaques, dessus clair, dessous sombre, jupe basse qui s'étale) ; pas de fiche `docs/references/`, rien de téléchargé. Le reste vient d'observations de culture générale (sol mouillé plus sombre et plus lisse, flaques dans les creux ; neige bleutée dans l'ombre, scintillante au soleil, fondant en plaques ; aurore verte à la base, violette en haut, en rideaux striés ; halo à 22°, arc à 42° du point antisolaire). À refaire avec `/reference` avant la passe de finition.
 

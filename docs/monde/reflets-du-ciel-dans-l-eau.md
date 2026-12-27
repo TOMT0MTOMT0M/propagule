@@ -11,6 +11,8 @@ L'eau reflète le ciel entier : nuages, lune, étoiles, voie lactée, aurore, é
 | Fichier (`godot/landscape/`) | Rôle |
 |---|---|
 | `shaders/night_sky.gdshaderinc` | ciel de nuit et couverture nuageuse, commun au ciel et à l'eau (`night_sky`, `sky_cover`, `aurora_mirror`, étoiles élargies à la taille du pixel) |
+| `shaders/atmosphere.gdshaderinc` | le ciel de jour calculé (air, brume, ozone), commun au ciel, à l'eau de la rive, aux lacs et à la mer du monde ouvert (`sky_light`, `sun_through`). `glsl_clouds.gd` le recopie tel quel pour cuire les nuages : il doit rester du GLSL pur. `sky_bake.gd` répète ses constantes : changer les deux. Limite : les diffusions multiples sont remplacées par un terme constant |
+| `shaders/sky_baked.gdshaderinc` | le même ciel lu dans deux petites cartes au lieu d'une boucle (`sky_light_baked`). `sky_bake.gd` pose `sky_ray`, `sky_haze` et `sky_baked`, et refait les cartes quand la hauteur du soleil change ; `sky_baked` faux : retour à la boucle |
 | `shaders/sky.gdshader` | le ciel |
 | `shaders/water.gdshader` | l'eau : réfraction, caustiques, reflet (`sky_seen`, `hill_ahead`), chemin de lumière (`light()`) |
 | `landscape_proof.gd` | recopie chaque image les paramètres du ciel vers l'eau (`SKY_SHARED`) |
