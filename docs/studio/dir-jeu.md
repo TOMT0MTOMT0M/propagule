@@ -2,31 +2,40 @@
 
 Périmètre d'écriture : `godot/game/**`, `godot/ui/**`, `godot/editor/**`, `godot/shore/**`, `crates/core_sim/**`, `crates/eco_sim/**`, `docs/specs/**`, `docs/propositions/**`. Charte : [README.md](README.md). Plan : [session.md](session.md). Lignes ouvertes : [reste-a-faire.md](reste-a-faire.md). Historique : [archives/dir-jeu-2212.md](archives/dir-jeu-2212.md).
 
-## État au 26/12, 23 h 05
+## État au 27/12, fin de journée (arrêt demandé par Tom)
 
-**Ce soir** : les collisions (faites). E7-1c si ses preuves et ses trois relectures passent. **Pas ce soir** : boire, messages et repères, mode terre, morsure, bestiaire ; leurs correctifs sont déposés, leurs agents en pause, rien d'eux n'est dans la file.
+Rien ne tourne, rien n'est dans les files. Journal complet, heure par heure : `out/essaim/dir-jeu/REPRISE.md`. Chaque lot rangé a sa propre note : où il est, son empreinte, ce qui est prouvé, la première commande.
 
-Ordre du producteur (22 h 50) : collisions, E7-1c, boire avec les vasques, mode terre, morsure, bestiaire. Deux demandes Rust de cette direction au plus. Note de reprise : `out/essaim/dir-jeu/REPRISE.md`. Bilan du film : [bilan-film-2026-12-26.md](bilan-film-2026-12-26.md).
+**Commité aujourd'hui**
 
-| Ordre | Lot | État | Prouvé | Manque |
-|---|---|---|---|---|
-| fait | **K. Les corps ne se traversent plus** (demande de Tom) | commité `5b5f3ad` et `5a875a0`, page [collisions-des-corps.md](../systemes/collisions-des-corps.md) | règle, suites, clippy, banc sur 52 espèces, sans affichage ; en jeu : lourde (1080p, profil), pente, charge, troupeau, légère, vie, vol, nage ; trois `reviewer` ; `juge` : 6 puis 8/10 ; ronde `f189c0a` PASS, version jouable figée avec | rien ne manque. La pente n'a que des chiffres, pas d'image lisible. Suites possibles : coucher cornes et barbillons au contact ; une capsule par patte des grandes bêtes ; **portée des coups lue sur le corps du jour, avant que grandir compte en jeu** |
-| 3 | **L. On ne boit que là où l'on voit de l'eau** (demande de Tom, décision 155) | en pause, quatre couches dans `boire/couches/` | sur la règle provisoire des vasques : règles (hors deux empreintes à figer), pont, clippy | règle corrigée et dessin des vasques (`dir-monde`) ; le repère vers la rive jamais compilé ; chercher l'eau prend 55 ms, 0,5 s au pire, à corriger avant le commit ; preuves en jeu |
-| fait | F. Vol et plongée (décision 161) | commité `3879639` | `MOVES`, `LIFE`, `DEBUG KEYS` : PASS ; images 1080p ; `juge` : 5,5/10, à reprendre | lot O |
-| fait | H. Premiers pas | commité `99266a8` | `HEADLESS-CHECK` et `STEPS` : PASS ; images 1080p ; `juge` : 6,5/10, à reprendre | lot O |
-| 2, puis 4 | **Écosystème branché au jeu** (ordre de Tom, décision 168) | plan : [spec 018](../specs/018-especes-du-monde.md), section 5 bis, [ADR 0008](../adr/0008-le-pays-vit-dans-core-sim.md). **E7-1c** (une partie garde ses espèces) en cours. **E7-1a** (mode terre) écrit, en pause, `ecosysteme/e7-1a.patch` | E7-1a : 30 faunes sur 100 jours, aucune population perdue sur 3 216 ; un tiers de changement en cinq jours dans 743 provinces sur 870 | E7-1c : tout. E7-1a : dernier passage complet, trois `reviewer`, règles 55, 56, 61, 67 et 69 à accorder. Ensuite E7-1b, le branchement |
-| 5 | **Tuer et manger une bête** (E7-3a) | spec : [spec 026](../specs/026-vivre-dans-le-monde-ouvert.md), règles 18 à 40, lots T1 à T7. T1 (la règle seule) écrit, en pause, `chasse/hunt.patch` | rien de compilé en entier | T1 : suite et clippy ; T3 et T4 après E7-1b ; T5 après boire ; T6 et T7 : la pose de mort ([spec 034](../specs/034-corps-mort.md), `dir-creatures`) |
-| 6 | **Bestiaire** (Tom, décision 172) | spec : [spec 035](../specs/035-bestiaire.md), lots B1 à B6 | rien | E7-1c d'abord ; B3 et B5 : les lots noms et pause ; B2 (la bête en 3D) chez `dir-creatures` |
-| après 3 | **O. Messages et repères** | écrit, en pause, `messages/messages.patch` (se pose après boire) | rien n'a été joué | essais sans fenêtre, images, `juge` à nouveau ; brief : `out/essaim/dir-jeu/lots/O-messages-et-reperes.md` |
-| 4 | Caméra du joueur : pied des arbres et fougères | **lot N ouvert** : l'évasement d'un gros tronc bouche la vue d'un petit corps ; une fronde devant l'œil cache la moitié d'un corps moyen | images de la vraie caméra, 1080p « élevé », 14,7 kg et 4,08 kg : prairie et savane lisibles partout, rien à y coder | N1 (troncs) ici, dès qu'un agent se libère ; N2 (fougères) demandé à `dir-monde` ; brief : `out/essaim/dir-jeu/lots/N-camera-troncs-fougeres.md` |
-| ensuite | Caméra du gîte ; D. pause ; J1. verre et HUD ; J2. La Trame ; `trame_proof` ; B. noms des espèces ; J3. règles pures ; retouches de l'arrivée | écrits, en correctif | en partie | essais en jeu et `juge` (détail dans la note) |
-| ensuite | G. Signes avant une charge ; J5. Entrée dans le monde ; bêtes du lot C | consignes seules | rien | tout |
+| Lot | Commit | Prouvé | Pas prouvé, ou limite connue |
+|---|---|---|---|
+| Chasse, second passage (décisions 249, 250) | `c77257b` | règles, 156 essais ; clippy | pas jouable : le pont T4 manque |
+| Textes, repères, soif, noyade (251, 252) | `174d5f1` | sans fenêtre et en fenêtre ; `juge` levé | |
+| Spec 043, le gîte grandit avec le corps (256 à 260) | `cb8d741` | spec seule | aucun code |
+| Vraie pause, noms des espèces, caméra au gîte (253 à 255) | `2e2e3ff` | `PAUSE BARE`, `SAVE SAFETY`, fenêtre ; `juge` : pause 9, options 7,5 | caméra au gîte refusée (5) ; au-delà de 186 kg, le corps dépasse du toit ; une vraie manette jamais essayée |
+| Soif au désert : le marcheur de l'essai | `f60f71f` | 12 vies sur 12, 200 eaux sur 200 | **une minute perdue tue à 3 à 5 naissances sur 250** (ci-dessous, n° 1) |
+| Troupeaux : place voisine (270) | `32b0dfd` | essais en release, trois `reviewer` | pas regardé en jeu ; dix minutes de conduite pas rejouées |
+| L'horloge du pays, la nuit accélérée (272, 280 à 284) | `18f9ebc` | règles en release ; `SAVE SAFETY`, `SPECIES KEPT`, `PAUSE BARE`, `SONDE`, `HEADLESS-CHECK`, vraie nuit en fenêtre ; relecteurs d'accord | 33 à 37 ms par image en dormant, machine chargée, réglage bas : pas mesuré au calme ni en « élevé » ; silence des bêtes en rattrapage sans essai ; **une partie d'avant n'est plus proposée** (décision 214), son fichier est copié à côté |
 
-Défauts du jeu vus au tournage, à notre charge : à bout de souffle, la créature monte encore ; un même corps vole ou non selon ce que la cellule a mangé, sans que rien ne le dise (les deux à trancher par Tom, avec une proposition) ; le verre des panneaux bascule du sombre au clair quand le fond change ; l'entrée dans l'eau ne produit ni éclaboussure ni onde (avec `dir-monde`).
+**À reprendre, dans cet ordre**
 
-Outils du film à ranger dans le dépôt par `dir-technique` : `out/essaim/dir-jeu/outils-film/`.
+| N° | Lot | Où | Ce qui manque |
+|---|---|---|---|
+| 1 | **Une eau à portée de chaque naissance (279)** | chiffres : `lot1/REPRISE.md` | la règle et son code. Cible : à l'allure des flèches, une minute perdue ne tue nulle part, soit 230 m à pied au plus |
+| 2 | Boire et nager, second tour (245 à 247) | `boire2/REPRISE.md` | version finale jamais compilée ; trois points du `juge` écrits sans image |
+| 3 | Souches, troncs, parois du gîte (273) | `decor/REPRISE.md` | version finale jamais compilée ; huit images ; puis la caméra au gîte |
+| 4 | Signes avant une charge | `decor/signes/REPRISE.md` | images et `juge` ; la bête à long cou ne s'arrête pas sur une annonce courte ; `warn_left` dans le pont ; puis le silence du danger (`dir-son`, `adf5ac4`) |
+| 5 | Bestiaire : le regard (274 à 278) | `bestiaire/REPRISE.md` | version finale jamais compilée ; 25 défauts à planter ; trois `reviewer` (il écrit sur le disque) |
+| 6 | Bestiaire : l'écran | `bestiaire4/REPRISE.md` | jamais lancé ; après le n° 5 |
+| 7 | Suites de l'horloge | `horloge/REPRISE.md` | dormeur malade et affamé dans l'essai Rust ; une phrase quand le pays gardé est illisible ; la phrase de la mort rattrapée peut être effacée par celle de l'aube |
+| 8 | Pont de la chasse (T4), puis E7-1b | `betes/pont.md` | tout. Sons de morsure prêts (`docs/son/morsure.md`) |
+| 9 | Gîte qui grandit (spec 043, G1 à G3) ; couvée (spec 040) | `couvee/A-SAVOIR.md` | tout ; règles 7 et 17 de la spec 040 à corriger (`out/essaim/dir-creatures/portees/A-POSER.md`) |
+| 10 | Parties entre amis : lignes du producteur dans `open_world.gd` et `game.gd` | producteur | pas touché aujourd'hui, à sa demande |
 
-Protection des vies : commitée, `d0cbaa7` (décision 157).
+Petites dettes : `shore_hud.gd:274` (« Rect2 size is negative » si la rive s'ouvre le soir) ; `open_bodies_proof` en échec sur trois contrôles, cause pas trouvée, quatre commits suspects dans `decor/REPRISE.md` ; `veil_birth_proof` périmé (l'espèce 42 n'a plus d'ailes) ; étiquette « duvet N brins » de `trame_proof.gd:648` ; couleurs du panneau de robe jamais regardées ; sons du sommeil dehors à brancher (`out/essaim/dir-son/dehors/BRANCHEMENT.md`) ; `open_world.gd` dépasse 1 000 lignes depuis la pluie (`c2010e0`).
+
+En attente de Tom : ses dix réponses à `docs/propositions/gameplay-complet.md` ; un très grand corps peut-il perdre son toit (oui par défaut).
 
 ## Campagne performances (26/12, décisions 145 et 147)
 
