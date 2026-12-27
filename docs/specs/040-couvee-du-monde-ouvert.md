@@ -94,7 +94,8 @@ On s'endort au gîte, on se réveille avec trois petits, on marche jusqu'à celu
 ## La révélation
 
 38. **Le petit rare sort le dernier.** Les autres se taisent 0,6 s, il s'arrête au seuil et sa pièce se montre d'elle-même : la voile se dresse, les oreilles s'orientent, la gorge gonfle. La mère tourne la tête, il crie avec sa voix. 2,5 s [P] ; exceptionnelle : 4 s, la mère se lève et va le sentir. Le joueur garde la main et la caméra.
-39. **Ni carte, ni nom, ni chiffre, ni le mot « rare »**, ni halo, ni couleur, ni ralenti, ni musique : la surprise est un animal qui fait un geste. Si l'on regarde ailleurs, il attend d'être vu à moins de 12 m, 20 s au plus [P], et appelle une fois.
+39. **La rareté se voit et s'entend, une fois, au moment où il se révèle** (décision 221). Le premier rayon du jour passe sur le petit pendant son geste [P] : **rare**, un rai doré qui glisse de la tête à la queue en 0,8 s ; **exceptionnelle**, un rai rose et violet, plus large, en 1,6 s, et la poussière de l'air qui s'allume autour de lui. À chaque rareté son motif, court, le même à chaque portée : on apprend à le reconnaître les yeux fermés. Une commune n'a ni rai ni motif. C'est de la lumière sur un animal, posée par le soleil de l'aube ; s'il est caché (pluie, nuages), elle paraît quand même. La teinte se distingue aussi par sa durée et sa largeur, pour qui ne voit pas les couleurs, et respecte le réglage des éclairs.
+39 bis. **Rien ne conseille.** Aucun texte, aucun nom, aucun chiffre, aucun mot sur la rareté, aucune flèche. Le rai et le motif ne reviennent pas quand on regarde ce petit ensuite, et l'invite est la même pour les trois. Rare veut dire surprenant, jamais meilleur (règle 36). Si l'on regarde ailleurs, le petit attend d'être vu à moins de 12 m, 20 s au plus [P], et appelle une fois.
 40. **Le choix reste libre.** Les trois ont leur geste quand on les regarde (règle 8), une commune montre aussi sa pièce. Aucune place à part, aucune invite différente. Deux rares : l'une après l'autre, 1 s entre elles, l'exceptionnelle en second. Revenir après avoir quitté : le geste est rejoué, rien n'est recompté.
 
 ## Sauvegarde, Strate, jeu entre amis
@@ -118,7 +119,7 @@ On s'endort au gîte, on se réveille avec trois petits, on marche jusqu'à celu
 | Point | Problème | Proposition écrite ici |
 |---|---|---|
 | 6, le bestiaire montre la collection | 035 : il ne donne rien, ne compte rien, et n'est pas une couche de la Strate | la collection va dans la Strate (couches « Organes » et « Parures »), en silhouettes ; le bestiaire garde les espèces |
-| 3, un moment pour la rare | une fanfare désigne le « bon » petit et vide le choix (décision 216) | un geste court, sans le mot « rare » ; une rare laissée revient (33, 38 à 40) |
+| 3, un moment pour la rare | il peut désigner le « bon » petit et vider le choix (décision 216) | tranché par le producteur (27/12) : la rareté a sa teinte et son motif, une fois ; rien ne conseille, et une rare laissée revient (33, 38 à 40) |
 | 2, une rare est plus chère à nourrir | faux pour une robe ou un cri ; une cuirasse coûte déjà sans protéger | ni prix ni gain pour peau et voix ; pas de prix sans effet (34, 35) |
 | 4, la garantie | impossible si la réserve n'a plus de rare, ou si aucune ne tient | une rare de peau ou de voix toujours là (24) |
 | 3, manger une espèce | un mangeur de plantes n'en mange aucune | vivre près d'elle (22) |
