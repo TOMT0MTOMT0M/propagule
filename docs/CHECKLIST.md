@@ -494,7 +494,7 @@ Les six du premier lot, auxquels s'ajoutent trois dépôts de la rive (Anneaux d
 | 🟧 | Grimpe (biomécanique ; grimper à un arbre, monde procédural n° 22) | calcul seul (tri 27/12 : gelé, pas repris) |
 | ⬜ | Phrase « pourquoi » chiffrée dans un éditeur | `FlightLimit` existe dans `capabilities.rs` ; la Trame montre les écarts, pas la raison d'une limite (tri 27/12 : fusion, La Trame, dir-jeu) |
 | ✅ | Commandes de vol et de nage en jeu | rive, puis monde ouvert avec les mêmes touches (`open_moves.gd`, `3879639`) ; `juge` 5,5/10, à reprendre : suivi en fin de fichier |
-| 🟧 | Muscles visibles sous la peau (L11 : pas de fourrure au vent) | `anatomy.rs`, tonus ; fibres qui suivent la peau, ventres et tendons sur tout corps (`7af5f89`), dans la version jouable, vus dans le film ; `juge` lancé le 27/12 à 2 h 37, coût non mesuré (tri 27/12 : fusion, `juge` des muscles déjà lancé, dir-creatures) |
+| 🟧 | Muscles visibles sous la peau (L11 : pas de fourrure au vent) | `anatomy.rs`, tonus, première version dans le jeu (`7af5f89`) : **refusée** par le `juge` le 27/12 (fibres 6, ventres 4, tendons 5, matière 6, trois corps 4) ; deuxième version bonne au banc, à voir dans Godot puis à commiter |
 
 Les 15 organes étranges :
 
@@ -837,7 +837,7 @@ Le socle du monde ouvert (23 au 25 décembre), jamais inscrit ici avant, est com
 | ✅ | Joueur et bêtes posés par le pont Rust (K3) | `f57956f`, branché, dans la version jouable à la prochaine ronde ; même pose que l'ancien moteur à 3 mm près, recentrage vu en jeu ; pas vu : un corps retenu contre un arbre en pente |
 | 🟧 | Sept arthropodes de 1 à 50 kg (décisions 200 et 202) | codés (`b4bd7f7`), masses corrigées et **sortis du tirage** (`1cee20d`) : le `juge` refuse les sept ; retour un par un (tri 27/12 : en cours, lot 2 de dir-creatures) |
 | 🟧 | Cuirasse et matière (R4), pièces d'arthropode (R11) | R4 assemblé, pas commité ; R11 écrit (`arthropodes.patch`, spec `46d94a6`), pas commité (tri 27/12 : en cours, lots 1 et 2 de dir-creatures) |
-| 🟧 | Têtes (D2) | reprise rendue et acceptée sur planches le 27/12 à 2 h 35 ; pas commitées, après le lot 1 (tri 27/12 : en cours, têtes D2, après le lot 1 de dir-creatures) |
+| 🟧 | Têtes (D2) | commitées le 27/12, acceptées sur planches du banc ; DLL à poser, puis à voir dans le jeu (yeux trop petits sur un corps grandi à revérifier) |
 | 🟧 | Pattes avant du joueur (R7) | en reprise, pas commitées (tri 27/12 : en cours, lot 2 de dir-creatures) |
 | 🟧 | Marche (R6) : cuisse, foulée, cadence | code rendu, accepté sur planches, pas commité ; attend la correction au-dessus de 140 m (tri 27/12 : en cours, marche R6 de dir-creatures) |
 | 🟧 | Peaux qui font jouet (décisions 186 et 207) | règles 21 à 23 de la spec 023 ; lot écrit, pas commité (tri 27/12 : en cours, lot 1 de dir-creatures, puis R2 et C5) |

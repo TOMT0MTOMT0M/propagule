@@ -2,6 +2,7 @@
 //!
 //! `cargo run --release -p creature_mesh --example flesh_bench -- <dossier> [corps...]`
 //! `cargo run --release -p creature_mesh --example flesh_bench -- <dossier> tetes`
+//! `cargo run --release -p creature_mesh --example flesh_bench -- <dossier> gueules|compte <monde ou dossier de recettes> [numéros...]`
 //! `cargo run --release -p creature_mesh --example flesh_bench -- <dossier> galop <monde>...`
 //!
 //! Par corps : `<nom>.obj` (repos), `<nom>-walk-0..5.obj` (un cycle de pas) et `<nom>.json` (os,
@@ -9,7 +10,9 @@
 
 use creature_core::{Body, Capabilities, Recipe, SegmentKind};
 use creature_mesh::glam::{Affine3A, Mat3A, Vec3};
+use creature_mesh::heads::Form;
 use creature_mesh::rig::{Ability, BodyPlan, Flesh, Glance, Motion, Rig};
+use creature_mesh::skeleton::Bone;
 use creature_mesh::species::{draw, Reference};
 use creature_mesh::{
     build, build_with_head, dress, families, mammals, CreatureMesh, Dressed, HeadKind, Pattern,
@@ -36,11 +39,11 @@ const QUIET: Pattern = Pattern {
 };
 
 const HEADS: [(&str, HeadKind); 5] = [
-    ("grazer", HeadKind::Grazer),
-    ("carnivore", HeadKind::Carnivore),
-    ("rodent", HeadKind::Rodent),
-    ("insectivore", HeadKind::Insectivore),
-    ("omnivore", HeadKind::Omnivore),
+    ("short", HeadKind::Short),
+    ("long", HeadKind::Long),
+    ("tube", HeadKind::Tube),
+    ("tall", HeadKind::Tall),
+    ("beak", HeadKind::Beak),
 ];
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -51,22 +54,82 @@ fn main() -> Result<(), Box<dyn Error>> {
     let folder = Path::new(folder);
     std::fs::create_dir_all(folder)?;
     let bodies = [
-        ("runner", mammals::runner()?, Some(HeadKind::Grazer)),
-        ("heavy", mammals::heavy()?, Some(HeadKind::Grazer)),
-        ("stalker", mammals::stalker()?, Some(HeadKind::Carnivore)),
-        ("digger", mammals::digger()?, Some(HeadKind::Omnivore)),
+        ("runner", mammals::runner()?, Some(HeadKind::Tall)),
+        ("heavy", mammals::heavy()?, Some(HeadKind::Tall)),
+        ("stalker", mammals::stalker()?, Some(HeadKind::Long)),
+        ("digger", mammals::digger()?, Some(HeadKind::Tube)),
         ("fan_wing", families::fan_wing()?, None),
         ("slab", families::slab()?, None),
         ("stilts", families::stilts()?, None),
         ("beads", families::beads()?, None),
     ];
     if wanted.first().is_some_and(|w| w == "tetes") {
-        // Les cinq têtes sur un même cou, avec leurs yeux : la recette n'en demande encore que deux.
+        // Les cinq têtes sur un même cou, avec leurs yeux, quelle que soit la recette.
+        let mut list = Vec::new();
         for (name, kind) in HEADS {
             let mesh = build_with_head(&mammals::bust()?, kind, Quality::Baked)?;
-            write_head(folder, name, mesh)?;
+            list.push(write_face(folder, name, name, mesh)?);
         }
+        std::fs::write(
+            folder.join("faces.json"),
+            format!("[{}]\n", list.join(",\n")),
+        )?;
         return Ok(());
+    }
+    if let [first, sources @ ..] = wanted {
+        if first == "gueules" {
+            // Les bêtes d'un monde, ou les recettes d'un dossier, et où est leur tête : pour les voir de près.
+            return Ok(muzzles(folder, &beasts(sources)?)?);
+        }
+        if first == "os" {
+            // L'axe de chaque bête depuis la nuque, ce qui y pend et ses pièces : de quoi lire la famille.
+            for (_, told, recipe) in beasts(sources)? {
+                let all = recipe.segments();
+                println!("{told} {:?}", recipe.diet());
+                for (i, s) in all.iter().enumerate() {
+                    let axis = s.kind == SegmentKind::Axis;
+                    let on_axis =
+                        s.parent.map(|p| all[usize::from(p)].kind) == Some(SegmentKind::Axis);
+                    if !axis && !on_axis {
+                        continue;
+                    }
+                    let way = s.direction.components();
+                    print!(
+                        "  {i} {:?} on {:?}@{} way {way:?} long {}",
+                        s.kind, s.parent, s.attach, s.length
+                    );
+                    print!(
+                        " r {}-{} mirrored {} armor {}",
+                        s.radius_start, s.radius_end, s.mirrored, s.tissue.armor_mm
+                    );
+                    println!(
+                        " {:?} {:?} veil {}",
+                        s.tissue.foot,
+                        s.tissue.joint,
+                        s.tissue.veil.is_some()
+                    );
+                }
+                for p in recipe.parts() {
+                    println!(
+                        "  {:?} {:?} size {} twin {}",
+                        p.kind, p.place, p.size, p.mirrored
+                    );
+                }
+            }
+            return Ok(());
+        }
+        if first == "compte" {
+            // Combien de bêtes par famille de têtes.
+            let mut count = std::collections::BTreeMap::<String, Vec<String>>::new();
+            for (name, _, recipe) in beasts(sources)? {
+                let kind = creature_mesh::face(&recipe).map(|face| face.kind);
+                count.entry(format!("{kind:?}")).or_default().push(name);
+            }
+            for (kind, names) in count {
+                println!("{kind}: {} ({})", names.len(), names.join(" "));
+            }
+            return Ok(());
+        }
     }
     if wanted.first().is_some_and(|w| w == "galop") {
         // Les bipèdes de la faune de ces mondes, à leur pointe : là où deux pieds voisins au repos
@@ -138,23 +201,91 @@ fn with_eyes(dressed: &Dressed) -> CreatureMesh {
     mesh
 }
 
-fn write_head(folder: &Path, name: &str, mesh: CreatureMesh) -> Result<(), Box<dyn Error>> {
-    let still = vec![Affine3A::IDENTITY; mesh.skeleton.bones.len()];
-    write_obj(&folder.join(format!("head-{name}.obj")), &mesh, &still)?;
-    let dressed = dress(mesh, &QUIET);
-    write_obj(
-        &folder.join(format!("face-{name}.obj")),
-        &with_eyes(&dressed),
-        &still,
-    )?;
-    for eye in &dressed.eyes {
-        println!("{name}: eye {:?} radius {}", eye.center, eye.radius);
+/// Un nom court, ce qu'on en dit et sa recette.
+type Beast = (String, String, Recipe);
+
+/// `2312` : les vingt bêtes de ce monde. Un dossier, puis des numéros : ses recettes, ou celles-là seulement.
+fn beasts(sources: &[String]) -> Result<Vec<Beast>, Box<dyn Error>> {
+    let [source, only @ ..] = sources else {
+        return Err("a world or a folder of recipes".into());
+    };
+    let mut list = Vec::new();
+    if let Ok(world) = source.parse() {
+        for beast in draw(world, 20, &Reference::of(&families::fan_wing()?)) {
+            let told = format!("{} {} {:?}", beast.number, beast.breed, beast.front);
+            list.push((format!("{:02}", beast.number), told, beast.recipe));
+        }
+    } else {
+        for entry in std::fs::read_dir(source)? {
+            let path = entry?.path();
+            if path.extension().is_some_and(|e| e == "recipe") {
+                let name = path.file_stem().unwrap_or_default().to_string_lossy();
+                let recipe = creature_core::decode(&std::fs::read(&path)?)?;
+                list.push((name.to_string(), format!("espece {name}"), recipe));
+            }
+        }
     }
-    println!(
-        "{name}: mouth {:?} nostril {:?}",
-        dressed.mouth, dressed.nostril
-    );
-    Ok(())
+    list.retain(|(name, ..)| only.is_empty() || only.contains(name));
+    list.sort_by(|a, b| a.0.cmp(&b.0));
+    Ok(list)
+}
+
+/// Quatre bêtes à la fois.
+fn muzzles(folder: &Path, list: &[Beast]) -> Result<(), String> {
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let rows = std::sync::Mutex::new(vec![String::new(); list.len()]);
+    let work = || -> Result<(), String> {
+        loop {
+            let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let Some((name, told, recipe)) = list.get(i) else {
+                return Ok(());
+            };
+            let mesh = build(recipe, Quality::Baked).map_err(|e| format!("{told}: {e:?}"))?;
+            let row = write_face(folder, name, told, mesh).map_err(|e| e.to_string())?;
+            rows.lock().map_err(|e| e.to_string())?[i] = row;
+        }
+    };
+    std::thread::scope(|scope| {
+        let all: Vec<_> = (0..4).map(|_| scope.spawn(work)).collect();
+        all.into_iter()
+            .try_for_each(|w| w.join().map_err(|_| "a worker panicked".to_string())?)
+    })?;
+    let rows = rows.into_inner().map_err(|e| e.to_string())?;
+    let all = format!("[{}]\n", rows.join(",\n"));
+    std::fs::write(folder.join("faces.json"), all).map_err(|e| e.to_string())
+}
+
+/// Le corps et ses yeux en OBJ ; rend où est sa tête, en JSON.
+fn write_face(
+    folder: &Path,
+    name: &str,
+    label: &str,
+    mesh: CreatureMesh,
+) -> Result<String, Box<dyn Error>> {
+    let still = vec![Affine3A::IDENTITY; mesh.skeleton.bones.len()];
+    let bones = mesh.skeleton.bones.iter();
+    let axis = bones.filter(|b| b.kind == SegmentKind::Axis);
+    let rank = |b: &Bone| b.tail.z + 0.5 * b.tail.y;
+    let head = *axis
+        .max_by(|a, b| rank(a).total_cmp(&rank(b)))
+        .ok_or("no head")?;
+    let worn = mesh.skeleton.head;
+    let kind = worn.map(|face| (face.kind, face.form));
+    // Au-delà d'un crâne à trompe, deux maillons.
+    let trunk = worn.is_some_and(|face| face.form == Form::Trunk);
+    let above = |b: &Bone| b.parent.map(|p| mesh.skeleton.bones[p]);
+    let nape = above(&head).and_then(|b| above(&b)).filter(|_| trunk);
+    let nape = nape.unwrap_or(head).head;
+    let dressed = dress(mesh, &QUIET);
+    let file = format!("face-{name}.obj");
+    write_obj(&folder.join(&file), &with_eyes(&dressed), &still)?;
+    println!("{label}: {kind:?}, nostril {:?}", dressed.nostril);
+    Ok(format!(
+        "{{\"file\": \"{file}\", \"label\": \"{label} {kind:?}\", \"nape\": {:?}, \"tip\": {:?}, \"mouth\": {:?}}}",
+        nape.to_array(),
+        head.tail.to_array(),
+        dressed.mouth
+    ))
 }
 
 fn write_bones(path: &Path, recipe: &Recipe, skeleton: &Skeleton) -> Result<(), Box<dyn Error>> {

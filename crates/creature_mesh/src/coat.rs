@@ -142,10 +142,7 @@ pub fn dress(mesh: CreatureMesh, pattern: &Pattern) -> Dressed {
 /// `None` quand l'avant n'a pas de museau, comme sur les corps du joueur.
 pub fn face(recipe: &Recipe) -> Option<Face> {
     let skeleton = Skeleton::of(recipe);
-    let i = head_bone(&skeleton.bones);
-    let face = skeleton.head?;
-    let bare = !skeleton.bones.iter().any(|b| b.parent == Some(i));
-    (bare && Head::of(face, i, &skeleton.bones[i]).is_some()).then_some(face)
+    crate::anatomy::head(&skeleton).and(skeleton.head)
 }
 
 /// Même choix que l'anatomie : le bout d'axe le plus en avant.
@@ -620,15 +617,38 @@ fn eye_skin(mesh: &CreatureMesh, seat: &Seat, landing: &Landing, radius: f32) ->
     )
 }
 
+/// Le fond de l'orbite d'un crâne : la peau, le regard, le rayon du globe. Sur une petite tête à la grille
+/// grossière, aucun sommet n'est assez près : on élargit, plutôt que de poser l'œil hors de l'orbite.
+fn orbit(mesh: &CreatureMesh, head: &Head) -> Option<(Vec3, Vec3, f32)> {
+    let (from, way, radius) = head.eye();
+    let (hit, _) = [0.8, 1.6, 3.2, 6.4]
+        .into_iter()
+        .find_map(|wide| skin_along(mesh, from, way, wide * radius))?;
+    // La moyenne d'un large cylindre glisse de côté : seule sa profondeur compte.
+    Some((from + way * (hit - from).dot(way), way, radius))
+}
+
 /// L'œil que la recette pose : l'orbite s'ouvre vers l'avant à mesure qu'elle avance sur la tête, et
 /// sur la tête seulement, comme dans `creature_core::senses`.
-fn placed_eyes(mesh: &CreatureMesh, part: &Part, landing: &Landing) -> Vec<Eye> {
+fn placed_eyes(
+    mesh: &CreatureMesh,
+    part: &Part,
+    landing: &Landing,
+    skull: Option<&Head>,
+) -> Vec<Eye> {
     let Some(seat) = seat(mesh, part) else {
         return Vec::new();
     };
     let (axis, up, _) = frame(&mesh.skeleton.bones[seat.bone]);
-    let radius = f32::from(part.size) * 0.0005;
-    let (hit, normal) = eye_skin(mesh, &seat, landing, radius);
+    // Sur un crâne, le globe est dans l'orbite, à son échelle ; les sens lisent toujours la recette.
+    let first = parts(mesh, PartKind::Eye).find(|p| p.mirrored);
+    let skull = skull.filter(|h| h.bone() == seat.bone && first == Some(part));
+    let set = skull.and_then(|head| orbit(mesh, head));
+    let (hit, normal, radius) = set.unwrap_or_else(|| {
+        let radius = f32::from(part.size) * 0.0005;
+        let (hit, normal) = eye_skin(mesh, &seat, landing, radius);
+        (hit, normal, radius)
+    });
     let ahead = Vec3::new(axis.x, 0.0, axis.z).normalize_or(Vec3::Z);
     let advance = advance(&mesh.layout, part.place);
     let cube = (f32::from(advance) / 255.0).powi(3);
@@ -659,13 +679,15 @@ fn eyes(mesh: &CreatureMesh, head: usize) -> Vec<Eye> {
     if !written.is_empty() {
         let places: Vec<Place> = written.iter().map(|p| p.place).collect();
         let placed = written.into_iter().zip(landed(mesh, &places));
-        return placed.flat_map(|(p, l)| placed_eyes(mesh, p, &l)).collect();
+        let skull = crate::anatomy::head(&mesh.skeleton);
+        return placed
+            .flat_map(|(p, l)| placed_eyes(mesh, p, &l, skull.as_ref()))
+            .collect();
     }
     let bone = &mesh.skeleton.bones[head];
     let (axis, up, side) = frame(bone);
     if let Some(skull) = crate::anatomy::head(&mesh.skeleton) {
-        let (from, way, radius) = skull.eye();
-        let Some((hit, _)) = skin_along(mesh, from, way, radius * 0.8) else {
+        let Some((hit, way, radius)) = orbit(mesh, &skull) else {
             return Vec::new();
         };
         // Au fond de l'orbite, la peau ne dit plus où l'œil regarde.
@@ -709,7 +731,8 @@ fn mouth(mesh: &CreatureMesh, head: usize) -> [f32; 4] {
         }
     }
     // Une tête de mammifère a sa ligne de bouche ; la recette n'en règle que la longueur.
-    let front = placed.as_ref().is_none_or(|(_, seat)| seat.ahead < 0.15);
+    let near = LOW_MOUTH_PM as f32 * 0.001;
+    let front = placed.as_ref().is_none_or(|(_, seat)| seat.ahead < near);
     let skull = crate::anatomy::head(&mesh.skeleton).filter(|_| front);
     if let Some([lip, corner]) = skull.map(|skull| skull.mouth()) {
         let run = (lip.z - corner.z).max(1e-4);

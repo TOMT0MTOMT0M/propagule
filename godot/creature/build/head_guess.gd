@@ -2,6 +2,8 @@ extends RefCounted
 ## Yeux et bouche d'un corps dont la peau n'est pas calculée : mêmes règles que
 ## `creature_mesh::coat` (`placed_eyes`, `mouth`), la peau étant remplacée par les capsules des os.
 ## Sert au crâne des os seuls ; les valeurs exactes arrivent avec la peau. Peut tourner dans un fil.
+## Vaut pour un corps sans tête de `heads.rs`, comme tous ceux du joueur : une telle tête a sa propre
+## place pour l'œil et la bouche, que cette ébauche ne suit pas.
 
 const Plan := preload("res://locomotion/body_plan.gd")
 

@@ -261,8 +261,9 @@ fn limb(breed: &Breed, s: &Stance, most: i32) -> Limb {
 }
 
 /// Longueur de la tête, rayon de la nuque et rayon du bout, en % du rayon du crâne du bâti : ce que le
-/// régime a fait du crâne. Un os long de quatre à cinq fois sa nuque et nettement effilé porte une vraie
-/// tête (`crate::heads`) ; ceux qui portent une trompe, une étoile ou un bouclier gardent leur forme.
+/// régime a fait du crâne. `crate::heads` relit l'avant sur ces proportions (`NARROW`, `SLENDER`, `TAPERED`,
+/// `STUBBY`) : les changer change la famille de tête. Trompe, étoile et bouclier ont la leur ; pédoncules,
+/// mât et dôme n'en ont pas.
 fn head_of(front: Front) -> (i32, i32, i32) {
     match front {
         // Un brouteur : longue rangée de molaires, bout large.

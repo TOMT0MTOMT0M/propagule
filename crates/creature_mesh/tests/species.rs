@@ -418,7 +418,7 @@ fn an_arthropod_has_its_own_head() {
         assert!(skeleton.shelled, "{told}: legs of flesh");
         let at = |b: &creature_mesh::Bone| b.source == usize::from(head);
         let i = skeleton.bones.iter().position(at).unwrap();
-        let skull = |kind| Head::of(Face { kind, eye: None }, i, &skeleton.bones[i]).is_some();
+        let skull = |kind| Head::of(Face::plain(kind), i, &skeleton.bones[i]).is_some();
         assert!(!HeadKind::ALL.into_iter().any(skull), "{told}");
 
         let all = s.recipe.segments();

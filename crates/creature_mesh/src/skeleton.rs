@@ -2,7 +2,7 @@
 
 use crate::heads::{Face, HeadKind};
 use creature_core::tissue::{Claws, Foot, Joint};
-use creature_core::{Layout, PartKind, Recipe, SegmentKind, Side};
+use creature_core::{Diet, Layout, Recipe, SegmentKind, Side};
 use fast_surface_nets::glam::{Affine3A, Quat, Vec3};
 
 #[derive(Clone, Copy, Debug)]
@@ -82,28 +82,19 @@ impl Skeleton {
             bone.petal = !skeleton.shelled && bone.length() >= JOWL * bone.radius_head;
             (bone.foot, bone.claws) = (tissue.foot, tissue.claws);
         }
-        if let Some(diet) = recipe.diet() {
-            skeleton.set_head(recipe, HeadKind::of(diet));
+        if let Some(diet) = recipe.diet().filter(|_| !skeleton.shelled) {
+            skeleton.head = Face::read(recipe, diet, &skeleton.bones);
         }
         skeleton
     }
 
-    /// Impose une tête, et y lit la place de la première paire d'yeux.
+    /// Impose une famille : la forme de l'os et la place de l'œil restent celles de la recette.
     pub(crate) fn set_head(&mut self, recipe: &Recipe, kind: HeadKind) {
-        let bones = &self.bones;
-        let eye = (recipe.parts().iter())
-            .filter(|p| p.kind == PartKind::Eye && p.mirrored)
-            .find_map(|p| {
-                let segment = usize::from(p.place.segment);
-                let i = bones.iter().position(|b| b.source == segment)?;
-                // Le bout arrondi compte dans la place, comme dans `creature_core::part`.
-                let bone = &bones[i];
-                let along = f32::from(p.place.attach) / 255.0 * (bone.length() + bone.radius_tail);
-                let turn = f32::from(p.place.angle) / 256.0 * std::f32::consts::TAU;
-                let ahead = !bones.iter().any(|b| b.parent == Some(i));
-                ahead.then_some((along / bone.length(), turn))
-            });
-        self.head = Some(Face { kind, eye });
+        let read = Face::read(recipe, Diet::Grazer, &self.bones);
+        self.head = Some(Face {
+            kind,
+            ..read.unwrap_or_else(|| Face::plain(kind))
+        });
     }
 
     fn of_layout(layout: &Layout) -> Self {

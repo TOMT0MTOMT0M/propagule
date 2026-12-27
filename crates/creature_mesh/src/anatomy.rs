@@ -105,6 +105,8 @@ pub fn pieces(skeleton: &Skeleton, finest: f32) -> Vec<Piece> {
         }
     }
     pieces.retain(|(shape, _)| shape.radius_a.max(shape.radius_b) > 0.0);
+    // Au bout d'une trompe, le dernier maillon n'est pas une tête : le crâne est plus haut.
+    let trunked = (0..bones.len()).any(|i| anatomy.head(i).is_some_and(|h| h.has_trunk()));
     let mut details: Vec<Piece> = Vec::new();
     for i in originals() {
         let own = anatomy.limb_details(i, &shapes[i]);
@@ -115,11 +117,12 @@ pub fn pieces(skeleton: &Skeleton, finest: f32) -> Vec<Piece> {
             }
             None => details.extend(own.into_iter().map(|a| (a, None))),
         }
-        if anatomy.roles[i] == Role::Head {
-            match anatomy.head(i) {
-                Some(head) => details.extend(head.pieces()),
-                None => details.extend(anatomy.head_details(&shapes[i])),
+        match anatomy.head(i) {
+            Some(head) => details.extend(head.pieces(finest)),
+            None if anatomy.roles[i] == Role::Head && !trunked => {
+                details.extend(anatomy.head_details(&shapes[i]));
             }
+            None => {}
         }
     }
     details.retain(|(shape, _)| shape.radius_a.max(shape.radius_b) >= finest);
@@ -162,13 +165,10 @@ pub fn horns(skeleton: &Skeleton) -> Vec<Horn> {
     if skeleton.shelled {
         return all.flat_map(|i| anatomy.hooks(i)).collect();
     }
-    all.flat_map(
-        |i| match (anatomy.paw(i, &anatomy.bare(i)), anatomy.head(i)) {
-            (Some(paw), _) => paw.build().horns,
-            (_, Some(head)) => head.teeth(),
-            _ => anatomy.hand(i, &anatomy.bone_shape(i)).1,
-        },
-    )
+    all.flat_map(|i| match anatomy.paw(i, &anatomy.bare(i)) {
+        Some(paw) => paw.build().horns,
+        _ => anatomy.hand(i, &anatomy.bone_shape(i)).1,
+    })
     .collect()
 }
 
@@ -539,9 +539,23 @@ impl<'a> Anatomy<'a> {
             return head.skull(shape.blend);
         }
         match self.roles[i] {
-            Role::Spine | Role::Tail | Role::Head => self.dress_axis(i, &mut shape),
+            Role::Spine | Role::Tail | Role::Head => {
+                self.dress_axis(i, &mut shape);
+                self.dress_near_head(i, &mut shape);
+            }
             role => {
                 self.dress_limb(role, &mut shape);
+                match bone.parent.and_then(|p| self.head(p)) {
+                    Some(star) if star.is_star() => {
+                        star.dress_ray(&mut shape);
+                        return shape;
+                    }
+                    Some(shovel) if shovel.is_shovel() => {
+                        shovel.dress_cheek(&mut shape);
+                        return shape;
+                    }
+                    _ => {}
+                }
                 if let Some(paw) = self.paw(i, &shape) {
                     let blend = shape.blend;
                     shape = paw.build().own;
@@ -557,6 +571,19 @@ impl<'a> Anatomy<'a> {
             }
         }
         shape
+    }
+
+    /// Le cou d'une tête en pelle et les maillons d'une trompe suivent la tête.
+    fn dress_near_head(&self, i: usize, shape: &mut Shape) {
+        let above = |i: usize| self.bones[i].parent;
+        let trunk = [above(i), above(i).and_then(above)].into_iter().flatten();
+        if let Some(head) = trunk.filter_map(|p| self.head(p)).find(Head::has_trunk) {
+            head.dress_link(shape);
+        }
+        let next = self.continuation(i).and_then(|next| self.head(next));
+        if let Some(head) = next.filter(Head::is_shovel) {
+            head.dress_neck(shape);
+        }
     }
 
     /// Plus de huit pattes : seuls les bouts de patte portent des griffes chez un arthropode.
@@ -856,11 +883,9 @@ impl<'a> Anatomy<'a> {
         }
     }
 
-    /// La tête de mammifère que porte cet os. Ce qui pousse sur l'avant (pédoncules, rayons, cornes d'un
-    /// bouclier) dit que ce n'en est pas une.
+    /// La tête que porte cet os. Un avant sans museau (pédoncules, tourelle, dôme) n'en a pas.
     fn head(&self, i: usize) -> Option<Head> {
-        let bare = self.roles[i] == Role::Head && self.children[i].is_empty() && !self.shelled;
-        Head::of(self.face.filter(|_| bare)?, i, &self.bones[i])
+        Head::on(self.face.filter(|_| !self.shelled)?, i, self.bones)
     }
 
     /// L'os de la recette, sans chair.

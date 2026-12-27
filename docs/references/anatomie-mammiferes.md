@@ -135,6 +135,21 @@ Pour un membre, `height` et `front`/`back` = sens avant-arrière, `width` = lat�
 
 Toujours [E] : orbite avec arcade au-dessus ; narine au bout, bouche en fente dont la commissure s'arrête sous ou avant l'œil (carnivore : loin en arrière) ; oreilles en arrière de l'œil, au sommet. `head_details` ne sait faire qu'une tête type : en faire 4 jeux (museau, masséter, temporal).
 
+### 5.1 Cinq familles, sur photos (26/12, lot D2)
+
+Photos regardées sur Wikimedia Commons, rien de téléchargé. Proportions **estimées à l'œil** [E], pas mesurées. L = longueur de la tête, de la nuque au nez.
+
+| Animal | Trois proportions | Ce qui le fait reconnaître | Photo |
+|---|---|---|---|
+| Puma (court et large) | museau 0,25 à 0,33 L ; largeur du museau 0,5 de celle du visage ; truffe 0,2 de cette largeur | front bombé, museau haut et tronqué, menton presque à l'aplomb du nez, regard de face sous une paupière lourde | [profil](https://commons.wikimedia.org/wiki/File:Cougar_Looking_at_Pine_Needles_(19243050325).jpg), [face](https://commons.wikimedia.org/wiki/File:Cougar_closeup.jpg) |
+| Loup (long et droit) | museau 0,5 L ; museau 0,5 de la hauteur du crâne ; œil à 0,5 L | cassure du front douce, chanfrein droit, truffe qui dépasse un peu le menton, commissure sous l'œil | [trois quarts](https://commons.wikimedia.org/wiki/File:Another_timber_wolf_at_the_Moonridge_Zoo_(8673087318).jpg) |
+| Fourmilier géant (tube) | œil au tiers arrière ; hauteur au bout 0,33 de celle à l'œil ; œil minuscule | cône continu à peine arqué, ni front ni joue marqués, truffe au bout | [profil](https://commons.wikimedia.org/wiki/File:Giant_anteater_close_up_-_DPLA_-_4db12bfad08b08998b41be7170ad4775.jpg) |
+| Cheval (haut et carré) | œil à 0,33 L de la nuque ; ganache 0,5 L de haut ; bout 0,5 de la ganache | grande joue ronde et plate en arrière, chanfrein droit, bout coupé carré, naseau grand et haut | [profil, vu en vignette seulement](https://commons.wikimedia.org/wiki/File:Horse_profile.jpg) |
+| Autruche (bec) | bec 0,5 L ; œil 0,33 de la hauteur du crâne ; narine à mi-bec | crâne rond, bec bas et plat, commissure sous l'œil | [profil](https://commons.wikimedia.org/wiki/File:Autruche,_portrait.jpg) |
+| Tortue rayonnée (bec court) | tête 1,3 fois plus longue que haute ; œil dans la moitié avant ; bec 0,25 L | bec qui tombe à pic, bouche oblique qui remonte sous l'œil ; de face, plus large que haute | [profil](https://commons.wikimedia.org/wiki/File:Washington_DC_Zoo_-_Radiated_Tortoise_5.jpg), [face](https://commons.wikimedia.org/wiki/File:Astrochelys_radiata_(6337089961).jpg) |
+
+Étoile (condylure) et bouche ronde (lamproie) : `tetes-etranges.md`. Une base charnue commune, des rayons gros et courts autour des narines, une ouverture ronde au milieu ; jamais des aiguilles sur une boule.
+
 ## 6. Pieds
 
 Médianes de masse [R, Kubo 2019, S15] : plantigrade 0,75 kg, digitigrade 1,35 kg, onguligrade 78 kg.

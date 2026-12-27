@@ -1,6 +1,6 @@
 # La chair : masses, peau en marche, pieds et têtes
 
-État au 25/12/2026 : lots C1 à C3 de la spec [023](../specs/023-corps-credibles-et-catalogue.md). Jugé au banc, en profil noir et en gris (hors Godot) ; **ni jugé en jeu, ni avec la peau**. Entrée : [creatures.md](creatures.md).
+État au 27/12/2026 : lots C1 à C3 et D2 (têtes) de la spec [023](../specs/023-corps-credibles-et-catalogue.md). Jugé au banc, en profil noir et en gris (hors Godot) ; **ni jugé en jeu, ni avec la peau**. Entrée : [creatures.md](creatures.md).
 
 ## Ce que ça fait
 
@@ -12,8 +12,8 @@ La recette donne des os et des rayons. Ce module en tire un corps d'animal plut�
 | `anatomy.rs` | rôle de chaque os, forme de base, queue, tête, doigts ; appelle `masses.rs` |
 | `field.rs` | le champ : formes, sections, muscles, raccords |
 | `feet.rs` | les quatre pieds (`Kind`) |
-| `heads.rs` | les cinq têtes (`HeadKind`), en parts de la longueur de la tête |
-| `horn.rs` | griffes, ongles, sabots et dents : des coques cousues après la peau |
+| `heads.rs` | les cinq familles de têtes (`HeadKind`), les avants particuliers (`Form`) et le choix (`Face::read`), en parts de la longueur de la tête |
+| `horn.rs` | griffes, ongles et sabots : des coques cousues après la peau |
 | `skin.rs` | quel os entraîne quelle peau |
 | `mammals.rs` | quatre corps de banc, `runner`, `heavy`, `stalker`, `digger`, et un buste ; ils n'entrent pas dans le jeu |
 
@@ -53,9 +53,26 @@ Sans le gène `Claws`, pas de griffes. Le gène est porté par chaque segment : 
 
 ## Les têtes
 
-Le régime choisit (`Recipe::diet`) : brouteur ou omnivore. Sans régime, la tête d'avant. Les formes carnivore, rongeur et insectivore existent mais aucun régime ne les demande : seul le banc les montre (`build_with_head`). Une tête n'est posée que sur un os effilé, à peu près couché et sans enfant : pédoncule, étoile, mât et bouclier ne changent pas. `tests/heads.rs` le garde, et vérifie que tout crâne du tirage (espèces du monde et chasseurs) porte sa tête. Les quatre corps du joueur n'ont pas de museau, donc pas encore ces têtes. `Head::crown` donne la place des oreilles et des cornes (lot C4).
+Cinq familles, nettement différentes de profil et de face : courte et large (`Short`, félin), longue et droite (`Long`, loup), en tube (`Tube`, fourmilier), haute et carrée (`Tall`, cheval), à bec (`Beak`). Trois becs : bas et plat, narine à mi-bec, chez l'oiseau coureur ou l'échassier ; haut et crochu chez le même oiseau carné ; court et tranchant chez la tortue (nuque au-dessus de 0,27 de la longueur). Quatre avants particuliers (`Form`) ont leurs propres mesures : la trompe (le crâne est sur l'os qui porte les yeux, les deux maillons suivants sont le museau), l'étoile (un disque charnu, huit rayons montrés au plus, six quand la recette en a dix, une bouche ronde), la pelle de la salamandre (bouche fermée, un sillon d'un bout à l'autre), la collerette (une tête devant elle).
 
-La forme de la tête dépend du régime et de la place de l'œil. Le pont garde donc un corps par tête portée (`creature_mesh::face`) ; les corps du joueur n'ont pas de museau, et changer leur visage ne refait toujours que les pièces.
+`Face::read` choisit, dans cet ordre :
+
+1. l'avant particulier, lu sur ce qui pousse au bout de l'axe ;
+2. un os trapu ou des pattes d'oiseau : un bec ;
+3. un sabot : une tête haute, quel que soit le museau tiré ;
+4. un os effilé (bout sous 0,48 de la nuque, avant `Taper`) : un tube trois fois sur cinq, sinon un long museau ;
+5. chez un carné, un bout étroit (sous 0,646 de la nuque, un peu plus sur une tête longue, avant `Snout`) : un long museau ; sinon une tête courte (`Short`, `Broad`) ;
+6. chez un brouteur, une nuque mince (sous 0,192 de la longueur, avant `Wedge`) : une tête haute ; sinon une tête courte.
+
+La recette n'écrit pas l'avant tiré : les points 4 à 6 le retrouvent aux proportions que `head_of` (`fauna/frame.rs`) lui donne. Les seuls hasards, le tube et la variation dans une famille (profil, mâchoire, épaisseur du museau ou longueur du bec), viennent de la place de l'œil et de la direction de la tête. Rien n'est lu en millimètres. La famille peut changer d'une version du jeu à l'autre (décision 172). La recette, les statistiques et la masse ne changent pas : seule la chair change.
+
+L'œil affiché est à la place et à l'échelle de la famille, nuancé de 5 % de la longueur au plus par la place écrite, de 0,85 à 1,35 fois la taille moyenne. Les sens lisent toujours la place et la taille écrites dans la recette. La bouche affichée suit la fente de la tête ; sous une trompe, elle est sous le crâne, comme chez le tapir. Une narine n'est jamais plus petite que ce que la grille montre. Toutes les têtes vont au moins jusqu'au bout de l'os : la mâchoire du squelette affiché reste dans la chair.
+
+Pas de tête, l'avant garde sa forme : sans régime écrit, ou sur un corps du joueur, des pédoncules, un mât, un dôme, un arthropode. **Un corps du joueur n'a jamais de tête, quel que soit son régime** : le chapelet porte un croissant, qui ressemble aux joues d'une salamandre ; il en diffère par un os qui s'évase et des cornes longues, et `crown_of` exige l'inverse. `tests/heads.rs` le garde sur les quatre plans, composés à leurs proportions extrêmes avec chaque régime. `Head::crown` donne la place des oreilles et des cornes (lot C4).
+
+La forme de la tête dépend de la recette par `Face` seulement. Le pont garde donc un corps par tête portée (`creature_mesh::face`) ; les corps du joueur n'ont pas de museau, et changer leur visage ne refait toujours que les pièces.
+
+`flesh_bench <dossier> gueules <monde ou dossier de recettes> [numéros]` écrit les bustes, `compte` donne le nombre de bêtes par famille, `os` l'axe et les pièces de chaque bête.
 
 ## Voir et mesurer
 
@@ -90,7 +107,10 @@ Le coureur pèse 50 kg pour 0,82 m au garrot, le lourd 1 057 kg pour 1,27 m. Ces
 
 ## Limites
 
-- Têtes : la nuque est ronde et domine encore un peu le crâne ; l'insectivore n'a pas de fente de bouche, son museau est trop fin pour la grille ; les yeux du brouteur sont petits.
+- Têtes : le museau en tube est souvent trop fin pour que la grille montre la fente de la bouche ; les avants à tourelle, en dôme ou à pédoncules gardent l'ancienne tête ; pas d'oreilles, ce qui laisse les têtes nues de face.
+- Salamandre géante : la tête est deux fois plus large que haute, mais le tronc derrière elle reste rond et dépasse de face ; le bout du sillon de la bouche reste marqué au lieu de s'effacer tout à fait.
+- Trompe : la bouche est sous le crâne, et le repas l'amène à la nourriture (`rig.mouth_rest`) : la trompe, plus longue, peut alors entrer dans le sol, ce qui n'a pas été essayé en jeu.
+- Tête et arrondi : le format écrit des millimètres entiers. Refaite plus petite (`CreatureBody.resized`, le monde de debug seulement), une tête de moins de 5 cm de nuque peut passer un seuil et changer de famille : trois sur cent environ. Aucun petit du jeu ne passe par là. Pour la même raison, un avant court de 14 à 16 mm de nuque se lit parfois comme un museau étroit. À la moitié d'une bête déjà minuscule, le plancher de 3 mm du format écrase le museau et l'ancienne tête revient.
 - Le bord haut des ongles du lourd est dentelé.
 - Le coureur s'accroupit de 12 à 15 % en marche et garde un pli en haut de la cuisse. Le corriger demande de changer ensemble `godot/locomotion/rig.gd` et `rig/gait.rs`.
 - Deux pieds qui se recouvrent au repos ont une face plate l'un contre l'autre.

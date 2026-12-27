@@ -168,7 +168,7 @@ pub fn build_until(
     build_on(recipe, Skeleton::of(recipe), quality, stop)
 }
 
-/// La même créature avec une tête imposée : la recette ne sait pas encore les demander toutes.
+/// La même créature avec une famille de tête imposée, pour le banc et les tests : en jeu, `Face::read` choisit.
 pub fn build_with_head(
     recipe: &Recipe,
     head: HeadKind,
