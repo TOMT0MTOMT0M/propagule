@@ -42,8 +42,6 @@ const FIRST_TURN := 0.24
 const TRIES := 16
 ## Ce que vaut de rester près du trois quarts ; tous les yeux, ou toute la tête, valent 1.
 const HABIT := 0.35
-## Un calcul abandonné qui ne finit jamais (peau refusée) n'est plus attendu, en secondes.
-const PATIENCE := 30.0
 
 ## Vrai : l'image se dessine.
 var shown := true
@@ -111,12 +109,12 @@ func is_ready() -> bool:
 	return _measured
 
 
-## Ce jeu ne sait pas dessiner ce corps : peau refusée, ou jamais finie.
+## Ce jeu ne sait pas dessiner ce corps : sa peau est refusée. Un calcul lent n'est pas un refus.
 func has_failed() -> bool:
 	if _measured or not is_node_ready():
 		return false
 	var is_busy: bool = _build._growing or _build._task >= 0 or not _build._steps.is_empty()
-	return _age > PATIENCE or not (is_busy or _build.is_ready())
+	return not (is_busy or _build.is_ready())
 
 
 ## Le même angle pour tous : celui qui les montre le mieux ensemble. À appeler avant `need`.
@@ -137,17 +135,20 @@ func face(turn: float) -> void:
 		_lamps[i].rotation.y = _rest_of_lamps[i] + turn - TURN
 
 
-## L'écran n'en a plus besoin.
+## L'écran n'en a plus besoin : plus rien ne se monte, et il s'en va quand ses fils ont fini. Le
+## libérer avant ferait attendre le menu.
 func let_go() -> void:
 	_left = true
-	_age = 0.0
+	_build.set_process(false)
+	_build._steps.clear()
 	render_target_update_mode = SubViewport.UPDATE_DISABLED
 
 
 func _process(delta: float) -> void:
 	_age += delta
 	if _left:
-		if _build.is_ready() or _age > PATIENCE:
+		var has_skin: bool = not _build._growing or _build.body.skin_ready()
+		if has_skin and (_build._task < 0 or WorkerThreadPool.is_task_completed(_build._task)):
 			queue_free()
 		return
 	if not _build.is_ready():

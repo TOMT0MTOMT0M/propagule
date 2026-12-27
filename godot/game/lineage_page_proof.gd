@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://game/lineage_proof_tools.gd"
 ## Preuve de la page de lignée (spec 039), sans affichage : le vrai menu, de vraies touches, de
 ## vrais fichiers de partie.
 ##
@@ -13,21 +13,14 @@ extends SceneTree
 ## n'est lancé. Rend `LINEAGE: PASS`. Sans affichage : ni le verre, ni les corps, ni le contraste.
 
 const GAME := "res://scenes/game.tscn"
-const SaveFile := preload("res://game/save_file.gd")
-const OpenDoor := preload("res://game/open_door.gd")
-const OpenWorld := preload("res://world/open_world.gd")
-const Lineages := preload("res://editor/lineages.gd")
-const LineagePick := preload("res://game/lineage_pick.gd")
 const Rules := preload("res://editor/trame_rules.gd")
 const TramePassage := preload("res://game/trame_passage.gd")
 const Robe := preload("res://editor/trame_robe.gd")
-const PATIENCE := 120.0
-const DARTER := "user://partie-darter.sav"
-const GLEANER := "user://partie-gleaner.sav"
-const HOARDER := "user://partie-hoarder.sav"
 const LEAVE := "Laisser vivre sans toi"
 const AFTER := "Une autre lignée va naître.\nTu ne pourras plus reprendre celle-ci."
 const BUSY := "Un autre programme tient cette partie. Ferme-le avant de continuer."
+const NO_BODY := "Ton corps ne peut plus être montré."
+const SOON := "Ton corps se prépare."
 ## Une peau se calcule en bien plus d'images que cela.
 const TOO_FAST := 3
 const LEAST_CONTRAST := 4.5
@@ -35,11 +28,6 @@ const LEAST_CONTRAST := 4.5
 const FAMILIES: Array[String] = ["eventail", "dalle", "echasses", "chapelet"]
 const BACKDROPS := {"eau": null, "clair": Color(0.9, 0.92, 0.9), "noir": Color(0.01, 0.02, 0.02)}
 
-var _bad := 0
-var _count := 0
-var _first := PackedByteArray()
-var _last := PackedByteArray()
-var _picked := []
 var _only := ""
 var _out := ""
 ## Les images voulues (`un-corps-dalle-eau`) ; vide : toutes.
@@ -244,7 +232,16 @@ func _nearer_than_the_rump(portrait: Node) -> bool:
 func _grown() -> void:
 	var bodies: Array = _pick()._page._portraits
 	await _until(func() -> bool: return bodies.all(func(p: Node) -> bool: return p.is_ready()))
+	await _shown()
+
+
+## Ses corps sont à leur place et opaques.
+func _shown() -> void:
+	var page: Control = _pick()._page
 	await process_frame
+	await process_frame
+	var clear := func(p: Sprite2D) -> bool: return p.modulate.a == 1.0
+	await _until(func() -> bool: return page._moved == 1.0 and page._pictures.all(clear))
 	await process_frame
 
 
@@ -396,34 +393,73 @@ func _is_between(share: float) -> bool:
 	return share > 0.0 and share < 1.0
 
 
-## Un corps qui ne se bâtit pas le dit dans sa carte, et l'autre se montre.
+## Un corps lent se prépare, il n'est pas refusé : l'autre se montre, puis lui fait sa place sans
+## saut. Un corps refusé le dit dans sa carte.
 func _refused_skin() -> void:
+	await _write(_small_then_large(), GLEANER)
 	await _open_cards()
-	await _focus("darter", "Recommencer")
+	await _focus("gleaner", "Recommencer")
 	await _tap(KEY_ENTER)
 	var page: Control = _pick()._page
 	var bodies: Array = page._portraits.duplicate()
-	bodies[0]._build.set_process(false)
+	var late: Sprite2D = page._pictures[1]
+	bodies[1]._build.set_process(false)
+	_check("both are on their way", _count_of(SOON) == 2)
+	await _until(func() -> bool: return page._pictures[0].modulate.a == 1.0)
+	_check("the small one does not wait", bodies[0]._far > 0.0 and not bodies[1].is_ready())
+	bodies[1]._age = 1000.0
+	await _wait(0.5)
+	_check("the slow one is still on its way", _count_of(SOON) == 1 and not _reads(NO_BODY))
+	var alone: float = bodies[0]._far
+	bodies[1]._build.set_process(true)
 	await _until(func() -> bool: return bodies[1].is_ready())
-	await _wait(0.5)
-	_check(
-		"one body waits for the other", not page._framed and not _reads("Ton corps ne peut plus")
-	)
-	bodies[0]._age = bodies[0].PATIENCE + 1.0
-	await _until(func() -> bool: return page._framed)
-	await _wait(0.5)
-	_says(["Ton corps ne peut plus être montré.", "Ton premier corps", "Ton dernier corps"])
+	var trail: Array[float] = [alone]
+	var early := false
+	while page._moved < 1.0 or trail.size() == 1:
+		await process_frame
+		trail.append(bodies[0]._far)
+		early = early or (page._moved < 1.0 and late.modulate.a > 0.0)
+	var most := 0.0
+	for i in range(1, trail.size()):
+		most = maxf(most, absf(trail[i] - trail[i - 1]))
+	var whole := absf(trail[-1] - alone)
+	print("LINEAGE: from %.2f m to %.2f m, by %.2f at most" % [alone, trail[-1], most])
+	_check("its place is made in %d steps" % trail.size(), whole > 0.1 and most < whole * 0.5)
+	_check("before it is seen", not early)
+	await _shown()
+	_check("then the same scale", bodies[0]._far == bodies[1]._far and bodies[1]._far == page._to.y)
+	_check("and nothing left to say", _count_of(SOON) == 0 and not _reads(NO_BODY))
+	await _escape_all()
+	await _write(_life(), GLEANER)
+	await _open_cards()
+	await _focus("darter", "Recommencer")
+	await _tap(KEY_ENTER)
+	page = _pick()._page
+	bodies = page._portraits.duplicate()
+	bodies[0]._build.set_process(false)
+	await _until(func() -> bool: return bodies[0]._build.body.skin_ready())
+	bodies[0]._build._growing = false
+	await _until(func() -> bool: return bodies[1].is_ready())
+	await _shown()
+	_says([NO_BODY, "Ton premier corps", "Ton dernier corps"])
 	_check("the other is there", page._portraits == [bodies[1]] and page._pictures.size() == 1)
-	_check("and seen", page._pictures[0].modulate.a == 1.0 and bodies[1]._far > 0.0)
+	_check("and seen", bodies[1]._far > 0.0 and _count_of(SOON) == 0)
 	await _place_can_be_taken("refused skin")
+
+
+func _count_of(words: String) -> int:
+	var labels := _pick()._page.find_children("*", "Label", true, false)
+	return labels.filter(func(l: Label) -> bool: return l.text == words and l.visible).size()
 
 
 ## La partie est tenue par un autre programme : la page le dit, et le bouton dit ce qu'il coûte.
 func _held_elsewhere() -> void:
-	var lives := {"darter": {"age": "busy"}}
+	var now := [{"age": "busy"}]
 	var held := {"darter": "Occupée par un autre programme"}
 	await _open_cards()
-	var fake := LineagePick.new(current_scene._stage, held, lives)
+	var fake := LineagePick.new(
+		current_scene._stage, held, func(_id: String) -> Dictionary: return now[0]
+	)
 	_pick().free()
 	current_scene._ui.root().add_child(fake)
 	await _settle()
@@ -434,9 +470,24 @@ func _held_elsewhere() -> void:
 	_check("no body, no day", _pick()._page._portraits.is_empty() and not _reads("Tes jours"))
 	await _tap(KEY_RIGHT)
 	_check("the button is at hand", _named(root.gui_get_focus_owner()) == LEAVE)
+	# L'autre programme la rend : la page se relit à chaque ouverture.
+	await _tap(KEY_ESCAPE)
+	await _settle()
+	now[0] = _life()
+	await _tap(KEY_ENTER)
+	_says(["Ton premier corps", "Tes jours : 12"])
+	_check("nobody holds it any more", not _reads(BUSY))
 	fake.free()
 	current_scene._ui.open(&"home")
 	await _wait(0.3)
+	# La même chose par le vrai menu et de vrais fichiers.
+	await _open_cards()
+	await _write(_life({"day": 13}), DARTER)
+	await _focus("darter", "Recommencer")
+	await _tap(KEY_ENTER)
+	_says(["Tes jours : 13"])
+	await _escape_all()
+	await _write(_life(), DARTER)
 
 
 ## Deux appuis de suite n'emportent rien : ni à l'entrée des cartes, ni sur la carte, ni sur la
@@ -464,6 +515,98 @@ func _double_press() -> void:
 	await _wait(0.3)
 	_check("twice on the page: the pace is still asked", _picked.is_empty() and _paces())
 	await _escape_all()
+	await _long_second_press()
+
+
+## Le second appui naît trop tôt et se relâche une fois le calme venu : il n'emporte rien non plus.
+func _long_second_press() -> void:
+	await _focus("", "Nouvelle lignée")
+	await _tap(KEY_ENTER)
+	await _wait(0.1)
+	await _hold_early(_key_down)
+	_check("held on the cards: still there", _cards() and not _paces())
+	_pick().picked.connect(
+		func(id: String, resume: bool, temper: int) -> void: _picked.append([id, resume, temper])
+	)
+	await _focus("darter", "Recommencer")
+	await _tap(KEY_ENTER)
+	await _hold_early(_key_down)
+	_check("held on the page: still there", _pick()._page != null and _pick()._page.visible)
+	var ways := {"key": _key_down, "pad": _pad_down, "mouse": _mouse_down}
+	for way: String in ways:
+		await _settle()
+		for button: Button in _pick()._page.find_children("*", "Button", true, false):
+			if _named(button) == LEAVE:
+				button.grab_focus()
+		await _wait(0.3)
+		ways[way].call(true)
+		await _wait(0.5)
+		_check("%s: nothing before it is let go" % way, not _paces())
+		ways[way].call(false)
+		await process_frame
+		await process_frame
+		_check("%s: a calm press, even long, leads to the pace" % way, _paces())
+		await _hold_early(ways[way])
+		_check("%s: held too early, nothing is picked" % way, _picked.is_empty() and _paces())
+		await _tap(KEY_ESCAPE)
+	await _settle()
+	await _tap(KEY_ESCAPE)
+	for way: String in ways:
+		await _settle()
+		(
+			(_pick().get_node("Back").find_children("*", "Button", true, false)[0] as Button)
+			. grab_focus()
+		)
+		await _tap(KEY_ENTER)
+		await _focus("", "Nouvelle lignée")
+		ways[way].call(true)
+		await _until(_nobody_leaves)
+		await _wait(0.2)
+		ways[way].call(false)
+		await _wait(0.3)
+		_check("%s: held on the way back: still the menu" % way, _screen() == &"home")
+		_check("%s: and no lineage" % way, _pick() == null and _still_home())
+		await _open_cards()
+	await _escape_all()
+
+
+func _hold_early(press: Callable) -> void:
+	var pick := _pick()
+	await _until(func() -> bool: return pick._calm >= 0.2)
+	_check("it is early", pick._calm < LineagePick.CALM)
+	press.call(true)
+	await _until(func() -> bool: return pick._calm >= LineagePick.CALM + 0.15)
+	press.call(false)
+	await _wait(0.3)
+
+
+func _key_down(down: bool) -> void:
+	_send(KEY_ENTER, down)
+
+
+func _pad_down(down: bool) -> void:
+	var event := InputEventJoypadButton.new()
+	event.button_index = JOY_BUTTON_A
+	event.pressed = down
+	Input.parse_input_event(event)
+
+
+## Le clic gauche au milieu du bouton qui a le focus.
+func _mouse_down(down: bool) -> void:
+	var button := root.gui_get_focus_owner()
+	var to_screen := root.get_final_transform() * button.get_global_transform_with_canvas()
+	var spot: Vector2 = to_screen * (button.size * 0.5)
+	root.notification(Node.NOTIFICATION_WM_MOUSE_ENTER)
+	var move := InputEventMouseMotion.new()
+	move.position = spot
+	move.global_position = spot
+	Input.parse_input_event(move)
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.position = spot
+	click.global_position = spot
+	click.pressed = down
+	Input.parse_input_event(click)
 
 
 ## Chaque pas se défait, et les fichiers n'ont pas bougé.
@@ -580,7 +723,12 @@ func _left_early() -> void:
 	await _escape_all()
 	print("LINEAGE: left in %d ms" % (Time.get_ticks_msec() - since))
 	_check("still growing when we leave", is_instance_valid(bodies[1]) and bodies[1]._left)
-	await _until(func() -> bool: return bodies.all(_is_gone))
+	var dressed := false
+	while not bodies.all(_is_gone) and Time.get_ticks_msec() - since < PATIENCE * 1000.0:
+		dressed = dressed or (is_instance_valid(bodies[1]) and bodies[1]._build._skin != null)
+		await process_frame
+	print("LINEAGE: gone after %d ms" % (Time.get_ticks_msec() - since))
+	_check("nothing is dressed for nobody", not dressed)
 	_check("then they leave", bodies.all(_is_gone))
 
 
@@ -713,279 +861,3 @@ func _place_can_be_taken(what: String) -> void:
 	await _settle()
 	_check("%s: the place can be taken" % what, _paces())
 	await _escape_all()
-
-
-# --- Les parties ---
-
-
-func _pack(recipe: PackedByteArray) -> String:
-	return SaveFile.pack(recipe)
-
-
-func _cell(other := {}) -> Dictionary:
-	var made := {"age": "cell", "seed": "5", "site": "brine", "tier": 4, "temper": 1}
-	made["recipe"] = _pack(Lineages.recipe("darter"))
-	return made.merged(other, true)
-
-
-func _life(other := {}) -> Dictionary:
-	var made := {"age": "world", "version": OpenWorld.SAVE_VERSION, "seed": "5", "site": "brine"}
-	made.merge({"planet": OpenWorld.planet(), "cell": _pack(Lineages.recipe("darter"))})
-	made.merge({"born": _pack(_first), "body": _pack(_last), "trame": {"robe": {"tint": 2}}})
-	made.merge({"x_mm": 1, "y_mm": 2, "heading": 0.5, "life": "AAAA", "day": 12, "temper": 1})
-	return made.merged(other, true)
-
-
-func _lay_all() -> void:
-	_clean()
-	for slot: String in [DARTER, GLEANER, HOARDER]:
-		_write(_life(), slot)
-
-
-## La cellule, puis la vie à côté. `clear` : sans copie d'avant.
-func _write(life: Dictionary, slot: String, clear := true) -> void:
-	if clear:
-		_forget(slot)
-	SaveFile.new(slot).write(_cell())
-	var good := OpenWorld.book(OpenDoor.beside(slot)).write(life)
-	if not good:
-		_check("the trial life is written", false)
-
-
-func _forget(slot: String) -> void:
-	for name: String in DirAccess.get_files_at("user://"):
-		if name.begins_with(slot.get_file()):
-			DirAccess.remove_absolute("user://" + name)
-
-
-func _clean() -> void:
-	_forget("user://partie")
-
-
-func _halve(path: String) -> void:
-	var bytes := FileAccess.get_file_as_bytes(path)
-	var file := FileAccess.open(path, FileAccess.WRITE)
-	file.store_buffer(bytes.slice(0, bytes.size() / 2))
-	file.close()
-
-
-## Toutes les parties, à l'octet.
-func _all() -> Dictionary:
-	var found := {}
-	for name: String in DirAccess.get_files_at("user://"):
-		if name.begins_with("partie"):
-			found[name] = FileAccess.get_file_as_bytes("user://" + name)
-	return found
-
-
-# --- L'écran et les mains ---
-
-
-func _screen() -> StringName:
-	var ui: Variant = current_scene.get("_ui") if current_scene != null else null
-	return ui.screen if ui != null else &""
-
-
-func _pick() -> LineagePick:
-	for child in current_scene._ui.root().get_children():
-		if child is LineagePick and not child.is_queued_for_deletion() and not child._leaving:
-			return child
-	return null
-
-
-func _paces() -> bool:
-	return _pick() != null and _pick()._paces != null
-
-
-func _cards() -> bool:
-	return _pick()._cards.all(func(card: Control) -> bool: return card.visible)
-
-
-func _is_gone(what: Variant) -> bool:
-	return not is_instance_valid(what)
-
-
-func _open_cards() -> void:
-	await _focus("", "Nouvelle lignée")
-	await _tap(KEY_ENTER)
-	await _wait(0.3)
-	_picked.clear()
-	if _pick() == null:
-		_check("the lineages are open", false)
-		return
-	_pick().picked.connect(
-		func(id: String, resume: bool, temper: int) -> void: _picked.append([id, resume, temper])
-	)
-	await _settle()
-
-
-## Du menu à la page d'une lignée.
-func _open(id: String) -> void:
-	await _open_cards()
-	await _focus(id, "Recommencer")
-	await _tap(KEY_ENTER)
-	_check("the page of %s" % id, _pick() != null and _pick()._page != null)
-	await _settle()
-
-
-## Le focus sur un bouton, sans les flèches : la page et ses pas, eux, se jouent aux touches.
-func _focus(id: String, words: String) -> void:
-	var where: Node = root
-	if not id.is_empty():
-		var number := Lineages.ALL.find_custom(func(e: Dictionary) -> bool: return e["id"] == id)
-		where = _pick()._cards[number]
-	for button: Button in where.find_children("*", "Button", true, false):
-		if button.is_visible_in_tree() and button.text == words:
-			button.grab_focus()
-			await process_frame
-			return
-	_check("a button named %s" % words, false)
-
-
-## Du titre à la première ligne, comme d'une ligne à l'autre, d'une ligne de base à la suivante.
-func _even_lines(lines: Control) -> bool:
-	var title: Label = lines.get_child(0)
-	var small: Label = lines.get_child(1)
-	var face := small.get_theme_font("font")
-	var px := small.get_theme_font_size("font_size")
-	var tall := title.get_theme_font("font").get_ascent(title.get_theme_font_size("font_size"))
-	var first := small.position.y + face.get_ascent(px) - title.position.y - tall
-	var next := face.get_height(px) + small.get_theme_constant("line_spacing")
-	print("LINEAGE: button lines %.1f then %.1f px" % [first, next])
-	return small.get_line_count() == 2 and absf(first - next) <= 1.0
-
-
-## Le nom d'un bouton, qu'il ait une seconde ligne ou non.
-func _named(button: Button) -> String:
-	if not button.text.is_empty():
-		return button.text
-	return (button.find_children("*", "Label", true, false)[0] as Label).text
-
-
-## Encore au menu, et rien ne s'y lance.
-func _still_home() -> bool:
-	return current_scene._world == null and not current_scene._changing
-
-
-## Plus aucun écran de lignées ne finit de partir.
-func _nobody_leaves() -> bool:
-	return not current_scene._ui.root().get_children().any(
-		func(c: Node) -> bool: return c is LineagePick
-	)
-
-
-## La cellule prend en haut la part de la carte que prend un corps.
-func _cell_fills() -> bool:
-	var page: Script = _pick()._page.get_script()
-	var cell: Node = (
-		_pick()._page.find_children("*", "MultiMeshInstance2D", true, false)[0].get_parent()
-	)
-	var ends := PackedFloat32Array()
-	for point: Vector2 in cell._world.source().call("cell_outline", Lineages.recipe("darter"), 64):
-		ends.append(point.x * cell.radius)
-	ends.sort()
-	var share: float = (ends[-1] - ends[0]) / (page.SLOT_HEIGHT - page.CAPTION_HEIGHT)
-	print(
-		"LINEAGE: the cell takes %d %% of its card, radius %.0f px" % [share * 100.0, cell.radius]
-	)
-	return share > 0.65 and share < 0.9
-
-
-## Les cils les plus bas, le balancement compris, s'arrêtent avant le haut du mot.
-func _lashes_are_clear() -> bool:
-	var page: Script = _pick()._page.get_script()
-	var cell: Node2D = (
-		_pick()._page.find_children("*", "MultiMeshInstance2D", true, false)[0].get_parent()
-	)
-	var low := 0.0
-	for part: Dictionary in cell._world.source().call("cell_organelles", Lineages.recipe("darter")):
-		if part["kind"] == 0:
-			# L'avant est en haut : vers le bas, c'est l'arrière. 0,97 : aucun cil ne va plus loin.
-			var tip: Vector2 = part["pos"] + Vector2.from_angle(part["angle"]) * part["size"] * 0.97
-			low = maxf(low, -tip.x)
-	var middle: float = (page.SLOT_HEIGHT - page.CAPTION_HEIGHT) * 0.5
-	var foot: float = middle + cell.position.y + low * cell.radius * 1.012 + 4.0
-	print("LINEAGE: lashes down to %.0f px, the name from %.0f px" % [foot, middle * 2.0])
-	return low > 0.0 and foot < middle * 2.0
-
-
-func _reads(words: String) -> bool:
-	for label: Label in _pick()._page.find_children("*", "Label", true, false):
-		if label.is_visible_in_tree() and label.text.begins_with(words):
-			return true
-	return false
-
-
-func _says(lines: Array) -> void:
-	for words: String in lines:
-		_check("it says: %s" % words, _reads(words))
-
-
-func _tap(code: Key) -> void:
-	for down: bool in [true, false]:
-		_send(code, down)
-		await process_frame
-		await process_frame
-
-
-## Un double appui : tout dans le même souffle.
-func _twice(code: Key) -> void:
-	for i in 2:
-		await _tap(code)
-
-
-func _send(code: Key, down: bool) -> void:
-	var event := InputEventKey.new()
-	event.keycode = code
-	event.physical_keycode = code
-	event.pressed = down
-	Input.parse_input_event(event)
-
-
-func _pad(code: JoyButton) -> void:
-	for down: bool in [true, false]:
-		var event := InputEventJoypadButton.new()
-		event.button_index = code
-		event.pressed = down
-		Input.parse_input_event(event)
-		await process_frame
-		await process_frame
-
-
-## Échap jusqu'au menu.
-func _escape_all() -> void:
-	for i in 4:
-		if _screen() == &"home":
-			break
-		await _tap(KEY_ESCAPE)
-		await _wait(0.1)
-	await _wait(0.3)
-	await _until(_nobody_leaves)
-	_check("the menu again", _screen() == &"home")
-
-
-## Les boutons du nouvel écran répondent : le calme se compte en images, plus lentes sans carte.
-func _settle() -> void:
-	await _wait(0.1)
-	await _until(func() -> bool: return _pick() == null or _pick()._calm >= LineagePick.CALM)
-
-
-func _wait(seconds: float) -> void:
-	await create_timer(seconds).timeout
-
-
-func _until(done: Callable) -> void:
-	var since := Time.get_ticks_msec()
-	while not done.call():
-		if Time.get_ticks_msec() - since > PATIENCE * 1000.0:
-			_check("in time", false)
-			return
-		await process_frame
-
-
-func _check(what: String, good: bool) -> void:
-	_count += 1
-	if not good:
-		_bad += 1
-	if not good or OS.get_cmdline_user_args().has("--say"):
-		print("LINEAGE: %s: %s" % [what, "yes" if good else "NO"])

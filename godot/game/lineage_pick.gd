@@ -51,8 +51,11 @@ var _chosen := ""
 var _over: Control
 ## La page de la lignée à laisser, quand on y est passé.
 var _page: LineagePage
-var _lives := {}
+## Lit la partie d'une lignée.
+var _read: Callable
 var _calm := 0.0
+## L'appui en cours a commencé dans le calme : lui seul agira, au relâchement.
+var _armed := false
 ## Les cellules du menu, leurs noms et leurs anneaux ; et la part déjà effacée.
 var _swarm: CanvasItem
 var _hush := 0.0
@@ -60,9 +63,9 @@ var _leaving := false
 
 
 ## `held` : identifiant -> « Cellule, palier IV, Saumure » pour les lignées en cours.
-## `lives` : identifiant -> ce que sa partie contient, pour sa page.
-func _init(world: Node, held: Dictionary, lives := {}) -> void:
-	_lives = lives
+## `read` : identifiant -> ce que sa partie contient, demandé à chaque ouverture de sa page.
+func _init(world: Node, held: Dictionary, read: Callable) -> void:
+	_read = read
 	_swarm = world.get("_world")
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -129,6 +132,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for card: Colony in _cards + [get_node("Back")]:
 		card.steady(0.55)
+		_listen(card)
 	_place.call_deferred()
 	_first.grab_focus.call_deferred()
 
@@ -166,12 +170,20 @@ func leave() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if _leaving and event.is_action("ui_accept"):
+	if _leaving and (event.is_action("ui_accept") or event is InputEventMouseButton):
 		get_viewport().set_input_as_handled()
 
 
+## Un bouton agit au relâchement : c'est le début de l'appui qui doit tomber dans le calme, au
+## clavier, à la manette comme à la souris.
+func _listen(where: Control) -> void:
+	for button: BaseButton in where.find_children("*", "BaseButton", true, false):
+		button.button_down.connect(func() -> void: _armed = _calm >= CALM)
+
+
 func _when_calm(act: Callable) -> void:
-	if _calm >= CALM:
+	if _armed:
+		_armed = false
 		act.call()
 
 
@@ -224,11 +236,12 @@ func _add_choices(card: Colony, id: String, held: String, world: Node) -> void:
 ## partie est mise de côté à la première écriture de la neuve (`open_door.gd`, `start_over`).
 func _open_page(id: String, from: Control, world: Node) -> void:
 	_over = from
-	_page = LineagePage.new(Lineages.find(id)["name"], _lives.get(id, {}), world)
+	_page = LineagePage.new(Lineages.find(id)["name"], _read.call(id), world)
 	_page.left_alone.connect(_when_calm.bind(func() -> void: ask_temper(id, from)))
 	_page.turned_back.connect(_when_calm.bind(_drop_page))
 	_show_cards(false)
 	add_child(_page)
+	_listen(_page)
 	_page.open()
 	_turn()
 
@@ -248,6 +261,7 @@ func _show_cards(on: bool) -> void:
 
 func _turn() -> void:
 	_calm = 0.0
+	_armed = false
 	_place()
 	turned.emit()
 
@@ -271,6 +285,7 @@ func ask_temper(id: String, from: Control = null) -> void:
 		choices.append(button)
 	var back := _paces.add_button(VesicleButton.new("Retour", &"back", 60.0))
 	back.pressed.connect(_when_calm.bind(_drop_temper))
+	_listen(_paces)
 	_paces.steady(0.66)
 	_paces.show()
 	_turn()

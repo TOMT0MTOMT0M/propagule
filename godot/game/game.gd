@@ -445,14 +445,12 @@ func _start_new() -> void:
 	if _changing:
 		return
 	var held := {}
-	var lives := {}
 	for entry: Dictionary in Lineages.ALL:
-		lives[entry["id"]] = _latest(entry["id"])
-		var words := _describe(lives[entry["id"]])
+		var words := _describe(_latest(entry["id"]))
 		if not words.is_empty() and not _options.has("save"):
 			held[entry["id"]] = words
 	_ui.open(&"none")
-	var pick := LineagePick.new(_stage, held, lives)
+	var pick := LineagePick.new(_stage, held, _latest)
 	pick.turned.connect(_link_buttons)
 	_ui.root().add_child(pick)
 	pick.cancelled.connect(

@@ -21,6 +21,7 @@ const LAST_BODY := "Ton dernier corps"
 const SAME_BODY := "Ton corps n'a pas changé"
 const CELL := "Ta cellule"
 const NO_BODY := "Ton corps ne peut plus être montré."
+const SOON := "Ton corps se prépare."
 const NO_CELL := "Ta cellule ne se lit plus."
 const AFTER := "Une autre lignée va naître.\nTu ne pourras plus reprendre celle-ci."
 const BUSY := "Un autre programme tient cette partie. Ferme-le avant de continuer."
@@ -37,11 +38,19 @@ const WIDE_ONE := 720.0
 const GAP := 22
 ## Verre assez dense pour l'encre sombre : contraste calculé de 5 au moins devant un fond noir.
 const DENSITY := 0.66
+## Le cadre glisse vers le cadre commun quand le second corps arrive, en secondes.
+const GLIDE := 0.3
 
 var _portraits: Array[BodyPortrait] = []
 var _pictures: Array[Sprite2D] = []
-var _slots: Array[Control] = []
-var _framed := false
+## Ce que la carte dit tant que son corps n'est pas là.
+var _notes: Array[Label] = []
+## Combien de corps le cadre tient ; d'où il part, où il va et où il en est (angle, recul, sol).
+var _framed := 0
+var _from := Vector3.ZERO
+var _to := Vector3.ZERO
+var _view := Vector3.ZERO
+var _moved := 0.0
 
 
 ## Ce que la page peut dire de `life` (une vie du monde ouvert, une partie de rive ou de cellule),
@@ -131,43 +140,50 @@ func _process(delta: float) -> void:
 	for i in range(_portraits.size() - 1, -1, -1):
 		if _portraits[i].has_failed():
 			_give_up(i)
-	if _portraits.is_empty():
+	var there := _portraits.filter(func(p: BodyPortrait) -> bool: return p.is_ready())
+	if there.is_empty():
 		return
-	if not _portraits.all(func(p: BodyPortrait) -> bool: return p.is_ready()):
-		return
-	if not _framed:
-		_frame()
+	if there.size() > _framed:
+		# Le premier prend sa place d'un coup : on ne le voit pas encore.
+		_moved = 1.0 if _framed == 0 or Membrane.reduced else 0.0
+		_framed = there.size()
+		_from = _view
+		_to = _common(there)
+		_show_from(there)
+	elif _moved < 1.0:
+		_moved = minf(_moved + delta / GLIDE, 1.0)
+		_show_from(there)
 	for i in _portraits.size():
+		# Le second attend que le cadre lui ait fait sa place.
+		if not _portraits[i].is_ready() or (_moved < 1.0 and _notes[i].visible):
+			continue
+		_notes[i].hide()
 		var step := 1.0 if Membrane.reduced else delta / 0.2
 		_pictures[i].modulate.a = minf(_pictures[i].modulate.a + step, 1.0)
 
 
 ## Un corps que ce jeu ne sait pas bâtir le dit dans sa carte ; l'autre se montre quand même.
 func _give_up(i: int) -> void:
-	var note := _line(NO_BODY, &"Value")
-	_slots[i].add_child(note)
-	note.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	note.offset_bottom = -CAPTION_HEIGHT
+	_notes[i].text = NO_BODY
 	_pictures[i].queue_free()
 	_portraits[i].let_go()
-	for list: Array in [_slots, _pictures, _portraits]:
+	for list: Array in [_notes, _pictures, _portraits]:
 		list.remove_at(i)
 
 
 ## Même angle, même échelle et même sol : un corps qui a grandi se voit. Le plus grand fixe le
-## cadre.
-func _frame() -> void:
-	_framed = true
-	BodyPortrait.agree(_portraits)
+## cadre, rendu en angle, recul et sol.
+func _common(there: Array[BodyPortrait]) -> Vector3:
+	BodyPortrait.agree(there)
 	var far := 0.0
-	for portrait in _portraits:
+	for portrait in there:
 		far = maxf(far, portrait.need())
 	var ground := 0.0
 	# Une ombre coupée fait monter les corps, puis reculer s'ils n'ont plus de place en haut.
 	for step in 30:
 		var room := Vector2(-INF, INF)
 		ground = 0.0
-		for portrait in _portraits:
+		for portrait in there:
 			ground = maxf(ground, portrait.height(far))
 			var own := portrait.grounds(far)
 			room = Vector2(maxf(room.x, own.x), minf(room.y, own.y))
@@ -175,8 +191,14 @@ func _frame() -> void:
 			ground = minf(ground, room.y)
 			break
 		far *= 1.02
-	for portrait in _portraits:
-		portrait.frame(far, ground)
+	return Vector3(there[0].facing, far, ground)
+
+
+func _show_from(there: Array[BodyPortrait]) -> void:
+	_view = _from.lerp(_to, smoothstep(0.0, 1.0, _moved))
+	for portrait in there:
+		portrait.face(_view.x)
+		portrait.frame(_view.y, _view.z)
 
 
 ## Rien ne se dessine derrière un autre écran.
@@ -208,7 +230,11 @@ func _add_bodies(bodies: Array, coat: Dictionary) -> void:
 		slot.add_child(picture)
 		slot.resized.connect(_center.bind(picture, slot))
 		_pictures.append(picture)
-		_slots.append(slot)
+		var note := _line(SOON, &"Value")
+		slot.add_child(note)
+		note.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		note.offset_bottom = -CAPTION_HEIGHT
+		_notes.append(note)
 
 
 func _add_cell(recipe: PackedByteArray, world: Node) -> bool:
