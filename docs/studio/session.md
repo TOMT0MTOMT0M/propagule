@@ -463,3 +463,29 @@ Place libre sur le SSD : 132 Go avant, 186 après. `out/essaim` passe de 40 à 4
 - **Anciens dossiers du haut de `out/essaim`** : 49 supprimés (jamais cités, sans correctif ni copie git) ; `vague-10` réduit aux six fichiers cités et au film de la neige ; vingt dossiers cités par un document ou un script laissés.
 - **Remonté par le ménage** : cinq lots de `dir-jeu` non commités manquaient à son tableau (verre, Trame, règles pures, arrivée, geste de la gueule) ; trois de ses correctifs rangés ne se posent plus sur la tête (boire et nager, bestiaire, souches et troncs), mais se posent sur leur base `2e2e3ff`.
 - **À savoir** : les caches de shaders des essais sont partis, le premier parcours de la reprise sera plus long ; le dossier de compilation de la ronde (`out/verif/tree`, 7 Go) est gardé.
+
+### 28/12 : campagne d'optimisation, mise en place seulement (producteur, décision 285)
+
+Mots de Tom : « Seulement de l'optimisation de performances sur ce qui existe déjà, je vais t'envoyer un document de recherche, met juste en place pour le moment ». **Rien n'est lancé** : aucune direction n'a reçu de consigne.
+
+**Périmètre.** Rendre plus rapide ce qui est déjà dans la branche, sans rien ajouter. L'image ne perd jamais en qualité (invariant du projet). Les lots rangés sans commit restent rangés ; les premiers gestes de reprise notés le 27/12 attendent la fin de la campagne, sauf ce qui casse le jeu.
+
+**Ce qui manque pour partir.**
+- Le document de recherche de Tom. À sa réception : rangé dans `docs/optimisation/recherche-tom-2812.md`, puis découpé en lots par direction.
+- De quoi payer les sessions : le forfait est à 99 % de sa limite hebdomadaire jusqu'au 31/12 vers 18 h ; l'usage supplémentaire est désactivé ; les crédits de la console ne peuvent pas payer des sessions pilotées à distance (documentation de Claude Code).
+- Les mesures : l'alerte du 26/12 interdit toute mesure d'images par seconde et plus d'une fenêtre de jeu jusqu'au retour de Tom. Tant qu'elle tient, la campagne s'arrête après les corrections, preuves fonctionnelles seulement, et dit en clair que le gain n'est pas mesuré.
+
+**Déroulé prévu** (celui de la campagne du 26/12, décision 145).
+1. Analyse : lecture du code et des pages, rien ne compile. Chaque agent rend une note courte : où est le coût probable, quelle correction, quels fichiers, quel risque pour l'image.
+2. Répartition par le producteur, sur périmètres disjoints ; jamais deux agents sur les mêmes fichiers.
+3. Corrections par lots, preuve la moins chère ; `clippy` avant tout commit Rust ; une ronde par paquet.
+4. Mesures à la toute fin, une seule à la fois, machine au calme, par `dir-technique` (`scripts/perf-bench.sh`, `scripts/perf-ab.sh`), une fois l'alerte levée par Tom.
+
+**Qui prend quoi.**
+- `dir-technique` : mesures et outils, chargement et préchargement, pose du joueur en Rust, pipeline de rendu, caches de shaders.
+- `dir-monde` : terrain, herbe, arbres, eau, ciel, nuages, pluie.
+- `dir-creatures` : maillage et niveaux de détail, peau et pelage, troupeaux, pose.
+- `dir-jeu` : interface en verre, boucle du monde ouvert, règles de `core_sim` et `eco_sim`, bestiaire.
+- `dir-son` : nombre de voix, mixage, sons du monde ouvert.
+
+**D'où l'on part.** `docs/studio/perf.md` (référence du 22/12, classement des coûts, cibles par direction, file de mesure), les dix pages de `docs/optimisation/`, le skill `/budget-perf`. La dernière référence mesurée date d'avant les troupeaux, la pluie, la nuit et le pelage : elle ne vaut plus pour le jeu d'aujourd'hui.
