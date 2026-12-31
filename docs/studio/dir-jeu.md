@@ -2,13 +2,36 @@
 
 Périmètre d'écriture : `godot/game/**`, `godot/ui/**`, `godot/editor/**`, `godot/shore/**`, `crates/core_sim/**`, `crates/eco_sim/**`, `docs/specs/**`, `docs/propositions/**`. Charte : [README.md](README.md). Plan : [session.md](session.md). Lignes ouvertes : [reste-a-faire.md](reste-a-faire.md). Historique : [archives/dir-jeu-2212.md](archives/dir-jeu-2212.md).
 
+## Défauts corrigés le 31/12 (deux relectures du producteur)
+
+Notes : `out/essaim/producteur/fond-3112/8-bugs-scripts.md` et `9-sauvegardes.md`. Un commit par défaut, chacun avec un contrôle sans fenêtre qui échoue sans lui. **Rien n'a été regardé en jeu** : vrai Alt+Tab, vraie manette, vrai clavier français, vrai passage en plein écran, aspect des cartes et de l'aide du globe restent à voir.
+
+| Commit | Ce que voyait le joueur |
+|---|---|
+| `25d3283` | l'eau continuait pendant qu'on était dans le Kyste |
+| `9bcfcaf` | Alt+Tab pendant le chargement : le monde ouvert démarrait sans pause |
+| `dc21279` | une vie illisible rouvrait la cellule sans un mot (décision 304) |
+| `d67b63f` | cellule et rive : « Réessaie » partait sans garder (suite de la 254) |
+| `1deaec9` | retour au menu sans explication |
+| `383a6ec` | « Monde ouvert » remplaçait la vie en cours sans prévenir (305) |
+| `7b8f384` | le globe n'avait pas de retour au menu |
+| `ffc03fe` | souris perdue sous le menu pendant la mort ; échec de sauvegarde à l'aube effacé avant d'être lu ; un avis en effaçait un autre |
+| `026cf6e` | l'invite du Kyste ne nommait que la touche du clavier |
+| `da7da4b`, `0a72ab1` | changer une touche créait des doublons, entre l'eau et la terre et à la manette |
+| `e869707` | un plein écran raté restait enregistré si l'on fermait le jeu |
+| `f74e32f` | le guide et le Kyste nommaient des touches fixes |
+
+- **Constat faux** : à la manette, X ne fait pas l'effort. Le « bouton 2 » de `burst` est le clic droit de la souris.
+- **À décider ou à écrire en Rust, pas fait** : la pluie et le soleil lus par la règle dans l'image (9) ; seuils de règle en GDScript (17) ; attentes sans limite et places absurdes (11, B2) ; pause de la cellule à l'Alt+Tab et zoom à la manette (16) ; version plus récente (G1) ; blocs internes illisibles dits au journal seulement (G2, moitié) ; la cellule n'écrit rien à la pause (G3) ; `settings.cfg` abîmé (G4) ; reprendre une copie depuis le menu (G5). Écriture sur disque, seconde copie, verrou et profil : `dir-son`, spec 046.
+- **Petits défauts vus** : une partie de cellule illisible fait paraître sa lignée libre ; les cartes n'écoutent ni Échap ni B ; le son de danger reste figé pendant le Kyste ou la pause ; un doublon de touches déjà enregistré reste jusqu'à « Rétablir par défaut » ; La Trame et le globe ne lisent que la manette 0 ; quitter pendant que l'ouverture se précharge a bloqué le moteur une fois, sans écran.
+
 ## Campagne d'optimisation du 31/12 (décisions 285 à 288, 291)
 
 Mesures et images dans le monde ouvert seulement. **Aucun gain en images par seconde n'est prouvé** : la carte graphique limite, et seule `dir-technique` mesure.
 
 | Lot | Commit | Gain compté | Pas prouvé |
 |---|---|---|---|
-| Recentrage du monde, tous les 1 536 m : ne plus relire ce qui ne porte aucune place | `a5adfa0` | script du recentrage : toundra 38,1 à 9,6 ms, prairie 54,7 à 18,5, forêt (« bas ») 72,9 à 10,8 | `LIFE` en fenêtre ; aucun recentrage regardé en jeu |
+| Recentrage du monde, tous les 1 536 m : ne plus relire ce qui ne porte aucune place | `a5adfa0` | script du recentrage : toundra 38,1 à 9,6 ms, prairie 54,7 à 18,5, forêt (« bas ») 72,9 à 10,8 | ronde du 31/12, 21 h 02 (`2a4b5f1`) passée, course à travers un recentrage comprise ; aucun troupeau regardé pendant un recentrage |
 | Verre : un rectangle par groupe, écran lu sous le verre seulement, thème réécrit s'il change | `61ae338` | verre dessiné : 2 171 728 à 177 624 px avec une réserve à 35 %, 153 560 à 128 344 au repos | temps de carte graphique ; un anneau qui naît, en mouvement ; repas, annonces, cellule, globe. `juge` : passe |
 | Jauges : le cadran du jour à part des anneaux | `3cb3e46` | script des jauges : 520 à 345 µs avec une réserve à 12 %, rien au repos | |
 
