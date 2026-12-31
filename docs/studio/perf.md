@@ -166,7 +166,7 @@ Une mesure à la fois, au calme, par `dir-technique`. Un lot se mesure contre so
 - 99e centile : 69,1 → 65,6 à midi, 83,5 → 74,3 à 14°. Pires images : 68,9 et 71,5 → 74,0 à midi ; 82,1 et 139,4 → 78,3 à 14°. Trop dispersées pour conclure.
 - Naissance, 14° : ombre 4,4 → 4,0 ms, image 61,4 → 61,1 : dans le bruit, presque pas d'arbres (`tdra-*`).
 - Trier les cartes ne sert qu'à midi. Il reste 5,4 ms de feuillage à midi et environ 11 à 14°, d'après la passe sans feuilles (3,2 ms relevés par `dir-monde`, 4,4 par moi).
-- La version livrée n'aura pas l'image d'opacité à part : environ 0,1 ms de moins au gain, d'après `dir-monde`. À remesurer sur le commit.
+- **Ces chiffres sont ceux d'une version écartée** : sous le vent, son ombre s'écartait de la feuille (`dir-monde`, 31/12 à 21 h). La version corrigée porte 8 triangles par carte au lieu de 6, sans l'image d'opacité à part : tout est à remesurer.
 
 #### En course, « ultra » (naissance, 330 m, 19 h 17)
 
