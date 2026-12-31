@@ -20,6 +20,7 @@ uniform float mark_amount = 1.0;
 uniform float edge_amount = 0.6;
 uniform float belly_level = 0.32;
 uniform float belly_soft = 0.16;
+uniform float back_shade = 0.0; // de combien le dos est plus sombre que le flanc
 uniform float mottle = 0.35;
 uniform float freckles = 0.0;
 uniform float mosaic = 0.0; // 1 = une couleur par écaille
@@ -104,6 +105,8 @@ group_uniforms face;
 uniform vec4 orbits[8]; // chaque œil : centre au repos, rayon
 uniform int orbit_count = 0;
 uniform vec4 mouth = vec4(0.0); // z du museau, y de la fente, longueur, pente
+uniform float sculpted = 0.0; // 1 : une tête de la faune, dont la fente et les lèvres sont dans le maillage
+uniform vec4 muzzle = vec4(0.0); // truffe d'une tête à poil : place, rayon (0 : aucune)
 uniform vec4 nostril = vec4(0.0); // position (|x|, y, z), rayon
 uniform vec4 siphon = vec4(0.0); // bout de l'avant : centre au repos, rayon ; remplace la gueule
 

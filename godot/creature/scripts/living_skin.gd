@@ -187,6 +187,12 @@ func dress(
 	var nostril: Vector4 = data["nostril"]
 	var painted := nostril if look.get("nostrils", false) else Vector4.ZERO
 	_material.set_shader_parameter("nostril", painted)
+	var sculpted: bool = data.get("sculpted", false)
+	_material.set_shader_parameter("sculpted", float(sculpted))
+	if sculpted and not data.get("beaked", false) and look["down"] > 0 and nostril.w > 0.0:
+		# Entre les deux narines, et un peu devant.
+		var nose := Vector4(0.0, nostril.y, nostril.z, maxf(nostril.x * 1.3, nostril.w * 2.0))
+		_material.set_shader_parameter("muzzle", nose)
 	# Yeux au bout de pédoncules : l'avant n'est pas un museau, il porte un siphon.
 	var siphon := _siphon(data, plan)
 	_material.set_shader_parameter("siphon", siphon)

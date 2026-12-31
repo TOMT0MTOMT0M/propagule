@@ -16,7 +16,7 @@ uniform vec3 flow = vec3(0.0); // air autour du corps, m/s, monde : vent moins v
 uniform float soak = 0.0; // poil mouillé : collé et sombre
 uniform float reach = 25.0; // mètres : au-delà, plus de touffes ; elles raccourcissent avant
 uniform float tip_gain = 1.03; // clarté du bout, celle de la peau valant 1
-uniform float root_gain = 0.89; // clarté du pied, dans l'ombre des autres
+uniform float root_gain = 0.93; // clarté du pied, dans l'ombre des autres
 uniform float grizzle = 0.0; // part de poils de garde à bout sombre, sur le dos
 uniform float brightest = 0.62; // passé cela, le bout n'est plus éclairci : un blanc ne brûle pas
 
@@ -34,6 +34,7 @@ uniform float mark_amount = 1.0;
 uniform float edge_amount = 0.6;
 uniform float belly_level = 0.32;
 uniform float belly_soft = 0.16;
+uniform float back_shade = 0.0;
 uniform float mottle = 0.35;
 uniform float freckles = 0.0;
 uniform float flush_zone = 0.0;
@@ -106,6 +107,7 @@ vec3 pigment_at(vec3 rest, float pattern, float dorsal, float thin) {
 		float front = smoothstep(mouth.x - mouth.z * 1.55, mouth.x - mouth.z * 1.15, rest.z + mid.x * mouth.z * 0.35);
 		col = mix(col, mask_color * (1.0 + slow.x * 0.35), front * face_mask);
 	}
+	col *= 1.0 - back_shade * smoothstep(0.48, 0.95, dor + broad.x * 0.10);
 	return max(col, vec3(0.003));
 }
 
@@ -199,8 +201,8 @@ void vertex() {
 	float facing = dot(hide, look);
 	side = normalize(mix(side, faced, 1.0 - smoothstep(0.15, 0.65, abs(facing))));
 	wide *= smoothstep(-0.35, -0.1, facing);
-	// Effilée : les poils d'une touffe se rejoignent, sans bout carré.
-	wide *= mix(1.1, 0.4, up * up);
+	// À peine effilée : c'est l'image qui défait le bout, une bande étroite finirait en triangle.
+	wide *= mix(1.05, 0.85, up * up);
 	world += side * (UV.x - 0.5) * wide;
 	VERTEX = (inverse(MODEL_MATRIX) * vec4(world, 1.0)).xyz;
 	cell = vec2((float(packed >> 6) + UV.x) * 0.25, 1.0 - up);
@@ -209,7 +211,8 @@ void vertex() {
 	ground = seen * hide;
 	strand = seen * bent;
 	across = seen * side;
-	dye = kept > 0.0 ? pigment_at(root, CUSTOM0.w, dorsal, COLOR.g) : vec3(0.0);
+	// Chaque touffe hésite un peu au bord d'une tache : il se défait en langues.
+	dye = kept > 0.0 ? pigment_at(root, CUSTOM0.w + (draw - 0.5) * 0.08, dorsal + (draw - 0.5) * 0.04, COLOR.g) : vec3(0.0);
 }
 
 void fragment() {
@@ -221,7 +224,7 @@ void fragment() {
 	// Sombre au pied, où les poils se font de l'ombre, clair au bout. De loin, la teinte de la peau.
 	float along = smoothstep(0.05, 0.9, up);
 	vec3 col = dye * mix(1.0, mix(root_gain, tip_gain, along), crisp);
-	col *= 1.0 + (hair.r - 0.5) * 0.8 * crisp;
+	col *= 1.0 + (hair.r - 0.5) * 0.6 * crisp;
 	col *= 1.0 + 0.10 * (shade - 0.5) * crisp;
 	// Poils de garde à bout sombre : le gris moucheté du loup.
 	float dark = smoothstep(0.55, 0.8, hair.r) * smoothstep(0.55, 0.9, up) * smoothstep(0.4, 0.8, over);
@@ -254,10 +257,11 @@ void light() {
 	vec3 power = LIGHT_COLOR * ATTENUATION / PI;
 	vec3 along = normalize(strand);
 	float facing = dot(NORMAL, LIGHT);
-	// La lumière passe un peu le bord de l'ombre.
-	float lit = clamp((facing + 0.25) / 1.5625, 0.0, 1.0);
+	// La lumière passe un peu le bord de l'ombre. De face, la touffe rend autant que la peau : plus sombre
+	// qu'elle, elle s'y découperait en feuille.
+	float lit = clamp((facing + 0.25) / 1.32, 0.0, 1.0);
 	float on = dot(along, LIGHT);
-	lit *= mix(1.0, sqrt(max(1.0 - on * on, 0.0)), 0.35 * crisp);
+	lit *= mix(1.0, sqrt(max(1.0 - on * on, 0.0)), 0.18 * crisp);
 	// Contre-jour : le bout des poils du contour s'allume, de leur propre teinte.
 	float behind = pow(clamp(dot(VIEW, -LIGHT), 0.0, 1.0), 4.0);
 	float edge = 1.0 - abs(dot(normalize(ground), VIEW));
@@ -267,6 +271,6 @@ void light() {
 	vec3 h = normalize(LIGHT + VIEW + vec3(1e-5));
 	float second = dot(normalize(along + NORMAL * 0.14), h);
 	float tinted = pow(max(1.0 - second * second, 0.0), mix(10.0, 24.0, damp_here));
-	SPECULAR_LIGHT += power * (ALBEDO * 0.30 + vec3(0.012)) * tinted
+	SPECULAR_LIGHT += power * (ALBEDO * 0.22 + vec3(0.003)) * tinted
 			* smoothstep(-0.1, 0.35, facing);
 }

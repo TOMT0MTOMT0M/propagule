@@ -18,8 +18,10 @@ const WITHERS := 1.0
 const NAPE := 1.0
 const RUMP := 0.72
 const TAIL := 1.0
-const SKULL := 0.34
-const MUZZLE := 0.07
+const SKULL := 0.32
+const MUZZLE := 0.05
+## Poil ras autour de l'œil : de tant de rayons d'œil à tant, il reprend sa longueur.
+const BROW := Vector2(1.6, 4.5)
 const THIGH := 0.5
 const SHIN := 0.2
 const SHANK := 0.13
@@ -45,6 +47,8 @@ const WIDEST := 0.08
 const LAYERS := 4.4
 ## Sommets de touffes d'un corps, au plus ; au-delà, elles s'élargissent d'autant.
 const MOST := 76000
+## Élargissement des touffes d'une grande bête, au plus : au-delà, ce sont des feuilles.
+const BROADEST := 1.2
 ## Racine enfoncée, en part de la longueur.
 const SUNK := 0.10
 ## Tronçons d'une touffe ; une courte, sous `STUBBLE` mètres, en a deux.
@@ -78,6 +82,7 @@ const PIGMENT: Array[String] = [
 	"edge_amount",
 	"belly_level",
 	"belly_soft",
+	"back_shade",
 	"mottle",
 	"freckles",
 	"flush_zone",
@@ -252,7 +257,8 @@ static func comb(material: ShaderMaterial, map: Dictionary, longest: float) -> v
 
 
 ## L'image des touffes, peinte une fois : R teinte du poil, G place dans la mèche (0,5 au milieu),
-## A le poil. Une touffe est faite de mèches, une mèche de poils qui se rejoignent vers le bout.
+## A le poil. Une touffe est faite de mèches, une mèche de poils de longueurs inégales : le bout se
+## défait poil à poil. Réunis en pointe, ils dessinaient un triangle, donc une feuille ou une écaille.
 static func _tuft_image() -> Texture2D:
 	if _tufts != null:
 		return _tufts
@@ -274,15 +280,15 @@ static func _tuft_image() -> Texture2D:
 		for lock: int in order:
 			var middle := (lock + 0.5) / LOCKS
 			# Les mèches du milieu sont les plus longues : pas de bord droit.
-			var tall := lerpf(1.0, 0.5, pow(absf(middle * 2.0 - 1.0), 1.5))
-			tall *= random.randf_range(0.80, 1.0)
+			var tall := lerpf(1.0, 0.72, pow(absf(middle * 2.0 - 1.0), 1.5))
+			tall *= random.randf_range(0.78, 1.0)
 			var sway := random.randf_range(-0.10, 0.10)
-			var tone := random.randf_range(-0.12, 0.12)
+			var tone := random.randf_range(-0.06, 0.06)
 			for k in HAIRS:
 				var off := random.randf_range(-1.0, 1.0)
 				var root := lerpf(0.10, 0.90, middle) + off * 0.17
-				var tip := lerpf(0.24, 0.76, middle) + sway + off * 0.07
-				var length := tall * lerpf(0.4, 1.0, random.randf())
+				var tip := lerpf(0.12, 0.88, middle) + sway + off * 0.13
+				var length := tall * lerpf(0.32, 1.0, pow(random.randf(), 1.25))
 				var shade := clampi(
 					int((0.5 + tone + random.randf_range(-0.20, 0.20)) * 255.0), 0, 255
 				)
@@ -329,7 +335,8 @@ static func sow(data: Dictionary, map: Dictionary, longest: float) -> ArrayMesh:
 	var wanted := table[-1]
 	var most := MOST / ((STEPS_SHORT if longest < STUBBLE else STEPS) * 2 + 2)
 	var count := mini(ceili(wanted), most)
-	var broaden := sqrt(maxf(wanted / most, 1.0))
+	# Une grande bête garde des touffes fines, quitte à en couvrir moins : la peau est peinte dessous.
+	var broaden := minf(sqrt(maxf(wanted / most, 1.0)), BROADEST)
 
 	var random := RandomNumberGenerator.new()
 	random.seed = 11
@@ -412,7 +419,7 @@ static func sow(data: Dictionary, map: Dictionary, longest: float) -> ArrayMesh:
 		# Elle sort de la peau à une trentaine de degrés au plus, puis se couche.
 		# Là où le poil devient ras, les touffes se font rares : à plat, aucune ne pend seule au
 		# contour.
-		var rise := random.randf_range(0.22, 0.52) * smoothstep(SHORTEST, SHORT, longest * part)
+		var rise := random.randf_range(0.14, 0.36) * smoothstep(SHORTEST, SHORT, longest * part)
 		rise *= lerpf(1.0, HUNG, smoothstep(0.1, 0.7, -out.y))
 		var start := (lean * 0.75 + out * rise).normalized()
 		var stop := (lean + out * 0.05).normalized()
@@ -478,6 +485,7 @@ static func _reach(data: Dictionary, map: Dictionary) -> PackedFloat32Array:
 	var weights: PackedFloat32Array = data["weights"]
 	var length: PackedFloat32Array = map["length"]
 	var round_off: PackedFloat32Array = map["round"]
+	var eyes: Array = data["eyes"]
 	var head: int = map["head"]
 	var tip: float = map["tip"]
 	var skull: float = map["skull"]
@@ -501,7 +509,11 @@ static func _reach(data: Dictionary, map: Dictionary) -> PackedFloat32Array:
 				continue
 			var own := length[bone]
 			if bone == head:
-				own = lerpf(MUZZLE, SKULL, smoothstep(0.15, 1.05, (tip - points[i].z) / skull))
+				# Ras du museau au front, il s'allonge à la joue et à la nuque.
+				own = lerpf(MUZZLE, SKULL, smoothstep(0.55, 1.15, (tip - points[i].z) / skull))
+				for eye: Dictionary in eyes:
+					var off := points[i].distance_to(eye["center"]) / float(eye["radius"])
+					own = minf(own, lerpf(MUZZLE, SKULL, smoothstep(BROW.x, BROW.y, off)))
 			long += weight * own
 			even += weight * round_off[bone]
 		out[i] = long * lerpf(over, 1.0, clampf(even, 0.0, 1.0))
@@ -549,7 +561,12 @@ static func _sweep(
 ## Faux sur les paupières, les lèvres et les narines : la peau y reste nue.
 static func _is_open(root: Vector3, eyes: Array, mouth: Vector4, nostril: Vector4) -> bool:
 	for eye: Dictionary in eyes:
-		if root.distance_to(eye["center"]) < float(eye["radius"]) * 1.7:
+		# Devant l'œil, une touffe couchée vers l'arrière passerait dessus ; derrière, elle borde la
+		# paupière.
+		var radius: float = eye["radius"]
+		var ahead: float = root.z - (eye["center"] as Vector3).z
+		var clear := 1.75 if ahead > -0.4 * radius else 1.3
+		if root.distance_to(eye["center"]) < radius * clear:
 			return false
 	if mouth.z > 0.0:
 		var back := mouth.x - root.z

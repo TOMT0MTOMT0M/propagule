@@ -182,7 +182,10 @@
 				lean += s.yzw * 0.06 * hair_seen;
 			}
 		}
-		grad += (lean - comb * dot(lean, comb)) * fur;
+		// Sur la face, un poil ras : il laisse lire l'arcade, la joue et la mâchoire.
+		float face = sculpted * smoothstep(mouth.x - mouth.z * 4.0, mouth.x - mouth.z * 1.5, rest.z);
+		strands *= 1.0 - 0.45 * face;
+		grad += (lean - comb * dot(lean, comb)) * fur * (1.0 - 0.65 * face);
 		crease += clamp(-strands, 0.0, 1.0) * 0.45 * fur;
 	}
 
@@ -299,6 +302,9 @@
 	vec2 st = vec2(yy * rhs.x - xy * rhs.y, xx * rhs.y - xy * rhs.x) / max(xx * yy - xy * xy, 1e-20);
 	float pat = pattern - clamp(dot(st, dp), -0.35, 0.35) + mid.x * 0.10 + (rnd.y - 0.5) * 0.22 * mosaic * fade;
 	float dor = dorsal - clamp(dot(st, dd), -0.2, 0.2) + slow.x * 0.10;
+	// Un poil ne se teint pas à la règle : le bord d'une tache suit les mèches, en langues.
+	pat += strands * 0.20 * fur;
+	dor += strands * 0.07 * fur;
 
 	float mark = smoothstep(mark_level - mark_soft, mark_level + mark_soft, pat);
 	float edge_rim = exp(-pow((pat - mark_level + mark_soft * 1.6) / (mark_soft * 1.8 + 0.03), 2.0));
@@ -329,6 +335,8 @@
 		float tips = smoothstep(0.55, 0.9, thin + mid.x * 0.15) * (1.0 - throat) * flush_zone;
 		col = mix(col, color_edge, tips * 0.45);
 	}
+	// La contre-ombre : le dos, face au ciel, est plus sombre.
+	col *= 1.0 - back_shade * smoothstep(0.48, 0.95, dor + broad.x * 0.10);
 	col *= 1.0 + (rnd.z - 0.5) * 0.30 * fade + micro_tone * 0.22;
 	col *= mix(vec3(1.0), vec3(1.10, 1.02, 0.92), wart_top * 0.8);
 	col *= 1.0 + clamp(strands, -0.6, 0.6) * 0.55 * fur;
@@ -351,7 +359,7 @@
 	}
 
 	// Sang sous les tissus fins et les zones claires.
-	float flush = thin * thin * 0.28 + belly * 0.12;
+	float flush = (thin * thin * 0.28 + belly * 0.12) * (1.0 - fur); // jamais à travers un poil
 	col = mix(col, col * (0.6 + blood * 1.3), flush * scatter);
 
 	if (face_mask > 0.0 && mouth.z > 0.0) {
@@ -444,16 +452,21 @@
 	if (mouth.z > 0.0 && siphon.w <= 0.0) {
 		float back = mouth.x - rest.z;
 		float run = clamp(back / mouth.z, 0.0, 1.0);
-		float line = mouth.y + mouth.w * back + mouth.z * (0.06 * sin(run * 4.5) + 0.012 * mid.x);
+		// Une tête sculptée a sa fente, droite : on ne fait que la foncer, sans l'onde qui lui donnait
+		// la moue, et rien devant la lèvre, où pend une trompe ou un bec.
+		float line = mouth.y + mouth.w * back + mouth.z * (0.06 * sin(run * 4.5) * (1.0 - sculpted) + 0.012 * mid.x);
 		float w = mouth.z * 0.022;
 		float d = (rest.y - line) / w;
 		float open = 1.0 - smoothstep(0.86, 1.0, back / mouth.z);
+		open *= mix(1.0, smoothstep(-0.55, -0.40, back / mouth.z), sculpted);
 		float cut = exp(-d * d) * open;
 		grad.y += 2.0 * d * cut * 1.1;
 		float lip = exp(-pow(abs(d) - 2.6, 2.0) * 0.5) * open;
 		grad.y += -sign(d) * (abs(d) - 2.6) * lip * 0.35;
-		shade = max(shade, cut);
-		lip_wet = max(lip_wet, exp(-d * d * 0.12) * open);
+		shade = max(shade, cut * mix(1.0, 0.5, sculpted));
+		lip_wet = max(lip_wet, exp(-d * d * 0.12) * open * mix(1.0, 0.4, sculpted * fur));
+		// Les lèvres d'une bête à poil sont nues et sombres.
+		col = mix(col, vec3(0.030, 0.024, 0.022), exp(-d * d * 0.05) * open * sculpted * fur * 0.7);
 		if (jaw.x > 0.0) {
 			// L'intérieur, là où la gueule s'ouvre : sombre et humide.
 			float gap = (rest.y - line) / (mouth.z * 0.07);
@@ -464,6 +477,14 @@
 			lip_wet = max(lip_wet, inside);
 			gullet = inside;
 		}
+	}
+	if (muzzle.w > 0.0) {
+		// La truffe, nue, sombre, un peu humide.
+		float off = length((rest - muzzle.xyz) * vec3(0.75, 1.0, 1.0)) / muzzle.w;
+		// Nue au bout, puis le poil ras y revient sans bord.
+		float nose = 1.0 - smoothstep(0.35, 1.25, off + mid.x * 0.30);
+		col = mix(col, (col * 0.10 + vec3(0.016, 0.012, 0.011)) * (1.0 + mid.x * 0.3), nose);
+		lip_wet = max(lip_wet, nose * 0.35);
 	}
 	if (nostril.w > 0.0) {
 		vec3 v = (mirrored - nostril.xyz) / nostril.w * vec3(1.0, 1.35, 0.8);
@@ -492,9 +513,9 @@
 		// Rides concentriques autour de l'orbite.
 		vec3 dir = normalize(from_eye);
 		grad += dir * sin(q * 21.0 + mid.x * 5.0) * 0.30 * halo * smoothstep(1.12, 1.3, q);
-		col = mix(col, color_edge * 1.3, halo * 0.45);
+		col = mix(col, color_edge * 1.3, halo * 0.30);
 		// Un cerne, pas un anneau noir : paupière close, on ne doit pas lire un cercle.
-		shade = max(shade, ring * 0.45);
+		shade = max(shade, ring * mix(0.30, 0.16, fur));
 		lip_wet = max(lip_wet, ring);
 	}
 
@@ -642,11 +663,12 @@
 			+ (col * 0.22 + vec3(0.025, 0.085, 0.085) * rim) * under * (1.0 - 0.85 * night);
 	NORMAL = n;
 	ROUGHNESS = clamp(rough, 0.05, 1.0);
-	SPECULAR = mix(0.42, 0.55 - 0.15 * soaked + 0.2 * soaked * pool, film) * (1.0 - crease * 0.6) * (1.0 - shade * 0.7);
+	SPECULAR = mix(0.42, 0.55 - 0.15 * soaked + 0.2 * soaked * pool, film) * (1.0 - crease * 0.6) * (1.0 - shade * 0.7)
+			* (1.0 - 0.6 * fur); // un poil est mat
 	// Le vernis suit la forme lisse du corps : trempé, il donne le grand reflet du soleil.
 	CLEARCOAT = film * mix(0.7, 0.15 + 0.55 * pool, soaked) * (1.0 - fur);
 	CLEARCOAT_ROUGHNESS = mix(0.12, 0.18, soaked);
 	AO = (1.0 - crease * 0.45) * (1.0 - hollow * 0.35) * (1.0 - shade * 0.7);
 	AO_LIGHT_AFFECT = 0.45;
-	SSS_STRENGTH = scatter * (0.45 + 0.55 * thin) * (1.0 - dirt);
+	SSS_STRENGTH = scatter * (0.45 + 0.55 * thin) * (1.0 - dirt) * (1.0 - fur);
 	BACKLIGHT = blood * (col + 0.06) * translucency * thin * thin * (1.0 - dirt) * 0.7;
