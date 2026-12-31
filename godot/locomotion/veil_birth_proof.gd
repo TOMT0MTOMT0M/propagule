@@ -216,6 +216,7 @@ func _bridge(title: String, body: Creature, skin: Dictionary, wanted: PackedInt3
 ## 26/12/2026), mot pour mot. Comparés à l'octet : `==` confondrait 0 et -0.
 func _shader_bones(title: String, bones: PackedInt32Array, weights: PackedFloat32Array) -> void:
 	if not ClassDB.class_has_method("CreatureBody", "shader_bones"):
+		_check(false, "%s: shader_bones missing from the bridge" % title)
 		return
 	var from := Time.get_ticks_usec()
 	var held := PackedFloat32Array(Array(bones))
@@ -252,7 +253,7 @@ func _rooms(
 	muscle: PackedVector2Array
 ) -> void:
 	if not ClassDB.class_has_method("CreatureBody", "bone_room"):
-		print("VEIL-BIRTH: %s, bone_room missing from the bridge" % title)
+		_check(false, "%s: bone_room missing from the bridge" % title)
 		return
 	var from := Time.get_ticks_usec()
 	var here: Dictionary = LivingSkin._met_here(points, bones, weights, muscle)

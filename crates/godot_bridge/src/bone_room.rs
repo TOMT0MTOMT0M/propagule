@@ -53,7 +53,9 @@ impl CreatureBody {
             godot_error!("CreatureBody.bone_room : des tableaux ne vont pas ensemble");
             return VarDictionary::new();
         };
-        let swell = (muscle.as_slice().iter()).fold(0.0_f32, |most, one| most.max(one.y));
+        let swell =
+            (muscle.as_slice().iter())
+                .fold(0.0_f32, |most, one| if most > one.y { most } else { one.y });
         vdict! {
             "low" => &PackedVector3Array::from(low),
             "high" => &PackedVector3Array::from(high),
