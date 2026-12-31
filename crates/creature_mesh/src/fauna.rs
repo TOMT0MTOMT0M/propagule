@@ -999,6 +999,7 @@ const SPREAD_TOES: (u8, i32) = (2, 3);
 
 use arthropods::Kin;
 use breeds::Breed;
+pub use frame::AsRead;
 use frame::Frame;
 
 /// Rôle d'une paire de membres qui ne porte pas le corps.
@@ -2752,6 +2753,11 @@ pub(crate) fn kin_of(named: Option<&str>, seed: u64, level: i32) -> Vec<&'static
         Some(name) => breeds::named(name).into_iter().collect(),
         None => breeds::of(Stature::of(seed, level)),
     }
+}
+
+/// Les proportions du bâti de ce nom, telles que lues sur son animal. `None` si le nom est inconnu.
+pub fn breed_as_read(name: &str) -> Option<AsRead> {
+    breeds::named(name).map(|breed| Frame::of(breed).as_read())
 }
 
 /// Le plan que cette graine essaie en premier, et garde presque toujours : bien moins cher que

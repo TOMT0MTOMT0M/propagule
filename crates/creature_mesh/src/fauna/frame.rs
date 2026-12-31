@@ -48,6 +48,22 @@ impl std::fmt::Debug for Frame {
     }
 }
 
+/// Un bâti tel qu'il a été lu sur son animal, avant toute variation : ce à quoi se mesure un corps fini.
+/// Longueurs et rayons en millièmes du plus fort rayon du tronc. Pour les relevés ([`super::breed_as_read`]) ;
+/// le tirage ne s'en sert pas.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AsRead {
+    /// Os du tronc, puis du cou.
+    pub bones: (usize, usize),
+    pub trunk: i32,
+    pub neck: i32,
+    /// Patte arrière : fémur, tibia, métatarse.
+    pub hind: [i32; 3],
+    /// Rayon moyen de la cuisse arrière.
+    pub thigh: i32,
+    pub foot: Foot,
+}
+
 fn norm(v: [i32; 3]) -> i32 {
     let square = v.iter().map(|c| i64::from(*c).pow(2)).sum::<i64>();
     square.isqrt() as i32
@@ -86,6 +102,21 @@ impl Frame {
             tail: links(tail.collect()),
             legs: breed.legs.iter().map(|s| limb(breed, s, most)).collect(),
             clearance: belly * 100 / most,
+        }
+    }
+
+    pub(super) fn as_read(&self) -> AsRead {
+        let whole = |links: &[Link]| links.iter().map(|l| l.length).sum();
+        // Le premier os d'une patte est la hanche ([`limb`]).
+        let bones = &self.legs[0].bones;
+        let (_, (from, to)) = bones[1];
+        AsRead {
+            bones: (self.spine.len(), self.neck.len()),
+            trunk: whole(&self.spine),
+            neck: whole(&self.neck),
+            hind: [1, 2, 3].map(|k| bones.get(k).map_or(0, |(way, _)| norm(*way))),
+            thigh: (from + to) / 2,
+            foot: self.breed.foot,
         }
     }
 

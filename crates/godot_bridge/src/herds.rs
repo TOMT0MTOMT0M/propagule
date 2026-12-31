@@ -778,6 +778,10 @@ fn told(b: &Beast) -> VarDictionary {
 }
 
 #[cfg(test)]
+#[path = "../examples/allure/draw.rs"]
+mod survey;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use core_sim::country::Country;
@@ -827,10 +831,13 @@ mod tests {
         }
     }
 
-    fn world_at(site: &str, player: &Recipe, kept: &[u8]) -> World {
+    fn ground() -> &'static Ground<WorldMap> {
         static GROUND: OnceLock<Ground<WorldMap>> = OnceLock::new();
-        let ground = GROUND.get_or_init(|| Ground::world(1));
-        World::new(1, ground, site, &encode(player), false, kept).unwrap()
+        GROUND.get_or_init(|| Ground::world(1))
+    }
+
+    fn world_at(site: &str, player: &Recipe, kept: &[u8]) -> World {
+        World::new(1, ground(), site, &encode(player), false, kept).unwrap()
     }
 
     fn world(player: &Recipe, kept: &[u8]) -> World {
@@ -839,6 +846,33 @@ mod tests {
 
     fn born() -> Recipe {
         families::slab().unwrap()
+    }
+
+    /// Le relevé de l'allure (`examples/allure`) mesure les bêtes du jeu, pas d'autres : même faune, même
+    /// graine retenue, même recette, face à deux joueurs. Face au premier, des graines sont sautées.
+    #[test]
+    fn a_survey_draws_the_beasts_of_the_game() {
+        let mut skipped = 0;
+        for player in [born(), families::fan_wing().unwrap()] {
+            let mut game = world(&player, &[]);
+            let own = Reference::of(&player);
+            assert_eq!(game.book.player(), own);
+            let fauna = survey::fauna(1, ground().map(), "meltwater_pool").unwrap();
+            assert_eq!(fauna, game.fauna);
+            for s in &fauna.species[..12] {
+                let order = survey::Order::of(&fauna, s, &own).unwrap();
+                let first = order.standing(&own).next();
+                let played = game.body(s.number);
+                let told = |b: &Species| (b.seed, encode(&b.recipe), b.cover, b.hide, b.mass_g);
+                let (turn, found) = first.unzip();
+                assert_eq!(found.as_ref().map(told), played.map(told), "{}", s.number);
+                skipped += turn.unwrap_or(0);
+            }
+        }
+        assert!(
+            skipped > 0,
+            "no seed was skipped: the step between seeds is not proved"
+        );
     }
 
     /// Une vie neuve dans un pays au douzième jour : les bêtes reçoivent le jour de cette vie, dès
