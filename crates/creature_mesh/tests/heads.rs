@@ -473,9 +473,10 @@ fn the_shown_jaw_stays_in_the_flesh() {
         let chin = tip.head + axis * (0.95 * tip.length()) - up * (0.1 * tip.radius_tail);
         let out = skin.value(tip.tail).max(skin.value(chin)) / tip.length();
         if out > 0.0 {
-            let kind = skeleton.head.unwrap().kind;
+            let worn = skeleton.head.unwrap();
+            let (kind, mould) = (worn.kind, worn.mould);
             wrong.push(format!(
-                "{} {} {kind:?} {out:.3}",
+                "{} {} {kind:?} type {mould} {out:.3}",
                 species.breed, species.seed
             ));
         }
@@ -554,7 +555,7 @@ impl Bust {
         let above = bone.parent.map(|p| &bones[p]);
         let neck = above.map_or(0.0, |b| (b.head - b.tail).normalize().dot(up));
         Some(Self {
-            told: format!("{} {}", species.breed, species.seed),
+            told: format!("{} {} type {}", species.breed, species.seed, worn.mould),
             kind: worn.kind,
             marks: head.marks(),
             head,
@@ -737,13 +738,20 @@ fn every_skull_shows_its_marks() {
             })
             .sum::<f32>()
             / lines[0].len() as f32;
-        println!("{kind:?}: {} heads, spread {spread:.4}", family.len());
+        // Et l'écart moyen entre deux d'entre elles, tirées au hasard.
+        let gap = |a: &[f32], b: &[f32]| {
+            a.iter().zip(b).map(|(x, y)| (x - y).abs()).sum::<f32>() / a.len() as f32
+        };
+        let pairs = (0..lines.len()).flat_map(|i| (0..i).map(move |k| (i, k)));
+        let apart = pairs.map(|(i, k)| gap(&lines[i], &lines[k])).sum::<f32>()
+            / (count * (count - 1.0) / 2.0);
+        println!("{kind:?}: spread {spread:.4}, two heads apart {apart:.4}");
         assert!(
             spread > 0.01,
             "{kind:?}: every head is the same, {spread:.4}"
         );
     }
-    let few = &told[..told.len().min(20)];
+    let few = &told[..told.len().min(200)];
     assert!(
         told.is_empty(),
         "{} skulls miss a mark: {few:#?}",

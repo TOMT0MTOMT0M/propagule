@@ -38,7 +38,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     std::fs::create_dir_all(folder)?;
     for (name, mesh) in beasts(source, only)? {
         let bones = head_bones(&mesh);
-        let kind = mesh.skeleton.head.map(|f| (f.kind, f.form));
+        let kind = mesh.skeleton.head.map(|f| (f.kind, f.form, f.mould));
         let dressed = dress(mesh, &QUIET).levelled();
         let on_head = |indices: &[u32]| {
             let own =

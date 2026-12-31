@@ -61,6 +61,8 @@ pub(super) struct Spec {
     /// Œil : avancée, puis regard vers dehors, vers le haut, vers l'avant, et taille face à un mammifère
     /// de même masse.
     pub eye: [f32; 5],
+    /// Ce que le type ajoute au regard écrit dans la recette, en radians : positif, l'œil descend.
+    pub gaze: f32,
     /// Rayon du globe au plus petit, en part de la tête : une bête légère à grosse tête garde un regard.
     pub least_eye: f32,
     /// Épaisseur de l'arcade et ce qui en dépasse, en rayons de l'œil.
@@ -95,6 +97,7 @@ pub(super) const SHORT: Spec = Spec {
     pad: [0.965, 0.045, 0.043, 1.35],
     bill: None,
     eye: [0.53, 0.72, 0.55, 0.45, 1.0],
+    gaze: 0.0,
     least_eye: 0.04,
     brow: [0.9, 0.7],
     mouth: [[0.6, -0.1], [0.955, -0.1]],
@@ -124,6 +127,7 @@ pub(super) const GNAW: Spec = Spec {
     pad: [0.985, 0.025, 0.028, 1.25],
     bill: None,
     eye: [0.5, 0.92, 0.45, 0.12, 1.2],
+    gaze: 0.0,
     least_eye: 0.055,
     brow: [0.75, 0.5],
     mouth: [[0.68, -0.095], [0.955, -0.1]],
@@ -147,12 +151,13 @@ pub(super) const LONG: Spec = Spec {
     jaw_width: [0.85, 0.95],
     angle: [0.22, -0.165, 0.095, 0.048],
     cheek: [0.32, -0.065, 0.11, 0.105, 0.7],
-    zygoma: [0.14, -0.01, 0.028, 0.05],
+    zygoma: [0.14, -0.01, 0.037, 0.05],
     hollows: [0.009, 0.008],
     lips: [0.025, 0.033],
     pad: [0.985, 0.022, 0.037, 1.3],
     bill: None,
     eye: [0.46, 0.75, 0.55, 0.36, 1.0],
+    gaze: 0.0,
     least_eye: 0.036,
     brow: [0.85, 0.65],
     mouth: [[0.47, -0.065], [0.965, -0.075]],
@@ -176,12 +181,13 @@ pub(super) const TALL: Spec = Spec {
     jaw_width: [0.55, 1.0],
     angle: [0.22, -0.2, 0.05, 0.075],
     cheek: [0.31, -0.115, 0.08, 0.175, 0.6],
-    zygoma: [0.13, 0.01, 0.022, 0.046],
+    zygoma: [0.13, 0.01, 0.022, 0.056],
     hollows: [0.008, 0.007],
     lips: [0.035, 0.045],
     pad: [0.945, -0.03, 0.085, 1.0],
     bill: None,
     eye: [0.4, 0.9, 0.5, 0.08, 1.05],
+    gaze: 0.0,
     least_eye: 0.036,
     brow: [0.85, 0.65],
     mouth: [[0.72, -0.12], [0.985, -0.14]],
@@ -211,6 +217,7 @@ pub(super) const TUBE: Spec = Spec {
     pad: [1.0, -0.018, 0.042, 1.15],
     bill: None,
     eye: [0.37, 0.85, 0.5, 0.15, 0.75],
+    gaze: 0.0,
     least_eye: 0.03,
     brow: [0.75, 0.5],
     mouth: [[0.8, -0.05], [1.0, -0.052]],
@@ -248,6 +255,7 @@ pub(super) const BEAK: Spec = Spec {
         hook: NO_KNOB,
     }),
     eye: [0.37, 0.9, 0.4, 0.15, 1.5],
+    gaze: 0.0,
     least_eye: 0.045,
     brow: [0.9, 0.4],
     mouth: [[0.38, -0.05], [0.98, -0.043]],
@@ -285,6 +293,7 @@ pub(super) const RAPTOR: Spec = Spec {
         hook: [1.0, -0.15, 0.022],
     }),
     eye: [0.38, 0.9, 0.4, 0.2, 1.5],
+    gaze: 0.0,
     least_eye: 0.045,
     brow: [1.05, 0.6],
     mouth: [[0.38, -0.075], [0.87, -0.085]],
@@ -322,6 +331,7 @@ pub(super) const STUB: Spec = Spec {
         hook: [1.03, -0.18, 0.026],
     }),
     eye: [0.5, 0.85, 0.45, 0.25, 0.95],
+    gaze: 0.0,
     least_eye: 0.04,
     brow: [0.8, 0.5],
     mouth: [[0.48, -0.125], [0.87, -0.14]],
@@ -352,6 +362,7 @@ pub(super) const TRUNK: Spec = Spec {
     pad: [0.0; 4],
     bill: None,
     eye: [0.44, 0.9, 0.45, 0.15, 1.0],
+    gaze: 0.0,
     least_eye: 0.036,
     brow: [1.05, 0.55],
     mouth: [[0.68, -0.14], [0.98, -0.155]],
@@ -381,6 +392,7 @@ pub(super) const STAR: Spec = Spec {
     pad: [0.0; 4],
     bill: None,
     eye: [0.42, 0.85, 0.5, 0.2, 0.75],
+    gaze: 0.0,
     least_eye: 0.03,
     brow: [0.7, 0.4],
     mouth: [[0.9, -0.03], [1.0, -0.03]],
@@ -411,9 +423,357 @@ pub(super) const GAPE: Spec = Spec {
     pad: [0.0; 4],
     bill: None,
     eye: [0.66, 0.6, 0.85, 0.2, 0.7],
+    gaze: 0.0,
     least_eye: 0.03,
     brow: [0.0; 2],
     mouth: [[0.6, -0.12], [1.15, -0.12]],
     slit: 0.03,
     nostril: [0.98, 0.02, 0.3, 0.02],
 };
+
+/// Têtes hautes. Le type va tout d'une pièce : des réglages tirés un à un se moyennent, et six bêtes ont la
+/// même tête. Le premier est le cheval de trait, long, droit, à ganache profonde.
+pub(super) const TALLS: [Spec; 6] = [
+    TALL,
+    // Cheval arabe : front bombé, chanfrein creux, naseau fin, ganache ronde.
+    Spec {
+        skull: [0.26, 0.085, 0.2],
+        bridge: [0.56, -0.025, 0.138],
+        nose: [0.89, -0.05, 0.108],
+        hump: -0.03,
+        jowl: [0.31, -0.13, 0.19],
+        chin: [0.9, -0.14, 0.052],
+        cheek: [0.31, -0.11, 0.085, 0.185, 0.6],
+        pad: [0.96, -0.04, 0.07, 1.0],
+        mouth: [[0.75, -0.1], [0.985, -0.115]],
+        ..TALL
+    },
+    // Bélier, saïga : chanfrein busqué, bout tombant, mâchoire fine.
+    Spec {
+        skull: [0.23, 0.035, 0.18],
+        bridge: [0.54, 0.045, 0.172],
+        nose: [0.86, -0.085, 0.128],
+        hump: 0.05,
+        jowl: [0.31, -0.13, 0.145],
+        chin: [0.85, -0.2, 0.058],
+        jaw_width: [0.6, 0.95],
+        angle: [0.2, -0.19, 0.055, 0.065],
+        cheek: [0.3, -0.1, 0.085, 0.15, 0.6],
+        pad: [0.93, -0.075, 0.08, 1.0],
+        eye: [0.38, 0.9, 0.5, 0.05, 1.0],
+        gaze: -0.12,
+        mouth: [[0.72, -0.165], [0.975, -0.18]],
+        nostril: [0.95, -0.05, 0.95, 0.022],
+        ..TALL
+    },
+    // Élan : crâne bas, museau très long, gonflé et tombant, œil loin en arrière.
+    Spec {
+        skull: [0.21, 0.03, 0.165],
+        poll: [0.05, 0.07, 0.13],
+        bridge: [0.48, -0.01, 0.135],
+        nose: [0.84, -0.055, 0.175],
+        muzzle_width: [0.68, 0.72],
+        hump: 0.012,
+        jowl: [0.27, -0.11, 0.14],
+        chin: [0.84, -0.215, 0.075],
+        angle: [0.17, -0.165, 0.05, 0.065],
+        cheek: [0.26, -0.09, 0.08, 0.145, 0.6],
+        pad: [0.93, -0.06, 0.12, 0.95],
+        eye: [0.32, 0.9, 0.5, 0.05, 0.9],
+        mouth: [[0.68, -0.17], [0.975, -0.195]],
+        nostril: [0.96, -0.03, 0.95, 0.03],
+        ..TALL
+    },
+    // Gazelle : museau court et fin, grand œil, crâne rond, mâchoire légère.
+    Spec {
+        skull: [0.29, 0.07, 0.2],
+        bridge: [0.58, 0.005, 0.138],
+        brow: [0.5, 0.3],
+        nose: [0.91, -0.05, 0.08],
+        muzzle_width: [0.7, 0.85],
+        hump: 0.0,
+        jowl: [0.34, -0.095, 0.135],
+        chin: [0.9, -0.12, 0.045],
+        jaw_width: [0.65, 1.0],
+        angle: [0.25, -0.16, 0.06, 0.06],
+        cheek: [0.34, -0.075, 0.09, 0.145, 0.62],
+        zygoma: [0.15, 0.01, 0.022, 0.046],
+        lips: [0.025, 0.032],
+        pad: [0.97, -0.045, 0.055, 1.05],
+        eye: [0.42, 0.9, 0.5, 0.1, 1.2],
+        mouth: [[0.76, -0.085], [0.985, -0.095]],
+        nostril: [0.97, -0.03, 0.95, 0.016],
+        ..TALL
+    },
+    // Bœuf : front large et plat, museau court, haut et carré, œil à mi-hauteur.
+    Spec {
+        zygoma: [0.16, 0.0, 0.042, 0.06],
+        skull: [0.27, 0.05, 0.205],
+        skull_width: 0.92,
+        poll: [0.09, 0.1, 0.15],
+        bridge: [0.55, 0.045, 0.19],
+        nose: [0.85, 0.0, 0.17],
+        muzzle_width: [0.85, 1.0],
+        hump: 0.0,
+        jowl: [0.33, -0.12, 0.165],
+        chin: [0.85, -0.165, 0.09],
+        jaw_width: [0.7, 1.1],
+        angle: [0.23, -0.195, 0.075, 0.07],
+        cheek: [0.33, -0.1, 0.11, 0.165, 0.6],
+        pad: [0.94, 0.005, 0.105, 1.15],
+        eye: [0.43, 0.95, 0.3, 0.12, 0.95],
+        gaze: 0.2,
+        mouth: [[0.7, -0.125], [0.985, -0.135]],
+        nostril: [0.96, 0.03, 0.85, 0.026],
+        ..TALL
+    },
+];
+
+/// Têtes courtes d'un carné. La première est le puma.
+pub(super) const SHORTS: [Spec; 4] = [
+    SHORT,
+    // Ours : crâne large, cassure du front, museau long et droit, petit œil.
+    Spec {
+        skull: [0.31, 0.085, 0.225],
+        skull_width: 1.0,
+        bridge: [0.6, -0.02, 0.128],
+        nose: [0.91, -0.03, 0.095],
+        muzzle_width: [0.95, 1.0],
+        jowl: [0.35, -0.11, 0.14],
+        chin: [0.87, -0.135, 0.058],
+        eye: [0.48, 0.72, 0.55, 0.45, 0.8],
+        mouth: [[0.58, -0.09], [0.965, -0.1]],
+        nostril: [1.0, 0.01, 0.95, 0.013],
+        pad: [0.975, 0.01, 0.042, 1.35],
+        ..SHORT
+    },
+    // Hyène : crête haute en arrière, mâchoire profonde, museau épais et tronqué.
+    Spec {
+        hollows: [0.004, 0.0],
+        skull: [0.3, 0.085, 0.215],
+        poll: [0.11, 0.125, 0.18],
+        bridge: [0.65, 0.01, 0.17],
+        nose: [0.88, -0.01, 0.135],
+        muzzle_width: [1.05, 1.1],
+        jowl: [0.4, -0.13, 0.15],
+        chin: [0.85, -0.16, 0.085],
+        angle: [0.27, -0.215, 0.11, 0.07],
+        cheek: [0.36, -0.09, 0.135, 0.15, 0.75],
+        mouth: [[0.66, -0.11], [0.955, -0.11]],
+        ..SHORT
+    },
+    // Loutre : crâne plat et large, museau court, mâchoire mince, œil en avant.
+    Spec {
+        skull: [0.33, 0.025, 0.19],
+        skull_width: 1.18,
+        poll: [0.1, 0.045, 0.165],
+        bridge: [0.66, 0.006, 0.152],
+        nose: [0.89, -0.008, 0.112],
+        muzzle_width: [1.15, 1.2],
+        jowl: [0.36, -0.08, 0.115],
+        chin: [0.85, -0.11, 0.065],
+        angle: [0.27, -0.145, 0.13, 0.055],
+        cheek: [0.36, -0.05, 0.16, 0.11, 0.8],
+        eye: [0.56, 0.72, 0.55, 0.45, 1.0],
+        mouth: [[0.66, -0.075], [0.955, -0.08]],
+        nostril: [1.0, 0.03, 0.95, 0.013],
+        ..SHORT
+    },
+];
+
+/// Têtes courtes d'un brouteur. La première est le lapin.
+pub(super) const GNAWS: [Spec; 3] = [
+    GNAW,
+    // Castor, marmotte : museau haut et émoussé, joues pleines, petit œil.
+    Spec {
+        hollows: [0.004, 0.0],
+        skull: [0.32, 0.055, 0.21],
+        skull_width: 1.0,
+        bridge: [0.62, 0.035, 0.18],
+        nose: [0.87, 0.0, 0.142],
+        muzzle_width: [0.92, 0.9],
+        hump: 0.006,
+        jowl: [0.37, -0.13, 0.15],
+        chin: [0.83, -0.15, 0.082],
+        cheek: [0.37, -0.09, 0.145, 0.16, 0.75],
+        pad: [0.975, 0.045, 0.032, 1.3],
+        eye: [0.5, 0.92, 0.45, 0.12, 0.9],
+        least_eye: 0.045,
+        mouth: [[0.68, -0.105], [0.955, -0.11]],
+        nostril: [1.0, 0.045, 0.7, 0.01],
+        ..GNAW
+    },
+    // Gerbille : crâne rond, museau pointu et tombant, grand œil.
+    Spec {
+        skull: [0.35, 0.065, 0.222],
+        bridge: [0.64, -0.015, 0.14],
+        nose: [0.94, -0.045, 0.07],
+        muzzle_width: [0.88, 0.9],
+        hump: 0.0,
+        jowl: [0.36, -0.105, 0.125],
+        chin: [0.87, -0.115, 0.045],
+        angle: [0.27, -0.17, 0.1, 0.06],
+        lips: [0.024, 0.03],
+        pad: [0.995, -0.03, 0.026, 1.2],
+        eye: [0.52, 0.92, 0.45, 0.15, 1.5],
+        least_eye: 0.065,
+        mouth: [[0.7, -0.09], [0.965, -0.095]],
+        nostril: [1.0, -0.025, 0.7, 0.01],
+        ..GNAW
+    },
+];
+
+/// Longs museaux. Le premier est le loup.
+pub(super) const LONGS: [Spec; 4] = [
+    LONG,
+    // Lévrier : tout en longueur, plat, étroit, sans cassure du front.
+    Spec {
+        skull: [0.25, 0.035, 0.165],
+        poll: [0.07, 0.075, 0.125],
+        bridge: [0.55, 0.005, 0.103],
+        nose: [0.93, -0.02, 0.067],
+        hump: 0.012,
+        jowl: [0.31, -0.07, 0.095],
+        chin: [0.91, -0.09, 0.038],
+        angle: [0.21, -0.14, 0.085, 0.045],
+        cheek: [0.3, -0.05, 0.1, 0.095, 0.7],
+        eye: [0.43, 0.8, 0.55, 0.3, 1.0],
+        ..LONG
+    },
+    // Renard : front haut, cassure franche, museau fin et court.
+    Spec {
+        skull: [0.29, 0.09, 0.19],
+        bridge: [0.54, -0.008, 0.106],
+        nose: [0.93, -0.03, 0.062],
+        hump: 0.0,
+        chin: [0.9, -0.095, 0.036],
+        pad: [0.99, -0.005, 0.03, 1.25],
+        eye: [0.5, 0.75, 0.55, 0.36, 1.2],
+        mouth: [[0.53, -0.07], [0.965, -0.078]],
+        nostril: [1.0, -0.003, 0.9, 0.01],
+        ..LONG
+    },
+    // Varan : crâne bas et large, museau épais jusqu'au bout, œil haut.
+    Spec {
+        hollows: [0.015, 0.004],
+        skull: [0.28, 0.03, 0.168],
+        skull_width: 0.86,
+        poll: [0.09, 0.055, 0.145],
+        bridge: [0.58, 0.02, 0.135],
+        nose: [0.89, 0.0, 0.105],
+        muzzle_width: [1.05, 1.1],
+        jowl: [0.34, -0.085, 0.115],
+        chin: [0.87, -0.115, 0.055],
+        angle: [0.22, -0.155, 0.11, 0.05],
+        eye: [0.5, 0.8, 0.6, 0.25, 0.9],
+        gaze: -0.1,
+        pad: [0.985, 0.03, 0.032, 1.3],
+        mouth: [[0.47, -0.075], [0.965, -0.085]],
+        nostril: [1.0, 0.035, 0.9, 0.012],
+        ..LONG
+    },
+];
+
+/// Museaux en tube. Le premier est le tamanoir.
+pub(super) const TUBES: [Spec; 3] = [
+    TUBE,
+    // Tatou : crâne court et rond, cassure du front, tube droit.
+    Spec {
+        skull: [0.22, 0.035, 0.175],
+        poll: [0.09, 0.08, 0.155],
+        bridge: [0.47, -0.035, 0.095],
+        nose: [0.95, -0.025, 0.052],
+        hump: -0.006,
+        eye: [0.4, 0.85, 0.5, 0.15, 0.85],
+        ..TUBE
+    },
+    // Échidné, oryctérope : museau épais et busqué, qui plonge.
+    Spec {
+        skull: [0.2, 0.01, 0.16],
+        bridge: [0.46, 0.015, 0.128],
+        nose: [0.94, -0.035, 0.068],
+        hump: 0.045,
+        chin: [0.93, -0.075, 0.035],
+        mouth: [[0.8, -0.068], [1.0, -0.07]],
+        nostril: [1.0, -0.025, 0.6, 0.012],
+        ..TUBE
+    },
+];
+
+/// Becs d'oiseaux paisibles. Le premier est l'émeu.
+pub(super) const BEAKS: [Spec; 3] = [
+    BEAK,
+    // Marabout : crâne bas, bec haut à la base, en coin.
+    Spec {
+        skull: [0.26, 0.035, 0.18],
+        poll: [0.09, 0.03, 0.155],
+        bill: Some(Bill {
+            upper: [[0.46, 0.02, 0.12], [0.98, -0.022, 0.032]],
+            width: [0.75, 1.0],
+            ridge: 0.2,
+            arch: 0.0,
+            lower: [[0.46, -0.085, 0.08], [0.95, -0.06, 0.03]],
+            lower_width: 0.95,
+            hook: NO_KNOB,
+        }),
+        mouth: [[0.38, -0.055], [0.98, -0.045]],
+        ..BEAK
+    },
+    // Oie : front haut, bec court de profil, large et plat.
+    Spec {
+        skull: [0.29, 0.08, 0.2],
+        poll: [0.1, 0.07, 0.165],
+        bridge: [0.47, 0.01, 0.145],
+        bill: Some(Bill {
+            upper: [[0.49, 0.0, 0.1], [0.98, -0.02, 0.036]],
+            width: [1.0, 1.9],
+            ridge: 0.1,
+            arch: -0.012,
+            lower: [[0.49, -0.07, 0.062], [0.95, -0.056, 0.032]],
+            lower_width: 1.6,
+            hook: NO_KNOB,
+        }),
+        eye: [0.39, 0.9, 0.4, 0.15, 1.4],
+        ..BEAK
+    },
+];
+
+/// Becs crochus. Le premier est l'aigle.
+pub(super) const RAPTORS: [Spec; 3] = [
+    RAPTOR,
+    // Vautour : crâne bas et long, bec long et mince avant son crochet.
+    Spec {
+        skull: [0.25, 0.03, 0.175],
+        poll: [0.08, 0.03, 0.15],
+        bridge: [0.44, 0.015, 0.135],
+        bill: Some(Bill {
+            upper: [[0.46, 0.015, 0.105], [0.91, 0.0, 0.08]],
+            width: [0.8, 0.6],
+            ridge: 0.14,
+            arch: -0.012,
+            lower: [[0.46, -0.085, 0.07], [0.88, -0.095, 0.036]],
+            lower_width: 1.0,
+            hook: [1.0, -0.13, 0.022],
+        }),
+        mouth: [[0.36, -0.07], [0.87, -0.078]],
+        nostril: [0.72, 0.03, 1.2, 0.008],
+        ..RAPTOR
+    },
+    // Oiseau-terreur : bec énorme, haut et bombé, crâne petit derrière lui.
+    Spec {
+        skull: [0.25, 0.045, 0.185],
+        bridge: [0.44, 0.045, 0.165],
+        bill: Some(Bill {
+            upper: [[0.47, 0.05, 0.158], [0.89, 0.005, 0.11]],
+            width: [0.78, 0.62],
+            ridge: 0.16,
+            arch: 0.035,
+            lower: [[0.47, -0.115, 0.09], [0.87, -0.13, 0.048]],
+            lower_width: 0.9,
+            hook: [1.0, -0.185, 0.024],
+        }),
+        mouth: [[0.36, -0.09], [0.87, -0.105]],
+        nostril: [0.72, 0.07, 1.2, 0.008],
+        ..RAPTOR
+    },
+];

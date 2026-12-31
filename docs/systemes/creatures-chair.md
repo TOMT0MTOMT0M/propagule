@@ -68,11 +68,24 @@ La recette n'écrit pas l'avant tiré : les points 4 à 6 le retrouvent aux prop
 
 Une tête courte de brouteur prend les mesures d'un rongeur ou d'un lapin (`GNAW` : crâne bombé, museau étroit, petit nez, œil de côté) ; celle d'un carné, celles d'un félin (`SHORT`). Les mesures de chaque famille sont dans `heads/measures.rs`, une table par famille, en parts de la longueur de la tête.
 
-**Six repères du crâne** (spec 045, règle 16) se lisent sur la peau de chaque tête ordinaire : l'arcade au-dessus de l'œil, la pommette jusqu'à l'articulation de la mâchoire, l'angle de la mâchoire en arrière de l'œil, le chanfrein en une seule courbe, la nuque au-dessus de l'attache du cou, puis l'ordre oreille, articulation, commissure. `Head::marks` les donne ; `every_skull_shows_its_marks` les mesure sur les triangles de 200 têtes par famille, avec l'écart de silhouette entre deux têtes d'une même famille. `Face::turn` (cinq nombres tirés de la recette) fait varier chanfrein, mâchoire, museau, hauteur du crâne et chute du nez sans déplacer un repère le long de la tête.
+**Le type fait la silhouette.** Chaque famille a plusieurs types, pris sur de vrais animaux et tirés d'une pièce (`Face::mould`) : des réglages tirés un à un se moyennent, et toutes les bêtes ont la même tête.
+
+| Famille | Types, le premier est la table de la famille |
+|---|---|
+| haute | cheval de trait, cheval arabe, bélier, élan, gazelle, bœuf |
+| courte, carné | puma, ours, hyène, loutre |
+| courte, brouteur | lapin, castor, gerbille |
+| longue | loup, lévrier, renard, varan |
+| en tube | tamanoir, tatou, échidné |
+| à bec | émeu, marabout, oie ; carné : aigle, vautour, oiseau-terreur |
+
+Écart de contour moyen entre deux têtes d'une même famille, sur 200 graines, en millièmes de la longueur de la tête, avant puis après les types : haute 30 et 48, courte 34 et 44, longue 24 et 32, tube 20 et 29, bec 40 et 46. Ajouter un type : une ligne dans `TALLS`, `SHORTS`, `GNAWS`, `LONGS`, `TUBES`, `BEAKS` ou `RAPTORS` ; cela redistribue les types de la famille. `MOULDS`, le tirage, a été choisi pour que S01, S04, S08, S12, S41 et S42 (monde 1) aient chacune le leur et que S42 garde sa tête. `CLEAR` tient le sommet d'un crâne plat au-dessus de la nuque.
+
+**Six repères du crâne** (spec 045, règle 16) se lisent sur la peau de chaque tête ordinaire : l'arcade au-dessus de l'œil, la pommette jusqu'à l'articulation de la mâchoire, l'angle de la mâchoire en arrière de l'œil, le chanfrein en une seule courbe, la nuque au-dessus de l'attache du cou, puis l'ordre oreille, articulation, commissure. `Head::marks` les donne ; `every_skull_shows_its_marks` les mesure sur les triangles de 200 têtes par famille, avec l'écart de silhouette entre deux têtes d'une même famille. `Face::turn` (cinq nombres tirés de la recette) nuance le type (chanfrein, mâchoire, museau, hauteur du crâne, chute du nez) sans déplacer un repère le long de la tête.
 
 **L'œil** affiché est à la place de la famille, nuancée de 5 % de la longueur au plus par la place écrite. Sa taille suit la masse (globe de 14,7·M^0,16 mm), nuancée par la famille, entre un plancher (`least_eye`, de 0,03 à 0,055 de la tête) et 0,085. Les sens lisent toujours la place et la taille écrites dans la recette.
 
-**La bouche** est droite : la lèvre du haut déborde de celle du bas, et la peau peint l'ombre sous elle. Une fente creusée dans le champ a été essayée quatre fois et retirée : à cette maille elle bâille, se déchire et coûte 500 à 700 triangles. Sous une trompe, la bouche est courte et reste à sa base, sous le crâne : la peau peindrait sinon sa ligne en travers de la trompe. Un bec se ferme par le pli de ses deux mandibules, posées sur la face sans s'y fondre, narine en fente sur le bec.
+**La bouche** est droite : la lèvre du haut déborde de celle du bas, et la peau peint l'ombre sous elle. Un bourrelet plus mince fait la lèvre du bas sur le devant, le menton sort un peu dessous, la commissure est un creux doux. Une fente creusée dans le champ a été essayée quatre fois et retirée : à cette maille elle bâille, se déchire et coûte 500 à 700 triangles. Sous une trompe, la bouche est courte et reste à sa base, sous le crâne : la peau peindrait sinon sa ligne en travers de la trompe. Un bec se ferme par le pli de ses deux mandibules, posées sur la face sans s'y fondre, narine en fente sur le bec.
 
 **Une forme fine coûte cher** : `refine::subdivide` coupe toute arête trop longue pour le rayon de la forme la plus proche. Un relief discret est donc une forme large et bien enfouie, pas un fil. Un creux compte son raccord : `sunk` donne l'enfoncement pour une profondeur voulue.
 
@@ -122,6 +135,7 @@ Le coureur pèse 50 kg pour 0,82 m au garrot, le lourd 1 057 kg pour 1,27 m. Ces
 - Têtes : le museau en tube est souvent trop fin pour que la grille montre la fente de la bouche ; les avants à tourelle, en dôme ou à pédoncules gardent l'ancienne tête ; pas d'oreilles, ce qui laisse les têtes nues de face.
 - Salamandre géante : la tête est deux fois plus large que haute, mais le tronc derrière elle reste rond et dépasse de face ; le bout du sillon de la bouche reste marqué au lieu de s'effacer tout à fait.
 - Bec : il est de la chair, pas de la corne, et porte la robe de la bête. Une gaine cousue par `anatomy::horns` a été essayée le 31/12 : `CreatureMesh.horn` n'arrive pas jusqu'à Godot, donc elle portait la même robe, en perdant la narine en fente. Il faut d'abord une matière de corne dans la peau.
+- Joues : les types hyène et varan gardent une joue un peu cabossée sous l'œil, vue nue.
 - Trompe : la bouche est sous le crâne, et le repas l'amène à la nourriture (`rig.mouth_rest`) : la trompe, plus longue, peut alors entrer dans le sol, ce qui n'a pas été essayé en jeu.
 - Tête et arrondi : le format écrit des millimètres entiers. Refaite plus petite (`CreatureBody.resized`, le monde de debug seulement), une tête de moins de 5 cm de nuque peut passer un seuil et changer de famille : 1 à 3 sur cent. Aucun petit du jeu ne passe par là. Un avant court et un museau donnent parfois le même os au millimètre près, et rien d'autre dans la recette ne les distingue : le doute va à la tête courte, et un museau de carné sur quatre en prend une (mesuré le 27/12 sur 1 426 museaux). Remède prévu au lot 2 : un bout de `Snout` plus fin dans `frame.rs`. À la moitié d'une bête déjà minuscule, le plancher de 3 mm du format écrase le museau et l'ancienne tête revient.
 - Le bord haut des ongles du lourd est dentelé.
