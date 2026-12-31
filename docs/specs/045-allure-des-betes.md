@@ -29,7 +29,7 @@ Lecture : la hauteur imposée par le niveau (`Stature::height`) raccourcit ou é
 2. **Chaque bâti déclare** ses régimes, ses milieux, son allure et sa plage de masse, lus sur ses animaux. Un test refuse un bâti sans ces quatre lignes.
 3. **Le tirage est pondéré par la niche** : poids 0, impossible ; poids faible, inattendu ; poids fort, ordinaire. Un chasseur sur sabots ou un brouteur sur un plan de chasseur reste possible, à 3 % au plus [P] : c'est alors l'écart de la bête (règle 9).
 4. **La masse dit le danger, la hauteur ne le dit plus** (décision 298). Les bandes de masse par niveau ne changent pas. La hauteur découle du bâti et de la masse : un échassier de 4 kg peut dépasser le joueur.
-5. **Un niveau n'offre que les bâtis dont la plage de masse le touche.** Moins de six bâtis possibles : on prend les plus proches, et le relevé le compte.
+5. **Un niveau n'offre que les bâtis dont la plage de masse le touche.** Moins de six bâtis possibles : on prend les plus proches, et le relevé le compte. Un volant pèse 20 kg au plus, un bipède 160 kg au plus [P]. Le `glider`, à six membres, sort du tirage (301).
 
 **B. Le refus**
 6. **Un corps mal proportionné n'entre pas en jeu.** Contrôle à la fin de la mise à la taille, en entiers :
@@ -69,7 +69,7 @@ Lecture : la hauteur imposée par le niveau (`Stature::height`) raccourcit ou é
 
 **G. Entre voisines**
 22. **Pas deux fois le même bâti dans une province**, tant qu'un autre convient. La répartition vient de la graine seule, sur toute la faune, jamais de l'ordre du voyage.
-23. **Deux voisines diffèrent de 25 % sur trois mesures** au moins [P], et leur silhouette noire ne se confond pas.
+23. **Deux voisines diffèrent de 25 % sur trois mesures** au moins [P], et leur silhouette noire ne se confond pas. Deux bâtis différents non plus : sur la planche « avant », le coureur, le chien et le brouteur de pente sont la même bête à trois tailles.
 24. **La robe est d'un seul dessin** : motif, iris et seconde teinte découlent du fond (spec 023, règles 13 et 14). Vu sur la planche « avant » : vert vif à pois menthe, taches vert fluo. Un poil n'est jamais vert, bleu ni rose vif : ses teintes vont du noir au blanc par le brun, le roux et le fauve [P]. Une couleur vive reste la touche rare d'une peau nue, d'une plume ou d'écailles. Un motif suit le corps (dos, flancs, pattes), il n'est pas semé en pois égaux.
 
 Tout est en entiers, sur le PRNG figé. `SPECIES_VERSION` monte à chaque lot qui change un corps. Une partie commencée garde ses espèces (184, 198) ; aucune migration.
