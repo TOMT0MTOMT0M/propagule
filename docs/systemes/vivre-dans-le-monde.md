@@ -153,7 +153,7 @@ for event in wild.drain_events() {
 if let Some(den) = wild.retry() { country.turn_back(present); /* poser le corps à `den` */ herds.arrive(); }
 ```
 
-- **Le corps bâti dans la phase cellule** (`build`). Si `open_world.gd` porte un dictionnaire `build`, `open_life.gd` recopie trois clés dans ce qu'il dit à `WildSim.open`. Il est lu une fois, à l'ouverture de la vie (`open_life.open`) : le poser avant. Une clé absente ne change rien. Un corps incarné par le menu de debug (`wear`) ne le reçoit pas : il garde ses propres sens, sa faim et l'allure ordinaire.
+- **Le corps bâti dans la phase cellule** (`build`). Si `open_world.gd` porte un dictionnaire `build`, `open_life.gd` recopie trois clés dans ce qu'il dit à `WildSim.open`. Il est lu une fois, à l'ouverture de la vie (`open_life.open`) : le poser avant. Une clé absente ne change rien. Un corps incarné par le menu de debug (`wear`) ne le reçoit pas : il garde ses propres sens et sa faim, et l'allure choisie.
   - `senses` : dictionnaire complet, aux clés de `capabilities().senses` ; il remplace celui du corps. `diet` est un entier et `head_down` un booléen ; les autres sont des nombres. Une clé qui manque ou un `diet` à virgule, et tous les sens sont ignorés.
   - `upkeep` : entier, de 0 à 100, % de faim en plus.
   - `temper` : entier, 0 calme, 1 vive, 2 rude.

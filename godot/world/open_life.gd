@@ -310,6 +310,9 @@ func wear(fresh: Creature) -> void:
 	_table.stop()
 	player = fresh
 	_place = _body_told()
+	# L'allure est à la partie, pas au corps : les bêtes ont gardé la leur.
+	if _world.build.has("temper"):
+		_place["temper"] = _world.build["temper"]
 	var source: RefCounted = _world.land.ground.source
 	_sim.call("open", source, _world.country, _place, _sim.call("save"))
 	_table = OpenTable.new(self)

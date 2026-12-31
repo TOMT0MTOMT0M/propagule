@@ -155,7 +155,7 @@ La règle des formes et les natures invisibles ; la fabrication des pièces ; to
 | T6 | La Strate : pièces vues, silhouettes, deux pièces au départ (42) | `profile.gd`, `progress.gd`, `catalog.gd`, `godot/ui/strate/screen.gd`, un panneau de La Trame | `hud-dev` |
 | T7 | Le banc des robots (36) | `core_sim/examples/piece_lives.rs` (neuf) | `sim-dev`, après T2 |
 
-**Lu dans le code, à corriger en chemin** : `core_sim` ne dépend pas de `creature_mesh`, donc la portée se calcule dans le pont. `wear()` rouvre la vie sans `temper` ni `upkeep` : un changement de corps oublierait l'allure choisie et la faim de la lignée. `HerdSim` lit la carrure sur le corps de naissance. **Supposé** : un corps réduit de moitié sait marcher ; sinon les petits sont déjà à leur place quand le jour se lève.
+**Lu dans le code, à corriger en chemin** : `core_sim` ne dépend pas de `creature_mesh`, donc la portée se calcule dans le pont. `wear()` rouvre la vie sans `upkeep` : un changement de corps oublierait la faim de la lignée (l'allure choisie y est depuis le 01/01). `HerdSim` lit la carrure sur le corps de naissance. **Supposé** : un corps réduit de moitié sait marcher ; sinon les petits sont déjà à leur place quand le jour se lève.
 
 ## Preuves de fin
 
