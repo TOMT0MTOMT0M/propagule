@@ -46,6 +46,17 @@
 - Restent : la phrase des lignées à aligner à l'œil après tout changement de texte ; rappel LB et RB absent près des onglets d'Image, Commandes et Touches ; « Symétrie » et « Rétablir » sans touche dans l'aide du Kyste ; interrupteurs sans « Oui / Non » ; « Reposer » désactivé très pâle ; le Kyste n'a été capturé qu'à +0 % ; « 100 % = la meilleure des trois » n'est pas dit sur les lignées ; fiche du globe en verre presque nu (`globe/`).
 - Le texte agrandi n'a pas été revu hors de ces écrans (HUD, rive, Trame).
 
+## Réglages et mémoire
+
+- `user://settings.cfg` (image, son, confort, touches, guide) et `user://memory.cfg` (dernière lignée, film d'ouverture déjà vu) se lisent et s'écrivent par un seul script, `ui/prefs.gd`. Un nouveau réglage passe par lui.
+- **Absent** : tout est d'origine, sans un mot. **Abîmé** (coupé en plein mot, rempli de zéros) : pareil, le fichier est mis de côté (`.illisible`, puis `-2`, `-3`…), et le menu le dit une fois : « Tes réglages étaient abîmés : ceux d'origine sont revenus. »
+- **Tenu par un autre programme** : réglages d'origine pour cette séance, fichier ni déplacé ni récrit. Un réglage changé pendant ce temps vaut pour la séance et n'est pas gardé ; rien ne le dit.
+- **Écrire** : à côté (`.tmp`), relu, puis renommé. Un réglage changé garde tous les autres.
+- **Une valeur d'un autre genre** (un mot à la place d'un nombre) : la valeur d'origine pour elle seule, le fichier reste. Une valeur du bon genre mais absurde passe.
+- **`memory.cfg` perdu** : « Continuer » ouvre la première lignée qui a une partie, dans l'ordre des cartes et non la dernière jouée ; le film d'ouverture se rejoue en entier. Sans aucune partie, c'est la première ouverture.
+- Un fichier coupé juste entre deux lignes se lit sans ses dernières lignes : rien ne le montre.
+- Preuve : `game/cell_keep_proof.gd`, `--only=files`.
+
 ## Où naître : la graine et le globe
 
 - La graine d'une partie neuve est tirée **avant** le globe (`_choose_site`, `game/game.gd`), puis sert à la planète que l'on fait tourner, à la mare et à toute la suite. `--seed=` l'impose.

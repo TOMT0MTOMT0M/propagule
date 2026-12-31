@@ -12,7 +12,7 @@ signal spoke(words: String, danger: bool)
 const Bindings := preload("res://ui/bindings.gd")
 const Lines := preload("res://game/guide_lines.gd")
 const World := preload("res://game/game_world.gd")
-const SETTINGS := "user://settings.cfg"
+const Prefs := preload("res://ui/prefs.gd")
 const SECONDS := 3.2
 ## Passé ce délai, un moment est périmé : on ne le dit plus.
 const PATIENCE := 0.9
@@ -72,9 +72,7 @@ var _log: FileAccess
 
 
 func _init() -> void:
-	var settings := ConfigFile.new()
-	if settings.load(SETTINGS) == OK:
-		enabled = settings.get_value("guide", "enabled", true)
+	enabled = Prefs.value(Prefs.SETTINGS, "guide", "enabled", true)
 
 
 func _ready() -> void:
@@ -437,10 +435,7 @@ func _learn(what: String) -> void:
 
 
 func _save() -> void:
-	var settings := ConfigFile.new()
-	settings.load(SETTINGS)
-	settings.set_value("guide", "enabled", enabled)
-	settings.save(SETTINGS)
+	Prefs.put(Prefs.SETTINGS, "guide", "enabled", enabled)
 
 
 func _note(words: String) -> void:

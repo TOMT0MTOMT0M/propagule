@@ -5,12 +5,72 @@ extends "res://game/world_passage_proof.gd"
 ##
 ## `pause` : ouvrir la pause écrit la partie, une fois, et la relire rend le même état ; `death` :
 ## la même chose après une mort. `window` : la fenêtre quittée met la cellule en pause.
+## `files` : réglages et mémoire abîmés, tenus par un autre programme, ou d'un autre genre.
 ##
 ## `APPDATA` doit être un dossier d'essai dont le nom contient `essai` : la preuve y écrit et y
 ## efface des parties. `--only=<cas>,<cas>` ne joue que ceux-là. Rend `KEEP: PASS`.
 
 const Autopilot := preload("res://game/autopilot.gd")
+const Settings := preload("res://ui/settings.gd")
+const Video := preload("res://bake/video.gd")
 const WindowWatch := preload("res://game/window_watch.gd")
+const SETTINGS := "user://settings.cfg"
+const MEMORY := "user://memory.cfg"
+const GOOD := """[comfort]
+
+text=1.2
+
+[video]
+
+preset="ultra"
+max_fps=60
+
+[keys]
+
+divide=75
+
+[sound]
+
+volume=0.5
+"""
+## Chaque valeur est d'un autre genre que prévu.
+const ODD := """[comfort]
+
+text="grand"
+contrast=[1]
+look_mouse_x=true
+cell_cursor=nan
+
+[video]
+
+preset=3
+scale="nette"
+max_fps=[60]
+vsync="oui"
+fullscreen={}
+
+[keys]
+
+divide="K"
+burst=[]
+
+[pads]
+
+divide=12
+burst=["button"]
+cyst=["axis", 4]
+
+[sound]
+
+volume="fort"
+music=[]
+
+[guide]
+
+enabled="oui"
+"""
+const TOLD := "Tes réglages étaient abîmés"
+const FORGOT := "Le jeu a oublié quelle lignée"
 
 
 func _initialize() -> void:
@@ -32,6 +92,7 @@ func _play() -> void:
 		"pause": _pause_keeps,
 		"death": _death_is_whole,
 		"window": _window_left,
+		"files": _damaged_files,
 	}
 	_block(DARTER, false)
 	for name: String in cases:
@@ -225,6 +286,182 @@ func _focus_window(here: bool) -> void:
 	var what := Node.NOTIFICATION_APPLICATION_FOCUS_IN
 	root.propagate_notification(what if here else Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
 	await _wait(0.2)
+
+
+# --- Réglages et mémoire ---
+
+
+func _damaged_files() -> void:
+	_clean()
+	_no_prefs()
+	var game := await _home()
+	_check("no settings yet: not a word", not _notice_begins(game, TOLD))
+	_check("nor a file aside", _asides().is_empty())
+	_lay(SETTINGS, GOOD)
+	game = await _home()
+	_check("sound settings are read", Settings.value("text") == 1.2)
+	_check("the keys too", Bindings.key_of("divide") == KEY_K)
+	_check("not a word", not _notice_begins(game, TOLD))
+	Settings.put("contrast", true)
+	Video.put("max_fps", 90)
+	var file := ConfigFile.new()
+	file.load(SETTINGS)
+	var whole: bool = file.get_value("sound", "volume", 0.0) == 0.5
+	whole = whole and file.get_value("video", "preset", "") == "ultra"
+	whole = whole and file.get_value("video", "max_fps", 0) == 90
+	_check("a change keeps all the rest", whole and file.get_value("comfort", "contrast", false))
+	Settings.put("contrast", false)
+	_check("nothing is left beside", _beside().is_empty())
+	print("KEEP: expecting errors: ConfigFile parse error")
+	await _broken_settings()
+	await _forgotten_lineage()
+	await _odd_values()
+	await _held_file()
+	_no_prefs()
+	_read_afresh()
+
+
+## Coupé en plein mot, puis rempli de zéros comme après une coupure de courant.
+func _broken_settings() -> void:
+	var torn := GOOD.left(GOOD.find("ultra") + 3)
+	_lay(SETTINGS, torn)
+	var game := await _home()
+	_check("damaged settings: back to the first ones", Settings.value("text") == 1.0)
+	_check("the menu says so", _notice_begins(game, TOLD))
+	Settings.put("text", 1.1)
+	_check(
+		"the damaged file is kept", _asides() == {"settings.cfg.illisible": torn.to_utf8_buffer()}
+	)
+	_check("the new one is written", ConfigFile.new().load(SETTINGS) == OK)
+	game = await _home()
+	_check("told once", not _notice_begins(game, TOLD))
+	var zeros := PackedByteArray()
+	zeros.resize(200)
+	var raw := FileAccess.open(SETTINGS, FileAccess.WRITE)
+	raw.store_buffer(zeros)
+	raw.close()
+	game = await _home()
+	_check("a second one is told", _notice_begins(game, TOLD))
+	Settings.put("text", 1.1)
+	var kept := _asides()
+	var both: bool = kept.get("settings.cfg.illisible") == torn.to_utf8_buffer()
+	_check("and does not cover the first", both and kept.get("settings.cfg.illisible-2") == zeros)
+	# Le jeu coupé entre les deux renommages d'une écriture.
+	_no_prefs()
+	_lay(SETTINGS + ".bak", GOOD)
+	_read_afresh()
+	_check("cut in the middle of a change: read", Settings.value("text") == 1.2)
+	Settings.put("text", 1.1)
+	_check("then whole again", FileAccess.file_exists(SETTINGS) and _beside().is_empty())
+	# Rien ne s'écrit à côté : le fichier d'avant reste.
+	_block(SETTINGS, true)
+	var before := FileAccess.get_file_as_bytes(SETTINGS)
+	Settings.put("text", 1.3)
+	_check("a change that fails harms nothing", FileAccess.get_file_as_bytes(SETTINGS) == before)
+	_block(SETTINGS, false)
+
+
+## La mémoire perdue, une partie sur le disque : « Continuer » la retrouve, sans première ouverture.
+func _forgotten_lineage() -> void:
+	_no_prefs()
+	SaveFile.new(GLEANER).write(_cell({"seed": "9"}))
+	_lay(MEMORY, '[lineage]\n\nlast="glea')
+	change_scene_to_file(GAME)
+	await process_frame
+	await _menu()
+	var game := current_scene
+	_check("a forgotten lineage is found again", game._lineage == "gleaner")
+	_check("the menu says it", _notice_begins(game, FORGOT))
+	await _choose("Continuer")
+	await _until(func() -> bool: return game._world != null and not game._changing)
+	_check("and « Continuer » opens it", game._world.seed_text() == "9")
+	_check("the damaged memory is kept", _asides().has("memory.cfg.illisible"))
+	_clean()
+
+
+func _odd_values() -> void:
+	_no_prefs()
+	_lay(SETTINGS, ODD)
+	Bindings.apply()
+	var divide := Bindings.key_of("divide")
+	var game := await _home()
+	_check("odd values: the usual ones", Settings.value("text") == 1.0)
+	_check("for the mouse too", Settings.value("look_mouse_x") == 1.0)
+	_check("and a number that is not one", Settings.value("cell_cursor") == 1.0)
+	_check("and the picture", Video.value("scale") == 1.0 and Video.preset_index() == 2)
+	_check("the keys are there", divide > 0 and Bindings.pad_name("burst") != "—")
+	_check("the guide speaks", game._guide.enabled)
+	for page: StringName in [&"options", &"comfort", &"keys", &"controls", &"image"]:
+		game._ui.open(page)
+		await _wait(0.2)
+		_check("the page %s opens" % page, game._ui._menus[page].is_visible_in_tree())
+	_check("this file is not damaged", _asides().is_empty())
+
+
+## Un vrai programme tient le fichier, sans partage, pendant quelques secondes.
+func _held_file() -> void:
+	_no_prefs()
+	_lay(SETTINGS, GOOD)
+	var where := ProjectSettings.globalize_path(SETTINGS)
+	var held := ProjectSettings.globalize_path("user://tenu.txt")
+	var orders := "$f=[IO.File]::Open('%s','Open','Read','None');" % where
+	orders += "Set-Content '%s' 1; Start-Sleep 20; $f.Close(); Remove-Item '%s'" % [held, held]
+	OS.create_process("powershell", ["-NoProfile", "-Command", orders])
+	await _until(func() -> bool: return FileAccess.file_exists(held))
+	_check("the file is really held", FileAccess.open(SETTINGS, FileAccess.READ) == null)
+	_read_afresh()
+	_check("held settings: the usual ones", Settings.value("text") == 1.0)
+	Settings.put("text", 1.3)
+	Bindings.apply()
+	Settings.apply()
+	await _until(func() -> bool: return not FileAccess.file_exists(held))
+	_check("not put aside", _asides().is_empty())
+	_check("nor written over", FileAccess.get_file_as_string(SETTINGS) == GOOD)
+	Settings.put("text", 1.3)
+	var file := ConfigFile.new()
+	file.load(SETTINGS)
+	_check("later changes keep the rest", file.get_value("video", "preset", "") == "ultra")
+
+
+func _home() -> Node:
+	_read_afresh()
+	return await super()
+
+
+## Comme un jeu qui se lance : ce qui a été lu avant est oublié.
+func _read_afresh() -> void:
+	Settings._values.clear()
+	Video._values.clear()
+	Video._loaded = false
+
+
+func _lay(path: String, words: String) -> void:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string(words)
+	file.close()
+
+
+func _no_prefs() -> void:
+	for name: String in DirAccess.get_files_at("user://"):
+		if name.begins_with("settings.cfg") or name.begins_with("memory.cfg"):
+			DirAccess.remove_absolute("user://" + name)
+
+
+func _asides() -> Dictionary:
+	var found := {}
+	for name: String in _beside():
+		if name.contains(".illisible"):
+			found[name] = FileAccess.get_file_as_bytes("user://" + name)
+	return found
+
+
+## Ce qui traîne à côté des deux fichiers.
+func _beside() -> Array:
+	return Array(DirAccess.get_files_at("user://")).filter(
+		func(name: String) -> bool:
+			var ours := name.begins_with("settings.cfg.") or name.begins_with("memory.cfg.")
+			return ours
+	)
 
 
 func _kept() -> Dictionary:

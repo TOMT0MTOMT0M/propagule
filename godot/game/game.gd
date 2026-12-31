@@ -40,7 +40,6 @@ const OPENING := "res://scenes/opening_proof.tscn"
 const WORLD := "res://scenes/game_world.tscn"
 const SHORE := "res://shore/shore_stage.gd"
 const Shine := preload("res://shore/shore_shine.gd")
-const MEMORY := "user://memory.cfg"
 ## Dès la deuxième partie, on ne revoit que la fin de l'ouverture (décision 29).
 const SHORT_OPENING_AT := 46.0
 ## L'Étiage a fini son fondu : l'eau qu'il couvre ne se voit plus.
@@ -180,7 +179,7 @@ func _ready() -> void:
 			var slots := [""] + Lineages.ALL.map(func(e: Dictionary) -> String: return e["id"])
 			# Les pilotes et les parties d'essai gardent le menu.
 			var tour := _options.has("autoplay") or _options.has("save")
-			if not tour and FirstRun.is_first(MEMORY, slots.map(_slot_path)):
+			if not tour and FirstRun.is_first(slots.map(_slot_path)):
 				_open_first_run()
 			else:
 				_open_home()
@@ -282,7 +281,7 @@ func _open_water() -> void:
 func _open_first_run() -> void:
 	var id: String = Lineages.ALL[0]["id"]
 	_open_slot(id)
-	FirstRun.remember(MEMORY, id)
+	FirstRun.remember(id)
 	_site = StringName(Sites.ALL[0]["id"])
 	print("GAME: first run, straight into the opening")
 	_shoot("00-premiere-ouverture", 6.0)
@@ -326,8 +325,20 @@ func _open_home() -> void:
 ## Le menu, avec où en est la lignée ouverte. `saved` : sa partie.
 func _show_home(saved: Dictionary) -> void:
 	_ui.home().offer(_describe(saved), OpenDoor.is_waiting(), _shore_words())
-	_ui.tell(_older_words())
+	_ui.tell(_home_words())
 	_ui.open(&"home")
+
+
+## Ce que le joueur doit savoir avant de choisir, une ligne par fait.
+func _home_words() -> String:
+	var told := PackedStringArray()
+	# Une carte va passer devant : ce qui ne se dit qu'une fois attend le menu d'après.
+	if OpenDoor.OpenWorld.refusal.is_empty():
+		told = FirstRun.Prefs.take_news()
+	var older := _older_words()
+	if not older.is_empty():
+		told.insert(0, older)
+	return "\n".join(told)
 
 
 ## La copie d'avant va s'ouvrir à la place de la dernière sauvegarde : le joueur le sait d'avance.
@@ -365,9 +376,7 @@ func _open_slot(id: String) -> void:
 
 ## La dernière lignée jouée.
 func _open_last() -> void:
-	var memory := ConfigFile.new()
-	memory.load(MEMORY)
-	_open_slot(str(memory.get_value("lineage", "last", "")))
+	_open_slot(FirstRun.last())
 
 
 ## Où en est une lignée : sa vie dans le monde ouvert, sinon sa partie ; vide sans l'une ni l'autre.
@@ -462,7 +471,7 @@ func _go_old_shore() -> void:
 		return
 	_changing = true
 	_open_slot(ashore[0])
-	FirstRun.remember(MEMORY, _lineage)
+	FirstRun.remember(_lineage)
 	var saved := _save.read()
 	if saved.get("age", "") != "shore":
 		var life := OpenDoor.life(_save.path)
@@ -559,7 +568,7 @@ func _on_lineage(id: String, resume: bool) -> void:
 		return
 	_open_slot(id)
 	if resume:
-		FirstRun.remember(MEMORY, id)
+		FirstRun.remember(id)
 		_resume()
 		return
 	_changing = true
@@ -731,7 +740,7 @@ func _on_site_chosen(id: StringName) -> void:
 		return
 	if not _lineage.is_empty():
 		# Pas avant : on pouvait renoncer, et « Continuer » reste à la dernière lignée jouée.
-		FirstRun.remember(MEMORY, _lineage)
+		FirstRun.remember(_lineage)
 	await _draw_curtain(1.0, 0.6)
 	_stage.queue_free()
 	_stage = null
@@ -770,7 +779,7 @@ func _open_story() -> void:
 func _build_story() -> void:
 	_stage = load(OPENING).instantiate()
 	_stage.cell_scene = WORLD
-	if _knows_opening():
+	if FirstRun.knows_opening():
 		_stage.time = SHORT_OPENING_AT
 	_stage.finished.connect(_on_opening_finished, CONNECT_DEFERRED)
 	add_child(_stage)
@@ -778,7 +787,7 @@ func _build_story() -> void:
 
 ## La cellule de la goutte est déjà la partie : on la sort telle quelle, sans coupure.
 func _on_opening_finished() -> void:
-	_remember_opening()
+	FirstRun.remember_opening()
 	var world: World = _stage._cell
 	world.get_parent().remove_child(world)
 	_stage.queue_free()
@@ -1167,7 +1176,7 @@ func _build_shore(state: Dictionary) -> void:
 	_curtain.color = Color(0.0, 0.0, 0.0, 0.0)
 	state["site"] = _site
 	state["temper"] = _temper
-	FirstRun.welcome(MEMORY, _lineage, state, _options)
+	FirstRun.welcome(_lineage, state, _options)
 	_progress.count("place.%s" % _site)
 	_shore = load(SHORE).new()
 	_shore.state = state
@@ -1344,18 +1353,6 @@ func _draw_curtain(to: float, duration: float) -> void:
 	var tween := create_tween()
 	tween.tween_property(_curtain, "color:a", to, duration)
 	await tween.finished
-
-
-func _knows_opening() -> bool:
-	var memory := ConfigFile.new()
-	return memory.load(MEMORY) == OK and memory.get_value("opening", "seen", false)
-
-
-func _remember_opening() -> void:
-	var memory := ConfigFile.new()
-	memory.load(MEMORY)
-	memory.set_value("opening", "seen", true)
-	memory.save(MEMORY)
 
 
 # --- Contrôle : captures et durée ---
