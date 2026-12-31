@@ -443,6 +443,8 @@ window_token_take_all() {
   _window_signs
   # Une mesure est seule, sans légère non plus : on attend la fin de celles qui tournent, sans limite de temps.
   while ! _window_play_clear || _window_full toutes || ! _window_photo_room; do touch -c "$wanted"; sleep 2; done
+  # La place est prise avant que les voisins aient fini : cette ligne dit quand la mesure commence.
+  _window_note "= ${1:-?} : seule, la mesure commence"
   # L'annonce reste : tant que la mesure tourne, aucune capture ne part (240 s au plus).
   ( while sleep 20 && kill -0 "$$" 2>/dev/null && [ -d "$_window_studio/window.lock" ]; do touch -c "$wanted" 2>/dev/null || exit; done ) >/dev/null 2>&1 &
   WINDOW_TOKEN_BEATS="${WINDOW_TOKEN_BEATS:-} $!"; WINDOW_TOKEN_WANTED="$wanted"
