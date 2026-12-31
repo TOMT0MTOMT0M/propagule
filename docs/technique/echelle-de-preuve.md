@@ -17,6 +17,19 @@ Règle : **pour chaque lot, on monte l'échelle seulement jusqu'au barreau qui r
 | 6 | Tout tient-il ensemble, du menu à l'aube ? | Parcours complet | minuscule pour le verdict ; 1080p seulement aux points d'étape, pour les images montrées à Tom | dix minutes | un seul, `dir-technique`, à sa ronde |
 | 7 | Combien d'images par seconde ? | Banc de mesure | 1080p, seul sur la machine | dix minutes | un seul, aux points d'étape |
 
+## Où se prend une preuve : le monde ouvert (décision 291, 31/12/2026)
+
+Toute mesure, toute preuve et toute image d'un lot se prend dans le monde ouvert. La rive n'est plus qu'une réserve de pièces à y intégrer : ses outils (`shore-check.sh`, `vue.sh`, `planche-textures.sh`, `perf-bench.sh` sans `PERF_SCENE`, `tour.sh --start=creature`) restent, mais ne prouvent plus un lot.
+
+| Barreau | Dans le monde ouvert | Rend |
+|---|---|---|
+| 3 | `bash scripts/world-check.sh [secondes]` | `WORLD-CHECK: PASS` ou `FAIL` |
+| 5 | `bash scripts/vue-monde.sh <toundra, prairie ou foret>[-sol ou -haut] <sortie.png> [--hour= --weather= --quality= --cap=]` ; le vent est au même instant d'un lancement à l'autre, donc avant et après se comparent | `VUE-MONDE: PASS <image>` ou `FAIL` |
+| 6 | la ronde (`dir-technique`) | une ligne dans `out/studio/rondes.log` |
+| 7 | `bash scripts/perf-open.sh` (`dir-technique`), protocole dans [perf.md](../studio/perf.md) | `PERF-OPEN: CLEAN` ou `DIRTY` |
+
+**Non couvert par un parcours automatique** : boire, manger, creuser, la chasse et la charge de la chasseuse, le gîte, l'aube et la portée. Seul le parcours de l'ancienne rive les jouait. La ronde passe désormais avec `RONDE_RIVE=0` : elle ne dit rien de ces gestes. Un lot qui les touche le dit en clair à son tableau, « non prouvé en jeu ». Un parcours du monde ouvert qui les jouerait serait un outil neuf, à décider par Tom.
+
 ## Quel barreau pour quel lot
 
 | Lot | Barreaux |
@@ -78,9 +91,9 @@ Les bancs du barreau 4 existent en partie (`landscape_proof.tscn`, banc des cré
 | Coût d'un shader | **Fait (23/12).** `scripts/paire-shader.sh <neuf>:<ancien>` alterne deux shaders dans la même image et compare les temps de carte ; valable si l'interquartile est serré. `dir-technique` seule. | `bash scripts/paire-shader.sh ruin.gdshader:solid.gdshader --view=ruine --site=low_streets` | 1 min |
 | 6, parcours complet | Réservé à la ronde : `tour.sh` refuse tout autre appel sans `--start=<étape>` et `--seconds=<120 au plus>`, et rend alors `TOUR: PARTIAL`, jamais `PASS`. `bash scripts/ronde.sh` (`dir-technique` seule) : vérification, parcours dans `out/ronde/tree`, pose de la DLL, gel de `out/jouable`. | | **5 min 02** (`e030d06`) et **5 min 17** (`77e2deb`) en petite fenêtre, un seul parcours à la fois ; 9 min 12 le 22/12 avant la file ; plus de 15 min (délai dépassé, `061a96c`) avec trois parcours en même temps |
 
-Correction de la page : le barreau 2 ne couvre pas la rive. Pour un lot de script qui ne vit que sur la rive (`godot/shore/`, déplacement, faune), le premier barreau valable est le 3.
+Correction de la page : le barreau 2 s'arrête à la porte du monde ouvert. Pour un lot de script qui ne vit que dans le monde ouvert (`godot/world/`, déplacement, faune), le premier barreau valable est le 3 (`world-check.sh`).
 
-**Ce que la vérification courte ne voit pas** (23/12, trouvé par `dir-jeu`) : `verify-commit.sh` joue 20 s de rive, de jour. Le lot « portée la nuit » (`1dd54a9`) passait cette vérification et bloquait le jeu à l'aube ; corrigé par `7dcb300`. **Seule la ronde prouve une nuit jusqu'à l'aube**, par son second parcours, celui de l'ancienne rive (`tour.sh --start=creature`) : depuis que le menu mène au monde ouvert, le premier s'arrête là. Un lot qui touche la nuit, l'aube, la portée ou un changement d'âge n'est donc pas prouvé par un `VERIFY: PASS` : le dire dans son tableau et attendre la ronde. `figer-jouable.sh` refuse les plages de commits listées dans `scripts/plages-interdites.txt`.
+**Ce que la vérification courte ne voit pas** (23/12, trouvé par `dir-jeu`) : `verify-commit.sh` joue quelques secondes de jour (20 s de rive alors, 12 s de monde ouvert depuis la décision 291). Le lot « portée la nuit » (`1dd54a9`) passait cette vérification et bloquait le jeu à l'aube ; corrigé par `7dcb300`. **Une nuit jouée jusqu'à l'aube n'est plus prouvée par rien d'automatique** : c'était le second parcours de la ronde, celui de l'ancienne rive ; le premier montre une image de nuit dans le monde ouvert et s'arrête là. Un lot qui touche la nuit, l'aube, la portée ou un changement d'âge n'est donc pas prouvé par un `VERIFY: PASS` : le dire dans son tableau. `figer-jouable.sh` refuse les plages de commits listées dans `scripts/plages-interdites.txt`.
 
 ## Durées relevées dans la nuit du 22 au 23/12
 

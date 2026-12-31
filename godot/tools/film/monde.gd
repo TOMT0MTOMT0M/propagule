@@ -19,6 +19,11 @@ extends SceneTree
 ##   --hour=0.4       0 à 1 jour, 1 à 2 crépuscule, 2 nuit, 2,3 à 3 aube ; --hour2 : à la fin
 ##   --joueur         le corps du joueur reste visible, posé en `--at`
 ##   --attente=2      secondes laissées à l'image pour se poser avant `DEBUT`
+##   --image=<png>    une seule image, à la première clé, au lieu d'un film : `FILM: IMAGE <png>`, puis quitte.
+##                    L'heure des shaders y est toujours la même (`CLOCK`) : le vent est au même point d'un
+##                    lancement à l'autre, deux images se comparent. C'est `scripts/vue-monde.sh`.
+##   --essai=<nom>,…  drapeaux d'un lot en cours, admis tels quels : `--essai=leaf-shade --leaf-shade=off`
+##   --weather=sec    sec, pluie, neige ou crue : un temps figé ; sans elle, celui du lieu et de l'heure
 ## Lus par le monde : --seed, --site, --fresh, --no-music, --no-herds, --no-woods…
 ## (liste entière : `SCENERY` et `PLACE`, `prise.gd`). Toute autre option est refusée. Le monde est
 ## toujours neuf : la partie gardée n'est ni lue ni écrite.
@@ -27,6 +32,10 @@ extends SceneTree
 ## Durée d'une vue fixe (s), sans `--secondes`.
 const STILL := 6.0
 const Take := preload("res://tools/film/prise.gd")
+const Clock := preload("res://landscape/tools/open_grass_film.gd")
+## L'heure des shaders (s) d'une image seule, puis les images laissées au lissage temporel.
+const CLOCK := 400.0
+const LEAD := 120
 
 var _take: Take
 var _options := {}
@@ -49,7 +58,15 @@ func _rules() -> Dictionary:
 		"hour2": Take.HOUR,
 		"joueur": ["drapeau"],
 		"attente": ["nombre", 0, 60],
+		"image": ["texte"],
+		"weather": ["choix", "sec", "pluie", "neige", "crue"],
 	}
+	# Les drapeaux d'un lot, nommés exprès, passent tels quels au jeu : `--essai=leaf-shade --leaf-shade=off`.
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--essai="):
+			out["essai"] = ["texte"]
+			for title in argument.trim_prefix("--essai=").split(","):
+				out[title] = ["texte"]
 	return out.merged(Take.SCENERY).merged(Take.PLACE)
 
 
@@ -64,6 +81,10 @@ func _run() -> void:
 		return
 	_options = _take.options
 	_fill()
+	if _options.has("image"):
+		# Sans barre de titre : avec elle, l'image perd vingt lignes.
+		root.borderless = true
+		root.size = Vector2i(1920, 1080)
 	_world = _take.open_world()
 	while not _world.is_open:
 		await process_frame
@@ -109,6 +130,9 @@ func _run() -> void:
 			% [_world._herds._beasts.size(), _at, Engine.get_frames_per_second()]
 		)
 	)
+	if _options.has("image"):
+		await _still(hour)
+		return
 	var frames := roundi(length * 60.0)
 	_take.expect(frames)
 	print("FILM: DEBUT %d" % Engine.get_process_frames())
@@ -116,6 +140,36 @@ func _run() -> void:
 		_stand(i / 60.0, 1.0 / 60.0, lerpf(hour, hour2, float(i) / frames))
 		await process_frame
 	print("FILM: FIN %d" % Engine.get_process_frames())
+	quit()
+
+
+## Une image, l'heure des shaders amenée à `CLOCK` en une seule longue image, puis le temps du lissage.
+func _still(hour: float) -> void:
+	Engine.time_scale = 0.0
+	await process_frame
+	await process_frame
+	var now: float = await Clock.shader_time(root)
+	if now >= CLOCK:
+		_take.fail("l'heure des shaders a passé %d s (%.1f)" % [CLOCK, now])
+		return
+	await process_frame
+	Engine.time_scale = (CLOCK - now) * 60.0
+	await process_frame
+	Engine.time_scale = 0.0
+	# Le décalage du lissage temporel suit le numéro de l'image : même rang d'un lancement à l'autre.
+	while Engine.get_frames_drawn() % 64 != 0:
+		await process_frame
+	Engine.time_scale = 1.0
+	for i in LEAD:
+		_stand(0.0, 1.0 / 60.0, hour)
+		await process_frame
+	await RenderingServer.frame_post_draw
+	var seen := root.get_texture().get_image()
+	print("FILM: horloge %.3f" % await Clock.shader_time(root))
+	if seen.save_png(str(_options.image)) != OK:
+		_take.fail("image non écrite")
+		return
+	print("FILM: IMAGE %s" % _options.image)
 	quit()
 
 
