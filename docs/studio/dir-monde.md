@@ -8,7 +8,7 @@ Optimisation seulement, dans le monde ouvert seulement (décisions 285 à 288 et
 
 | Lot | État | Raison |
 |---|---|---|
-| Place de l'herbe écrite seulement si elle change (`open_cover.gd`) | Livré | 3 ms de processeur par image, mesurées par `dir-jeu` |
+| Place de l'herbe écrite seulement si elle change (`open_cover.gd`) | Livré (`8d2ac3f`), mesuré, gardé | 2,1 ms de fil principal en « élevé » ; image inchangée, la carte limite ; recentrage à voir à la ronde |
 | Tri de l'herbe sur la carte (spec 029), `far` et `sweep`, puis `mid` | En cours | L'herbe coûte 38 ms sur 61 en toundra, 40 sur 80 en forêt |
 | Ombre du feuillage des arbres | En cours | 17,8 ms en forêt, dont 15 au plus à prendre |
 | 8-1, touffes hors de l'anneau | Arrêté, correctif gardé | Ne sert que la rive ; le tri contient déjà cette coupe |
