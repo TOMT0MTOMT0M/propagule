@@ -35,7 +35,10 @@ def tied_job():
 
 def main():
     job = tied_job()
-    child = subprocess.Popen(sys.argv[1:], creationflags=DEFAULT_ERROR_MODE)
+    # Nommées, sinon Windows ne transmet pas une sortie redirigée : le journal resterait vide.
+    child = subprocess.Popen(
+        sys.argv[1:], stdout=sys.stdout, stderr=sys.stderr, creationflags=DEFAULT_ERROR_MODE
+    )
     if not kernel.AssignProcessToJobObject(job, int(child._handle)):
         print("LANCE: not tied to this launcher", flush=True)
     code = child.wait() & 0xFFFFFFFF
