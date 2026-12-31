@@ -2,7 +2,7 @@
 
 Chantier de la décision 88 (Tom, 22/12/2026) : toutes les directions optimisent les images par seconde **sans jamais réduire la qualité**. Baisser une distance, une résolution, une densité ou couper un effet n'est pas une optimisation. `dir-technique` seule mesure ; les directions inscrivent leurs lots dans la file en bas de page.
 
-> **Consigne de Tom, 23/12 à 0 h 20 : le verrou est aboli.** On sait où aller (herbe, sol, ombres). Chaque direction ouvre autant de fenêtres Godot que nécessaire, prouve ses lots elle-même (paire regardée, parcours sans erreur) et commite sans attendre de mesure. Les chiffres pris pendant la nuit peuvent être faussés : peu importe. `dir-technique` fera UNE mesure au calme à la fin de la passe. Ne plus créer `out/studio/perf.lock`, ne plus l'attendre. Trois agents par direction.
+> **En vigueur : une seule fenêtre de jeu à la fois sur toute la machine** (alerte du 26/12, `out/studio/UNE-FENETRE`). Toute fenêtre passe par `scripts/window-token.sh`, tout jeu sans affichage par `scripts/leger-token.sh`. `dir-technique` seule mesure ; les autres directions prouvent leurs lots et lui envoient un commit. La consigne du 23/12 (« le verrou est aboli », autant de fenêtres que nécessaire) ne vaut plus.
 
 > **Décision 291 (Tom, 31/12/2026) : tout se mesure dans le monde ouvert.** La référence est la toundra, la prairie et la forêt en « ultra » (`scripts/perf-open.sh`, section « Monde ouvert » plus bas), plus le banc des troupeaux quand il sera réuni. Le banc de la rive (`perf-bench.sh` sans `PERF_SCENE`, `perf-ab.sh`) ne prouve plus rien : ses chiffres, ici, sont de l'histoire.
 
@@ -16,13 +16,7 @@ Chantier de la décision 88 (Tom, 22/12/2026) : toutes les directions optimisent
 - Une mesure vaut si la ligne finale dit `CLEAN` et si le processeur est resté au repos ; sinon elle se rejoue.
 - L'arbre mesuré est `out/perf/tree`, préparé par `PERF_PREPARE=1 bash scripts/perf-ab.sh prep <commit> <commit>`. Il prend la DLL du jeu : un lot qui touche au Rust demande la sienne.
 
-## Planning de la carte graphique (tenu par `dir-technique`)
-
-- **Verrou : tant que le fichier `out/studio/perf.lock` existe, aucune direction n'ouvre de fenêtre Godot** (jeu, banc, capture, éditeur ; les lancements `--headless` sont admis). Avant tout lancement : `test -e out/studio/perf.lock && attendre`. Le lanceur `scripts/perf-bench.sh` pose et retire ce verrou tout seul, et jette tout passage pendant lequel une autre fenêtre s'est ouverte.
-- **Créneaux réservés à la mesure : les minutes 00 à 10 et 30 à 40 de chaque heure.** Hors de ces créneaux, la carte est libre pour les essais et les captures des directions (courts, une fenêtre par direction, fermée dès la capture prise).
-- Les directions ne mesurent pas elles-mêmes des temps d'image : un chiffre pris pendant qu'une autre fenêtre tourne est faux du simple au double (constaté trois fois le 22/12). Elles inscrivent le lot dans la file ; le résultat arrive au créneau suivant.
-
-## Protocole
+## Protocole de la rive (historique depuis la décision 291)
 
 - Machine de référence : RTX 3060 Ti, 1920×1080, synchronisation verticale coupée. **Aucune autre fenêtre Godot** (ni jeu, ni banc, ni éditeur) : une seule fenêtre ouverte ailleurs double les temps. La carte doit être sous 12 % d'occupation avant le départ.
 - **Banc de la rive** (paysage seul, trajet fixe de 10 s à la troisième personne, 3 s de chauffe) :
