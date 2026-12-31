@@ -108,7 +108,9 @@ Une mesure à la fois, au calme, par `dir-technique`. Un lot se mesure contre so
 |---|---|---|---|
 | Point de départ du monde ouvert, « ultra » : toundra, prairie, forêt (moyenne, 99e centile, pire image, avec témoin) | producteur, `dir-monde` | avant le premier lot d'herbe | **fait**, ci-dessous |
 | Place du parent de l'herbe réécrite chaque image (`8d2ac3f`) | `dir-jeu` (trouvé), `dir-monde` (corrigé) | toundra, « ultra » et « élevé » | **mesuré, 19 h 39 à 19 h 50 : gardé**, voir « Lots mesurés » |
-| Tri de l'herbe (spec 029), témoin `--grass-cook=off`, sur l'arbre du lot | `dir-monde` | à la réception | attendu ; 8-1 et 8-3 en pause |
+| Tri de l'herbe (spec 029) : `--grass-cook=off`, le tri, puis `floor` (image fausse : plafond du gain si les valeurs par touffe étaient calculées une fois) | `dir-monde` | toundra et forêt, « ultra » | l'arbre est attendu |
+| Ombre du feuillage, version finale de `tight` | `dir-monde` | forêt à midi et à 14° | commit attendu |
+| Temps de processeur sans voisin : `8d2ac3f`, scripts des trois lieux ; toundra et prairie à midi | `dir-technique` | après les images de `dir-creatures` | prêt |
 | Paquet 1 : ronde, toundra, prairie, forêt et banc des troupeaux en « ultra » | producteur | après « paquet 1 réuni » | attendu |
 | Banc des troupeaux, `--cuts`, « élevé » et « ultra » : bêtes éveillées, figées, absentes ; toutes les lignes `BENCH herds pose` ; première ailée de chaque espèce (`HERDS: beast … placed`) ; délai jusqu'à la huitième espèce prête | `dir-creatures` | dans le même passage que le paquet 1 | attendu |
 
@@ -153,6 +155,7 @@ Une mesure à la fois, au calme, par `dir-technique`. Un lot se mesure contre so
 | **Gain de `tight`** | **−3,3** | **−3,8** | **−6,4** | **−8,0** |
 
 - 99e centile : 69,1 → 65,6 à midi, 83,5 → 74,3 à 14°. Pires images : 68,9 et 71,5 → 74,0 à midi ; 82,1 et 139,4 → 78,3 à 14°. Trop dispersées pour conclure.
+- Toundra, 14° : ombre 4,4 → 4,0 ms, image 61,4 → 61,1 : dans le bruit, presque pas d'arbres (`tdra-*`).
 - Trier les cartes ne sert qu'à midi. Il reste 5,4 ms de feuillage à midi et environ 11 à 14°, d'après la passe sans feuilles (3,2 ms relevés par `dir-monde`, 4,4 par moi).
 - La version livrée n'aura pas l'image d'opacité à part : environ 0,1 ms de moins au gain, d'après `dir-monde`. À remesurer sur le commit.
 
