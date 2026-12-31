@@ -78,18 +78,6 @@ La mousse des troncs, du bois mort et des pierres passe par la même fonction (8
 
 **Les nuages de nuit** (`moonlit_cloud`). La voûte cuite est relue cinq fois de proche en proche vers la lune : ce qu'il y a de nuage en chemin dit l'ombre. Le bord tourné vers elle s'éclaire, le cœur reste plus sombre que le ciel. Le détail des bourgeons vient de la cuisson, affaibli là où le nuage cache la lune. Sans lune : 0,42 fois le ciel derrière, une découpe noire, et les prises ne sont pas faites.
 
-**L'aube étalée** (`open_light.height_at`). Le ciel ne se refaisait que tous les 0,6° de soleil : près de l'horizon, il sautait de 14 niveaux sur 255 d'une image à l'autre. Sous 9° de haut, le pas est de 0,04° (`LOW_STEP`). Et le soleil montait au plus vite juste à l'horizon : il quitte maintenant son plus bas plus tôt (h = 2,39) et monte à vitesse constante, celle du matin qui suit (`DAWN_PACE`, 0,19° par seconde). De −0,8° à 1,4° : 11,6 s au lieu de 7,5. Le soir a le même pas fin, sa course ne change pas.
-
-## La lune
-
-- **Âge** (`moon_age`) : 0 nouvelle, 0,5 pleine. Entre 0,40 et 0,50 la première nuit, selon la graine, puis un huitième de plus par jour. Deux ou trois nuits sur huit sont presque sans lune.
-- **Trajet** (`moon_way`) : un grand cercle, au plus haut à 55°, au cap où le soleil est à midi ; 90° par nuit. Pleine, elle est haute toute la nuit ; au premier quartier elle se couche au milieu de la nuit, au dernier elle s'y lève.
-- **Phase** : une boule éclairée depuis `moon_sun`, qui tourne sur le même cercle en avance de l'âge. Le côté éclairé est donc toujours du bon côté. Le reste garde 2 % de clarté (lumière cendrée).
-- **Lampe** : `open_light._way` rend `moon_way`, et l'énergie de la lune est multipliée par `moon_light` : part éclairée (0,45 à la moitié) × fondu de 2° à 9° de haut. Nulle sous l'horizon.
-- **Changement de jour** : elle vieillit d'un coup à h = 0, quand `night` vaut 0 ; rien ne se voit.
-
-**Les nuages de nuit** (`moonlit_cloud`). La voûte cuite est relue cinq fois de proche en proche vers la lune : ce qu'il y a de nuage en chemin dit l'ombre. Le bord tourné vers elle s'éclaire, le cœur reste plus sombre que le ciel. Le détail des bourgeons vient de la cuisson, affaibli là où le nuage cache la lune. Sans lune : 0,42 fois le ciel derrière, une découpe noire, et les prises ne sont pas faites.
-
 La voûte grise du ciel couvert (`wx_cloud`) suit aussi `cloud_shade` : un ciel couvert n'est pas blanc la nuit. Les gouttes de pluie prennent la couleur de l'air de nuit, jamais plus claires ([pluie-du-monde-ouvert.md](pluie-du-monde-ouvert.md)).
 
 ## Ce qui se réveille avec `night`

@@ -2,7 +2,7 @@
 
 Ce que la carte dit d'entendre en un point du monde ouvert ([spec 024](../specs/024-son-du-monde-ouvert.md), règles 1 et 2). En Rust, dans `core_sim::planet::heard` ; Godot en tire les sons.
 
-**État (25/12/2026).** Règle et pont écrits et testés. Rien ne s'entend encore : les sons et le branchement restent à faire.
+**État (25/12/2026).** Règle et pont écrits et testés. Branchée depuis : `open_world.gd` (`_listen`) la demande deux fois par seconde et la donne à `godot/audio/ambience/open_world_sound.gd` ([monde-ouvert.md](../son/monde-ouvert.md)). Les rivières restent muettes tant qu'on ne les dessine pas (`RIVERS_SHOWN`).
 
 ## Ce qu'elle fait
 

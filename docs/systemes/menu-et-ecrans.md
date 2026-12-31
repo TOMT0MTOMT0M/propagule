@@ -1,6 +1,6 @@
 # Menu et écrans
 
-État au 22/12/2026, non commité. Décision 49, lot 2 de [dir-jeu.md](../studio/dir-jeu.md). Style : [ecran-style-membrane.md](ecran-style-membrane.md).
+État au 22/12/2026, complété depuis (dates dans le texte). Décision 49, lot 2 de [dir-jeu.md](../studio/dir-jeu.md). Style : [ecran-style-membrane.md](ecran-style-membrane.md).
 
 ## Ce que ça fait
 
@@ -14,7 +14,7 @@
   - **Double appui** : `CALM` (0,45 s) dans `lineage_pick.gd`, compté en images. Un bouton agit au relâchement, mais seulement si l'appui a commencé dans le calme (`_listen`). Il vaut pour les cartes, à l'ouverture comme au retour, la page, l'allure, et le retour au menu (`leave`).
   - **Aujourd'hui, un seul corps** pour toute vraie partie : rien ne change encore le corps dans le monde ouvert (`born` et `body` sont les mêmes). Le second paraîtra seul avec la couvée. Une partie de cellule ou de rive ne garde pas son premier corps.
   - **Preuve** : `godot/game/lineage_page_proof.gd`, sans affichage, `LINEAGE: PASS`, `APPDATA` dans un dossier d'essai dont le nom contient `lignee`. En fenêtre, `--only=images --out=<dossier>` : seize images et le contraste. Pas prouvé : la durée des images sur la vraie carte.
-- **Allure** (`game/lineage_pick.gd`) : après « Choisir » ou « Laisser vivre sans toi » : Calme, Vive, Rude. Elle est gardée dans la partie (`temper` : 0, 1, 2) et passée à la rive (`ShoreSim` et `DealSim`). « Reprendre » garde l'allure de la partie ; une partie ancienne est Vive. Elle ne change rien à la phase cellule.
+- **Allure** (`game/lineage_pick.gd`) : après « Choisir » ou « Laisser vivre sans toi » : Calme, Vive, Rude. Elle est gardée dans la partie (`temper` : 0, 1, 2) et passée à la rive (`ShoreSim` et `DealSim`) et à la vie du monde ouvert (`WildSim`, par `open_life.gd`) ; les troupeaux, eux, ne la lisent pas. « Reprendre » garde l'allure de la partie ; une partie ancienne est Vive. Elle ne change rien à la phase cellule.
 - **Pour cent** : mesures des lignées (part de la meilleure des trois ; « Autonomie » est la réserve rapportée à l'entretien), ébauches, Kyste, choix du petit (les valeurs brutes en m/s et en secondes sont retirées).
 
 ## Lisibilité (22/12, après jugement)
@@ -47,7 +47,7 @@
 
 - La graine d'une partie neuve est tirée **avant** le globe (`_choose_site`, `game/game.gd`), puis sert à la planète que l'on fait tourner, à la mare et à toute la suite. `--seed=` l'impose.
 - Le jeu pose `world_seed` sur la scène du globe et garde le voile jusqu'à `planet_ready`. Sans ces noms, l'ancien globe s'ouvre comme avant.
-- Le globe montre la planète générée (`9fdb0f5`, `dir-technique`), avec les textes de la décision 126. **Reste** : l'ouverture qui suit vise encore les coordonnées de la vraie Terre (`lon`, `lat` de `sites.gd`), et son texte dit « La Terre ».
+- Le globe montre la planète générée (`9fdb0f5`, `dir-technique`), avec les textes de la décision 126. L'ouverture qui suit descend au même lieu de cette planète (`birthplaces`, `opening/planet_stage.gd`).
 - Preuve : la graine jouée est celle tirée avant le globe, avec et sans `--seed=`. Du menu à la naissance avec affichage (25/12, `tour.sh --start=menu`, PARTIAL sans erreur) : planète prête en 10,4 s derrière le voile. Pas essayé : l'échec du calcul ou plus de 90 s.
 
 ## Entrer dans le monde ouvert

@@ -64,7 +64,7 @@ Sans rien à réfracter (l'espace autour du globe), le verre ordinaire devient u
 
 - **Seule**, quand ce qui est juste derrière le centre du corps de verre est presque noir (luminance sous 0,06, lue autour d'un seul point ; en fondu de 0,03 à 0,09 quand l'encre est déjà claire) et que la densité est sous 0,9. Vaut pour tous les verres (`shaders/ui/glass.gdshader` et `ink.gdshader`).
 - **Forcée** : `caption.set_dark(true)`, quel que soit le fond. Utilisée par le voile de mort (`game/death_veil.gd`).
-- Sur le globe, le titre bascule seul ; la légende du bas reste un cadre noir (la planète touche son centre). Il faut `title.set_dark(true)` et `foot.set_dark(true)` dans `globe/globe_proof.gd` : pas encore fait.
+- Sur le globe, le titre, la légende du bas et l'attente sont forcés (`set_dark(true)`, `globe/globe_proof.gd`) : la planète touche le centre de la légende, qui ne basculait pas seule.
 - En qualité « Minimal » (pas de copie d'écran), seule la variante forcée existe.
 
 Essai : `godot --path godot --windowed --resolution 1920x1080 res://ui/glass_dark_proof.tscn -- --out=<png> [--quality=0|1|2]`.
@@ -118,6 +118,6 @@ Choisir une variation de thème (`theme_type_variation`), jamais un fichier de p
 - Parcours automatique seulement, pas joué à la main. Le `juge` n'a pas été lancé.
 - Coût du verre ajouté sur la rive : non mesuré. [hud-membrane.md](../perf/hud-membrane.md) est périmé.
 - Textes du globe et de l'ouverture : tous les écrans ne sont peut-être pas passés au thème (à vérifier).
-- Lot J1 : gain en millisecondes de carte graphique non mesuré ; le `juge` n'a pas vu les paires.
+- Lot J1 : gain en millisecondes de carte graphique non mesuré ; `juge` : passe, rien de visible à taille réelle ; un anneau qui naît n'a pas été vu en mouvement, ni les écrans hors des paires (repas, annonces, cellule, globe).
 - Changer un réglage remet à nu le verre dense des menus ouverts (`Settings.put` appelle `Membrane.set_contrast`, qui efface la densité posée par `steady()`). Défaut d'avant le lot J1, non corrigé.
-- Verre sur fond sombre : non commité à l'écriture ; coût non mesuré ; `juge` non lancé.
+- Verre sur fond sombre : coût non mesuré ; `juge` non lancé.

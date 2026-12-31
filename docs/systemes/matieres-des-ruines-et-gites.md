@@ -35,6 +35,7 @@ Béton, brique, mortier, tôle et fer rouillés du paysage. Décor seulement : a
 
 ## Limites
 
+- Les ruines ne sont pas dans le monde ouvert ; les gîtes y sont (`godot/world/open_den.gd`). Les outils ci-dessus montrent la rive : ils ne prouvent plus un lot (décision 291).
 - Les bords cassés n'ont pas d'épaisseur et font papier déchiré : c'est la forme de la pièce, pas la matière. À reprendre dans `remains.gd`.
 - Coulures noires un peu trop droites ; disques de rouille trop nets aux coins.
 - Terre : un pli et des éclats de pierre à gauche de l'entrée, radicelles en « araignées », floue de très près. Paroi intérieure déplacée de quelques centimètres et base de la souche remontée à 1,78 m : collisions et caméra pas essayées en jeu dans ce gîte.

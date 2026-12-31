@@ -211,3 +211,11 @@ Il y gagne une planète entière, des troupeaux d'espèces tirées et des jours 
 ## Contrôle
 
 La plupart des références ont été relues ligne à ligne dans le code. Puis dix lignes tirées au hasard, dix justes : `shore_lines.gd:23`, SS:1053, SS:1118, SS:1125, `G:740`, `G:855`, `G:865`, `OW:18`, `OW:35`, `OW:330`. Rien n'a été essayé en jeu : les effets annoncés se déduisent du code. Lu seulement en partie : `shore_hud.gd`, `shore_meal.gd`, `shore_critters.gd`, `guide.gd`, `ebb.gd`.
+
+## Où on en est au 31/12/2026
+
+Lu dans le code, rien relancé. Les tableaux ci-dessus restent le relevé du 26/12 : leurs numéros de ligne ont bougé.
+
+- **Fait** : le corps de La Trame, sa robe, ses sens, sa faim et l'allure pour la vie (`open_world.gd`, `open_life.gd`) ; une vie par lignée (`game/open_door.gd`) ; vol et plongée (`open_moves.gd`) ; pause et options (`open_pause.gd`) ; musique, pluie et ciel de nuit.
+- **Pas fait** : la couvée ([portees.md](portees.md)) ; l'allure choisie pour les troupeaux (`TEMPER` reste fixe, `godot_bridge/src/herds.rs`).
+- **La rive reste nécessaire** : le monde ouvert hérite encore de ses scripts (`open_camera.gd`, `open_table.gd`, `open_trunks.gd`) et prend `KeyHud` dans `shore_stage.gd`.

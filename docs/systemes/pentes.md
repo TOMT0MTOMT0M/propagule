@@ -2,7 +2,7 @@
 
 Décisions 117 et 118. La même règle vaut pour notre créature et pour la faune. Code : `crates/core_sim/src/slope/` (`mod.rs` la barrière, `pace.rs` l'élan, `path.rs` les chemins).
 
-**État : branchée dans le ruban** (`--world=open`), pour notre créature, par `CreatureBody.walk_on`. Elle ne l'est ni sur la rive, ni pour la faune : ces corps escaladent encore tout.
+**État : branchée dans le ruban** (`--world=open`), pour notre créature, par `CreatureBody.walk_on`. Elle ne l'est ni sur la rive, ni pour les corps de la faune. Les troupeaux du monde ouvert lisent seulement ses seuils pour choisir leur chemin : ils évitent un versant trop raide (`core_sim/src/herds/way.rs`), sans être arrêtés ni glisser.
 
 ## La règle
 
@@ -98,7 +98,7 @@ Oui, en partie. La vitesse monte peu à peu, selon la puissance et la masse du c
 | Corps | En Rust | Resté en GDScript |
 |---|---|---|
 | Notre créature, sur la rive | vitesse, cap, saut, souffle : `Walker::advance` (`crates/godot_bridge/src/walker.rs`), dans le pont et non dans `core_sim` | hauteur du sol sous le corps (`Creature.advance`, `locomotion/creature.gd`) ; allure et direction voulues (`shore_stage.gd`) ; solides du décor (`shore/obstacle_walk.gd`) |
-| Notre créature, dans le ruban (`--world=open`) | le même `Walker` ; le relief aussi est en Rust (`planet::height`) | direction voulue (`world/open_world.gd`, `_drive`) ; pas de solides |
+| Notre créature, dans le ruban (`--world=open`) | le même `Walker` ; le relief aussi est en Rust (`planet::height`) | direction voulue (`world/open_world.gd`, `_drive`) ; solides : troncs (`world/open_trunks.gd`) et bêtes (`world/open_bodies.gd`) |
 | Pilote de mesure du ruban | rien | `world/ribbon_pilot.gd` pousse la place du corps lui-même : il passera outre la règle |
 | La Coureuse | le but (`Shore::hunter_goal`), puis le même `Walker` | la direction : tout droit vers le but, en évitant seulement l'eau profonde (`_drive_hunter`, `_dry_way`) |
 | L'Affût, l'Aplomb | la place elle-même, sur un sol supposé plat (`shore/beasts.rs`) | la hauteur ; l'Affût contourne les solides (`shore_cast.gd`) |

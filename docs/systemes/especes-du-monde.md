@@ -6,18 +6,18 @@
 
 | Sujet | État | Où |
 |---|---|---|
-| Carte, climat, provinces | en jeu | `fauna/atlas.rs:33,38` ; `climate_at` lu dans `herds/sow.rs:176, 244, 257` |
+| Carte, climat, provinces | en jeu | `fauna/atlas.rs:33,38` ; `climate_at` lu dans `herds/sow.rs` |
 | Tirage des espèces | en jeu, une fois par partie | `World::new` (`godot_bridge/src/herds.rs`), ouvert par `open` (`open_herds.gd`) |
 | Corps d'une espèce | en jeu, tiré ou relu de la partie à la première approche, sur le fil principal | `World::body` (`godot_bridge/src/herds.rs`), puis `standing_species` (`fauna.rs`) |
-| Nombre de bêtes par troupeau | en jeu, mais fixe : 3 à 8, 2 à 4 ou 1 à 3 selon le régime, fonction de la graine | `herds/sow.rs:56-73, 163` |
-| Réactions au joueur | en jeu | `herds/mind.rs` par `fauna::react` ; `may_press` dans `herds.rs:322` |
-| Coup d'une bête sur le joueur | en jeu | `open_life.gd:623`, `WildSim.strike` |
-| Naissance protégée trois jours (règle 23) | en jeu : le jour est donné à l'ouverture et à chaque aube | `herds.rs:346`, `open_life.gd:462` |
-| Niveaux qui dérivent (`gap_at`) | codé, figé : le cran du joueur vaut toujours 0 | `RUNG`, `godot_bridge/src/herds.rs:26` |
-| Confiance (`trust_after`, `set_trust`) | codée, jamais appelée : elle reste à 0 | `fauna/react.rs`, `herds.rs:219` |
-| Attaque du joueur sur une bête | codée côté réactions (`Player::struck`), jamais remplie | `herds.rs:77` |
-| Naissances, morts | absentes ; aucune bête ne peut mourir | |
-| Prédation entre espèces | codée dans `eco_sim`, pour des cellules dans l'eau ; absente en jeu | `eco_sim/src/step.rs`, `genome.rs:301` |
+| Nombre de bêtes par troupeau | en jeu, mais fixe : 3 à 8, 2 à 4 ou 1 à 3 selon le régime, fonction de la graine | `numbers`, `herds/sow.rs` |
+| Réactions au joueur | en jeu | `herds/mind.rs` par `fauna::react` ; `may_press` dans `herds.rs` (`step`) |
+| Coup d'une bête sur le joueur | en jeu | `_on_struck` (`open_life.gd`), `WildSim.strike` |
+| Naissance protégée trois jours (règle 23) | en jeu : le jour est donné à l'ouverture et à chaque aube | `Herds::set_day`, appelé par `godot_bridge/src/herds.rs` |
+| Niveaux qui dérivent (`gap_at`) | codé, figé : le cran du joueur vaut toujours 0 | `RUNG`, `godot_bridge/src/herds.rs` |
+| Confiance (`trust_after`, `set_trust`) | codée, jamais appelée : elle reste à 0 | `fauna/react.rs`, `herds.rs` |
+| Attaque du joueur sur une bête | codée côté réactions (`Player::struck`), jamais remplie ; mordre, blesser et tuer sont écrits en Rust, mais le pont ne les appelle pas | `herds.rs` (`bite`), `hunt.rs` |
+| Naissances, morts | absentes en jeu : aucune bête n'y meurt (voir la ligne du dessus) | |
+| Prédation entre espèces | codée dans `eco_sim`, pour des cellules dans l'eau ; absente en jeu | `eco_sim/src/step.rs`, `genome.rs` (`catchability`) |
 | Mutations, espèces nouvelles | codées dans `eco_sim`, pour l'eau ; absentes en jeu | `eco_sim/src/evolution.rs` |
 | Sauvegarde | la graine, le lieu, la vie du joueur et le corps des espèces déjà bâties ; ni nombre, ni confiance | `_write` (`open_world.gd`), `core_sim/src/wild/save.rs`, `creature_mesh/src/sheet.rs` |
 

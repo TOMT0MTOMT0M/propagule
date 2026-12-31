@@ -116,6 +116,7 @@ Fin de la nappe et du jet : quand il en reste moins du dixième à l'image (calc
 - En jeu, lac `6543,13299` et mer `35523,15248`, 1080p, « élevé », corps de 230 kg : `OPEN WATER: PASS` pour la marche, la nage, le bond, la course, la nuit et deux chutes de 15 m. Au sec, aucun envoi et la nappe d'avant. Marche, course et chutes, en mer comme au lac : une entrée, un son. Au bond, la sortie du corps donne un signal, sans son à elle : `water_touch.gd` la confond avec celle de la tête.
 - Quatre bonds filmés image par image : la seule image toute blanche, vue la veille quand le nombre de gouttes changeait après le départ, n'est pas revenue. Le lien est probable, pas démontré.
 - En temps réel, son enregistré : 47 brasses, jamais deux à moins de 0,46 s, départs de nage compris.
+
 ## Limites
 
 - **La lumière corrigée du blanc** (gouttes comprises), compilée et vue en jeu le 27/12, est réglée par un calcul qui refait la lumière de midi et la courbe d'image du jeu ; il redonne les captures d'avant à 10 points près. À juger aussi par temps gris et la nuit, où la gerbe est plus discrète qu'avant.
