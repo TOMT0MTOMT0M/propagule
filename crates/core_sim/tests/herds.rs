@@ -81,6 +81,10 @@ impl Terrain for Laid {
     fn depth_mm(&mut self, x: i64, y: i64) -> i32 {
         -self.height_mm(x, y)
     }
+
+    fn depth_over(&mut self, _: i64, _: i64, height_mm: i32) -> i32 {
+        -height_mm
+    }
 }
 
 /// Un mur nord-sud : sa place à l'est de `STAGE`, sa demi-longueur, en mètres.
@@ -2112,6 +2116,10 @@ impl Terrain for Raw {
 
     fn depth_mm(&mut self, x: i64, y: i64) -> i32 {
         -self.height_mm(x, y)
+    }
+
+    fn depth_over(&mut self, _: i64, _: i64, height_mm: i32) -> i32 {
+        -height_mm
     }
 }
 

@@ -66,6 +66,11 @@ pub trait Terrain {
     fn height_mm(&mut self, x: i64, y: i64) -> i32;
     /// Eau au-dessus du sol ; nulle ou négative au sec.
     fn depth_mm(&mut self, x: i64, y: i64) -> i32;
+    /// [`Terrain::depth_mm`] là où [`Terrain::height_mm`] vient de rendre `_height_mm` : la même
+    /// valeur, au millimètre. À redéfinir quand l'eau se tire de cette hauteur sans relire le sol.
+    fn depth_over(&mut self, x: i64, y: i64, _height_mm: i32) -> i32 {
+        self.depth_mm(x, y)
+    }
 }
 
 /// Ce que le corps de l'espèce donne à la règle. Se lit dans `creature_core::Capabilities`.
