@@ -19,7 +19,7 @@
 
 use crate::fauna::{
     cube_scale, first_plan, identity, is_spike, kin_of, pick, rgb, Extra, Front, Gear, Hide, Motif,
-    Posture, Presence, Quirk, Silhouette, SpeciesTraits, Stature, Tail, Trunk, Window, MOST_SIZE,
+    Posture, Presence, Quirk, Silhouette, SpeciesTraits, Stature, Tail, Trunk, Weight, MOST_SIZE,
 };
 use crate::habitat::Milieu;
 pub use crate::habitat::{Climate, Habitat};
@@ -69,63 +69,22 @@ const SEEN_ARMOUR_MM: u8 = 3;
 /// Écart entre canaux sous lequel une couleur est un gris.
 const LEAST_CHROMA: i32 = 12;
 
-/// Carrure visée ([`Presence`]) en % de celle du joueur, par niveau : la place d'une espèce dans
-/// cette plage vient de ses traits et de son milieu.
-const WANTED_PC: [(u64, u64); 3] = [(30, 56), (100, 126), (205, 310)];
-/// Carrure, hauteur et masse permises en % de celles du joueur, par niveau : la première fenêtre
-/// où le corps tient. Une bête plus forte domine le joueur, ou bien elle est énorme.
-const LOW: [Bounds; 1] = [Bounds::new((25, 60), (0, 90), 70, MASS_PC[0])];
-const EVEN: [Bounds; 2] = [
-    Bounds::new((95, 130), (86, 128), 98, MASS_PC[1]),
-    Bounds::new((116, 130), (71, 128), 98, MASS_PC[1]),
-];
-const HIGH: [Bounds; 2] = [
-    Bounds::new((185, 400), (132, 400), 145, MASS_PC[2]),
-    Bounds::new((242, 400), (102, 400), 115, MASS_PC[2]),
-];
-/// Bande de masse d'un niveau, en % de celle du joueur : ce que les traits disent de la taille s'y
-/// lit, puis donne la carrure. La masse du corps en est la conséquence.
+/// Bande de masse d'un niveau, en % de celle du joueur. Elle seule dit le danger ; la hauteur et la carrure
+/// viennent du bâti (décision 298).
 const MASS_PC: [(u64, u64); 3] = [(20, 60), (70, 180), (250, 800)];
 /// Menace permise en % de [`Reference::met_menace`], par niveau. Les trous séparent les niveaux. Un
 /// arthropode, qui a sa propre masse, peut être plus faible que la plus basse.
 pub const MENACE_PC: [(u64, u64); 3] = [(5, 72), (76, 160), (175, 1_200)];
 
-/// Une fenêtre de taille, en % du joueur.
-struct Bounds {
-    bulk: (u64, u64),
-    height: (u64, u64),
-    /// Hauteur cherchée quand la première venue sort des bornes.
-    aim: u64,
-    mass: (u64, u64),
-}
-
-impl Bounds {
-    const fn new(bulk: (u64, u64), height: (u64, u64), aim: u64, mass: (u64, u64)) -> Self {
-        Self {
-            bulk,
-            height,
-            aim,
-            mass,
-        }
-    }
-
-    /// Arrondie vers l'intérieur : le pourcentage relu reste dans les bornes. La masse suit la
-    /// carrure : un joueur plein ou creux n'impose pas sa densité à toute la faune.
-    fn beside(&self, player: &Reference) -> Window {
-        let of = |whole: u64| {
-            move |(low, high): (u64, u64)| ((whole * low).div_ceil(100), whole * high / 100)
-        };
-        let (lean, dense) = (
-            player.mass_g.min(player.built_g()),
-            player.mass_g.max(player.built_g()),
-        );
-        Window {
-            bulk_cm2: of(player.bulk_cm2)(self.bulk),
-            height_mm: of(player.height_mm)(self.height),
-            aim_mm: player.height_mm * self.aim / 100,
-            mass_g: (of(lean)(self.mass).0, of(dense)(self.mass).1),
-        }
-    }
+/// Les masses d'un niveau face à ce joueur, en grammes. Un joueur plein ou creux n'impose pas sa densité à
+/// toute la faune : la bande va de sa masse à celle d'un corps ordinaire de sa carrure.
+fn band(player: &Reference, level: i32) -> (u64, u64) {
+    let (low, high) = MASS_PC[(level.clamp(-1, 1) + 1) as usize];
+    let (lean, dense) = (
+        player.mass_g.min(player.built_g()),
+        player.mass_g.max(player.built_g()),
+    );
+    ((lean * low).div_ceil(100), dense * high / 100)
 }
 
 /// Matière de la peau.
@@ -346,9 +305,8 @@ impl Reference {
         ORDINARY.0 * self.side_pm().pow(3) / 1_000_000_000
     }
 
-    /// Hauteur à laquelle se mesurent les statures : à mi-chemin (moyenne géométrique) entre celle du
-    /// joueur et celle d'un corps ordinaire de sa carrure. Un joueur plat ou perché ne tasse ni
-    /// n'étire toute la faune à sa façon.
+    /// Hauteur ordinaire de sa carrure, à mi-chemin (moyenne géométrique) de la sienne. Le tirage ne la lit
+    /// plus (décision 298) ; les fiches la gardent.
     pub fn stature_mm(&self) -> u64 {
         (self.height_mm * ORDINARY.1 * self.side_pm() / 1_000).isqrt()
     }
@@ -358,11 +316,6 @@ impl Reference {
     /// lourde que lui, donc un peu moins forte.
     pub fn met_menace(&self) -> u64 {
         self.menace * u64::from(cube_scale(self.built_g(), self.mass_g)) / 1_000
-    }
-
-    /// Ses proportions sont loin de l'ordinaire.
-    fn is_odd(&self) -> bool {
-        self.stature_mm().abs_diff(self.height_mm) * 100 > self.height_mm * 3
     }
 }
 
@@ -863,52 +816,6 @@ fn gear(rng: &mut SplitMix64, stature: Stature, level: i32) -> Gear {
     gear
 }
 
-/// Les fenêtres de taille d'une stature à ce niveau, dans l'ordre où on les essaie.
-///
-/// D'abord celles du niveau, resserrées par la stature. Face à un joueur aux proportions hors de
-/// l'ordinaire, une longue ne peut pas être aussi haute que des échasses, ni une haute aussi plate
-/// qu'une dalle : à défaut, la stature garde alors sa hauteur propre, à la carrure de son niveau.
-fn windows(bounds: &[Bounds], stature: Stature, level: i32, player: &Reference) -> Vec<Window> {
-    let (least, aim, most) = stature.height(level);
-    let of = |percent: u64| player.stature_mm() * percent / 100;
-    let own = (of(least), of(most));
-    let odd = player.is_odd();
-    let mut found: Vec<Window> = Vec::new();
-    for bound in bounds {
-        let mut w = bound.beside(player);
-        w.height_mm = (w.height_mm.0.max(own.0), w.height_mm.1.min(own.1));
-        w.aim_mm = of(aim).max(w.height_mm.0).min(w.height_mm.1);
-        found.push(w);
-    }
-    if stature.is_low() {
-        found.reverse();
-    } else if !odd {
-        // Une seule fenêtre : la seconde n'est faite que pour les corps larges.
-        found.truncate(1);
-    }
-    if odd {
-        // Un pas de plus vers la hauteur d'un corps ordinaire.
-        let (flat, perched) = if player.height_mm < player.stature_mm() {
-            (100, 120)
-        } else {
-            (88, 100)
-        };
-        found.push(Window {
-            height_mm: (own.0 * flat / 100, own.1 * perched / 100),
-            aim_mm: of(aim),
-            ..bounds[0].beside(player)
-        });
-        if player.height_mm < player.stature_mm() && stature.is_lofty() {
-            // Face à un joueur plat, une haute garde d'abord ses pattes et son cou : tassée à sa
-            // hauteur à lui, elle ferait une barque sur des moignons.
-            found.reverse();
-        }
-    }
-    // Trop étroite, une fenêtre ne ferait que perdre du temps.
-    found.retain(|w| w.height_mm.0 + player.stature_mm() / 25 <= w.height_mm.1);
-    found
-}
-
 /// Essais d'un plan dans son milieu, chacun avec un petit écart de port et de masse.
 const FITTINGS: u32 = 12;
 /// Essais sans aucune taille qui aille, avant d'abandonner la graine : la suite n'y change presque rien
@@ -976,40 +883,40 @@ fn born(
     let armor_pm = armor_pm as u32 + plan.shell_pm();
     let winged = plan.is_winged();
     let fit = climate.fit(winged).at_level(level, winged);
-    let bounds: &[Bounds] = [&LOW[..], &EVEN, &HIGH][rank];
     let own_mass = plan.own_mass_g(seed, player.mass_g);
-    let windows = windows(bounds, stature, level, player);
-    let (low, high) = MASS_PC[rank];
+    let (least_g, most_g) = band(player, level);
     // Trop fort ou trop faible pour son niveau : l'essai suivant est un peu plus petit ou plus grand.
-    let mut press = 100;
+    let mut press = 1_000;
     let mut misfits = 0;
     let drawn = (0..FITTINGS).find_map(|k| {
         if misfits == MISFITS {
             return None;
         }
-        // La masse des traits va par pas de 19 % : la graine remplit l'intervalle.
-        let wanted = traits.mass_g() * rng.range(92, 108) as u64 / 100;
-        let bound = |percent: u64| player.built_g() * percent / 100;
-        let place = wanted.clamp(bound(low), bound(high)) - bound(low);
-        let (slight, broad) = WANTED_PC[rank];
-        // Place dans la bande de masse, reportée dans celle de carrure, en dixièmes de %.
-        let span = (bound(high) - bound(low)).max(1);
-        let place = stature.fullness(place * 1_000 / span);
-        let share = slight * 10 + (broad - slight) * place / 100;
-        let wanted_cm2 = player.bulk_cm2 * share / 1_000 * press / 100;
         let loose = 4 * k as i32;
         let mut near = || rng.range(100 - loose, 100 + loose);
         let nudge = [near(), near(), near().max(94)];
-        let made = match own_mass {
+        // La masse des traits va par pas de 19 % : la graine remplit l'intervalle.
+        let wanted_g = traits.mass_g() * rng.range(92, 108) as u64 / 100;
+        let weight = match own_mass {
             Some((least_g, mass_g)) => {
                 // Trop fort, il maigrit, jamais sous le bas de sa plage.
-                let slimmer = (mass_g * press / 100).max(least_g * 106 / 100);
-                let window = Window::weighing(least_g, slimmer.min(mass_g));
-                let target = (window.bulk_cm2.1, armor_pm);
-                plan.adapted(traits, target, &[window], gear, fit, nudge)
+                let most_g = (mass_g * press / 1_000).max(least_g * 106 / 100);
+                let most_g = most_g.min(mass_g);
+                Weight {
+                    least_g,
+                    aim_g: most_g * 98 / 100,
+                    most_g,
+                }
             }
-            None => plan.adapted(traits, (wanted_cm2, armor_pm), &windows, gear, fit, nudge),
+            None => Weight {
+                least_g,
+                // Les bornes d'abord : une taille hors de la bande y est ramenée, puis pressée.
+                aim_g: (wanted_g.clamp(least_g, most_g) * press / 1_000)
+                    .clamp(least_g * 104 / 100, most_g * 96 / 100),
+                most_g,
+            },
         };
+        let made = plan.adapted(traits, (&weight, armor_pm), gear, fit, nudge);
         let Some(drawn) = made else {
             misfits += 1;
             return None;
@@ -1018,9 +925,14 @@ fn born(
         let made = &drawn.made;
         let share =
             menace_of(&made.recipe, &made.body, &made.able) * 100 / player.met_menace().max(1);
+        // La menace croît comme la masse puissance 2/3 : on vise 3 % à l'intérieur de la borne.
+        let toward = |share_pc: u64| {
+            let by = share_pc * 1_000 / share.max(1);
+            press * (by * by * by / 1_000).isqrt() / 1_000
+        };
         press = match share {
-            _ if share < low && own_mass.is_none() => press * 107 / 100,
-            _ if share > high => press * 93 / 100,
+            _ if share < low && own_mass.is_none() => toward(low * 103 / 100),
+            _ if share > high => toward(high * 97 / 100),
             _ => return Some(drawn),
         };
         None
