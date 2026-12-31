@@ -51,6 +51,8 @@ const PAD_NAMES := {
 	JOY_BUTTON_DPAD_LEFT: "Croix gauche",
 	JOY_BUTTON_DPAD_RIGHT: "Croix droite",
 }
+## Autant de manettes que Godot en suit.
+const PADS := 16
 const KEY_NAMES := {
 	KEY_SPACE: "Espace",
 	KEY_SHIFT: "Maj",
@@ -109,6 +111,32 @@ static func restore() -> void:
 static func key_of(action: String) -> int:
 	var shown: Variant = _shown("keys", action)
 	return 0 if shown == null else shown
+
+
+## Force d'appui, de 0 à 1, sur ce que le menu montre pour cette action, quelle que soit la manette.
+## Les flèches, seconde touche de la nage, n'y comptent pas : dans un écran, elles vont d'un bouton
+## à l'autre.
+static func strength(action: String) -> float:
+	if Input.is_physical_key_pressed(key_of(action) as Key):
+		return 1.0
+	var packed: Array = _shown("pads", action)
+	var most := 0.0
+	for pad in PADS:
+		if packed[0] == "button":
+			most = maxf(most, float(Input.is_joy_button_pressed(pad, packed[1])))
+		else:
+			most = maxf(most, Input.get_joy_axis(pad, packed[1]) * packed[2])
+	return most
+
+
+## Cet événement vient-il de ce que `strength` lit ? Un stick, dans un sens comme dans l'autre.
+static func is_shown(action: String, event: InputEvent) -> bool:
+	if event is InputEventKey:
+		return _code(event) == key_of(action)
+	if event is InputEventJoypadMotion:
+		var packed: Array = _shown("pads", action)
+		return packed[0] == "axis" and packed[1] == event.axis
+	return event is InputEventJoypadButton and _pack(event) == _shown("pads", action)
 
 
 ## Nom de la touche sur le clavier du joueur (la touche physique W se lit Z en azerty).

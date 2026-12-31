@@ -1,6 +1,7 @@
 extends SceneTree
-## Preuve des touches réassignables et du plein écran à confirmer, sans affichage : les vrais menus
-## « Touches » et « Image », de vrais appuis, un vrai fichier de réglages.
+## Preuve des touches réassignables, de ce qui les nomme (guide, Kyste) et du plein écran à
+## confirmer, sans affichage : les vrais menus « Touches » et « Image », de vrais appuis, un vrai
+## fichier de réglages, les vraies règles de la cellule.
 ##
 ##   godot --headless --path godot --script res://ui/bindings_proof.gd
 ##
@@ -10,6 +11,10 @@ extends SceneTree
 const Bindings := preload("res://ui/bindings.gd")
 const BindingsMenu := preload("res://ui/bindings_menu.gd")
 const ImageMenu := preload("res://ui/image_menu.gd")
+const Guide := preload("res://game/guide.gd")
+const Keycap := preload("res://ui/keycap.gd")
+const Kyste := preload("res://editor/kyste.gd")
+const Lineages := preload("res://editor/lineages.gd")
 ## Les seules entrées que deux actions ont le droit de partager d'origine : l'une ne s'écoute que
 ## dans l'eau, l'autre qu'à terre. Dans un même groupe, aucune.
 const WANTED := [
@@ -25,6 +30,25 @@ const LOOKS: Array[String] = ["look_left", "look_right", "look_up", "look_down"]
 const DRAWS := 300
 ## Constats écrits en entier pour chaque contrôle ; les autres sont comptés.
 const SAID := 4
+
+
+## Ce que le Kyste demande au monde : les règles du pont, et une cellule à montrer.
+class Water:
+	extends Node
+	var me := {"radius": 20.0}
+	var rules: Object = ClassDB.instantiate("PropaguleBridge")
+
+	func source() -> Object:
+		return rules
+
+	func make_preview(_recipe: PackedByteArray, _radius: float, _middle: Vector2) -> Node2D:
+		var node := MultiMeshInstance2D.new()
+		node.material = ShaderMaterial.new()
+		node.multimesh = MultiMesh.new()
+		node.multimesh.use_custom_data = true
+		node.multimesh.instance_count = 1
+		return node
+
 
 var _bad := 0
 var _count := 0
@@ -49,6 +73,9 @@ func _run() -> void:
 	_water_and_land()
 	_every_key()
 	_many_in_a_row()
+	Bindings.restore()
+	_guide()
+	_cyst()
 	Bindings.restore()
 	_menu.queue_free()
 	_full_screen()
@@ -137,6 +164,104 @@ func _many_in_a_row() -> void:
 		_check("in a row", _clean(), "%d: %s" % [i, _mess()])
 
 
+## Le guide nomme les touches du joueur, pas celles d'origine.
+func _guide() -> void:
+	_said("1, 2 ou 3", "la croix directionnelle")
+	_press("water", "choose_2", KEY_G)
+	_press("water", "choose_2", ["button", JOY_BUTTON_LEFT_SHOULDER])
+	_said("1, G ou 3", "Croix gauche, LB ou Croix droite")
+	Bindings.restore()
+
+
+func _said(by_key: String, by_pad: String) -> void:
+	var guide := Guide.new()
+	guide._current = {"raw": "{choose}", "values": {}}
+	_check("the guide, keyboard", guide._words() == by_key, guide._words())
+	guide._pad = true
+	_check("the guide, pad", guide._words() == by_pad, guide._words())
+	guide.free()
+
+
+## Dans le Kyste, on pousse un organite avec les touches de la nage, sur n'importe quelle manette.
+func _cyst() -> void:
+	_kyste_with("WASD", "Stick G", [KEY_W, KEY_D], [KEY_G, KEY_UP])
+	_press("water", "swim_up", KEY_G)
+	_press("water", "cyst", ["button", JOY_BUTTON_RIGHT_STICK])
+	_kyste_with("GASD", "Stick G", [KEY_G, KEY_D], [KEY_W, KEY_UP])
+	# La nage prend le bouton « Reposer » : elle passe avant, et l'aide ne le propose plus.
+	_press("water", "swim_up", ["button", JOY_BUTTON_Y])
+	var water := Water.new()
+	var kyste := _open_kyste(water)
+	kyste._note.text = ""
+	_push(_event(["button", JOY_BUTTON_Y]))
+	_check("Y swims: it puts nothing back", kyste._note.text.is_empty(), kyste._note.text)
+	_check("Y swims: the help forgets it", "Y" not in _caps(kyste), str(_caps(kyste)))
+	_close_kyste(kyste, water)
+
+
+func _kyste_with(keys: String, stick: String, on: Array, off: Array) -> void:
+	var water := Water.new()
+	var kyste := _open_kyste(water)
+	var caps := _caps(kyste)
+	_check("the help of the Kyste", keys in caps and stick in caps, str(caps))
+	_check("nothing held", not _moves(kyste))
+	for code: Key in on + off:
+		var event := _event(code)
+		Input.parse_input_event(event)
+		Input.flush_buffered_events()
+		var words := "%s, %s" % [keys, OS.get_keycode_string(code)]
+		_check("a key pushes", _moves(kyste) == (code in on), words)
+		event = event.duplicate()
+		event.pressed = false
+		Input.parse_input_event(event)
+		Input.flush_buffered_events()
+	for pad in 2:
+		for tilt: float in [1.0, 0.0]:
+			var event := InputEventJoypadMotion.new()
+			event.device = pad
+			event.axis = JOY_AXIS_LEFT_X
+			event.axis_value = tilt
+			Input.parse_input_event(event)
+			Input.flush_buffered_events()
+			_check("the stick pushes", _moves(kyste) == (tilt > 0.0), "pad %d, %s" % [pad, tilt])
+	kyste._note.text = ""
+	_push(_event(["button", JOY_BUTTON_X]))
+	_check("X puts away", not kyste._note.text.is_empty(), Bindings.pad_name("cyst"))
+	_close_kyste(kyste, water)
+
+
+func _open_kyste(water: Water) -> Kyste:
+	root.add_child(water)
+	var kyste := Kyste.new(water, Lineages.recipe("darter"), [])
+	root.add_child(kyste)
+	return kyste
+
+
+func _close_kyste(kyste: Kyste, water: Water) -> void:
+	kyste.free()
+	if water.rules is Node:
+		water.rules.free()
+	water.free()
+
+
+## Vrai si l'organite choisi bouge, ou s'apprête à passer au cran suivant.
+func _moves(kyste: Kyste) -> bool:
+	kyste._reset()
+	kyste._wanted = Vector2.ZERO
+	var before := kyste._organelles.duplicate(true)
+	kyste._process(0.02)
+	return kyste._wanted != Vector2.ZERO or kyste._organelles != before
+
+
+func _caps(under: Node) -> Array:
+	var out := []
+	for child in under.get_children():
+		if child is Keycap:
+			out.append(child._words)
+		out.append_array(_caps(child))
+	return out
+
+
 ## Le plein écran n'est écrit qu'à « Garder » : ni pendant la question, ni au retour.
 func _full_screen() -> void:
 	var menu := ImageMenu.new()
@@ -180,23 +305,29 @@ func _press(group: String, action: String, entry: Variant) -> void:
 	var kind := "pad" if entry is Array else "key"
 	_menu.show_group(group)
 	(_menu._cells[[action, kind]] as Button).pressed.emit()
-	var event: InputEvent
-	if kind == "key":
+	_push(_event(entry))
+
+
+func _push(event: InputEvent) -> void:
+	root.push_input(event)
+
+
+## Une touche, `["button", numéro]` ou `["axis", numéro, sens]`.
+func _event(entry: Variant) -> InputEvent:
+	if entry is not Array:
 		var key := InputEventKey.new()
 		key.physical_keycode = int(entry) as Key
 		key.pressed = true
-		event = key
-	elif entry[0] == "button":
+		return key
+	if entry[0] == "button":
 		var button := InputEventJoypadButton.new()
 		button.button_index = int(entry[1]) as JoyButton
 		button.pressed = true
-		event = button
-	else:
-		var stick := InputEventJoypadMotion.new()
-		stick.axis = int(entry[1]) as JoyAxis
-		stick.axis_value = float(entry[2])
-		event = stick
-	root.push_input(event)
+		return button
+	var stick := InputEventJoypadMotion.new()
+	stick.axis = int(entry[1]) as JoyAxis
+	stick.axis_value = float(entry[2])
+	return stick
 
 
 func _names(group: String) -> Array[String]:

@@ -13,14 +13,14 @@ const Recipe := preload("res://editor/recipe.gd")
 const LivingCell := preload("res://editor/living_cell.gd")
 const Traits := preload("res://editor/trait_bars.gd")
 const KeyHints := preload("res://ui/key_hints.gd")
-## Aide : [ce que ça fait, touches, boutons de manette].
-const HELP := [
-	["Choisir", ["Tab"], ["LB", "RB"]],
-	["Pousser", ["ZQSD"], ["Stick G"]],
-	["Ranger", ["Suppr"], ["X"]],
-	["Reposer", ["R"], ["Y"]],
-	["Glisser", ["Souris"], []],
-]
+const Bindings := preload("res://ui/bindings.gd")
+## Pousser un organite, c'est nager : mêmes touches, celles que le joueur a réglées.
+const MOVES: Array[String] = ["swim_up", "swim_left", "swim_down", "swim_right"]
+## Quatre boutons d'un même bloc se nomment d'un mot.
+const BLOCKS := {"Stick g.": "Stick G", "Stick d.": "Stick D", "Croix": "Croix"}
+const ARROWS := ["Haut", "Gauche", "Bas", "Droite"]
+## Au-delà, quatre noms ne tiennent plus dans l'aide.
+const LONGEST := 10
 const SIZE := Vector2(1920.0, 1080.0)
 const MIDDLE := Vector2(960.0, 500.0)
 const CELL_PX := 300.0
@@ -113,16 +113,12 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	var push := Vector2.ZERO
-	push.x = Input.get_joy_axis(0, JOY_AXIS_LEFT_X)
-	push.y = Input.get_joy_axis(0, JOY_AXIS_LEFT_Y)
+	var push := Vector2(
+		Bindings.strength("swim_right") - Bindings.strength("swim_left"),
+		Bindings.strength("swim_down") - Bindings.strength("swim_up")
+	)
 	if push.length() < 0.25:
 		push = Vector2.ZERO
-	for pair: Array in [
-		[KEY_W, Vector2.UP], [KEY_S, Vector2.DOWN], [KEY_A, Vector2.LEFT], [KEY_D, Vector2.RIGHT]
-	]:
-		if Input.is_physical_key_pressed(pair[0]):
-			push += pair[1]
 	if push != Vector2.ZERO and _selected < _organelles.size():
 		var at := _screen_of(_selected) + push.limit_length(1.0) * PUSH * CELL_PX * delta
 		_wanted += at - (_screen_of(_selected) if _wanted == Vector2.ZERO else _wanted)
@@ -137,22 +133,48 @@ func _process(delta: float) -> void:
 
 func _input(event: InputEvent) -> void:
 	var handled := true
-	if event.is_action_pressed("ui_cancel") or event.is_action_pressed("cyst"):
-		if event is InputEventJoypadButton and event.button_index == JOY_BUTTON_X:
-			_take_out()
-		else:
-			closed.emit()
-	elif event is InputEventJoypadButton and event.pressed:
+	if event.is_action_pressed("ui_cancel"):
+		closed.emit()
+	elif _pushes(event):
+		# Lu dans `_process` ; la croix parcourt les boutons.
+		pass
+	elif _shortcut(event):
+		pass
+	elif event.is_action_pressed("cyst"):
+		closed.emit()
+	else:
+		handled = false
+	if handled:
+		get_viewport().set_input_as_handled()
+
+
+## Pousser passe avant les raccourcis, qui ont chacun leur bouton à l'écran ; jamais avant
+## « valider », sans quoi on ne sortirait plus.
+func _pushes(event: InputEvent) -> bool:
+	if event.is_action("ui_accept"):
+		return false
+	return MOVES.any(func(action: String) -> bool: return Bindings.is_shown(action, event))
+
+
+## Les raccourcis de cet écran ; vrai si l'appui en était un. Le bouton du Kyste, X d'origine, y
+## range un organite.
+func _shortcut(event: InputEvent) -> bool:
+	if not event.is_pressed() or event.is_echo():
+		return false
+	if event is InputEventJoypadButton:
 		match event.button_index:
 			JOY_BUTTON_LEFT_SHOULDER:
 				_select(_selected - 1)
 			JOY_BUTTON_RIGHT_SHOULDER:
 				_select(_selected + 1)
+			JOY_BUTTON_X:
+				_take_out()
 			JOY_BUTTON_Y:
 				_put_back()
 			_:
-				handled = false
-	elif event is InputEventKey and event.pressed and not event.echo:
+				return false
+		return true
+	if event is InputEventKey:
 		match event.keycode:
 			KEY_TAB:
 				_select(_selected + (-1 if event.shift_pressed else 1))
@@ -161,14 +183,9 @@ func _input(event: InputEvent) -> void:
 			KEY_R:
 				_put_back()
 			_:
-				handled = false
-	elif event is InputEventJoypadMotion and event.axis <= JOY_AXIS_LEFT_Y:
-		# Le stick pousse l'organite choisi ; la croix parcourt les boutons.
-		pass
-	else:
-		handled = false
-	if handled:
-		get_viewport().set_input_as_handled()
+				return false
+		return true
+	return false
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -423,7 +440,35 @@ func _build_effects() -> void:
 		label.custom_minimum_size = Vector2(412.0, 0.0)
 		lines.add_child(label)
 	lines.add_child(HSeparator.new())
-	lines.add_child(KeyHints.new(HELP, 412.0))
+	lines.add_child(KeyHints.new(_help(), 412.0))
+
+
+## [ce que ça fait, touches, boutons de manette]. Un raccourci pris par la nage n'y est plus.
+static func _help() -> Array:
+	var keys := MOVES.map(Bindings.key_name)
+	var pads := MOVES.map(Bindings.pad_name)
+	var key_left := func(cap: String) -> bool: return cap not in keys
+	var pad_left := func(cap: String) -> bool: return cap not in pads
+	return [
+		["Choisir", ["Tab"].filter(key_left), ["LB", "RB"].filter(pad_left)],
+		["Pousser", [_together(keys)], [_together(pads)]],
+		["Ranger", ["Suppr"].filter(key_left), ["X"].filter(pad_left)],
+		["Reposer", ["R"].filter(key_left), ["Y"].filter(pad_left)],
+		["Glisser", ["Souris"], []],
+	]
+
+
+## Les quatre sens dans un seul capuchon : « ZQSD », « Flèches », « Stick G ».
+static func _together(names: Array) -> String:
+	if names == ARROWS:
+		return "Flèches"
+	for block: String in BLOCKS:
+		if names.all(func(word: String) -> bool: return word.begins_with(block)):
+			return BLOCKS[block]
+	if names.all(func(word: String) -> bool: return word.length() == 1):
+		return "".join(names)
+	var words := " ".join(names)
+	return words if words.length() <= LONGEST else "Comme nager"
 
 
 func _build_tools() -> void:
