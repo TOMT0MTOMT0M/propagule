@@ -14,6 +14,7 @@
 mod arthropods;
 mod breeds;
 mod frame;
+mod niche;
 
 use crate::families;
 pub use crate::fronts::Front;
@@ -26,7 +27,6 @@ use creature_core::{
     Body, Capabilities, Diet, Layout, Part, PartKind, PlacedSegment, Recipe, RecipeError, Segment,
     SegmentKind, SplitMix64,
 };
-use std::sync::OnceLock;
 
 /// Essais avant le repli sur un plan sûr.
 pub const TRIES: u32 = 32;
@@ -864,46 +864,18 @@ impl Stature {
         }
     }
 
-    /// Celles qu'une faune complète compte toujours à ce niveau, puis les autres qui y tiennent. Une
-    /// bête plus forte que le joueur n'est jamais longue et basse, perchée ni écartée. Un arthropode est
-    /// toujours plus petit que lui.
-    fn plans(level: i32) -> (&'static [Self], &'static [Self]) {
-        match level {
-            ..=-1 => (
-                &[Winged, Wader],
-                &[
-                    Long, Runner, Rump, Digger, Hopper, Biped, Withers, Armoured, Crown, Sprawled,
-                    Hexapod, Myriapod, Squat,
-                ],
-            ),
-            0 => (
-                &[Tall, Massive, Biped],
-                &[
-                    Runner, Withers, Rump, Hump, Long, Digger, Hopper, Winged, Armoured,
-                ],
-            ),
-            _ => (
-                &[Tall, Massive, Biped, Winged],
-                &[Runner, Withers, Rump, Hump, Digger, Hopper, Armoured],
-            ),
-        }
-    }
-
-    /// [`Self::plans`], sans les statures dont aucun bâti n'est admis au tirage ([`Breed::drawn`]).
-    pub(crate) fn pool(level: i32) -> (&'static [Self], &'static [Self]) {
-        static OPEN: OnceLock<[[Vec<Stature>; 2]; 3]> = OnceLock::new();
-        let open = OPEN.get_or_init(|| {
-            let kept = |all: &[Self]| {
-                let drawn = |s: &Self| !breeds::of(*s).is_empty();
-                all.iter().copied().filter(drawn).collect()
-            };
-            [-1, 0, 1].map(|level| {
-                let (core, rest) = Self::plans(level);
-                [kept(core), kept(rest)]
-            })
-        });
-        let [core, rest] = &open[(level.clamp(-1, 1) + 1) as usize];
-        (core, rest)
+    /// Pour les planches ([`crate::species::draw`]), qui distribuent les statures : celles qu'une faune
+    /// complète compte toujours à ce niveau, puis les autres, parmi celles que la masse du niveau offre. En
+    /// jeu, le bâti vient de la niche seule ([`Niche::breed`]).
+    pub(crate) fn pool(level: i32, band_g: (u64, u64)) -> (Vec<Self>, Vec<Self>) {
+        let core: &[Self] = match level {
+            ..=-1 => &[Winged, Wader],
+            _ => &[Tall, Massive, Biped],
+        };
+        let mut all: Vec<Self> = niche::offered(band_g).0.iter().map(|b| b.stature).collect();
+        all.sort();
+        all.dedup();
+        all.into_iter().partition(|s| core.contains(s))
     }
 
     /// Ni mammifère ni oiseau. Une faune de vingt en compte quatre au plus, toutes différentes
@@ -911,17 +883,9 @@ impl Stature {
     pub(crate) const STRANGE: [Self; 6] = [Armoured, Crown, Sprawled, Hexapod, Myriapod, Squat];
 
     /// Ce niveau peut-il tirer cette stature ?
-    pub(crate) fn is_drawn_at(self, level: i32) -> bool {
-        let (core, rest) = Self::pool(level);
+    pub(crate) fn is_drawn_at(self, level: i32, band_g: (u64, u64)) -> bool {
+        let (core, rest) = Self::pool(level, band_g);
         core.contains(&self) || rest.contains(&self)
-    }
-
-    /// La stature de cette graine à ce niveau.
-    pub fn of(seed: u64, level: i32) -> Self {
-        let (core, rest) = Self::pool(level);
-        let mut rng = SplitMix64::new(seed ^ 0x57A7_0000);
-        let k = rng.range(0, (core.len() + rest.len()) as i32 - 1) as usize;
-        core.iter().chain(rest).copied().nth(k).unwrap_or(Massive)
     }
 
     /// Seul un sauteur a des bras : ses pattes de devant ne portent pas.
@@ -942,6 +906,8 @@ use arthropods::Kin;
 use breeds::Breed;
 pub use frame::AsRead;
 use frame::Frame;
+pub use niche::LEAST_BREEDS;
+pub(crate) use niche::{shared, Niche};
 
 /// Rôle d'une paire de membres qui ne porte pas le corps.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -2604,13 +2570,24 @@ pub(crate) struct Plan {
     pub front: Front,
 }
 
-/// Les bâtis où une graine choisit le sien : celui de ce nom, admis au tirage ou non ; sans nom, ceux de sa
-/// stature qui y sont admis. Vide : nom inconnu.
-pub(crate) fn kin_of(named: Option<&str>, seed: u64, level: i32) -> Vec<&'static Breed> {
+/// Le bâti d'une espèce : celui de ce nom, admis au tirage ou non ; sans nom, celui que sa niche donne à cette
+/// graine. `None` : nom inconnu.
+pub(crate) fn breed_of(named: Option<&str>, seed: u64, niche: &Niche) -> Option<&'static Breed> {
     match named {
-        Some(name) => breeds::named(name).into_iter().collect(),
-        None => breeds::of(Stature::of(seed, level)),
+        Some(name) => breed_named(name),
+        None => Some(niche.breed(seed)),
     }
+}
+
+/// Le bâti de ce nom, admis au tirage ou non.
+pub(crate) fn breed_named(name: &str) -> Option<&'static Breed> {
+    breeds::named(name)
+}
+
+/// Combien de bâtis ouverts ont une masse de cette bande, en grammes ; sous [`LEAST_BREEDS`], le tirage y ajoute
+/// les plus proches. Pour les relevés.
+pub fn breeds_within(band_g: (u64, u64)) -> usize {
+    niche::offered(band_g).1
 }
 
 /// Les proportions du bâti de ce nom, telles que lues sur son animal. `None` si le nom est inconnu.
@@ -2619,11 +2596,9 @@ pub fn breed_as_read(name: &str) -> Option<AsRead> {
 }
 
 /// Le plan que cette graine essaie en premier, et garde presque toujours : bien moins cher que
-/// [`identity`], pour sauter une graine dont le plan est déjà pris. `kin` : les bâtis où elle choisit ;
-/// `flesh` : elle mange de la chair.
-pub(crate) fn first_plan(kin: &[&'static Breed], seed: u64, flesh: bool) -> Plan {
+/// [`identity`], pour sauter une graine dont le plan est déjà pris. `flesh` : elle mange de la chair.
+pub(crate) fn first_plan(breed: &'static Breed, seed: u64, flesh: bool) -> Plan {
     let mut rng = SplitMix64::new(seed ^ 0x9_1A40);
-    let breed = pick(&mut rng, kin);
     let fronts = match () {
         _ if rng.chance(24) => breed.odd,
         _ if flesh => breed.flesh,
@@ -2639,7 +2614,7 @@ pub(crate) fn first_plan(kin: &[&'static Breed], seed: u64, flesh: bool) -> Plan
 /// Le plan de cette graine ; `mass_g` : masse d'essai. Sous le joueur : peu d'yeux, une petite bouche.
 /// Aucun repli : `None` si aucun essai ne tient.
 pub(crate) fn identity(
-    kin: &[&'static Breed],
+    breed: &'static Breed,
     traits: &SpeciesTraits,
     mass_g: u64,
     gear: Gear,
@@ -2654,7 +2629,7 @@ pub(crate) fn identity(
     };
     (0..TRIES).find_map(|failed| {
         let turn = if failed < HELD { seed } else { rng.next_u64() };
-        let plan = first_plan(kin, turn, traits.flesh >= 24);
+        let plan = first_plan(breed, turn, traits.flesh >= 24);
         let mut sketch = Sketch::standing(&mut rng, traits, plan, turn);
         sketch.gear = gear;
         // Les antennes et les sacs sont la marque d'une espèce plus avancée.

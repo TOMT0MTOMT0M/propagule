@@ -18,8 +18,9 @@
 //! Tout en entiers : même graine, mêmes octets. Toutes les constantes sont à régler.
 
 use crate::fauna::{
-    cube_scale, first_plan, identity, is_spike, kin_of, pick, rgb, Extra, Front, Gear, Hide, Motif,
-    Posture, Presence, Quirk, Silhouette, SpeciesTraits, Stature, Tail, Trunk, Weight, MOST_SIZE,
+    breed_named as named, breed_of, cube_scale, first_plan, identity, is_spike, pick, rgb, shared,
+    Extra, Front, Gear, Hide, Motif, Niche, Posture, Presence, Quirk, Silhouette, SpeciesTraits,
+    Stature, Tail, Trunk, Weight, MOST_SIZE,
 };
 use crate::habitat::Milieu;
 pub use crate::habitat::{Climate, Habitat};
@@ -78,7 +79,7 @@ pub const MENACE_PC: [(u64, u64); 3] = [(5, 72), (76, 160), (175, 1_200)];
 
 /// Les masses d'un niveau face à ce joueur, en grammes. Un joueur plein ou creux n'impose pas sa densité à
 /// toute la faune : la bande va de sa masse à celle d'un corps ordinaire de sa carrure.
-fn band(player: &Reference, level: i32) -> (u64, u64) {
+pub fn band(player: &Reference, level: i32) -> (u64, u64) {
     let (low, high) = MASS_PC[(level.clamp(-1, 1) + 1) as usize];
     let (lean, dense) = (
         player.mass_g.min(player.built_g()),
@@ -519,9 +520,12 @@ impl Glimpse {
 /// avec une suivante de son paquet, et `count` coupe le dernier.
 pub fn draw(world_seed: u64, count: u32, player: &Reference) -> Vec<Species> {
     let mut kept: Vec<Species> = Vec::new();
-    let mut cards: Vec<Stature> = (1..=count).map(|n| stature(world_seed, n)).collect();
+    let mut cards: Vec<Stature> = (1..=count)
+        .map(|n| stature(world_seed, n, player))
+        .collect();
     for number in 1..=count {
         let (level, habitat) = (level(world_seed, number), home(world_seed, number));
+        let band_g = band(player, level);
         let taken = |turn: u32, new: &Glimpse| {
             let near = |k: &&Species| k.climate.habitat == habitat;
             if kept
@@ -569,15 +573,15 @@ pub fn draw(world_seed: u64, count: u32, player: &Reference) -> Vec<Species> {
                 // Après [`TRIES`] corps trop proches, une autre lignée de graines.
                 let line = tries / TRIES;
                 let seed = derived(mixed(world_seed, line.into(), number), turn);
-                let own = Stature::of(seed, level);
+                let climate = Climate::draw(habitat, &mut SplitMix64::new(seed ^ 0xC11A_7E00));
+                let traits = traits(seed, climate, level, player);
+                let own = Niche::of(&traits, habitat, band_g).breed(seed).stature;
                 let spare = own == dealt || !Stature::STRANGE.contains(&own);
                 if !card.map_or(spare, |card| card == own) {
                     return None;
                 }
-                let climate = Climate::draw(habitat, &mut SplitMix64::new(seed ^ 0xC11A_7E00));
                 // Un plan pris ou un corps qui ne tient pas ici n'est pas une espèce : graine
                 // suivante.
-                let traits = traits(seed, climate, level, player);
                 let mut made = born(None, seed, &traits, climate, level, player, |new| {
                     taken(turn, new)
                 })?;
@@ -602,9 +606,10 @@ pub fn draw(world_seed: u64, count: u32, player: &Reference) -> Vec<Species> {
             let last = (number.div_ceil(DECK) * DECK).min(count);
             let swaps = (number + 1..=last).filter(|other| {
                 let theirs = cards[*other as usize - 1];
+                let their_level = self::level(world_seed, *other);
                 theirs != cards[at]
-                    && Stature::is_drawn_at(theirs, level)
-                    && Stature::is_drawn_at(cards[at], self::level(world_seed, *other))
+                    && theirs.is_drawn_at(level, band_g)
+                    && cards[at].is_drawn_at(their_level, band(player, their_level))
             });
             let swap = swaps.take(SWAPS).find_map(|other| {
                 let made = seek(Some(cards[other as usize - 1]), 0..free)?;
@@ -657,8 +662,11 @@ pub fn species_of(
     level: i32,
     player: &Reference,
 ) -> Option<Species> {
-    let own_mass = kin_of(Some(breed), seed, level).first()?.mass_g().is_some();
-    let level = if own_mass { -1 } else { level.clamp(-1, 1) };
+    let level = if named(breed)?.mass_g().is_some() {
+        -1
+    } else {
+        level.clamp(-1, 1)
+    };
     let traits = traits.map_or_else(|| self::traits(seed, climate, level, player), |t| *t);
     let anyone = |_: &Glimpse| false;
     born(Some(breed), seed, &traits, climate, level, player, anyone)
@@ -697,7 +705,7 @@ fn level(world_seed: u64, number: u32) -> i32 {
 
 /// La stature d'une espèce : dans son paquet de vingt, les cartes de son niveau sont celles que
 /// [`Stature::pool`] assure, puis d'autres tirées sans remise, battues par la graine du monde.
-fn stature(world_seed: u64, number: u32) -> Stature {
+fn stature(world_seed: u64, number: u32, player: &Reference) -> Stature {
     let first = (number - 1) / 20 * 20 + 1;
     let own = level(world_seed, number);
     let kin = |n: &u32| level(world_seed, *n) == own;
@@ -711,10 +719,10 @@ fn stature(world_seed: u64, number: u32) -> Stature {
     let mut order = SplitMix64::new(mixed(world_seed, 0x57A6, first));
     shuffle(&mut order, &mut strange);
     let (upper, other) = if order.chance(50) { (1, 0) } else { (0, 1) };
-    let (core, rest) = Stature::pool(own);
+    let (core, rest) = Stature::pool(own, band(player, own));
     let mut own_strange = Vec::new();
     for (level, most) in [(upper, 1), (other, 0), (-1, 3)] {
-        let (_, fit) = Stature::pool(level);
+        let (_, fit) = Stature::pool(level, band(player, level));
         let (mut given, mut left) = (Vec::new(), Vec::new());
         for s in strange {
             let takes = given.len() < most && fit.contains(&s);
@@ -725,13 +733,14 @@ fn stature(world_seed: u64, number: u32) -> Stature {
             own_strange = given;
         }
     }
-    let mut rest = rest.to_vec();
+    let mut rest = rest;
     rest.retain(|s| !Stature::STRANGE.contains(s));
     shuffle(&mut rng, &mut rest);
     let mut cards: Vec<Stature> = (core.iter().chain(&own_strange).copied())
         .chain(rest)
-        .take(held)
         .collect();
+    // Un joueur très lourd ou très léger a peu de statures à ce niveau : elles reviennent.
+    cards = cards.iter().copied().cycle().take(held).collect();
     shuffle(&mut rng, &mut cards);
     cards[rank]
 }
@@ -834,8 +843,9 @@ fn born(
 ) -> Option<Species> {
     let rank = (level + 1) as usize;
     let mut rng = SplitMix64::new(seed ^ 0x5EC1_E500);
-    let kin = kin_of(named, seed, level);
-    let stature = kin.first()?.stature;
+    let band_g = band(player, level);
+    let breed = breed_of(named, seed, &Niche::of(traits, climate.habitat, band_g))?;
+    let stature = breed.stature;
     let gear = gear(&mut rng, stature, level);
     // Le plan ne dépend ni du joueur, ni de la masse que le milieu donne.
     let middle = ORDINARY.0 * u64::from([38u16, 120, 450][rank]) / 100;
@@ -845,7 +855,7 @@ fn born(
     };
     let ground = ground(climate.habitat.milieu(), level, seed);
     let base = rgb(ground.0, ground.1, ground.2);
-    let first = first_plan(&kin, seed, traits.flesh >= 24);
+    let first = first_plan(breed, seed, traits.flesh >= 24);
     let mut glimpse = Glimpse {
         stature,
         breed: first.breed.name,
@@ -857,9 +867,9 @@ fn born(
     if taken(&glimpse) {
         return None;
     }
-    let plan = identity(&kin, &plain, middle, gear, level, seed)?;
-    let (breed, trunk, front) = plan.plan();
-    (glimpse.breed, glimpse.plan) = (breed, (trunk, front));
+    let plan = identity(breed, &plain, middle, gear, level, seed)?;
+    let (name, trunk, front) = plan.plan();
+    (glimpse.breed, glimpse.plan) = (name, (trunk, front));
     glimpse.rest = Some(plan.outline(climate.fit(plan.is_winged()).swims));
     if taken(&glimpse) {
         return None;
@@ -884,7 +894,8 @@ fn born(
     let winged = plan.is_winged();
     let fit = climate.fit(winged).at_level(level, winged);
     let own_mass = plan.own_mass_g(seed, player.mass_g);
-    let (least_g, most_g) = band(player, level);
+    // Hors de la plage de ses animaux, le niveau seul commande : un bâti nommé, ou offert faute de mieux.
+    let (least_g, most_g) = shared(&breed.life, band_g).unwrap_or(band_g);
     // Trop fort ou trop faible pour son niveau : l'essai suivant est un peu plus petit ou plus grand.
     let mut press = 1_000;
     let mut misfits = 0;
@@ -961,7 +972,7 @@ fn born(
         size: Silhouette::of(&recipe),
         presence: Presence::of(&recipe),
         stature,
-        breed,
+        breed: name,
         quirk: drawn.quirk,
         trunk: drawn.trunk,
         front: drawn.front,
