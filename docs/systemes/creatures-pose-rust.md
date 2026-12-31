@@ -19,6 +19,7 @@ Entrée : [creatures.md](creatures.md). Pourquoi : [creatures-optimisations.md](
 | `air.rs` | `rig.gd` | saut, vol porté, nage (assiette et cou relevé donnés par `Motion.pitch` et `Motion.crest`) |
 | `wings.rs`, `flesh.rs` | `wing_pose.gd`, `flesh.gd` | geste des ailes ; capsules du corps |
 | `drive.rs` | `joint_drive.gd` | tonus des muscles |
+| `soft.rs` | `soft_flesh.gd` | chairs molles et plis de la peau |
 | `math.rs` | Godot | mêmes définitions de `slerp`, `Basis(Quaternion)`, ressorts |
 
 Mêmes constantes et même ordre que le GDScript. **Tant que les deux existent, un réglage se change des deux côtés**, puis on rejoue les traces. Scalaires en `f64`, vecteurs et repères en `f32`, comme Godot. Aucun hasard dans le module.
@@ -176,6 +177,9 @@ rust.write(skeleton, position)
 | `setup(body: CreatureBody, thick: PackedFloat32Array, taper: PackedFloat32Array) -> bool` | `false` si le corps est refusé. Capsules : une valeur par os, ou deux tableaux vides (rayons de la recette) |
 | `reset(space: PhysicsDirectSpaceState3D) -> void` | repose le corps là où `place_at` l'a mis |
 | `advance(delta: float, look: Vector3, space: PhysicsDirectSpaceState3D) -> Array[Transform3D]` | pose monde, un repère par os. `look` à `Vector3.INF` : pas de cible |
+| `frame(delta, look, space, rest, bone, target, weight, brace, step, led) -> PackedFloat32Array` | **l'appel de chaque image du jeu** : `lead` (si `led` n'est pas vide), `reach`, `stance` et `advance` d'un coup. Voir « Une image, un appel » |
+| `pose() -> Array[Transform3D]` | la pose de la dernière image, à la demande |
+| `feet_flat() -> PackedFloat64Array` | les pieds, 8 nombres par patte : posé, `spot` xyz, `load`, `normal` xyz |
 | `reach(rest: Vector3, bone: int, target: Vector3, weight: float) -> void` | avant `advance`, vaut jusqu'au prochain appel : place de la bouche au repos (repère du corps), os qui la porte (-1 : la tête), cible du monde (`Vector3.INF` : aucune), poids de 0 à 1 |
 | `mouth() -> PackedFloat32Array` | la bouche à la dernière image : point xyz, puis distance à la cible (`INF` sans cible) |
 | `stance(brace: bool, step: Vector2) -> void` | après `reach`, vaut jusqu'au prochain appel : voir « Pattes écartées » |
@@ -301,7 +305,7 @@ Chaque paire de pattes forme une ceinture ; le corps est posé par la moyenne de
 `herd_stance.gd` remplace le moteur d'une bête par `Crouching`, qui retouche ce que le corps a rendu : armement sur place, arrêt contre le joueur. `rig.gd` le confie quand même au pont, en passant son mouvement par `BodyRig.lead` avant chaque `reset`, `advance`, `foresee` et `would_spread`.
 
 - **Liste** : 31 valeurs. Les 26 premières ne changent pas, puis glissade (x, z), pente (x, z), et `crest`, le cou relevé d'un nageur. `BodyRig.led_size()` rend 31 ; sa présence dit que le pont lit `crest`.
-- **Pont sans `led_size`** : la faune reste sur `rig.gd` (`RIGHIRE … pont sans crest`). Changer de calcul au moment où une bête entre dans l'eau se verrait. Le joueur, dont le moteur est celui du corps, n'est pas concerné.
+- **Pont sans `frame`** (31/12) : tous les corps restent sur `rig.gd` (`RIGHIRE … pont plus ancien`). Script et DLL vont ensemble.
 - **Restent en GDScript** : l'Affût et l'Aplomb (`shore/beast_motor.gd`), dont le corps n'avance pas.
 - **Recentrage** : `Rebase.carry(corps, shift)`, pour le joueur et pour chaque bête (« Monde ouvert »).
 - **Régime allégé** : avec le pont, un corps lointain ou hors champ est posé à chaque image. Sauter une image sur deux ne vaut plus que pour le calcul GDScript.
@@ -374,3 +378,33 @@ Une bête à la nage, mêmes réglages : sans `trim` ni `neck`, seul le dos sort
 **Non vu en jeu** : un corps retenu par une bête ou un arbre sur un versant raide (deux prises manquées : la glisse a dévié à côté de la bête, et aucun arbre autour n'était sur plus de 35°). Seul le banc `open_bodies_proof.gd --bodies=bench` le prouve : 1 pas au lieu de 16.
 
 **Avis du `juge` (27/12)** : recentrage et nage acceptés. À reprendre après la marche R6 : en glissade, la patte arrière gauche flotte ; à la nage, la nuque est creusée et la croupe basse.
+
+## Ce qui entoure la pose (campagne du 28/12, fait le 31/12/2026)
+
+Aucune étape de cette section ne change une valeur affichée. Preuve commune : les mêmes ordres joués avant et après par 14 corps (sept recettes, moteur ordinaire puis celui de la faune), 27 s chacun (arrêt, marche, course, saut, vol, menace, repas, nage, versant de 40° et plus), et comparaison **au bit près** de la pose, des os écrits, des pieds, des pas, de la bouche, des ailes, de la toile et des uniformes de peau ; sans caméra, de près, à 45 m et hors champ.
+
+**Relecture.** Le script ne redemande plus ce que Rust sait déjà.
+
+- `lead` accepte une liste courte de 27 valeurs (`led_short_size()`) : les 26 premières, puis `crest`. Glissade et pente sont alors prises dans le mouvement du corps. La liste de 31 reste lue.
+- `rig.gait`, `rig.feet` et `rig.soaring()` ne sont demandés au pont que si un script les lit ; la réponse est gardée jusqu'à l'image suivante. Quitter le pont (`rust = null`) relit d'abord ce qui ne l'a pas été.
+- `open_bodies.gd` lit la glissade d'un corps une fois par image, et non deux.
+
+**Tonus.** `creature.gd` ne le recopie plus pour un corps caché. De loin, il le faut encore : la matière garde le tableau même du script, un corps visible au-delà de 30 m y lit donc son tonus. Le couper figerait ses muscles.
+
+**Une image, un appel.** `rig.gd` appelle `BodyRig.frame` une fois par image de pose, au lieu de 9 à 11 appels et d'une liste de `Transform3D`. Il rend un seul tableau de nombres :
+
+| Rangs | Contenu |
+|---|---|
+| 0 à 2, 3, 4 | bouche (monde), écart à sa cible (`INF` sans cible), corps prêt (0 ou 1) |
+| 5 à 7 | racine du tronc (`rig.root_at()`) |
+| 8 à 10, 11 à 13, 14 | os du regard : place, axe, numéro (`rig.eye_point()`) |
+| 15 à 94 | tonus de chaque os, complété de zéros à 80 (`rig.tone()`) |
+| 95 et suivants | neuf par pas : les huit de `footfalls`, puis la patte |
+
+- `rig.pose`, `rig.shown`, `rig.feet`, `rig.gait`, `rig.wings`, `rig.flesh` se lisent comme avant ; ils ne sont convertis qu'à la première lecture de l'image. Pour la seule hauteur du corps ou les yeux, lire `root_at()` et `eye_point()`.
+- Qui garde un objet `Fold` ou `Flesh` sans repasser par `rig` appelle `rig.catch_wings()` avant de le lire (les voiles).
+- Reste à part : `write`, qui pose les os après la toile.
+
+**Chairs molles en Rust.** `soft.rs` porte la formule de `soft_flesh.gd`. La classe `BodySoftFlesh` la donne à Godot : `setup(body)`, `follow(rig, delta)` sur la pose que `BodyRig` tient déjà, `follow_pose(pose, delta)` pour un corps posé ailleurs (`rig.gd`, un mort), `impact`, `skip`, `shift`. Elle est à part de `BodyRig` pour garder son élan quand la pose repart de zéro. `--soft=gdscript` garde l'ancien calcul. Comparé à l'ancien : identique au bit près, sauf 4 images sur 9 396 où un pli diffère de 7·10⁻¹² rad (l'arc tangente des deux compilateurs). Un recentrage du monde ne s'y voit pas.
+
+**Rayons sans dictionnaire : pas fait.** `intersect_ray_into` n'existe que dans l'API 4.8 ; le pont est en `api-4-7`, figé. Le moteur 4.8 l'offre au GDScript.

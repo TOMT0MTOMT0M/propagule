@@ -61,6 +61,8 @@ class Guest:
 	## Poussée à l'image d'avant ; et de combien elle a bougé ainsi depuis qu'elle broute là (m).
 	var pushed := false
 	var shoved := 0.0
+	## Sa glissade à cette image, lue une fois par `_tell` : rien ne la change avant qu'elle n'avance.
+	var slide := Vector2.ZERO
 	## Au dernier pas, pour les preuves : enfoncement (m, -1 : personne près d'elle), corps traversés,
 	## et le plus profond enfoncement avec ceux-là.
 	var depth := -1.0
@@ -88,6 +90,7 @@ var _hero_frame: Frame
 ## La part de sa poussée que les pieds du joueur suivront à cette image (m/s) ; nulle : aucune.
 var _hero_flow := Vector2.ZERO
 var _hero_pushed := false
+var _hero_slide := Vector2.ZERO
 var _places := PackedInt32Array()
 var _shapes := PackedFloat32Array()
 
@@ -190,8 +193,8 @@ func part(
 		var beside := Vector2.ZERO
 		if _is_close(guest, guests, hero):
 			beside = _wall_by(guest, delta)
-		_tell(id, guest.body, guest.frame, FIXED if still else 0, beside, delta)
-	_tell(HERO, hero, _frame_of(hero), signs, wall, delta)
+		guest.slide = _tell(id, guest.body, guest.frame, FIXED if still else 0, beside, delta)
+	_hero_slide = _tell(HERO, hero, _frame_of(hero), signs, wall, delta)
 	var told: PackedFloat32Array = sim.call("part", delta, _places, _shapes)
 	if told.is_empty():
 		return
@@ -241,7 +244,10 @@ func _slide_of(body: Creature) -> Vector2:
 	return body.body.footing().get("slide", Vector2.ZERO)
 
 
-func _tell(id: int, body: Creature, frame: Frame, signs: int, wall: Vector2, delta: float) -> void:
+## Dit ce corps à la règle ; rend sa glissade.
+func _tell(
+	id: int, body: Creature, frame: Frame, signs: int, wall: Vector2, delta: float
+) -> Vector2:
 	var motor := body.motor
 	var slide := Vector2.ZERO if signs & FIXED else _slide_of(body)
 	var ground: float = _land.ground.height(motor.position.x, motor.position.y)
@@ -274,6 +280,7 @@ func _tell(id: int, body: Creature, frame: Frame, signs: int, wall: Vector2, del
 			]
 		)
 	)
+	return slide
 
 
 ## Un autre corps est assez près pour la pousser bientôt.
@@ -344,7 +351,7 @@ func _stop(hero: Creature, by: Vector2, delta: float) -> void:
 	var motor := hero.motor
 	var ahead := _ahead(motor, delta)
 	# La glissade se fera d'elle-même, comme la course : elles ne se comptent pas deux fois.
-	var slide := _slide_of(hero)
+	var slide := _hero_slide
 	var run := by - slide * delta
 	if run.distance_to(ahead * motor.speed * delta) > LEAST:
 		var off := run - ahead * _hold(hero, run, ahead, delta) * delta
@@ -384,7 +391,7 @@ func _push(guest: Guest, by: Vector2, delta: float) -> void:
 	var body := guest.body
 	var ahead := _ahead(body.motor, delta)
 	# Comme pour le joueur, sa glissade se fera d'elle-même.
-	var slide := _slide_of(body)
+	var slide := guest.slide
 	by -= slide * delta
 	if by.distance_to(ahead * body.motor.speed * delta) <= LEAST:
 		if guest.pushed:

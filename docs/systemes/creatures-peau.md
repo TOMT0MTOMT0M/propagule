@@ -174,7 +174,7 @@ Fenêtre 1080p, avec le jeton des fenêtres.
 | Uniformes de la peau et de l'œil | en tête des shaders |
 | Vitesse de mouillage et de séchage | `creature.gd`, `_weather_step` |
 | Rebond à la réception | `creature.gd`, `_land` |
-| Débattement des chairs | `soft_flesh.gd`, `setup` |
+| Débattement des chairs | `soft_flesh.gd`, `setup`, et `soft.rs` |
 | Distance du pelage | réglage vidéo `down_range` (25 m par défaut) |
 
 ## Cuticule des arthropodes (lot R4, 26/12)
