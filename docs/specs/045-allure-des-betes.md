@@ -13,7 +13,7 @@ Relevé du 31/12 par le chemin du jeu : 40 mondes, 2 033 espèces, joueur de 15,
 | Défaut | Mesure |
 |---|---|
 | Corps resté à un tiers près des proportions de son propre bâti (patte, tronc, cuisse, patte sur tronc entre 0,75 et 1,33) | **39 %** ; échassiers `wader` et `stilt` : 0 sur 71, pattes à 0,52 et 0,73 de leur longueur |
-| Patte à sabot : métatarse sur fémur | 1,65 sur presque tous les plans à sabots ; réel de 0,57 à 1,14, girafe 1,42. **Une seule table** (`HOOF_HIND`) en est la cause |
+| Patte à sabot : pied (tarse et métatarse) sur fémur | 1,65 sur presque tous les plans à sabots ; réel de 0,75 à 1,35 environ, tarse compris [calcul]. **Une seule table** (`HOOF_HIND`) en est la cause |
 | Chasseurs et charognards sur un plan à sabots | 22,9 % |
 | Brouteurs sur un plan de carnassier | 18,0 % |
 | Masses | trois paquets seulement : 3 à 9 kg, 14 à 27, 48 à 119 |
@@ -25,7 +25,7 @@ Lecture : la hauteur imposée par le niveau (`Stature::height`) raccourcit ou é
 ## Règles
 
 **A. Le bâti et la taille**
-1. **Les gabarits de patte sont justes.** Métatarse sur fémur : 0,8 à 1,1 pour un sabot léger, 0,57 à 0,81 pour un sabot lourd, 0,48 au plus pour une patte à griffes de coureur ou d'affût.
+1. **Les gabarits de patte à sabot sont justes.** Pied sur fémur, tarse compris comme dans notre squelette : 1,1 à 1,35 pour un sabot léger, 0,75 à 1 pour un sabot lourd [P]. C'est le métatarse seul mesuré (0,93 à 1,14 et 0,57 à 0,81, note 2 § 1.2) plus 0,2 pour le tarse, écart lu chez les félins. Les pattes à griffes ne changent pas : 0,61 chez nous, 0,61 à 0,64 chez le guépard et le chat (`anatomie-mammiferes`, § 1.1).
 2. **Chaque bâti déclare** ses régimes, ses milieux, son allure et sa plage de masse, lus sur ses animaux. Un test refuse un bâti sans ces quatre lignes.
 3. **Le tirage est pondéré par la niche** : poids 0, impossible ; poids faible, inattendu ; poids fort, ordinaire. Un chasseur sur sabots ou un brouteur sur un plan de chasseur reste possible, à 3 % au plus [P] : c'est alors l'écart de la bête (règle 9).
 4. **La masse dit le danger, la hauteur ne le dit plus** (décision 298). Les bandes de masse par niveau ne changent pas. La hauteur découle du bâti et de la masse : un échassier de 4 kg peut dépasser le joueur.

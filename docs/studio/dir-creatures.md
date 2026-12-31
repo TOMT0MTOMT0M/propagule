@@ -8,10 +8,10 @@ Session `dir-creatures`. Périmètre : `godot/locomotion/**`, `godot/creature/**
 
 | Étape | État |
 |---|---|
-| Relevé chiffré, 40 mondes, 2 033 espèces | chiffres rendus (`releve/a/resume.md`) ; outil `allure` encore sur sa branche, essais en cours |
+| Relevé chiffré, 40 mondes, 2 033 espèces | **fini** (`releve/passage-1/resume.md`) ; outil `allure` commité sur `allure/releve` (`03f6929`), 272 essais verts, à réunir avec L1 |
 | Trois fiches de référence corrigées | **commité** (`8a02f52`) |
 | Planche « avant » | scripts prêts, attend la fenêtre (mesures de `dir-technique` en cours) |
-| L1 bâti, masse, refus | prochain lot de code |
+| L1 bâti, masse, refus | en cours, branche `allure/l1` |
 | L2 à L7 | dans l'ordre de la spec |
 
 ## Campagne d'optimisation (depuis le 31/12, décisions 285 à 291)
