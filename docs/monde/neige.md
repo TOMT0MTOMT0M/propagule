@@ -15,7 +15,7 @@ La neige a une épaisseur, jusqu'à 50 cm, avec des congères sous le vent des o
 | `patch.gdshaderinc` | **inutilisé**, essai abandonné : à supprimer |
 | `snow_surface.gdshader` | surface de neige : grille de 32 m de côté, environ 3 cm près du corps |
 | `snow_field.gdshaderinc` | hauteur du manteau, commune au sol et à la surface |
-| `spray.gd`, `spray.gdshader` | 1400 éclats au plus (mottes et poudre) |
+| `spray.gd`, `spray.gdshader` | 1400 éclats au plus (mottes et poudre), envoyés en un seul tampon par image |
 | `coat.gdshader` | voile de neige sur le dos |
 
 Branchement : `shore/shore_stage.gd` crée le nœud une fois les corps posés.
@@ -90,7 +90,8 @@ Captures anciennes : `out/essaim/vague-10/neige/planche-neige.png`.
 - Névés : pas de relief creusé par les pas, contour parfois anguleux sur les pentes lointaines, ourlet d'une teinte unique.
 - Poudre au battement d'ailes et neige des branches peu visibles.
 - Le ralentissement dans la neige n'est pas dans la règle (à porter en Rust).
-- **Coût non mesuré.** `VERIFY: PASS` sur l'état commité `f72e8d6`, d'après le tableau de la direction (`verify-commit.sh`) ; il ne juge ni l'image ni le coût. Les paires avant/après (`out/essaim/dir-monde/optim/pairs/`) ont été jugées identiques à l'œil.
+- **Envoi de la poudre** (28/12/2026) : `advance` remplit un tableau (16 nombres par éclat) et l'envoie une fois ; rien ne part quand aucun éclat ne vole. `multimesh.custom_aabb` est fixée : sans elle, le moteur recalcule la boîte des 1400 éclats à chaque envoi, et le tampon coûte plus cher que les appels un par un sous 100 éclats. Temps de `advance` sur un banc isolé, ancien puis nouveau, médiane de 101 : 20 éclats, 58 et 57 µs ; 100, 120 et 95 ; 400, 351 et 242 ; 1400, 1134 et 735. Tampons et pixels identiques à graine égale. Sans éclat en vol, le parcours des 1400 cases reste.
+- **Coût du manteau entier non mesuré.** `VERIFY: PASS` sur l'état commité `f72e8d6`, d'après le tableau de la direction (`verify-commit.sh`) ; il ne juge ni l'image ni le coût. Les paires avant/après (`out/essaim/dir-monde/optim/pairs/`) ont été jugées identiques à l'œil.
 
 ## Emprunts
 

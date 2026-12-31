@@ -30,6 +30,8 @@
 
 **Rien ne saute au recentrage.** (`Skins.drifting`, posé par `open_woods` ; sur le banc, dont l'origine ne bouge pas, les bruits restent ceux de son sol.) Teinte et carrure sont tirées de la place par des nombres qui tombent juste tous les 1 536 m ; les bruits se répètent au même pas, avec le bruit du sol (`open_noise`), donc les ombres de nuages des arbres et du sol coïncident ; la houle du vent lit `forest_home`, la place de l'origine dans le monde. `forest_eye` et `forest_home` sont des paramètres globaux, écrits une fois par image. Une forme de shader que `forest_skins.gd` ne sait pas récrire est signalée par `OPEN SHADER: …`.
 
+**Pas de tampon pour les arbres proches** (essai du 28/12/2026, rien changé). En jeu, `tree_pool.gd` pose des nœuds de la réserve, un par arbre et par rôle ; la variante `MultiMesh` (`use_multimesh`) ne sert qu'au banc (`forest_bench.gd`, `--near=multi`). Y remplir un tampon en GDScript coûte plus que les appels évités : 30 arbres, 4 µs un par un et 10 en tampon ; 150 arbres, 17 et 49 µs.
+
 ## Régler
 
 | Nom | Où | Valeur | Effet |
