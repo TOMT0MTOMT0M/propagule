@@ -55,6 +55,23 @@ const DOWNS_KEPT := 16
 ## animée de chaque touffe, en mémoire vidéo, même hors de portée.
 const DOWN_ON := 10.0
 const DOWN_OFF := 20.0
+## Sans plan du corps, la boîte de tri de la peau reste celle-ci : assez grande pour la faune
+## ordinaire, trop petite pour un géant.
+const FIXED := AABB(Vector3(-4, -2, -4), Vector3(8, 6, 8))
+## Sur le squelette : ce que `box_of` doit savoir de ce corps, et la boîte de sa peau.
+const FRAME := &"skin_frame"
+const ROOM := &"skin_room"
+## Allongement permis à un rayon d'aile (`REACH` de `veil_cloth.gd`, échelle de `veil_rig.gd`).
+const RAY_STRETCH := 1.1
+## Plus grand déplacement de la chair par le shader (souffle, chair qui tasse, ébranlement), en
+## hauteurs de hanche : bornes de `_land` et d'`advance` dans `creature.gd`.
+const FLESH := 0.35
+## Plus grand écart du milieu du corps à la place du nœud, en hauteurs de hanche [mesuré en essai].
+const ADRIFT := 0.25
+## Marge au moins : en hauteurs de hanche, puis en part de la portée.
+const SPARE := Vector2(0.25, 0.10)
+## Un mort finit à côté de son nœud (`carcass.gd`, `rest`), de tant de mètres au plus.
+const FALLEN := 4.0
 static var _downs := {}
 ## Semis en cours, par numéro de tâche.
 static var _sowing := {}
@@ -99,6 +116,8 @@ var _orbits := PackedVector4Array()
 ## Les globes (pas les paupières, dont le relief vient des sommets) et la finesse de chacun.
 var _globes: Array[MeshInstance3D] = []
 var _globe_cut := PackedInt32Array()
+## Boîtes d'un vivant, par maille, tant que le corps est mort : rendues s'il revit.
+var _alive := {}
 
 
 ## `data` : `CreatureBody.take_skin()`. `look` : une entrée de `SkinPresets.WALKERS`.
@@ -117,13 +136,28 @@ func dress(
 	mesh = _mesh_of(_kit, data, marks)
 	lod_bias = LEVEL_BIAS
 	var binds := skeleton.create_skin_from_rest_transforms()
-	_bind(self, binds, skeleton)
+	var room := FIXED
+	if plan != null:
+		var held := _held_of(_kit, data, marks)
+		# Une fois par espèce : 1 à 2 ms par corps sinon.
+		var fit := [plan.hip_height, data["mouth"], look["skin"].get("fold_depth", 0.0)]
+		if held.get("fit") != fit:
+			held["fit"] = fit
+			held["frame"] = _frame_of(plan, skeleton, data["mouth"], fit[2])
+			held["room"] = box_of(held["frame"], held)
+		var frame: Dictionary = held["frame"]
+		room = held["room"]
+		skeleton.set_meta(FRAME, frame)
+		skeleton.set_meta(ROOM, room)
+	_bind(self, binds, skeleton, room)
 	if plan != null:
 		_material.set_shader_parameter("joint_reach", plan.hip_height * 0.19)
 		_material.set_shader_parameter("ray_at", _ray_bones(plan))
 		_puff_size = plan.hip_height * 0.28
 	_organs = Organs.new()
 	_organs.wear(look["skin"])
+	if plan != null:
+		_organs.room = room
 	skeleton.add_child(_organs)
 	_organs.setup(data, _kit["grid"], skeleton, binds, look.get("mast_face", true))
 	_mouth = data["mouth"]
@@ -190,7 +224,8 @@ func dress(
 		_fluff = fluff
 		down.material_override = fluff
 		skeleton.add_child(down)
-		_bind(down, binds, skeleton)
+		# Une touffe se couche sans s'allonger ; elle déborde de sa demi-largeur.
+		_bind(down, binds, skeleton, room.grow(longest * 1.2 + Fur.WIDEST))
 		# En pause aussi, et après la caméra de cette image.
 		process_mode = Node.PROCESS_MODE_ALWAYS
 		process_priority = 1000
@@ -416,6 +451,28 @@ func lie_still(shut: float) -> void:
 	slack.fill(0.0)
 	live(0.0, slack)
 	_organs.lie_still(shut)
+	_spread(shut > 0.0)
+
+
+## Mort, le corps peut finir loin de son nœud, qui ne bouge plus : ses boîtes s'élargissent, sans
+## jamais passer sous l'ancienne boîte fixe. S'il revit, il retrouve les siennes.
+func _spread(dead: bool) -> void:
+	if _skeleton == null or dead != _alive.is_empty():
+		return
+	if not dead:
+		for node: GeometryInstance3D in _alive:
+			if is_instance_valid(node):
+				node.custom_aabb = _alive[node]
+		_alive.clear()
+		return
+	for node: MeshInstance3D in _skeleton.find_children("*", "MeshInstance3D", true, false):
+		var box := node.custom_aabb
+		# Les mailles portées par un seul os (yeux, poches) gardent la leur et le suivent.
+		if box.has_volume():
+			_alive[node] = box
+			var wide := Vector3(FALLEN, 0.0, FALLEN)
+			box = AABB(box.position - wide, box.size + wide * 2.0)
+			node.custom_aabb = box.merge(Organs.ROOM)
 
 
 ## Force des lueurs du corps, de 0 à 1.
@@ -432,10 +489,201 @@ func startle(amount: float) -> void:
 	alarm = maxf(alarm, amount)
 
 
-func _bind(node: MeshInstance3D, binds: Skin, skeleton: Skeleton3D) -> void:
+func _bind(node: MeshInstance3D, binds: Skin, skeleton: Skeleton3D, room: AABB) -> void:
 	node.skin = binds
 	node.skeleton = node.get_path_to(skeleton)
-	node.custom_aabb = AABB(Vector3(-4, -2, -4), Vector3(8, 6, 8))
+	node.custom_aabb = room
+
+
+# --- Boîte de tri ---
+
+
+## La boîte où des sommets restent dans toutes les poses, dans le repère du corps. `frame` :
+## `_frame_of` ; `held` : `held_by`. Un os tourne sans s'allonger : un sommet ne s'éloigne pas du
+## milieu du corps de plus que le chemin, d'articulation en articulation, jusqu'à lui. Le nœud ne
+## tourne jamais et l'os 0 y est toujours à un mètre de haut (`creature.gd`, `_write_pose`).
+static func box_of(frame: Dictionary, held: Dictionary) -> AABB:
+	var hip: float = frame["hip"]
+	var shift: float = frame["shake"] + held["swell"]
+	var wide := _farthest(frame["middle"], frame, held)
+	var tall := _farthest(frame["root"], frame, held)
+	wide += maxf(SPARE.x * hip + SPARE.y * wide, shift + ADRIFT * hip) + float(frame["off"])
+	tall += maxf(SPARE.x * hip + SPARE.y * tall, shift)
+	var box := AABB(Vector3(-wide, 1.0 - tall, -wide), Vector3(wide, tall, wide) * 2.0)
+	# Dans l'éditeur, le corps reste dans son repère de repos.
+	var pads: PackedFloat32Array = frame["pads"]
+	var loose := 0.0
+	for pad in pads:
+		loose = maxf(loose, pad)
+	return box.merge((held["rest"] as AABB).grow(shift + loose + SPARE.x * hip))
+
+
+## Portée des sommets de `held` depuis le départ de `spans`.
+static func _farthest(spans: Dictionary, frame: Dictionary, held: Dictionary) -> float:
+	var entry: PackedVector3Array = spans["entry"]
+	var far: PackedFloat32Array = spans["far"]
+	var give: PackedFloat32Array = frame["give"]
+	var pads: PackedFloat32Array = frame["pads"]
+	var low: PackedVector3Array = held["low"]
+	var high: PackedVector3Array = held["high"]
+	var most := 0.0
+	for b in mini(low.size(), far.size()):
+		if low[b].x > high[b].x:
+			continue
+		var corner := (low[b] - entry[b]).abs().max((high[b] - entry[b]).abs())
+		most = maxf(most, far[b] + corner.length() * give[b] + pads[b])
+	return most
+
+
+## Ce que chaque os porte au repos : coins `low` et `high` de sa boîte (à l'envers : rien) ;
+## `rest`, la boîte de tous les sommets ; `swell`, le plus grand gonflement d'un muscle, en mètres.
+## Peut tourner dans un fil.
+static func held_by(
+	points: PackedVector3Array,
+	bones: PackedInt32Array,
+	weights: PackedFloat32Array,
+	muscle := PackedVector2Array()
+) -> Dictionary:
+	var low := PackedVector3Array()
+	var high := PackedVector3Array()
+	for slot in weights.size():
+		if weights[slot] <= 0.0:
+			continue
+		var b := bones[slot]
+		if b >= low.size():
+			var from := low.size()
+			low.resize(b + 1)
+			high.resize(b + 1)
+			for i in range(from, b + 1):
+				low[i] = Vector3.INF
+				high[i] = -Vector3.INF
+		var p := points[slot >> 2]
+		low[b] = low[b].min(p)
+		high[b] = high[b].max(p)
+	var rest := AABB()
+	var begun := false
+	for b in low.size():
+		if low[b].x > high[b].x:
+			continue
+		var box := AABB(low[b], high[b] - low[b])
+		rest = rest.merge(box) if begun else box
+		begun = true
+	var swell := 0.0
+	for one in muscle:
+		swell = maxf(swell, one.y)
+	return {"low": low, "high": high, "rest": rest, "swell": swell}
+
+
+## Le squelette vu par `box_of` : chemins depuis le milieu du corps (`middle`) et depuis l'os 0
+## (`root`), allongement (`give`) et débattement de la chair (`pads`) de chaque os.
+static func _frame_of(
+	plan: RefCounted, skeleton: Skeleton3D, mouth: Vector4, fold: float
+) -> Dictionary:
+	var count: int = plan.bones.size()
+	var give := PackedFloat32Array()
+	give.resize(skeleton.get_bone_count())
+	give.fill(1.0)
+	var pads := give.duplicate()
+	pads.fill(0.0)
+	var rays := PackedInt32Array()
+	for wing: RefCounted in plan.wings:
+		for ray: PackedInt32Array in wing.rays:
+			rays.append_array(ray)
+	for b in rays:
+		give[b] = RAY_STRETCH
+	for b in range(count, give.size()):
+		give[b] = RAY_STRETCH
+	# Les débattements de `soft_flesh.gd`.
+	var thick := 0.0
+	for b: int in plan.trunk:
+		pads[b] = 0.55 * plan.bones[b].radius_tail
+	for b: int in plan.neck:
+		pads[b] = 0.50 * plan.bones[b].radius_head
+		thick = maxf(thick, plan.bones[b].radius_head)
+	for leg: RefCounted in plan.legs:
+		pads[leg.upper] = 0.32 * plan.bones[leg.upper].radius_head
+	thick = maxf(thick, plan.bones[plan.head].radius_head)
+	thick = maxf(thick, plan.bones[plan.trunk[-1]].radius_tail)
+	# Le point de l'axe le plus près du milieu du corps : c'est de là que tout s'éloigne le moins.
+	var best := 0
+	var pivot: Vector3 = plan.bones[0].head
+	var spine: PackedInt32Array = plan.trunk
+	for b in spine:
+		var bone: RefCounted = plan.bones[b]
+		for step in 9:
+			var at: Vector3 = bone.head.lerp(bone.tail, step / 8.0)
+			if absf(at.z) < absf(pivot.z):
+				best = b
+				pivot = at
+	var middle: Vector3 = plan.center
+	var off := maxf(
+		Vector2(pivot.x, pivot.z).length(), Vector2(pivot.x - middle.x, pivot.z - middle.z).length()
+	)
+	return {
+		"hip": plan.hip_height,
+		"give": give,
+		"pads": pads,
+		"off": off,
+		"middle": _spans(plan, skeleton, rays, give, best, pivot),
+		"root": _spans(plan, skeleton, rays, give, 0, plan.bones[0].head),
+		# Chair, plis, mâchoire (`GAPE` au bout de la bouche et son écart de côté), gorgée.
+		"shake": FLESH * plan.hip_height + absf(fold) + mouth.z * 0.7 + thick * 0.7
+	}
+
+
+## Chemin le plus long possible du point `from` de l'os `start` à chaque os : `entry`, le point par
+## où on y entre ; `far`, la longueur du chemin jusque-là. Entre deux articulations d'un même os, la
+## distance ne change pas.
+static func _spans(
+	plan: RefCounted,
+	skeleton: Skeleton3D,
+	rays: PackedInt32Array,
+	give: PackedFloat32Array,
+	start: int,
+	from: Vector3
+) -> Dictionary:
+	var count: int = plan.bones.size()
+	var entry := PackedVector3Array()
+	var far := PackedFloat32Array()
+	entry.resize(give.size())
+	far.resize(give.size())
+	far.fill(-1.0)
+	entry[start] = from
+	far[start] = 0.0
+	var next: Array[int] = [start]
+	while not next.is_empty():
+		var b: int = next.pop_back()
+		for c in count:
+			var up: bool = plan.bones[b].parent == c
+			if far[c] >= 0.0 or not (up or plan.bones[c].parent == b):
+				continue
+			var joint: Vector3 = plan.bones[b if up else c].head
+			entry[c] = joint
+			far[c] = far[b] + entry[b].distance_to(joint) * give[b]
+			next.append(c)
+	# Les os de rendu d'un rayon n'ont pas de parent : posés le long de l'os du rayon le plus proche.
+	for i in range(count, give.size()):
+		var at := skeleton.get_bone_global_rest(i).origin
+		var away := INF
+		for b in rays:
+			var bone: RefCounted = plan.bones[b]
+			var on := Geometry3D.get_closest_point_to_segment(at, bone.head, bone.tail)
+			var gap := at.distance_to(on)
+			if gap < away - 0.0001:
+				away = gap
+				entry[i] = at
+				far[i] = far[b] + at.distance_to(entry[b]) * RAY_STRETCH
+	return {"entry": entry, "far": far}
+
+
+## Ce que portent les os de cette peau : gardé avec elle, par empreinte des os et des poids, que
+## `VeilRig.add_bones` réécrit.
+static func _held_of(kit: Dictionary, data: Dictionary, marks: Dictionary) -> Dictionary:
+	var key := [marks["bones"], marks["weights"], marks["muscle"]]
+	var held: Dictionary = kit["held"]
+	if not held.has(key):
+		held[key] = held_by(data["vertices"], data["bones"], data["weights"], data["muscle"])
+	return held[key]
 
 
 # --- Ce qu'une espèce partage ---
@@ -443,14 +691,16 @@ func _bind(node: MeshInstance3D, binds: Skin, skeleton: Skeleton3D) -> void:
 
 ## Tout ce que `dress` calcule sur la peau seule. Ni scène ni mémoire commune : peut tourner dans un
 ## fil. `grid` : ses sommets par case ; `spots` : ce que porte la peau autour de chaque œil ;
-## `meshes` : le maillage, par empreinte (vide sans `with_mesh`).
+## `meshes` : le maillage, et `held` : ce que porte chaque os, par empreinte (vides sans `with_mesh`).
 static func prepare(data: Dictionary, look: Dictionary, with_mesh := true) -> Dictionary:
-	var kit := {"grid": Organs.sort_points(data["vertices"]), "spots": {}, "meshes": {}}
+	var kit := {"grid": Organs.sort_points(data["vertices"]), "spots": {}, "meshes": {}, "held": {}}
 	for eye: Dictionary in data["eyes"]:
 		var radius: float = float(eye["radius"]) * look.get("eye_scale", 1.0)
 		_spot(kit, data, eye["center"], radius * 2.2)
 	if with_mesh:
-		_mesh_of(kit, data, _marks(data))
+		var marks := _marks(data)
+		_mesh_of(kit, data, marks)
+		_held_of(kit, data, marks)
 	return kit
 
 
@@ -506,7 +756,7 @@ static func _prepared(ticket: Dictionary, kit: Dictionary) -> void:
 static func _store(key: Array, kit: Dictionary) -> void:
 	var known: Dictionary = _kits.get(key, {})
 	if not known.is_empty():
-		for part: String in ["spots", "meshes"]:
+		for part: String in ["spots", "meshes", "held"]:
 			(known[part] as Dictionary).merge(kit[part])
 		kit = known
 	_keep(key, kit)

@@ -199,7 +199,7 @@ Le moteur prend le dernier niveau dont `clé × échelle ÷ distance` reste sous
 Limites :
 
 - la carte pose toujours **tous** les sommets de chaque bête, quel que soit le niveau : seuls les triangles diminuent (couleur, profondeur, ombres) ;
-- la distance se compte jusqu'à la boîte du nœud, et `custom_aabb` (8 × 6 × 8 m) la raccourcit de quelques mètres : le niveau choisi est plus fin que nécessaire, jamais plus grossier ;
+- la distance se compte jusqu'à la boîte du nœud, et `custom_aabb` (la portée du corps dans toutes ses poses, voir [la peau](creatures-peau.md), « Boîtes de tri ») la raccourcit d'autant : le niveau choisi est plus fin que nécessaire, jamais plus grossier ;
 - un corps ailé n'a pas de niveaux une fois branché ;
 - pas prouvé : une foule de bêtes à l'écran, la nuit, et les corps extrêmes (38 sur 100 tirés au hasard n'ont aucun niveau et gardent leur peau entière) ;
 - aucun gain en images par seconde n'a été mesuré.
