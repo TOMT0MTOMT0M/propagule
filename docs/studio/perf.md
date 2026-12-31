@@ -118,7 +118,7 @@ Une mesure à la fois, au calme, par `dir-technique`. Un lot se mesure contre so
 | Point de départ du monde ouvert, « ultra » : plaine, prairie, forêt (moyenne, 99e centile, pire image, avec témoin) | producteur, `dir-monde` | avant le premier lot d'herbe | **fait**, ci-dessous |
 | Place du parent de l'herbe réécrite chaque image (`8d2ac3f`) | `dir-jeu` (trouvé), `dir-monde` (corrigé) | plaine, « ultra » et « élevé » | **mesuré, 19 h 39 à 19 h 50 : gardé**, voir « Lots mesurés » |
 | Tri de l'herbe (spec 029) : `--grass-cook=off`, le tri, puis `floor` (image fausse : plafond du gain si les valeurs par touffe étaient calculées une fois) | `dir-monde` | plaine et forêt, « ultra » | l'arbre est attendu |
-| Ombre du feuillage, version finale de `tight` | `dir-monde` | forêt à midi et à 14° | commit attendu |
+| Ombre du feuillage, version à livrer | `dir-monde` | forêt à midi et à 14° | 14° **fait** : `full` −10,1 ms ; midi à faire |
 | Temps de processeur sans voisin : `8d2ac3f`, scripts des trois lieux ; plaine et prairie à midi | `dir-technique` | après les images de `dir-creatures` | prêt |
 | Paquet 1 : ronde, toundra, plaine, forêt et banc des troupeaux | producteur | après « paquet 1 réuni » | **fait** : ronde PASS, pose −1,3 ms, image inchangée ; première ailée +60 ms à corriger |
 | Lot « robe » : shaders de peau, de duvet et d'œil | `dir-creatures` | banc des troupeaux et forêt, avant la fusion | attendu |
@@ -168,6 +168,18 @@ Une mesure à la fois, au calme, par `dir-technique`. Un lot se mesure contre so
 - Plaine, 14° : ombre 4,4 → 4,0 ms, image 61,4 → 61,1 : dans le bruit, presque pas d'arbres (`tdra-*`).
 - Trier les cartes ne sert qu'à midi. Il reste 5,4 ms de feuillage à midi et environ 11 à 14°, d'après la passe sans feuilles (3,2 ms relevés par `dir-monde`, 4,4 par moi).
 - **Ces chiffres sont ceux d'une version écartée** : sous le vent, son ombre s'écartait de la feuille (`dir-monde`, 31/12 à 21 h). La version corrigée porte 8 triangles par carte au lieu de 6, sans l'image d'opacité à part : tout est à remesurer.
+
+**Ombre du feuillage, version à livrer** (`dir-monde`, `ultra/ombre-v3/tree`, forêt, « ultra », soleil à 14°, 31/12 de 22 h 20 à 22 h 43 ; `o3-*`). Témoins et `tight` : quatre passages ; `edge` et `full` : deux.
+
+| `--leaf-shade=` | Ombre | Image | 99e centile |
+|---|---|---|---|
+| `off`, témoin | 22,1 ms | 80,2 | 81,4 à 82,4 |
+| `tight` | 16,8 | 74,3 (−5,9) | 75,5 à 80,6 |
+| `edge` | 14,9 | 72,3 (−7,9) | 73,3 et 74,5 |
+| **`full`** | **13,4** | **70,1 (−10,1)** | 71,5 et 71,9 |
+
+- Les fichiers `o3-28-*` sont **aussi à 14°** : le pilote de cet arbre, d'avant 20 h, ignorait `--ribbon-hour` sans le dire. Midi reste à mesurer sur cette version.
+- Aucune erreur de shader, aucun arrêt net. Le premier témoin n'a pas de journal (défaut du lanceur, corrigé par `9f33679`).
 
 **Paquet 1, banc des troupeaux** (24 bêtes et le joueur, 1080p, 31/12 de 21 h 13 à 21 h 20 ; avant `c3aaa3e`, après `2a4b5f1` sans le lot de son `9f23655` ; `out/studio/bench/h1-*`). Aucune compilation pendant « après » ni « avant 2 ».
 
