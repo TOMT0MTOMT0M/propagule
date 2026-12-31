@@ -8,7 +8,7 @@
 # « IMAGE: OUI » ne remplace pas le jeton : vue.sh, tour.sh et les bancs prennent leur place eux-mêmes.
 # « COPIE: OUI|NON » : peut-on ouvrir une copie de travail ou un agent de plus (décision 208) ?
 # Drapeau : out/studio/TOM-JOUE dans l'arbre principal, posé et retiré par le producteur.
-# Deux fenêtres pleines au plus et deux petites, surveillées (décision 171) : règle et seuils en tête de scripts/window-token.sh, qui les tient.
+# Deux fenêtres en tout, jamais deux pleines en « ultra », surveillées (décisions 171 et 308) : règle et seuils en tête de scripts/window-token.sh, qui les tient.
 # Limites : docs/studio/README.md, « La machine ».
 set -u
 # Passages cargo de front : quatre, moins un par grande fenêtre ouverte (décisions 170 et 171), réglé dans scripts/rust-token.sh.
@@ -34,7 +34,7 @@ read -r ram disk <<<"$(powershell -NoProfile -Command '
   "$r $d"' | tr -d '\r')"
 # Fenêtres ouvertes et signes d'alerte : même lecture que le jeton.
 . "$(dirname "$0")/window-token.sh"
-_window_signs; _window_full photo; windows="$_large"; most="$_window_max"; alarm=""
+_window_signs; full=0; _window_full photo && full=1; windows="$_open"; most="$_window_max"; alarm=""
 [ -e "$main/out/studio/UNE-FENETRE" ] && { most=1; windows="$_open"; alarm="$(tail -n 1 "$main/out/studio/UNE-FENETRE")"; alarm="${alarm:-raison non écrite}"; }
 [ "$_open" -gt 0 ] && [ "$VIDEO_MIN" -lt "$WINDOW_BESIDE_NEED" ] && VIDEO_MIN="$WINDOW_BESIDE_NEED"
 video="$(nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits 2>/dev/null | head -n 1 | tr -dc 0-9)"
@@ -57,7 +57,7 @@ if [ "$play" = oui ]; then echo "IMAGE: NON (Tom joue)"
 elif [ -n "${ram:-}" ] && [ "$ram" -lt "$RAM_MIN" ]; then echo "IMAGE: NON (moins de $RAM_MIN Go de mémoire libre)"
 elif [ -z "$video" ]; then echo "IMAGE: NON (mémoire vidéo illisible)"
 elif [ "$video" -lt "$VIDEO_MIN" ]; then echo "IMAGE: NON (moins de $VIDEO_MIN Mo de mémoire vidéo libre)"
-elif [ "$windows" -ge "$most" ]; then echo "IMAGE: ATTENTE ($windows fenêtre(s) ouverte(s) sur $most : le jeton fait patienter)"
+elif [ "$windows" -ge "$most" ] || { [ "$full" = 1 ] && [ "$windows" -gt 0 ]; }; then echo "IMAGE: ATTENTE ($windows fenêtre(s) ouverte(s) sur $most : le jeton fait patienter)"
 else echo "IMAGE: OUI"; fi
 # Copies de travail par direction : « monde 14, son 11 ».
 copies="$(git -C "$main" worktree list --porcelain 2>/dev/null | sed -n 's#^worktree .*/out/essaim/dir-\([a-z]*\)/.*#\1#p' | sort | uniq -c | sort -rn | awk '{printf "%s%s %s", (NR>1?", ":""), $2, $1}')"

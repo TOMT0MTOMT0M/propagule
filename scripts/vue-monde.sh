@@ -43,6 +43,7 @@ LOG="$OUT.log"; rm -f "$OUT" "$LOG"
 WINDOW_VERDICT=VUE-MONDE # Tom joue : le jeton arrête ce script, « VUE-MONDE: REFUSED », code 75
 . scripts/window-token.sh
 . scripts/compresser-prises.sh
+[ "$QUALITY" -ge 3 ] 2>/dev/null || WINDOW_REDUCED=1 # sous « ultra » : à côté d'une autre
 window_photo_take "vue-monde $VIEW"
 MAIN="$(cd "$(git rev-parse --git-common-dir)/.." && pwd)"
 OWN="$MAIN/out/studio/tour-appdata-photo$WINDOW_TOKEN_SLOT"; mkdir -p "$OWN"

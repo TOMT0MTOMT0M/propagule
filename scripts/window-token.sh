@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Jeton des fenêtres du jeu.
-# LIMITE EN VIGUEUR (décision 171, 26/12) : DEUX fenêtres pleines au plus sur la machine, et DEUX petites à côté si la mémoire vidéo le permet :
+# LIMITE EN VIGUEUR (décision 308, Tom, 31/12) : DEUX fenêtres en tout sur la machine, si la mémoire vidéo le permet : une pleine et une
+# petite, ou deux petites, ou deux pleines dont une au moins sous « ultra » (elle le dit : `WINDOW_REDUCED=1` avant de prendre sa place).
 #  - pleine LONGUE (`window_token_take` : ronde, parcours, film, banc) : une seule, donc jamais deux rondes ni deux films ;
-#  - pleine CAPTURE (`window_photo_take`) : complète jusqu'à deux pleines ;
-#  - PETITE (`window_small_take` : 480x270, profil « preuve ») : deux, hors du compte des pleines.
+#  - pleine CAPTURE (`window_photo_take`) ;
+#  - PETITE (`window_small_take` : 480x270, profil « preuve »).
 # Rien sous 8 Go de mémoire libre ni 3 Go de mémoire vidéo libre ; 4,3 Go pour ouvrir à côté d'une autre. Une pleine
 # attend aussi que les passages Rust soient au plus quatre moins le nombre de pleines, elle comprise (rust-token.sh).
 # SURVEILLANCE, avant chaque prise puis toutes les 30 s tant qu'une fenêtre est ouverte : nouveau rapport de Windows
@@ -151,6 +152,7 @@ _window_token_try() {
     fi
   fi
   mkdir "$dir" 2>/dev/null || return 1
+  [ "${WINDOW_REDUCED:-0}" = 1 ] && touch "$dir/reduite" # sous « ultra » : une autre pleine peut s'ouvrir à côté
   local id="$$-$RANDOM"
   _window_now
   echo "$id" > "$dir/id"; printf '%s (pris à %(%H:%M:%S)T)\n' "$2" -1 > "$dir/owner"
@@ -181,9 +183,8 @@ window_token_release() {
   WINDOW_TOKEN_ROUND=""; WINDOW_TOKEN_WANTED=""; WINDOW_TOKENS=""; WINDOW_TOKEN_IDS=""; WINDOW_TOKEN_BEATS=""
   return 0
 }
-# --- Limite (décision 171) ---
-_window_max=2       # fenêtres pleines ; une seule en tout si out/studio/UNE-FENETRE existe
-_window_max_small=2 # petites, en plus
+# --- Limite (décisions 171 et 308) ---
+_window_max=2       # fenêtres en tout, petites comprises ; une seule si out/studio/UNE-FENETRE existe
 _window_ram_min=8   # Go de mémoire libre pour en ouvrir une
 _window_all="1 2 photo1 photo2 photo3 photo4 small1 small2 small3"
 # Vrai si aucune fenêtre de la classe $1 (longue, photo, legere, ou toutes : mesure au calme) ne doit partir ; `_why`
@@ -191,7 +192,7 @@ _window_all="1 2 photo1 photo2 photo3 photo4 small1 small2 small3"
 # est passée : sa fenêtre est peut-être toujours là. Un script mort ne rafraîchit plus sa place, qui cesse de compter
 # au bout de cinq minutes. Les siennes ne comptent pas.
 _window_full() {
-  local k name value rest _dir same=0 alone=0
+  local k name value rest _dir same=0 alone=0 heavy=0
   { [ -e "$_window_studio/UNE-FENETRE" ] || [ "$1" = toutes ]; } && alone=1
   _why=""; _open=0; _large=0
   for k in $_window_all; do
@@ -199,14 +200,15 @@ _window_full() {
     [ -d "$_dir" ] || continue
     case " ${WINDOW_TOKENS:-} " in *" $_dir "*) continue ;; esac
     _window_stale "$_dir" 5 && continue
-    _open=$((_open + 1)); case "$k" in small*) ;; *) _large=$((_large + 1)) ;; esac
+    _open=$((_open + 1)); case "$k" in small*) ;; *) _large=$((_large + 1)); [ -e "$_dir/reduite" ] || heavy=1 ;; esac
     case "$1:$k" in longue:[12]) same=1 ;; esac
     [ -e "$_dir/seule" ] && same=1 # mesure au calme : rien à côté
     _why="$_why${_why:+ ; }$(_window_token_who "$_dir")"
   done
   [ "$alone" = 1 ] && [ "$_open" -gt 0 ] && same=1
-  [ "$1" != legere ] && [ "$_large" -ge "$_window_max" ] && same=1
-  [ "$1" = legere ] && [ $((_open - _large)) -ge "$_window_max_small" ] && same=1
+  [ "$_open" -ge "$_window_max" ] && same=1
+  # Jamais deux pleines en « ultra » de front.
+  [ "$1" != legere ] && [ "$heavy" = 1 ] && [ "${WINDOW_REDUCED:-0}" != 1 ] && same=1
   if [ "$same" = 1 ]; then _why="fenêtre déjà ouverte : $_why"; return 0; fi
   _why=""
   # Sans programme à lancer : le MemFree de Git Bash est la mémoire libre de Windows.
