@@ -56,6 +56,9 @@ for place in ${PLACES//,/ }; do
   ( while sleep 3; do echo "$(date +%T) $(wmic process where "name='Godot_v4.8-stable_win64.exe'" get CommandLine 2>/dev/null | grep -i godot | grep -vc -e '--headless') $(wmic cpu get loadpercentage 2>/dev/null | tr -dc '0-9\n' | grep . | head -1) $(nvidia-smi --query-gpu=temperature.gpu,clocks.gr --format=csv,noheader,nounits)"; done > "$OUT/$run.voisins" ) & WATCH=$!
   timeout "${PERF_TIMEOUT:-240}" "$GODOT" --path "$PROJECT" --resolution 1920x1080 --remote-debug tcp://127.0.0.1:6017 -- \
     --world=open --seed=1 --quality="${PERF_QUALITY:-3}" --at=$at $pace --ribbon-out="$ABS/$run.csv" "$@" > "$OUT/$run.log" 2>&1
+  code=$?
+  # Deux jeux se sont arrêtés net le 31/12 au bout de 26 s, sans une ligne : le code et l'heure aideront à trouver.
+  [ "$code" = 0 ] || echo "PERF-OPEN: game exit code $code at $(date +%T) ($run)" | tee -a "$OUT/arrets.log"
   kill $SINK $WATCH 2>/dev/null; wait $SINK $WATCH 2>/dev/null; SINK=; WATCH=
   window_token_release
   if [ "$kind" = coupes ] || [ "$kind" = scripts ]; then

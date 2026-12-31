@@ -14,6 +14,7 @@ Chantier de la décision 88 (Tom, 22/12/2026) : toutes les directions optimisent
 - **Avant et après d'un lot** : le commit d'avant, celui d'après, puis celui d'avant, à la suite, aux mêmes lieux. Gain retenu s'il dépasse l'écart entre les deux témoins, et si le 99e centile et la pire image ne montent pas. Puis `<lieu>-course` : 330 m à 6,6 m/s, pour les images longues.
 - Pour chercher un coût : `<lieu>-coupes` (une famille à la fois), `<lieu>-scripts` (temps par fonction).
 - Une mesure vaut si la ligne finale dit `CLEAN` et si le processeur est resté au repos ; sinon elle se rejoue.
+- **Arrêts nets, cause inconnue** : deux passages sur 38 le 31/12 (`midi-4both`, `tdra-3off`) se sont fermés après 26 s, au chargement ou juste après, sans erreur ni rapport de Windows. Rejouer le passage ; le code de sortie s'écrit désormais dans `out/perf/open/arrets.log`.
 - L'arbre mesuré est `out/perf/tree`, préparé par `PERF_PREPARE=1 bash scripts/perf-ab.sh prep <commit> <commit>`. Il prend la DLL du jeu : un lot qui touche au Rust demande la sienne.
 
 ## Protocole de la rive (historique depuis la décision 291)
