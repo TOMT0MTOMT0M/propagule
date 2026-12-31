@@ -67,10 +67,11 @@ La pose d'une ailée figeait l'image : `VeilRig.add_bones` cherche, sommet par s
 - Le tableau gardé n'est jamais donné : chaque peau reçoit une copie. Le maillage gardé, lui, est partagé : ne pas l'écrire.
 - Les deux mémoires se vident à la fermeture (`tree_exiting`).
 - Première bête d'une espèce et retouche dans l'éditeur : `_seat_skin` appelle `CreatureBody.wing_bones` (pont) si la DLL le porte, 1 à 2 ms pour 40 000 sommets ; sinon le même calcul en GDScript (`_seat_here`), 60 à 100 ms.
+- Les boîtes de tri (`dd2fb7b`) avaient ajouté 25 à 60 ms à cette première pose : la peau d'une ailée était relue sommet par sommet en GDScript. Corrigé, voir [la peau](creatures-peau.md), « Boîtes de tri ».
 - Les shaders des voiles sont lus au chargement du script (`_static_init`), pas à la première ailée.
 - Les rayons au sol des ailes (`_feel_ground`) réécrivent un seul objet par corps au lieu d'en créer 16 à 28 par image.
 
-Preuve, sans affichage (rend `VEIL-BIRTH: PASS`) : compare octet à octet à l'ancien calcul, recopié dans le banc, pour l'espèce 42 de la graine 1 et pour l'éventail, en cuit et en aperçu. Le pont y est aussi appelé directement (`path RUST` ou `path GDSCRIPT`), pour qu'un repli ne passe pas pour une preuve ; `shader_bones` y est comparé à la boucle de `living_skin.gd`.
+Preuve, sans affichage (rend `VEIL-BIRTH: PASS`) : compare octet à octet à l'ancien calcul, recopié dans le banc, pour l'espèce 9 de la graine 1 (la 42 n'a plus d'ailes) et pour l'éventail, en cuit et en aperçu. Le pont y est aussi appelé directement (`path RUST` ou `path GDSCRIPT`), pour qu'un repli ne passe pas pour une preuve ; `shader_bones` et `bone_room` y sont comparés aux boucles de `living_skin.gd`.
 
 ```bash
 "$PROPAGULE_GODOT" --headless --path godot res://locomotion/veil_birth_proof.tscn --fixed-fps 60 -- --unseen=all --births=4

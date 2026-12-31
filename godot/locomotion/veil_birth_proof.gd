@@ -3,7 +3,7 @@ extends Node3D
 ## `Creature.setup`, et preuve que la mémoire par espèce rend les mêmes octets que le calcul
 ## d'origine, recopié ici. Sans affichage :
 ##   godot --headless --path godot res://locomotion/veil_birth_proof.tscn --fixed-fps 60
-## Options (après `--`) : `--seed=1`, `--species=42` (faune du monde), `--births=4`.
+## Options (après `--`) : `--seed=1`, `--species=9` (faune du monde, une ailée), `--births=4`.
 ## Rend « VEIL-BIRTH: PASS » ou « FAIL ». Les durées comparent deux codes, pas deux machines.
 
 const Creature := preload("creature.gd")
@@ -11,6 +11,7 @@ const Clock := preload("clock.gd")
 const Cloth := preload("veil_cloth.gd")
 const VeilRig := preload("veil_rig.gd")
 const VeilSheet := preload("res://creature/scripts/veil_sheet.gd")
+const LivingSkin := preload("res://creature/scripts/living_skin.gd")
 const Looks := preload("res://creature/scripts/skin_presets.gd")
 const FAN := 3
 ## Le joueur et le lieu de naissance d'`open_world.gd` : la taille des espèces en dépend.
@@ -20,7 +21,7 @@ const ACROSS := VeilSheet.ACROSS
 const ALONG := VeilSheet.ALONG
 
 var _seed := 1
-var _species := 42
+var _species := 9
 var _births := 4
 var _faults := 0
 
@@ -130,6 +131,10 @@ func _compare(
 	_bridge(title, body, skin, wanted)
 	_shader_bones("%s, before add_bones" % title, skin["bones"], skin["weights"])
 	_shader_bones("%s, after add_bones" % title, wanted, skin["weights"])
+	_rooms("%s, skin" % title, skin["vertices"], wanted, skin["weights"], skin["muscle"])
+	var veils := body.body.veils()
+	var bare := PackedVector2Array()
+	_rooms("%s, veil" % title, veils["vertices"], veils["bones"], veils["weights"], bare)
 	var kept: Variant = (VeilRig as GDScript).get("_kept")
 	if kept is Dictionary:
 		kept.clear()
@@ -234,6 +239,39 @@ func _shader_bones(title: String, bones: PackedInt32Array, weights: PackedFloat3
 		(
 			"VEIL-BIRTH: %s, shader_bones RUST %s, %d values, %.1f ms here, %.2f ms there"
 			% [title, "same bytes" if same else "DIFFERS", held.size(), here, there]
+		)
+	)
+
+
+## Ce que porte chaque os, d'où vient la boîte de tri : le pont contre la boucle de repli, à l'octet.
+func _rooms(
+	title: String,
+	points: PackedVector3Array,
+	bones: PackedInt32Array,
+	weights: PackedFloat32Array,
+	muscle: PackedVector2Array
+) -> void:
+	if not ClassDB.class_has_method("CreatureBody", "bone_room"):
+		print("VEIL-BIRTH: %s, bone_room missing from the bridge" % title)
+		return
+	var from := Time.get_ticks_usec()
+	var here: Dictionary = LivingSkin._met_here(points, bones, weights, muscle)
+	var middle := Time.get_ticks_usec()
+	var there: Dictionary = ClassDB.class_call_static(
+		"CreatureBody", "bone_room", points, bones, weights, muscle
+	)
+	var end := Time.get_ticks_usec()
+	var same := var_to_bytes(here) == var_to_bytes(there)
+	_check(same, "%s: bone_room differs" % title)
+	print(
+		(
+			"VEIL-BIRTH: %s, bone_room RUST %s, %.1f ms here, %.2f ms there"
+			% [
+				title,
+				"same bytes" if same else "DIFFERS",
+				(middle - from) * 0.001,
+				(end - middle) * 0.001
+			]
 		)
 	)
 
