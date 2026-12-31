@@ -141,6 +141,21 @@ Une mesure à la fois, au calme, par `dir-technique`. Un lot se mesure contre so
 - **L'image ne va pas plus vite** : 33,7 → 33,6 ms en « élevé », 61,1 → 61,1 en « ultra ». La carte limite. Le gain se verra quand elle ira plus vite.
 - Course de 330 m après le lot : 61,6 ms, 99e centile 66,5, pire 67,0, aucun trou. Elle n'a pas passé de recentrage : ce cas reste à voir à la ronde (étape `16-recentrage`).
 
+**Ombre du feuillage, variantes `--leaf-shade=` de `dir-monde`** (forêt, « ultra », changements du 31/12 à 19 h 52 posés sur `8d2ac3f` ; `midi-*`, `midi2-*`, `bas-*`). Témoins : moyenne de deux passages.
+
+| Variante | Midi (28°) : ombre | Midi : image | 14° : ombre | 14° : image |
+|---|---|---|---|---|
+| `off`, témoin | 11,9 ms | 67,8 | 22,1 | 80,2 |
+| `sort`, cartes du haut vers le bas | 11,2 | 67,6 | pas mesuré | pas mesuré |
+| `lean`, matière réduite à la découpe | 10,1 | 65,7 | 18,7 | 75,6 |
+| `both` | 9,6 | 65,5 | 18,8 | 76,4 |
+| **`tight`**, en plus des cartes coupées au contour | **8,6** | **64,1** | **15,7** | **72,2** |
+| **Gain de `tight`** | **−3,3** | **−3,8** | **−6,4** | **−8,0** |
+
+- 99e centile : 69,1 → 65,6 à midi, 83,5 → 74,3 à 14°. Pires images : 68,9 et 71,5 → 74,0 à midi ; 82,1 et 139,4 → 78,3 à 14°. Trop dispersées pour conclure.
+- Trier les cartes ne sert qu'à midi. Il reste 5,4 ms de feuillage à midi et environ 11 à 14°, d'après la passe sans feuilles (3,2 ms relevés par `dir-monde`, 4,4 par moi).
+- La version livrée n'aura pas l'image d'opacité à part : environ 0,1 ms de moins au gain, d'après `dir-monde`. À remesurer sur le commit.
+
 #### En course, « ultra » (toundra, 330 m, 19 h 17)
 
 61,5 ms en moyenne, 99e centile 66,2, pire image 67,1 : **aucune image longue en se déplaçant**, les tuiles se posent sans à-coup (`course-1-toundra-course`).
