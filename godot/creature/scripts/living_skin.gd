@@ -23,6 +23,9 @@ const GLOBE_SLIP := 0.25
 ## Pour revenir à un maillage plus fin, l'écart doit dépasser la borne ; pour en prendre un plus
 ## gros, rester sous cette part de la borne : pas d'aller-retour à la limite.
 const GLOBE_CALM := 0.8
+## Rayon à l'écran, en pixels, sous lequel un globe enfoncé dans la tête ne porte plus d'ombre : ce
+## qui en dépasse tient alors dans un pixel.
+const GLOBE_SHADE := 1.5
 ## Ouverture de gueule la plus grande, en radians ; plus petite quand des organes pendent près de
 ## la bouche : ils ne suivent pas la mâchoire.
 const GAPE := 0.42
@@ -101,6 +104,10 @@ var _skeleton: Skeleton3D
 var _jaw_bone := -1
 var _gape := 0.0
 var _jaw_said := Vector2.ZERO
+## Derniers réglages envoyés par `weather` ; NAN : jamais.
+var _water_said := NAN
+var _squash_said := NAN
+var _jolt_said := Vector2(NAN, NAN)
 var _gulp_said := Vector2.ZERO
 ## Gorge au repos, de la tête au poitrail, et rayon de l'os à chaque point.
 var _throat := PackedVector3Array()
@@ -116,6 +123,8 @@ var _orbits := PackedVector4Array()
 ## Les globes (pas les paupières, dont le relief vient des sommets) et la finesse de chacun.
 var _globes: Array[MeshInstance3D] = []
 var _globe_cut := PackedInt32Array()
+## 1 : ce globe est enfoncé dans la tête ; 0 : porté par un mât, il garde toujours son ombre.
+var _globe_sunk := PackedByteArray()
 ## Boîtes d'un vivant, par maille, tant que le corps est mort : rendues s'il revit.
 var _alive := {}
 
@@ -294,13 +303,22 @@ func weather(
 		_organs.soak(soak)
 		if _fluff != null:
 			_fluff.set_shader_parameter("soak", soak)
-	_material.set_shader_parameter("water_y", maxf(water, -1e9))
-	_material.set_shader_parameter("squash", squash)
-	_material.set_shader_parameter("jolt", jolt)
+	# À l'égalité stricte : la valeur envoyée est toujours la vraie.
+	if water != _water_said:
+		_water_said = water
+		_material.set_shader_parameter("water_y", maxf(water, -1e9))
+	if squash != _squash_said:
+		_squash_said = squash
+		_material.set_shader_parameter("squash", squash)
+		if _fluff != null:
+			_fluff.set_shader_parameter("squash", squash)
+	if jolt != _jolt_said:
+		_jolt_said = jolt
+		_material.set_shader_parameter("jolt", jolt)
+		if _fluff != null:
+			_fluff.set_shader_parameter("jolt", jolt)
 	if _fluff != null:
-		_fluff.set_shader_parameter("squash", squash)
 		_fluff.set_shader_parameter("flow", air)
-		_fluff.set_shader_parameter("jolt", jolt)
 
 
 ## Retard des chairs et flexion des articulations, os par os (`locomotion/soft_flesh.gd`).
@@ -945,6 +963,15 @@ func sight(camera: Camera3D, pixels: float) -> void:
 		if cut != _globe_cut[i]:
 			_globe_cut[i] = cut
 			globe.mesh = _balls[cut]
+		if _globe_sunk[i] == 0:
+			continue
+		var shaded := globe.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if shaded != (shown > GLOBE_SHADE * (GLOBE_CALM if shaded else 1.0)):
+			globe.cast_shadow = (
+				GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				if shaded
+				else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			)
 
 
 ## Pose un globe et ses paupières sur l'os `bone` ; rend la place du globe au repos.
@@ -981,6 +1008,7 @@ func _eyeball(
 	_organs.pin(node, bone, place)
 	_globes.append(node)
 	_globe_cut.append(0)
+	_globe_sunk.append(int(bone == int(_data["head"]) and proud - sink < 0.0))
 	var cover := iris.duplicate() as ShaderMaterial
 	cover.set_shader_parameter("shell", 1.0)
 	# La paupière porte la peau : mêmes réglages, mêmes attributs que la joue autour.
