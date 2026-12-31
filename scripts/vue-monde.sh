@@ -4,7 +4,8 @@
 #         [--<drapeau d'un lot>=<valeur>, ex. --leaf-shade=off, passé tel quel au jeu]
 # Lieux : toundra, prairie, foret, ceux du banc (scripts/perf-open.sh). Vue : à hauteur d'œil (1,6 m) ;
 #   -sol : 0,8 m, penchée vers le sol ; -haut : 25 m au-dessus du sol.
-# --hour : jour (0,4), soir (1,5), nuit (2), aube (2,6), ou le nombre du jeu, 0 à 3. --weather : sec, pluie, neige, crue.
+# --hour : jour (0,4 : soleil à 27°), soir (0,9 : 11°), crepuscule (1,5 : soleil couché), nuit (2), aube (2,6), ou le nombre
+#   du jeu, 0 à 3. --weather : sec, pluie, neige, crue.
 # --cap : 0 au nord, 90 à l'est. --quality : 0 à 3 (« ultra »), le même qu'au banc.
 # Le vent est au même instant d'un lancement à l'autre : avant et après se comparent. Sans bêtes.
 # L'image est compressée à la fin (.jpg à la place du .png) ; un fichier GARDER-PNG dans le dossier garde le .png.
@@ -23,7 +24,7 @@ for a in "$@"; do
   esac
 done
 [ -n "$ESSAI" ] && MORE+=("--essai=${ESSAI#,}")
-case "$HOUR" in jour) HOUR=0.4 ;; soir) HOUR=1.5 ;; nuit) HOUR=2 ;; aube) HOUR=2.6 ;; esac
+case "$HOUR" in jour) HOUR=0.4 ;; soir) HOUR=0.9 ;; crepuscule) HOUR=1.5 ;; nuit) HOUR=2 ;; aube) HOUR=2.6 ;; esac
 case "${VIEW%%-*}" in
   toundra) at=24,23784 ;; prairie) at=41472,25500 ;; foret) at=44544,21000 ;;
   *) echo "VUE-MONDE: FAIL (lieu inconnu : $VIEW ; toundra, prairie ou foret)"; exit 2 ;;
