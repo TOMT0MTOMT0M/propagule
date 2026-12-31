@@ -56,6 +56,7 @@
 ## Entrer dans le monde ouvert
 
 - « Monde ouvert » : le globe, un des dix lieux, puis le monde continu à cet endroit (`game/open_door.gd`). Le jeu entier laisse sa place au monde ; un rideau couvre l'attente, environ 40 à 55 s sur la machine de Tom.
+- S'il y a déjà une vie sans lignée, une carte le dit avant le globe, avec son jour : « Retour » a la main, « Commencer une autre vie » continue. Une vie qui ne se lit plus n'est pas demandée.
 - « Reprendre le monde ouvert » : visible s'il y a une vie en cours. Une vie neuve copie l'ancienne à côté (`partie-monde.sav.ancienne`, puis `-2`, `-3`…) à sa première écriture.
 - Dans le monde : la souris est prise à l'ouverture ; Échap ou Start ouvre la pause (plus bas), d'où l'on revient au menu. La partie se garde en sortant.
 - `MONDE-OUVERT.cmd`, à la racine, y va droit, sans menu ni choix du lieu ; sa pause n'a pas « Menu principal ».

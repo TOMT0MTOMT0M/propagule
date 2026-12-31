@@ -425,6 +425,16 @@ func _go_open(resume: bool) -> void:
 	if resume:
 		OpenDoor.pass_through(get_tree(), {})
 		return
+	if OpenDoor.is_waiting() and not OpenDoor.is_world_spoiled():
+		var day := int(OpenDoor.OpenWorld.kept().get("day", 0))
+		_ask(LifeCards.replaced(day), {&"fresh": _go_new_world})
+		return
+	_go_new_world()
+
+
+## Une vie sans lignée : le globe, puis le monde ouvert. Celle d'avant sera copiée à côté.
+func _go_new_world() -> void:
+	_changing = true
 	_to_open = true
 	await _close_home()
 	await _choose_site()

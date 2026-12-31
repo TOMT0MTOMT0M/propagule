@@ -81,6 +81,7 @@ func _bare() -> void:
 		"older": _older_copy,
 		"unkept": _unkept_cell,
 		"closed": _closed_world,
+		"replaced": _replaced_world,
 	}
 	# Un passage coupé en route a pu laisser le disque bouché.
 	_block(DARTER, false)
@@ -421,6 +422,40 @@ func _closed_world() -> void:
 	await process_frame
 	await _menu()
 	_check("told once", current_scene._ui.screen == &"home")
+
+
+## « Monde ouvert » quand une vie y attend : rien ne la remplace sans un avis.
+func _replaced_world() -> void:
+	_clean()
+	OpenWorld.plain(OpenWorld.SAVE).write(OpenWorld.OpenSave.parted(_life({"id": "a"})))
+	var before := _all()
+	var game := await _home()
+	await _choose("Monde ouvert")
+	await _wait(0.5)
+	_check("a card before the globe", game._ui.screen == &"result" and not game._to_open)
+	_check("it is told", _shows(game._ui.root(), "Une vie t'attend déjà"))
+	var on := root.gui_get_focus_owner()
+	_check("the way back has the hand", on is Button and _words(on) == "Retour")
+	await _press(KEY_ENTER)
+	await _wait(0.5)
+	_check("back to the menu", game._ui.screen == &"home" and not game._changing)
+	await _choose("Monde ouvert")
+	await _wait(0.5)
+	await _choose("Commencer une autre vie")
+	await _on_the_globe(game)
+	_check("then the globe", game._to_open)
+	_check("nothing has moved yet", _all() == before)
+	_clean()
+	game = await _home()
+	await _choose("Monde ouvert")
+	await _on_the_globe(game)
+	_check("no life waits: straight to the globe", game._to_open)
+
+
+func _on_the_globe(game: Node) -> void:
+	await _until(func() -> bool: return game._stage != null and "world_seed" in game._stage)
+	await _until(func() -> bool: return game._stage.is_planet_ready() and not game._changing)
+	await _wait(1.0)
 
 
 func _refusal_told(what: String, words: String) -> void:
