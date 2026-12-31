@@ -19,6 +19,12 @@
 
 La géométrie de la peau, le motif et les creux sont calculés en Rust (`creature_mesh`), dans un fil (`grow_skin`, `skin_ready`, `take_skin`).
 
+### Shaders de la peau
+
+- `skin.gdshader` : la peau en jeu. Ni `discard` ni réglage de construction : la carte peut écarter un pixel caché avant de le calculer.
+- `skin_build.gdshader` : la même, avec `SKIN_BUILD` : la peau qui gagne le corps dans l'éditeur (voir [la construction](creatures-construction.md)).
+- `skin_body.gdshaderinc` (réglages, `vertex`, fonctions) et `skin_pixel.gdshaderinc` (contenu de `fragment`) : le code commun. Toute retouche de la peau se fait là. Deux fichiers et non un : Godot 4.8 n'inclut pas deux fois le même, et ne le dit pas.
+
 ### Shaders des poils, des organes et du bruit
 
 - `appendage.gdshader` : crins, antennes, crête, branchies, tige et filaments du leurre, barbillons. Appelé par `organs.gd` (`material`), une matière par sorte de pièce. Réglages : `sway` (balancement), `droop` (chute), `raise` (dressé ou couché), `give` (part de la traîne suivie), `ribs` et `ragged` (rayons et bord entaillé d'une voile), `glow`. Limites : le balancement est une onde fixe, le vent n'agit que par `lag`, le même pour toutes les pièces du corps ; un ruban sans `ribs` est éclairé selon sa pousse, pas selon sa face.
