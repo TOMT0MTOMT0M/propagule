@@ -9,7 +9,7 @@ Reprise sur ordre de Tom, **pour l'optimisation seulement** ; arrêt complet qua
 - **Attendu de `dir-monde`** : le tri de l'herbe (spec 029), puis l'ombre du feuillage. Chacun se mesure en toundra et en forêt, avec témoin, puis en course pour les images longues.
 - **Tout se mesure dans le monde ouvert** (décision 291) : plus aucune mesure sur la rive.
 - **Après « paquet 1 réuni »** : ronde, monde ouvert et banc des troupeaux en « ultra » et en « élevé » (chiffres demandés par `dir-creatures` dans la file), puis le lot `1-profils`.
-- **Pas couvert** : la nuit, la pluie, un lac dans la vue ; 4 à 5 ms par image entre les scripts et le rendu, non attribuées.
+- **Pas couvert** : la nuit, la pluie, un lac dans la vue ; 6 à 7 ms par image entre les scripts et le rendu, non attribuées.
 
 ## État au 27/12/2026, 10 h : journée close
 

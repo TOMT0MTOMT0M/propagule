@@ -186,7 +186,9 @@ Quatre fois moins de pixels ne la rend pas moins chère. Il faut envoyer moins d
 
 #### Temps des scripts (toundra, 19 h 07)
 
-Profileur du moteur pendant 164 images, 12 bêtes et le joueur (`toundra-scripts`). Il ralentit un peu ce qu'il mesure. **8,1 ms de GDScript par image sur le fil principal**, appels à Rust compris ; la sonde en compte 12 à 13 entre le début de l'image et le rendu, donc 4 à 5 ms restent au moteur ou ne sont pas attribuées.
+Profileur du moteur pendant 164 images, 12 bêtes et le joueur (`toundra-scripts`). Il ralentit un peu ce qu'il mesure. **6,2 ms de GDScript par image sur le fil principal**, appels à Rust compris ; la sonde en compte 12 à 13 entre le début de l'image et le rendu, donc 6 à 7 ms restent au moteur ou ne sont pas attribuées.
+
+Corrigé le 31/12 à 19 h 25 (trouvé par `dir-jeu`) : le profileur laisse dans le temps propre d'une fonction ce que coûte son appel à `super()`, qui se comptait donc deux fois. La première version disait 8,1 ms. Six fonctions sont touchées, dont `landscape_stage.gd` `_process` et `herd_stance.gd` `advance`.
 
 | Poste (temps total, appels compris) | ms par image | À qui |
 |---|---|---|
@@ -194,8 +196,8 @@ Profileur du moteur pendant 164 images, 12 bêtes et le joueur (`toundra-scripts
 | dont mener les 12 corps (`_drive`) | 3,10, soit 0,26 par bête | `dir-creatures` |
 | Avancer un corps, `creature.gd` `advance`, 13 corps | 2,82, soit 0,22 par corps | `dir-creatures` |
 | dont la pose, `rig.gd` `advance` | 1,34 (Rust : 1,30) | `dir-creatures` |
-| Lumière et paysage, `landscape_stage.gd` `_process` | 1,22 | `dir-monde` |
-| Herbe qui suit l'œil, `open_cover.gd` `follow` | 0,95 | `dir-monde` |
+| Paysage, `landscape_stage.gd` `_process` | 1,22 | `dir-monde` |
+| dont l'herbe qui suit l'œil, `open_cover.gd` `follow` | 0,95 | `dir-monde`, `dir-jeu` |
 | Eau remuée, `water_stir.gd` | 0,30 | `dir-monde` |
 | Lacs, `open_lakes.gd` | 0,26 | `dir-monde` |
 | Caméra | 0,21 | `dir-jeu` |
@@ -205,11 +207,11 @@ Les deux autres lieux, relevés à 19 h 15 (`lieux-1-prairie-scripts`, `lieux-2-
 | ms par image | Toundra | Prairie | Forêt |
 |---|---|---|---|
 | Bêtes menées | 12 | 15 | 10 |
-| GDScript, fil principal | 8,1 | 9,6 | 9,1 |
+| GDScript, fil principal | 6,2 | 7,5 | 7,4 |
 | Troupeaux, `follow` | 4,05 | 5,47 | 3,24 |
 | dont par bête menée (`_drive`) | 0,26 | 0,30 | 0,26 |
-| Lumière et paysage | 1,22 | 1,28 | 1,10 |
-| Herbe qui suit l'œil | 0,95 | 1,01 | 0,89 |
+| Paysage | 1,22 | 1,28 | 1,10 |
+| dont l'herbe qui suit l'œil | 0,95 | 1,01 | 0,89 |
 
 **Le coût des scripts suit surtout le nombre de bêtes menées** : environ 0,3 ms chacune.
 
