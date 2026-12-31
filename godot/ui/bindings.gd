@@ -87,24 +87,13 @@ static func actions() -> Array:
 	return _defaults.keys()
 
 
-## Change la touche d'une action ; celle qui l'avait dans le même groupe reprend l'ancienne.
-static func rebind_key(group: String, action: String, code: Key) -> void:
-	var old := key_of(action)
-	for entry: Array in GROUPS[group]:
-		if entry[0] != action and key_of(entry[0]) == code:
-			_store("keys", entry[0], old)
-	_store("keys", action, code)
-	apply()
+## Change la touche d'une action ; celle qui l'avait reprend l'ancienne.
+static func rebind_key(action: String, code: Key) -> void:
+	_give("keys", action, int(code))
 
 
-static func rebind_pad(group: String, action: String, event: InputEvent) -> void:
-	var made := _pack(event)
-	var old := _pad_pack(action)
-	for entry: Array in GROUPS[group]:
-		if entry[0] != action and _pad_pack(entry[0]) == made and not old.is_empty():
-			_store("pads", entry[0], old)
-	_store("pads", action, made)
-	apply()
+static func rebind_pad(action: String, event: InputEvent) -> void:
+	_give("pads", action, _pack(event))
 
 
 static func restore() -> void:
@@ -204,6 +193,42 @@ static func _put_pad(action: String, packed: Array) -> void:
 		made.axis_value = float(packed[2])
 	made.device = -1
 	InputMap.action_add_event(action, made)
+
+
+## Donne `wanted` à `action`. « Avancer » sert dans l'eau et à terre : on cherche qui l'avait dans
+## tous ses groupes, pas seulement dans celui qu'on lit. Celle qui la perd reprend l'ancienne, et la
+## cherche à son tour dans les siens. `moved` : une action ne bouge qu'une fois.
+static func _give(
+	section: String, action: String, wanted: Variant, moved: Array[String] = []
+) -> void:
+	var old: Variant = _shown(section, action)
+	if old == wanted:
+		return
+	moved.append(action)
+	_store(section, action, wanted)
+	apply()
+	for other in _rivals(action):
+		if other not in moved and _shown(section, other) == wanted and old != null:
+			_give(section, other, old, moved)
+
+
+## Les actions qui partagent au moins un groupe avec celle-ci.
+static func _rivals(action: String) -> Array[String]:
+	var found: Array[String] = []
+	for group: String in GROUPS:
+		var names: Array = GROUPS[group].map(func(entry: Array) -> String: return entry[0])
+		if action in names:
+			for other: String in names:
+				if other != action and other not in found:
+					found.append(other)
+	return found
+
+
+## Ce que le menu montre pour cette action, ou `null`.
+static func _shown(section: String, action: String) -> Variant:
+	if section == "keys":
+		return key_of(action) if key_of(action) != 0 else null
+	return _pad_pack(action) if not _pad_pack(action).is_empty() else null
 
 
 static func _pad_pack(action: String) -> Array:

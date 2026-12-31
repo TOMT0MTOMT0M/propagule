@@ -4,7 +4,7 @@
 
 ## Ce que ça fait
 
-- **Touches réassignables** (options, « Touches », onglets « Dans l'eau » et « Sur la rive ») : clavier et manette. Une touche déjà prise dans le même groupe est échangée. « Rétablir par défaut ». Échap ou Start annule l'attente (décision 49). « Crier » n'y est plus proposé jusqu'à la [spec 041](../specs/041-se-montrer.md) ; sa touche (V, Y) et le réglage enregistré marchent encore sur la rive.
+- **Touches réassignables** (options, « Touches », onglets « Dans l'eau » et « Sur la rive ») : clavier et manette. Une touche déjà prise est échangée : celle qui l'avait reprend l'ancienne. « Avancer » et les trois autres sens servent dans l'eau et à terre : l'échange se cherche dans les deux onglets, même quand un seul est montré, et peut passer par plusieurs gestes (« Bondir » sur Z à terre : « Avancer » prend Espace, et « Effort », dans l'eau, prend Z). « Rétablir par défaut ». Échap ou Start annule l'attente (décision 49). « Crier » n'y est plus proposé jusqu'à la [spec 041](../specs/041-se-montrer.md) ; sa touche (V, Y) et le réglage enregistré marchent encore sur la rive.
 - **Guide de la rive** : les phrases et les pastilles montrent la touche réellement assignée, clavier ou manette selon le dernier périphérique utilisé.
 - **Sons** branchés sur l'ambiance : faune selon la graine, neige creusée et projetée, plongeon et première inspiration, atterrissage, s'ébrouer, ailes (claquement, battement, plané), souffle selon l'effort, mâcher, boire, se coucher, pas sur la pierre.
 - Aussi dans ce commit : réglages d'image appliqués à la rive, cadrage plus stable en virage, nuits d'aurore plus claires.
@@ -25,6 +25,8 @@
 ## Lancer
 
 `godot --path godot -- --start=creature`.
+
+Preuve des touches, sans fenêtre : `godot --headless --path godot --script res://ui/bindings_proof.gd`, avec un `APPDATA` d'essai dont le dossier porte `touches` dans son nom ; `BINDINGS: PASS`. Elle passe par le vrai menu et refuse toute entrée écoutée par deux gestes d'un même onglet. Ce que l'eau et la terre partagent exprès (Espace et A : effort et bond ; RT : effort et course ; E et X : Kyste et manger ; Y : division et cri) est écrit dans sa liste `WANTED`.
 
 ## Limites et non vérifié
 
