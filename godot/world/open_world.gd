@@ -299,6 +299,7 @@ func _wake(saved: Dictionary) -> void:
 	# Un pont compilé avant la planète 8 ne connaît pas ce cap.
 	if ground.source.has_method("home_heading"):
 		heading = float(ground.source.call("home_heading", _site))
+	_check_place(saved)
 	if options.has("at"):
 		var parts: PackedStringArray = options["at"].split(",")
 		at = Vector2(float(parts[0]), float(parts[1]))
@@ -420,6 +421,23 @@ func _wake(saved: Dictionary) -> void:
 	if options.has("debug") and _pilot == null:
 		_debug = load("res://world/debug/debug_menu.gd").new(self)
 		add_child(_debug)
+
+
+## Une place gardée qui n'est nulle part (`OpenSave.is_somewhere`) s'oublie, et se dit. Comme pour une
+## vie d'une autre planète (`_moved`), ce qui tient au lieu repart à neuf, la règle ramène au gîte de
+## naissance, réveillé et sec, et l'ancien fichier est copié avant la première écriture.
+func _check_place(saved: Dictionary) -> void:
+	var told := {}
+	for key in OpenSave.PLACE:
+		if saved.has(key):
+			told[key] = saved[key]
+	if told.is_empty() or OpenSave.is_somewhere(told):
+		return
+	push_warning("OPEN WORLD: no such place in %s, back to the birthplace: %s" % [_save, told])
+	for key: String in told:
+		saved.erase(key)
+	_moved = planet()
+	_crowded = true
 
 
 ## Pose tout le sol autour d'une place du repère de Godot, sans compter le temps.
