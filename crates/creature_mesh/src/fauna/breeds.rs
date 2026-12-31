@@ -398,14 +398,15 @@ pub(super) const BREEDS: &[Breed] = &[
             (7_500, 130_000),
         ),
         spine: &[
-            (850, -420, 82),
-            (856, -250, 116),
-            (848, -20, 122),
-            (824, 200, 141),
-            (848, 372, 114),
+            // Une gazelle : dos droit, ventre rentré, encolure fine et haute.
+            (850, -420, 78),
+            (858, -250, 106),
+            (850, -20, 110),
+            (818, 200, 146),
+            (848, 372, 108),
         ],
-        neck: &[(948, 474, 86), (1_082, 556, 62), (1_200, 612, 54)],
-        skull: 60,
+        neck: &[(958, 462, 76), (1_105, 542, 53), (1_230, 602, 47)],
+        skull: 55,
         droop: -420,
         tail: SCUT,
         legs: &[
@@ -437,20 +438,21 @@ pub(super) const BREEDS: &[Breed] = &[
             (2_000, 120_000),
         ),
         spine: &[
-            (880, -430, 78),
-            (885, -250, 104),
-            (862, 0, 118),
-            (815, 230, 152),
-            (845, 400, 118),
+            // Un lévrier : coffre profond, taille très rentrée, reins voûtés, tête portée en avant.
+            (840, -430, 74),
+            (905, -260, 98),
+            (890, 0, 100),
+            (800, 230, 162),
+            (842, 400, 114),
         ],
-        neck: &[(950, 510, 88), (1_050, 600, 74)],
-        skull: 80,
+        neck: &[(930, 520, 80), (1_015, 635, 62)],
+        skull: 70,
         droop: -180,
         tail: &[
-            (850, -520, 34),
-            (720, -610, 30),
-            (560, -660, 24),
-            (420, -700, 13),
+            (800, -520, 30),
+            (640, -620, 24),
+            (480, -720, 18),
+            (380, -830, 10),
         ],
         legs: &[
             on(-380, (800, 92), 100, PAW_HIND),
@@ -616,8 +618,9 @@ pub(super) const BREEDS: &[Breed] = &[
             (915, 210, 160),
             (970, 350, 122),
         ],
-        neck: &[(1_120, 445, 88), (1_290, 530, 66), (1_440, 600, 56)],
-        skull: 62,
+        // Girafe, gérénuk : un cou aussi long que le tronc.
+        neck: &[(1_200, 420, 78), (1_480, 492, 52), (1_750, 550, 42)],
+        skull: 49,
         droop: -380,
         tail: &[
             (720, -440, 30),
@@ -686,12 +689,12 @@ pub(super) const BREEDS: &[Breed] = &[
         name: "wallower",
         drawn: true,
         stature: Massive,
-        // Hippopotame nain 180 à 270 kg, commun 1 300 à 3 000.
+        // Hippopotame nain 160 à 275 kg, commun 1 300 à 3 000.
         life: life(
             GRAZES,
             (MARSH | WATER | JUNGLE | SAVANNA, COLD | DESERT),
             (8, 34),
-            (90_000, 6_000_000),
+            (80_000, 6_000_000),
         ),
         spine: &[
             (650, -540, 190),
@@ -765,12 +768,13 @@ pub(super) const BREEDS: &[Breed] = &[
         name: "strider",
         drawn: true,
         stature: Biped,
-        // Vélociraptor environ 15 kg, Deinonychus 60 à 100, Utahraptor 300 à 500 : fossiles, masses estimées.
+        // Vélociraptor environ 15 kg, Deinonychus 60 à 100, Utahraptor 300 à 500 : fossiles, masses
+        // estimées. Au-delà de 400 kg, ses os demandent des cuisses qui ne sont plus les siennes.
         life: life(
             HUNTS,
             (OPEN | DRY | JUNGLE | ASH, NOWHERE),
             (28, 63),
-            (7_500, 1_000_000),
+            (7_500, 400_000),
         ),
         spine: &[
             (800, -220, 132),
@@ -811,7 +815,7 @@ pub(super) const BREEDS: &[Breed] = &[
             EATS_ALL,
             (OPEN | DRY | JUNGLE, WATER),
             (34, 63),
-            (10_000, 300_000),
+            (10_000, 160_000),
         ),
         spine: &[
             (818, -330, 96),
@@ -851,7 +855,7 @@ pub(super) const BREEDS: &[Breed] = &[
             EATS_ALL,
             (OPEN | DRY | FOREST | JUNGLE, WATER),
             (10, 42),
-            (12_000, 460_000),
+            (12_000, 160_000),
         ),
         spine: &[
             (700, -200, 118),
@@ -1419,7 +1423,7 @@ pub(super) const BREEDS: &[Breed] = &[
             NIBBLES,
             (OPEN | DRY | FOREST, ICE | WATER),
             (30, 63),
-            (2_500, 180_000),
+            (2_500, 160_000),
         ),
         spine: &[
             (530, -190, 162),
@@ -1938,12 +1942,13 @@ pub(super) const BREEDS: &[Breed] = &[
         name: "hellbender",
         drawn: true,
         stature: Squat,
-        // Ménopome 1,5 à 2,5 kg, salamandre géante jusqu'à 50.
+        // Ménopome 1,5 à 2,5 kg, salamandre géante jusqu'à 50. Au-delà de 12, ses os à terre demanderaient
+        // des cuisses hors de son bâti : les plus grandes ne quittent guère l'eau.
         life: life(
             HUNTS,
             (WET | JUNGLE | FOREST, ICE | TUNDRA | DRY),
             (0, 34),
-            (750, 100_000),
+            (750, 12_000),
         ),
         spine: &[
             (128, -430, 72),
@@ -2121,7 +2126,8 @@ pub(super) const BREEDS: &[Breed] = &[
     // Ailées : planeur à quatre pattes, coureur ailé, long bec.
     Breed {
         name: "glider",
-        drawn: true,
+        // Six membres : aucun vertébré n'en a (décision 301).
+        drawn: false,
         stature: Winged,
         // Colugo 1 à 2 kg ; aucun animal n'a quatre pattes et des ailes. Plafond : le plus lourd oiseau volant. [E]
         life: life(
@@ -2214,7 +2220,8 @@ pub(super) const BREEDS: &[Breed] = &[
         skull: 62,
         droop: -320,
         tail: &[(650, -420, 60), (610, -540, 20)],
-        legs: &[on(-60, (760, 84), 92, BIRD)],
+        // Des pattes écartées : un pélican se dandine.
+        legs: &[on(-60, (760, 100), 92, BIRD)],
         arms: false,
         foot: Foot::Digitigrade,
         posture: Zigzag,
@@ -2363,6 +2370,15 @@ const LURKERS: &[Breed] = &[
 
 /// La bête à sabots de la Coureuse, telle qu'avant la spec 045.
 const SHORE_COURSER: &Breed = &Breed {
+    spine: &[
+        (850, -420, 82),
+        (856, -250, 116),
+        (848, -20, 122),
+        (824, 200, 141),
+        (848, 372, 114),
+    ],
+    neck: &[(948, 474, 86), (1_082, 556, 62), (1_200, 612, 54)],
+    skull: 60,
     legs: &[
         on(-360, (800, 98), 100, SHORE_HOOF_HIND),
         on(300, (750, 92), 100, HOOF_FORE),
@@ -2370,16 +2386,65 @@ const SHORE_COURSER: &Breed = &Breed {
     ..BREEDS[0]
 };
 
+/// Le chien de la Coureuse, tel qu'avant la spec 045, pour la même raison.
+const SHORE_HOUND: &Breed = &Breed {
+    spine: &[
+        (880, -430, 78),
+        (885, -250, 104),
+        (862, 0, 118),
+        (815, 230, 152),
+        (845, 400, 118),
+    ],
+    neck: &[(950, 510, 88), (1_050, 600, 74)],
+    skull: 80,
+    tail: &[
+        (850, -520, 34),
+        (720, -610, 30),
+        (560, -660, 24),
+        (420, -700, 13),
+    ],
+    ..BREEDS[1]
+};
+
+/// Le pélican du chasseur volant, tel qu'avant la spec 045 : pattes moins écartées.
+const SHORE_PELICAN: &Breed = &Breed {
+    legs: &[on(-60, (760, 84), 92, BIRD)],
+    ..BREEDS[BREEDS.len() - 1]
+};
+
 /// Les bâtis d'un chasseur de la rive : ceux du monde qui vont à son genre.
 pub(super) fn hunting(kind: HunterKind) -> Vec<&'static Breed> {
     let named = |names: &[&str]| BREEDS.iter().filter(|b| names.contains(&b.name)).collect();
     match kind {
         HunterKind::Runner => {
-            let mut found = vec![SHORE_COURSER];
-            found.extend(named(&["hound", "stalker", "prowler"]) as Vec<_>);
+            let mut found = vec![SHORE_COURSER, SHORE_HOUND];
+            found.extend(named(&["stalker", "prowler"]) as Vec<_>);
             found
         }
         HunterKind::Ambush => LURKERS.iter().collect(),
-        HunterKind::Sky => named(&["glider", "soarer", "pelican"]),
+        HunterKind::Sky => {
+            let mut found: Vec<_> = named(&["glider", "soarer"]);
+            found.push(SHORE_PELICAN);
+            found
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::breed_as_read;
+
+    /// Spec 045, règle 1 : le pied sur le fémur, tarse compris, d'un sabot léger et d'un sabot lourd.
+    #[test]
+    fn a_hoofed_foot_has_a_real_length() {
+        let light = [
+            "courser", "camelid", "browser", "sloper", "grazer", "duiker",
+        ];
+        let both = light.map(|b| (b, 1_100..=1_350)).into_iter();
+        for (breed, wanted) in both.chain([("hulk", 750..=1_000)]) {
+            let [femur, _, foot] = breed_as_read(breed).unwrap().hind;
+            let share = foot * 1_000 / femur;
+            assert!(wanted.contains(&share), "{breed}: {share}");
+        }
     }
 }

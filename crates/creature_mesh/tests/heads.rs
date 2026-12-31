@@ -169,12 +169,13 @@ fn a_player_body_never_wears_a_head() {
     );
 }
 
-/// Les bêtes d'un bâti nommé.
+/// Les bêtes d'un bâti nommé, de la taille du joueur ; la salamandre géante est toujours plus petite que lui.
 fn named(breed: &str, seeds: u64) -> Vec<Species> {
+    let level = if breed == "hellbender" { -1 } else { 0 };
     let player = Reference::of(&families::fan_wing().unwrap());
     let made = (0..seeds).filter_map(|seed| {
         let climate = Climate::draw(Habitat::Savanna, &mut SplitMix64::new(seed));
-        species_of(breed, seed, None, climate, 0, &player)
+        species_of(breed, seed, None, climate, level, &player)
     });
     made.collect()
 }
@@ -183,7 +184,12 @@ fn named(breed: &str, seeds: u64) -> Vec<Species> {
 #[test]
 fn each_front_gives_its_own_head() {
     let mut all = world_species();
-    for (breed, seeds) in [("newt", 500), ("hellbender", 120), ("burrower", 60)] {
+    for (breed, seeds) in [
+        ("newt", 500),
+        ("hellbender", 120),
+        ("burrower", 60),
+        ("hound", 120),
+    ] {
         all.extend(named(breed, seeds));
     }
     let mut seen = std::collections::HashMap::<&str, usize>::new();
@@ -295,7 +301,7 @@ fn the_head_follows_the_plan() {
     ];
     for breed in hoofs.into_iter().chain(clawed) {
         let hoof = hoofs.contains(&breed);
-        let seeds = if hoof { 60 } else { 300 };
+        let seeds = if hoof { 60 } else { 400 };
         for species in named(breed, seeds).iter().filter(|s| s.front.is_skull()) {
             let kind = face(&species.recipe).unwrap().kind;
             let cat = !hoof

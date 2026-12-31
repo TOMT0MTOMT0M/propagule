@@ -5,7 +5,7 @@
 //! donc possible, et rare : c'est alors ce que la bête a d'étrange.
 
 use super::breeds::{Breed, BREEDS};
-use super::SpeciesTraits;
+use super::{SpeciesTraits, Stature};
 use crate::habitat::Habitat;
 use crate::species::Cover;
 
@@ -63,12 +63,16 @@ pub(crate) struct Life {
 
 /// Bâtis qu'un niveau offre au moins : sous ce nombre, les plus proches de sa bande s'y ajoutent.
 pub const LEAST_BREEDS: usize = 6;
-/// Part commune à deux plages de masse pour qu'elles se touchent : de quoi régler une bête, en %.
-const LEAST_SHARED_PC: u64 = 120;
+/// Le haut de la part commune à deux plages de masse, en % de son bas, pour qu'elles se touchent. En dessous,
+/// le bâti est au bout de sa plage, et presque toutes ses bêtes sont trop faibles ou trop fortes pour le niveau.
+const LEAST_SHARED_PC: u64 = 150;
 /// À partir de cette part de chair, on mange un peu de tout, puis de la chair d'abord. Les bornes des
 /// régimes de `core_sim` : brouteur et petite proie jusqu'à 16, omnivore de 16 à 40, le reste au-delà.
 const MIXED: u8 = 17;
 const FLESH: u8 = 40;
+/// Sous ce poids, un bâti est à contre-emploi : un tirage sur tant y tombe, au plus.
+const LEAST_FARE: u32 = 6;
+const ODDS: u32 = 49;
 /// 2^64 sur le nombre d'or.
 const GOLDEN: u64 = 0x9E37_79B9_7F4A_7C15;
 /// Un bâti attendu dans si peu de milieux est un spécialiste.
@@ -100,10 +104,15 @@ impl Niche {
         }
     }
 
+    /// Le poids de ce bâti à ce régime.
+    fn fare(&self, breed: &Breed) -> u32 {
+        breed.life.fare[usize::from(self.flesh >= MIXED) + usize::from(self.flesh >= FLESH)]
+    }
+
     /// Le poids de ce bâti ; `anywhere` : sans regarder le milieu.
     fn weight(&self, breed: &Breed, anywhere: bool) -> u32 {
         let life = &breed.life;
-        let fare = life.fare[usize::from(self.flesh >= MIXED) + usize::from(self.flesh >= FLESH)];
+        let fare = self.fare(breed);
         let here = land(self.habitat);
         let home = match () {
             _ if anywhere => 1,
@@ -132,6 +141,14 @@ impl Niche {
         fare * home * pace * shell
     }
 
+    /// Un bâti de cette stature, que ce niveau offre, peut-il naître dans ce milieu ?
+    pub fn houses(stature: Stature, (band_g, habitat): ((u64, u64), Habitat)) -> bool {
+        let here = land(habitat);
+        let (kin, _) = offered(band_g);
+        kin.iter()
+            .any(|b| b.stature == stature && b.life.never & here == 0)
+    }
+
     /// Le bâti de cette graine, parmi ceux que son niveau offre ([`offered`]).
     pub fn breed(&self, seed: u64) -> &'static Breed {
         let (kin, _) = offered(self.band_g);
@@ -139,11 +156,23 @@ impl Niche {
         if weights.iter().all(|w| *w == 0) {
             weights = kin.iter().map(|b| self.weight(b, true)).collect();
         }
+        // À contre-emploi, une bête sur cinquante au plus, même quand presque aucun bâti ne va à ce régime.
+        let odd = |b: &Breed| self.fare(b) < LEAST_FARE;
+        let (mut fit, mut misfit) = (0, 0);
+        for (breed, weight) in kin.iter().zip(&weights) {
+            *(if odd(breed) { &mut misfit } else { &mut fit }) += weight;
+        }
+        if fit > 0 {
+            let more = (misfit * ODDS).div_ceil(fit).max(1);
+            for (breed, weight) in kin.iter().zip(&mut weights) {
+                *weight *= if odd(breed) { 1 } else { more };
+            }
+        }
         let whole: u32 = weights.iter().sum();
         // Les graines d'une partie se suivent d'une espèce à l'autre : une suite de Weyl les étale sur tous les
         // bâtis, là où un tirage au sort répéterait les mêmes.
         let place = seed.wrapping_mul(GOLDEN) >> 32;
-        let mut left = (place * u64::from(whole) >> 32) as u32;
+        let mut left = ((place * u64::from(whole)) >> 32) as u32;
         for (breed, weight) in kin.iter().zip(weights) {
             if left < weight {
                 return breed;
@@ -182,4 +211,80 @@ pub(crate) fn offered(band_g: (u64, u64)) -> (Vec<&'static Breed>, usize) {
         kin.extend(others.into_iter().take(LEAST_BREEDS - touching));
     }
     (kin, touching)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Règle 2 : régimes, milieux, allure et masses, tous remplis et sensés.
+    #[test]
+    fn every_breed_declares_its_life() {
+        for breed in BREEDS {
+            let (life, name) = (&breed.life, breed.name);
+            assert!(life.fare.iter().all(|w| (1..=100).contains(w)), "{name}");
+            assert!(
+                life.fare.contains(&100) || life.fare.contains(&70),
+                "{name}"
+            );
+            assert!(life.home != 0 && life.home & life.never == 0, "{name}");
+            assert!(life.pace.0 < life.pace.1 && life.pace.1 <= 63, "{name}");
+            let (low, high) = life.mass_g;
+            assert!(low * 4 <= high && low >= 400, "{name}");
+            let winged = breed.stature == super::super::Stature::Winged;
+            assert!(!winged || high <= 20_000, "{name}");
+            assert!(
+                breed.legs.len() != 1 || name == "strider" || high <= 160_000,
+                "{name}"
+            );
+        }
+    }
+
+    /// Règle 3 : impossible, inattendu, ordinaire.
+    #[test]
+    fn the_niche_weighs_the_draw() {
+        let count = |flesh: u8, habitat, of: &dyn Fn(&Breed) -> bool| {
+            let niche = Niche {
+                habitat,
+                speed: 40,
+                defence: 20,
+                flesh,
+                band_g: (6_000, 60_000),
+            };
+            (0..20_000).filter(|seed| of(niche.breed(*seed))).count()
+        };
+        let hoofed = |b: &Breed| b.life.fare == GRAZES;
+        let hunter = |b: &Breed| b.life.fare == HUNTS;
+        for habitat in [Habitat::Savanna, Habitat::Taiga, Habitat::Rainforest] {
+            assert!(
+                (1..=600).contains(&count(55, habitat, &hoofed)),
+                "{habitat:?}"
+            );
+            assert!(
+                (1..=600).contains(&count(2, habitat, &hunter)),
+                "{habitat:?}"
+            );
+            assert!(count(55, habitat, &hunter) > 8_000, "{habitat:?}");
+        }
+        let named = |name: &'static str| move |b: &Breed| b.name == name;
+        assert_eq!(count(20, Habitat::Ice, &named("tatou")), 0);
+        assert!(count(20, Habitat::Savanna, &named("tatou")) > 0);
+    }
+
+    /// Règle 5 : six bâtis au moins à chaque niveau, quel que soit le joueur, et seulement ceux dont la masse
+    /// touche la bande quand ils suffisent.
+    #[test]
+    fn a_level_offers_the_breeds_of_its_mass() {
+        for kg in [2, 5, 15, 40, 100, 230, 600, 3_000u64] {
+            for (low, high) in [(20, 60), (70, 180), (250, 800)] {
+                let band = (kg * 10 * low, kg * 10 * high);
+                let (kin, touching) = offered(band);
+                assert!(kin.len() >= LEAST_BREEDS, "{kg} kg, {band:?}");
+                let own = kin.iter().filter(|b| shared(&b.life, band).is_some());
+                assert_eq!(own.count(), touching, "{kg} kg, {band:?}");
+                assert!(kin.len() == touching || kin.len() == LEAST_BREEDS);
+                assert!(kin.iter().all(|b| b.drawn));
+            }
+        }
+    }
 }

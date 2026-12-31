@@ -251,7 +251,13 @@ pub fn broken(s: &Species, m: &Measures, bounds: Bounds) -> Vec<Broken> {
     let walker = m.legs == 4 && s.posture.is_upright();
     let note = bounds == Bounds::Note;
     let digs = matches!(s.stature, Stature::Digger | Stature::Armoured);
-    let least = if digs && !note { 7.0 } else { 8.0 };
+    // Les quatre bâtis plus bas sur pattes que tout mammifère mesuré, comme au tirage (`fauna/anatomy.rs`).
+    let least = match s.breed {
+        "otter" | "tatou" | "wallower" if bounds == Bounds::Redrawn => 5.0,
+        "tortoise" if bounds == Bounds::Redrawn => 0.0,
+        _ if digs && !note => 7.0,
+        _ => 8.0,
+    };
     let hoofed = m.foot == Foot::Unguligrade;
     let sprawled = !s.posture.is_upright();
     let hit = |rule: &Broken| match rule {

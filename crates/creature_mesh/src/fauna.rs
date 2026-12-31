@@ -11,6 +11,7 @@
 //!
 //! Fonctions pures : même graine, mêmes octets. Toutes les constantes sont à régler.
 
+mod anatomy;
 mod arthropods;
 mod breeds;
 mod frame;
@@ -902,6 +903,7 @@ const SHIN: i32 = 62;
 /// Doigts d'un pied : au moins, puis combien de choix.
 const SPREAD_TOES: (u8, i32) = (2, 3);
 
+pub(crate) use anatomy::Fault;
 use arthropods::Kin;
 use breeds::Breed;
 pub use frame::AsRead;
@@ -958,6 +960,8 @@ struct Sketch {
     poise: i32,
     /// Le bâti d'une espèce du monde ou d'un chasseur.
     frame: Option<Frame>,
+    /// Le même avant le trait franc, pour l'ôter ([`Sketch::calmed`]).
+    bare: Option<Frame>,
 }
 
 pub(crate) fn pick<T: Copy>(rng: &mut SplitMix64, from: &[T]) -> T {
@@ -1134,6 +1138,7 @@ impl Sketch {
             tread: 30,
             poise: 0,
             frame: None,
+            bare: None,
         }
     }
 
@@ -1200,6 +1205,7 @@ impl Sketch {
             pick(rng, &quirks)
         };
         let place = rng.range(0, 100);
+        s.bare = Some(frame.clone());
         s.quirk = Some((quirk, place));
         match quirk {
             Quirk::Ballast => frame.fatten(place),
@@ -1251,6 +1257,38 @@ impl Sketch {
         self.stands(&body, &c, t.mass_g).then_some(recipe)
     }
 
+    /// La même bête rapprochée de son bâti (spec 045, règle 7) : sans trait franc, ses proportions propres
+    /// ramenées de `percent`, et avec elles ce que le milieu et la force y changent.
+    fn calmed(&mut self, percent: i32) {
+        let Some(mut own) = self.bare.take() else {
+            return;
+        };
+        // Un mille-pattes sans anneaux est un tuyau : lui garde les siens.
+        if percent == 0 || own.breed.is_pointed() {
+            return;
+        }
+        let mut read = Frame::of(own.breed);
+        read.shape(self.trunk);
+        own.toward(&read, percent);
+        let near = |own: &mut i32, to: i32| *own += (to - *own) * percent / 100;
+        near(&mut self.clearance, own.clearance);
+        let fit = &mut self.fit;
+        for own in [
+            &mut fit.fat,
+            &mut fit.stretch,
+            &mut fit.limbs,
+            &mut fit.brawn,
+            &mut fit.trunk.0,
+            &mut fit.trunk.1,
+            &mut fit.neck,
+        ] {
+            near(own, 100);
+        }
+        self.quirk = self.quirk.map(|(_, place)| (Quirk::Plain, place));
+        self.tail = own.tail();
+        self.frame = Some(own);
+    }
+
     /// Debout à cette masse, et rien de dessiné qui ne serve.
     fn stands(&self, body: &Body, c: &Capabilities, mass_g: u64) -> bool {
         // Les pattes dessinées portent toutes, et des voiles servent à quelque chose.
@@ -1283,7 +1321,10 @@ impl Sketch {
             let mut scale = cube_scale(weight.aim_g, own_g).clamp(20, 20_000);
             let mut recipe = model.scaled(scale, t).ok()?;
             let mut body = Body::of(&recipe);
-            if !weight.holds(body.mass_g) {
+            for _ in 0..3 {
+                if weight.holds(body.mass_g) {
+                    break;
+                }
                 // Vers un kilo, les os les plus fins n'ont plus la place de rétrécir : le reste maigrit.
                 let less = u64::from(cube_scale(weight.aim_g, body.mass_g));
                 scale = (u64::from(scale) * less / 1_000) as u32;
@@ -1294,6 +1335,12 @@ impl Sketch {
                 return None;
             }
             let able = Capabilities::from_body(&body);
+            let higher = self.clearance * 5 / 4;
+            if able.ground.legs > 2 * self.stance as u32 && higher <= highest {
+                // Les pinces ou les bras portent aussi : plus haut sur pattes.
+                self.clearance = higher;
+                continue;
+            }
             if self.strengthened(&body, &able, u64::from(scale)) {
                 continue;
             }
@@ -2543,6 +2590,8 @@ pub fn species_drawn(traits: &SpeciesTraits, seed: u64) -> (Recipe, u32) {
 #[derive(Clone, Debug)]
 pub(crate) struct Drawn {
     pub made: Measured,
+    /// Ce qui l'écarte d'un animal ([`anatomy`]) : ce corps n'entre pas en jeu.
+    pub fault: Option<Fault>,
     pub trunk: Trunk,
     pub front: Front,
     pub posture: Posture,
@@ -2582,6 +2631,11 @@ pub(crate) fn breed_of(named: Option<&str>, seed: u64, niche: &Niche) -> Option<
 /// Le bâti de ce nom, admis au tirage ou non.
 pub(crate) fn breed_named(name: &str) -> Option<&'static Breed> {
     breeds::named(name)
+}
+
+/// Un bâti ne naît jamais dans les milieux que sa niche exclut. `None` : nom inconnu.
+pub fn breed_lives_in(name: &str, habitat: crate::habitat::Habitat) -> Option<bool> {
+    breeds::named(name).map(|breed| breed.life.never & (1 << habitat as u16) == 0)
 }
 
 /// Combien de bâtis ouverts ont une masse de cette bande, en grammes ; sous [`LEAST_BREEDS`], le tirage y ajoute
@@ -2692,8 +2746,7 @@ impl Identity {
 
     /// Garde au sol dans ce milieu, en % du rayon de référence : le froid raccourcit un peu les pattes, le
     /// chaud sec les allonge, jamais au point d'effacer le bâti ([`LEG_SWING`]).
-    pub(crate) fn clearance(&self, fit: &Fit, nudge: i32) -> i32 {
-        let own = self.0.clearance;
+    fn clearance(own: i32, fit: &Fit, nudge: i32) -> i32 {
         let (low, high) = LEG_SWING;
         (own * (300 + fit.limbs) / 400 * nudge / 100).clamp(own * low / 100, own * high / 100)
     }
@@ -2706,11 +2759,14 @@ impl Identity {
         (weight, armor_pm): (&Weight, u32),
         gear: Gear,
         fit: Fit,
-        nudge: [i32; 3],
+        (nudge, calm): ([i32; 3], i32),
     ) -> Option<Drawn> {
         let mut sketch = self.0.clone();
         (sketch.gear, sketch.fit) = (gear, fit);
-        sketch.clearance = self.clearance(&fit, nudge[0]);
+        sketch.calmed(calm);
+        let fit = sketch.fit;
+        let nudge = nudge.map(|own| own + (100 - own) * calm / 100);
+        sketch.clearance = Self::clearance(sketch.clearance, &fit, nudge[0]);
         sketch.spread = sketch.spread * nudge[1] / 100;
         // Une patte longue est fine, une patte courte est forte.
         sketch.thigh = sketch.thigh * (700 - fit.limbs) / 600 * nudge[2] / 100 * fit.brawn / 100;
@@ -2736,13 +2792,26 @@ impl Identity {
             armor_pm,
             ..Tuning::of(traits)
         };
+        let made = sketch.weighed(&t, weight)?;
+        let quirk = sketch.quirk.map_or(Quirk::Plain, |(q, _)| q);
+        let told = anatomy::Told {
+            quirk,
+            front: sketch.face.front,
+            upright: sketch.posture.is_upright(),
+            winged: !sketch.veils.is_empty(),
+            swims: fit.swims,
+        };
+        // Le bâti tel que lu, et non celui de cette bête.
+        let breed = sketch.breed().filter(|b| !b.is_pointed());
+        let fault = breed.and_then(|b| anatomy::fault(&Frame::of(b), &made, &told));
         Some(Drawn {
-            made: sketch.weighed(&t, weight)?,
+            made,
+            fault,
             trunk: sketch.trunk,
             front: sketch.face.front,
             posture: sketch.posture,
             tail: sketch.tail,
-            quirk: sketch.quirk.map_or(Quirk::Plain, |(q, _)| q),
+            quirk,
             veils: sketch.veils.len() as u32,
         })
     }

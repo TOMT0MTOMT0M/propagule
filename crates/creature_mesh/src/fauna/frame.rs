@@ -194,6 +194,31 @@ impl Frame {
         }
     }
 
+    /// Les proportions propres de cette bête ramenées vers celles de `other`, le même bâti sans variation, en %
+    /// du chemin.
+    pub fn toward(&mut self, other: &Self, percent: i32) {
+        let near = |own: &mut i32, other: i32| *own += (other - *own) * percent / 100;
+        let links = |own: &mut [Link], other: &[Link]| {
+            for (own, other) in own.iter_mut().zip(other) {
+                near(&mut own.length, other.length);
+                near(&mut own.radii.0, other.radii.0);
+                near(&mut own.radii.1, other.radii.1);
+            }
+        };
+        links(&mut self.spine, &other.spine);
+        links(&mut self.neck, &other.neck);
+        links(&mut self.tail, &other.tail);
+        near(&mut self.skull, other.skull);
+        near(&mut self.face, other.face);
+        for (own, other) in self.legs.iter_mut().zip(&other.legs) {
+            for ((way, radii), (to, wide)) in own.bones.iter_mut().zip(&other.bones) {
+                way.iter_mut().zip(to).for_each(|(c, to)| near(c, *to));
+                near(&mut radii.0, wide.0);
+                near(&mut radii.1, wide.1);
+            }
+        }
+    }
+
     /// La conformation du tronc : ventre rond, coffre profond, dos voûté.
     pub fn shape(&mut self, trunk: Trunk) {
         let last = self.spine.len() as i32;
