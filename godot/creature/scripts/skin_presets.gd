@@ -859,8 +859,12 @@ static func _wear(look: Dictionary, hide: Dictionary) -> void:
 	skin["color_belly"] = belly
 	skin["back_shade"] = float(hide.get("back_pm", 0)) / 1000.0
 	skin["flush_zone"] = 0.0
-	if int(hide.get("vivid", 0)) > 0:
-		# La touche vive, à la gorge.
+	if int(hide.get("vivid", 0)) == 2:
+		# La touche vive d'une bête à plumes : le bec et la face nue, jamais le duvet.
+		skin["mask_color"] = _coat(hide["throat"], 0.6)
+		skin["face_mask"] = 0.9
+	elif int(hide.get("vivid", 0)) > 0:
+		# Celle d'une peau nue ou à écailles : la gorge.
 		skin["color_flush"] = _coat(hide["throat"], 0.6)
 		skin["flush_zone"] = 0.85
 		skin["flush_for"] = base

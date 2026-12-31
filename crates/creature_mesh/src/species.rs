@@ -22,6 +22,7 @@ use crate::fauna::{
     Posture, Presence, Quirk, Silhouette, SpeciesTraits, Stature, Tail, Trunk, Window, MOST_SIZE,
 };
 pub use crate::habitat::{Climate, Habitat};
+use crate::looks::{Far, Life, Look};
 use crate::robe::{self, Matter};
 use creature_core::capabilities::Flight;
 use creature_core::{Body, Capabilities, PartKind, Recipe, Segment, SegmentKind, SplitMix64};
@@ -58,6 +59,12 @@ pub const LEAST_SHAPE_GAP: u32 = 45;
 /// Dans un même milieu : écart de teinte en degrés, ou de clarté sur 255.
 pub const LEAST_TURN: i32 = 40;
 pub const LEAST_LIGHT: i32 = 40;
+/// De même entre deux bêtes à poil. Un poil ne va que du brun au gris : sa teinte ne sépare jamais deux
+/// espèces, et quarante points n'en laisseraient que trois ou quatre par milieu. À vingt-deux points, deux
+/// bruns côte à côte restent un sombre et un moyen, même à cinquante mètres ; en dessous, il faut un autre
+/// motif de loin ([`Far`]). Ce seuil trouve de la place : c'est [`crate::looks::deal`] qui garantit huit robes
+/// différentes dans un pays.
+pub const LEAST_PELT_LIGHT: i32 = 22;
 /// Teinte, clarté (sur 255) et couleur de l'herbe d'une prairie en plein jour, mesurées sur la rive :
 /// un fond dans ces plages s'y perd à quinze mètres.
 const GRASS: ((i32, i32), (i32, i32), i32) = ((48, 125), (44, 116), 14);
@@ -414,12 +421,25 @@ fn tint_gap(a: [u8; 3], b: [u8; 3]) -> u32 {
     (light + (hue + chroma).min(40)) as u32
 }
 
-/// Deux fonds que l'on distingue dans un même milieu ([`Species::ground_apart`]).
-fn apart(a: [u8; 3], b: [u8; 3]) -> bool {
-    let ((ha, ca, la), (hb, cb, lb)) = (tint(a), tint(b));
+/// Une robe vue de loin.
+#[derive(Clone, Copy, Debug)]
+struct Seen {
+    base: [u8; 3],
+    far: Far,
+    /// Poil ou plume.
+    pelt: bool,
+}
+
+/// Deux robes que l'on distingue dans un même milieu ([`Species::ground_apart`]).
+fn apart(a: Seen, b: Seen) -> bool {
+    let ((ha, ca, la), (hb, cb, lb)) = (tint(a.base), tint(b.base));
+    let light = (la - lb).abs();
+    if a.pelt && b.pelt {
+        return light >= LEAST_PELT_LIGHT || a.far != b.far;
+    }
     let turn = (ha - hb).rem_euclid(360);
     let tinted = ca.min(cb) >= LEAST_CHROMA;
-    (tinted && turn.min(360 - turn) >= LEAST_TURN) || (la - lb).abs() >= LEAST_LIGHT
+    (tinted && turn.min(360 - turn) >= LEAST_TURN) || light >= LEAST_LIGHT
 }
 
 impl Species {
@@ -468,9 +488,18 @@ impl Species {
     }
 
     /// Teintes de fond à [`LEAST_TURN`] l'une de l'autre, ou clartés nettement différentes. Un gris
-    /// n'a pas de teinte : seule sa clarté compte.
+    /// n'a pas de teinte : seule sa clarté compte. Deux poils : [`LEAST_PELT_LIGHT`] points de clarté, ou un
+    /// autre motif de loin.
     pub fn ground_apart(&self, other: &Self) -> bool {
-        apart(self.hide.base, other.hide.base)
+        apart(self.seen(), other.seen())
+    }
+
+    fn seen(&self) -> Seen {
+        Seen {
+            base: self.hide.base,
+            far: self.far(),
+            pelt: self.cover == Cover::Down,
+        }
     }
 
     /// On ne prend jamais l'une pour l'autre (règles 3 et 4).
@@ -482,7 +511,9 @@ impl Species {
             // Entre milieux qui se touchent, jamais le même port sous une robe voisine.
             let near = self.climate.habitat.is_near(other.climate.habitat);
             let met = near && self.same_carriage(other) && !self.ground_apart(other);
-            !met && (self.hide_gap(other) >= CLOSE_HIDES || own_shape)
+            let pelts = self.cover == Cover::Down && other.cover == Cover::Down;
+            let robed = self.hide_gap(other) >= CLOSE_HIDES || (pelts && self.ground_apart(other));
+            !met && (robed || own_shape)
         };
         robes && gap(self, other) >= LEAST_GAP
     }
@@ -515,8 +546,8 @@ struct Glimpse {
     stature: Stature,
     breed: &'static str,
     plan: (Trunk, Front),
-    /// Le fond de sa robe.
-    base: [u8; 3],
+    /// Sa robe, à la matière de son bâti.
+    seen: Seen,
     veils: bool,
     /// Pattes, port debout, queue et trait franc, une fois le plan complet.
     rest: Option<(u32, bool, (Tail, Quirk))>,
@@ -527,7 +558,7 @@ impl Glimpse {
     /// poids sont ceux de [`gap`], pris au plus haut pour ce qu'on ignore encore.
     fn is_doomed(&self, k: &Species, habitat: Habitat) -> bool {
         let differs = |yes: bool, weight: u32| if yes { weight } else { 0 };
-        let hide = tint_gap(self.base, k.hide.base) + 12;
+        let hide = tint_gap(self.seen.base, k.hide.base) + 12;
         let (legs, posture, tail) = match self.rest {
             Some((legs, upright, tail)) => (
                 (legs.abs_diff(k.legs) * 3).min(18),
@@ -546,14 +577,17 @@ impl Glimpse {
             + differs(self.veils != (k.veils > 0), 16)
             + 40
             + hide;
-        let twin = habitat != k.climate.habitat && self.plan.0 == k.trunk && hide < CLOSE_HIDES;
+        let twin = habitat != k.climate.habitat
+            && self.plan.0 == k.trunk
+            && hide < CLOSE_HIDES
+            && !(self.seen.pelt && k.cover == Cover::Down && apart(self.seen, k.seen()));
         let met = self.rest.is_some_and(|(legs, upright, (tail, _))| {
             let carriage = (legs, upright, tail == Tail::None);
             self.stature == k.stature
                 && carriage == (k.legs, k.posture.is_upright(), k.tail == Tail::None)
                 && habitat != k.climate.habitat
                 && habitat.is_near(k.climate.habitat)
-                && !apart(self.base, k.hide.base)
+                && !apart(self.seen, k.seen())
         });
         most < LEAST_GAP || twin || met
     }
@@ -571,11 +605,7 @@ pub fn draw(world_seed: u64, count: u32, player: &Reference) -> Vec<Species> {
         let (level, habitat) = (level(world_seed, number), home(world_seed, number));
         let taken = |turn: u32, new: &Glimpse| {
             let near = |k: &&Species| k.climate.habitat == habitat;
-            if kept
-                .iter()
-                .filter(near)
-                .any(|k| !apart(k.hide.base, new.base))
-            {
+            if kept.iter().filter(near).any(|k| !apart(k.seen(), new.seen)) {
                 return true;
             }
             if let Some((_, _, (_, quirk))) = new.rest {
@@ -938,13 +968,23 @@ fn born(
     };
     let first = first_plan(&kin, seed, traits.flesh >= 24);
     let matter = Matter::of_kin(first.breed.covers);
-    let ground = robe::ground(matter, climate.habitat, level, seed);
+    let look = Look::of(&Life {
+        seed,
+        traits: *traits,
+        habitat: climate.habitat,
+        scavenges: false,
+    });
+    let ground = robe::ground(matter, climate.habitat, level, seed, look);
     let base = rgb(ground.0, ground.1, ground.2);
     let mut glimpse = Glimpse {
         stature,
         breed: first.breed.name,
         plan: (first.trunk, first.front),
-        base,
+        seen: Seen {
+            base,
+            far: look.far(),
+            pelt: matter == Matter::Pelt,
+        },
         veils: stature == Stature::Winged,
         rest: None,
     };
@@ -1067,7 +1107,7 @@ fn born(
         recipe,
     };
     made.facts = facts(&made, &gear, &c, player);
-    robe::dress(&mut made, &mut rng, motif);
+    robe::dress(&mut made, motif, look);
     Some(made)
 }
 
@@ -1167,7 +1207,7 @@ mod tests {
                     stature: s.stature,
                     breed: s.breed,
                     plan: (s.trunk, s.front),
-                    base: s.hide.base,
+                    seen: s.seen(),
                     veils: s.veils > 0,
                     rest: None,
                 };

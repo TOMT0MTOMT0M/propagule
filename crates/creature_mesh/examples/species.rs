@@ -287,7 +287,8 @@ fn entry(s: &Species, player: &Presence) -> Result<String, std::fmt::Error> {
         h.base, h.accent, s.belly, h.motif.name(), h.feed_ppm, h.kill_ppm, h.axis_pm, h.seed, h.relief_pm, h.down,
         g.grain_pm, g.depth_pm, g.gloss_pm, g.density_pm
     )?;
-    let (r, vivid) = (Robe::of(s), u32::from(Robe::of(s).throat.is_some()));
+    let r = Robe::of(s);
+    let vivid = r.throat.map_or(0, |_| 1 + u32::from(h.down));
     write!(
         out,
         "\"marks\": {}, \"back_pm\": {}, \"throat\": {:?}, \"vivid\": {vivid}, \"iris\": {:?}, \"iris_pm\": {}, \"pupil_wide_pm\": {}, \"pupil_high_pm\": {}}}, ",

@@ -22,6 +22,7 @@ pub mod habitat;
 pub mod heads;
 pub mod horn;
 pub mod lod;
+pub mod looks;
 pub mod mammals;
 pub mod markings;
 mod masses;

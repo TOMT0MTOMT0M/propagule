@@ -10,6 +10,7 @@
 //! descendant.
 
 use crate::field::smoothstep;
+use crate::looks::Far;
 use crate::mesher::{CreatureMesh, Stop};
 use crate::skeleton::Bone;
 use creature_core::SegmentKind;
@@ -39,10 +40,16 @@ pub enum Plan {
     Saddle = 7,
     /// De grandes taches jointives, comme la girafe.
     Patches = 8,
+    /// Une bande sombre le long du flanc, entre le dos fauve et le ventre clair, comme la gazelle.
+    Side = 9,
+    /// Une large ceinture autour du tronc, comme le tapir de Malaisie.
+    Belt = 10,
+    /// Un manteau clair de la nuque à la queue sur un corps sombre, comme la mouffette et le ratel.
+    Cape = 11,
 }
 
 impl Plan {
-    const ALL: [Self; 9] = [
+    const ALL: [Self; 12] = [
         Self::Raw,
         Self::Plain,
         Self::Stripes,
@@ -52,11 +59,29 @@ impl Plan {
         Self::Rosettes,
         Self::Saddle,
         Self::Patches,
+        Self::Side,
+        Self::Belt,
+        Self::Cape,
     ];
 
     /// Un motif plus clair que le fond.
     pub fn is_pale(self) -> bool {
-        matches!(self, Self::Lines | Self::Flecks)
+        matches!(self, Self::Lines | Self::Flecks | Self::Belt | Self::Cape)
+    }
+
+    /// D'une seule masse : il se lit de loin, et supporte la marque la plus franche.
+    pub fn is_bold(self) -> bool {
+        matches!(self, Self::Side | Self::Belt | Self::Cape | Self::Saddle)
+    }
+
+    /// Ce qu'on en lit à cinquante mètres.
+    pub fn far(self) -> Far {
+        match self {
+            Self::Raw | Self::Plain => Far::Plain,
+            Self::Stripes | Self::Lines | Self::Side | Self::Belt => Far::Banded,
+            Self::Spots | Self::Flecks | Self::Rosettes | Self::Patches => Far::Dotted,
+            Self::Saddle | Self::Cape => Far::Mantled,
+        }
     }
 
     fn is_dotted(self) -> bool {
@@ -81,6 +106,10 @@ pub struct Marks {
     pub face: bool,
     /// Raie du dos.
     pub line: bool,
+    /// Un bandeau en travers des yeux, comme le raton laveur.
+    pub mask: bool,
+    /// Le croupion et l'arrière des cuisses marqués, comme le chevreuil et l'antilope d'Amérique.
+    pub rump: bool,
 }
 
 /// Échelle d'un motif sans la sienne.
@@ -91,12 +120,14 @@ impl Marks {
     pub fn code(self) -> u32 {
         let flags = [self.rings, self.socks, self.face, self.line];
         let flags = (0..4).fold(0, |sum, k| sum | u32::from(flags[k]) << k);
-        self.plan as u32 | flags << 4 | self.scale_pm.min(0xFFFF) << 8
+        let signs = u32::from(self.mask) << 24 | u32::from(self.rump) << 25;
+        self.plan as u32 | flags << 4 | self.scale_pm.min(0xFFFF) << 8 | signs
     }
 
     /// Un code inconnu rend le motif d'origine.
     pub fn from_code(code: u32) -> Self {
-        let flag = |k: u32| code >> (4 + k) & 1 == 1;
+        let bit = |k: u32| code >> k & 1 == 1;
+        let flag = |k: u32| bit(4 + k);
         Self {
             plan: (Plan::ALL.get((code & 15) as usize).copied()).unwrap_or_default(),
             scale_pm: code >> 8 & 0xFFFF,
@@ -104,6 +135,8 @@ impl Marks {
             socks: flag(1),
             face: flag(2),
             line: flag(3),
+            mask: bit(24),
+            rump: bit(25),
         }
     }
 }
@@ -308,7 +341,7 @@ struct Dot {
 }
 
 /// Des milieux de taches répartis sur la peau, jamais plus près que leur écart : ni grille, ni paquet.
-fn dots(mesh: &CreatureMesh, seed: u64, gap: &[f32]) -> Vec<Dot> {
+fn dots(mesh: &CreatureMesh, seed: u64, gap: &[f32], fits: impl Fn(usize) -> bool) -> Vec<Dot> {
     let mut order: Vec<(u32, u32)> = (0..mesh.positions.len() as u32)
         .map(|i| {
             let key = chance(seed ^ 0xD075, [i as i32, 0, 0]);
@@ -319,12 +352,16 @@ fn dots(mesh: &CreatureMesh, seed: u64, gap: &[f32]) -> Vec<Dot> {
     let mut found: Vec<Dot> = Vec::new();
     for (key, i) in order {
         let i = i as usize;
+        if !fits(i) {
+            continue;
+        }
         let near = |d: &Dot| {
             let least = 0.5 * (gap[i] + gap[d.at]) * 0.92;
             mesh.positions[i].distance_squared(mesh.positions[d.at]) < least * least
         };
         if found.len() < MOST_DOTS && !found.iter().any(near) {
-            let size = 0.82 + 0.36 * chance(seed ^ 0x512E, [key as i32, 1, 0]);
+            // Jamais deux taches égales : un semis de pastilles pareilles se lit comme un tissu imprimé.
+            let size = 0.62 + 0.72 * chance(seed ^ 0x512E, [key as i32, 1, 0]);
             found.push(Dot { at: i, size });
         }
     }
@@ -362,7 +399,13 @@ pub(crate) fn paint(
         })
         .collect();
     let dots = if marks.plan.is_dotted() && !stop.raised() {
-        dots(mesh, seed, &gap)
+        // Le faon et l'axis : des rangées le long du flanc, rien sur la tête, la queue ni les pattes.
+        let row = |i: usize| {
+            let wave = 0.035 * noise(seed ^ 0x53, mesh.positions[i] / (girth * 1.2));
+            let at = (dorsal[i] + wave - 0.46) / 0.14;
+            spots[i].trunk > 0.7 && at > -0.3 && (at - at.round()).abs() < 0.16
+        };
+        dots(mesh, seed, &gap, |i| marks.plan != Plan::Flecks || row(i))
     } else {
         Vec::new()
     };
@@ -410,6 +453,26 @@ pub(crate) fn paint(
                 let mantle = (d - 0.60 - ends.max(0.0) * 1.8) * 5.0 + 0.55 * slow + 0.35 * quick;
                 s.trunk * mantle + s.tail * ((d - 0.5) * 4.0 - s.tail_u) - (s.limb + s.head) * 1.2
             }
+            Plan::Side => {
+                // De l'épaule à la cuisse, au milieu du flanc : plus bas, les pattes la couperaient en taches.
+                let t = s.on_spine / body;
+                let ends = ((t - 0.46).abs() - 0.42).max(0.0) * 9.0;
+                let band = 1.0 - (d - 0.60 + 0.03 * slow).abs() / 0.10 + 0.15 * quick - ends;
+                s.trunk * band * 1.8 - (0.6 * s.limb + s.tail + s.head) * 1.6
+            }
+            Plan::Belt => {
+                let t = s.on_spine / body + 0.03 * slow;
+                let band = (0.16 - (t - 0.46).abs()) * 15.0 + 0.3 * quick;
+                s.trunk * band - (s.limb + s.tail + s.head) * 1.6
+            }
+            Plan::Cape => {
+                let mantle = (d - 0.63) * 7.0 + 0.45 * slow + 0.3 * quick;
+                (s.trunk + s.head) * mantle + s.tail * (1.0 + 0.3 * quick) - s.limb * 1.6
+            }
+            Plan::Flecks => {
+                let own = dotted(mesh, i, marks.plan, (&dots, &gap, &spots), [quick, fine]);
+                own - (s.head + s.limb + s.tail) * 2.0
+            }
             _ => dotted(mesh, i, marks.plan, (&dots, &gap, &spots), [quick, fine]),
         };
         let cover = if marks.rings && marks.plan != Plan::Stripes {
@@ -418,6 +481,12 @@ pub(crate) fn paint(
             cover + (rings - cover) * end
         } else {
             cover
+        };
+        // La ceinture fait le tour du ventre ; la queue d'une mouffette est claire partout.
+        let bare = match marks.plan {
+            Plan::Belt => 0.0,
+            Plan::Cape => bare * (1.0 - s.tail),
+            _ => bare,
         };
         let mut found = cover - bare - snout;
         if marks.socks {
@@ -429,6 +498,17 @@ pub(crate) fn paint(
         if marks.face {
             let front = (s.head_u - 0.42) * 4.0 + 0.35 * quick;
             found = found.max(front - (1.0 - s.head) * 3.0);
+        }
+        if marks.mask {
+            // Un bandeau qui descend sur la joue, sans rejoindre la gorge.
+            let band = (0.17 - (s.head_u - 0.40).abs()) * 11.0 + 0.3 * quick;
+            let low = smoothstep((0.42 - d) / 0.2) * 1.6;
+            found = found.max(band - low - (1.0 - s.head) * 3.0);
+        }
+        if marks.rump {
+            let back = ((-n.z - 0.30) * 4.0).min((0.24 - s.on_spine / body) * 9.0);
+            let low = smoothstep((0.30 - d) / 0.2) * 1.2;
+            found = found.max(back - low + 0.25 * quick - (s.head + s.limb + 0.5 * s.tail) * 2.0);
         }
         if marks.line {
             let half = (girth * 0.11).max(edge * 1.6) * (1.0 + 0.35 * quick);
@@ -486,7 +566,7 @@ fn dotted(
     let ragged = 0.22 * quick;
     match plan {
         Plan::Patches => ((second.min(4.0) - first) / 0.13 - 1.0 + ragged).min(1.2),
-        Plan::Flecks => 1.0 - first / 0.21 + 0.5 * ragged,
+        Plan::Flecks => 1.0 - first / 0.25 + 0.5 * ragged,
         Plan::Rosettes => {
             let dot = &dots[of];
             let at = &spots[dot.at];
@@ -507,7 +587,7 @@ mod tests {
     #[test]
     fn a_code_reads_back() {
         for code in 0..4_096u32 {
-            let marks = Marks::from_code((code << 4) | (code % 9));
+            let marks = Marks::from_code((code << 4) | (code % 12) | (code % 4) << 24);
             assert_eq!(Marks::from_code(marks.code()), marks);
         }
         assert_eq!(Marks::from_code(15).plan, Plan::Raw);

@@ -5,7 +5,9 @@
 
 use std::collections::BTreeMap;
 
-use core_sim::fauna::{births, gap_at, province_at, provinces, Fauna, Temperament};
+use core_sim::fauna::{
+    self as rules, births, gap_at, province_at, provinces, Diet, Fauna, Temperament,
+};
 use core_sim::herds::{
     squares_around, Beast, Bodies, Body, Build, Group, Herds, Load, Player, Sowing, Terrain, MOST,
     PLAYER, SIDE_MM,
@@ -17,6 +19,7 @@ use core_sim::shore::{Gait, Temper};
 use core_sim::Vec2;
 use creature_core::{decode, Capabilities};
 use creature_mesh::fauna::{Silhouette, SpeciesTraits};
+use creature_mesh::looks::{deal, Life, Look};
 use creature_mesh::sheet::{Book, Draw, Found, SheetError};
 use creature_mesh::species::{Climate, Habitat, Reference, Species};
 use godot::prelude::*;
@@ -170,9 +173,60 @@ enum Origin {
     OutOfReach = 4,
 }
 
+/// Ce que la partie demande pour une espèce, face à ce joueur.
+fn asked(fauna: &Fauna, s: &rules::Species, player: &Reference) -> Option<Draw> {
+    let level = gap_at(fauna.seed, s, RUNG);
+    // Sans `..` : un trait ajouté aux règles ne passe pas inaperçu.
+    let rules::SpeciesTraits {
+        size,
+        speed,
+        defence,
+        tempo,
+        flesh,
+        light,
+    } = s.traits(level, player.mass_g);
+    Some(Draw {
+        seed: s.body_seed,
+        climate: Climate {
+            habitat: Habitat::from_code(s.habitat)?,
+            fat: s.fat,
+            fur: s.fur,
+            limbs: s.limbs,
+        },
+        level,
+        traits: SpeciesTraits {
+            size,
+            speed,
+            defence,
+            tempo,
+            flesh,
+            light,
+        },
+    })
+}
+
+/// La robe de chaque espèce, par numéro (spec 045, règle 24) : dans une même province, jamais deux qui se
+/// confondent à cinquante mètres. Se recalcule de la graine, sans bâtir de corps.
+fn looks(fauna: &Fauna, player: &Reference) -> Vec<Look> {
+    let life = |s: &rules::Species| {
+        let draw = asked(fauna, s, player);
+        Life {
+            seed: s.body_seed,
+            traits: draw.as_ref().map(|d| d.traits).unwrap_or_default(),
+            habitat: draw.map_or(Habitat::Grassland, |d| d.climate.habitat),
+            scavenges: s.diet == Diet::Scavenger,
+        }
+    };
+    let lives: Vec<Life> = fauna.species.iter().map(life).collect();
+    let range = |k: usize| fauna.species[k].range;
+    deal(&lives, |a, b| range(a) & range(b) != 0)
+}
+
 /// La faune de la partie, ses corps déjà tirés et ses groupes.
 struct World {
     fauna: Fauna,
+    /// La case de la robe de chaque espèce, par numéro.
+    looks: Vec<Look>,
     /// Le joueur de référence, et les espèces que la partie garde.
     book: Book,
     /// Le bloc d'un jeu plus récent, rendu tel quel : rien de cette séance ne le remplace.
@@ -220,6 +274,7 @@ impl World {
         }
         Some(Self {
             radius_mm: Silhouette::of(&player).length / 2,
+            looks: looks(&fauna, &book.player()),
             book,
             worn,
             sealed: (recalled == Recalled::Newer).then(|| kept.to_vec()),
@@ -294,41 +349,12 @@ impl World {
     /// `None` si aucune graine ne tient.
     fn body(&mut self, number: u32) -> Option<&Species> {
         let (fauna, book, worn) = (&self.fauna, &self.book, &self.worn);
+        let looks = &self.looks;
         let origins = &mut self.origins;
         let player = &book.player();
         let made = self.bodies.entry(number).or_insert_with(|| {
             let s = fauna.species.get(number as usize)?;
-            let gap = gap_at(fauna.seed, s, RUNG);
-            let climate = Climate {
-                habitat: Habitat::from_code(s.habitat)?,
-                fat: s.fat,
-                fur: s.fur,
-                limbs: s.limbs,
-            };
-            let from = s.traits(gap, player.mass_g);
-            // Sans `..` : un trait ajouté aux règles ne passe pas inaperçu.
-            let core_sim::fauna::SpeciesTraits {
-                size,
-                speed,
-                defence,
-                tempo,
-                flesh,
-                light,
-            } = from;
-            let traits = SpeciesTraits {
-                size,
-                speed,
-                defence,
-                tempo,
-                flesh,
-                light,
-            };
-            let draw = Draw {
-                seed: s.body_seed,
-                climate,
-                level: gap,
-                traits,
-            };
+            let draw = asked(fauna, s, player)?;
             let origin = match book.find(number, &draw) {
                 Found::Kept(kept) => {
                     origins.insert(number, Origin::Kept);
@@ -339,8 +365,10 @@ impl World {
                 Found::Nothing | Found::Stale => Origin::Replaced,
             };
             origins.insert(number, origin);
-            let mut made = standing_species(s.body_seed, &traits, climate, gap, player)?;
+            let mut made =
+                standing_species(draw.seed, &draw.traits, draw.climate, draw.level, player)?;
             made.number = number;
+            made.wear(looks[number as usize]);
             Some(made)
         });
         made.as_ref()

@@ -252,7 +252,11 @@ fn told(s: &Species) -> Vec<(&'static str, Told)> {
         ("back_pm", whole(robe.back_pm)),
         // Pas de touche vive : la gorge est de la teinte du fond, et `vivid` vaut 0.
         ("throat", Told::Color(robe.throat.unwrap_or(h.base))),
-        ("vivid", whole(robe.throat.is_some().into())),
+        // 1 : la gorge ; 2 : le bec et la face nue d'une bête à plumes.
+        (
+            "vivid",
+            whole(robe.throat.map_or(0, |_| 1 + u32::from(h.down))),
+        ),
         ("iris", Told::Color(robe.eye.iris)),
         ("iris_pm", whole(robe.eye.iris_pm)),
         ("pupil_wide_pm", whole(wide)),

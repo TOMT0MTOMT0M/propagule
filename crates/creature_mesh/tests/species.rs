@@ -11,8 +11,8 @@ use creature_mesh::rig::BodyPlan;
 use creature_mesh::samples::{rebuilt, Build};
 use creature_mesh::species::{
     draw, gap, is_hidden, is_reserved, lightness, species, species_from, species_of, Climate,
-    Cover, Habitat, Reference, Species, CLOSE_HIDES, LEAST_GAP, LEAST_LIGHT, LEAST_SHAPE_GAP,
-    LIGHTEST, SPECIES_VERSION,
+    Cover, Habitat, Reference, Species, CLOSE_HIDES, LEAST_GAP, LEAST_LIGHT, LEAST_PELT_LIGHT,
+    LEAST_SHAPE_GAP, LIGHTEST, SPECIES_VERSION,
 };
 use creature_mesh::{build, families, HeadKind, Quality, Skeleton};
 use std::sync::OnceLock;
@@ -70,12 +70,21 @@ fn never_mistaken(s: &Species, o: &Species, told: &str) {
         let turn = (a - b).rem_euclid(360);
         let turned = vivid.min(bright) >= 12 && turn.min(360 - turn) >= 40;
         let light = (lightness(s.hide.base) - lightness(o.hide.base)).abs();
+        // Deux poils : vingt-deux points de clarté, ou un autre motif de loin.
+        let pelts = s.cover == Cover::Down && o.cover == Cover::Down;
+        let apart = if pelts {
+            light >= LEAST_PELT_LIGHT || s.far() != o.far()
+        } else {
+            turned || light >= LEAST_LIGHT
+        };
         let grounds = (s.hide.base, o.hide.base);
         assert!(!s.same_plan(o), "{told}");
-        assert!(turned || light >= LEAST_LIGHT, "{told} {grounds:?}");
+        assert!(apart, "{told} {grounds:?}");
     } else {
         let shaped = s.trunk != o.trunk && s.shape_gap(o) >= LEAST_SHAPE_GAP;
-        assert!(s.hide_gap(o) >= CLOSE_HIDES || shaped, "{told}");
+        let pelts = s.cover == Cover::Down && o.cover == Cover::Down;
+        let robed = s.hide_gap(o) >= CLOSE_HIDES || (pelts && s.ground_apart(o));
+        assert!(robed || shaped, "{told}");
     }
 }
 

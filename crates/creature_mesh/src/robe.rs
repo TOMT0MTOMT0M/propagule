@@ -3,7 +3,8 @@
 //! Un poil ne porte que ce qu'un poil sait porter : du noir au blanc, par le brun, le roux, le fauve et
 //! le gris. Une peau à écailles, à mucus ou nue a plus de choix, en teintes sourdes. Une couleur vive ne
 //! se pose qu'à la gorge, chez quelques-unes. Le motif est de la teinte du fond, plus sombre ou plus
-//! clair ; ses familles et leurs parts sont dans [`MARKED`], ses formes dans [`crate::markings`].
+//! clair ; ce qu'on en lit de loin vient de la niche et du pays ([`crate::looks`]), ses formes sont dans
+//! [`crate::markings`].
 //!
 //! [`dress`] remplit les champs de la fiche ([`crate::sheet`]). [`Robe::of`] en déduit le reste (motif,
 //! dos, gorge, œil) : rien de plus à garder, une espèce relue a la même robe.
@@ -11,8 +12,9 @@
 //! Tout en entiers : même graine, même robe. Toutes les constantes sont à régler.
 //! Réel : `docs/references/robes-et-raccords.md`, `yeux.md`.
 
-use crate::fauna::{pick, rgb, Hide, Motif, Stature};
+use crate::fauna::{cube_scale, pick, rgb, Hide, Motif, Stature, Tail};
 use crate::habitat::Habitat;
+use crate::looks::{is_cold, is_wooded, may_be_belted, Far, Look, Tier, BELTED};
 use crate::markings::{Marks, Plan};
 use crate::species::{is_grassy, is_hidden, lightness, Cover, Grain, Species, LIGHTEST};
 use creature_core::SplitMix64;
@@ -20,36 +22,43 @@ use creature_core::SplitMix64;
 /// Bornes de teinte (degrés), de saturation et de valeur (%).
 type Tone = ((i32, i32), (i32, i32), (i32, i32));
 
+// Sombres : clarté de 30 à 64 sur 255 ([`Tier`]).
 const BLACK: Tone = ((20, 32), (18, 30), (15, 21));
-const UMBER: Tone = ((20, 28), (32, 42), (26, 35));
-const BAY: Tone = ((19, 25), (48, 56), (28, 36));
-/// Sombre et franc : clair, un roux tombe dans les teintes du danger, ou vire au saumon s'il pâlit.
-const RUFOUS: Tone = ((22, 28), (47, 54), (36, 42));
-const FAWN: Tone = ((29, 35), (40, 48), (46, 57));
-const SAND: Tone = ((34, 41), (30, 40), (57, 67));
-const CREAM: Tone = ((37, 44), (18, 27), (67, 74));
-const TAUPE: Tone = ((24, 34), (19, 29), (37, 50));
-const ASH: Tone = ((28, 44), (4, 8), (38, 56));
-const SILVER: Tone = ((36, 46), (5, 10), (58, 68));
-const WHITE: Tone = ((40, 46), (5, 9), (73, 79));
+const SOOT: Tone = ((24, 40), (6, 12), (15, 24));
+const UMBER: Tone = ((20, 28), (32, 42), (22, 30));
+const BAY: Tone = ((19, 25), (42, 50), (24, 32));
+// Moyens : de 86 à 108. Un roux de cerf ou de renard d'hiver est un brun chaud, pas un orange.
+const RUFOUS: Tone = ((21, 27), (32, 39), (41, 48));
+const FAWN: Tone = ((29, 35), (30, 38), (42, 49));
+const TAUPE: Tone = ((24, 34), (18, 28), (39, 46));
+const ASH: Tone = ((28, 44), (4, 8), (35, 42));
+// Clairs : à partir de 130.
+const SAND: Tone = ((34, 40), (27, 37), (57, 65));
+const DUN: Tone = ((29, 37), (18, 27), (57, 63));
+const SILVER: Tone = ((36, 46), (5, 10), (56, 60));
+const CREAM: Tone = ((37, 44), (17, 25), (65, 71));
+const WHITE: Tone = ((40, 46), (6, 10), (71, 76));
 
-/// Les poils et les plumes d'un milieu ; une teinte plus fréquente y revient. Milieu clair, robe claire ;
-/// sous-bois, robe sombre ou rousse.
-fn pelts(habitat: Habitat) -> &'static [Tone] {
-    match habitat {
-        Habitat::Ice => &[WHITE, WHITE, SILVER, CREAM, ASH, UMBER],
-        Habitat::Tundra => &[SILVER, ASH, TAUPE, UMBER, SAND, CREAM, BAY],
-        Habitat::Taiga => &[UMBER, BAY, ASH, TAUPE, RUFOUS, BLACK, SAND],
-        Habitat::TemperateForest => &[BAY, RUFOUS, UMBER, TAUPE, FAWN, BLACK, SAND],
-        Habitat::Rainforest => &[UMBER, BAY, BLACK, RUFOUS, FAWN],
-        Habitat::Grassland => &[FAWN, SAND, BAY, RUFOUS, UMBER, TAUPE, CREAM],
-        Habitat::Maquis => &[TAUPE, FAWN, SAND, BAY, UMBER, RUFOUS],
-        Habitat::Savanna => &[FAWN, SAND, FAWN, RUFOUS, BAY, TAUPE, CREAM, UMBER],
-        Habitat::Desert => &[SAND, CREAM, SAND, FAWN, TAUPE, UMBER],
-        Habitat::Marsh => &[UMBER, BAY, RUFOUS, FAWN, TAUPE, BLACK],
-        Habitat::Littoral => &[ASH, UMBER, SILVER, BAY, TAUPE, SAND],
-        Habitat::Volcanic => &[BLACK, ASH, UMBER, TAUPE, BAY],
-        Habitat::Amphibious => &[UMBER, BAY, BLACK, FAWN, ASH],
+/// Les poils et les plumes d'un milieu à cette clarté ; une teinte plus fréquente y revient. Blanc et crème
+/// sur la neige seule ([`is_cold`]), sable au sec, roux et bruns sous les arbres.
+fn pelts(habitat: Habitat, tier: Tier) -> &'static [Tone] {
+    use Habitat::*;
+    match (tier, habitat) {
+        (Tier::Dark, Ice | Tundra | Littoral) => &[SOOT, UMBER, BLACK],
+        (Tier::Dark, Rainforest | Volcanic) => &[BLACK, UMBER, BAY, SOOT],
+        (Tier::Dark, _) => &[UMBER, BAY, UMBER, BLACK],
+        (Tier::Mid, Ice) => &[ASH, ASH, TAUPE],
+        (Tier::Mid, Tundra | Littoral) => &[ASH, TAUPE, FAWN],
+        (Tier::Mid, Volcanic) => &[ASH, TAUPE],
+        (Tier::Mid, Desert) => &[FAWN, FAWN, TAUPE],
+        (Tier::Mid, Taiga) => &[RUFOUS, TAUPE, ASH],
+        (Tier::Mid, Maquis) => &[TAUPE, FAWN, ASH, RUFOUS],
+        (Tier::Mid, _) => &[RUFOUS, FAWN, TAUPE],
+        (Tier::Light, Ice) => &[WHITE, WHITE, SILVER, CREAM],
+        (Tier::Light, Tundra) => &[SILVER, SILVER, CREAM, WHITE, DUN],
+        (Tier::Light, Taiga | Littoral) => &[SILVER, DUN],
+        (Tier::Light, Desert) => &[SAND, SAND, DUN],
+        (Tier::Light, _) => &[SAND, DUN],
     }
 }
 
@@ -87,13 +96,19 @@ impl Matter {
     }
 }
 
-/// Vert et bleu d'une peau : une nuance, pas une peinture. Le poil n'en a pas du tout.
+/// Vert et bleu d'une peau : une nuance, pas une peinture ; et un brun sans orange. Le poil n'en a pas du tout.
 fn muted(hue: i32) -> i32 {
     match hue {
         50..=115 => 26,
         116..=340 => 17,
-        _ => 46,
+        _ => 38,
     }
+}
+
+/// Un pays où presque rien n'est vert.
+fn is_dry(habitat: Habitat) -> bool {
+    use Habitat::*;
+    matches!(habitat, Desert | Savanna | Maquis | Volcanic)
 }
 
 fn within(rng: &mut SplitMix64, (low, high): (i32, i32)) -> i32 {
@@ -101,39 +116,74 @@ fn within(rng: &mut SplitMix64, (low, high): (i32, i32)) -> i32 {
 }
 
 /// Teinte, saturation et valeur d'un fond.
-fn tone(matter: Matter, habitat: Habitat, rng: &mut SplitMix64) -> (i32, i32, i32) {
+fn tone(matter: Matter, habitat: Habitat, tier: Tier, rng: &mut SplitMix64) -> (i32, i32, i32) {
     let of = match matter {
-        Matter::Pelt | Matter::Bare => pick(rng, pelts(habitat)),
-        Matter::Skin | Matter::Shell => pick(rng, habitat.milieu().grounds),
+        Matter::Pelt | Matter::Bare => pick(rng, pelts(habitat, tier)),
+        Matter::Skin | Matter::Shell => {
+            // Du vert sous la forêt et dans l'eau ; du sable, de l'ocre, du brun ou du gris en pays sec.
+            let grounds = habitat.milieu().grounds.iter().copied();
+            let own: Vec<_> = grounds
+                .filter(|(hue, _, _)| !is_dry(habitat) || !(55..195).contains(&hue.0))
+                .collect();
+            pick(rng, &own)
+        }
     };
     let found = (within(rng, of.0), within(rng, of.1), within(rng, of.2));
-    match matter {
-        Matter::Pelt => found,
+    let (low, high) = tier.bounds();
+    let (hue, rich, light) = match matter {
+        Matter::Pelt => (found.0, found.1, lightness(rgb(found.0, found.1, found.2))),
         // Le cuir nu est un gris brun : le poil d'à côté, délavé.
-        Matter::Bare => (found.0, found.1 * 45 / 100, found.2.clamp(26, 56)),
-        Matter::Skin | Matter::Shell => (found.0, found.1.min(muted(found.0)), found.2),
-    }
+        Matter::Bare => (
+            found.0,
+            found.1 * 45 / 100,
+            within(rng, (low, high.min(150))),
+        ),
+        // Une peau garde sa teinte ; sa case dit sa clarté.
+        Matter::Skin | Matter::Shell => {
+            let light = within(rng, (low, high.min(170)));
+            // Un brun rouge éclairci est rose : claire, une peau est de sable.
+            let rosy = tier == Tier::Light && !(28..330).contains(&found.0);
+            let hue = if rosy { 30 } else { found.0 };
+            (hue, found.1.min(muted(hue)), light)
+        }
+    };
+    let mut value = value_at(hue, rich, light.clamp(low, high));
+    // Une valeur entière tombe parfois juste à côté.
+    let at = |value: i32| lightness(rgb(hue, rich, value));
+    value += i32::from(at(value) < low) - i32::from(at(value) > high);
+    (hue, rich, value)
 }
 
-/// Le fond de la robe, dû à la graine, à la matière, au milieu et au niveau seuls : le tirage écarte une
-/// robe déjà prise avant de bâtir le corps. Une petite proie a le droit de se fondre dans l'herbe ; une
+/// La valeur qui donne cette clarté (sur 255) à cette teinte.
+fn value_at(hue: i32, saturation: i32, light: i32) -> i32 {
+    let far = |value: &i32| (lightness(rgb(hue, saturation, *value)) - light).abs();
+    (3..=96).min_by_key(far).unwrap_or(50)
+}
+
+/// Le fond de la robe, dû à la graine, à la matière, au milieu, au niveau et à sa case : le tirage écarte
+/// une robe déjà prise avant de bâtir le corps. Une petite proie a le droit de se fondre dans l'herbe ; une
 /// égale ou une plus forte s'y voit.
-pub(crate) fn ground(matter: Matter, habitat: Habitat, level: i32, seed: u64) -> (i32, i32, i32) {
+pub(crate) fn ground(
+    matter: Matter,
+    habitat: Habitat,
+    level: i32,
+    seed: u64,
+    look: Look,
+) -> (i32, i32, i32) {
     let mut rng = SplitMix64::new(seed ^ 0xD7E5_5000);
-    let mut found = tone(matter, habitat, &mut rng);
+    let lost = |(h, s, v): (i32, i32, i32)| level >= 0 && is_grassy(rgb(h, s, v));
+    let mut found = tone(matter, habitat, look.tier(), &mut rng);
     for _ in 0..12 {
-        let color = rgb(found.0, found.1, found.2);
-        if lightness(color) <= LIGHTEST && (level < 0 || !is_grassy(color)) {
+        if !lost(found) {
             break;
         }
-        found = tone(matter, habitat, &mut rng);
+        found = tone(matter, habitat, look.tier(), &mut rng);
     }
-    // Une palette toute verte : la même teinte, éclaircie jusqu'à sortir de l'herbe.
-    while level >= 0 && found.2 < 90 && is_grassy(rgb(found.0, found.1, found.2)) {
-        found.2 += 2;
-    }
-    while lightness(rgb(found.0, found.1, found.2)) > LIGHTEST {
-        found.2 -= 1;
+    // Une palette toute verte : la même teinte à la même clarté, grisée jusqu'à sortir de l'herbe.
+    let light = lightness(rgb(found.0, found.1, found.2));
+    while lost(found) && found.1 > 0 {
+        found.1 -= 1;
+        found.2 = value_at(found.0, found.1, light);
     }
     found
 }
@@ -146,15 +196,30 @@ fn shade(hue: i32, saturation: i32, light: i32) -> [u8; 3] {
     rgb(hue, saturation, allowed.min_by_key(near).unwrap_or(50))
 }
 
-/// Au-dessous de cette clarté, le motif sombre ne se lirait plus : il est clair, comme chez le bongo.
-const DARK_GROUND: i32 = 66;
+impl Species {
+    /// La même bête dans la robe de cette case : pour les espèces d'un même pays ([`crate::looks::deal`]).
+    pub fn wear(&mut self, look: Look) {
+        dress(self, self.hide.motif, look);
+    }
+
+    /// La case de sa robe.
+    pub fn look(&self) -> Look {
+        Look::from_code(self.hide.seed)
+    }
+
+    /// Son motif, tel qu'il se lit à cinquante mètres.
+    pub fn far(&self) -> Far {
+        marks(self).plan.far()
+    }
+}
 
 /// Remplit la robe et la matière de la fiche. `motif` : la famille de la graine, que l'aperçu et les
-/// cuticules lisent encore.
-pub(crate) fn dress(s: &mut Species, rng: &mut SplitMix64, motif: Motif) {
+/// cuticules lisent encore. La graine de la robe porte sa case : la fiche n'a rien de plus à garder.
+pub(crate) fn dress(s: &mut Species, motif: Motif, look: Look) {
+    let rng = &mut SplitMix64::new(s.seed ^ 0x6472_6573_7300);
     let matter = Matter::of(s.cover);
     let milieu = s.climate.habitat.milieu();
-    let (hue, saturation, value) = ground(matter, s.climate.habitat, s.level, s.seed);
+    let (hue, saturation, value) = ground(matter, s.climate.habitat, s.level, s.seed, look);
     let base = rgb(hue, saturation, value);
     let light = lightness(base);
 
@@ -184,6 +249,7 @@ pub(crate) fn dress(s: &mut Species, rng: &mut SplitMix64, motif: Motif) {
         relief_pm: part(relief),
         down: s.cover == Cover::Down,
     };
+    s.hide.seed = s.hide.seed / Look::COUNT * Look::COUNT + look.code();
     s.grain = Grain {
         grain_pm: part((0, 1_000)),
         depth_pm: part((0, 1_000)),
@@ -192,7 +258,7 @@ pub(crate) fn dress(s: &mut Species, rng: &mut SplitMix64, motif: Motif) {
     };
 
     // La marque : la teinte du fond, un cran plus sombre ; plus claire si le motif est de ceux qui
-    // éclairent, ou si le fond est déjà presque noir.
+    // éclairent, ou si le fond est déjà sombre, comme chez le bongo.
     let marks = marks(s);
     let mut mark = || {
         let turn = hue + within(rng, (-4, 4));
@@ -203,14 +269,15 @@ pub(crate) fn dress(s: &mut Species, rng: &mut SplitMix64, motif: Motif) {
         };
         let rich = saturation + within(rng, (-6, 4));
         let far = match matter {
-            Matter::Pelt => within(rng, (52, 90)),
-            Matter::Bare => within(rng, (24, 40)),
-            _ => within(rng, milieu.contrast),
+            Matter::Pelt if is_loud(marks) => within(rng, (80, 110)),
+            Matter::Pelt => within(rng, (62, 95)),
+            Matter::Bare => within(rng, (42, 62)),
+            _ => within(rng, milieu.contrast).max(45),
         };
-        let pale = marks.plan.is_pale() || light < DARK_GROUND;
-        if pale && light + 24 <= LIGHTEST {
-            // Un poil blanchit en perdant sa couleur.
-            shade(turn, (rich * 6 / 10).max(4), (light + far).min(LIGHTEST))
+        if is_pale(marks, look.tier()) {
+            // Un poil blanchit en perdant sa couleur, et tire vers la crème : un brun roux éclairci est rose.
+            let turn = creamy(matter, turn);
+            shade(turn, (rich / 2).max(4), (light + far).min(LIGHTEST))
         } else {
             shade(turn, rich.max(5), (light - far).max(16))
         }
@@ -232,27 +299,19 @@ pub(crate) fn dress(s: &mut Species, rng: &mut SplitMix64, motif: Motif) {
 
     // Le dessous, plus clair que le dos, sauf sous une carapace : presque blanc chez les bêtes d'eau.
     let lighter = match matter {
-        Matter::Pelt if light < DARK_GROUND => 24,
+        Matter::Pelt if look.tier() == Tier::Dark => 24,
         Matter::Pelt => 48,
         Matter::Bare => 18,
         Matter::Skin => 34,
         Matter::Shell => 14,
     };
     let lit = (light + lighter.max(milieu.belly)).min(LIGHTEST);
-    s.belly = shade(hue, saturation / 2, lit);
+    s.belly = shade(creamy(matter, hue), saturation / 2, lit);
 }
 
 /// Une chasseuse : la part de chair de son régime, comme au tirage de sa tête.
 fn hunts(s: &Species) -> bool {
     s.traits.flesh >= 24
-}
-
-/// Un couvert où les robes rompues sont courantes ; à découvert, l'uni domine.
-fn is_wooded(habitat: Habitat) -> bool {
-    matches!(
-        habitat,
-        Habitat::Taiga | Habitat::TemperateForest | Habitat::Rainforest | Habitat::Marsh
-    )
 }
 
 /// Une bête à plumes : elle porte le duvet sans être de celles qui ont du poil.
@@ -261,55 +320,100 @@ fn is_feathered(s: &Species) -> bool {
     s.cover == Cover::Down && bird
 }
 
-/// Parts des familles de motif, sur 100.
+/// Un signe franc sur une robe unie : masque, face claire, queue annelée ou croupion clair.
+fn has_sign(marks: Marks) -> bool {
+    marks.plan == Plan::Plain && (marks.mask || marks.rump || marks.rings || marks.face)
+}
+
+/// Une marque d'une seule masse : la plus franche.
+fn is_loud(marks: Marks) -> bool {
+    marks.plan.is_bold() || has_sign(marks)
+}
+
+/// La teinte d'un poil ou d'un cuir éclairci.
+fn creamy(matter: Matter, hue: i32) -> i32 {
+    match matter {
+        Matter::Pelt | Matter::Bare => hue.max(33),
+        _ => hue,
+    }
+}
+
+/// La marque est plus claire que le fond : toujours sur un fond sombre, jamais sur un fond clair.
+fn is_pale(marks: Marks, tier: Tier) -> bool {
+    match tier {
+        Tier::Dark => true,
+        Tier::Mid => marks.plan.is_pale() || marks.rump,
+        Tier::Light => false,
+    }
+}
+
+/// Parts des motifs d'une même case.
 type Shares = &'static [(Plan, i32)];
 
-/// Poil : brouteurs puis chasseuses, à découvert puis sous les arbres.
-const MARKED: [Shares; 4] = [
-    &[
-        (Plan::Plain, 56),
-        (Plan::Saddle, 14),
-        (Plan::Lines, 9),
-        (Plan::Stripes, 9),
-        (Plan::Flecks, 6),
-        (Plan::Patches, 6),
-    ],
-    &[
-        (Plan::Plain, 44),
-        (Plan::Flecks, 18),
-        (Plan::Lines, 14),
-        (Plan::Saddle, 13),
-        (Plan::Stripes, 11),
-    ],
-    &[
-        (Plan::Plain, 50),
-        (Plan::Spots, 20),
-        (Plan::Saddle, 18),
-        (Plan::Rosettes, 6),
-        (Plan::Stripes, 6),
-    ],
-    &[
-        (Plan::Plain, 38),
-        (Plan::Rosettes, 20),
-        (Plan::Spots, 15),
-        (Plan::Stripes, 15),
-        (Plan::Saddle, 12),
-    ],
-];
-const FEATHERED: Shares = &[
-    (Plan::Plain, 58),
-    (Plan::Stripes, 16),
-    (Plan::Flecks, 14),
-    (Plan::Saddle, 12),
-];
-const SCALED: Shares = &[
-    (Plan::Raw, 34),
-    (Plan::Stripes, 24),
-    (Plan::Plain, 22),
-    (Plan::Spots, 20),
-];
-/// Lourdes, bossues, fouisseuses et sauteuses : presque toutes unies.
-const SOBER: Shares = &[(Plan::Plain, 80), (Plan::Saddle, 20)];
+/// Ce qu'une peau porte dans sa case de loin, selon sa niche. Le poil sait tout porter ; une peau à
+/// écailles, des bandes, un réticulé ou un dos sombre, jamais un semis de pastilles ; un cuir nu, une seule
+/// masse.
+fn shares(s: &Species, matter: Matter, look: Look) -> Shares {
+    let habitat = s.climate.habitat;
+    let (wooded, hunts, feathered) = (is_wooded(habitat), hunts(s), is_feathered(s));
+    let kilos = s.mass_g / 1_000;
+    // Sur une petite bête, rayures et taches fondent à cinquante mètres : une seule masse, le plus souvent.
+    let small = kilos < 9;
+    // Le faon, l'axis, le paca ; la pintade et le butor.
+    let fawn = !hunts && wooded || feathered;
+    let heavy = matches!(
+        s.stature,
+        Stature::Massive | Stature::Hump | Stature::Digger
+    );
+    match (look.far(), matter) {
+        (Far::Plain, _) => &[(Plan::Plain, 1)],
+        // Le tapir de Malaisie, et lui seul : `deal` n'en laisse qu'un par monde.
+        (Far::Banded, Matter::Pelt | Matter::Bare)
+            if heavy && look == BELTED && may_be_belted(&s.traits, habitat) =>
+        {
+            &[(Plan::Belt, 1)]
+        }
+        (Far::Banded, Matter::Skin | Matter::Shell) => &[(Plan::Stripes, 1)],
+        (Far::Dotted, Matter::Skin | Matter::Bare | Matter::Shell) => &[(Plan::Patches, 1)],
+        (Far::Mantled, Matter::Skin | Matter::Bare | Matter::Shell) => &[(Plan::Saddle, 1)],
+        (Far::Banded, Matter::Bare) => &[(Plan::Side, 60), (Plan::Stripes, 40)],
+        // La bande de flanc suit un tronc couché : jamais sur une bête dressée.
+        (Far::Banded, _) if matches!(s.stature, Stature::Biped | Stature::Hopper) => {
+            &[(Plan::Stripes, 1)]
+        }
+        // Un oiseau est barré : l'aile hacherait une bande de flanc.
+        (Far::Banded, _) if feathered => &[(Plan::Lines, 50), (Plan::Stripes, 50)],
+        (Far::Banded, _) if small => &[(Plan::Side, 65), (Plan::Stripes, 35)],
+        (Far::Banded, _) => match look.tier() {
+            Tier::Dark if hunts => &[(Plan::Stripes, 60), (Plan::Side, 40)],
+            Tier::Dark if wooded => &[(Plan::Lines, 75), (Plan::Side, 25)],
+            Tier::Dark => &[(Plan::Side, 60), (Plan::Stripes, 40)],
+            _ if hunts => &[(Plan::Stripes, 80), (Plan::Side, 20)],
+            Tier::Mid if wooded => &[(Plan::Lines, 75), (Plan::Stripes, 25)],
+            _ if wooded => &[(Plan::Stripes, 50), (Plan::Side, 50)],
+            _ => &[(Plan::Side, 60), (Plan::Stripes, 40)],
+        },
+        (Far::Dotted, _) => match look.tier() {
+            Tier::Light if small => &[(Plan::Patches, 60), (Plan::Spots, 40)],
+            Tier::Light if hunts && kilos >= 25 => &[(Plan::Rosettes, 65), (Plan::Spots, 35)],
+            Tier::Light if !wooded && !hunts && kilos >= 60 => &[(Plan::Patches, 1)],
+            Tier::Light => &[(Plan::Spots, 1)],
+            _ if fawn && small => &[(Plan::Flecks, 50), (Plan::Patches, 50)],
+            _ if fawn => &[(Plan::Flecks, 80), (Plan::Patches, 20)],
+            Tier::Dark => &[(Plan::Patches, 1)],
+            // Une rosace demande de la place : petite, elle se referme en tache.
+            _ if hunts && kilos >= 25 => &[(Plan::Rosettes, 65), (Plan::Spots, 35)],
+            _ if hunts => &[(Plan::Spots, 1)],
+            _ if kilos >= 60 => &[(Plan::Patches, 1)],
+            _ => &[(Plan::Spots, 60), (Plan::Patches, 40)],
+        },
+        (Far::Mantled, _) => match look.tier() {
+            Tier::Dark => &[(Plan::Cape, 1)],
+            Tier::Mid if s.traits.flesh >= 17 => &[(Plan::Saddle, 60), (Plan::Cape, 40)],
+            _ => &[(Plan::Saddle, 1)],
+        },
+    }
+}
 
 fn drawn(shares: Shares, rng: &mut SplitMix64) -> Plan {
     let mut left = rng.range(1, shares.iter().map(|(_, share)| share).sum());
@@ -322,56 +426,81 @@ fn drawn(shares: Shares, rng: &mut SplitMix64) -> Plan {
     Plan::Plain
 }
 
+/// Une robe unie sur deux porte un signe franc.
+const SIGNED_PC: i32 = 50;
+
 /// Le motif d'une espèce, dû à sa fiche seule.
 fn marks(s: &Species) -> Marks {
     let matter = Matter::of(s.cover);
-    if matter == Matter::Shell {
-        // Leur dessin suit les plaques et les segments, dans le shader.
-        return Marks::default();
-    }
+    let look = s.look();
     let mut rng = SplitMix64::new(u64::from(s.hide.seed) ^ 0x4D61_726B_0000);
-    let sober = matches!(
-        s.stature,
-        Stature::Massive | Stature::Hump | Stature::Digger | Stature::Hopper
-    );
-    let shares = match matter {
-        Matter::Skin => SCALED,
-        Matter::Bare => SOBER,
-        _ if is_feathered(s) => FEATHERED,
-        _ if sober => SOBER,
-        _ => MARKED[usize::from(hunts(s)) * 2 + usize::from(is_wooded(s.climate.habitat))],
+    let plan = drawn(shares(s, matter, look), &mut rng);
+    // Un élément mesure treize centimètres au moins si le corps le permet, soit deux pixels et demi à cinquante mètres : une
+    // petite bête en porte peu, une grosse davantage, sans jamais devenir un semis. Le tronc : un peu plus de
+    // deux fois le côté d'un cube d'eau de la même masse.
+    let trunk_mm = (cube_scale(s.mass_g.max(1), 1) / 100 * 21 / 10) as i32;
+    let (least_mm, few, many) = match plan {
+        // Moins de cinq, une rayure claire se lit comme une ceinture.
+        Plan::Stripes | Plan::Lines => (148, 5, 10),
+        Plan::Spots => (148, 4, 11),
+        // Serrées sur leur rangée : de loin, c'est la rangée qu'on lit.
+        Plan::Flecks => (95, 11, 16),
+        Plan::Rosettes => (155, 4, 10),
+        Plan::Patches => (190, 2, 7),
+        _ => (120, 4, 8),
     };
-    let kilos = s.mass_g / 1_000;
-    let plan = match drawn(shares, &mut rng) {
-        // Une rosace demande de la place : petite, elle se referme en tache.
-        Plan::Rosettes if kilos < 25 => Plan::Spots,
-        Plan::Patches if kilos < 60 => Plan::Plain,
-        plan => plan,
-    };
-    // Plus la bête est grosse, plus son motif a d'éléments, sans jamais devenir un semis.
-    let more = (kilos.max(1).ilog2() as i32).min(9);
-    let across = match plan {
-        Plan::Lines => 7 + more * 4 / 9,
-        Plan::Stripes => 8 + more * 6 / 9,
-        Plan::Spots => 10 + more * 6 / 9,
-        Plan::Flecks => 12 + more * 5 / 9,
-        Plan::Rosettes => 8 + more * 3 / 9,
-        Plan::Patches => 5 + more * 3 / 9,
-        _ => 8,
-    };
-    let scale_pm = (1_000 / across * rng.range(86, 116) / 100) as u32;
-    let ringed = matches!(plan, Plan::Stripes | Plan::Spots | Plan::Rosettes);
-    let pelt = matter == Matter::Pelt;
-    let mut also = |percent: i32| rng.chance(percent);
-    let rings = also(14);
-    let (socks, face, line) = (also(42), also(16), also(24));
-    Marks {
+    let across = (trunk_mm / least_mm).clamp(few, many);
+    let scale_pm = (1_000 / across * rng.range(88, 112) / 100) as u32;
+    let mut made = Marks {
         plan,
         scale_pm,
-        rings: ringed || (pelt && rings),
-        socks: pelt && !ringed && socks,
-        face: pelt && face,
-        line: pelt && !ringed && plan != Plan::Patches && line,
+        ..Marks::default()
+    };
+    if matter != Matter::Pelt {
+        made.rings = matter == Matter::Skin && plan == Plan::Stripes;
+        return made;
+    }
+    let mut also = |percent: i32| rng.chance(percent);
+    let (signed, turn, socks, line) = (
+        also(SIGNED_PC),
+        also(50),
+        also(if is_cold(s.climate.habitat) { 70 } else { 40 }),
+        also(24),
+    );
+    match plan {
+        Plan::Plain if is_vivid(s) => {}
+        Plan::Plain if signed => sign(s, look.tier(), turn, &mut made),
+        Plan::Plain => (made.socks, made.line) = (socks, line),
+        Plan::Stripes | Plan::Spots | Plan::Rosettes => made.rings = true,
+        Plan::Saddle | Plan::Side => made.socks = socks,
+        _ => {}
+    }
+    made
+}
+
+/// Bec, face nue ou gorge d'une couleur franche : une bête unie sur deux, à plumes ou à peau nue. C'est
+/// alors son seul signe.
+fn is_vivid(s: &Species) -> bool {
+    let bare = is_feathered(s) || Matter::of(s.cover) == Matter::Skin;
+    let mut rng = SplitMix64::new(u64::from(s.hide.seed) ^ 0x5649_5644_0000);
+    bare && s.look().far() == Far::Plain && rng.chance(50)
+}
+
+/// Un seul signe par bête : croupion clair de l'herbivore qui fuit, masque du fouisseur et de l'omnivore,
+/// queue annelée du chasseur. `turn` : le second choix de la niche.
+fn sign(s: &Species, tier: Tier, turn: bool, made: &mut Marks) {
+    let masked = s.stature == Stature::Digger || (17..40).contains(&s.traits.flesh);
+    let tailed = s.tail == Tail::Long && !is_feathered(s);
+    // Un croupion clair ne se lit pas sur une robe claire.
+    let rumped = tier != Tier::Light && !hunts(s);
+    if tailed && (hunts(s) != turn) && !masked {
+        made.rings = true;
+    } else if rumped && !(masked && turn) {
+        made.rump = true;
+    } else if tier == Tier::Dark {
+        made.face = true;
+    } else {
+        made.mask = true;
     }
 }
 
@@ -381,7 +510,8 @@ pub struct Robe {
     pub marks: Marks,
     /// De combien le dos est plus sombre que le flanc, en millièmes.
     pub back_pm: u32,
-    /// La touche vive de la gorge, chez quelques bêtes à plumes ou à peau nue.
+    /// La seule couleur franche d'une bête unie : le bec et la face nue d'un oiseau, la gorge d'une peau
+    /// nue ou à écailles. Jamais sur du poil.
     pub throat: Option<[u8; 3]>,
     pub eye: Gaze,
 }
@@ -407,12 +537,13 @@ impl Robe {
             Matter::Shell => (0, 0),
         };
         let back_pm = within(&mut rng, back) as u32;
-        let vivid = rng.chance(20);
-        // Ocre, brique ou ardoise : la gorge d'un oiseau ou d'un lézard, sous les teintes du danger.
-        let tones: [Tone; 3] = [
-            ((34, 44), (46, 48), (58, 70)),
-            ((12, 18), (46, 48), (42, 50)),
-            ((202, 214), (26, 34), (42, 54)),
+        // Corne orangée, jaune citron, rouge sombre ou bleu : le calao, le vautour, la grue, le casoar, le
+        // lézard à gorge vive. Toutes hors des teintes du danger et de l'objectif (`is_reserved`).
+        let tones: [Tone; 4] = [
+            ((34, 42), (46, 48), (72, 82)),
+            ((60, 63), (52, 60), (66, 76)),
+            ((4, 12), (66, 76), (37, 42)),
+            ((205, 218), (50, 60), (46, 58)),
         ];
         let tone = pick(&mut rng, &tones);
         let throat = rgb(
@@ -420,11 +551,10 @@ impl Robe {
             within(&mut rng, tone.1),
             within(&mut rng, tone.2),
         );
-        let bright = matter == Matter::Skin || is_feathered(s);
         Self {
             marks: marks(s),
             back_pm,
-            throat: (vivid && bright).then_some(throat),
+            throat: is_vivid(s).then_some(throat),
             eye: gaze(s, matter, &mut rng),
         }
     }
@@ -488,7 +618,8 @@ fn gaze(s: &Species, matter: Matter, rng: &mut SplitMix64) -> Gaze {
 mod tests {
     use super::*;
     use crate::families;
-    use crate::species::{species, Climate, Reference};
+    use crate::looks::{deal, Life};
+    use crate::species::{species, Climate, Reference, LEAST_PELT_LIGHT};
 
     /// Teinte, part de couleur en %, clarté.
     fn read(color: [u8; 3]) -> (i32, i32, i32) {
@@ -516,26 +647,50 @@ mod tests {
 
     const ALL: std::ops::RangeInclusive<u8> = 0..=12;
 
-    /// Le fond et l'œil ne demandent aucun corps : toutes les graines, tous les milieux.
+    /// Le fond ne demande aucun corps : toutes les graines, tous les milieux, toutes les cases. Ni blanc ni
+    /// crème hors de la neige.
     #[test]
     fn no_pelt_ground_leaves_the_range_of_hair() {
         for seed in 0..2_000 {
             for code in ALL {
                 let habitat = Habitat::from_code(code).unwrap();
+                let look = Look::from_code(seed as u32 / 3);
                 for level in -1..=1 {
-                    let (h, s, v) = ground(Matter::Pelt, habitat, level, seed);
+                    let (h, s, v) = ground(Matter::Pelt, habitat, level, seed, look);
                     let color = rgb(h, s, v);
+                    let light = lightness(color);
+                    let (low, high) = look.tier().bounds();
                     assert!(is_hair(color), "{seed} {habitat:?}: {color:?}");
+                    assert!((low..=high).contains(&light), "{seed} {look:?}: {color:?}");
+                    assert!(
+                        light < 155 || is_cold(habitat),
+                        "{seed} {habitat:?}: {color:?}"
+                    );
                 }
             }
         }
+    }
+
+    /// Pixels par mètre à cinquante mètres : 1080 lignes, champ de 58° (`walker.gd`), en millièmes.
+    const PIXELS: i32 = 19_500;
+
+    /// Motif net à cinquante mètres : un élément de deux pixels et demi au moins, ou une seule masse, et
+    /// quarante-cinq points de clarté entre la marque et le fond. La contre-ombre ne compte pas.
+    fn is_clear(s: &Species) -> bool {
+        let marks = Robe::of(s).marks;
+        let trunk_mm = (cube_scale(s.mass_g, 1) / 100 * 21 / 10) as i32;
+        let pixels = trunk_mm * marks.scale_pm as i32 / 1_000 * PIXELS / 1_000;
+        let seen = marks.plan.is_bold() || pixels >= 2_500;
+        let sharp = (lightness(s.hide.base) - lightness(s.hide.accent)).abs() >= 45;
+        marks.plan != Plan::Plain && marks.plan != Plan::Raw && seen && sharp
     }
 
     /// Toutes les espèces de 2 000 graines, un milieu après l'autre.
     #[test]
     fn a_robe_is_one_an_animal_wears() {
         let player = Reference::of(&families::stilts().unwrap());
-        let (mut met, mut plain, mut worn) = (0, 0, std::collections::BTreeSet::new());
+        let (mut met, mut clear, mut signed, mut touched) = (0, 0, 0, 0);
+        let mut worn = std::collections::BTreeMap::new();
         for seed in 0..2_000u64 {
             let habitat = Habitat::from_code((seed % 13) as u8).unwrap();
             let climate = Climate::draw(habitat, &mut SplitMix64::new(seed));
@@ -544,18 +699,39 @@ mod tests {
                 continue;
             };
             let (told, robe) = (format!("{seed} {} {:?}", s.breed, s.hide), Robe::of(&s));
+            let plan = robe.marks.plan;
             if s.cover == Cover::Down {
                 met += 1;
-                plain += i32::from(robe.marks.plan == Plan::Plain);
+                clear += i32::from(is_clear(&s));
+                signed += i32::from(has_sign(robe.marks) || robe.throat.is_some());
+                *worn.entry(format!("{plan:?}")).or_insert(0) += 1;
                 for color in [s.hide.base, s.hide.accent, s.belly] {
                     assert!(is_hair(color), "{told}: {color:?}");
                 }
+            }
+            assert_eq!(plan.far(), s.look().far(), "{told}");
+            if let Some(vivid) = robe.throat {
+                assert!(!has_sign(robe.marks) && plan == Plan::Plain, "{told}");
+                assert!(is_feathered(&s) || !s.hide.down, "{told}");
+                assert!(!crate::species::is_reserved(vivid), "{told}: {vivid:?}");
+                touched += 1;
+            }
+            if matches!(Matter::of(s.cover), Matter::Skin | Matter::Shell) && is_dry(habitat) {
+                let (turn, rich, _) = read(s.hide.base);
+                assert!(rich < 8 || !(60..190).contains(&turn), "{told}");
             }
             if s.cover != Cover::Plates {
                 let (back, under) = (lightness(s.hide.base), lightness(s.belly));
                 assert!(under > back || back > LIGHTEST - 24, "{told}: {under}");
                 assert!(robe.back_pm > 0, "{told}");
+                // Une peau à écailles n'a plus de semis de pastilles.
+                let dotted = matches!(plan, Plan::Raw | Plan::Spots | Plan::Flecks);
+                assert!(s.cover == Cover::Down || !dotted, "{told}: {plan:?}");
             }
+            // Un signe franc, jamais deux, jamais sur un motif.
+            let signs = [robe.marks.mask, robe.marks.rump, robe.marks.face];
+            let signs = signs.iter().filter(|on| **on).count();
+            assert!(signs <= usize::from(plan == Plan::Plain), "{told}");
             // Brun, ambre, jaune ou noir.
             let (turn, rich, light) = read(robe.eye.iris);
             assert!((15..=52).contains(&turn) || light <= 25, "{told}: {robe:?}");
@@ -565,11 +741,71 @@ mod tests {
             // Même graine, même robe ; et la fiche seule la rend.
             let again = species(seed, climate, level, &player).unwrap();
             assert!(again.hide == s.hide && Robe::of(&again) == robe, "{told}");
-            worn.insert(robe.marks.plan as u8);
         }
+        println!("{met} pelts, {clear} clear at fifty metres, {signed} signs, {touched} bright, {worn:?}");
         assert!(met > 700, "{met}");
-        // Uni : le cas courant, sans être le seul.
-        assert!((35..=70).contains(&(plain * 100 / met)), "{plain} of {met}");
-        assert!(worn.len() >= 9, "{worn:?}");
+        assert!(clear * 2 >= met, "{clear} of {met}");
+        assert!(
+            (13..=28).contains(&(signed * 100 / met)),
+            "{signed} of {met}"
+        );
+        assert!(worn.len() >= 10, "{worn:?}");
+    }
+
+    /// Huit espèces d'un même pays, dans quarante mondes : aucune ne se confond avec une autre à cinquante
+    /// mètres, et une bête à poil sur deux au moins porte un motif net, dans presque tous les mondes.
+    #[test]
+    fn eight_beasts_of_a_country_never_look_alike() {
+        let player = Reference::of(&families::stilts().unwrap());
+        let (mut poor, mut shares) = (0, Vec::new());
+        let mut worn = std::collections::BTreeMap::new();
+        for world in 0..40u64 {
+            let habitat = Habitat::LAND[world as usize % Habitat::LAND.len()];
+            let first = SplitMix64::new(world ^ 0x5041_5953).next_u64() >> 16;
+            let mut group: Vec<Species> = (first..)
+                .filter_map(|seed| {
+                    let climate = Climate::draw(habitat, &mut SplitMix64::new(seed));
+                    species(seed, climate, (seed % 3) as i32 - 1, &player)
+                })
+                .take(8)
+                .collect();
+            let lives: Vec<Life> = (group.iter())
+                .map(|s| Life {
+                    seed: s.seed,
+                    traits: s.traits,
+                    habitat,
+                    scavenges: false,
+                })
+                .collect();
+            let looks = deal(&lives, |_, _| true);
+            assert_eq!(looks, deal(&lives, |_, _| true));
+            for (s, look) in group.iter_mut().zip(looks) {
+                s.wear(look);
+                assert_eq!(s.look(), look);
+            }
+            for (i, a) in group.iter().enumerate() {
+                for b in &group[..i] {
+                    let light = (lightness(a.hide.base) - lightness(b.hide.base)).abs();
+                    let told = format!("{world}: {} {}", a.breed, b.breed);
+                    assert!(light >= LEAST_PELT_LIGHT || a.far() != b.far(), "{told}");
+                }
+            }
+            let plans: Vec<Plan> = group.iter().map(|s| marks(s).plan).collect();
+            let belts = plans.iter().filter(|plan| **plan == Plan::Belt).count();
+            assert!(belts <= 1, "{world}: {belts} belts");
+            for plan in plans {
+                *worn.entry(format!("{plan:?}")).or_insert(0) += 1;
+            }
+            let pelts: Vec<&Species> = group.iter().filter(|s| s.cover == Cover::Down).collect();
+            let clear = pelts.iter().filter(|s| is_clear(s)).count();
+            poor += u32::from(clear * 2 < pelts.len());
+            shares.push(format!("{clear}/{}", pelts.len()));
+        }
+        println!("clear robes by world {shares:?}, {poor} under half, {worn:?} of 320");
+        // Aucun motif ne devient la signature du générateur.
+        for (plan, count) in &worn {
+            assert!(plan == "Plain" || count * 6 <= 320, "{plan}: {count}");
+        }
+        assert!(poor <= 4, "{poor}: {shares:?}");
     }
 }

@@ -134,6 +134,22 @@ Douze sur quatorze ; l'okapi et la truffe de chien ne se sont pas affichés. Vue
 
 **Ajout du 31/12 (vignettes de recherche Commons regardées, rien de téléchargé, licences non relevées)** : [nyala et guib](https://commons.wikimedia.org/w/index.php?search=nyala+OR+bushbuck+female+side+view&title=Special:MediaSearch&type=image) : robe rousse unie, une dizaine de traits clairs, minces et inégaux, sur les seuls flancs ; le mâle, brun sombre, les a presque perdus ; ventre et dedans des pattes plus clairs. [Serval](https://commons.wikimedia.org/w/index.php?search=serval+OR+ocelot+side+profile&title=Special:MediaSearch&type=image) : taches inégales, allongées dans le sens du corps, fondues en traits à la nuque et à l'épaule, petites aux pattes ; queue annelée à bout noir ; face et ventre presque sans marque. Paupière close : aucune photo trouvée.
 
+## La robe et la niche (ajouté le 31/12)
+
+Ce qui pèse sur le motif d'une espèce (`crates/creature_mesh/src/looks.rs`, `robe.rs`). **[R]** : résultat de recherche ou résumé seul, texte entier non lu. **[E]** : exemples écrits de mémoire, sans photo regardée. Les poids du code sont les nôtres, aucun ne vient d'une étude.
+
+| Niche | Robe qui y est fréquente | Animaux [E] | Appui |
+|---|---|---|---|
+| Proie de sous-bois | mouchetures claires, traits clairs en travers | axis, daim, faon, paca ; koudou, bongo, guib, nyala | taches et rayures des artiodactyles comme camouflage : appui faible [R5] |
+| Coureur de plaine | bande de flanc, rayures, grandes plaques, croupion clair | gazelle de Thomson, springbok ; zèbre ; girafe ; antilope d'Amérique | bandes de flanc chez des espèces de jour, à découvert ou au désert ; le lien ne tient pas une fois la parenté retirée [R6]. Croupion clair : signal entre congénères, appui moyen [R5] |
+| Chasseur à l'affût | rosaces, taches, rayures | léopard, jaguar, ocelot, serval ; tigre | taches sombres des carnivores liées aux milieux fermés et à la vie dans les arbres [R7] |
+| Chasseur coureur, charognard | dos contrasté, plaques, rayures | chacal à chabraque, lycaon, hyène rayée et tachetée | aucun trouvé |
+| Fouisseur, omnivore de nuit | masque, dos clair, queue annelée | blaireau, raton laveur, ratel, mouffette, coati | marques de la queue : communication ; sombre autour de l'œil : rôle plutôt physique [R7] |
+| Froid et neige | manteau, bas de pattes sombres, blanc | bœuf musqué, renne, renard bleu, ours blanc | aucun trouvé |
+| Cuir nu | une ceinture claire, des plages dépigmentées | tapir de Malaisie, éléphant | aucun trouvé |
+
+Sources [R] : [R5](https://ideas.repec.org/a/oup/beheco/v14y2003i6p823-840.html) Stoner, Caro et Graham 2003, artiodactyles, résumé · [R6](https://bioone.org/journals/bioscience/volume-55/issue-2/0006-3568(2005)055[0125:TASOCI]2.0.CO;2/The-Adaptive-Significance-of-Coloration-in-Mammals/10.1641/0006-3568(2005)055[0125:TASOCI]2.0.CO;2.short) Caro 2005 · [R7](https://research-portal.uu.nl/en/publications/spots-stripes-tail-tips-and-dark-eyes-predicting-the-function-of-/) Ortolani 1999, 200 carnivores, résumé et articles qui le citent.
+
 ## Dix règles pour le juge
 
 1. **Un fond, un accent.** Hors yeux et bouche, une seule famille de teinte et un accent au plus, sur 1 à 10 % du corps ; plusieurs teintes voisines ne passent que fondues l'une dans l'autre. [E, d'après L8 et les photos]
