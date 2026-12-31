@@ -13,7 +13,7 @@ use std::sync::Arc;
 use creature_core::{Capabilities, Recipe};
 use creature_mesh::glam::{Mat3, Vec2, Vec3};
 use creature_mesh::rig::{
-    self, Ability, BodyPlan, Capsule, Flesh, Fold, Frame, Glance, Motion, Reach, Rig,
+    self, Ability, BodyPlan, Capsule, Flesh, Fold, Frame, Glance, Motion, Reach, Rig, SoftFlesh,
 };
 use creature_mesh::Skeleton;
 use godot::builtin::{Basis, Quaternion, Transform3D};
@@ -29,6 +29,16 @@ const FOOTFALL: usize = 8;
 const LED: usize = 26;
 /// Rang de `crest` dans `lead`, après la glissade et la pente.
 const LED_CREST: usize = LED + 4;
+/// Longueur de la liste courte : `crest` suit `under`, glissade et pente viennent du corps.
+const LED_SHORT: usize = LED + 1;
+
+/// Rangs de ce que rend `frame` : bouche (xyz), écart à sa cible, corps prêt (0 ou 1), racine du tronc
+/// (xyz), os du regard (place xyz, axe y xyz, numéro) ; puis `TONES` tonus, puis les pas.
+const TOLD: usize = 15;
+/// Taille du tableau de tonus du shader de peau.
+const TONES: usize = 80;
+/// Valeurs par patte dans `feet_flat()`.
+const FOOT: usize = 8;
 
 /// La pose d'un corps. Une instance par corps.
 #[derive(GodotClass)]
@@ -90,14 +100,24 @@ impl BodyRig {
     /// Pour un corps que le script place lui-même (`beast_motor.gd`), sans `CreatureBody.advance` :
     /// le mouvement que liront `reset` et `advance` jusqu'au prochain `lead`. `values` : x et z du
     /// sol, puis les champs `MOTION` de `rig_trace.gd`, dans cet ordre ; cinq de plus, facultatives :
-    /// vitesse de glissade (x, z), pente en tangente (x, z), cou relevé (radians). Faux si la liste
-    /// est trop courte ; le mouvement du corps reste alors lu.
+    /// vitesse de glissade (x, z), pente en tangente (x, z), cou relevé (radians). Une seule de plus :
+    /// le cou relevé ; glissade et pente sont alors celles du dernier `CreatureBody.advance`. Faux si
+    /// la liste est trop courte ; le mouvement du corps reste alors lu.
     #[func]
     fn lead(&mut self, values: PackedFloat64Array) -> bool {
         let v = values.as_slice();
         if v.len() < LED {
             return self.refuse("lead: too few values");
         }
+        let short = v.len() == LED_SHORT;
+        let (slide, lean) = match self.body.as_ref().filter(|_| short) {
+            Some(body) => {
+                let own = body.bind().motion();
+                (own.slide, own.lean)
+            }
+            None => (led_pair(v, LED), led_pair(v, LED + 2)),
+        };
+        let crest = if short { LED } else { LED_CREST };
         self.led = Some(Motion {
             position: [v[0] as f32, v[1] as f32],
             heading: v[2],
@@ -118,7 +138,7 @@ impl BodyRig {
             flying: v[14] != 0.0,
             bank: v[15],
             pitch: v[16],
-            crest: v.get(LED_CREST).copied().unwrap_or(0.0),
+            crest: v.get(crest).copied().unwrap_or(0.0),
             flap: v[19],
             beat: v[20],
             tuck: v[21],
@@ -126,8 +146,8 @@ impl BodyRig {
             load: v[23],
             altitude: v[24],
             under: v[25] != 0.0,
-            slide: led_pair(v, LED),
-            lean: led_pair(v, LED + 2),
+            slide,
+            lean,
         });
         true
     }
@@ -136,6 +156,13 @@ impl BodyRig {
     #[func]
     fn led_size(&self) -> i64 {
         LED_CREST as i64 + 1
+    }
+
+    /// Longueur de la liste courte de `lead`. Sa présence dit au script que glissade et pente peuvent
+    /// être tues.
+    #[func]
+    fn led_short_size(&self) -> i64 {
+        LED_SHORT as i64
     }
 
     /// Repose le corps, immobile et sans mémoire, là où `CreatureBody.place_at` vient de le mettre
@@ -258,6 +285,50 @@ impl BodyRig {
         }
     }
 
+    /// Une image en un seul appel : `lead` (si `led` n'est pas vide), `reach`, `stance`, puis `advance`.
+    /// Rend, en nombres, ce que le jeu lit à chaque image (`TOLD`, puis `TONES` tonus complétés de
+    /// zéros, puis neuf valeurs par pas : celles de `footfalls` et la patte). Les os restent ici :
+    /// `pose` les donne à qui les demande. Vide si l'image est refusée.
+    #[func]
+    #[expect(clippy::too_many_arguments, reason = "one call per body and frame")]
+    fn frame(
+        &mut self,
+        delta: f64,
+        look: Vector3,
+        space: Option<Gd<PhysicsDirectSpaceState3D>>,
+        rest: Vector3,
+        bone: i64,
+        target: Vector3,
+        weight: f64,
+        brace: bool,
+        step: Vector2,
+        led: PackedFloat64Array,
+    ) -> PackedFloat32Array {
+        if !led.is_empty() {
+            self.lead(led);
+        }
+        self.reach(rest, bone, target, weight);
+        self.stance(brace, step);
+        let look = look.is_finite().then_some([look.x, look.y, look.z]);
+        let told = self.with_world(space, |puppet, motion, ground| {
+            puppet.advance(motion, delta, look, ground)?;
+            Some(told(&puppet.rig))
+        });
+        match told {
+            Ok(Some(told)) => return told.as_slice().into(),
+            Ok(None) => self.refuse("frame: call reset first"),
+            Err(why) => self.refuse(&format!("frame: {why}")),
+        };
+        PackedFloat32Array::new()
+    }
+
+    /// Pose de chaque os dans le monde à la dernière image (`shown`) ; vide avant `reset`.
+    #[func]
+    fn pose(&self) -> Array<Transform3D> {
+        let pose = self.placed().into_iter().flat_map(|p| p.rig.pose());
+        pose.map(transform).collect()
+    }
+
     /// Pose les os du plan, et eux seuls, dans `skeleton`, dont l'origine est en `at` (monde).
     #[func]
     fn write(&mut self, skeleton: Option<Gd<Skeleton3D>>, at: Vector3) {
@@ -326,6 +397,14 @@ impl BodyRig {
             }
         })
         .collect()
+    }
+
+    /// Les mêmes que `feet`, huit nombres par patte : posé (0 ou 1), `spot` xyz, `load`, `normal` xyz.
+    #[func]
+    fn feet_flat(&self) -> PackedFloat64Array {
+        let feet = self.placed().into_iter().flat_map(|p| p.rig.feet());
+        let flat: Vec<f64> = feet.flat_map(foot_numbers).collect();
+        flat.as_slice().into()
     }
 
     /// Par aile, dans l'ordre de `wings.folds` : les variables de `Fold` (`wing_pose.gd`) qui changent
@@ -431,6 +510,91 @@ impl BodyRig {
             Some((vec3(read("position")?), vec3(read("normal")?)))
         };
         Ok(act(puppet, &motion, &mut ground))
+    }
+}
+
+/// Les chairs molles d'un corps (`creature_mesh::rig::SoftFlesh`), tenues par `soft_flesh.gd`. À part de
+/// `BodyRig` : elles gardent leur élan quand la pose repart de zéro (`move_to`) et à la mort.
+#[derive(GodotClass)]
+#[class(base = RefCounted, init)]
+struct BodySoftFlesh {
+    base: Base<RefCounted>,
+    soft: Option<SoftFlesh>,
+}
+
+#[godot_api]
+impl BodySoftFlesh {
+    /// Lit le corps, déjà chargé. Faux s'il est refusé : garder alors le calcul de `soft_flesh.gd`.
+    #[func]
+    fn setup(&mut self, body: Option<Gd<CreatureBody>>) -> bool {
+        self.soft = body.and_then(|body| {
+            let bound = body.bind();
+            let (recipe, skeleton, _) = bound.anatomy()?;
+            let plan = BodyPlan::read(recipe, skeleton).ok()?;
+            Some(SoftFlesh::new(&plan))
+        });
+        self.soft.is_some()
+    }
+
+    /// Une image, après `BodyRig.frame`, sur la pose que `rig` tient déjà : retard des chairs, puis
+    /// pli de tête et pli de queue de chaque os, trois tableaux de 80 pour le shader. Vide si refusé.
+    #[func]
+    fn follow(&mut self, rig: Option<Gd<BodyRig>>, delta: f64) -> Array<PackedVector4Array> {
+        let Some(rig) = rig else {
+            return Array::new();
+        };
+        let bound = rig.bind();
+        match bound.placed() {
+            Some(puppet) => self.step(puppet.rig.pose(), delta),
+            None => Array::new(),
+        }
+    }
+
+    /// La même image, sur une pose venue d'ailleurs (`rig.gd`, un mort).
+    #[func]
+    fn follow_pose(&mut self, pose: Array<Transform3D>, delta: f64) -> Array<PackedVector4Array> {
+        let pose: Vec<Frame> = pose.iter_shared().map(|t| frame_of(&t)).collect();
+        self.step(&pose, delta)
+    }
+
+    /// Réception d'un saut ou d'un vol, `speed` en m/s vers le bas.
+    #[func]
+    fn impact(&mut self, speed: f64) {
+        if let Some(soft) = &mut self.soft {
+            soft.impact(speed);
+        }
+    }
+
+    /// Le corps n'a pas été suivi un moment : ni vitesse ni secousse à la prochaine image.
+    #[func]
+    fn skip(&mut self) {
+        if let Some(soft) = &mut self.soft {
+            soft.skip();
+        }
+    }
+
+    /// L'origine du monde change, comme `BodyRig.shift`.
+    #[func]
+    fn shift(&mut self, by: Vector3) {
+        if let Some(soft) = self.soft.as_mut().filter(|_| by.is_finite()) {
+            soft.shift(vec3(by));
+        }
+    }
+
+    fn step(&mut self, pose: &[Frame], delta: f64) -> Array<PackedVector4Array> {
+        let Some(soft) = &mut self.soft else {
+            return Array::new();
+        };
+        if !soft.follow(pose, delta) {
+            return Array::new();
+        }
+        [soft.lag(), soft.near(), soft.far()]
+            .into_iter()
+            .map(|slots| -> PackedVector4Array {
+                let slots = slots.iter().map(|v| Vector4::new(v.x, v.y, v.z, v.w));
+                slots.collect()
+            })
+            .collect()
     }
 }
 
@@ -677,6 +841,33 @@ fn rotation(basis: &Basis) -> Quaternion {
     }
 }
 
+/// Ce que rend `BodyRig::frame` : voir `TOLD`.
+fn told(rig: &Rig) -> Vec<f32> {
+    let (plan, pose) = (rig.plan(), rig.pose());
+    let (at, gap) = rig.mouth();
+    let eye = plan.mast.unwrap_or(plan.head);
+    let (root, gaze) = (pose[0].origin, &pose[eye]);
+    let up = gaze.basis.y_axis;
+    let mut out = Vec::with_capacity(TOLD + TONES + rig.footfalls().len() * (FOOTFALL + 1));
+    out.extend([at.x, at.y, at.z, gap as f32, f32::from(rig.braced())]);
+    out.extend([root.x, root.y, root.z]);
+    out.extend([gaze.origin.x, gaze.origin.y, gaze.origin.z]);
+    out.extend([up.x, up.y, up.z, eye as f32]);
+    out.extend(rig.tone().iter().take(TONES));
+    out.resize(TOLD + TONES, 0.0);
+    for fall in rig.footfalls() {
+        out.extend(footfall(fall));
+        out.push(fall.leg as f32);
+    }
+    out
+}
+
+fn foot_numbers(foot: &rig::Foot) -> [f64; FOOT] {
+    let (at, up) = (foot.spot.as_dvec3(), foot.normal.as_dvec3());
+    let planted = f64::from(u8::from(foot.planted));
+    [planted, at.x, at.y, at.z, foot.load, up.x, up.y, up.z]
+}
+
 fn footfall(fall: &rig::Footfall) -> [f32; FOOTFALL] {
     let (at, normal) = (fall.at, fall.normal);
     [
@@ -718,6 +909,19 @@ fn basis(m: &Mat3) -> Basis {
 
 fn transform(frame: &Frame) -> Transform3D {
     Transform3D::new(basis(&frame.basis), vector(frame.origin))
+}
+
+fn frame_of(place: &Transform3D) -> Frame {
+    let axes = [
+        place.basis.col_a(),
+        place.basis.col_b(),
+        place.basis.col_c(),
+    ];
+    let [x, y, z] = axes.map(vec3);
+    Frame {
+        origin: vec3(place.origin),
+        basis: Mat3::from_cols(x, y, z),
+    }
 }
 
 fn packed(points: &[Vec3]) -> PackedVector3Array {
@@ -913,6 +1117,44 @@ mod tests {
         puppet.advance(&still, 0.016, None, &mut flat).unwrap();
         let (at, gap) = puppet.rig.mouth();
         assert!(gap < 0.03 && (vector(at) - target).length() < 0.03, "{gap}");
+    }
+
+    /// L'image en nombres dit la même chose que les lectures séparées, à leurs rangs.
+    #[test]
+    fn a_frame_in_numbers_says_what_the_rig_does() {
+        let mut steps = 0;
+        for recipe in samples::all().unwrap() {
+            let able = Capabilities::of(&recipe);
+            let mut w = Walker::new(Limits::of(&able));
+            let mut puppet = puppet(&recipe, [&[], &[]]).unwrap();
+            puppet.reset(&standing([0.0; 2], 0.0), &mut flat);
+            for _ in 0..120 {
+                w.advance([0.6, 1.0], 100.0, 0.0, STEP);
+                let motion = motion_of(&w, 0.0);
+                puppet
+                    .advance(&motion, STEP.into(), None, &mut flat)
+                    .unwrap();
+                let (rig, told) = (&puppet.rig, told(&puppet.rig));
+                let (mouth, gap) = rig.mouth();
+                assert_eq!(told[..3], mouth.to_array());
+                assert_eq!((told[3], told[4] != 0.0), (gap as f32, rig.braced()));
+                assert_eq!(told[5..8], rig.pose()[0].origin.to_array());
+                let eye = rig.pose()[told[14] as usize];
+                assert_eq!(told[8..11], eye.origin.to_array());
+                assert_eq!(told[11..14], eye.basis.y_axis.to_array());
+                let bones = rig.tone().len().min(TONES);
+                assert_eq!(told[TOLD..TOLD + bones], rig.tone()[..bones]);
+                assert!(told[TOLD + bones..TOLD + TONES].iter().all(|t| *t == 0.0));
+                let falls = told[TOLD + TONES..].chunks(FOOTFALL + 1);
+                assert_eq!(falls.len(), rig.footfalls().len());
+                for (read, fall) in falls.zip(rig.footfalls()) {
+                    assert_eq!(read[..FOOTFALL], footfall(fall));
+                    assert_eq!(read[FOOTFALL] as usize, fall.leg);
+                    steps += 1;
+                }
+            }
+        }
+        assert!(steps > 10, "{steps}");
     }
 
     /// Les colonnes de glam restent les axes x, y, z de Godot.

@@ -8,8 +8,8 @@
 //! largeur d'épaule. Là, la peau glisse. Elle passe du tronc au membre sur toute cette largeur et du
 //! haut de l'articulation au milieu de l'os ([`Socket`]), au lieu de découper un disque sur le flanc.
 
-use crate::field::{smoothstep, FieldIndex, Shape};
-use crate::refine::Neighbours;
+use crate::field::{smoothstep, FieldIndex, Shape, WORKERS};
+use crate::refine::{by_slices, Neighbours};
 use crate::skeleton::Skeleton;
 use creature_core::SegmentKind;
 use fast_surface_nets::glam::Vec3;
@@ -51,31 +51,56 @@ pub fn skin_weights(
     neighbours: &Neighbours,
     passes: usize,
 ) -> Vec<SkinWeights> {
+    weights_on(skeleton, index, positions, neighbours, (passes, WORKERS))
+}
+
+/// [`skin_weights`], sur `workers` fils. Chaque sommet ne lit que la passe d'avant : leur nombre ne
+/// change pas un bit.
+fn weights_on(
+    skeleton: &Skeleton,
+    index: &FieldIndex,
+    positions: &[Vec3],
+    neighbours: &Neighbours,
+    (passes, workers): (usize, usize),
+) -> Vec<SkinWeights> {
     let count = skeleton.bones.len();
-    let mut dense = raw_weights(skeleton, index, positions);
+    let mut dense = raw_weights(skeleton, index, positions, workers);
     let mut next = vec![0.0f32; dense.len()];
     for _ in 0..passes {
-        for (i, out) in next.chunks_exact_mut(count).enumerate() {
-            let near = neighbours.get(i);
-            out.copy_from_slice(&dense[i * count..][..count]);
-            let share = 1.0 / near.len().max(1) as f32;
-            for j in near {
-                let other = &dense[*j as usize * count..][..count];
-                for (o, w) in out.iter_mut().zip(other) {
-                    *o += w * share;
+        by_slices(&mut next, count, workers, |first, slice| {
+            for (k, out) in slice.chunks_exact_mut(count).enumerate() {
+                let i = first + k;
+                let near = neighbours.get(i);
+                out.copy_from_slice(&dense[i * count..][..count]);
+                let share = 1.0 / near.len().max(1) as f32;
+                for j in near {
+                    let other = &dense[*j as usize * count..][..count];
+                    for (o, w) in out.iter_mut().zip(other) {
+                        *o += w * share;
+                    }
+                }
+                if !near.is_empty() {
+                    out.iter_mut().for_each(|w| *w *= 0.5);
                 }
             }
-            if !near.is_empty() {
-                out.iter_mut().for_each(|w| *w *= 0.5);
-            }
-        }
+        });
         std::mem::swap(&mut dense, &mut next);
     }
     let legs = Legs::of(skeleton, index);
-    for weights in dense.chunks_exact_mut(count) {
-        legs.part(weights);
-    }
-    dense.chunks_exact(count).map(strongest).collect()
+    let empty = SkinWeights {
+        bones: [0; INFLUENCES],
+        weights: [0.0; INFLUENCES],
+    };
+    let mut kept = vec![empty; positions.len()];
+    by_slices(&mut kept, 1, workers, |first, slice| {
+        let mut own = vec![0.0f32; count];
+        for (k, out) in slice.iter_mut().enumerate() {
+            own.copy_from_slice(&dense[(first + k) * count..][..count]);
+            legs.part(&mut own);
+            *out = strongest(&own);
+        }
+    });
+    kept
 }
 
 /// À quelle patte est chaque os (0 : au tronc), et s'il est sous le genou ou le coude.
@@ -130,7 +155,12 @@ impl Legs {
 }
 
 /// Un poids par sommet et par os, de somme 1.
-fn raw_weights(skeleton: &Skeleton, index: &FieldIndex, positions: &[Vec3]) -> Vec<f32> {
+fn raw_weights(
+    skeleton: &Skeleton,
+    index: &FieldIndex,
+    positions: &[Vec3],
+    workers: usize,
+) -> Vec<f32> {
     let count = skeleton.bones.len();
     let kin = kinship(skeleton);
     let legs = Legs::of(skeleton, index);
@@ -148,47 +178,49 @@ fn raw_weights(skeleton: &Skeleton, index: &FieldIndex, positions: &[Vec3]) -> V
         .map(|b| (b.radius_head + b.radius_tail) * 0.5)
         .collect();
     let mut dense = vec![0.0; positions.len() * count];
-    let mut distances = vec![f32::MAX; count];
-    for (p, out) in positions.iter().zip(dense.chunks_exact_mut(count)) {
-        distances.fill(f32::MAX);
-        index.for_each_shape(*p, |shape, s| {
-            if shape.carve {
-                return;
+    by_slices(&mut dense, count, workers, |first, slice| {
+        let mut distances = vec![f32::MAX; count];
+        for (p, out) in positions[first..].iter().zip(slice.chunks_exact_mut(count)) {
+            distances.fill(f32::MAX);
+            index.for_each_shape(*p, |shape, s| {
+                if shape.carve {
+                    return;
+                }
+                let d = &mut distances[shape.bone];
+                *d = d.min(s.distance);
+            });
+            // Une patte qui ne fait pas cette peau n'en prend rien, si proche que soit son os. Le haut
+            // du membre, lui, tire toujours un peu le tronc.
+            let leg = index.leg_at(*p);
+            for (i, d) in distances.iter_mut().enumerate() {
+                if legs.low[i] && legs.of[i] != leg {
+                    *d = f32::MAX;
+                }
             }
-            let d = &mut distances[shape.bone];
-            *d = d.min(s.distance);
-        });
-        // Une patte qui ne fait pas cette peau n'en prend rien, si proche que soit son os. Le haut
-        // du membre, lui, tire toujours un peu le tronc.
-        let leg = index.leg_at(*p);
-        for (i, d) in distances.iter_mut().enumerate() {
-            if legs.low[i] && legs.of[i] != leg {
-                *d = f32::MAX;
+            let main = (0..count)
+                .min_by(|a, b| distances[*a].total_cmp(&distances[*b]))
+                .unwrap_or(0);
+            out[main] = 1.0;
+            let mut total = 1.0;
+            for &bone in &kin[main] {
+                let reach = FALLOFF * radii[bone].min(radii[main]);
+                let closeness = (1.0 - (distances[bone] - distances[main]) / reach).max(0.0);
+                out[bone] = closeness * closeness;
+                total += out[bone];
             }
+            out.iter_mut().for_each(|w| *w /= total);
+            if sockets.is_empty() {
+                continue;
+            }
+            // L'index ne connaît que les formes proches. Un fondu large veut la distance exacte, sinon la
+            // peau casse là où l'index s'arrête.
+            for shape in &wide {
+                let d = &mut distances[shape.bone];
+                *d = d.min(shape.sample(*p, index.field.floor).distance);
+            }
+            slide(&sockets, &spine, &radii, *p, &distances, out);
         }
-        let main = (0..count)
-            .min_by(|a, b| distances[*a].total_cmp(&distances[*b]))
-            .unwrap_or(0);
-        out[main] = 1.0;
-        let mut total = 1.0;
-        for &bone in &kin[main] {
-            let reach = FALLOFF * radii[bone].min(radii[main]);
-            let closeness = (1.0 - (distances[bone] - distances[main]) / reach).max(0.0);
-            out[bone] = closeness * closeness;
-            total += out[bone];
-        }
-        out.iter_mut().for_each(|w| *w /= total);
-        if sockets.is_empty() {
-            continue;
-        }
-        // L'index ne connaît que les formes proches. Un fondu large veut la distance exacte, sinon la
-        // peau casse là où l'index s'arrête.
-        for shape in &wide {
-            let d = &mut distances[shape.bone];
-            *d = d.min(shape.sample(*p, index.field.floor).distance);
-        }
-        slide(&sockets, &spine, &radii, *p, &distances, out);
-    }
+    });
     dense
 }
 
@@ -354,4 +386,30 @@ fn kinship(skeleton: &Skeleton) -> Vec<Vec<usize>> {
             found
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::field::Field;
+    use crate::{anatomy, build, families, Quality};
+
+    #[test]
+    fn weights_ignore_the_number_of_workers() {
+        for recipe in families::all().unwrap() {
+            let mesh = build(&recipe, Quality::Preview).unwrap();
+            let field = Field::new(&anatomy::pieces(&mesh.skeleton, 0.0), 0.0);
+            let index = field.index(&mesh.grid);
+            let near = Neighbours::of(&mesh.indices, mesh.positions.len());
+            let bits = |workers| -> Vec<([u16; INFLUENCES], [u32; INFLUENCES])> {
+                let on = (24, workers);
+                weights_on(&mesh.skeleton, &index, &mesh.positions, &near, on)
+                    .iter()
+                    .map(|w| (w.bones, w.weights.map(f32::to_bits)))
+                    .collect()
+            };
+            let alone = bits(1);
+            assert!([2, 3, 4, 7].iter().all(|n| bits(*n) == alone));
+        }
+    }
 }

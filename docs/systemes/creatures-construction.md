@@ -85,7 +85,7 @@ Les noms sont ceux de `godot/audio/trame/trame_sound.gd` : relier chaque signal 
 - Part de chaque étape : `EDGES` dans `body_build.gd`.
 - Couleurs de la chair : `deep_color`, `red_color`, `rose_color`, `tendon_color` de `build_muscle.gdshader`.
 - Couleurs des os : `ivory`, `marrow`, `cartilage` de `build_bone.gdshader`.
-- Crochet de la peau : `build_front` (0 à 1,4 ; 2 = finie, défaut), `build_reveal` (1 = motif partout, défaut), `build_foci`, `build_span`. Aux défauts la peau du jeu a le même aspect qu'avant.
+- Crochet de la peau : `build_front` (0 à 1,4 ; 2 = finie, défaut), `build_reveal` (1 = motif partout, défaut), `build_foci`, `build_span`. Ces quatre réglages n'existent que dans `skin_build.gdshader`, que `body_build.gd` (`_pose`) met tant que la peau ou le motif gagne le corps ; fini, il reprend `skin.gdshader`, celui du jeu, sans `discard`. Les deux partagent leur code et leurs réglages.
 
 ## Scène de preuve
 
@@ -130,5 +130,5 @@ Le film est muet. `--write-movie` de Godot marche aussi mais sort en 1152×648.
 - Les yeux portés par un pédoncule (éventail) donnent des anneaux au bout d'une tige, sans crâne autour.
 - `setup_bones` ne tue pas un calcul de peau en cours : il finit dans son fil, sans être montré. Seuls un nouveau `grow_skin` et la fin du corps l'arrêtent (`Stop`).
 - Une grande voilure sort un peu du cadre de la scène de preuve : la caméra suit le corps.
-- Le crochet de `skin.gdshader` ajoute un `discard` au shader de tous les corps : coût non mesuré (à auditer).
+- La peau de construction n'est chauffée que par les étapes 0,66 et 0,86 de `WARM_STEPS` (`editor/trame_stage.gd`), et celle du jeu par le corps vivant montré juste après : ne pas retirer l'un ou l'autre, le passage de l'une à l'autre (vers 0,94) se compilerait à l'écran.
 - Performance non mesurée.

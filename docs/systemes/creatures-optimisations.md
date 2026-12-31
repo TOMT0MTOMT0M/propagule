@@ -37,11 +37,11 @@ Caché, le corps garde tout ce qui compte hors de l'image : mouvement, pose (don
 | Pelage au loin | `living_skin.gd`, `dress` | `visibility_range_end` = réglage vidéo `down_range` (25 m) ; avant cette portée, les touffes se font moins nombreuses et plus larges, puis rentrent dans la peau (`reach` de `down.gdshader`) |
 | Semis du pelage | `living_skin.gd`, `_plant` ; `fur.gd`, `sow` | un pelage par peau, partagé par tous les individus (`DOWNS_KEPT`, 16 gardés), semé dans un fil à part. Le premier corps reste peint en poil couché, sans touffes, une fraction de seconde (0,16 à 0,30 s au studio) ; un banc attend `down_ready()` avant de photographier |
 | Paupières, buée | `living_skin.gd` | portée de 40 m et 15 m |
-| Uniformes `tone`, `soak`, `night`, `lid` | `living_skin.gd`, `organs.gd` | écrits seulement s'ils changent |
+| Uniformes `tone`, `soak`, `night`, `lid`, `water_y`, `squash`, `jolt` | `living_skin.gd`, `organs.gd` | écrits seulement s'ils changent |
 | Rayons au sol des pattes en vol | `rig.gd`, `_high_above` | aucun au-delà de `AIRBORNE_HIPS` (3) hauteurs de hanche et à plus de `LANDING_S` (0,6 s) du sol |
 | Recherche du sommet le plus proche | `organs.gd`, `_sort_points`, `nearest` | grille de cases (`GRID`), même résultat qu'un parcours complet |
 | Détails de peau sous le pixel | `skin.gdshader` (`cell_fade` et fondus voisins) | écailles, plis, verrues s'effacent quand ils tiennent dans un ou deux pixels |
-| Cache de peau par recette | pont, `creature.rs` (`cbc54de`, direction Technique) | la chasseuse n'est plus recalculée à chaque retour |
+| Cache de peau par recette | pont, `creature.rs` (`cbc54de`, direction Technique) | la chasseuse n'est plus recalculée à chaque retour ; depuis le 31/12/2026, la peau la moins récemment **servie** sort, et 16 places (`SKINS_KEPT`, environ 80 Mo, contre 50 pour les 10 d'avant) couvrent les 9 espèces à portée au pire, le joueur et l'éditeur |
 
 ## Recentrage du monde ouvert (26/12/2026)
 
@@ -144,6 +144,7 @@ Chaque œil dessinait deux sphères de 48 secteurs sur 32 anneaux (3 000 triangl
 
 - Vu par moi, paire au même instant (`--fixed-fps 60`), Six pattes à 1,5 m et à 4 m, agrandie 3 et 4 fois : identique à l'œil (`out/essaim/dir-creatures/yeux-2-1.5-zoom.png`, `yeux-2-4-zoom.png` : avant, après, écart × 8 ; l'écart se réduit à un liseré d'un pixel sur le contour des globes).
 - Compté (pas un temps) : image du banc à 4 m, 2 539 344 → 2 455 200 triangles (− 84 000 pour un corps à dix yeux) ; à 1,5 m, − 8 000. Sur la rive (9,6 millions de triangles), c'est moins de 1 % par corps : gain attendu faible, peut-être sous le bruit de mesure.
+- Ombre (31/12) : un globe enfoncé dans la tête ne porte plus d'ombre quand son rayon tient dans 1,5 pixel (`GLOBE_SHADE`) : un appel de dessin en moins par œil et par cascade touchée. De près rien ne change ; un globe porté par un mât garde toujours la sienne. Essayé sur les 7 corps connus : toutes présentes à 1,5 m, presque toutes coupées à 30 m.
 - Comparer : `--fine-eyes` sur `gpu_probe.tscn` garde les globes au plus fin (`LivingSkin.fine_globes`).
 
 ## Sonde du coût d'un corps sur la carte graphique (`godot/locomotion/gpu_probe.tscn`)
@@ -156,7 +157,7 @@ Le corps attend sur place, caméra fixe ; la sonde mesure l'image entière puis 
 
 ## Niveaux de détail de la peau (lot K4, 26/12/2026)
 
-`creature_mesh::lod` fabrique, pour une peau cuite, des listes de triangles plus courtes **sur les mêmes sommets** : positions, poids et robe ne bougent pas. Chaque niveau vise la moitié des triangles du précédent, cinq niveaux au plus. Un sommet s'efface sur un voisin, le moins cher d'abord (erreur quadratique de Garland et Heckbert, 1997 ; meshoptimizer procède de même, aucune ligne reprise). Aucun hasard, aucun fil, aucune table de hachage : même peau, mêmes niveaux.
+`creature_mesh::lod` fabrique, pour une peau cuite, des listes de triangles plus courtes **sur les mêmes sommets** : positions, poids et robe ne bougent pas. Chaque niveau vise la moitié des triangles du précédent, cinq niveaux au plus. Un sommet s'efface sur un voisin, le moins cher d'abord (erreur quadratique de Garland et Heckbert, 1997 ; meshoptimizer procède de même, aucune ligne reprise). Aucun hasard, aucune table de hachage : même peau, mêmes niveaux. Les effacements se suivent sur un seul fil ; les premiers avis et le relevé des écarts se partagent entre quatre, sans changer un bit.
 
 Tenu à chaque niveau, et vérifié par `tests/lod.rs` sur 200 corps au hasard et les quatre corps du joueur :
 
@@ -199,7 +200,7 @@ Le moteur prend le dernier niveau dont `clé × échelle ÷ distance` reste sous
 Limites :
 
 - la carte pose toujours **tous** les sommets de chaque bête, quel que soit le niveau : seuls les triangles diminuent (couleur, profondeur, ombres) ;
-- la distance se compte jusqu'à la boîte du nœud, et `custom_aabb` (8 × 6 × 8 m) la raccourcit de quelques mètres : le niveau choisi est plus fin que nécessaire, jamais plus grossier ;
+- la distance se compte jusqu'à la boîte du nœud, et `custom_aabb` (la portée du corps dans toutes ses poses, voir [la peau](creatures-peau.md), « Boîtes de tri ») la raccourcit d'autant : le niveau choisi est plus fin que nécessaire, jamais plus grossier ;
 - un corps ailé n'a pas de niveaux une fois branché ;
 - pas prouvé : une foule de bêtes à l'écran, la nuit, et les corps extrêmes (38 sur 100 tirés au hasard n'ont aucun niveau et gardent leur peau entière) ;
 - aucun gain en images par seconde n'a été mesuré.
@@ -208,8 +209,33 @@ Vu à l'écran (26/12/2026, 1080p, « élevé », espèces 9, 13 et 17 du monde 
 
 Deux amphibies (monde 977, espèces 17 et 20), dont la limite entre dos et ventre est franche alors que la clé des niveaux ne la mesure pas : photos seules, mêmes distances. La limite ne bouge pas à l'œil. L'écart dépasse un peu le bruit après le passage et à 10 m (99 pixels contre 61 et 97 contre 55 au-dessus de 16 sur 255, pour l'espèce 20), éparpillé sur le corps et jamais le long d'une ligne. Pas filmées en approche. Planches : `planche-977-17.png`, `planche-977-20.png`.
 
+## Étapes de la peau réparties sur quatre fils (lot 4-C, 31/12/2026)
+
+Avec `std::thread::scope` et `WORKERS = 4` (`field.rs`), comme le reste du maillage. Chaque sommet ne lit que des données figées ou la passe d'avant : le nombre de fils ne change pas un bit.
+
+| Étape | Où | Découpage |
+|---|---|---|
+| Poids bruts, 24 passes de diffusion, choix des os gardés | `skin.rs` | une tranche de sommets par fil (`refine::by_slices`) |
+| Limites d'arête de `subdivide` | `refine.rs` | une tranche par fil |
+| Premiers avis des niveaux | `lod.rs`, `Cut::new` | une tranche par fil, avis rangés ensuite dans l'ordre des sommets |
+| Relevé des écarts d'un niveau | `lod.rs`, `measure` | un sommet sur quatre par fil, puis le maximum |
+| Lissages du dos, de l'épaisseur et du creux | `coat.rs` | un fil par lissage : trop courts pour être découpés (23 ms en tout par corps) |
+
+Restent sur un seul fil : l'effacement des sommets (`down_to`, l'ordre compte), `weigh` et les six passes du bruit de départ du motif.
+
+**Preuve** : `mesh_print` avant et après, 47 peaux (aperçu et cuites) et les niveaux de 17 corps : fichiers identiques. Tests `weights_`, `edge_limits_` et `levels_ignore_the_number_of_workers` : mêmes bits à 1, 2, 3, 4 et 7 fils.
+
+**Durée** d'une peau cuite, motif entier, avant et après en alternance dans un même processus, médiane de six passages en `--release` :
+
+| Corps de `families::all()` | Maillage (ms) | Robe (ms) | Niveaux (ms) | Total (ms) |
+|---|---|---|---|---|
+| 0 | 707 → 480 | 1 142 → 1 069 | 2 036 → 1 457 | 3 877 → 2 941 (−24 %) |
+| 2 | 478 → 373 | 912 → 762 | 1 083 → 751 | 2 494 → 1 830 (−27 %) |
+
+Le total baisse aux six passages sur six. Le gain sur la robe est dans le bruit. Machine partagée avec d'autres sessions : lire l'ordre de grandeur, pas le chiffre. Les corps 1 et 3 n'ont pas de relevé au calme. Machine chargée, le motif (`gray_scott`, attente active à chaque tour) passe d'une seconde à 17 s, 36 s au pire, avant ce lot déjà : c'est là qu'il reste le plus à gagner.
+
 ## Arrêter une peau que plus personne n'attend (lot K4, 26/12/2026)
 
-`Stop` est un drapeau partagé entre celui qui attend et le fil qui calcule. `build_until`, `grow_until` et `Dressed::levelled_until` le lisent entre deux étapes (tranche de grille, passe d'affinage, tour du motif, niveau) et ne rendent alors **aucune** peau : rien ne peut entrer dans un cache. `build`, `grow` et `dress` donnent les mêmes octets qu'avant. Tous les fils du motif quittent au même tour (`Rendezvous`). Ne s'interrompent pas : la diffusion des poids (`skin.rs`), le choix de la grille, les lissages d'avant le motif et la pose du visage ; leur durée n'a pas été mesurée, donc l'attente la plus longue d'un arrêt non plus.
+`Stop` est un drapeau partagé entre celui qui attend et le fil qui calcule. `build_until`, `grow_until` et `Dressed::levelled_until` le lisent entre deux étapes (tranche de grille, passe d'affinage, tour du motif, niveau) et ne rendent alors **aucune** peau : rien ne peut entrer dans un cache. `build`, `grow` et `dress` donnent les mêmes octets qu'avant. Tous les fils du motif quittent au même tour (`Rendezvous`). Ne s'interrompent pas : la diffusion des poids (`skin.rs`), le choix de la grille, les lissages d'avant le motif et la pose du visage ; l'attente la plus longue d'un arrêt n'a pas été mesurée.
 
 Dans le pont : un champ `stop` dans `CreatureBody`. `grow_skin` rappelé et `Drop` lèvent l'arrêt en cours, attendent le fil, puis repartent (ou s'en vont).

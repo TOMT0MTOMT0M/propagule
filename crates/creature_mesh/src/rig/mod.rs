@@ -27,6 +27,7 @@ mod math;
 mod mouth;
 mod plan;
 mod slide;
+mod soft;
 #[cfg(test)]
 mod tests;
 mod trunk;
@@ -42,6 +43,7 @@ pub use gait::Gait;
 pub use math::Frame;
 pub use mouth::Reach;
 pub use plan::{BodyPlan, Girdle, Leg, PlanBone, Wing};
+pub use soft::SoftFlesh;
 pub use wings::{Fold, Wings};
 pub use world::{Ability, Air, Glance, Ground, Motion, Whim};
 

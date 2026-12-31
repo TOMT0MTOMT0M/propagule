@@ -6,6 +6,12 @@ extends MeshInstance3D
 const VEIL := preload("res://creature/shaders/veil.gdshader")
 const WING := preload("res://creature/shaders/wing.gdshader")
 const Tones := preload("res://creature/scripts/coat_tones.gd")
+const LivingSkin := preload("res://creature/scripts/living_skin.gd")
+## Boîte de tri quand la peau n'a pas laissé la sienne sur le squelette.
+const FIXED := AABB(Vector3(-4, -3, -4), Vector3(8, 7, 8))
+## Ce que l'étoffe dépasse des rayons : plis et frémissement en hauteurs de hanche (`_write` de
+## `veil_cloth.gd`, `wing.gdshader`), puis gonflement en part du plus large panneau.
+const BILLOW := Vector2(0.2, 0.25)
 const ROWS := 10
 const COLS := 5
 ## Mailles d'un panneau d'aile : en travers (six plis), puis de l'attache au bord.
@@ -19,6 +25,8 @@ const READY := 16
 ## Le maillage plat des ailes, par espèce : il ne dépend que du nombre de panneaux et de leur
 ## largeur, qui sont sa clé. Image et matière restent propres à chaque bête.
 static var _kept := {}
+## Ce que chaque os porte des nageoires et palmures (`LivingSkin.held_by`), par espèce.
+static var _held := {}
 ## Coins et triangles des `_woven` premiers panneaux, les mêmes pour toute aile.
 static var _uv := PackedVector2Array()
 static var _corners := PackedInt32Array()
@@ -84,10 +92,30 @@ static func blocks(data: Dictionary) -> Array:
 ## `look` : l'apparence du corps. Son entrée « veil », si elle existe, règle le shader ; sinon la
 ## voile prend les couleurs de la peau. `cloths` : les ailes simulées (`veil_rig.gd`).
 func dress(data: Dictionary, skeleton: Skeleton3D, look: Dictionary, cloths: Array) -> void:
-	custom_aabb = AABB(Vector3(-4, -3, -4), Vector3(8, 7, 8))
+	custom_aabb = _room(data, skeleton)
 	_dress_fins(data, skeleton, look, not cloths.is_empty())
 	if not cloths.is_empty():
 		_dress_wings(cloths, look)
+
+
+## La boîte de la peau, laissée sur le squelette par `LivingSkin.dress`, et celle de cette nappe.
+static func _room(data: Dictionary, skeleton: Skeleton3D) -> AABB:
+	if not skeleton.has_meta(LivingSkin.ROOM):
+		return FIXED
+	var room: AABB = skeleton.get_meta(LivingSkin.ROOM)
+	var key := [hash(data["vertices"]), hash(data["bones"]), hash(data["weights"])]
+	if not _held.has(key):
+		_watch_exit()
+		while _held.size() >= KEPT:
+			_held.erase(_held.keys()[0])
+		_held[key] = LivingSkin.held_by(data["vertices"], data["bones"], data["weights"])
+	var held: Dictionary = _held[key]
+	var frame: Dictionary = skeleton.get_meta(LivingSkin.FRAME)
+	# Les corps d'une espèce partagent le même `frame`.
+	if not is_same(held.get("frame"), frame):
+		held["frame"] = frame
+		held["room"] = LivingSkin.box_of(frame, held)
+	return room.merge(held["room"])
 
 
 func _dress_fins(data: Dictionary, skeleton: Skeleton3D, look: Dictionary, winged: bool) -> void:
@@ -149,7 +177,13 @@ func _dress_wings(cloths: Array, look: Dictionary) -> void:
 	_panels = widths.size()
 	_wing = MeshInstance3D.new()
 	_wing.mesh = _wing_mesh(widths)
-	_wing.custom_aabb = custom_aabb
+	var widest := 0.0
+	var hip := 0.0
+	for cloth: RefCounted in cloths:
+		hip = cloth._scale
+		for width: float in cloth._width:
+			widest = maxf(widest, width)
+	_wing.custom_aabb = custom_aabb.grow(BILLOW.x * hip + BILLOW.y * widest)
 	_paint.shader = WING
 	_color(_paint, look)
 	_paint.set_shader_parameter("panels", _panels)
@@ -170,18 +204,23 @@ static func _wing_mesh(widths: PackedFloat32Array) -> ArrayMesh:
 	var made := _weave(widths)
 	if _closing:
 		return made
-	if not _watched_exit:
-		_watched_exit = true
-		(Engine.get_main_loop() as SceneTree).root.tree_exiting.connect(_close)
+	_watch_exit()
 	while _kept.size() >= KEPT:
 		_kept.erase(_kept.keys()[0])
 	_kept[widths] = made
 	return made
 
 
+static func _watch_exit() -> void:
+	if not _watched_exit:
+		_watched_exit = true
+		(Engine.get_main_loop() as SceneTree).root.tree_exiting.connect(_close)
+
+
 static func _close() -> void:
 	_closing = true
 	_kept.clear()
+	_held.clear()
 
 
 ## Taille les panneaux dans la trame. Les places sont nulles : le shader lit celles de l'étoffe.

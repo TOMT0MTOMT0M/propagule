@@ -77,7 +77,8 @@ for beast in herds.step(delta, &players, &mut terrain) {
 
 - **Règle 23** : l'appelant pose tous les groupes que rend `sow`, forts compris ; `Herds` choisit qui s'éveille selon le jour de la plus jeune vie présente (`Player::day`). Sans `around_birth`, rien n'est protégé.
 - `Terrain` : `height_mm(x, y)` et `depth_mm(x, y)`, en millimètres du monde, `x` ramené dans un tour. Dans le ruban, l'eau est la mer ou un lac de la carte : le plus haut niveau parmi la case de 48 m et ses huit voisines (`Water`, dans le pont), moins la hauteur du sol. La règle ne suppose rien d'autre sur l'eau.
-- **`Terrain` lit une grille déjà posée, jamais `Ground::height_mm` à chaque appel.** Quatre bêtes en fuite lisent 260 points par pas en moyenne, 1 050 au pire, donc jusqu'à plusieurs milliers à 24 bêtes. Il faut 0,2 µs par lecture au plus, soit le morceau de terrain chargé, au pas de 0,75 m environ, jusqu'à 45 m autour de chaque bête (soit `sleep_mm` + 45 m autour du joueur). Là où le morceau fin manque, le morceau grossier suffit ; `Ground::height_mm` ne sert que de repli rare.
+- `Terrain::depth_over(x, y, hauteur)` (facultatif) : la profondeur là où `height_mm` vient de répondre, sans relire le sol. Par défaut, elle appelle `depth_mm`. Qui la redéfinit doit rendre `depth_mm` au millimètre près ; le pont le fait (niveau de l'eau moins cette hauteur).
+- **`Terrain` lit une grille déjà posée, jamais `Ground::height_mm` à chaque appel.** Quatre bêtes en fuite lisaient 260 points par pas en moyenne, 1 050 au pire (avant `depth_over` ; un quart de moins depuis), donc jusqu'à plusieurs milliers à 24 bêtes. Il faut 0,2 µs par lecture au plus, soit le morceau de terrain chargé, au pas de 0,75 m environ, jusqu'à 45 m autour de chaque bête (soit `sleep_mm` + 45 m autour du joueur). Là où le morceau fin manque, le morceau grossier suffit ; `Ground::height_mm` ne sert que de repli rare.
 - Arrivée : elle est sous-entendue à la création, demandée par `arrive()`, et finit d'elle-même quand tout est semé et bâti à 130 m, ou après 60 s de pas. Tenir l'écran de chargement jusqu'à ce que `lacking` et `wanted` n'aient plus rien de proche.
 - `Player::radius_mm` : demi-longueur du corps du joueur. Contact : milieu à milieu, les deux rayons plus 0,3 m.
 - `heading` est toujours donné, même à l'arrêt : avec une allure nulle, le corps tourne sur place. Même repère que `Walker::heading`.
@@ -139,6 +140,10 @@ Une naissance coûte donc encore une à trois images à 60 i/s, à 130 m du joue
 | Cap du groupe étalé (2 caps sur 16 par pas, un point tous les 2 m), caps sans espoir sautés | 264 | 1 047 | 1,3 à 2,5 ms | 5 à 33 ms |
 
 Le choix du cap commun coûte maintenant 90 lectures au plus par pas (compté dans le code, pas mesuré à part), soit 0,5 à 1 ms sur le sol brut. Le reste vient de chaque bête qui regarde devant elle, et dépasse encore la milliseconde : d'où la grille demandée plus haut.
+
+Depuis le 31/12, la hauteur déjà lue sert aussi à la profondeur (`depth_over`). Même essai, cinq bêtes : 307 lectures par pas avant, 225 après ; au pire 891, puis 653 ; 1,31 ms par pas, puis 0,94. Avec 24 bêtes sur le sol d'essai, rien de mesurable (28 µs en fuite, puis 27).
+
+**Listes réutilisées** (31/12) : la foule, la foule vue du groupe, les voisines de chaque bête (`Crowd`, `herds/mind.rs`) et les formes des corps se vident et se remplissent à chaque pas, sans nouvelle mémoire. L'ordre des voisines ne doit pas changer : les sommes flottantes en dépendent. Mêmes 225 lectures. Avec 24 bêtes, six passages alternés sur une machine partagée : 21 µs par pas au calme (24 sans ces listes) et 27 en fuite (32), pires pas semblables. Quelques microsecondes, donc rien de visible en jeu.
 
 | Preuve | Commande |
 |---|---|

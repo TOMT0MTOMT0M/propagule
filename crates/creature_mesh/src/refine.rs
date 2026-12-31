@@ -92,20 +92,26 @@ pub fn settle(
     }
 }
 
-/// Coupe en deux les arêtes trop longues pour le rayon local. Rend `false` si rien n'a changé.
-pub fn subdivide(index: &FieldIndex, positions: &mut Vec<Vec3>, indices: &mut Vec<u32>) -> bool {
-    let limits: Vec<f32> = positions
-        .iter()
-        .map(|p| {
+/// L'arête la plus longue admise à chaque sommet, d'après la forme la plus proche.
+fn edge_limits(index: &FieldIndex, positions: &[Vec3], workers: usize) -> Vec<f32> {
+    let mut limits = vec![0.0f32; positions.len()];
+    by_slices(&mut limits, 1, workers, |first, slice| {
+        for (limit, p) in slice.iter_mut().zip(&positions[first..]) {
             let mut best = (f32::MAX, f32::MAX);
             index.for_each_shape(*p, |_, s| {
                 if s.distance < best.0 {
                     best = (s.distance, s.radius);
                 }
             });
-            best.1 * EDGE_PER_RADIUS
-        })
-        .collect();
+            *limit = best.1 * EDGE_PER_RADIUS;
+        }
+    });
+    limits
+}
+
+/// Coupe en deux les arêtes trop longues pour le rayon local. Rend `false` si rien n'a changé.
+pub fn subdivide(index: &FieldIndex, positions: &mut Vec<Vec3>, indices: &mut Vec<u32>) -> bool {
+    let limits = edge_limits(index, positions, WORKERS);
     // Les arêtes les plus fautives d'abord, dans la limite du budget. Une arête coupée ajoute
     // deux triangles.
     let mut long: Vec<(f32, u32, u32)> = Vec::new();
@@ -197,6 +203,24 @@ pub fn normals(index: &FieldIndex, positions: &[Vec3], indices: &[u32], step: f3
     faces
 }
 
+/// Remplit `out`, `width` valeurs par sommet, une tranche par fil : `f` reçoit le premier sommet de
+/// sa tranche et la tranche. Tant que `f` ne lit rien d'autre que des données figées, le résultat ne
+/// dépend pas du nombre de fils, au bit près.
+pub(crate) fn by_slices<T: Send>(
+    out: &mut [T],
+    width: usize,
+    workers: usize,
+    f: impl Fn(usize, &mut [T]) + Sync,
+) {
+    let part = (out.len() / width).div_ceil(workers).max(1);
+    std::thread::scope(|scope| {
+        for (k, slice) in out.chunks_mut(part * width).enumerate() {
+            let f = &f;
+            scope.spawn(move || f(k * part, slice));
+        }
+    });
+}
+
 /// Applique `f` à chaque paire, sur quelques fils : ces lectures du champ font l'essentiel du
 /// temps, et chaque sommet est indépendant des autres.
 fn in_parallel(a: &mut [Vec3], b: &mut [Vec3], f: impl Fn(&mut Vec3, &mut Vec3) + Sync) {
@@ -207,4 +231,26 @@ fn in_parallel(a: &mut [Vec3], b: &mut [Vec3], f: impl Fn(&mut Vec3, &mut Vec3) 
             scope.spawn(move || run(a, b));
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::field::Field;
+    use crate::{anatomy, build, families, Quality};
+
+    #[test]
+    fn edge_limits_ignore_the_number_of_workers() {
+        for recipe in families::all().unwrap() {
+            let mesh = build(&recipe, Quality::Preview).unwrap();
+            let field = Field::new(&anatomy::pieces(&mesh.skeleton, 0.0), 0.0);
+            let index = field.index(&mesh.grid);
+            let bits = |workers| -> Vec<u32> {
+                let limits = edge_limits(&index, &mesh.positions, workers);
+                limits.iter().map(|l| l.to_bits()).collect()
+            };
+            let alone = bits(1);
+            assert!([2, 3, 4, 7].iter().all(|n| bits(*n) == alone));
+        }
+    }
 }
