@@ -204,6 +204,7 @@ version = "0.1.0"
 dependencies = [
  "core_sim",
  "creature_core",
+ "creature_mesh",
  "protocol",
  "transport",
 ]

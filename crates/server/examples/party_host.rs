@@ -19,8 +19,8 @@ use server::Pacer;
 use transport::udp::UdpTransport;
 
 const DEFAULT_SECONDS: u64 = 60;
-/// `SPECIES_VERSION` de `creature_mesh`, dont cette crate ne dépend pas.
-const SPECIES: u32 = 3;
+/// Version des espèces du jeu : lue dans `creature_mesh`, jamais recopiée.
+const SPECIES: u32 = creature_mesh::species::SPECIES_VERSION;
 const FRAMES: u32 = 60;
 
 /// Un ami, tel que l'hôte l'a vu marcher.

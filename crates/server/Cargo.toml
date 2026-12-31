@@ -11,5 +11,9 @@ core_sim = { path = "../core_sim" }
 protocol = { path = "../protocol" }
 transport = { path = "../transport" }
 
+[dev-dependencies]
+# Les exemples lisent la vraie version des espèces au lieu de la recopier.
+creature_mesh = { path = "../creature_mesh" }
+
 [lints]
 workspace = true

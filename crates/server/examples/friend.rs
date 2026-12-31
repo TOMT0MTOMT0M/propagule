@@ -6,7 +6,7 @@
 //!
 //! Tout est en millimètres du monde. Sans `--around`, il tourne autour de l'hôte, à la hauteur de
 //! ses appuis ; il ne connaît pas le relief. `--far` : saut vers le sud, 0 pour ne pas réapparaître.
-//! `--species` : `SPECIES_VERSION` de `creature_mesh`, à donner si elle a changé.
+//! `--species` : par défaut `SPECIES_VERSION` de `creature_mesh` ; à donner pour imiter un autre jeu.
 //!
 //! Sortie standard : `JOINED`, `MET` (le corps d'un autre), `REAPPEARED`, puis une ligne de fin.
 //! `LEFT slots=` : combien de places il a pu envoyer, une par image et par 50 ms au plus.
@@ -51,7 +51,7 @@ fn options() -> Result<Options, String> {
         radius: 6_000.0,
         far: 300_000,
         life: Duration::from_secs(60),
-        species: 3,
+        species: creature_mesh::species::SPECIES_VERSION,
     };
     for arg in args {
         let bad = || format!("bad argument {arg}");
