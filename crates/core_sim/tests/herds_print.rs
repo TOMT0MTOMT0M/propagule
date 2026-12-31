@@ -177,9 +177,15 @@ impl Terrain for Land {
     }
 
     fn depth_mm(&mut self, x: i64, y: i64) -> i32 {
+        let height = self.height_mm(x, y);
+        self.depth_over(x, y, height)
+    }
+
+    /// Se fie à la hauteur reçue : celle d'une autre place changerait l'empreinte.
+    fn depth_over(&mut self, x: i64, y: i64, height_mm: i32) -> i32 {
         let depth = match self.depth {
             Some(depth) => self.read(depth, x, y),
-            None => -self.height_mm(x, y),
+            None => -height_mm,
         };
         self.wet += u32::from(depth as f32 / 1_000.0 > WADE);
         depth
