@@ -4,6 +4,16 @@ Chantier de la décision 88 (Tom, 22/12/2026) : toutes les directions optimisent
 
 > **Consigne de Tom, 23/12 à 0 h 20 : le verrou est aboli.** On sait où aller (herbe, sol, ombres). Chaque direction ouvre autant de fenêtres Godot que nécessaire, prouve ses lots elle-même (paire regardée, parcours sans erreur) et commite sans attendre de mesure. Les chiffres pris pendant la nuit peuvent être faussés : peu importe. `dir-technique` fera UNE mesure au calme à la fin de la passe. Ne plus créer `out/studio/perf.lock`, ne plus l'attendre. Trois agents par direction.
 
+> **Décision 291 (Tom, 31/12/2026) : tout se mesure dans le monde ouvert.** La référence est la toundra, la prairie et la forêt en « ultra » (`scripts/perf-open.sh`, section « Monde ouvert » plus bas), plus le banc des troupeaux quand il sera réuni. Le banc de la rive (`perf-bench.sh` sans `PERF_SCENE`, `perf-ab.sh`) ne prouve plus rien : ses chiffres, ici, sont de l'histoire.
+
+### Protocole du monde ouvert
+
+- `bash scripts/perf-open.sh <nom> toundra,prairie,foret,toundra` : vrai jeu, 1080p, « ultra », graine 1, à l'arrêt, une fenêtre par lieu, environ une minute chacun. La toundra rejouée à la fin est le témoin.
+- **Avant et après d'un lot** : le commit d'avant, celui d'après, puis celui d'avant, à la suite, aux mêmes lieux. Gain retenu s'il dépasse l'écart entre les deux témoins, et si le 99e centile et la pire image ne montent pas. Puis `<lieu>-course` : 330 m à 6,6 m/s, pour les images longues.
+- Pour chercher un coût : `<lieu>-coupes` (une famille à la fois), `<lieu>-scripts` (temps par fonction).
+- Une mesure vaut si la ligne finale dit `CLEAN` et si le processeur est resté au repos ; sinon elle se rejoue.
+- L'arbre mesuré est `out/perf/tree`, préparé par `PERF_PREPARE=1 bash scripts/perf-ab.sh prep <commit> <commit>`. Il prend la DLL du jeu : un lot qui touche au Rust demande la sienne.
+
 ## Planning de la carte graphique (tenu par `dir-technique`)
 
 - **Verrou : tant que le fichier `out/studio/perf.lock` existe, aucune direction n'ouvre de fenêtre Godot** (jeu, banc, capture, éditeur ; les lancements `--headless` sont admis). Avant tout lancement : `test -e out/studio/perf.lock && attendre`. Le lanceur `scripts/perf-bench.sh` pose et retire ce verrou tout seul, et jette tout passage pendant lequel une autre fenêtre s'est ouverte.
@@ -67,9 +77,11 @@ Banc de la rive, paysage seul, 1080p, A-B-A-B dans `out/perf/tree`, DLL de `2811
 
 Pas mesurés seuls : GI en demi-résolution, animation selon la distance, niveaux de l'interface, cellule, globe.
 
-## Campagne « ultra » : références du 28/12/2026 (au calme)
+## Campagne « ultra », ouverte le 28/12/2026
 
-But (décision 287) : « ultra » à 60 images/s, soit 16,7 ms, sans rien perdre à l'image. Banc de la rive, `low_streets`, 1080p, `--passes`, RTX 3060 Ti. « moyen » et « élevé » à 19 h 07 sur `927dc70`, « ultra » à 19 h 13 sur `804323a` (entre les deux, des documents seulement), aucune autre fenêtre. Journaux : `out/studio/bench/ref-2812.log`, `ref-ultra-2812.log`.
+### Rive, références du 28/12 (historique depuis la décision 291)
+
+But de la campagne (décision 287) : « ultra » à 60 images/s, soit 16,7 ms, sans rien perdre à l'image. Banc de la rive, `low_streets`, 1080p, `--passes`, RTX 3060 Ti. « moyen » et « élevé » à 19 h 07 sur `927dc70`, « ultra » à 19 h 13 sur `804323a` (entre les deux, des documents seulement), aucune autre fenêtre. Journaux : `out/studio/bench/ref-2812.log`, `ref-ultra-2812.log`.
 
 | Profil | Moyenne | Médiane | 99e centile | Image la plus longue | Au-dessus de 33,3 ms | Carte | Processeur du rendu | Triangles | Appels | Objets | Mémoire vidéo |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -94,13 +106,13 @@ Ne se comparent pas aux relevés du 23/12 plus haut : le jeu a changé entre-tem
 
 ### File de la campagne
 
-Une mesure à la fois, au calme, par `dir-technique`. Un lot se mesure contre son parent : `scripts/perf-ab.sh` (rive), `scripts/perf-open.sh` (monde ouvert).
+Une mesure à la fois, au calme, par `dir-technique`. Un lot se mesure contre son parent, dans le monde ouvert (`scripts/perf-open.sh`).
 
 | Demande | De | Quand | État |
 |---|---|---|---|
 | Point de départ du monde ouvert, « ultra » : toundra, prairie, forêt (moyenne, 99e centile, pire image, avec témoin) | producteur, `dir-monde` | avant le premier lot d'herbe | **fait**, ci-dessous |
 | Tri de l'herbe (spec 029), témoin `--grass-cook=off`, sur l'arbre du lot | `dir-monde` | à la réception | attendu ; 8-1 et 8-3 en pause |
-| Paquet 1 : ronde, rive et banc des troupeaux en « ultra » | producteur | après « paquet 1 réuni » | attendu |
+| Paquet 1 : ronde, toundra, prairie, forêt et banc des troupeaux en « ultra » | producteur | après « paquet 1 réuni » | attendu |
 | Banc des troupeaux, `--cuts`, « élevé » et « ultra » : bêtes éveillées, figées, absentes ; toutes les lignes `BENCH herds pose` ; première ailée de chaque espèce (`HERDS: beast … placed`) ; délai jusqu'à la huitième espèce prête | `dir-creatures` | dans le même passage que le paquet 1 | attendu |
 
 ### Monde ouvert, « ultra » : le point de départ (31/12/2026, 18 h 50, commit `66765c0`)
@@ -184,7 +196,7 @@ Profileur du moteur pendant 164 images, 12 bêtes et le joueur (`toundra-scripts
 
 Ces temps se recouvrent (la pose est dans le corps, le corps dans les troupeaux). La synthèse des voix tourne dans des fils à part : elle n'est pas dans l'image. À 24 bêtes, le banc des troupeaux dira le vrai prix ; ici il n'y en avait que 12.
 
-### Où passe le temps en « ultra » (31/12/2026, 18 h 28 à 18 h 42, commit `4248873`)
+### Rive : où passe le temps en « ultra » (historique ; 31/12/2026, 18 h 28 à 18 h 42, commit `4248873`)
 
 Une coupe à la fois sur le banc de la rive (`godot/landscape/bench.gd`, `--cuts=<noms>`), processeur sous 10 %, aucune autre fenêtre. Outil d'attribution : aucune de ces coupes n'est un réglage proposé. **Bruit : ± 0,3 ms sur le total** (la référence rejouée va de 20,10 à 20,68 et monte avec la carte, de 50 à 85 °C) ; le temps d'une passe est plus stable, ± 0,05 à 0,1. Journaux : `ultra-gi-3112`, `ultra-ombres-3112`, `ultra-triangles-3112`, `ultra-arbres-3112`.
 

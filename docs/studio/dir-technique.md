@@ -7,8 +7,9 @@ Reprise sur ordre de Tom, **pour l'optimisation seulement** ; arrêt complet qua
 - **Fait** : références de la rive, mesures A et B, point de départ du monde ouvert en « ultra » (53 à 81 ms, soit 12 à 19 images/s), détail par famille, sommets contre pixels, ombres de la forêt, scripts par fonction.
 - **Outils** : `scripts/perf-ab.sh` (rive, un commit contre son parent, arbre `out/perf/tree` qui importe lui-même), `scripts/perf-open.sh` (monde ouvert : à l'arrêt, en course, coupes, scripts), `--cuts=<noms>` au banc de la rive. La course et le mode `perf-ab.sh` complet n'ont pas encore été joués.
 - **Attendu de `dir-monde`** : le tri de l'herbe (spec 029), puis l'ombre du feuillage. Chacun se mesure en toundra et en forêt, avec témoin, puis en course pour les images longues.
-- **Après « paquet 1 réuni »** : ronde, rive et banc des troupeaux en « ultra » et en « élevé » (chiffres demandés par `dir-creatures` dans la file), puis le lot `1-profils`.
-- **Pas couvert** : la nuit, la pluie, la course, un lac dans la vue ; la cause des images longues de la rive ; 4 à 5 ms par image entre les scripts et le rendu, non attribuées.
+- **Tout se mesure dans le monde ouvert** (décision 291) : plus aucune mesure sur la rive.
+- **Après « paquet 1 réuni »** : ronde, monde ouvert et banc des troupeaux en « ultra » et en « élevé » (chiffres demandés par `dir-creatures` dans la file), puis le lot `1-profils`.
+- **Pas couvert** : la nuit, la pluie, la course, un lac dans la vue ; 4 à 5 ms par image entre les scripts et le rendu, non attribuées.
 
 ## État au 27/12/2026, 10 h : journée close
 
