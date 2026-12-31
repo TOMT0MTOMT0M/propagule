@@ -404,11 +404,7 @@ func _unkept_cell() -> void:
 	print("PASSAGE: expecting errors: GAME: the game could not be saved")
 	game._temper = 2
 	await _press(KEY_ESCAPE)
-	_check("the usual pause", not menu.lost and game._ui.screen == &"pause")
-	await _choose("Menu principal")
-	await _wait(0.5)
-	_check("held back, in the pause", game._world != null and game._ui.screen == &"pause")
-	_check("which says why", _shows(menu, game.LOST))
+	_check("the pause keeps, and says it could not", _shows(menu, game.LOST) and menu.lost)
 	var there := _buttons()
 	for words: String in ["Réessayer de garder", "Menu principal, sans garder"]:
 		_check("« %s » is there" % words, there.has(words))
@@ -428,6 +424,16 @@ func _unkept_cell() -> void:
 	_check("a good retry says so, and stays", _shows(menu, menu.KEPT) and game._world != null)
 	_check("it is written", SaveFile.new(DARTER).read()["temper"] == 2)
 	_check("the usual buttons again", not menu.lost and _buttons().has("Menu principal"))
+	_block(DARTER, true)
+	game._temper = 1
+	await _choose("Menu principal")
+	await _wait(0.5)
+	_check("held back, in the pause", game._world != null and game._ui.screen == &"pause")
+	_check("which says why", _shows(menu, game.LOST))
+	_block(DARTER, false)
+	game._temper = 2
+	await _choose("Réessayer de garder")
+	await _wait(0.5)
 	await _press(KEY_ESCAPE)
 	_block(DARTER, true)
 	game._store()
