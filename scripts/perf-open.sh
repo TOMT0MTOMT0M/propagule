@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Banc du monde ouvert (dir-technique) : le vrai jeu à un lieu nommé, 1080p, au calme, une fenêtre par passage.
 # Usage : bash scripts/perf-open.sh <nom> <lieu>[,<lieu>…] [arguments du jeu]
-#   Lieux (graine 1) : toundra, prairie, foret, à l'arrêt, 20 s mesurées après 15 s d'installation ;
+#   Lieux (graine 1) : naissance (prairie), toundra, prairie, foret, à l'arrêt, 20 s mesurées après 15 s d'installation ;
 #   <lieu>-course : 330 m à 6,6 m/s depuis ce lieu (images longues, pose des tuiles), mesurés après 10 s.
 #   <lieu>-coupes : à l'arrêt, une famille cachée à la fois (`godot/world/ribbon_cuts.gd`), une ligne CUT chacune ;
 #   `--ribbon-only=herbe,ombres,reference` n'en joue que quelques-unes.
@@ -29,7 +29,7 @@ for place in ${PLACES//,/ }; do
   rank=$((rank+1)); run="$NAME-$rank-$place"
   kind="${place#*-}"; [ "$kind" = "$place" ] && kind=arret
   case "${place%%-*}" in
-    toundra) at=24,23784 ;; prairie) at=41472,25500 ;; foret) at=44544,21000 ;;
+    naissance) at=24,23784 ;; toundra) at=38936,26856 ;; prairie) at=41472,25500 ;; foret) at=44544,21000 ;;
     *) echo "PERF-OPEN: unknown place $place"; exit 2 ;;
   esac
   # À l'arrêt : 0,01 m/s, le pilote finit quand sa longueur est faite.

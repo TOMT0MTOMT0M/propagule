@@ -4,13 +4,14 @@ Chantier de la décision 88 (Tom, 22/12/2026) : toutes les directions optimisent
 
 > **En vigueur : une seule fenêtre de jeu à la fois sur toute la machine** (alerte du 26/12, `out/studio/UNE-FENETRE`). Toute fenêtre passe par `scripts/window-token.sh`, tout jeu sans affichage par `scripts/leger-token.sh`. `dir-technique` seule mesure ; les autres directions prouvent leurs lots et lui envoient un commit. La consigne du 23/12 (« le verrou est aboli », autant de fenêtres que nécessaire) ne vaut plus.
 
-> **Décision 291 (Tom, 31/12/2026) : tout se mesure dans le monde ouvert.** La référence est la toundra, la prairie et la forêt en « ultra » (`scripts/perf-open.sh`, section « Monde ouvert » plus bas), plus le banc des troupeaux quand il sera réuni. Le banc de la rive (`perf-bench.sh` sans `PERF_SCENE`, `perf-ab.sh`) ne prouve plus rien : ses chiffres, ici, sont de l'histoire.
+> **Décision 291 (Tom, 31/12/2026) : tout se mesure dans le monde ouvert.** La référence est la naissance, la prairie et la forêt en « ultra » (`scripts/perf-open.sh`, section « Monde ouvert » plus bas), plus le banc des troupeaux quand il sera réuni. Le banc de la rive (`perf-bench.sh` sans `PERF_SCENE`, `perf-ab.sh`) ne prouve plus rien : ses chiffres, ici, sont de l'histoire.
 
 ### Protocole du monde ouvert
 
 - **Soleil : 14° de hauteur**, sauf mention contraire. Sous le pilote, la journée ne démarre pas. Tous les chiffres du 31/12 avant 19 h 55 sont pris ainsi, y compris les 22 ms d'ombre en forêt. `--ribbon-hour=0.5` tient midi (environ 28°) ; une mesure d'ombre se prend aux deux. Forêt à midi : image 67,4 ms au lieu de 80,6, passe d'ombre 11,9 ms au lieu de 22,2 (`midi-1off-1-foret`).
 - **Voisins sans fenêtre** : un jeu sans affichage (`leger-token.sh`) ne touche pas la carte, mais fausse les temps de processeur. La ligne finale dit alors `CPU SHARED`. Trouvé par `dir-jeu` le 31/12 à 19 h 55 : presque tous les temps de processeur du jour sont dans ce cas, scripts compris ; **ils sont provisoires et seront refaits**. Les temps de carte tiennent.
-- `bash scripts/perf-open.sh <nom> toundra,prairie,foret,toundra` : vrai jeu, 1080p, « ultra », graine 1, à l'arrêt, une fenêtre par lieu, environ une minute chacun. La toundra rejouée à la fin est le témoin.
+- `bash scripts/perf-open.sh <nom> naissance,prairie,foret,naissance` : vrai jeu, 1080p, « ultra », graine 1, à l'arrêt, une fenêtre par lieu, environ une minute chacun. La naissance rejouée à la fin est le témoin.
+- **« Naissance » (`24,23784`) est de la prairie à 100 %**, comme « prairie » (`41472,25500`). Jusqu'au 31/12 à 20 h 30 elle s'appelait à tort « toundra » : les fichiers `*toundra*` d'avant viennent de là, comme la « toundra » de la spec 029 et de `docs/optimisation/mesures.md`. La vraie toundra est à `38936,26856`, **pas encore mesurée**.
 - **Avant et après d'un lot** : le commit d'avant, celui d'après, puis celui d'avant, à la suite, aux mêmes lieux. Gain retenu s'il dépasse l'écart entre les deux témoins, et si le 99e centile et la pire image ne montent pas. Puis `<lieu>-course` : 330 m à 6,6 m/s, pour les images longues.
 - Pour chercher un coût : `<lieu>-coupes` (une famille à la fois), `<lieu>-scripts` (temps par fonction).
 - Une mesure vaut si la ligne finale dit `CLEAN` et si le processeur est resté au repos ; sinon elle se rejoue.
@@ -114,12 +115,12 @@ Une mesure à la fois, au calme, par `dir-technique`. Un lot se mesure contre so
 
 | Demande | De | Quand | État |
 |---|---|---|---|
-| Point de départ du monde ouvert, « ultra » : toundra, prairie, forêt (moyenne, 99e centile, pire image, avec témoin) | producteur, `dir-monde` | avant le premier lot d'herbe | **fait**, ci-dessous |
-| Place du parent de l'herbe réécrite chaque image (`8d2ac3f`) | `dir-jeu` (trouvé), `dir-monde` (corrigé) | toundra, « ultra » et « élevé » | **mesuré, 19 h 39 à 19 h 50 : gardé**, voir « Lots mesurés » |
-| Tri de l'herbe (spec 029) : `--grass-cook=off`, le tri, puis `floor` (image fausse : plafond du gain si les valeurs par touffe étaient calculées une fois) | `dir-monde` | toundra et forêt, « ultra » | l'arbre est attendu |
+| Point de départ du monde ouvert, « ultra » : naissance, prairie, forêt (moyenne, 99e centile, pire image, avec témoin) | producteur, `dir-monde` | avant le premier lot d'herbe | **fait**, ci-dessous |
+| Place du parent de l'herbe réécrite chaque image (`8d2ac3f`) | `dir-jeu` (trouvé), `dir-monde` (corrigé) | naissance, « ultra » et « élevé » | **mesuré, 19 h 39 à 19 h 50 : gardé**, voir « Lots mesurés » |
+| Tri de l'herbe (spec 029) : `--grass-cook=off`, le tri, puis `floor` (image fausse : plafond du gain si les valeurs par touffe étaient calculées une fois) | `dir-monde` | naissance et forêt, « ultra » | l'arbre est attendu |
 | Ombre du feuillage, version finale de `tight` | `dir-monde` | forêt à midi et à 14° | commit attendu |
-| Temps de processeur sans voisin : `8d2ac3f`, scripts des trois lieux ; toundra et prairie à midi | `dir-technique` | après les images de `dir-creatures` | prêt |
-| Paquet 1 : ronde, toundra, prairie, forêt et banc des troupeaux en « ultra » | producteur | après « paquet 1 réuni » | attendu |
+| Temps de processeur sans voisin : `8d2ac3f`, scripts des trois lieux ; naissance et prairie à midi | `dir-technique` | après les images de `dir-creatures` | prêt |
+| Paquet 1 : ronde, naissance, prairie, forêt et banc des troupeaux en « ultra » | producteur | après « paquet 1 réuni » | attendu |
 | Banc des troupeaux, `--cuts`, « élevé » et « ultra » : bêtes éveillées, figées, absentes ; toutes les lignes `BENCH herds pose` ; première ailée de chaque espèce (`HERDS: beast … placed`) ; délai jusqu'à la huitième espèce prête | `dir-creatures` | dans le même passage que le paquet 1 | attendu |
 
 ### Monde ouvert, « ultra » : le point de départ (31/12/2026, 18 h 50, commit `66765c0`)
@@ -128,19 +129,19 @@ Une mesure à la fois, au calme, par `dir-technique`. Un lot se mesure contre so
 
 | Lieu | Moyenne | 99e centile | Pire image | Mouvement | Prépasse | Ombres + lumière rebondie | Opaque | Scripts |
 |---|---|---|---|---|---|---|---|---|
-| Toundra `24,23784` | **61,2 ms** (16 images/s) | 63,1 | 67,7 | 37,6 | 12,9 | 4,4 | 2,0 | 13,2 |
+| Naissance `24,23784` | **61,2 ms** (16 images/s) | 63,1 | 67,7 | 37,6 | 12,9 | 4,4 | 2,0 | 13,2 |
 | Prairie `41472,25500` | **53,3 ms** (19 images/s) | 55,9 | 56,0 | 32,2 | 11,5 | 3,6 | 1,7 | 13,3 |
 | Forêt `44544,21000` | **80,6 ms** (12 images/s) | 82,2 | 86,6 | 32,3 | 16,1 | 22,2 | 5,5 | 11,5 |
-| Toundra, témoin | 61,4 ms | 63,6 | 65,4 | 37,7 | 12,9 | 4,4 | 2,0 | 11,9 |
-| Toundra, « élevé » | 33,6 ms (30 images/s) | 35,1 | 41,0 | 18,5 | 7,4 | 1,4 | 2,5 | 11,8 |
+| Naissance, témoin | 61,4 ms | 63,6 | 65,4 | 37,7 | 12,9 | 4,4 | 2,0 | 11,9 |
+| Naissance, « élevé » | 33,6 ms (30 images/s) | 35,1 | 41,0 | 18,5 | 7,4 | 1,4 | 2,5 | 11,8 |
 
-- La carte graphique limite partout. Les deux toundras diffèrent de 0,25 ms : c'est le bruit à retenir ici.
+- La carte graphique limite partout. Les deux passages à la naissance diffèrent de 0,25 ms : c'est le bruit à retenir ici.
 - « Élevé » retrouve la mesure du 26/12 au même endroit (34,3 ms).
 - Pas couvert : la course, la nuit, la pluie, un lac dans la vue.
 
 #### Lots mesurés dans le monde ouvert
 
-**`8d2ac3f`, l'herbe n'est déplacée que si sa place change** (toundra, à l'arrêt ; seul `open_cover.gd` diffère ; `place-q3-*`, `place-q2-*`). Temps du fil principal entre le début de l'image et le rendu (`cpu.scripts`) :
+**`8d2ac3f`, l'herbe n'est déplacée que si sa place change** (naissance, à l'arrêt ; seul `open_cover.gd` diffère ; `place-q3-*`, `place-q2-*`). Temps du fil principal entre le début de l'image et le rendu (`cpu.scripts`) :
 
 | | Avant | Après | Avant, rejoué | Gain |
 |---|---|---|---|---|
@@ -163,21 +164,21 @@ Une mesure à la fois, au calme, par `dir-technique`. Un lot se mesure contre so
 | **Gain de `tight`** | **−3,3** | **−3,8** | **−6,4** | **−8,0** |
 
 - 99e centile : 69,1 → 65,6 à midi, 83,5 → 74,3 à 14°. Pires images : 68,9 et 71,5 → 74,0 à midi ; 82,1 et 139,4 → 78,3 à 14°. Trop dispersées pour conclure.
-- Toundra, 14° : ombre 4,4 → 4,0 ms, image 61,4 → 61,1 : dans le bruit, presque pas d'arbres (`tdra-*`).
+- Naissance, 14° : ombre 4,4 → 4,0 ms, image 61,4 → 61,1 : dans le bruit, presque pas d'arbres (`tdra-*`).
 - Trier les cartes ne sert qu'à midi. Il reste 5,4 ms de feuillage à midi et environ 11 à 14°, d'après la passe sans feuilles (3,2 ms relevés par `dir-monde`, 4,4 par moi).
 - La version livrée n'aura pas l'image d'opacité à part : environ 0,1 ms de moins au gain, d'après `dir-monde`. À remesurer sur le commit.
 
-#### En course, « ultra » (toundra, 330 m, 19 h 17)
+#### En course, « ultra » (naissance, 330 m, 19 h 17)
 
 61,5 ms en moyenne, 99e centile 66,2, pire image 67,1 : **aucune image longue en se déplaçant**, les tuiles se posent sans à-coup (`course-1-toundra-course`).
 
-**Sous 25 images/s, le jeu passe au ralenti.** `open_world.gd` borne le pas d'une image à 1/25 s : à 61 ms, le temps du jeu avance à 65 %. La course demandée à 6,6 m/s en a fait 4,3 (330 m en 77 s). « Ultra » est sous ce seuil dans les trois lieux ; « élevé » en toundra (33,6 ms) est au-dessus. Une course avant et après un lot se compare donc à distance égale, pas à durée égale.
+**Sous 25 images/s, le jeu passe au ralenti.** `open_world.gd` borne le pas d'une image à 1/25 s : à 61 ms, le temps du jeu avance à 65 %. La course demandée à 6,6 m/s en a fait 4,3 (330 m en 77 s). « Ultra » est sous ce seuil dans les trois lieux ; « élevé » en naissance (33,6 ms) est au-dessus. Une course avant et après un lot se compare donc à distance égale, pas à durée égale.
 
 #### Temps de carte par famille, « ultra » (18 h 58 à 19 h 12)
 
-Une chose cachée ou ramenée au réglage d'« élevé » à la fois, dans la même fenêtre (`<lieu>-coupes`, pilote `godot/world/ribbon_cuts.gd`). Aucune de ces coupes n'est un réglage proposé. Bruit entre références : ± 0,2 ms en toundra, ± 0,5 en forêt. Relevés : `out/perf/open/coupes-*`, `detail*`.
+Une chose cachée ou ramenée au réglage d'« élevé » à la fois, dans la même fenêtre (`<lieu>-coupes`, pilote `godot/world/ribbon_cuts.gd`). Aucune de ces coupes n'est un réglage proposé. Bruit entre références : ± 0,2 ms en naissance, ± 0,5 en forêt. Relevés : `out/perf/open/coupes-*`, `detail*`.
 
-| Ce qu'on retire | Toundra (61,5 ms ; 23,7 M de triangles) | Forêt (80,0 ms ; 28,7 M) |
+| Ce qu'on retire | Naissance (61,5 ms ; 23,7 M de triangles) | Forêt (80,0 ms ; 28,7 M) |
 |---|---|---|
 | **Toute l'herbe** | **−38,0** | **−40,1** |
 | Lit `near` / `mid` / `far` / `sweep` | −3,2 / −12,3 / −11,4 / −8,7 | −8,5 / −9,2 / −9,4 / −8,1 |
@@ -193,7 +194,7 @@ Une chose cachée ou ramenée au réglage d'« élevé » à la fois, dans la m�
 | Sol | −3,6 | −8,4 |
 | Lumière rebondie | −1,0 | dans le bruit |
 
-**L'herbe coûte par ses sommets, pas par ses pixels.** Toundra, avec et sans herbe :
+**L'herbe coûte par ses sommets, pas par ses pixels.** Naissance, avec et sans herbe :
 
 | Définition | Avec | Sans | Coût de l'herbe |
 |---|---|---|---|
@@ -220,7 +221,7 @@ Quatre fois moins de pixels ne la rend pas moins chère. Il faut envoyer moins d
 - 968 doubles d'ombre, 0,75 M de triangles une fois ; la coupe en retire 1,8 M, donc chaque arbre est redessiné dans **2,4 cascades en moyenne**.
 - Resserrer la portée ou les cascades renchérit la passe : les mêmes feuilles y couvrent plus de points de la carte.
 
-#### Temps des scripts (toundra, 19 h 07)
+#### Temps des scripts (naissance, 19 h 07)
 
 Profileur du moteur pendant 164 images, 12 bêtes et le joueur (`toundra-scripts`). Il ralentit un peu ce qu'il mesure. **6,2 ms de GDScript par image sur le fil principal**, appels à Rust compris ; la sonde en compte 12 à 13 entre le début de l'image et le rendu, donc 6 à 7 ms restent au moteur ou ne sont pas attribuées. `dir-jeu` en a trouvé 2,1 à 2,35 : le moteur y met à jour les 7 224 nœuds de l'herbe, parce que leur parent reçoit chaque image une place pourtant identique (`out/essaim/dir-jeu/opti-monde/herbe-follow.md`).
 
@@ -240,7 +241,7 @@ Corrigé le 31/12 à 19 h 21 (trouvé par `dir-jeu`) : le profileur laisse dans 
 
 Les deux autres lieux, relevés à 19 h 15 (`lieux-1-prairie-scripts`, `lieux-2-foret-scripts`) :
 
-| ms par image | Toundra | Prairie | Forêt |
+| ms par image | Naissance | Prairie | Forêt |
 |---|---|---|---|
 | Bêtes menées | 12 | 15 | 10 |
 | GDScript, fil principal | 6,2 | 7,5 | 7,4 |

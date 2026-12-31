@@ -2,7 +2,7 @@
 # Point de vue nommé du monde ouvert (barreau 5, décision 291) : une image en 1080p par appel, graine 1.
 # Usage : bash scripts/vue-monde.sh <lieu>[-sol|-haut] <sortie.png> [--hour=jour] [--weather=sec] [--quality=3] [--cap=90]
 #         [--<drapeau d'un lot>=<valeur>, ex. --leaf-shade=off, passé tel quel au jeu]
-# Lieux : toundra, prairie, foret, ceux du banc (scripts/perf-open.sh). Vue : à hauteur d'œil (1,6 m) ;
+# Lieux : naissance (prairie), toundra, prairie, foret, ceux du banc (scripts/perf-open.sh). Vue : à hauteur d'œil (1,6 m) ;
 #   -sol : 0,8 m, penchée vers le sol ; -haut : 25 m au-dessus du sol.
 # --hour : jour (0,4 : soleil à 27°), soir (0,9 : 11°), crepuscule (1,5 : soleil couché), nuit (2), aube (2,6), ou le nombre
 #   du jeu, 0 à 3. --weather : sec, pluie, neige, crue.
@@ -26,8 +26,8 @@ done
 [ -n "$ESSAI" ] && MORE+=("--essai=${ESSAI#,}")
 case "$HOUR" in jour) HOUR=0.4 ;; soir) HOUR=0.9 ;; crepuscule) HOUR=1.5 ;; nuit) HOUR=2 ;; aube) HOUR=2.6 ;; esac
 case "${VIEW%%-*}" in
-  toundra) at=24,23784 ;; prairie) at=41472,25500 ;; foret) at=44544,21000 ;;
-  *) echo "VUE-MONDE: FAIL (lieu inconnu : $VIEW ; toundra, prairie ou foret)"; exit 2 ;;
+  naissance) at=24,23784 ;; toundra) at=38936,26856 ;; prairie) at=41472,25500 ;; foret) at=44544,21000 ;;
+  *) echo "VUE-MONDE: FAIL (lieu inconnu : $VIEW ; naissance, toundra, prairie ou foret)"; exit 2 ;;
 esac
 case "$VIEW" in
   *-sol) key="0:0,0,0.8,$CAP,-25,55" ;; *-haut) key="0:0,0,25,$CAP,-14,55" ;; *-*) echo "VUE-MONDE: FAIL (vue inconnue : $VIEW)"; exit 2 ;;
