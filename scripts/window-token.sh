@@ -5,7 +5,7 @@
 #  - pleine CAPTURE (`window_photo_take`) : complète jusqu'à deux pleines ;
 #  - PETITE (`window_small_take` : 480x270, profil « preuve ») : deux, hors du compte des pleines.
 # Rien sous 8 Go de mémoire libre ni 3 Go de mémoire vidéo libre ; 4,3 Go pour ouvrir à côté d'une autre. Une pleine
-# attend aussi que les passages Rust soient au plus trois moins le nombre de pleines, elle comprise (rust-token.sh).
+# attend aussi que les passages Rust soient au plus quatre moins le nombre de pleines, elle comprise (rust-token.sh).
 # SURVEILLANCE, avant chaque prise puis toutes les 30 s tant qu'une fenêtre est ouverte : nouveau rapport de Windows
 # (LiveKernelReports), erreur du pilote de la carte ou arrêt brutal au journal de Windows, carte qui ne répond plus,
 # mémoire vidéo sous 1,5 Go à plusieurs fenêtres ou sous 0,5 Go à une seule.
@@ -218,10 +218,10 @@ _window_full() {
   done 2>/dev/null < /proc/meminfo
   return 1
 }
-# Pleine de plus : les passages Rust doivent tenir dans trois moins les pleines, elle comprise (les deux gels du 26/12
+# Pleine de plus : les passages Rust doivent tenir dans quatre (RUST_MAX de rust-token.sh) moins les pleines, elle comprise (les deux gels du 26/12
 # mêlaient grandes fenêtres et compilations). Un cargo lancé sans jeton n'est pas vu ici.
 _window_rust_ok() {
-  local dir pid held=0 most=$((3 - ${_large:-0} - 1))
+  local dir pid held=0 most="${1:-$((4 - ${_large:-0} - 1))}" # $1 : une autre limite
   [ "$most" -ge 1 ] || most=1
   for dir in "$_window_studio"/rust-[0-9].lock; do
     pid=""; read -r pid 2>/dev/null < "$dir/pid"
@@ -443,6 +443,9 @@ window_token_take_all() {
   _window_signs
   # Une mesure est seule, sans légère non plus : on attend la fin de celles qui tournent, sans limite de temps.
   while ! _window_play_clear || _window_full toutes || ! _window_photo_room; do touch -c "$wanted"; sleep 2; done
+  # Ni à côté de plusieurs compilations : aucune ne part plus (rust-token.sh), une au plus finit à côté, cinq minutes au plus.
+  waited=0
+  while [ "$waited" -lt 300 ] && ! _window_rust_ok 1; do touch -c "$wanted" "$_window_studio"/window.lock "$_window_studio"/window2.lock; sleep 5; waited=$((waited + 5)); done
   # La place est prise avant que les voisins aient fini : cette ligne dit quand la mesure commence.
   _window_note "= ${1:-?} : seule, la mesure commence"
   # L'annonce reste : tant que la mesure tourne, aucune capture ne part (240 s au plus).
