@@ -90,6 +90,8 @@ var _fresh := false
 var _warned := false
 ## Tant que ces mots-là sont à l'écran, ni le guide ni la rive ne passent dessus (ms).
 var _unsaved_until := 0
+## Le joueur vient de se servir de la manette : l'invite du Kyste la nomme.
+var _by_pad := false
 ## Allure de la lignée ouverte (règle `Temper` : 0 calme, 1 vive, 2 rude), gardée avec la partie.
 var _temper := 1
 ## Organites rangés par le Kyste, et palier où il a servi (un par transmission).
@@ -825,6 +827,15 @@ func _welcome() -> void:
 # --- Le Kyste ---
 
 
+func _input(event: InputEvent) -> void:
+	if event is InputEventJoypadButton:
+		_by_pad = true
+	elif event is InputEventJoypadMotion:
+		_by_pad = _by_pad or absf(event.axis_value) > 0.5
+	elif event is InputEventKey or event is InputEventMouseButton:
+		_by_pad = false
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if _world == null or _ui.screen != &"hud" or _kyste != null or _changing:
 		return
@@ -1250,7 +1261,8 @@ func _on_event(event: Dictionary) -> void:
 			_sound.play_event("draft_pick")
 			_ui.close_drafts()
 			if not _world.complete:
-				_ui.tell("%s : former un Kyste et placer tes organites" % Bindings.key_name("cyst"))
+				var way := Bindings.pad_name("cyst") if _by_pad else Bindings.key_name("cyst")
+				_ui.tell("%s : former un Kyste et placer tes organites" % way)
 			_store()
 		World.DIED:
 			_sound.play_event("death")

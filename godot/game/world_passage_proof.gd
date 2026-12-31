@@ -18,6 +18,8 @@ extends "res://game/lineage_proof_tools.gd"
 
 const GAME := "res://scenes/game.tscn"
 const LifeCards := preload("res://game/life_cards.gd")
+const Bindings := preload("res://ui/bindings.gd")
+const World := preload("res://game/game_world.gd")
 ## Le monde ouvert met longtemps à venir (s).
 const LONG := 260.0
 
@@ -122,6 +124,14 @@ func _kyste_stops() -> void:
 	var game := await _into_the_water()
 	var alive: bool = game._world.can_process() and game._guide.can_process()
 	_check("the water lives", alive)
+	await _pad(JOY_BUTTON_PADDLE1)
+	game._on_event({"type": World.DRAFTED})
+	var named := Bindings.pad_name("cyst") + " : former un Kyste"
+	_check("after the pad, its button is named", _notice_begins(game, named))
+	await _press(KEY_F9)
+	game._on_event({"type": World.DRAFTED})
+	named = Bindings.key_name("cyst") + " : former un Kyste"
+	_check("after the keyboard, its key is named", _notice_begins(game, named))
 	await _press(KEY_E)
 	_check("the Kyste is formed", game._kyste != null)
 	if game._kyste == null:

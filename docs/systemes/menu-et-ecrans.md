@@ -25,7 +25,7 @@
 - **Bilan** : le classement montre chaque lignée en part de la meilleure, avec une barre. Les décomptes d'actes restent des nombres (décision 83).
 - **Onglets** (Image, Commandes, Touches) : l'onglet ouvert se remplit d'ambre (`Colony.mark_tab`), les autres restent pleins.
 - **Strate** : plus d'onglets, la carotte est le seul sélecteur (clic sur une couche, LB et RB, Page haut et bas). Elle ne montre les dépôts que de la couche ouverte ; seule la ligne sous le focus dit comment l'obtenir. La cellule de la lignée est dessinée vivante avec ses parures (`show_cell`, appelée par `game/progress/progress.gd`) ; sans monde de cellule (la rive), le médaillon reste.
-- **Aides de commandes** : `ui/key_hints.gd` (Kyste, Strate).
+- **Aides de commandes** : `ui/key_hints.gd` (Kyste, Strate). L'invite qui propose un Kyste après une ébauche nomme la touche ou le bouton, selon le dernier appareil touché (`game.gd`).
 - **Options** : chaque curseur dit sa valeur en pour cent.
 - **Texte** : `Detail` à 22, `Small` à 21 (20 et 18 avant).
 
