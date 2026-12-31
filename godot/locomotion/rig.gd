@@ -244,8 +244,17 @@ static var _on_rust := true
 static var _both := false
 
 var plan: Plan
-var gait := Gait.new()
-var feet: Array[Foot] = []
+## Allure et pieds : avec le pont, relus dans `rust` seulement quand un script les demande.
+var gait := Gait.new():
+	get:
+		if _gait_due:
+			_take_gait()
+		return gait
+var feet: Array[Foot] = []:
+	get:
+		if _feet_due:
+			_take_feet()
+		return feet
 ## Pose monde voulue pour chaque os, puis pose affichée une fois passée par `drive`.
 var pose: Array[Transform3D] = []
 var shown: Array[Transform3D] = []
@@ -272,8 +281,13 @@ var mouth_at := Vector3.ZERO
 var mouth_gap := INF
 ## Enregistreur de référence (`rig_trace.gd`), nul hors des bancs lancés avec `--trace`.
 var trace: RefCounted
-## La même pose calculée en Rust (`BodyRig` du pont), ou nul : alors tout se calcule ici.
-var rust: RefCounted
+## La même pose calculée en Rust (`BodyRig` du pont), ou nul : alors tout se calcule ici. Le quitter
+## relit d'abord ce qui ne l'a pas été.
+var rust: RefCounted:
+	set(value):
+		if value == null:
+			_catch_up()
+		rust = value
 var space: PhysicsDirectSpaceState3D
 
 ## Mesures : glissement d'un pied posé, sauts d'angle, pour juger sans voir bouger.
@@ -330,6 +344,16 @@ var _hiring := false
 var _landed := false
 ## Vrai si le pont reçoit le mouvement par `lead`, au lieu de le lire dans le corps.
 var _led := false
+## Ce que le pont sait de cette image et qu'aucun script n'a encore demandé.
+var _gait_due := false
+var _feet_due := false
+## Ce que sait faire ce pont, demandé une fois, à `_hire` : tendre la bouche, écarter les pattes, dire
+## où est la bouche, quelle patte pose, prendre glissade et pente dans le mouvement du corps.
+var _can_reach := false
+var _can_brace := false
+var _can_tell_mouth := false
+var _can_tell_legs := false
+var _knows_slope := false
 var _stroke := 0.0
 ## Part de la colonne dans la nage : faible chez qui rame.
 var _sinuous := 0.3
@@ -467,6 +491,11 @@ func _hire(motor: Motor) -> void:
 		var made: RefCounted = ClassDB.instantiate("BodyRig")
 		if made.call("setup", motor.body(), flesh.thick, flesh.taper):
 			rust = made
+			_can_reach = made.has_method(&"reach")
+			_can_brace = made.has_method(&"ready")
+			_can_tell_mouth = made.has_method(&"mouth")
+			_can_tell_legs = made.has_method(&"footfall_legs")
+			_knows_slope = made.has_method(&"led_short_size")
 			_lead(motor)
 			made.call("reset", space)
 		else:
@@ -492,10 +521,10 @@ func _advance_rust(motor: Motor, delta: float) -> bool:
 		return false
 	_read_rust(made)
 	_feel_mouth()
-	var steps: PackedFloat32Array = rust.call("footfalls")
+	var steps: PackedFloat32Array = rust.call(&"footfalls")
 	var stepped := PackedInt32Array()
-	if not steps.is_empty() and rust.has_method("footfall_legs"):
-		stepped = rust.call("footfall_legs")
+	if not steps.is_empty() and _can_tell_legs:
+		stepped = rust.call(&"footfall_legs")
 	for k in range(0, steps.size(), 8):
 		self.steps += 1
 		footfall_leg = stepped[k >> 3] if k >> 3 < stepped.size() else -1
@@ -513,22 +542,9 @@ func _read_rust(made: Array[Transform3D]) -> void:
 		return
 	pose = made
 	shown = made
-	drive.tone = rust.call("tone")
-	_soaring = rust.call("soaring")
-	var stride: Dictionary = rust.call("gait")
-	gait.cycle = stride["cycle"]
-	gait.stride = stride["stride"]
-	gait.frequency = stride["frequency"]
-	gait.run = stride["run"]
-	gait.called = stride["name"]
-	var state: Array = rust.call("feet")
-	for i in mini(state.size(), feet.size()):
-		var foot := feet[i]
-		var read: Dictionary = state[i]
-		foot.planted = read["planted"]
-		foot.spot = read["spot"]
-		foot.load = read["load"]
-		foot.normal = read["normal"]
+	_gait_due = true
+	_feet_due = true
+	drive.tone = rust.call(&"tone")
 	if wings.folds.is_empty():
 		return
 	var folds: Array = rust.call("folds")
@@ -541,9 +557,42 @@ func _read_rust(made: Array[Transform3D]) -> void:
 	flesh.axis = rust.call("flesh_axis")
 
 
+func _take_gait() -> void:
+	_gait_due = false
+	var stride: Dictionary = rust.call(&"gait")
+	gait.cycle = stride["cycle"]
+	gait.stride = stride["stride"]
+	gait.frequency = stride["frequency"]
+	gait.run = stride["run"]
+	gait.called = stride["name"]
+
+
+func _take_feet() -> void:
+	_feet_due = false
+	var state: Array = rust.call(&"feet")
+	for i in mini(state.size(), feet.size()):
+		var foot := feet[i]
+		var read: Dictionary = state[i]
+		foot.planted = read["planted"]
+		foot.spot = read["spot"]
+		foot.load = read["load"]
+		foot.normal = read["normal"]
+
+
+## Relit tout ce que le pont savait encore seul.
+func _catch_up() -> void:
+	if rust == null:
+		return
+	_soaring = soaring()
+	if _gait_due:
+		_take_gait()
+	if _feet_due:
+		_take_feet()
+
+
 ## Part de vol porté, de 0 à 1, en fondu : pour une caméra qui prend du champ.
 func soaring() -> float:
-	return _soaring
+	return rust.call(&"soaring") if rust != null and not _both else _soaring
 
 
 ## Point de la pose de repos, porté par la position et le cap de la simulation.
@@ -2424,22 +2473,18 @@ func _mouth_order() -> PackedFloat64Array:
 
 ## Une DLL sans `reach` garde le geste d'avant : la tête baissée par le regard.
 func _order_rust() -> void:
-	if rust.has_method("reach"):
-		rust.call("reach", mouth_rest, mouth_bone, mouth_target, mouth_weight)
-	if rust.has_method("ready"):
-		rust.call("stance", mouth_brace, mouth_step)
+	if _can_reach:
+		rust.call(&"reach", mouth_rest, mouth_bone, mouth_target, mouth_weight)
+	if _can_brace:
+		rust.call(&"stance", mouth_brace, mouth_step)
 
 
 ## Le mouvement de `motor`, dans l'ordre de `BodyRig.lead` : place, champs `MOTION` de `rig_trace.gd`
-## jusqu'à `under`, glissade et pente (x, z), cou relevé.
+## jusqu'à `under`, cou relevé. Glissade et pente, le pont les prend dans le mouvement du corps ; un
+## pont plus ancien les attend ici, avant le cou.
 func _lead(motor: Motor) -> void:
 	if not _led:
 		return
-	var footing := motor.body().footing()
-	var slide: Vector2 = footing.get("slide", Vector2.ZERO)
-	if not footing.get("sliding", false):
-		slide = Vector2.ZERO
-	var lean: Vector2 = footing.get("lean", Vector2.ZERO)
 	var values := PackedFloat64Array(
 		[
 			motor.position.x,
@@ -2467,15 +2512,18 @@ func _lead(motor: Motor) -> void:
 			motor.brake,
 			motor.load,
 			motor.altitude,
-			float(motor.under),
-			slide.x,
-			slide.y,
-			lean.x,
-			lean.y,
-			motor.crest
+			float(motor.under)
 		]
 	)
-	rust.call("lead", values)
+	if not _knows_slope:
+		var footing := motor.body().footing()
+		var slide: Vector2 = footing.get("slide", Vector2.ZERO)
+		if not footing.get("sliding", false):
+			slide = Vector2.ZERO
+		var lean: Vector2 = footing.get("lean", Vector2.ZERO)
+		values.append_array([slide.x, slide.y, lean.x, lean.y])
+	values.append(motor.crest)
+	rust.call(&"lead", values)
 
 
 ## L'origine du monde change : ce que le pont garde comme place bouge de `by`. Les places d'ici sont
@@ -2541,13 +2589,13 @@ func _mouth_of(frames_of: Array[Transform3D]) -> Vector3:
 
 ## Où est la bouche dans la pose affichée, et ce qui la sépare de sa cible.
 func _feel_mouth() -> void:
-	if rust != null and not _both and rust.has_method("mouth"):
-		var read: PackedFloat32Array = rust.call("mouth")
+	if rust != null and not _both and _can_tell_mouth:
+		var read: PackedFloat32Array = rust.call(&"mouth")
 		if read.size() == 4:
 			mouth_at = Vector3(read[0], read[1], read[2])
 			mouth_gap = read[3]
 			# Un pont qui ne sait pas écarter les pattes est toujours prêt.
-			mouth_ready = rust.call("ready") if rust.has_method("ready") else mouth_brace
+			mouth_ready = rust.call(&"ready") if _can_brace else mouth_brace
 			return
 	mouth_ready = _braced_for != Vector3.INF and not _spreading()
 	mouth_at = _mouth_of(shown)

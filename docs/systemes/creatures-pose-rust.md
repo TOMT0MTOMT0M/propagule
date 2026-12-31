@@ -374,3 +374,13 @@ Une bête à la nage, mêmes réglages : sans `trim` ni `neck`, seul le dos sort
 **Non vu en jeu** : un corps retenu par une bête ou un arbre sur un versant raide (deux prises manquées : la glisse a dévié à côté de la bête, et aucun arbre autour n'était sur plus de 35°). Seul le banc `open_bodies_proof.gd --bodies=bench` le prouve : 1 pas au lieu de 16.
 
 **Avis du `juge` (27/12)** : recentrage et nage acceptés. À reprendre après la marche R6 : en glissade, la patte arrière gauche flotte ; à la nage, la nuque est creusée et la croupe basse.
+
+## Ce qui entoure la pose (campagne du 28/12, fait le 31/12/2026)
+
+Aucune étape de cette section ne change une valeur affichée, sauf « Paliers » si elle est décrite plus bas. Preuve commune : les mêmes ordres joués avant et après par 14 corps (sept recettes, moteur ordinaire puis celui de la faune), 27 s chacun (arrêt, marche, course, saut, vol, menace, repas, nage, versant de 40° et plus), et comparaison **au bit près** de la pose, des os écrits, des pieds, des pas, de la bouche, des ailes, de la toile et des uniformes de peau ; sans caméra, de près, à 45 m et hors champ.
+
+**Relecture.** Le script ne redemande plus ce que Rust sait déjà.
+
+- `lead` accepte une liste courte de 27 valeurs (`led_short_size()`) : les 26 premières, puis `crest`. Glissade et pente sont alors prises dans le mouvement du corps. La liste de 31 reste lue.
+- `rig.gait`, `rig.feet` et `rig.soaring()` ne sont demandés au pont que si un script les lit ; la réponse est gardée jusqu'à l'image suivante. Quitter le pont (`rust = null`) relit d'abord ce qui ne l'a pas été.
+- `open_bodies.gd` lit la glissade d'un corps une fois par image, et non deux.

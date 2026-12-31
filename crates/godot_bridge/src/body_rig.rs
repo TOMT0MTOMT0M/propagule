@@ -29,6 +29,8 @@ const FOOTFALL: usize = 8;
 const LED: usize = 26;
 /// Rang de `crest` dans `lead`, après la glissade et la pente.
 const LED_CREST: usize = LED + 4;
+/// Longueur de la liste courte : `crest` suit `under`, glissade et pente viennent du corps.
+const LED_SHORT: usize = LED + 1;
 
 /// La pose d'un corps. Une instance par corps.
 #[derive(GodotClass)]
@@ -90,14 +92,24 @@ impl BodyRig {
     /// Pour un corps que le script place lui-même (`beast_motor.gd`), sans `CreatureBody.advance` :
     /// le mouvement que liront `reset` et `advance` jusqu'au prochain `lead`. `values` : x et z du
     /// sol, puis les champs `MOTION` de `rig_trace.gd`, dans cet ordre ; cinq de plus, facultatives :
-    /// vitesse de glissade (x, z), pente en tangente (x, z), cou relevé (radians). Faux si la liste
-    /// est trop courte ; le mouvement du corps reste alors lu.
+    /// vitesse de glissade (x, z), pente en tangente (x, z), cou relevé (radians). Une seule de plus :
+    /// le cou relevé ; glissade et pente sont alors celles du dernier `CreatureBody.advance`. Faux si
+    /// la liste est trop courte ; le mouvement du corps reste alors lu.
     #[func]
     fn lead(&mut self, values: PackedFloat64Array) -> bool {
         let v = values.as_slice();
         if v.len() < LED {
             return self.refuse("lead: too few values");
         }
+        let short = v.len() == LED_SHORT;
+        let (slide, lean) = match self.body.as_ref().filter(|_| short) {
+            Some(body) => {
+                let own = body.bind().motion();
+                (own.slide, own.lean)
+            }
+            None => (led_pair(v, LED), led_pair(v, LED + 2)),
+        };
+        let crest = if short { LED } else { LED_CREST };
         self.led = Some(Motion {
             position: [v[0] as f32, v[1] as f32],
             heading: v[2],
@@ -118,7 +130,7 @@ impl BodyRig {
             flying: v[14] != 0.0,
             bank: v[15],
             pitch: v[16],
-            crest: v.get(LED_CREST).copied().unwrap_or(0.0),
+            crest: v.get(crest).copied().unwrap_or(0.0),
             flap: v[19],
             beat: v[20],
             tuck: v[21],
@@ -126,8 +138,8 @@ impl BodyRig {
             load: v[23],
             altitude: v[24],
             under: v[25] != 0.0,
-            slide: led_pair(v, LED),
-            lean: led_pair(v, LED + 2),
+            slide,
+            lean,
         });
         true
     }
@@ -136,6 +148,13 @@ impl BodyRig {
     #[func]
     fn led_size(&self) -> i64 {
         LED_CREST as i64 + 1
+    }
+
+    /// Longueur de la liste courte de `lead`. Sa présence dit au script que glissade et pente peuvent
+    /// être tues.
+    #[func]
+    fn led_short_size(&self) -> i64 {
+        LED_SHORT as i64
     }
 
     /// Repose le corps, immobile et sans mémoire, là où `CreatureBody.place_at` vient de le mettre
