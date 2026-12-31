@@ -728,8 +728,11 @@ func advance(delta: float) -> void:
 	effort = maxf(effort, maxf(1.0 - motor.breath, parched * 0.85))
 	_winded = maxf(effort, _winded - delta * 0.09)
 	_breath += delta * lerpf(1.6, 9.0, maxf(effort, _winded * 0.8)) / sqrt(plan.hip_height)
-	for i in mini(rig.drive.tone.size(), TONES):
-		_tone[i] = rig.drive.tone[i]
+	if not hidden:
+		# De loin aussi : la matière garde ce même tableau, un corps visible y lit donc son tonus.
+		var tone: PackedFloat32Array = rig.drive.tone
+		for i in mini(tone.size(), TONES):
+			_tone[i] = tone[i]
 	if not light and not hidden:
 		var deep := lerpf(0.016, 0.034, maxf(effort, _winded) * maxf(effort, _winded))
 		_skin.live(sin(_breath) * deep * plan.hip_height, _tone)

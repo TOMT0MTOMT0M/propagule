@@ -384,3 +384,5 @@ Aucune étape de cette section ne change une valeur affichée, sauf « Paliers �
 - `lead` accepte une liste courte de 27 valeurs (`led_short_size()`) : les 26 premières, puis `crest`. Glissade et pente sont alors prises dans le mouvement du corps. La liste de 31 reste lue.
 - `rig.gait`, `rig.feet` et `rig.soaring()` ne sont demandés au pont que si un script les lit ; la réponse est gardée jusqu'à l'image suivante. Quitter le pont (`rust = null`) relit d'abord ce qui ne l'a pas été.
 - `open_bodies.gd` lit la glissade d'un corps une fois par image, et non deux.
+
+**Tonus.** `creature.gd` ne le recopie plus pour un corps caché. De loin, il le faut encore : la matière garde le tableau même du script, un corps visible au-delà de 30 m y lit donc son tonus. Le couper figerait ses muscles.
