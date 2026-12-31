@@ -85,6 +85,11 @@ class Bare:
 	## Images vécues, et ce que le corps a reçu à la dernière.
 	var lived := 0
 	var home := Vector2i.ZERO
+	## Sans écran, le moteur croit toujours tenir la main : c'est ici qu'on la lui retire.
+	var left := false
+
+	func _is_left() -> bool:
+		return left
 
 	func _ready() -> void:
 		get_tree().auto_accept_quit = false
@@ -148,6 +153,10 @@ class Bare:
 		is_open = true
 		_add_pause()
 
+	## Rien à poser autour : le sol d'essai est partout.
+	func _lay_around(_local: Vector2, _heading: float) -> void:
+		pass
+
 	## Le sol plat prend la hauteur de la carte à la naissance, et la garde.
 	func _put(at: Vector2) -> void:
 		flat.anchor = Vector2i((at / STEP).round())
@@ -201,6 +210,10 @@ func _run() -> void:
 	for step in steps:
 		if only.is_empty() or step.get_method() == only:
 			await step.call(world)
+	if only.is_empty() or only == "_away":
+		world = await _open(true)
+		if world != null:
+			await _away(world)
 	if only.is_empty():
 		world = await _open()
 		if world != null:
@@ -215,13 +228,15 @@ func _run() -> void:
 	quit()
 
 
-## Une vie neuve dans un monde neuf, à la place de ce qui était là.
-func _open() -> Bare:
+## Une vie neuve dans un monde neuf, à la place de ce qui était là. `watched` : devant un joueur.
+func _open(watched := false) -> Bare:
 	_let_go()
 	if current_scene != null:
 		current_scene.free()
 	_new_life(CreatureBody.sample(3))
 	var world := Bare.new()
+	world.watched = watched
+	world.left = watched
 	root.add_child(world)
 	current_scene = world
 	await world.build_world()
@@ -436,6 +451,56 @@ func _lost_window(world: Bare) -> void:
 	_check("Escape goes back", not world.in_menu and not paused)
 
 
+## Alt+Tab pendant l'attente ou un voyage, quand rien n'écoute la fenêtre.
+func _away(world: Bare) -> void:
+	_check("lost during the wait: the world opens on the pause", world.in_menu and paused)
+	var before := _state(world)
+	await _wait(0.5)
+	_check("and nothing is lived before it is closed", before == _state(world))
+	await _press(KEY_ESCAPE)
+	_check("Escape begins", not world.in_menu and not paused)
+	var here := Vector2(world.place_mm()) / 1000.0
+	await world.travel(here, 0.0)
+	await process_frame
+	_check("lost during a journey: the pause", world.in_menu and world.paused and paused)
+	await _press(KEY_ESCAPE)
+	for case: Array in [[false, true, "nobody watches"], [true, false, "the player is there"]]:
+		world.watched = case[0]
+		world.left = case[1]
+		await world.travel(here, 0.0)
+		await process_frame
+		_check("%s: no pause after a journey" % case[2], not world.in_menu and not paused)
+	world.watched = false
+	if not await _kill(world):
+		return
+	world.watched = true
+	world.left = true
+	# Le voile n'écoute qu'un peu après la chute.
+	await _wait(2.5)
+	_down("creature_act")
+	await _until(func() -> bool: return not world._life.now["over"], 60.0)
+	_let_go()
+	await process_frame
+	await process_frame
+	_check("lost while it rises: the pause", world.in_menu and world.paused and paused)
+	world.watched = false
+
+
+## Tue ce corps ; faux s'il n'a pas pu l'être.
+func _kill(world: Bare) -> bool:
+	var life: Node3D = world._life
+	# Au gîte, aucun coup ne porte ; la première mort est rattrapée, puis trente secondes de répit.
+	_to(world, Vector2(life._sim.call("den")) / 1000.0 + Vector2(40.0, 0.0), 0.0)
+	await _wait(0.5)
+	DirAccess.remove_absolute(RECORD)
+	for i in 120:
+		if life.now["over"]:
+			break
+		life._on_struck(0, 0)
+		await _wait(1.0)
+	return _able_to("the menu while dead", life.now["over"], "it did not die")
+
+
 func _repeat(action: String) -> void:
 	for bound: InputEvent in InputMap.action_get_events(action):
 		if bound is InputEventKey:
@@ -643,16 +708,7 @@ func _leave_unkept(world: Bare) -> void:
 ## La mort s'écrit, son voile reste, et le menu s'ouvre devant sans arrêter le monde.
 func _dead(world: Bare) -> void:
 	var life: Node3D = world._life
-	# Au gîte, aucun coup ne porte ; la première mort est rattrapée, puis trente secondes de répit.
-	_to(world, Vector2(life._sim.call("den")) / 1000.0 + Vector2(40.0, 0.0), 0.0)
-	await _wait(0.5)
-	DirAccess.remove_absolute(RECORD)
-	for i in 120:
-		if life.now["over"]:
-			break
-		life._on_struck(0, 0)
-		await _wait(1.0)
-	if not _able_to("the menu while dead", life.now["over"], "it did not die"):
+	if not await _kill(world):
 		return
 	_check("the death is written", _place_kept() == world.place_mm())
 	await _press(KEY_ESCAPE)

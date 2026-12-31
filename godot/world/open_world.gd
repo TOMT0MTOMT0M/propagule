@@ -62,8 +62,11 @@ const SAVE_EVERY := 45.0
 ## L'âge écrit dans la vie d'une lignée.
 const AGE := "world"
 ## Ce qu'une naissance porte toujours (`game/open_door.gd`, `settle`).
-## Options qui jouent à la place du joueur.
-const PILOTED: Array[String] = ["ribbon", "autoplay", "shots", "life", "debug-shots", "debug-keys"]
+## Options qui jouent à la place du joueur ; `quality` : un contrôle en petite fenêtre, sans personne
+## devant (`scripts/world-check.sh`).
+const PILOTED: Array[String] = [
+	"ribbon", "autoplay", "shots", "life", "debug-shots", "debug-keys", "quality"
+]
 const LOST := "La partie n'a pas pu être gardée."
 const BIRTH: Array[String] = ["seed", "site", "cell", "born", "body", "trame"]
 const GAME := "res://scenes/game.tscn"
@@ -486,6 +489,8 @@ func travel(at: Vector2, heading: float) -> void:
 	_life.settle()
 	_read_weather(true)
 	is_open = true
+	# Plus tard dans l'image : qui se relève est encore mort ici, et la mort n'admet pas de pause.
+	_heed_window.call_deferred()
 
 
 ## Debug : met à la place du joueur un corps déjà bâti (`is_grown`).
@@ -525,6 +530,17 @@ func _add_pause() -> void:
 		if child is Conductor:
 			# La musique baisse sans se couper.
 			child.process_mode = PROCESS_MODE_ALWAYS
+	_heed_window()
+
+
+## La main est partie ailleurs pendant l'attente ou un voyage, quand rien ne l'écoutait : la pause.
+func _heed_window() -> void:
+	if watched and _pause != null and can_pause() and _is_left():
+		_pause.show_pause()
+
+
+func _is_left() -> bool:
+	return not get_window().has_focus()
 
 
 ## Le menu peut s'ouvrir : ni pendant un voyage, ni sous le menu de debug, qu'Échap ferme d'abord.
