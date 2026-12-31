@@ -20,12 +20,50 @@ const GAME := "res://scenes/game.tscn"
 const LifeCards := preload("res://game/life_cards.gd")
 const Bindings := preload("res://ui/bindings.gd")
 const World := preload("res://game/game_world.gd")
+const OpenLand := preload("res://world/open_land.gd")
 ## Le monde ouvert met longtemps à venir (s).
 const LONG := 260.0
 
 var _options := {}
 var _out := ""
 var _missed: Array[String] = []
+
+
+## Un sol dont la carte n'arrive jamais, comme si son fil était mort.
+class DeadSource:
+	extends RefCounted
+
+	func is_ready() -> bool:
+		return false
+
+
+class DeadLand:
+	extends OpenLand
+
+	func _init() -> void:
+		ground = OpenGround.new()
+		ground.source = DeadSource.new()
+
+	func _ready() -> void:
+		add_child(ground)
+
+	func _process(_delta: float) -> void:
+		pass
+
+	func _exit_tree() -> void:
+		pass
+
+
+## Le vrai monde, sa vraie attente, sur ce sol-là.
+class DeadWorld:
+	extends OpenWorld
+
+	func _ready() -> void:
+		options = launch
+		launch = {}
+		land = DeadLand.new()
+		add_child(land)
+		await _wake({})
 
 
 func _initialize() -> void:
@@ -83,6 +121,7 @@ func _bare() -> void:
 		"older": _older_copy,
 		"unkept": _unkept_cell,
 		"closed": _closed_world,
+		"late": _late_world,
 		"replaced": _replaced_world,
 		"globe": _back_from_the_globe,
 	}
@@ -442,6 +481,72 @@ func _closed_world() -> void:
 	_check("told once", current_scene._ui.screen == &"home")
 
 
+## Le monde ne répond plus : passé la limite, le menu revient et le dit, sans rien écrire. Sans menu
+## (`--world=open`), la carte vient seule, et le jeu ne rouvre pas ce monde.
+func _late_world() -> void:
+	var late: String = LifeCards.REFUSALS.get(&"late", "?")
+	print("PASSAGE: expecting errors: OPEN WORLD: still closed")
+	_clean()
+	_write(_life(), DARTER)
+	var before := _all()
+	await _home()
+	await _choose("Continuer")
+	await _until(func() -> bool: return current_scene is OpenWorld)
+	# Tout de suite : sans carte graphique, le vrai monde rend la place un instant plus tard.
+	_run_out(current_scene, 0.0)
+	await _refusal_told("through the door", late)
+	await _wait(1.0)
+	_check("the curtain is gone", not root.get_children().any(_is_door))
+	_check("its life is untouched", _all() == before)
+	OpenWorld.launch = {"menu": "", "fresh": ""}
+	var world := _dead_world()
+	await _wait(1.0)
+	_check("it waits before the limit", current_scene == world and not world.is_open)
+	_run_out(world)
+	await _refusal_told("ground that never comes", late)
+	_check("nothing is written", _all() == before)
+	world = _dead_world()
+	_run_out(world)
+	var id := world.get_instance_id()
+	await _until(func() -> bool: return not is_instance_id_valid(id), 10.0)
+	await _wait(1.0)
+	_check("without a menu: the world is gone", not is_instance_id_valid(id))
+	_check("and does not come back", current_scene == null)
+	_check("the card says why", _shows_anywhere(late))
+	var there := _buttons()
+	_check("one way out, among %s" % [there], there == ["Quitter"])
+	var on := root.gui_get_focus_owner()
+	_check("which has the hand", on is Button and _words(on) == "Quitter")
+	for child in root.get_children():
+		if child is CanvasLayer:
+			child.queue_free()
+
+
+func _dead_world() -> OpenWorld:
+	if current_scene != null:
+		current_scene.free()
+	var world := DeadWorld.new()
+	root.add_child(world)
+	current_scene = world
+	return world
+
+
+## La limite, sans l'attendre : il n'en reste que `left` secondes.
+func _run_out(world: Node, left := 0.5) -> void:
+	var script: GDScript = OpenWorld
+	world.set("_shut_for", float(script.get_script_constant_map().get("PATIENCE", 0.0)) - left)
+
+
+func _is_door(node: Node) -> bool:
+	return node is OpenDoor and not node.is_queued_for_deletion()
+
+
+func _shows_anywhere(words: String) -> bool:
+	return root.find_children("*", "Label", true, false).any(
+		func(label: Label) -> bool: return label.is_visible_in_tree() and label.text == words
+	)
+
+
 ## « Monde ouvert » quand une vie y attend : rien ne la remplace sans un avis.
 func _replaced_world() -> void:
 	_clean()
@@ -664,10 +769,10 @@ func _wait(seconds: float) -> void:
 	await create_timer(seconds).timeout
 
 
-func _until(done: Callable) -> void:
+func _until(done: Callable, most := LONG) -> void:
 	var since := Time.get_ticks_msec()
 	while not done.call():
-		if Time.get_ticks_msec() - since > LONG * 1000.0:
+		if Time.get_ticks_msec() - since > most * 1000.0:
 			_check("in time", false)
 			return
 		await process_frame

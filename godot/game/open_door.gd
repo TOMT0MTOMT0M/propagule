@@ -20,8 +20,6 @@ const WORDS: Array[String] = [
 	"Quelque chose broute déjà…",
 ]
 const WORDS_EVERY := 6.0
-## Au-delà, le monde ne s'ouvrira plus : le rideau se lève sur ce qu'il y a.
-const PATIENCE := 240.0
 ## Le temps que la scène du monde prenne la place de celle du jeu (s).
 const ARRIVAL := 30.0
 
@@ -186,15 +184,17 @@ func _cross() -> void:
 			if Time.get_ticks_msec() - since > ARRIVAL * 1000.0:
 				break
 			await tree.process_frame
-	var world := tree.current_scene as OpenWorld
-	if world == null:
+	var came := tree.current_scene
+	# Un monde qui refuse aussitôt a déjà rendu la place au menu, avec sa raison.
+	var world := came as OpenWorld
+	if came == null or came.get_instance_id() == before:
 		push_error("OPEN DOOR: the open world is not there")
-	# Le monde peut s'en aller de lui-même (vie illisible, machine qui ne peut pas le dessiner).
+		OpenWorld.refusal = &"late"
+		tree.change_scene_to_file(OpenWorld.GAME)
+	# Sans limite ici : le monde s'en va de lui-même s'il ne peut pas s'ouvrir (vie illisible, machine
+	# qui ne peut pas le dessiner) ou s'il y met trop longtemps (`PATIENCE` d'`open_world.gd`).
 	while is_instance_valid(world) and world.is_inside_tree() and not world.is_open:
 		var waited := (Time.get_ticks_msec() - since) / 1000.0
-		if waited > PATIENCE:
-			push_error("OPEN DOOR: the open world did not open")
-			break
 		var word := int(waited / WORDS_EVERY)
 		veil.set_label(WORDS[mini(word, WORDS.size() - 1)])
 		# La durée varie d'une machine à l'autre : la barre ralentit sans jamais finir seule.

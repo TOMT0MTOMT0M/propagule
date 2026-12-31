@@ -5,12 +5,15 @@ extends RefCounted
 const ResultCard := preload("res://game/result_card.gd")
 const HELD := "Un autre programme tient le fichier de cette partie."
 const BUSY := HELD + " Rien n'est perdu : réessaie bientôt."
+const SLOW := "Il met trop longtemps à répondre."
 ## Pourquoi le monde ouvert a rendu la place au menu (`open_world.gd`, `refusal`).
 const REFUSALS := {
 	&"busy": BUSY,
 	&"spoiled": "Cette vie ne se lit plus. Ses fichiers sont gardés.",
 	&"blind": "La carte graphique de cette machine ne sait pas le dessiner. Ta partie est intacte.",
+	&"late": SLOW + " Ta dernière sauvegarde est intacte : tu peux réessayer.",
 }
+const CLOSED := "Le monde ouvert reste fermé"
 const HOME := [&"home", "Menu principal", &"back"]
 ## Au menu, sous le nom d'une lignée.
 const SPOILED := "Cette vie ne se lit plus"
@@ -55,4 +58,13 @@ static func replaced(day: int) -> ResultCard:
 
 ## Le monde ouvert ne s'est pas ouvert.
 static func refused(why: StringName) -> ResultCard:
-	return ResultCard.new("Le monde ouvert reste fermé", REFUSALS[why], [], [HOME])
+	return ResultCard.new(CLOSED, REFUSALS[why], [], [HOME])
+
+
+## La même chose sans menu où revenir (`MONDE-OUVERT.cmd`) : la carte, puis on quitte.
+static func refused_alone(tree: SceneTree, why: StringName) -> void:
+	var ui: CanvasLayer = load("res://game/game_ui.gd").new()
+	tree.root.add_child(ui)
+	var card := ResultCard.new(CLOSED, REFUSALS[why], [], [[&"quit", "Quitter", &"quit"]])
+	card.chosen.connect(func(_id: StringName) -> void: tree.quit())
+	ui.present(card)

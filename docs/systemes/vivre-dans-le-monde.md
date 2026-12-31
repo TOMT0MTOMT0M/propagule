@@ -103,6 +103,10 @@ Manque :
 - **Souris** : prise à l'ouverture, comme sur la rive. Échap ouvre la pause, où tout s'arrête : [menu-et-ecrans.md](menu-et-ecrans.md), « La pause du monde ouvert ».
 - **`--debug`** : la vie d'une lignée est lue, jamais écrite.
 - **Le monde ne s'ouvre pas** (vie abîmée ou occupée depuis le menu, machine sans calcul graphique) : retour au menu, qui dit pourquoi une fois, par une carte (`refusal` dans `open_world.gd`, mots dans `game/life_cards.gd`). Rien n'est écrit. Sans carte graphique, en `--autoplay` sans écran, la ligne « GAME: end of the tour ».
+- **Le monde ne répond plus** (31/12) : une seule limite, `PATIENCE` dans `open_world.gd`, 300 s fermé, pour l'ouverture entière et pour un voyage ; l'ouverture prend 40 à 55 s chez Tom, le sol seul 32 s au pire relevé. `_process` compte (`_lose_patience`), pas les attentes : aucune ne lui échappe, même celle d'une fonction arrêtée par une erreur. Une image très longue compte peu et une fenêtre réduite pas du tout, donc une machine lente a plus que 300 s. Passé la limite, `_give_up` rend la place au menu, avec la carte `late`. Fermé, le monde n'écrit rien. Avant, le rideau se levait à 240 s sur un monde sans menu.
+  - **Pendant le relèvement** : le menu aussi, et non un retour à l'ancienne place, dont le sol a déjà été rendu. Le fichier en est à la mort, écrite avant de partir : « Continuer » la retrouve et l'on se relève encore, sur des fils neufs.
+  - **Par `MONDE-OUVERT.cmd`**, il n'y a pas de menu, et le jeu rouvrirait ce monde sans fin : la carte vient seule, avec « Quitter ».
+  - **Pas réglé** : un fil bloqué, et non mort. Quitter le monde attend ses fils (`Crew` du pont, `wait_for_task_completion` des arbres, du sous-bois, de l'herbe et de `BakeLoader`) : le jeu se fige alors au départ, comme à la croix.
 - **Preuves** : `godot/game/save_safety_proof.gd` (pannes, sans affichage), `SAVE SAFETY: PASS` ; `godot/game/world_passage_proof.gd` (vraies touches, menu compris), `PASSAGE: PASS`.
 - **Limites** : les réserves au départ que promet La Trame (étoffe non dépensée) ne valent que sur la rive ; les dépôts de la Strate gagnés au passage ne sont pas annoncés.
 

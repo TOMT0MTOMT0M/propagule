@@ -92,6 +92,9 @@ const WEATHER_LEAP := 20_000
 const WEATHER_WAIT := 3000
 ## `--rain-now` : on arrive tant de secondes avant l'averse.
 const RAIN_LEAD := 20
+## Temps le plus long passé fermé, à l'ouverture comme en voyage (s) ; au-delà, `_give_up`. C'est la
+## seule limite de toutes ces attentes. L'ouverture prend 40 à 55 s sur la machine de Tom.
+const PATIENCE := 300.0
 
 ## Posé par le menu (`game/open_door.gd`) : `seed`, `site`, `fresh` (une vie neuve), `menu` (on y
 ## retourne par la pause), `record` (le fichier d'une lignée). Les arguments de la ligne de commande
@@ -99,8 +102,8 @@ const RAIN_LEAD := 20
 static var launch := {}
 ## Ce qui passe devant la ligne de commande au prochain chargement (changement de graine du debug).
 static var again := {}
-## Pourquoi ce monde vient de rendre la place au menu sans s'ouvrir : `busy`, `spoiled` ou `blind`.
-## Le menu le dit, puis l'oublie (`game/life_cards.gd`).
+## Pourquoi ce monde vient de rendre la place au menu : `busy`, `spoiled`, `blind` ou `late`. Le menu
+## le dit, puis l'oublie (`game/life_cards.gd`).
 static var refusal: StringName = &""
 ## La version de la planète (`PLANET_VERSION`), lue du pont à la première demande ; 0 avant.
 static var planet_now := 0
@@ -185,6 +188,8 @@ var _id := ""
 var _warned := false
 ## La dernière écriture a raté.
 var _unkept := false
+## Temps passé fermé depuis le début de l'ouverture ou du voyage (s).
+var _shut_for := 0.0
 
 
 func _ready() -> void:
@@ -475,6 +480,7 @@ func _tread() -> void:
 ## Repose le corps, immobile et reposé, à une place du monde (m), une fois son sol posé.
 func travel(at: Vector2, heading: float) -> void:
 	is_open = false
+	_shut_for = 0.0
 	_under.clear()
 	_sound.quiet()
 	if _stir != null:
@@ -617,6 +623,7 @@ func _exit_tree() -> void:
 
 func _process(delta: float) -> void:
 	if not is_open:
+		_lose_patience(delta)
 		return
 	var step := minf(delta, 1.0 / 25.0)
 	_time += step
@@ -670,6 +677,33 @@ func _process(delta: float) -> void:
 	if _since_save > SAVE_EVERY:
 		_since_save = 0.0
 		_write()
+
+
+## Un monde fermé compte son temps ici, et non dans chaque attente : aucune n'échappe à la limite,
+## même celle d'une fonction arrêtée par une erreur. Une image très longue compte peu (le moteur
+## borne `delta`), une fenêtre réduite, où les shaders ne se préparent pas, pas du tout.
+func _lose_patience(delta: float) -> void:
+	var is_seen := DisplayServer.get_name() == "headless" or DisplayServer.window_can_draw()
+	if _pilot != null or not is_seen:
+		return
+	_shut_for += delta
+	if _shut_for > PATIENCE:
+		_give_up()
+
+
+## Rend la place au menu, qui dit pourquoi. Fermé, le monde n'écrit rien : la partie reste telle
+## qu'elle était, et pendant le voyage du relèvement c'est la mort, d'où l'on peut se relever encore.
+func _give_up() -> void:
+	push_error("OPEN WORLD: still closed after %d s, giving up" % PATIENCE)
+	set_process(false)
+	var why := &"blind" if land != null and land.is_blind() else &"late"
+	if options.has("menu") or not _record.is_empty():
+		refusal = why
+		get_tree().change_scene_to_file(GAME)
+		return
+	# Venu de `--world=open` : le jeu rouvrirait ce monde aussitôt, sans fin.
+	load("res://game/life_cards.gd").refused_alone(get_tree(), why)
+	queue_free()
 
 
 ## La règle dit-elle le temps ici ? Pas sous un temps d'essai, ni devant un pont d'avant.

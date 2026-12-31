@@ -13,6 +13,7 @@ const Lands := preload("res://world/open_land.gd")
 const Grade := preload("res://landscape/grade.gd")
 const Sounds := preload("res://audio/ambience/open_world_sound.gd")
 const Eye := preload("res://world/open_camera.gd")
+const LifeCards := preload("res://game/life_cards.gd")
 ## Événements de la vie : bu, mordu.
 const WATER := 1
 const BITTEN := 5
@@ -87,6 +88,8 @@ class Bare:
 	var home := Vector2i.ZERO
 	## Sans écran, le moteur croit toujours tenir la main : c'est ici qu'on la lui retire.
 	var left := false
+	## Le sol du prochain voyage ne viendra jamais.
+	var stuck := false
 
 	func _is_left() -> bool:
 		return left
@@ -155,7 +158,8 @@ class Bare:
 
 	## Rien à poser autour : le sol d'essai est partout.
 	func _lay_around(_local: Vector2, _heading: float) -> void:
-		pass
+		while stuck:
+			await get_tree().process_frame
 
 	## Le sol plat prend la hauteur de la carte à la naissance, et la garde.
 	func _put(at: Vector2) -> void:
@@ -164,6 +168,7 @@ class Bare:
 
 	func _process(delta: float) -> void:
 		if not is_open:
+			super(delta)
 			return
 		lived += 1
 		var step := minf(delta, 1.0 / 25.0)
@@ -219,6 +224,10 @@ func _run() -> void:
 		world = await _open()
 		if world != null:
 			await _dead(world)
+	if only.is_empty() or only == "_lost_journey":
+		world = await _open()
+		if world != null:
+			await _lost_journey(world)
 	if only.is_empty():
 		if world != null:
 			world = await _open()
@@ -761,6 +770,44 @@ func _dead(world: Bare) -> void:
 		return current_scene != null and current_scene.get_instance_id() != before
 	await _until(gone, 60.0)
 	_check("'Menu principal' leaves from there", gone.call())
+
+
+## Le sol ne vient jamais au bout du voyage du relèvement : passé la limite, le menu revient et le
+## dit ; la partie en est toujours à la mort, écrite avant de partir.
+func _lost_journey(world: Bare) -> void:
+	if not await _kill(world):
+		return
+	var before := FileAccess.get_file_as_bytes(RECORD)
+	var death: String = _open_world.lineage_life(RECORD).get("life", "")
+	world.stuck = true
+	await _wait(2.5)
+	_down("creature_act")
+	await _until(func() -> bool: return not world.is_open, 10.0)
+	_let_go()
+	_check("the journey begins", not world.is_open and world._life._rising)
+	_check("the rule has already revived it", world._life.saved() != death)
+	await _wait(1.0)
+	_check("it waits before the limit", current_scene == world)
+	# Sans lignée connue, le jeu passerait le menu pour sa première ouverture.
+	var memory := ConfigFile.new()
+	memory.set_value("lineage", "last", "darter")
+	memory.save("user://memory.cfg")
+	print("PAUSE: expecting 1 errors: OPEN WORLD: still closed")
+	# La limite, sans l'attendre.
+	var script: GDScript = World
+	world.set("_shut_for", float(script.get_script_constant_map().get("PATIENCE", 0.0)) - 0.5)
+	var id := world.get_instance_id()
+	var told := func() -> bool:
+		var ui: Variant = current_scene.get("_ui") if current_scene != null else null
+		return ui != null and current_scene.get_instance_id() != id and ui.screen == &"result"
+	await _until(told, 60.0)
+	print("PAUSE: no more errors expected")
+	if not _able_to("a journey that never ends", told.call(), "the menu did not come back"):
+		return
+	_check("the menu says why", _label_shows(LifeCards.REFUSALS.get(&"late", "?")))
+	_check("the game is where the death left it", FileAccess.get_file_as_bytes(RECORD) == before)
+	var life: Dictionary = _open_world.lineage_life(RECORD)
+	_check("and still reads", life.get("life", "") == death and not death.is_empty())
 
 
 ## La croix de la fenêtre, menu ouvert : retenue une fois si rien ne s'écrit, libre ensuite. Le jeu
