@@ -23,6 +23,43 @@ const PLAIN: Array[int] = [
 	TYPE_PACKED_FLOAT32_ARRAY,
 	TYPE_PACKED_STRING_ARRAY,
 ]
+## Ce qui ne porte jamais de place du monde, script par script : le plan et ses mesures au repos,
+## des directions, des vitesses, et la toile d'une aile, comptée depuis `origin`. Lus un à un dans
+## leur script, jamais devinés : un nom de trop laisserait un membre 1 536 m derrière. Dans le
+## doute, ne pas nommer : une propriété absente d'ici est lue, comme avant. Contrôle :
+## `rebase_proof.gd`.
+const LOCAL := {
+	"res://locomotion/creature.gd": [&"plan", &"_look"],
+	"res://locomotion/rig.gd": [&"plan", &"_turned", &"_idle_turned"],
+	"res://locomotion/flesh.gd": [&"axis", &"_rest_axis"],
+	"res://locomotion/soft_flesh.gd":
+	[&"_plan", &"lag", &"near", &"far", &"_mass", &"_pace", &"_went"],
+	"res://locomotion/wing_pose.gd": [&"_plan"],
+	"res://locomotion/veil_rig.gd": [&"_plan"],
+	"res://locomotion/veil_cloth.gd":
+	[
+		&"_plan",
+		&"sheet",
+		&"ray",
+		&"pins",
+		&"_aim",
+		&"_pull",
+		&"_speed",
+		&"_at",
+		&"_flow",
+		&"_rim",
+		&"_pin_local",
+		&"_seen",
+	],
+}
+
+## Ce que la piste garde de chaque corps inscrit (`landscape/trail.gd`) : son squelette, que `carry`
+## décale déjà, corps par corps ; et des masques d'empreinte, sans aucune place. La lire refaisait
+## tout le chemin de chaque bête, une seconde fois.
+const CARRIED := {
+	"res://landscape/trail.gd": [&"_bodies"],
+	"res://landscape/footprints.gd": [&"_known", &"_kinds", &"_drawing"],
+}
 
 ## Script -> noms des propriétés à lire. Les demander au moteur coûte plus que les lire.
 static var _names := {}
@@ -75,11 +112,24 @@ func _names_of(root: Object) -> Array:
 	var script: Variant = root.get_script()
 	if not _names.has(script):
 		var found := []
+		var local := left_alone(script)
 		for property: Dictionary in root.get_property_list():
-			if int(property.usage) & PROPERTY_USAGE_SCRIPT_VARIABLE and not property.type in PLAIN:
-				found.append(StringName(property.name))
+			var title := StringName(property.name)
+			var ours := int(property.usage) & PROPERTY_USAGE_SCRIPT_VARIABLE
+			if ours and not property.type in PLAIN and not title in local:
+				found.append(title)
 		_names[script] = found
 	return _names[script]
+
+
+## Ce qu'on ne lit pas dans ce script, ni dans ceux dont il hérite.
+static func left_alone(script: Script) -> Array:
+	var found := []
+	while script != null:
+		found += LOCAL.get(script.resource_path, [])
+		found += CARRIED.get(script.resource_path, [])
+		script = script.get_base_script()
+	return found
 
 
 ## Un objet de données à nous : ni nœud, ni ressource du moteur.
