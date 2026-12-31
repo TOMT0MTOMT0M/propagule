@@ -285,6 +285,11 @@ impl Herds {
         }
     }
 
+    /// L'allure de la partie, reçue par [`Herds::new`].
+    pub fn temper(&self) -> Temper {
+        self.temper
+    }
+
     /// Ce qu'une bouchée retire à une carcasse ([`crate::hunt::mouthful_g`]) à l'allure de la partie : un
     /// cinquième de bouchées de plus en Calme, de moins en Rude. Chacune nourrit autant.
     pub fn mouthful_g(&self, eater_g: u64, bites_per_meal: u8) -> u64 {

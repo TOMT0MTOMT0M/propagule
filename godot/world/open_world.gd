@@ -396,8 +396,7 @@ func _wake(saved: Dictionary) -> void:
 		build["temper"] = int(_record.get("temper", 1))
 	_herds.stir = _stir
 	_open_country(saved)
-	_herds.open(land, player, country, _seed, _site, born, _kept.species)
-	_heed_species()
+	_open_herds(born)
 	_herds.steps.setup(_sound.ambience(), _ground_sound)
 	add_child(_life)
 	if _pilot == null:
@@ -1133,6 +1132,14 @@ func _open_country(saved: Dictionary) -> void:
 	if not _kept.open(saved if own else {}, _seed, _moved > 0):
 		spare_spoiled("country", "a new one begins on day %d" % _kept.day)
 	country = _kept.country
+
+
+## Les bêtes de cette partie, à l'allure que sa vie a choisie ; Vive sans lignée. Après `build` et
+## `_open_country`.
+func _open_herds(born: PackedByteArray) -> void:
+	_herds.temper = build.get("temper", 1)
+	_herds.open(land, player, country, _seed, _site, born, _kept.species)
+	_heed_species()
 
 
 ## Ce que les troupeaux n'ont pas su relire se garde à côté avant d'être remplacé, et se dit.
