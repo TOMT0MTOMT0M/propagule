@@ -22,7 +22,7 @@ use crate::fauna::{
     Posture, Presence, Quirk, Silhouette, SpeciesTraits, Stature, Tail, Trunk, Window, MOST_SIZE,
 };
 pub use crate::habitat::{Climate, Habitat};
-use crate::looks::{Far, Life, Look};
+use crate::looks::{Far, Lands, Life, Look};
 use crate::robe::{self, Matter};
 use creature_core::capabilities::Flight;
 use creature_core::{Body, Capabilities, PartKind, Recipe, Segment, SegmentKind, SplitMix64};
@@ -421,6 +421,9 @@ fn tint_gap(a: [u8; 3], b: [u8; 3]) -> u32 {
     (light + (hue + chroma).min(40)) as u32
 }
 
+/// Le plus grand [`tint_gap`] : du noir au blanc, et la plus grande part de teinte.
+const MOST_TINT_GAP: u32 = 255 + 40;
+
 /// Une robe vue de loin.
 #[derive(Clone, Copy, Debug)]
 struct Seen {
@@ -542,12 +545,13 @@ pub fn gap(a: &Species, b: &Species) -> u32 {
 }
 
 /// Ce qu'on sait d'une espèce avant de bâtir son corps à sa taille.
+#[derive(Clone)]
 struct Glimpse {
     stature: Stature,
     breed: &'static str,
     plan: (Trunk, Front),
-    /// Sa robe, à la matière de son bâti.
-    seen: Seen,
+    /// Sa robe, si son bâti ne porte qu'une matière ; sinon elle ne se sait qu'une fois le corps bâti.
+    seen: Option<Seen>,
     veils: bool,
     /// Pattes, port debout, queue et trait franc, une fois le plan complet.
     rest: Option<(u32, bool, (Tail, Quirk))>,
@@ -558,7 +562,12 @@ impl Glimpse {
     /// poids sont ceux de [`gap`], pris au plus haut pour ce qu'on ignore encore.
     fn is_doomed(&self, k: &Species, habitat: Habitat) -> bool {
         let differs = |yes: bool, weight: u32| if yes { weight } else { 0 };
-        let hide = tint_gap(self.seen.base, k.hide.base) + 12;
+        // Une robe qu'on ne sait pas encore peut être aussi loin que possible.
+        let hide = match self.seen {
+            Some(seen) => tint_gap(seen.base, k.hide.base) + 12,
+            None => MOST_TINT_GAP + 12,
+        };
+        let lost = |seen: Seen| !apart(seen, k.seen());
         let (legs, posture, tail) = match self.rest {
             Some((legs, upright, tail)) => (
                 (legs.abs_diff(k.legs) * 3).min(18),
@@ -580,14 +589,16 @@ impl Glimpse {
         let twin = habitat != k.climate.habitat
             && self.plan.0 == k.trunk
             && hide < CLOSE_HIDES
-            && !(self.seen.pelt && k.cover == Cover::Down && apart(self.seen, k.seen()));
+            && self
+                .seen
+                .is_some_and(|seen| !(seen.pelt && k.seen().pelt) || lost(seen));
         let met = self.rest.is_some_and(|(legs, upright, (tail, _))| {
             let carriage = (legs, upright, tail == Tail::None);
             self.stature == k.stature
                 && carriage == (k.legs, k.posture.is_upright(), k.tail == Tail::None)
                 && habitat != k.climate.habitat
                 && habitat.is_near(k.climate.habitat)
-                && !apart(self.seen, k.seen())
+                && self.seen.is_some_and(lost)
         });
         most < LEAST_GAP || twin || met
     }
@@ -605,7 +616,8 @@ pub fn draw(world_seed: u64, count: u32, player: &Reference) -> Vec<Species> {
         let (level, habitat) = (level(world_seed, number), home(world_seed, number));
         let taken = |turn: u32, new: &Glimpse| {
             let near = |k: &&Species| k.climate.habitat == habitat;
-            if kept.iter().filter(near).any(|k| !apart(k.seen(), new.seen)) {
+            let worn = |seen: Seen| kept.iter().filter(near).any(|k| !apart(k.seen(), seen));
+            if new.seen.is_some_and(worn) {
                 return true;
             }
             if let Some((_, _, (_, quirk))) = new.rest {
@@ -967,24 +979,28 @@ fn born(
         ..*traits
     };
     let first = first_plan(&kin, seed, traits.flesh >= 24);
-    let matter = Matter::of_kin(first.breed.covers);
+    let lands = Lands::of(climate.habitat);
     let look = Look::of(&Life {
         seed,
         traits: *traits,
         habitat: climate.habitat,
+        lands,
         scavenges: false,
     });
-    let ground = robe::ground(matter, climate.habitat, level, seed, look);
-    let base = rgb(ground.0, ground.1, ground.2);
+    let seen = |covers: &[Cover]| {
+        let matter = Matter::of_kin(covers)?;
+        let ground = robe::ground(matter, (climate.habitat, lands), level, seed, look);
+        Some(Seen {
+            base: rgb(ground.0, ground.1, ground.2),
+            far: look.far(),
+            pelt: matter == Matter::Pelt,
+        })
+    };
     let mut glimpse = Glimpse {
         stature,
         breed: first.breed.name,
         plan: (first.trunk, first.front),
-        seen: Seen {
-            base,
-            far: look.far(),
-            pelt: matter == Matter::Pelt,
-        },
+        seen: seen(first.breed.covers),
         veils: stature == Stature::Winged,
         rest: None,
     };
@@ -994,6 +1010,7 @@ fn born(
     let plan = identity(&kin, &plain, middle, gear, level, seed)?;
     let (breed, trunk, front) = plan.plan();
     (glimpse.breed, glimpse.plan) = (breed, (trunk, front));
+    glimpse.seen = seen(plan.covers());
     glimpse.rest = Some(plan.outline(climate.fit(plan.is_winged()).swims));
     if taken(&glimpse) {
         return None;
@@ -1107,7 +1124,7 @@ fn born(
         recipe,
     };
     made.facts = facts(&made, &gear, &c, player);
-    robe::dress(&mut made, motif, look);
+    robe::dress(&mut made, motif, look, lands);
     Some(made)
 }
 
@@ -1195,34 +1212,45 @@ mod tests {
     use super::*;
     use crate::families;
 
-    /// Écarter une graine avant de bâtir son corps ne perd jamais une espèce que l'on garderait.
+    /// Écarter une graine avant de bâtir son corps ne perd jamais une espèce que l'on garderait. Les aperçus
+    /// sont ceux que `born` montre, robe comprise.
     #[test]
     fn a_doomed_glimpse_is_never_apart() {
         let player = Reference::of(&families::fan_wing().unwrap());
-        let mut doomed = 0;
-        let all: Vec<_> = (0..3).flat_map(|w| draw(w, 20, &player)).collect();
-        for s in &all {
-            for k in &all {
-                let mut glimpse = Glimpse {
-                    stature: s.stature,
-                    breed: s.breed,
-                    plan: (s.trunk, s.front),
-                    seen: s.seen(),
-                    veils: s.veils > 0,
-                    rest: None,
-                };
-                for rest in [
-                    None,
-                    Some((s.legs, s.posture.is_upright(), (s.tail, s.quirk))),
-                ] {
-                    glimpse.rest = rest;
-                    let lost = glimpse.is_doomed(k, s.climate.habitat);
+        let (mut doomed, mut unsure) = (0, 0);
+        let mut all: Vec<(Species, Vec<Glimpse>)> = Vec::new();
+        for seed in 0..240u64 {
+            let habitat = Habitat::LAND[seed as usize % Habitat::LAND.len()];
+            let climate = Climate::draw(habitat, &mut SplitMix64::new(seed));
+            let level = (seed % 3) as i32 - 1;
+            let traits = traits(seed, climate, level, &player);
+            let told = std::cell::RefCell::new(Vec::new());
+            let made = born(None, seed, &traits, climate, level, &player, |new| {
+                told.borrow_mut().push(new.clone());
+                false
+            });
+            all.extend(made.map(|made| (made, told.into_inner())));
+        }
+        for (s, told) in &all {
+            unsure += told.iter().filter(|new| new.seen.is_none()).count();
+            for (k, _) in &all {
+                for new in told {
+                    let lost = new.is_doomed(k, s.climate.habitat);
                     assert!(!(lost && s.is_apart(k)), "{} {}", s.seed, k.seed);
                     doomed += u32::from(lost);
+                    // Refusée d'emblée pour sa robe dans son milieu : la robe finale l'aurait été aussi.
+                    if s.climate.habitat == k.climate.habitat {
+                        let worn = new.seen.is_some_and(|seen| !apart(k.seen(), seen));
+                        assert!(!(worn && s.ground_apart(k)), "{} {}", s.seed, k.seed);
+                    }
                 }
             }
         }
-        assert!(doomed > 0);
+        println!(
+            "{} species, {doomed} doomed, {unsure} unsure glimpses",
+            all.len()
+        );
+        assert!(all.len() > 100 && doomed > 0 && unsure > 0);
     }
 
     /// Le petit écart d'un essai à l'autre ne sort pas les pattes de la plage de la banquise ; seule la

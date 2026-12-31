@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 
 use core_sim::fauna::{
-    self as rules, births, gap_at, province_at, provinces, Diet, Fauna, Temperament,
+    self as rules, births, gap_at, province_at, provinces, Diet, Fauna, Temperament, PROVINCES,
 };
 use core_sim::herds::{
     squares_around, Beast, Bodies, Body, Build, Group, Herds, Load, Player, Sowing, Terrain, MOST,
@@ -19,7 +19,7 @@ use core_sim::shore::{Gait, Temper};
 use core_sim::Vec2;
 use creature_core::{decode, Capabilities};
 use creature_mesh::fauna::{Silhouette, SpeciesTraits};
-use creature_mesh::looks::{deal, Life, Look};
+use creature_mesh::looks::{deal, Lands, Life, Look};
 use creature_mesh::sheet::{Book, Draw, Found, SheetError};
 use creature_mesh::species::{Climate, Habitat, Reference, Species};
 use godot::prelude::*;
@@ -206,27 +206,42 @@ fn asked(fauna: &Fauna, s: &rules::Species, player: &Reference) -> Option<Draw> 
 }
 
 /// La robe de chaque espèce, par numéro (spec 045, règle 24) : dans une même province, jamais deux qui se
-/// confondent à cinquante mètres. Se recalcule de la graine, sans bâtir de corps.
-fn looks(fauna: &Fauna, player: &Reference) -> Vec<Look> {
+/// confondent à cinquante mètres, et une gamme qui va à toutes les provinces où elle vit. Se recalcule de la
+/// graine, sans bâtir de corps. Rend aussi le nombre de paires admises sous la même case, faute de place.
+fn robes(fauna: &Fauna, biomes: &[u8; PROVINCES], player: &Reference) -> (Vec<(Look, Lands)>, u32) {
     let life = |s: &rules::Species| {
         let draw = asked(fauna, s, player);
         Life {
             seed: s.body_seed,
             traits: draw.as_ref().map(|d| d.traits).unwrap_or_default(),
             habitat: draw.map_or(Habitat::Grassland, |d| d.climate.habitat),
+            lands: lands(biomes, s),
             scavenges: s.diet == Diet::Scavenger,
         }
     };
     let lives: Vec<Life> = fauna.species.iter().map(life).collect();
     let range = |k: usize| fauna.species[k].range;
-    deal(&lives, |a, b| range(a) & range(b) != 0)
+    let dealt = deal(&lives, |a, b| range(a) & range(b) != 0);
+    let worn = lives.iter().map(|life| life.lands);
+    (dealt.looks.into_iter().zip(worn).collect(), dealt.doubles)
+}
+
+/// Les milieux de toutes ses provinces.
+fn lands(biomes: &[u8; PROVINCES], s: &rules::Species) -> Lands {
+    let home = Habitat::from_code(s.habitat).unwrap_or(Habitat::Grassland);
+    (0..PROVINCES)
+        .filter(|p| s.lives_in(*p))
+        .filter_map(|p| Habitat::from_code(biomes[p]))
+        .fold(Lands::of(home), Lands::with)
 }
 
 /// La faune de la partie, ses corps déjà tirés et ses groupes.
 struct World {
     fauna: Fauna,
-    /// La case de la robe de chaque espèce, par numéro.
-    looks: Vec<Look>,
+    /// La case de la robe de chaque espèce et les milieux où elle vit, par numéro.
+    robes: Vec<(Look, Lands)>,
+    /// Paires d'une même province sous la même case, faute de place.
+    doubles: u32,
     /// Le joueur de référence, et les espèces que la partie garde.
     book: Book,
     /// Le bloc d'un jeu plus récent, rendu tel quel : rien de cette séance ne le remplace.
@@ -260,7 +275,8 @@ impl World {
         let (_, near) = (map.birthplaces().into_iter()).find(|(key, _)| *key == site)?;
         let player = decode(player).ok()?;
         let able = Capabilities::of(&player).ground;
-        let fauna = Fauna::draw(seed, &provinces(map), birth)?;
+        let atlas = provinces(map);
+        let fauna = Fauna::draw(seed, &atlas, birth)?;
         let fresh = || Book::new(&Reference::of(&player));
         let (mut book, mut recalled) = match Book::read(kept) {
             _ if kept.is_empty() => (fresh(), Recalled::Nothing),
@@ -272,9 +288,12 @@ impl World {
         if !worn.is_empty() {
             recalled = Recalled::Worn;
         }
+        let biomes = atlas.each_ref().map(|province| province.biome);
+        let (robes, doubles) = robes(&fauna, &biomes, &book.player());
         Some(Self {
             radius_mm: Silhouette::of(&player).length / 2,
-            looks: looks(&fauna, &book.player()),
+            robes,
+            doubles,
             book,
             worn,
             sealed: (recalled == Recalled::Newer).then(|| kept.to_vec()),
@@ -349,7 +368,7 @@ impl World {
     /// `None` si aucune graine ne tient.
     fn body(&mut self, number: u32) -> Option<&Species> {
         let (fauna, book, worn) = (&self.fauna, &self.book, &self.worn);
-        let looks = &self.looks;
+        let robes = &self.robes;
         let origins = &mut self.origins;
         let player = &book.player();
         let made = self.bodies.entry(number).or_insert_with(|| {
@@ -368,7 +387,8 @@ impl World {
             let mut made =
                 standing_species(draw.seed, &draw.traits, draw.climate, draw.level, player)?;
             made.number = number;
-            made.wear(looks[number as usize]);
+            let (look, lands) = robes[number as usize];
+            made.wear(look, lands);
             Some(made)
         });
         made.as_ref()
@@ -447,6 +467,10 @@ impl HerdSim {
                 kept.as_slice(),
             )
         });
+        let doubles = self.world.as_ref().map_or(0, |world| world.doubles);
+        if doubles > 0 {
+            godot_print!("HERDS: {doubles} pairs share a robe in one province");
+        }
         self.ground = Some(ground);
         self.country = Some(country);
         self.world.is_some()
@@ -826,7 +850,8 @@ mod tests {
     use core_sim::wild::{Senses, Wild, WildConfig};
     use creature_core::{encode, Recipe};
     use creature_mesh::families;
-    use creature_mesh::species::species_of;
+    use creature_mesh::sheet::Sheet;
+    use creature_mesh::species::{lightness, species_of, LEAST_PELT_LIGHT};
     use std::sync::OnceLock;
 
     #[test]
@@ -865,10 +890,13 @@ mod tests {
         }
     }
 
-    fn world_at(site: &str, player: &Recipe, kept: &[u8]) -> World {
+    fn ground() -> &'static Ground<WorldMap> {
         static GROUND: OnceLock<Ground<WorldMap>> = OnceLock::new();
-        let ground = GROUND.get_or_init(|| Ground::world(1));
-        World::new(1, ground, site, &encode(player), false, kept).unwrap()
+        GROUND.get_or_init(|| Ground::world(1))
+    }
+
+    fn world_at(site: &str, player: &Recipe, kept: &[u8]) -> World {
+        World::new(1, ground(), site, &encode(player), false, kept).unwrap()
     }
 
     fn world(player: &Recipe, kept: &[u8]) -> World {
@@ -877,6 +905,86 @@ mod tests {
 
     fn born() -> Recipe {
         families::slab().unwrap()
+    }
+
+    /// Les robes de la vraie faune, dans deux cents vies par lieu de naissance : jamais deux fois la même
+    /// case dans une province, et chaque espèce reçoit les milieux de toutes ses provinces.
+    #[test]
+    fn no_two_robes_of_a_province_look_alike() {
+        let atlas = provinces(ground().map());
+        let biomes = atlas.each_ref().map(|province| province.biome);
+        let player = Reference::of(&born());
+        let (mut species, mut crowded, mut mixed) = (0, 0, 0);
+        for (_, birth) in births(ground().map()) {
+            for seed in 0..200 {
+                let Some(fauna) = Fauna::draw(seed, &atlas, birth) else {
+                    continue;
+                };
+                let (worn, doubles) = robes(&fauna, &biomes, &player);
+                assert_eq!((worn.clone(), doubles), robes(&fauna, &biomes, &player));
+                let mut same = 0;
+                for (a, one) in fauna.species.iter().enumerate() {
+                    let lives: Vec<Habitat> = (0..PROVINCES)
+                        .filter(|p| one.lives_in(*p))
+                        .map(|p| Habitat::from_code(biomes[p]).unwrap())
+                        .collect();
+                    assert!(lives.iter().all(|h| worn[a].1.iter().any(|own| own == *h)));
+                    let cold = |h: &Habitat| matches!(h, Habitat::Ice | Habitat::Tundra);
+                    assert_eq!(worn[a].1.is_cold(), lives.iter().all(cold));
+                    mixed += u32::from(lives.iter().any(cold) && !lives.iter().all(cold));
+                    let met = |b: &usize| fauna.species[*b].range & one.range != 0;
+                    same += (0..a)
+                        .filter(met)
+                        .filter(|b| worn[*b].0 == worn[a].0)
+                        .count();
+                }
+                assert_eq!(same, doubles as usize, "{birth} {seed}");
+                species += fauna.species.len();
+                crowded += doubles;
+            }
+        }
+        println!("ROBES: {species} species, {mixed} partly cold, {crowded} doubles");
+        assert_eq!(crowded, 0);
+        assert!(mixed > 0);
+    }
+
+    /// Les corps d'une vie, rencontrés dans un sens puis dans l'autre : les mêmes robes. Aucune ne passe la
+    /// clarté d'un sable hors du froid, et deux bêtes à poil d'une province se distinguent.
+    #[test]
+    fn a_robe_never_depends_on_who_was_met_first() {
+        let (mut one, mut other) = (world(&born(), &[]), world(&born(), &[]));
+        let all = count(&one);
+        let there: Vec<Option<Species>> = (0..all).map(|k| one.body(k).cloned()).collect();
+        for k in (0..all).rev() {
+            let back = other.body(k).map(whole);
+            assert_eq!(back, there[k as usize].as_ref().map(whole), "{k}");
+        }
+        for (a, s) in there.iter().enumerate() {
+            let Some(s) = s else { continue };
+            let light = lightness(s.hide.base);
+            let fair = one.robes[a].1.is_cold() || light < 155 || !s.hide.down;
+            assert!(fair, "{a}: {:?}", s.hide.base);
+            for (b, o) in there[..a].iter().enumerate() {
+                let Some(o) = o else { continue };
+                let met = one.fauna.species[a].range & one.fauna.species[b].range != 0;
+                if met && s.hide.down && o.hide.down {
+                    let gap = (light - lightness(o.hide.base)).abs();
+                    assert!(gap >= LEAST_PELT_LIGHT || s.far() != o.far(), "{a} {b}");
+                }
+            }
+        }
+    }
+
+    /// La plus grande graine de robe tient dans la fiche : relue, la case est la même.
+    #[test]
+    fn the_highest_robe_seed_reads_back() {
+        let mut made = world(&born(), &[]).body(0).unwrap().clone();
+        for code in 0..Look::COUNT {
+            made.hide.seed = (i32::MAX as u32 - Look::COUNT) / Look::COUNT * Look::COUNT + code;
+            let sheet = Sheet::of(&made, 1, &Reference::of(&born()));
+            let again = Sheet::read(&sheet.write()).unwrap().species().unwrap();
+            assert_eq!((again.look(), again.hide), (made.look(), made.hide));
+        }
     }
 
     /// Une vie neuve dans un pays au douzième jour : les bêtes reçoivent le jour de cette vie, dès

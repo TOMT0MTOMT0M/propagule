@@ -8,7 +8,7 @@
 
 use creature_core::SplitMix64;
 use creature_mesh::glam::Vec3;
-use creature_mesh::looks::{deal, Life};
+use creature_mesh::looks::{deal, Lands, Life};
 use creature_mesh::markings::Marks;
 use creature_mesh::robe::Robe;
 use creature_mesh::species::{species, Climate, Habitat, Reference, Species};
@@ -55,7 +55,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 1 | 1 << 24,
                 1 | 1 << 25,
             ];
-            let codes = (1..=11).chain(alone);
+            let codes = (1..=12).chain(alone);
             let marks = codes.map(|code: u32| Marks::from_code(code | own << 8));
             (path, marks.map(|m| (one.clone(), m)).collect())
         }
@@ -95,9 +95,14 @@ fn main() -> Result<(), Box<dyn Error>> {
             seed: s.hide.seed.into(),
         };
         let mesh = build(&s.recipe, Quality::Baked)?;
+        // Sur un seul fil, comme en jeu : la peau avec son motif, et la même unie.
         let start = std::time::Instant::now();
+        let plain = Marks::from_code(1);
+        grow_marked(mesh.clone(), &pattern, plain, &Stop::default()).ok_or("arrêté")?;
+        let alone = start.elapsed().as_millis();
         let body = grow_marked(mesh, &pattern, *marks, &Stop::default()).ok_or("arrêté")?;
-        println!("   peau en {} ms", start.elapsed().as_millis());
+        let whole = start.elapsed().as_millis() - alone;
+        println!("   peau en {whole} ms, unie en {alone} ms");
         let corner = [k % across * CELL[0], k / across * CELL[1]];
         let body = body.wear(s.recipe.parts());
         let mut put = |x: usize, y: usize, color| {
@@ -156,11 +161,12 @@ fn country(first: u64, habitat: Habitat, player: &Reference) -> Vec<(Species, Ma
         seed: s.seed,
         traits: s.traits,
         habitat,
+        lands: Lands::of(habitat),
         scavenges: false,
     };
-    let looks = deal(&all.iter().map(life).collect::<Vec<_>>(), |_, _| true);
-    for (s, look) in all.iter_mut().zip(looks) {
-        s.wear(look);
+    let dealt = deal(&all.iter().map(life).collect::<Vec<_>>(), |_, _| true);
+    for (s, look) in all.iter_mut().zip(dealt.looks) {
+        s.wear(look, Lands::of(habitat));
     }
     all.into_iter()
         .map(|s| (s.clone(), Robe::of(&s).marks))

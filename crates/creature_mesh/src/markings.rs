@@ -21,7 +21,7 @@ use std::f32::consts::TAU;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[repr(u8)]
 pub enum Plan {
-    /// La réaction-diffusion de [`crate::coat`], telle quelle : le corps du joueur et les carapaces.
+    /// La réaction-diffusion de [`crate::coat`], telle quelle : seulement un motif choisi dans l'éditeur.
     #[default]
     Raw = 0,
     /// Uni : la contre-ombre suffit, c'est le cas courant.
@@ -46,10 +46,12 @@ pub enum Plan {
     Belt = 10,
     /// Un manteau clair de la nuque à la queue sur un corps sombre, comme la mouffette et le ratel.
     Cape = 11,
+    /// Un filet clair entre de grandes plaques sombres, comme le python réticulé.
+    Net = 12,
 }
 
 impl Plan {
-    const ALL: [Self; 12] = [
+    const ALL: [Self; 13] = [
         Self::Raw,
         Self::Plain,
         Self::Stripes,
@@ -62,6 +64,7 @@ impl Plan {
         Self::Side,
         Self::Belt,
         Self::Cape,
+        Self::Net,
     ];
 
     /// Un motif plus clair que le fond.
@@ -79,7 +82,7 @@ impl Plan {
         match self {
             Self::Raw | Self::Plain => Far::Plain,
             Self::Stripes | Self::Lines | Self::Side | Self::Belt => Far::Banded,
-            Self::Spots | Self::Flecks | Self::Rosettes | Self::Patches => Far::Dotted,
+            Self::Spots | Self::Flecks | Self::Rosettes | Self::Patches | Self::Net => Far::Dotted,
             Self::Saddle | Self::Cape => Far::Mantled,
         }
     }
@@ -87,7 +90,7 @@ impl Plan {
     fn is_dotted(self) -> bool {
         matches!(
             self,
-            Self::Spots | Self::Flecks | Self::Rosettes | Self::Patches
+            Self::Spots | Self::Flecks | Self::Rosettes | Self::Patches | Self::Net
         )
     }
 }
@@ -338,10 +341,18 @@ fn spots(mesh: &CreatureMesh, reach: &[Reach]) -> Vec<Spot> {
 struct Dot {
     at: usize,
     size: f32,
+    /// Combien de fois plus longue que large.
+    long: f32,
+    way: Vec3,
 }
 
 /// Des milieux de taches répartis sur la peau, jamais plus près que leur écart : ni grille, ni paquet.
-fn dots(mesh: &CreatureMesh, seed: u64, gap: &[f32], fits: impl Fn(usize) -> bool) -> Vec<Dot> {
+fn dots(
+    mesh: &CreatureMesh,
+    (seed, plan): (u64, Plan),
+    (gap, spots): (&[f32], &[Spot]),
+    fits: impl Fn(usize) -> bool,
+) -> Vec<Dot> {
     let mut order: Vec<(u32, u32)> = (0..mesh.positions.len() as u32)
         .map(|i| {
             let key = chance(seed ^ 0xD075, [i as i32, 0, 0]);
@@ -361,8 +372,25 @@ fn dots(mesh: &CreatureMesh, seed: u64, gap: &[f32], fits: impl Fn(usize) -> boo
         };
         if found.len() < MOST_DOTS && !found.iter().any(near) {
             // Jamais deux taches égales : un semis de pastilles pareilles se lit comme un tissu imprimé.
-            let size = 0.62 + 0.72 * chance(seed ^ 0x512E, [key as i32, 1, 0]);
-            found.push(Dot { at: i, size });
+            let own = |k: i32| chance(seed ^ 0x512E, [key as i32, k, 0]);
+            let mut dot = Dot {
+                at: i,
+                size: 0.62 + 0.72 * own(1),
+                long: match plan {
+                    Plan::Spots => 1.45,
+                    Plan::Rosettes => 1.15,
+                    _ => 1.0,
+                },
+                way: spots[i].way,
+            };
+            if plan == Plan::Flecks {
+                // Un faon : des gouttes et des traits courts, plus ou moins de travers, jamais des pois égaux.
+                dot.size = 0.55 + 0.95 * own(1) * own(1);
+                dot.long = 1.0 + 1.1 * own(2);
+                let aside = Vec3::new(own(3), own(4), own(5)) - Vec3::splat(0.5);
+                dot.way = (dot.way + 0.9 * aside).normalize_or(dot.way);
+            }
+            found.push(dot);
         }
     }
     found
@@ -405,15 +433,29 @@ pub(crate) fn paint(
             let at = (dorsal[i] + wave - 0.46) / 0.14;
             spots[i].trunk > 0.7 && at > -0.3 && (at - at.round()).abs() < 0.16
         };
-        dots(mesh, seed, &gap, |i| marks.plan != Plan::Flecks || row(i))
+        if marks.plan == Plan::Flecks {
+            // Plus serrées sur le dos, et l'écart change d'un endroit à l'autre.
+            let spread: Vec<f32> = (0..gap.len())
+                .map(|i| {
+                    let own = noise(seed ^ 0x54, mesh.positions[i] / (pitch * 1.7));
+                    let low = 1.0 - smoothstep((dorsal[i] - 0.40) / 0.45);
+                    gap[i] * (0.72 + 0.55 * low + 0.28 * own)
+                })
+                .collect();
+            dots(mesh, (seed, marks.plan), (&spread, &spots), row)
+        } else {
+            dots(mesh, (seed, marks.plan), (&gap, &spots), |_| true)
+        }
     } else {
         Vec::new()
     };
     let value = |i: usize| {
         let (p, n, s, d) = (mesh.positions[i], mesh.normals[i], &spots[i], dorsal[i]);
         let slow = noise(seed, p / (pitch * 2.3));
-        let quick = noise(seed ^ 0x51, p / (pitch * 0.55));
+        let plain = noise(seed ^ 0x51, p / (pitch * 0.55));
         let fine = noise(seed ^ 0x52, p / (pitch * 0.3));
+        // Un bord vivant est rongé : à toute marque, de petites dents par-dessus les grandes ondes.
+        let quick = plain + 0.75 * fine;
         // Ni le ventre, ni la gorge, ni le dedans des pattes.
         let under = 1.0 - smoothstep((d - 0.16) / 0.24);
         let inside = smoothstep((-n.x * p.x.signum() - 0.25) / 0.5) * s.limb;
@@ -436,13 +478,13 @@ pub(crate) fn paint(
         let cover = match marks.plan {
             Plan::Raw | Plan::Plain => -1.0,
             Plan::Stripes => {
-                let wave = across(s.on_spine, pitch, 0.30 * slow + 0.07 * quick);
+                let wave = across(s.on_spine, pitch, 0.30 * slow + 0.10 * quick);
                 let trunk = wave * 1.5 - 0.35 - taper + 0.35 * quick;
                 let on_tail = if marks.rings { rings } else { trunk };
                 (s.trunk + s.head) * trunk + s.tail * on_tail + s.limb * bands
             }
             Plan::Lines => {
-                let wave = across(s.on_spine, pitch, 0.16 * slow + 0.04 * quick);
+                let wave = across(s.on_spine, pitch, 0.16 * slow + 0.06 * quick);
                 // Interrompus par endroits, et seulement sur les flancs.
                 let trunk = wave * 3.2 - 2.5 - 0.6 * taper + 0.5 * quick;
                 s.trunk * trunk - (s.head + s.limb + s.tail) * 1.6
@@ -466,14 +508,14 @@ pub(crate) fn paint(
                 s.trunk * band - (s.limb + s.tail + s.head) * 1.6
             }
             Plan::Cape => {
-                let mantle = (d - 0.63) * 7.0 + 0.45 * slow + 0.3 * quick;
+                let mantle = (d - 0.74) * 7.0 + 0.45 * slow + 0.3 * quick;
                 (s.trunk + s.head) * mantle + s.tail * (1.0 + 0.3 * quick) - s.limb * 1.6
             }
             Plan::Flecks => {
-                let own = dotted(mesh, i, marks.plan, (&dots, &gap, &spots), [quick, fine]);
+                let own = dotted(mesh, i, marks.plan, (&dots, &gap, &spots), [plain, fine]);
                 own - (s.head + s.limb + s.tail) * 2.0
             }
-            _ => dotted(mesh, i, marks.plan, (&dots, &gap, &spots), [quick, fine]),
+            _ => dotted(mesh, i, marks.plan, (&dots, &gap, &spots), [plain, fine]),
         };
         let cover = if marks.rings && marks.plan != Plan::Stripes {
             // Tacheté devant, annelé au bout.
@@ -536,11 +578,6 @@ fn dotted(
     [quick, fine]: [f32; 2],
 ) -> f32 {
     let (p, n) = (mesh.positions[i], mesh.normals[i]);
-    let stretch: f32 = match plan {
-        Plan::Spots => 1.45,
-        Plan::Rosettes => 1.15,
-        _ => 1.0,
-    };
     let (mut first, mut second, mut of) = (f32::MAX, f32::MAX, 0);
     for (k, dot) in dots.iter().enumerate() {
         let off = p - mesh.positions[dot.at];
@@ -549,7 +586,8 @@ fn dotted(
         if !thin && n.dot(mesh.normals[dot.at]) < -0.2 {
             continue;
         }
-        let long = off.dot(spots[dot.at].way);
+        let long = off.dot(dot.way);
+        let stretch = dot.long;
         let far = (off.length_squared() - long * long * (1.0 - 1.0 / (stretch * stretch))).max(0.0);
         let far = far.sqrt() / (gap[dot.at] * dot.size);
         if far < first {
@@ -566,6 +604,7 @@ fn dotted(
     let ragged = 0.22 * quick;
     match plan {
         Plan::Patches => ((second.min(4.0) - first) / 0.13 - 1.0 + ragged).min(1.2),
+        Plan::Net => (1.0 - (second.min(4.0) - first) / 0.15 + ragged).min(1.2),
         Plan::Flecks => 1.0 - first / 0.25 + 0.5 * ragged,
         Plan::Rosettes => {
             let dot = &dots[of];
@@ -587,7 +626,7 @@ mod tests {
     #[test]
     fn a_code_reads_back() {
         for code in 0..4_096u32 {
-            let marks = Marks::from_code((code << 4) | (code % 12) | (code % 4) << 24);
+            let marks = Marks::from_code((code << 4) | (code % 13) | (code % 4) << 24);
             assert_eq!(Marks::from_code(marks.code()), marks);
         }
         assert_eq!(Marks::from_code(15).plan, Plan::Raw);

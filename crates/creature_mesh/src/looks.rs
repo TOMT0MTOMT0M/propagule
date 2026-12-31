@@ -73,12 +73,40 @@ impl Look {
     }
 }
 
+/// Les milieux de toutes les provinces où vit une espèce : la robe doit aller à chacun.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Lands(u16);
+
+impl Lands {
+    pub fn of(habitat: Habitat) -> Self {
+        Self(1 << habitat.code())
+    }
+
+    #[must_use]
+    pub fn with(self, habitat: Habitat) -> Self {
+        Self(self.0 | Self::of(habitat).0)
+    }
+
+    /// Dans l'ordre des codes : jamais dans celui des provinces.
+    pub fn iter(self) -> impl Iterator<Item = Habitat> {
+        let known = Habitat::LAND.into_iter().chain([Habitat::Amphibious]);
+        known.filter(move |habitat| self.0 >> habitat.code() & 1 == 1)
+    }
+
+    /// Glace et toundra seules : une province verte suffit à refuser le blanc.
+    pub fn is_cold(self) -> bool {
+        self.iter().all(is_cold)
+    }
+}
+
 /// Ce qu'on sait d'une espèce avant son corps, et qui pèse sur sa robe.
 #[derive(Clone, Copy, Debug)]
 pub struct Life {
     pub seed: u64,
     pub traits: SpeciesTraits,
+    /// Le milieu de son berceau, dont le couvert pèse sur le motif.
     pub habitat: Habitat,
+    pub lands: Lands,
     /// Elle vit de charogne : les traits ne le disent pas, seul le régime de `core_sim` le sait.
     pub scavenges: bool,
 }
@@ -106,7 +134,7 @@ pub(crate) fn is_cold(habitat: Habitat) -> bool {
 
 /// Poids des quatre motifs de loin, dans l'ordre de [`Far`]. À régler.
 fn motifs(life: &Life) -> [u32; 4] {
-    let (wooded, cold) = (is_wooded(life.habitat), is_cold(life.habitat));
+    let (wooded, cold) = (is_wooded(life.habitat), life.lands.is_cold());
     let SpeciesTraits { flesh, speed, .. } = life.traits;
     let mut found = match flesh {
         // Ratel, mouffette, hyène rayée, chacal à chabraque.
@@ -149,9 +177,17 @@ fn tiers(habitat: Habitat) -> [u32; 3] {
     }
 }
 
+/// La somme sur tous ses milieux : une bête de prairie et de glace n'est ni toujours claire, ni jamais.
+fn tiers_of(lands: Lands) -> [u32; 3] {
+    lands
+        .iter()
+        .map(tiers)
+        .fold([0; 3], |sum, own| std::array::from_fn(|k| sum[k] + own[k]))
+}
+
 /// Une case tirée au sort parmi celles que `open` laisse ; `None` s'il n'en reste aucune.
 fn pick(life: &Life, open: impl Fn(Look) -> bool) -> Option<Look> {
-    let (motifs, tiers) = (motifs(life), tiers(life.habitat));
+    let (motifs, tiers) = (motifs(life), tiers_of(life.lands));
     let weights: Vec<u32> = (0..Look::COUNT)
         .map(|code| {
             let (at, look) = (code as usize, Look::from_code(code));
@@ -192,20 +228,36 @@ pub(crate) fn may_be_belted(traits: &SpeciesTraits, habitat: Habitat) -> bool {
     habitat == Habitat::Rainforest && traits.flesh < MIXED && traits.mass_g() >= 90_000
 }
 
+/// Les cases d'un monde.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Dealt {
+    pub looks: Vec<Look>,
+    /// Paires qui se croisent sous la même case, faute de place.
+    pub doubles: u32,
+}
+
 /// Une case par espèce, dans l'ordre : deux qui se croisent (`meet`) n'ont jamais la même, tant qu'une
-/// espèce n'en croise pas douze autres. `lives` toujours dans le même ordre : même monde, mêmes robes.
-pub fn deal(lives: &[Life], meet: impl Fn(usize, usize) -> bool) -> Vec<Look> {
-    let mut dealt: Vec<Look> = Vec::with_capacity(lives.len());
+/// espèce n'en croise pas douze autres. Au-delà, elle prend la case la moins portée autour d'elle, et la paire
+/// est comptée. `lives` toujours dans le même ordre : même monde, mêmes robes.
+pub fn deal(lives: &[Life], meet: impl Fn(usize, usize) -> bool) -> Dealt {
+    let (mut looks, mut doubles) = (Vec::<Look>::with_capacity(lives.len()), 0);
     for (at, life) in lives.iter().enumerate() {
-        let near: Vec<Look> = (0..at).filter(|k| meet(*k, at)).map(|k| dealt[k]).collect();
-        // Une seule ceinture par monde.
+        let mut worn = [0_u32; Look::COUNT as usize];
+        for k in (0..at).filter(|k| meet(*k, at)) {
+            worn[usize::from(looks[k].0)] += 1;
+        }
+        // Une seule ceinture par monde, même quand tout est pris.
         let may = |k: usize| may_be_belted(&lives[k].traits, lives[k].habitat);
-        let taken = may(at) && (0..at).any(|k| dealt[k] == BELTED && may(k));
-        let open = |look| !near.contains(&look) && !(taken && look == BELTED);
-        let look = pick(life, open).unwrap_or_else(|| Look::of(life));
-        dealt.push(look);
+        let taken = may(at) && (0..at).any(|k| looks[k] == BELTED && may(k));
+        let mut open: Vec<Look> = (0..Look::COUNT).map(Look::from_code).collect();
+        open.retain(|look| !(taken && *look == BELTED));
+        let least = open.iter().map(|look| worn[usize::from(look.0)]).min();
+        open.retain(|look| Some(worn[usize::from(look.0)]) == least);
+        let look = pick(life, |look| open.contains(&look)).unwrap_or(open[0]);
+        doubles += worn[usize::from(look.0)];
+        looks.push(look);
     }
-    dealt
+    Dealt { looks, doubles }
 }
 
 #[cfg(test)]
@@ -223,5 +275,79 @@ mod tests {
         for pair in bounds.windows(2) {
             assert!(pair[1].0 - pair[0].1 >= crate::species::LEAST_PELT_LIGHT);
         }
+    }
+
+    fn life(seed: u64, habitat: Habitat, flesh: u8, size: u8) -> Life {
+        Life {
+            seed,
+            traits: SpeciesTraits {
+                size,
+                flesh,
+                speed: 30,
+                ..SpeciesTraits::default()
+            },
+            habitat,
+            lands: Lands::of(habitat),
+            scavenges: false,
+        }
+    }
+
+    /// Quinze bêtes au même endroit pour douze cases : les trois doublons sont comptés, étalés, et la
+    /// ceinture ne sort toujours qu'une fois.
+    #[test]
+    fn a_crowded_country_shares_its_looks_and_says_so() {
+        let heavy = |seed| life(seed, Habitat::Rainforest, 2, 50);
+        assert!(may_be_belted(&heavy(0).traits, Habitat::Rainforest));
+        let mut belted = 0;
+        for world in 0..200 {
+            let lives: Vec<Life> = (0..15).map(|k| heavy(world * 100 + k)).collect();
+            let dealt = deal(&lives, |_, _| true);
+            assert_eq!(dealt, deal(&lives, |_, _| true));
+            let count = |look| dealt.looks.iter().filter(|own| **own == look).count();
+            let belts = count(BELTED);
+            assert!(belts <= 1, "{world}: {belts} belts");
+            // Onze cases à partager pour quatorze bêtes, plus la ceinture ; douze pour douze sans doublon.
+            let most = (0..Look::COUNT)
+                .map(|code| count(Look::from_code(code)))
+                .max();
+            assert_eq!(most, Some(2), "{world}: {:?}", dealt.looks);
+            assert_eq!(dealt.doubles, 3, "{world}");
+            assert_eq!(deal(&lives[..12], |_, _| true).doubles, 0);
+            belted += belts;
+        }
+        assert!(belted > 0, "the belt never comes out");
+    }
+
+    #[test]
+    fn a_single_green_province_forbids_the_white() {
+        let ice = Lands::of(Habitat::Ice);
+        assert!(ice.is_cold() && ice.with(Habitat::Tundra).is_cold());
+        assert!(!ice.with(Habitat::Grassland).is_cold());
+        let both = Lands::of(Habitat::Grassland).with(Habitat::Ice);
+        assert_eq!(both, ice.with(Habitat::Grassland));
+    }
+
+    /// Valeur témoin du partage des robes : si elle change, les bêtes des parties en cours changent de robe.
+    #[test]
+    fn dealt_looks_are_frozen() {
+        let lives: Vec<Life> = (0..42)
+            .map(|k| {
+                let habitat = Habitat::LAND[k as usize % 12];
+                life(k * 7_919, habitat, (k * 5 % 64) as u8, (k * 3 % 64) as u8)
+            })
+            .collect();
+        // Des provinces de sept voisines.
+        let dealt = deal(&lives, |a, b| a.abs_diff(b) < 7);
+        let print = dealt
+            .looks
+            .iter()
+            .fold(0xcbf2_9ce4_8422_2325_u64, |sum, look| {
+                (sum ^ u64::from(look.0)).wrapping_mul(0x100_0000_01b3)
+            });
+        assert_eq!(
+            (dealt.doubles, print),
+            (0, 0x8878_401a_c3a2_ea82),
+            "{print:#018x}"
+        );
     }
 }

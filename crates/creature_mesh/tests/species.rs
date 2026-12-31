@@ -8,6 +8,7 @@ use creature_mesh::fauna::{
 };
 use creature_mesh::heads::{Face, Head};
 use creature_mesh::rig::BodyPlan;
+use creature_mesh::robe::Robe;
 use creature_mesh::samples::{rebuilt, Build};
 use creature_mesh::species::{
     draw, gap, is_hidden, is_reserved, lightness, species, species_from, species_of, Climate,
@@ -65,25 +66,25 @@ fn hue([r, g, b]: [u8; 3]) -> (i32, i32) {
 /// Règles 3 et 4. Dans un même milieu : ni même plan, ni fonds voisins, sans exception.
 fn never_mistaken(s: &Species, o: &Species, told: &str) {
     assert!(gap(s, o) >= LEAST_GAP, "{told}");
+    // L'écart des fonds, refait ici : l'essai ne demande rien à la règle qu'il juge.
+    let ((a, vivid), (b, bright)) = (hue(s.hide.base), hue(o.hide.base));
+    let turn = (a - b).rem_euclid(360);
+    let turned = vivid.min(bright) >= 12 && turn.min(360 - turn) >= 40;
+    let light = (lightness(s.hide.base) - lightness(o.hide.base)).abs();
+    // Deux poils : vingt-deux points de clarté, ou un autre motif de loin.
+    let pelts = s.cover == Cover::Down && o.cover == Cover::Down;
+    let apart = if pelts {
+        light >= LEAST_PELT_LIGHT || s.far() != o.far()
+    } else {
+        turned || light >= LEAST_LIGHT
+    };
     if s.climate.habitat == o.climate.habitat {
-        let ((a, vivid), (b, bright)) = (hue(s.hide.base), hue(o.hide.base));
-        let turn = (a - b).rem_euclid(360);
-        let turned = vivid.min(bright) >= 12 && turn.min(360 - turn) >= 40;
-        let light = (lightness(s.hide.base) - lightness(o.hide.base)).abs();
-        // Deux poils : vingt-deux points de clarté, ou un autre motif de loin.
-        let pelts = s.cover == Cover::Down && o.cover == Cover::Down;
-        let apart = if pelts {
-            light >= LEAST_PELT_LIGHT || s.far() != o.far()
-        } else {
-            turned || light >= LEAST_LIGHT
-        };
         let grounds = (s.hide.base, o.hide.base);
         assert!(!s.same_plan(o), "{told}");
         assert!(apart, "{told} {grounds:?}");
     } else {
         let shaped = s.trunk != o.trunk && s.shape_gap(o) >= LEAST_SHAPE_GAP;
-        let pelts = s.cover == Cover::Down && o.cover == Cover::Down;
-        let robed = s.hide_gap(o) >= CLOSE_HIDES || (pelts && s.ground_apart(o));
+        let robed = s.hide_gap(o) >= CLOSE_HIDES || (pelts && apart);
         assert!(robed || shaped, "{told}");
     }
 }
@@ -594,6 +595,8 @@ fn species_are_frozen() {
             encode(&s.recipe).into_iter().for_each(&mut eat);
             let seen = format!("{:?} {:?} {:?} {:?}", s.hide, s.cover, s.belly, s.grain);
             seen.bytes().for_each(&mut eat);
+            // Motif, dos, gorge et œil : la fiche ne les dit pas.
+            format!("{:?}", Robe::of(&s)).bytes().for_each(&mut eat);
         }
     }
     let mut open = BREEDS.to_vec();
