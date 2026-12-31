@@ -111,7 +111,7 @@ Une mesure à la fois, au calme, par `dir-technique`. Un lot se mesure contre so
 | Demande | De | Quand | État |
 |---|---|---|---|
 | Point de départ du monde ouvert, « ultra » : toundra, prairie, forêt (moyenne, 99e centile, pire image, avec témoin) | producteur, `dir-monde` | avant le premier lot d'herbe | **fait**, ci-dessous |
-| Place du parent de l'herbe réécrite chaque image (`open_cover.gd:120`) | `dir-jeu` (trouvé), `dir-monde` (corrige) | toundra en « ultra » puis « élevé », avant et après, sur le temps du fil principal (`cpu.scripts`) | attendu ; `dir-jeu` relève 0,94 ms dans le script et 2,1 à 2,35 après les `_process` |
+| Place du parent de l'herbe réécrite chaque image (`8d2ac3f`) | `dir-jeu` (trouvé), `dir-monde` (corrigé) | toundra, « ultra » et « élevé » | **mesuré, 19 h 39 à 19 h 50 : gardé**, voir « Lots mesurés » |
 | Tri de l'herbe (spec 029), témoin `--grass-cook=off`, sur l'arbre du lot | `dir-monde` | à la réception | attendu ; 8-1 et 8-3 en pause |
 | Paquet 1 : ronde, toundra, prairie, forêt et banc des troupeaux en « ultra » | producteur | après « paquet 1 réuni » | attendu |
 | Banc des troupeaux, `--cuts`, « élevé » et « ultra » : bêtes éveillées, figées, absentes ; toutes les lignes `BENCH herds pose` ; première ailée de chaque espèce (`HERDS: beast … placed`) ; délai jusqu'à la huitième espèce prête | `dir-creatures` | dans le même passage que le paquet 1 | attendu |
@@ -131,6 +131,19 @@ Une mesure à la fois, au calme, par `dir-technique`. Un lot se mesure contre so
 - La carte graphique limite partout. Les deux toundras diffèrent de 0,25 ms : c'est le bruit à retenir ici.
 - « Élevé » retrouve la mesure du 26/12 au même endroit (34,3 ms).
 - Pas couvert : la course, la nuit, la pluie, un lac dans la vue.
+
+#### Lots mesurés dans le monde ouvert
+
+**`8d2ac3f`, l'herbe n'est déplacée que si sa place change** (toundra, à l'arrêt ; seul `open_cover.gd` diffère ; `place-q3-*`, `place-q2-*`). Temps du fil principal entre le début de l'image et le rendu (`cpu.scripts`) :
+
+| | Avant | Après | Avant, rejoué | Gain |
+|---|---|---|---|---|
+| « Élevé » | 8,55 ms | **6,42** | 8,48 | **2,1 ms** |
+| « Ultra » | 10,97 | **6,86** | 8,38 | 1,5 à 4,1 : les deux témoins s'écartent de 2,6 ms |
+
+- Dont 0,9 ms dans le script (`landscape_stage` `_process` : 1,22 → 0,30) ; le reste est la mise à jour des nœuds par le moteur.
+- **L'image ne va pas plus vite** : 33,7 → 33,6 ms en « élevé », 61,1 → 61,1 en « ultra ». La carte limite. Le gain se verra quand elle ira plus vite.
+- Course de 330 m après le lot : 61,6 ms, 99e centile 66,5, pire 67,0, aucun trou. Elle n'a pas passé de recentrage : ce cas reste à voir à la ronde (étape `16-recentrage`).
 
 #### En course, « ultra » (toundra, 330 m, 19 h 17)
 
