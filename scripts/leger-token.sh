@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # À sourcer. Place à part pour un passage LÉGER : un moteur Godot sans affichage qui ne compile rien (rendu de son,
-# preuve sans fenêtre), à côté des places Rust : il n'attend plus derrière cargo. Deux places, une par direction à la fois ; la
-# seconde demande 12 Go de mémoire libre. Chacune a ses deux cœurs (LEGER_COEURS, lu par leger-lance.py).
+# preuve sans fenêtre), à côté des places Rust : il n'attend plus derrière cargo. Trois places (décision 307) ; une direction n'en
+# prend une seconde que si aucune autre n'attend ; dès la deuxième, 12 Go de mémoire libre. Le fichier out/studio/MACHINE-DOUCE
+# ramène à une seule place, ici et dans rust-token.sh (gel, mémoire sous 6 Go). Chacune a ses deux cœurs (LEGER_COEURS, lu par leger-lance.py).
 #   . /t/propagule/scripts/leger-token.sh; leger_token_take "dir-<direction> <lot>"   (le premier mot dit la direction)
 # Ni cargo, ni fenêtre, ni calcul sur plus de deux cœurs : pour cela, rust-token.sh et window-token.sh. 5 min au plus par passage.
 # Le moteur se lance par scripts/leger-lance.py, qui tient ces deux cœurs et le délai.
@@ -10,11 +11,12 @@
 _leger_home="$(cd "$(dirname "${BASH_SOURCE[0]}")" && cd "$(git rev-parse --git-common-dir)/.." && pwd)/out/studio"
 _leger_note() { printf '%(%F %T)T %s\n' -1 "$1" >> "$_leger_home/leger.log"; }
 _leger_ready() { # la voie est-elle libre ? sinon _why dit pourquoi
-  local f k name value rest pid who dir mine free=0 held="" open=0 first=""
+  local f k name value rest pid who dir free=0 held="" open=0 first="" second="" most=3
+  [ -e "$_leger_home/MACHINE-DOUCE" ] && most=1
   for f in "$_leger_home"/window*.lock/seule; do [ -e "$f" ] && { _why="mesure au calme"; return 1; }; done
   while read -r name value rest; do [ "$name" = MemFree: ] && { free=$value; break; }; done 2>/dev/null < /proc/meminfo
   [ "$free" -ge 8388608 ] || { _why="moins de 8 Go de mémoire libre"; return 1; }
-  for k in 1 2; do
+  for k in 1 2 3; do
     f="$_leger_home/leger-$k.lock"; pid=""; read -r pid 2>/dev/null < "$f/pid"
     if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
       who=""; read -r who 2>/dev/null < "$f/owner"; held="$held ${who%% *} "; continue
@@ -23,23 +25,22 @@ _leger_ready() { # la voie est-elle libre ? sinon _why dit pourquoi
     [ -n "$pid" ] || [ -n "$(find "$f" -maxdepth 0 -mmin +1 2>/dev/null)" ] && rm -rf "$f"
     [ -e "$f" ] || [ "$open" != 0 ] || open=$k
   done
-  [ "$open" != 0 ] || { _why="deux places prises :$held"; return 1; }
-  mine="${_leger_who%% *}"
-  case "$held" in *" $mine "*) _why="$mine a déjà une place"; return 1 ;; esac
-  [ -z "$held" ] || [ "$free" -ge 12582912 ] || { _why="seconde place : moins de 12 Go libres"; return 1; }
+  set -- $held
+  [ "$open" != 0 ] && [ $# -lt "$most" ] || { _why="places prises, $most au plus :$held"; return 1; }
+  [ -z "$held" ] || [ "$free" -ge 12582912 ] || { _why="une place de plus : moins de 12 Go libres"; return 1; }
   for f in "$_leger_home"/leger.queue/*; do
     [ -e "$f" ] || continue
     pid="${f##*/}"; pid="${pid#*-}"; pid="${pid%%-*}"
     kill -0 "$pid" 2>/dev/null || { rm -f "$f"; continue; }
     who=""; read -r who 2>/dev/null < "$f"; dir="${who%% *}"
-    case "$held" in *" $dir "*) continue ;; esac
+    case "$held" in *" $dir "*) second="${second:-$f}"; continue ;; esac
     first="$f"; break
   done
-  [ "$first" = "$_leger_ticket" ] || { _why="mon tour"; return 1; }
+  [ "${first:-$second}" = "$_leger_ticket" ] || { _why="mon tour"; return 1; }
   f="$_leger_home/leger-$open.lock"
   mkdir "$f" 2>/dev/null || { _why="une autre prise en cours"; return 1; }
   echo "$_leger_who" > "$f/owner"; echo "$$" > "$f/pid"; _leger_mine="$f"
-  export LEGER_COEURS=0xF000; [ "$open" = 1 ] || LEGER_COEURS=0x0F00
+  case "$open" in 1) LEGER_COEURS=0xF000 ;; 2) LEGER_COEURS=0x0F00 ;; *) LEGER_COEURS=0x00F0 ;; esac; export LEGER_COEURS
 }
 leger_token_take() {
   local now said=0 _why=""

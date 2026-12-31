@@ -555,12 +555,44 @@ static func _farthest(spans: Dictionary, frame: Dictionary, held: Dictionary) ->
 
 ## Ce que chaque os porte au repos : coins `low` et `high` de sa boîte (à l'envers : rien) ;
 ## `rest`, la boîte de tous les sommets ; `swell`, le plus grand gonflement d'un muscle, en mètres.
-## Peut tourner dans un fil.
+## Peut tourner dans un fil. La boucle par sommet est en Rust sur le fil principal : la peau d'une
+## ailée y passe (`VeilRig.add_bones` réécrit ses os) et y coûtait 11 à 55 ms.
 static func held_by(
 	points: PackedVector3Array,
 	bones: PackedInt32Array,
 	weights: PackedFloat32Array,
 	muscle := PackedVector2Array()
+) -> Dictionary:
+	var held := {}
+	if (
+		OS.get_thread_caller_id() == OS.get_main_thread_id()
+		and ClassDB.class_has_method("CreatureBody", "bone_room")
+	):
+		held = ClassDB.class_call_static(
+			"CreatureBody", "bone_room", points, bones, weights, muscle
+		)
+	if held.is_empty():
+		held = _met_here(points, bones, weights, muscle)
+	var low: PackedVector3Array = held["low"]
+	var high: PackedVector3Array = held["high"]
+	var rest := AABB()
+	var begun := false
+	for b in low.size():
+		if low[b].x > high[b].x:
+			continue
+		var box := AABB(low[b], high[b] - low[b])
+		rest = rest.merge(box) if begun else box
+		begun = true
+	held["rest"] = rest
+	return held
+
+
+## Le repli de `held_by`, et son calcul dans un fil, où le pont ne s'appelle pas.
+static func _met_here(
+	points: PackedVector3Array,
+	bones: PackedInt32Array,
+	weights: PackedFloat32Array,
+	muscle: PackedVector2Array
 ) -> Dictionary:
 	var low := PackedVector3Array()
 	var high := PackedVector3Array()
@@ -578,18 +610,10 @@ static func held_by(
 		var p := points[slot >> 2]
 		low[b] = low[b].min(p)
 		high[b] = high[b].max(p)
-	var rest := AABB()
-	var begun := false
-	for b in low.size():
-		if low[b].x > high[b].x:
-			continue
-		var box := AABB(low[b], high[b] - low[b])
-		rest = rest.merge(box) if begun else box
-		begun = true
 	var swell := 0.0
 	for one in muscle:
 		swell = maxf(swell, one.y)
-	return {"low": low, "high": high, "rest": rest, "swell": swell}
+	return {"low": low, "high": high, "swell": swell}
 
 
 ## Le squelette vu par `box_of` : chemins depuis le milieu du corps (`middle`) et depuis l'os 0
@@ -668,14 +692,26 @@ static func _spans(
 	far.fill(-1.0)
 	entry[start] = from
 	far[start] = 0.0
+	# Les voisins de chaque os, listés une fois : relire tous les os à chaque pas coûtait 2 à 4 ms.
+	var parents := PackedInt32Array()
+	var heads := PackedVector3Array()
+	var near: Array[PackedInt32Array] = []
+	for c in count:
+		near.append(PackedInt32Array())
+		var bone: RefCounted = plan.bones[c]
+		parents.append(bone.parent)
+		heads.append(bone.head)
+	for c in count:
+		if parents[c] >= 0 and parents[c] < count:
+			near[c].append(parents[c])
+			near[parents[c]].append(c)
 	var next: Array[int] = [start]
 	while not next.is_empty():
 		var b: int = next.pop_back()
-		for c in count:
-			var up: bool = plan.bones[b].parent == c
-			if far[c] >= 0.0 or not (up or plan.bones[c].parent == b):
+		for c in near[b]:
+			if far[c] >= 0.0:
 				continue
-			var joint: Vector3 = plan.bones[b if up else c].head
+			var joint := heads[b if parents[b] == c else c]
 			entry[c] = joint
 			far[c] = far[b] + entry[b].distance_to(joint) * give[b]
 			next.append(c)

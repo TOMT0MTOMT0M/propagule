@@ -15,7 +15,7 @@ MOST = 40
 
 
 def newest():
-    found = glob.glob(os.path.join(os.environ["LOCALAPPDATA"], "CrashDumps", "Godot*.dmp"))
+    found = glob.glob(os.path.join(os.environ["LOCALAPPDATA"], "CrashDumps", "Godot_v4.8*.dmp"))
     return max(found, key=os.path.getmtime) if found else None
 
 
