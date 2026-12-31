@@ -10,7 +10,7 @@ Session `dir-creatures`. Périmètre : `godot/locomotion/**`, `godot/creature/**
 |---|---|
 | Relevé chiffré, 40 mondes, 2 033 espèces | **fini** (`releve/passage-1/resume.md`) ; outil `allure` commité sur `allure/releve` (`03f6929`), 272 essais verts, à réunir avec L1 |
 | Trois fiches de référence corrigées | **commité** (`8a02f52`) |
-| Planche « avant » (`bd62b4e`, 1080p, « élevé ») | **faite**, 27 bêtes (`avant/images/*.jpg`), trois vues à recadrer ; `juge` : **3 admises sur 27**, sauvages 11,0 sur 20, joueur et film 3,9 (`avant/JUGE.md`, grille de l'« après » dans `GRILLE-JUGE.md`) |
+| Planche « avant » (`bd62b4e`, 1080p, « élevé ») | **faite**, 27 bêtes (`avant/images/*.jpg`) ; à reprendre avec l'« après », même cadre, plus une série face à un joueur de 15 kg (`avant/REFAIRE.md`) ; `juge` : **3 admises sur 27**, sauvages 11,0 sur 20, joueur et film 3,9 (`avant/JUGE.md`, grille de l'« après » dans `GRILLE-JUGE.md`) |
 | L1 bâti, masse, refus | en cours, branche `allure/l1` |
 | L6 robe et œil, L4a forme des têtes | lancés, à côté de L1 |
 | L1b, L4b, L3, L2, L5, L7 | ensuite, dans l'ordre de la spec |
