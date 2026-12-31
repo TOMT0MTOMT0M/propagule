@@ -12,7 +12,7 @@ La recette donne des os et des rayons. Ce module en tire un corps d'animal plut�
 | `anatomy.rs` | rôle de chaque os, forme de base, queue, tête, doigts ; appelle `masses.rs` |
 | `field.rs` | le champ : formes, sections, muscles, raccords |
 | `feet.rs` | les quatre pieds (`Kind`) |
-| `heads.rs` | les cinq familles de têtes (`HeadKind`), les avants particuliers (`Form`) et le choix (`Face::read`), en parts de la longueur de la tête |
+| `heads.rs` | les cinq familles de têtes (`HeadKind`), les avants particuliers (`Form`) et le choix (`Face::read`) ; `heads/measures.rs` : les mesures de chaque famille, en parts de la longueur de la tête |
 | `horn.rs` | griffes, ongles et sabots : des coques cousues après la peau |
 | `skin.rs` | quel os entraîne quelle peau |
 | `mammals.rs` | quatre corps de banc, `runner`, `heavy`, `stalker`, `digger`, et un buste ; ils n'entrent pas dans le jeu |
@@ -66,7 +66,19 @@ Cinq familles, nettement différentes de profil et de face : courte et large (`S
 
 La recette n'écrit pas l'avant tiré : les points 4 à 6 le retrouvent aux proportions que `head_of` (`fauna/frame.rs`) lui donne. Les seuls hasards, le tube et la variation dans une famille (profil, mâchoire, épaisseur du museau ou longueur du bec), viennent de la place de l'œil et de la direction de la tête. Rien n'est lu en millimètres. La famille peut changer d'une version du jeu à l'autre (décision 172). La recette, les statistiques et la masse ne changent pas : seule la chair change.
 
-L'œil affiché est à la place et à l'échelle de la famille, nuancé de 5 % de la longueur au plus par la place écrite, de 0,85 à 1,35 fois la taille moyenne. Les sens lisent toujours la place et la taille écrites dans la recette. La bouche affichée suit la fente de la tête ; sous une trompe, elle est sous le crâne, comme chez le tapir. Une narine n'est jamais plus petite que ce que la grille montre. Toutes les têtes vont au moins jusqu'au bout de l'os : la mâchoire du squelette affiché reste dans la chair.
+Une tête courte de brouteur prend les mesures d'un rongeur ou d'un lapin (`GNAW` : crâne bombé, museau étroit, petit nez, œil de côté) ; celle d'un carné, celles d'un félin (`SHORT`). Les mesures de chaque famille sont dans `heads/measures.rs`, une table par famille, en parts de la longueur de la tête.
+
+**Six repères du crâne** (spec 045, règle 16) se lisent sur la peau de chaque tête ordinaire : l'arcade au-dessus de l'œil, la pommette jusqu'à l'articulation de la mâchoire, l'angle de la mâchoire en arrière de l'œil, le chanfrein en une seule courbe, la nuque au-dessus de l'attache du cou, puis l'ordre oreille, articulation, commissure. `Head::marks` les donne ; `every_skull_shows_its_marks` les mesure sur les triangles de 200 têtes par famille, avec l'écart de silhouette entre deux têtes d'une même famille. `Face::turn` (cinq nombres tirés de la recette) fait varier chanfrein, mâchoire, museau, hauteur du crâne et chute du nez sans déplacer un repère le long de la tête.
+
+**L'œil** affiché est à la place de la famille, nuancée de 5 % de la longueur au plus par la place écrite. Sa taille suit la masse (globe de 14,7·M^0,16 mm), nuancée par la famille, entre un plancher (`least_eye`, de 0,03 à 0,055 de la tête) et 0,085. Les sens lisent toujours la place et la taille écrites dans la recette.
+
+**La bouche** est droite : la lèvre du haut déborde de celle du bas, et la peau peint l'ombre sous elle. Une fente creusée dans le champ a été essayée quatre fois et retirée : à cette maille elle bâille, se déchire et coûte 500 à 700 triangles. Sous une trompe, la bouche est courte et reste à sa base, sous le crâne : la peau peindrait sinon sa ligne en travers de la trompe. Un bec se ferme par le pli de ses deux mandibules, posées sur la face sans s'y fondre, narine en fente sur le bec.
+
+**Une forme fine coûte cher** : `refine::subdivide` coupe toute arête trop longue pour le rayon de la forme la plus proche. Un relief discret est donc une forme large et bien enfouie, pas un fil. Un creux compte son raccord : `sunk` donne l'enfoncement pour une profondeur voulue.
+
+Voir les têtes : `cargo run --release -p creature_mesh --example heads_board -- <dossier> <dossier de recettes> [numéros]` écrit profil, trois-quarts et face en PPM, et les triangles de la tête et du corps à chaque niveau de détail.
+
+Une narine n'est jamais plus petite que ce que la grille montre. Toutes les têtes vont au moins jusqu'au bout de l'os : la mâchoire du squelette affiché reste dans la chair.
 
 Pas de tête, l'avant garde sa forme : sans régime écrit, ou sur un corps du joueur, des pédoncules, un mât, un dôme, un arthropode. **Un corps du joueur n'a jamais de tête, quel que soit son régime** : le chapelet porte un croissant, qui ressemble aux joues d'une salamandre ; il en diffère par un os qui s'évase et des cornes longues, et `crown_of` exige l'inverse. `tests/heads.rs` le garde sur les quatre plans, composés à leurs proportions extrêmes avec chaque régime. `Head::crown` donne la place des oreilles et des cornes (lot C4).
 
@@ -109,6 +121,7 @@ Le coureur pèse 50 kg pour 0,82 m au garrot, le lourd 1 057 kg pour 1,27 m. Ces
 
 - Têtes : le museau en tube est souvent trop fin pour que la grille montre la fente de la bouche ; les avants à tourelle, en dôme ou à pédoncules gardent l'ancienne tête ; pas d'oreilles, ce qui laisse les têtes nues de face.
 - Salamandre géante : la tête est deux fois plus large que haute, mais le tronc derrière elle reste rond et dépasse de face ; le bout du sillon de la bouche reste marqué au lieu de s'effacer tout à fait.
+- Bec : il est de la chair, pas de la corne, et porte la robe de la bête. Une gaine cousue par `anatomy::horns` a été essayée le 31/12 : `CreatureMesh.horn` n'arrive pas jusqu'à Godot, donc elle portait la même robe, en perdant la narine en fente. Il faut d'abord une matière de corne dans la peau.
 - Trompe : la bouche est sous le crâne, et le repas l'amène à la nourriture (`rig.mouth_rest`) : la trompe, plus longue, peut alors entrer dans le sol, ce qui n'a pas été essayé en jeu.
 - Tête et arrondi : le format écrit des millimètres entiers. Refaite plus petite (`CreatureBody.resized`, le monde de debug seulement), une tête de moins de 5 cm de nuque peut passer un seuil et changer de famille : 1 à 3 sur cent. Aucun petit du jeu ne passe par là. Un avant court et un museau donnent parfois le même os au millimètre près, et rien d'autre dans la recette ne les distingue : le doute va à la tête courte, et un museau de carné sur quatre en prend une (mesuré le 27/12 sur 1 426 museaux). Remède prévu au lot 2 : un bout de `Snout` plus fin dans `frame.rs`. À la moitié d'une bête déjà minuscule, le plancher de 3 mm du format écrase le museau et l'ancienne tête revient.
 - Le bord haut des ongles du lourd est dentelé.
