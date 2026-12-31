@@ -168,6 +168,21 @@ Une mesure à la fois, au calme, par `dir-technique`. Un lot se mesure contre so
 - Trier les cartes ne sert qu'à midi. Il reste 5,4 ms de feuillage à midi et environ 11 à 14°, d'après la passe sans feuilles (3,2 ms relevés par `dir-monde`, 4,4 par moi).
 - **Ces chiffres sont ceux d'une version écartée** : sous le vent, son ombre s'écartait de la feuille (`dir-monde`, 31/12 à 21 h). La version corrigée porte 8 triangles par carte au lieu de 6, sans l'image d'opacité à part : tout est à remesurer.
 
+**Paquet 1, banc des troupeaux** (24 bêtes et le joueur, 1080p, 31/12 de 21 h 13 à 21 h 20 ; avant `c3aaa3e`, après `2a4b5f1` sans le lot de son `9f23655` ; `out/studio/bench/h1-*`). Aucune compilation pendant « après » ni « avant 2 ».
+
+| ms par image, « ultra » | Avant 1 | Après | Avant 2 |
+|---|---|---|---|
+| **Pose, processeur** | 8,39 | **7,00** | 8,22 |
+| Image, bêtes éveillées | 62,2 | 62,7 | 62,2 |
+| Image, bêtes figées | 62,1 | 62,5 | 62,0 |
+| Image, sans bêtes | 60,8 | 61,4 | 60,7 |
+| « Élevé », bêtes éveillées | 39,9 | 40,2 | 39,9 |
+
+- **Le paquet gagne 1,3 ms de processeur sur la pose, rien sur l'image**, que la carte graphique limite. La relecture attendait 1 à 2 ms et moins de 0,5 : confirmé.
+- L'image « après » est 0,5 ms plus longue, mais elle l'est autant sans aucune bête : c'est l'écart d'un lancement à l'autre, pas les peaux.
+- Par corps : 334 → 282 µs, dont `rig.rust` 124 → 92, `soft.follow` 34 → 11, `skin.live` 11 → 7. Restent en tête `rig.rust` 92, `veil.solve` 72, `motor` 35.
+- 24 bêtes coûtent environ 1,3 ms à l'image en « ultra » (1,4 à 1,5 avant).
+
 #### En course, « ultra » (plaine, 330 m, 19 h 17)
 
 61,5 ms en moyenne, 99e centile 66,2, pire image 67,1 : **aucune image longue en se déplaçant**, les tuiles se posent sans à-coup (`course-1-toundra-course`).
