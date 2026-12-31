@@ -551,6 +551,13 @@ mod tests {
             ),
             (
                 Beast {
+                    thigh: 700,
+                    ..hound
+                },
+                Fault::Thigh,
+            ),
+            (
+                Beast {
                     leg: 850,
                     trunk: 1_250,
                     ..hound
@@ -568,6 +575,14 @@ mod tests {
                 Beast {
                     forearm: 700,
                     ..badger
+                },
+                Fault::Forearm,
+            ),
+            // Près de son bâti, mais plus long que chez aucun animal lu.
+            (
+                Beast {
+                    forearm: 1_280,
+                    ..beast("courser", 30_000)
                 },
                 Fault::Forearm,
             ),
@@ -626,6 +641,13 @@ mod tests {
             (
                 Beast {
                     wings: Some((3_000, 1_200_000)),
+                    ..soarer
+                },
+                Fault::Span,
+            ),
+            (
+                Beast {
+                    wings: Some((1_280, 234_000)),
                     ..soarer
                 },
                 Fault::Span,

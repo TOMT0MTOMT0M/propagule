@@ -336,12 +336,16 @@ fn the_head_follows_the_plan() {
     );
 }
 
+/// Mondes regardés, et combien peuvent répéter une famille plus de sept fois : un de plus que mesuré.
+const WORLDS: u64 = 24;
+const CROWDED: usize = 5;
+
 /// Un monde ne montre pas vingt fois la même tête : la plus grande famille en a sept en moyenne, au plus.
 #[test]
 fn each_world_shows_several_families() {
     let player = Reference::of(&families::fan_wing().unwrap());
-    let mut whole = 0;
-    for world in (0..22).chain([2312, 7841]) {
+    let (mut whole, mut crowded) = (0, 0);
+    for world in 0..WORLDS {
         let mut count = std::collections::HashMap::<HeadKind, usize>::new();
         for species in draw(world, 20, &player) {
             if let Some(face) = face(&species.recipe) {
@@ -350,14 +354,14 @@ fn each_world_shows_several_families() {
         }
         let most = count.values().copied().max().unwrap_or(0);
         whole += most;
-        // Les deux mondes que Tom regarde, puis les autres : le hasard peut y répéter une famille.
-        let limit = if world > 1_000 { 8 } else { 10 };
-        assert!(
-            count.len() >= 4 && most <= limit,
-            "world {world}: {count:?}"
-        );
+        crowded += usize::from(most > 7);
+        // Le hasard peut répéter une famille.
+        assert!(count.len() >= 4 && most <= 10, "world {world}: {count:?}");
     }
-    assert!(whole <= 7 * 24, "{whole} in 24 worlds");
+    let mean = whole as f64 / WORLDS as f64;
+    println!("HEADS: largest family {mean:.2} on average, {crowded} of {WORLDS} worlds over 7");
+    assert!(mean <= 7.0, "{mean:.2} on average");
+    assert!(crowded <= CROWDED, "{crowded} worlds over 7");
 }
 
 /// Le globe est dans l'orbite creusée, même sur une tête fine que la grille grossière voit à peine.

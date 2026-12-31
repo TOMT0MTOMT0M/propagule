@@ -52,6 +52,7 @@ cargo test --release -p creature_mesh --lib rig::fallen_tests -- --nocapture
 - La graine est un entier de 64 bits ; au-dessus de 2^63 elle arrive négative de GDScript, le pont la reprend bit à bit.
 - Un mort ne saute, ne crie et ne mange plus. Une fois posé, il ne coûte plus que le choix de son niveau de détail.
 - Si le pont refuse le corps, il reste en vie.
+- Pose couchée (`rig/fallen_tests.rs`, 01/01/2027) : 21 bêtes du jeu sur 800 ont au moins un défaut sur l'une des douze poses essayées ; l'essai en admet 40.
 - `move_to` réemploie le corps : il revit, les yeux ouverts.
 - Un recentrage du monde (`world/rebase.gd`) prévient la carcasse par `shift_carcass`.
 

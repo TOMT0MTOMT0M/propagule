@@ -213,9 +213,9 @@ Relevé sur les mêmes demandes (2 033 sur 40 mondes, 1 209 pour `dalle`), avant
 
 Avant et après sont mesurés par le même outil et la même règle. La règle stricte applique 8 (7 chez un fouisseur ou un cuirassé) et 13 à tous ; l'autre retire `otter`, `tatou`, `wallower`, `tortoise` et `sloper`, les exceptions d'`anatomy.rs`. Le métatarse n'y compte pas. À 99 kg, l'avant-bras restant fait 1,35 à l'arrondi près.
 
-Temps de tirage des corps d'un monde (une cinquantaine d'espèces, un seul fil, médiane de vingt mondes, passages alternés le 01/01/2027) : 69 ms avant, 36 après face à un joueur de 15 kg ; 228 avant, 43 après face à la dalle.
+Temps de tirage des corps d'un monde (une cinquantaine d'espèces, médiane des mondes du relevé, `bilan-final.txt`) : 65 ms avant, 38 après face à un joueur de 15 kg ; 344 avant, 49 après face à la dalle.
 
-Chasseurs plus forts que le joueur (niveau +1), à 99 kg : 72 `stalker` (jusqu'à 768 kg), 53 `prowler` (384), 46 `strider` (384), 33 `bruin` (754). Face à la dalle : 49, 29, 26 et 18. Les `strider` de niveau +1 y pèsent encore presque tous 377 à 386 kg : ce n'est plus un écrêtage, c'est la masse qu'il leur faut pour menacer un joueur de 230 kg, juste sous leur plafond de 400.
+Chasseurs plus forts que le joueur (niveau +1), à 99 kg : 72 `stalker` (jusqu'à 768 kg), 53 `prowler` (384), 46 `strider` (384), 33 `bruin` (754). Face à la dalle : 49, 29, 26 et 18. Les `strider` et les `prowler` de niveau +1 y pèsent presque tous 377 à 386 kg : ils sont arrêtés à leur plafond (384 kg = 400 × 0,96), ce n'est pas un besoin de masse.
 
 Relevé rejoué sur les mêmes demandes par une sonde ; à 15 kg, elle redonne corps pour corps l'outil officiel `examples/allure`. Joueur lourd : `wader`, `stilt`, `jerboa`, `hellbender`, `soarer` et `pelican` n'existent plus, trop légers pour ses niveaux ; `bulwark` n'existe que chez lui. Joueur de 6 kg : ni `hulk` ni `wallower`.
 
@@ -249,12 +249,12 @@ Code : `crates/creature_mesh/src/species.rs` et `habitat.rs`. En entiers ; même
 
 | Stature | Ce qu'on voit | Bâtis et leurs masses, en kg |
 |---|---|---|
-| `runner` | coureur à quatre pattes | `courser` 7,5 à 130, `hound` 2 à 120, `stalker` 2 à 180 |
+| `runner` | coureur à quatre pattes | `courser` 7,5 à 130, `hound` 2 à 120, `stalker` 2 à 800 |
 | `tall` | longues pattes, cou ou garrot haut | `camelid` 18 à 1 000, `browser` 8 à 1 000, `sloper` 15 à 2 400 |
 | `massive` | tonneau sur quatre piliers | `bulwark` 250 à 4 600, `wallower` 80 à 6 000, `rooter` 8 à 600 |
 | `biped` | tronc incliné, queue en balancier | `strider` 7,5 à 400, `ratite` 10 à 160, `loper` 12 à 160 |
 | `wader` | petit corps perché sur deux pattes fines | `wader` 0,6 à 20, `stilt` 0,4 à 8 |
-| `withers` | avant haut, arrière bas | `prowler` 5 à 160, `grazer` 18 à 540 |
+| `withers` | avant haut, arrière bas | `prowler` 5 à 400, `grazer` 18 à 540 |
 | `rump` | croupe haute, prête à bondir | `springer` 1 à 130, `duiker` 1,5 à 160 |
 | `hump` | bosse sur les épaules, tête basse | `hulk` 75 à 2 000, `bruin` 13 à 1 200 |
 | `long` | long tronc au ras du sol | `otter` 2,5 à 90, `weasel` 0,5 à 50 |

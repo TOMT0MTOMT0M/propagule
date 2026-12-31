@@ -109,6 +109,13 @@ fn wrongs(s: &Species) -> Vec<String> {
     }
     if !upright {
         keep("sprawl", kg, 0.0, 100.0);
+        let under = |i: &usize| {
+            let b = &all[*i];
+            (b.start[1] - b.radius_start).min(b.end[1] - b.radius_end)
+        };
+        let floor = (0..all.len()).map(|i| under(&i)).min().unwrap();
+        let belly = trunk.iter().map(under).min().unwrap() - floor;
+        keep("belly", f64::from(belly) / (2.0 * girth), 0.0, 0.5);
     }
     wrong
 }

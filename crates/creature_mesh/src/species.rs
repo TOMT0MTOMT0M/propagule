@@ -1360,7 +1360,10 @@ mod tests {
         assert!(!is_stuck(100, (60, 150), 900, (100, 900)));
 
         let own = Reference::of(&families::fan_wing().unwrap());
-        for by in [3, 40, 2_000] {
+        // Trois fois trop fort, un tiers des graines donnent encore une bête (26 sur 78) ; quarante fois, plus
+        // aucune, et le tirage s'arrête quand même.
+        for (by, least) in [(3, 20), (40, 0), (2_000, 0)] {
+            let mut born = 0;
             let player = Reference {
                 menace: own.menace * by,
                 ..own
@@ -1371,6 +1374,7 @@ mod tests {
                 let Some(s) = species(seed, climate, level, &player) else {
                     continue;
                 };
+                born += 1;
                 let share = s.menace * 100 / player.met_menace();
                 let (low, high) = MENACE_PC[(level + 1) as usize];
                 assert!(
@@ -1378,6 +1382,7 @@ mod tests {
                     "{seed} {level} {by}: {share}"
                 );
             }
+            assert!(born >= least, "{by}: {born} born");
         }
     }
 

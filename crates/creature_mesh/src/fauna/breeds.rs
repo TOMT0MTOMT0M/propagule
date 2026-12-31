@@ -254,7 +254,7 @@ const DIG_HIND: &Limb = &[
     ([0, 82, 160], (84, 80)),
     ([10, 62, 310], (80, 56)),
 ];
-/// Avant-bras de 0,84 humérus : 0,76 à 0,93 chez l'ours, le blaireau et le wombat.
+/// Avant-bras de 0,86 humérus : 0,76 à 0,93 chez l'ours, le blaireau et le wombat.
 const DIG_FORE: &Limb = &[
     ([0, 1_000, 200], (198, 190)),
     ([20, 590, -50], (212, 150)),
