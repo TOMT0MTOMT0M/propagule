@@ -23,7 +23,7 @@ use crate::hunt::{Bite, Carcass, Hunt, Outcome, Quarry, Shape, Sight};
 use crate::planet::WIDTH_MM;
 use crate::shore::{plenty, Temper};
 use crate::{Vec2, TICK_HZ};
-use mind::{Herd, Neighbour};
+use mind::{Crowd, Herd};
 use std::collections::BTreeMap;
 
 /// Aucune bête plus loin du joueur : au-delà, le recentrage de l'origine casse les corps.
@@ -236,6 +236,9 @@ pub struct Herds {
     hunt: Hunt,
     /// Les corps de l'image, joueur compris ([`Herds::see`]).
     bodies: Vec<Body>,
+    /// Les mêmes corps, tels qu'une gueule les lit ; refaits à chaque pas par `snap`.
+    shapes: Vec<Shape>,
+    crowd: Crowd,
     bites: Vec<Bite>,
     /// Les groupes dont un joueur a blessé ou tué une bête, et le jour : jusqu'à l'aube, ils ne
     /// viennent plus voir personne. Le sommeil du groupe n'y change rien.
@@ -274,6 +277,8 @@ impl Herds {
             arriving: ARRIVING,
             hunt: Hunt::new(),
             bodies: Vec::new(),
+            shapes: Vec::new(),
+            crowd: Crowd::default(),
             bites: Vec::new(),
             soured: BTreeMap::new(),
             spent: 0,
@@ -454,13 +459,13 @@ impl Herds {
         self.wake(players, terrain);
         let delta = delta.clamp(0.0, LONGEST);
         self.arrived(delta, players);
-        let shapes = self.snap(delta, players, sight, terrain);
+        self.snap(delta, players, sight, terrain);
 
         for (id, herd) in &mut self.awake {
             let kind = &self.kinds[herd.species()];
             let soured = self.soured.contains_key(id);
             herd.sense(delta, kind, self.temper, players, &self.hunt, soured);
-            herd.look_up(&shapes);
+            herd.look_up(&self.shapes);
         }
         // Deux menaces pressantes au plus hors allure Rude, toutes espèces confondues : celles qui
         // pressent déjà, puis les plus proches (règle 25).
@@ -475,19 +480,19 @@ impl Herds {
             .filter_map(|(p, may)| may.then_some(p.2))
             .collect();
 
-        let crowd: Vec<Neighbour> = (self.awake.values())
-            .flat_map(|herd| {
-                let build = self.kinds[herd.species()].build;
-                herd.crowd(build.map_or(0.0, |b| b.radius))
-            })
-            .collect();
+        self.crowd.all.clear();
+        for herd in self.awake.values() {
+            let build = self.kinds[herd.species()].build;
+            let radius = build.map_or(0.0, |b| b.radius);
+            self.crowd.all.extend(herd.crowd(radius));
+        }
         for herd in self.awake.values_mut() {
             let kind = &self.kinds[herd.species()];
             // `wake` n'éveille que des espèces bâties.
             let Some(build) = kind.build else {
                 continue;
             };
-            herd.act(delta, kind, &build, &allowed, &crowd, terrain);
+            herd.act(delta, kind, &build, &allowed, &mut self.crowd, terrain);
             herd.note_charges(kind.gap, &mut self.hunt);
             herd.tell(&build, players, &self.hunt, &mut self.beasts);
         }
@@ -495,21 +500,16 @@ impl Herds {
     }
 
     /// Les morsures de l'image, et ce qu'elles font : une plaie, une réponse, une chute (spec 026,
-    /// règles 21 à 24 et 27). Rend les corps, tels qu'une gueule les lit.
-    fn snap(
-        &mut self,
-        delta: f32,
-        players: &[Player],
-        sight: Sight,
-        terrain: &mut impl Terrain,
-    ) -> Vec<Shape> {
+    /// règles 21 à 24 et 27). Laisse dans `shapes` les corps, tels qu'une gueule les lit.
+    fn snap(&mut self, delta: f32, players: &[Player], sight: Sight, terrain: &mut impl Terrain) {
         self.spent += (f64::from(delta) * 1e6).round() as u64 * u64::from(TICK_HZ);
         self.hunt.advance((self.spent / 1_000_000) as u32);
         self.spent %= 1_000_000;
 
         let bodies = std::mem::take(&mut self.bodies);
-        let shapes: Vec<Shape> = bodies.iter().map(Body::shape).collect();
-        let near: Vec<Quarry> = (shapes.iter())
+        self.shapes.clear();
+        self.shapes.extend(bodies.iter().map(Body::shape));
+        let near: Vec<Quarry> = (self.shapes.iter())
             .filter_map(|shape| {
                 let herd = self.awake.get(&(shape.id / sow::MOST))?;
                 herd.stands(shape.id).then(|| Quarry {
@@ -576,7 +576,6 @@ impl Herds {
         self.bites.drain(..extra);
         self.bodies = bodies;
         self.bodies.clear();
-        shapes
     }
 
     /// Qui tient ce carré : le groupe éveillé tel quel ; sinon celui du semis, ou, près de la

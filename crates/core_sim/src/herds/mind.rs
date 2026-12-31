@@ -715,10 +715,23 @@ fn follows(kind: &Kind) -> bool {
 }
 
 /// Une voisine vue du groupe : `reach` est la distance où les deux corps se touchent.
+#[derive(Clone, Copy)]
 struct Around {
     at: V2,
     velocity: V2,
     reach: f32,
+}
+
+/// La foule d'un pas, et de quoi la trier. Les listes gardent leur place d'un pas à l'autre, jamais
+/// leur contenu : chacune se vide juste avant de se remplir.
+#[derive(Default)]
+pub struct Crowd {
+    /// Toutes les bêtes éveillées, dans l'ordre des groupes puis des rangs.
+    pub all: Vec<Neighbour>,
+    /// Les mêmes, dans le repère du groupe qui agit.
+    seen: Vec<(u32, Around)>,
+    /// Celles à portée de la bête qui agit, dans le même ordre : ses sommes flottantes en dépendent.
+    near: Vec<Around>,
 }
 
 impl Herd {
@@ -936,16 +949,15 @@ impl Herd {
         }
     }
 
-    pub fn crowd(&self, radius: f32) -> Vec<Neighbour> {
+    pub fn crowd(&self, radius: f32) -> impl Iterator<Item = Neighbour> + '_ {
         (self.minds.iter())
             .filter(|m| m.fate != Fate::Gone)
-            .map(|m| Neighbour {
+            .map(move |m| Neighbour {
                 id: m.id,
                 at: self.world(m.at),
                 velocity: toward(m.heading).map(|v| v * m.speed),
                 radius,
             })
-            .collect()
     }
 
     /// Ce que chaque bête perçoit, et ce que son espèce en fait : face à plusieurs joueurs, la plus forte
@@ -1066,7 +1078,7 @@ impl Herd {
         kind: &Kind,
         build: &Build,
         allowed: &[u32],
-        crowd: &[Neighbour],
+        crowd: &mut Crowd,
         terrain: &mut T,
     ) {
         if self.up().next().is_none() {
@@ -1091,28 +1103,27 @@ impl Herd {
             _ => {}
         }
 
-        let crowd: Vec<(u32, Around)> = (crowd.iter())
-            .map(|n| {
-                let around = Around {
-                    at: self.rel(n.at),
-                    velocity: n.velocity,
-                    reach: n.radius + build.radius,
-                };
-                (n.id, around)
-            })
-            .collect();
+        let Crowd { all, seen, near } = crowd;
+        seen.clear();
+        seen.extend(all.iter().map(|n| {
+            let around = Around {
+                at: self.rel(n.at),
+                velocity: n.velocity,
+                reach: n.radius + build.radius,
+            };
+            (n.id, around)
+        }));
         let center = self.center();
         let mut minds = std::mem::take(&mut self.minds);
         for mind in minds.iter_mut().filter(|m| m.is_up()) {
-            let near = |n: &&(u32, Around)| n.0 != mind.id && length(sub(n.1.at, mind.at)) < 14.0;
-            let around: Vec<Around> = (crowd.iter().filter(near))
-                .map(|(_, a)| Around { ..*a })
-                .collect();
+            let close = |n: &&(u32, Around)| n.0 != mind.id && length(sub(n.1.at, mind.at)) < 14.0;
+            near.clear();
+            near.extend(seen.iter().filter(close).map(|(_, around)| *around));
             mind.since_look += delta;
             let mut on = Turn {
                 delta,
                 build,
-                around: &around,
+                around: near,
                 eyes: &mut eyes,
             };
             mind.strikes = false;
