@@ -9,7 +9,7 @@ Optimisation seulement, dans le monde ouvert seulement (décisions 285 à 288 et
 | Lot | État | Raison |
 |---|---|---|
 | Place de l'herbe écrite seulement si elle change (`open_cover.gd`) | Livré (`8d2ac3f`), mesuré, gardé | 2,1 ms de fil principal en « élevé » ; image inchangée, la carte limite ; recentrage à voir à la ronde |
-| Tri de l'herbe sur la carte (spec 029), `far` et `sweep`, puis `mid` | En cours | L'herbe coûte 38 ms sur 61 à la naissance, 40 sur 80 en forêt |
+| Tri de l'herbe sur la carte (spec 029), `far` et `sweep`, puis `mid` | En cours | L'herbe coûte 38 ms sur 61 en plaine, 40 sur 80 en forêt |
 | Ombre du feuillage des arbres | En cours | 17,8 ms en forêt, dont 15 au plus à prendre |
 | 8-1, touffes hors de l'anneau | Arrêté, correctif gardé | Ne sert que la rive ; le tri contient déjà cette coupe |
 | 8-2, 8-4 | Abandonnés | 0,3 ms au plus et 0,1 ms |
@@ -49,7 +49,7 @@ Note complète, écrite pour repartir de zéro : `out/essaim/dir-monde/REPRISE.m
 
 ## Où part le temps de la carte graphique (`dir-technique`, 26/12, 4 h 23, à lire avant de choisir un lot)
 
-Un seul passage, au calme : prairie de la naissance à l'arrêt (`24,23784`, graine 1), « élevé », 1080p, version `04e7cc7`. Une famille cachée à la fois, dans la même fenêtre. Total **34,3 ms** (quatre témoins : 34,1 à 34,5) ; 13,7 M de triangles, 4 180 appels. Il faut passer sous 33,3 ms partout, viser 16,7.
+Un seul passage, au calme : plaine de hautes herbes à l'arrêt (`24,23784`, graine 1), « élevé », 1080p, version `04e7cc7`. Une famille cachée à la fois, dans la même fenêtre. Total **34,3 ms** (quatre témoins : 34,1 à 34,5) ; 13,7 M de triangles, 4 180 appels. Il faut passer sous 33,3 ms partout, viser 16,7.
 
 | Rang | Famille | Gain si elle disparaît | Où | Triangles (vue + ombres) | Appels (vue + ombres) |
 |---|---|---|---|---|---|
@@ -87,7 +87,7 @@ Ce qu'elles disent :
 - **À-coups** : carte des empreintes refaite en entier tous les 30 cm ; herbe posée par paquets d'environ 52 tuiles (T3 de `dir-technique`) ; arbres proches relus à chaque mètre ; sol fin à 455 ms par morceau.
 - **Chargement** : une partie neuve calcule **deux fois** la même planète, le film la rend avant la cellule (relu : `opening_proof.gd`, `_leave_planet`, et `one_world.rs`, qui ne la garde pas). « Continuer » la refait en entier.
 
-**Mesure de référence** (`dir-technique`, 04:13, « élevé », 1080p) : la carte graphique limite. Prairie de la naissance, à l'arrêt : carte 34 ms, 29 images/s, 13,7 millions de triangles, 4 160 appels de dessin. D'où le lot M7 et l'ordre d'M4 (triangles d'abord).
+**Mesure de référence** (`dir-technique`, 04:13, « élevé », 1080p) : la carte graphique limite. Plaine de hautes herbes, à l'arrêt : carte 34 ms, 29 images/s, 13,7 millions de triangles, 4 160 appels de dessin. D'où le lot M7 et l'ordre d'M4 (triangles d'abord).
 
 **Lots de la phase 2, fichiers disjoints** : partis à 04:20, M1, M7, M3, M4 et la 3a de front ; M2, M5 et M6 ensuite, par les agents qui finissent. Consignes : `perf/CONSIGNE-phase2.md` et le dossier de chaque lot.
 
