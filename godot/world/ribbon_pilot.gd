@@ -8,7 +8,8 @@ extends Node
 ##   `--ribbon-speed=N` tient N m/s d'un bout à l'autre : le verdict, marqué `geometry`, ne juge
 ##   alors que les trous et l'égalité des hauteurs, ni les images longues ni les retards ;
 ##   `--ribbon-passes` écrit aussi `<csv>.passes.jsonl`, le détail de chaque image
-##   (`ribbon_passes.gd`), et `--ribbon-cut=<nom>,…` éteint un suspect, pour une contre-épreuve ;
+##   (`ribbon_passes.gd`), `--ribbon-hour=0.5` tient l'heure du jeu (0 à 3 ; sans elle, la journée ne
+##   démarre pas et le soleil reste à 14° ; à 0,5 il est au plus haut, vers 28°), et `--ribbon-cut=<nom>,…` éteint un suspect, pour une contre-épreuve ;
 ## - `shots` : six vues prises en marche dans `--ribbon-out=<dossier>`, et une paire avant et après
 ##   recentrage, temps arrêté ; `--ribbon-views=N` en prend moins, sans la paire ;
 ## - `still` : à `--ribbon-views` endroits, temps arrêté, la même vue avec le sol dans la passe des
@@ -53,6 +54,8 @@ var _views := VIEWS
 ## Le cap est donné par `--ribbon-heading=`.
 var _aimed := false
 var _started := false
+## Heure du jeu tenue ; négative : pas de journée, soleil à 14°.
+var _hour := -1.0
 var _over := false
 var _clock := 0.0
 var _gone := 0.0
@@ -98,6 +101,8 @@ func _init(world: Node3D, mode: String) -> void:
 			_speed = _forced
 		elif argument.begins_with("--ribbon-cut="):
 			_cuts = argument.get_slice("=", 1).split(",")
+		elif argument.begins_with("--ribbon-hour="):
+			_hour = float(argument.get_slice("=", 1))
 		elif argument == "--ribbon-passes":
 			_passes = Passes.new()
 			add_child(_passes)
@@ -126,6 +131,9 @@ func drive(delta: float) -> void:
 	var motor: RefCounted = body.motor
 	if not _started:
 		_started = true
+		if _hour >= 0.0:
+			_world._life.now = {"hour": _hour}
+			_world._light.runs = true
 		_last_usec = Time.get_ticks_usec()
 		_world.land.ground.laid.connect(_on_laid)
 		_cut()

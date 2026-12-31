@@ -44,7 +44,10 @@ static func put(key: String, wanted: Variant) -> void:
 	file.load(PATH)
 	file.set_value(SECTION, key, wanted)
 	file.save(PATH)
-	apply()
+	# Réécrire le thème prévient tous les contrôles, menus cachés compris : seulement s'il change.
+	if key == "text":
+		_scale_theme(wanted)
+	Membrane.set_contrast(_values["contrast"])
 
 
 ## Volume d'un groupe de bus (`SoundBuses.GROUPS`), de 0 à 1.
@@ -89,7 +92,8 @@ static func _scale_theme(factor: float) -> void:
 	for key: Variant in _base_sizes:
 		var size := roundi(_base_sizes[key] * factor)
 		if key is Array:
-			THEME.set_font_size(key[1], key[0], size)
-		elif _base_sizes[key] > 0:
+			if THEME.get_font_size(key[1], key[0]) != size:
+				THEME.set_font_size(key[1], key[0], size)
+		elif _base_sizes[key] > 0 and THEME.default_font_size != size:
 			var theme: Theme = THEME
 			theme.default_font_size = size

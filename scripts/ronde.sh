@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Ronde de dir-technique : vérifie HEAD (état commité, contrôles du monde ouvert et de la rive compris), joue
+# Ronde de dir-technique : vérifie HEAD (état commité, contrôle du monde ouvert compris), joue
 # dans un arbre à part (out/ronde/tree) le parcours complet, du menu au monde ouvert, puis celui de l'ancienne
 # rive jusqu'à l'aube (seule preuve de la nuit et de la portée ; RONDE_RIVE=0 le saute), et seulement si tout passe : pose la DLL dans
 # le jeu et fige ce commit dans out/jouable. Une ligne par ronde dans out/studio/rondes.log.

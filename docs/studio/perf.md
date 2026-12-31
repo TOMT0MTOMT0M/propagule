@@ -2,25 +2,21 @@
 
 Chantier de la décision 88 (Tom, 22/12/2026) : toutes les directions optimisent les images par seconde **sans jamais réduire la qualité**. Baisser une distance, une résolution, une densité ou couper un effet n'est pas une optimisation. `dir-technique` seule mesure ; les directions inscrivent leurs lots dans la file en bas de page.
 
-> **Consigne de Tom, 23/12 à 0 h 20 : le verrou est aboli.** On sait où aller (herbe, sol, ombres). Chaque direction ouvre autant de fenêtres Godot que nécessaire, prouve ses lots elle-même (paire regardée, parcours sans erreur) et commite sans attendre de mesure. Les chiffres pris pendant la nuit peuvent être faussés : peu importe. `dir-technique` fera UNE mesure au calme à la fin de la passe. Ne plus créer `out/studio/perf.lock`, ne plus l'attendre. Trois agents par direction.
+> **En vigueur : une seule fenêtre de jeu à la fois sur toute la machine** (alerte du 26/12, `out/studio/UNE-FENETRE`). Toute fenêtre passe par `scripts/window-token.sh`, tout jeu sans affichage par `scripts/leger-token.sh`. `dir-technique` seule mesure ; les autres directions prouvent leurs lots et lui envoient un commit. La consigne du 23/12 (« le verrou est aboli », autant de fenêtres que nécessaire) ne vaut plus.
 
 > **Décision 291 (Tom, 31/12/2026) : tout se mesure dans le monde ouvert.** La référence est la toundra, la prairie et la forêt en « ultra » (`scripts/perf-open.sh`, section « Monde ouvert » plus bas), plus le banc des troupeaux quand il sera réuni. Le banc de la rive (`perf-bench.sh` sans `PERF_SCENE`, `perf-ab.sh`) ne prouve plus rien : ses chiffres, ici, sont de l'histoire.
 
 ### Protocole du monde ouvert
 
+- **Soleil : 14° de hauteur**, sauf mention contraire. Sous le pilote, la journée ne démarre pas. Tous les chiffres du 31/12 avant 19 h 55 sont pris ainsi, y compris les 22 ms d'ombre en forêt. `--ribbon-hour=0.5` tient midi (environ 28°) ; une mesure d'ombre se prend aux deux. Forêt à midi : image 67,4 ms au lieu de 80,6, passe d'ombre 11,9 ms au lieu de 22,2 (`midi-1off-1-foret`).
+- **Voisins sans fenêtre** : un jeu sans affichage (`leger-token.sh`) ne touche pas la carte, mais fausse les temps de processeur. La ligne finale dit alors `CPU SHARED`. Trouvé par `dir-jeu` le 31/12 à 19 h 55 : presque tous les temps de processeur du jour sont dans ce cas, scripts compris ; **ils sont provisoires et seront refaits**. Les temps de carte tiennent.
 - `bash scripts/perf-open.sh <nom> toundra,prairie,foret,toundra` : vrai jeu, 1080p, « ultra », graine 1, à l'arrêt, une fenêtre par lieu, environ une minute chacun. La toundra rejouée à la fin est le témoin.
 - **Avant et après d'un lot** : le commit d'avant, celui d'après, puis celui d'avant, à la suite, aux mêmes lieux. Gain retenu s'il dépasse l'écart entre les deux témoins, et si le 99e centile et la pire image ne montent pas. Puis `<lieu>-course` : 330 m à 6,6 m/s, pour les images longues.
 - Pour chercher un coût : `<lieu>-coupes` (une famille à la fois), `<lieu>-scripts` (temps par fonction).
 - Une mesure vaut si la ligne finale dit `CLEAN` et si le processeur est resté au repos ; sinon elle se rejoue.
 - L'arbre mesuré est `out/perf/tree`, préparé par `PERF_PREPARE=1 bash scripts/perf-ab.sh prep <commit> <commit>`. Il prend la DLL du jeu : un lot qui touche au Rust demande la sienne.
 
-## Planning de la carte graphique (tenu par `dir-technique`)
-
-- **Verrou : tant que le fichier `out/studio/perf.lock` existe, aucune direction n'ouvre de fenêtre Godot** (jeu, banc, capture, éditeur ; les lancements `--headless` sont admis). Avant tout lancement : `test -e out/studio/perf.lock && attendre`. Le lanceur `scripts/perf-bench.sh` pose et retire ce verrou tout seul, et jette tout passage pendant lequel une autre fenêtre s'est ouverte.
-- **Créneaux réservés à la mesure : les minutes 00 à 10 et 30 à 40 de chaque heure.** Hors de ces créneaux, la carte est libre pour les essais et les captures des directions (courts, une fenêtre par direction, fermée dès la capture prise).
-- Les directions ne mesurent pas elles-mêmes des temps d'image : un chiffre pris pendant qu'une autre fenêtre tourne est faux du simple au double (constaté trois fois le 22/12). Elles inscrivent le lot dans la file ; le résultat arrive au créneau suivant.
-
-## Protocole
+## Protocole de la rive (historique depuis la décision 291)
 
 - Machine de référence : RTX 3060 Ti, 1920×1080, synchronisation verticale coupée. **Aucune autre fenêtre Godot** (ni jeu, ni banc, ni éditeur) : une seule fenêtre ouverte ailleurs double les temps. La carte doit être sous 12 % d'occupation avant le départ.
 - **Banc de la rive** (paysage seul, trajet fixe de 10 s à la troisième personne, 3 s de chauffe) :
@@ -111,8 +107,10 @@ Une mesure à la fois, au calme, par `dir-technique`. Un lot se mesure contre so
 | Demande | De | Quand | État |
 |---|---|---|---|
 | Point de départ du monde ouvert, « ultra » : toundra, prairie, forêt (moyenne, 99e centile, pire image, avec témoin) | producteur, `dir-monde` | avant le premier lot d'herbe | **fait**, ci-dessous |
-| Place du parent de l'herbe réécrite chaque image (`open_cover.gd:120`) | `dir-jeu` (trouvé), `dir-monde` (corrige) | toundra en « ultra » puis « élevé », avant et après, sur le temps du fil principal (`cpu.scripts`) | attendu ; `dir-jeu` relève 0,94 ms dans le script et 2,1 à 2,35 après les `_process` |
-| Tri de l'herbe (spec 029), témoin `--grass-cook=off`, sur l'arbre du lot | `dir-monde` | à la réception | attendu ; 8-1 et 8-3 en pause |
+| Place du parent de l'herbe réécrite chaque image (`8d2ac3f`) | `dir-jeu` (trouvé), `dir-monde` (corrigé) | toundra, « ultra » et « élevé » | **mesuré, 19 h 39 à 19 h 50 : gardé**, voir « Lots mesurés » |
+| Tri de l'herbe (spec 029) : `--grass-cook=off`, le tri, puis `floor` (image fausse : plafond du gain si les valeurs par touffe étaient calculées une fois) | `dir-monde` | toundra et forêt, « ultra » | l'arbre est attendu |
+| Ombre du feuillage, version finale de `tight` | `dir-monde` | forêt à midi et à 14° | commit attendu |
+| Temps de processeur sans voisin : `8d2ac3f`, scripts des trois lieux ; toundra et prairie à midi | `dir-technique` | après les images de `dir-creatures` | prêt |
 | Paquet 1 : ronde, toundra, prairie, forêt et banc des troupeaux en « ultra » | producteur | après « paquet 1 réuni » | attendu |
 | Banc des troupeaux, `--cuts`, « élevé » et « ultra » : bêtes éveillées, figées, absentes ; toutes les lignes `BENCH herds pose` ; première ailée de chaque espèce (`HERDS: beast … placed`) ; délai jusqu'à la huitième espèce prête | `dir-creatures` | dans le même passage que le paquet 1 | attendu |
 
@@ -131,6 +129,35 @@ Une mesure à la fois, au calme, par `dir-technique`. Un lot se mesure contre so
 - La carte graphique limite partout. Les deux toundras diffèrent de 0,25 ms : c'est le bruit à retenir ici.
 - « Élevé » retrouve la mesure du 26/12 au même endroit (34,3 ms).
 - Pas couvert : la course, la nuit, la pluie, un lac dans la vue.
+
+#### Lots mesurés dans le monde ouvert
+
+**`8d2ac3f`, l'herbe n'est déplacée que si sa place change** (toundra, à l'arrêt ; seul `open_cover.gd` diffère ; `place-q3-*`, `place-q2-*`). Temps du fil principal entre le début de l'image et le rendu (`cpu.scripts`) :
+
+| | Avant | Après | Avant, rejoué | Gain |
+|---|---|---|---|---|
+| « Élevé » (voisin sans fenêtre pendant les deux premiers passages) | 8,55 ms | **6,42** | 8,48 | **2,1 ms**, à refaire au calme |
+| « Ultra » | 10,97 | **6,86** | 8,38 | 1,5 à 4,1 ; le premier témoin avait un voisin sans fenêtre. Parties au calme seulement : 8,2 → 5,6 |
+
+- Dont 0,9 ms dans le script (`landscape_stage` `_process` : 1,22 → 0,30) ; le reste est la mise à jour des nœuds par le moteur.
+- **L'image ne va pas plus vite** : 33,7 → 33,6 ms en « élevé », 61,1 → 61,1 en « ultra ». La carte limite. Le gain se verra quand elle ira plus vite.
+- Course de 330 m après le lot : 61,6 ms, 99e centile 66,5, pire 67,0, aucun trou. Elle n'a pas passé de recentrage : ce cas reste à voir à la ronde (étape `16-recentrage`).
+
+**Ombre du feuillage, variantes `--leaf-shade=` de `dir-monde`** (forêt, « ultra », changements du 31/12 à 19 h 52 posés sur `8d2ac3f` ; `midi-*`, `midi2-*`, `bas-*`). Témoins : moyenne de deux passages.
+
+| Variante | Midi (28°) : ombre | Midi : image | 14° : ombre | 14° : image |
+|---|---|---|---|---|
+| `off`, témoin | 11,9 ms | 67,8 | 22,1 | 80,2 |
+| `sort`, cartes du haut vers le bas | 11,2 | 67,6 | pas mesuré | pas mesuré |
+| `lean`, matière réduite à la découpe | 10,1 | 65,7 | 18,7 | 75,6 |
+| `both` | 9,6 | 65,5 | 18,8 | 76,4 |
+| **`tight`**, en plus des cartes coupées au contour | **8,6** | **64,1** | **15,7** | **72,2** |
+| **Gain de `tight`** | **−3,3** | **−3,8** | **−6,4** | **−8,0** |
+
+- 99e centile : 69,1 → 65,6 à midi, 83,5 → 74,3 à 14°. Pires images : 68,9 et 71,5 → 74,0 à midi ; 82,1 et 139,4 → 78,3 à 14°. Trop dispersées pour conclure.
+- Toundra, 14° : ombre 4,4 → 4,0 ms, image 61,4 → 61,1 : dans le bruit, presque pas d'arbres (`tdra-*`).
+- Trier les cartes ne sert qu'à midi. Il reste 5,4 ms de feuillage à midi et environ 11 à 14°, d'après la passe sans feuilles (3,2 ms relevés par `dir-monde`, 4,4 par moi).
+- La version livrée n'aura pas l'image d'opacité à part : environ 0,1 ms de moins au gain, d'après `dir-monde`. À remesurer sur le commit.
 
 #### En course, « ultra » (toundra, 330 m, 19 h 17)
 

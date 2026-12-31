@@ -31,8 +31,8 @@ const HUSH := 0.25
 ## Les trois allures de la règle `Temper` : [mot, ce qu'elle change].
 const TEMPERS := [
 	["Calme", "Plus à manger, et le temps de fuir. Pour apprendre."],
-	["Vive", "La rive telle qu'elle est. Chaque jour pousse un peu plus."],
-	["Rude", "Moins à manger, des chasseuses tenaces. Tout se paie."],
+	["Vive", "La rive telle qu'elle est. Chaque jour est un peu plus dur."],
+	["Rude", "Moins à manger, des chasseuses tenaces. Pour qui connaît la rive."],
 ]
 ## Mesures montrées : [mot, clé], tirées de `cell_traits`.
 const SHOWN := [

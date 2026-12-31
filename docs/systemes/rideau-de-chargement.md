@@ -6,7 +6,7 @@
 
 Entre deux scènes, un rideau sombre « Membrane » : une goutte qui respire, le nom de l'étape, une barre et un conseil (changé toutes les 7 s). Décision 72.
 
-Utilisé pour l'eau, le menu, le globe, l'ouverture et la rive. Il reste au moins 0,8 s pour ne pas clignoter.
+Utilisé pour l'eau, le menu, le globe, l'ouverture, la rive et le monde ouvert (`godot/game/open_door.gd`). Il reste au moins 0,8 s pour ne pas clignoter.
 
 ## Où est le code
 
@@ -30,6 +30,7 @@ veil.lift()
 
 ## Limites et non vérifié
 
-- Relevé au commit `550146e` : la rive mettait environ 19,5 s à se construire, avec des gels de 3 à 8 s pendant lesquels le rideau ne bouge pas. Un découpage en étapes est en cours, pas commité.
+- Relevé au commit `550146e` : la rive mettait environ 19,5 s à se construire, avec des gels de 3 à 8 s pendant lesquels le rideau ne bouge pas. Le découpage en étapes est fait depuis (`STAGES`, `landscape_proof.gd`) ; le monde ouvert s'en sert aussi (`build_steps`, `open_world.gd`). Gels non remesurés.
 - « La goutte bouge » seulement quand le moteur dessine des images.
+- Deux conseils parlent encore de la rive et de « la chasseuse » (`TIPS`).
 - Vérifié par un parcours automatique, pas à la main. Durées non remesurées depuis.

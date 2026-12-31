@@ -2,7 +2,8 @@
 //
 // Une seule copie de l'écran par CanvasLayer (hint_screen_texture), avec sa chaîne de
 // mipmaps : le flou est une lecture dans un niveau réduit, lissée en quatre prises.
-// Aucun élément ne calcule son propre flou, et une colonie entière est un seul rectangle.
+// Aucun élément ne calcule son propre flou ; un rectangle par groupe de vésicules voisines
+// (`glass_body.gd`), et l'écran n'est lu que sous le verre.
 //
 // GLASS_LEVEL est remplacé par `membrane.gd` pour compiler les trois niveaux de qualité :
 // 2 complet, 1 allégé (ni dispersion ni éclat), 0 minimal (voile uni, aucune copie d'écran).
@@ -130,127 +131,133 @@ void fragment() {
 
 	float depth = -d;
 	float cover = clamp(0.5 - d * scale, 0.0, 1.0);
-	float rim = 1.0 - clamp(depth / mix(bevel, max(bevel, 34.0), wide), 0.0, 1.0);
-	float slope = 1.0 - sqrt(max(1.0 - rim * rim, 0.0)); // pente d'un bord en quart de rond
-	float facing = dot(n, vec2(cos(light_angle), sin(light_angle)));
-	vec2 spot = local - shapes[owner].xy;
-	float across = clamp(spot.y / shapes[owner].w, -1.0, 1.0);
-	float alpha = 1.0;
-	float night = 0.0;
-	float empty = dark;
-
-#if GLASS_LEVEL > 0
-	vec2 px = SCREEN_PIXEL_SIZE;
-	// Le bord ramène l'image du dedans, le dos bombé grossit un peu.
-	// Sur un grand panneau, seuls les 26 px du bord plient l'image.
-	float lip = 1.0 - clamp(depth / 26.0, 0.0, 1.0);
-	vec2 shift = -n * bend * mix(slope, 0.6 * (1.0 - sqrt(max(1.0 - lip * lip, 0.0))), wide);
-	float lod = mix(blur, min(blur, 0.3), smoothstep(0.0, 0.5, rim));
-	lod = max(lod + log2(scale), 0.0);
-	vec2 step_uv = shift * scale * px;
-	vec3 color = soft_read(SCREEN_UV + step_uv, lod, px);
-#if GLASS_LEVEL > 1
-	if (rim > 0.02 && cover > 0.0) {
-		color.r = soft_read(SCREEN_UV + step_uv * (1.0 - dispersion), lod, px).r;
-		color.b = soft_read(SCREEN_UV + step_uv * (1.0 + dispersion), lod, px).b;
-	}
-#endif
-	vec3 ambient = soft_read(SCREEN_UV, 4.5, px);
-	float luma = dot(ambient, LUMA);
-	// Fond sombre : la colonie entière passe en verre nu et encre claire (voir ink.gdshader).
-	float around = dot(textureLod(screen, probe, 7.0).rgb, LUMA);
-	night = (held < 0.0 ? step(around, TURN) : held) * step(solidity, 0.5);
-	// Lu plus près que `around` : une planète voisine ne doit pas compter comme fond.
-	float under = dot(textureLod(screen, probe, 5.0).rgb, LUMA);
-	// Déjà à l'encre claire, le verre s'assombrit en douceur ; sinon il bascule avec l'encre.
-	float hollow = mix(step(under, HOLLOW), 1.0 - smoothstep(0.03, 0.09, under), night);
-	empty = max(empty, hollow * step(solidity, 0.9));
-	night = max(night, empty);
-	vec3 behind = color;
-	// Voile adaptatif : mince quand l'encre se lit déjà, plus épais là où elle se perdrait.
-	float own = dot(color, LUMA);
-	float darkest = mix(luma, min(luma, own), DETAIL);
-	float clearest = mix(luma, max(luma, own), DETAIL);
-	float lift = clamp((reading_luma - darkest) / max(1.0 - darkest, 0.05), 0.0, 0.9);
-	float drop = clamp((clearest - night_luma) / max(clearest, 0.05), 0.0, 0.9);
-	float clear_rim = 1.0 - 0.6 * smoothstep(0.35, 1.0, rim) * (1.0 - solidity);
-	vec3 day_color = mix(color, WHITE, max(max(milk, lift), solidity) * clear_rim);
-	vec3 night_color = mix(color, INK, drop * clear_rim) + 0.02 * WHITE;
-	color = mix(day_color, night_color, night);
-	// Le verre prend un peu la couleur de ce qui est derrière.
-	color *= mix(vec3(1.0), ambient / max(luma, 0.08), 0.16);
-	// L'épaisseur se lit par la lumière que le bord détourne : à peine moins ici, un peu plus là.
-	color *= 1.0 - 0.10 * slope;
-	float spread = (depth - bevel * 0.36) / (bevel * 0.30);
-	float caustic = exp(-spread * spread) * smoothstep(0.55, 1.0, -facing);
-	color += ambient * caustic * 0.20;
-#else
-	vec3 color = WHITE;
-	alpha = max(max(0.76, solidity), glow * 0.96);
-	vec3 behind = vec3(0.0);
-	night = empty;
-#endif
-
-	// Verre sombre : sa propre teinte froide, et un volume qui se voit sans rien derrière.
-	if (empty > 0.0) {
-		float up = 0.5 - 0.5 * across;
-		float lit = max(facing, 0.0);
-		float back = max(-facing, 0.0);
-		vec3 deep = mix(vec3(0.050, 0.078, 0.112), vec3(0.125, 0.172, 0.232), up * up);
-		// La paroi : un bord qui s'éclaire, sa face intérieure, la lumière ressortie en bas.
-		float wall = exp(-pow((depth - bevel) / 5.0, 2.0));
-		float pooled = exp(-pow((depth - bevel * 0.45) / (bevel * 0.28), 2.0));
-		float edge_light = slope * (0.20 + 0.36 * lit * lit + 0.22 * back * back);
-		deep += vec3(0.52, 0.70, 0.92) * (edge_light + wall * 0.06 * back * back);
-		deep += vec3(0.40, 0.62, 0.90) * pooled * smoothstep(0.2, 1.0, back) * 0.24;
-		// Le dos bombé prend le jour : une lueur large, haute, sans arête.
-		float crown = exp(-pow((across + 0.66) / 0.30, 2.0)) * smoothstep(bevel * 0.35, bevel, depth);
-		deep += vec3(0.55, 0.72, 0.95) * crown * 0.11;
-		color = mix(color, mix(deep, behind, 0.14), empty);
-		alpha = max(alpha, 0.95 * empty);
-	}
-
-	float level = traits[owner].z;
-	if (level >= 0.0) {
-		// Une vésicule ronde se remplit par le bas, un capillaire de gauche à droite.
-		vec2 half_size = shapes[owner].zw;
-		if (half_size.x < half_size.y * 1.1) {
-			spot = vec2(-spot.y, spot.x);
-			across = clamp(spot.y / half_size.x, -1.0, 1.0);
-		}
-		float wall = min(half_size.y * 0.22, 6.0);
-		float inside = smoothstep(wall - 0.8, wall + 0.8, -closest);
-		float reach = half_size.x - wall;
-		float edge = mix(-reach, reach, level) + 5.0 * across * across - 2.5 - spot.x;
-		float filled = inside * smoothstep(-0.8, 0.8, edge) * step(0.001, level);
-		vec3 deep = liquid * mix(1.0, 0.50, night);
-		color = mix(color, mix(color * liquid, deep, 0.42), filled);
-		color += inside * 0.16 * exp(-edge * edge * 0.6) * step(0.001, level);
-		alpha = max(alpha, filled);
-	}
-
-	float bright = glow * mix(0.46, 0.12, night) * (1.0 - 0.7 * rim) * step(level, 0.0);
-	color = mix(color, WHITE, bright);
-
-	// Liseré : un pixel et quelque, dont l'éclat dépend de l'angle avec la source.
-	float line = 1.0 - smoothstep(0.35, 1.25, abs(depth - 0.8));
-	line *= (0.16 + 0.74 * facing * facing) * smoothstep(0.1, 0.8, length(n));
-	color = mix(color, vec3(1.0), line);
-	alpha = max(alpha, line);
-#if GLASS_LEVEL > 1
-	// Reflet : un trait net et court, juste sous le liseré, qui glisse avec la source.
-	float glint = smoothstep(0.975, 1.0, facing) * (1.0 - smoothstep(0.4, 1.1, abs(depth - 4.0)));
-	color += glint * 0.24;
-#endif
-
-	// Focus : la paroi se double, d'un trait d'encre lisible sur toute teinte de verre.
-	float wall_line = glow * (1.0 - smoothstep(0.45, 1.25, abs(depth - 5.5)));
-	color = mix(color, mix(INK, WHITE, night), wall_line * 0.85);
-
 	float below = max(d - 8.0 * n.y, 0.0);
 	float shadow = shade * exp(-below / 18.0) * (1.0 - smoothstep(30.0, 54.0, d));
-	color = clamp(color, 0.0, 1.0);
-	float total = alpha * cover + shadow * (1.0 - cover);
-	vec3 mixed = color * alpha * cover + INK * 0.5 * shadow * (1.0 - cover);
+	float total = shadow;
+	vec3 mixed = INK * 0.5 * shadow;
+
+	// Hors des vésicules il ne reste que l'ombre : aucune lecture de l'écran.
+	if (cover > 0.0) {
+		float rim = 1.0 - clamp(depth / mix(bevel, max(bevel, 34.0), wide), 0.0, 1.0);
+		float slope = 1.0 - sqrt(max(1.0 - rim * rim, 0.0)); // pente d'un bord en quart de rond
+		float facing = dot(n, vec2(cos(light_angle), sin(light_angle)));
+		vec2 spot = local - shapes[owner].xy;
+		float across = clamp(spot.y / shapes[owner].w, -1.0, 1.0);
+		float alpha = 1.0;
+		float night = 0.0;
+		float empty = dark;
+
+#if GLASS_LEVEL > 0
+		vec2 px = SCREEN_PIXEL_SIZE;
+		// Le bord ramène l'image du dedans, le dos bombé grossit un peu.
+		// Sur un grand panneau, seuls les 26 px du bord plient l'image.
+		float lip = 1.0 - clamp(depth / 26.0, 0.0, 1.0);
+		vec2 shift = -n * bend * mix(slope, 0.6 * (1.0 - sqrt(max(1.0 - lip * lip, 0.0))), wide);
+		float lod = mix(blur, min(blur, 0.3), smoothstep(0.0, 0.5, rim));
+		lod = max(lod + log2(scale), 0.0);
+		vec2 step_uv = shift * scale * px;
+		vec3 color = soft_read(SCREEN_UV + step_uv, lod, px);
+#if GLASS_LEVEL > 1
+		if (rim > 0.02) {
+			color.r = soft_read(SCREEN_UV + step_uv * (1.0 - dispersion), lod, px).r;
+			color.b = soft_read(SCREEN_UV + step_uv * (1.0 + dispersion), lod, px).b;
+		}
+#endif
+		vec3 ambient = soft_read(SCREEN_UV, 4.5, px);
+		float luma = dot(ambient, LUMA);
+		// Fond sombre : la colonie entière passe en verre nu et encre claire (voir ink.gdshader).
+		float around = dot(textureLod(screen, probe, 7.0).rgb, LUMA);
+		night = (held < 0.0 ? step(around, TURN) : held) * step(solidity, 0.5);
+		// Lu plus près que `around` : une planète voisine ne doit pas compter comme fond.
+		float under = dot(textureLod(screen, probe, 5.0).rgb, LUMA);
+		// Déjà à l'encre claire, le verre s'assombrit en douceur ; sinon il bascule avec l'encre.
+		float hollow = mix(step(under, HOLLOW), 1.0 - smoothstep(0.03, 0.09, under), night);
+		empty = max(empty, hollow * step(solidity, 0.9));
+		night = max(night, empty);
+		vec3 behind = color;
+		// Voile adaptatif : mince quand l'encre se lit déjà, plus épais là où elle se perdrait.
+		float own = dot(color, LUMA);
+		float darkest = mix(luma, min(luma, own), DETAIL);
+		float clearest = mix(luma, max(luma, own), DETAIL);
+		float lift = clamp((reading_luma - darkest) / max(1.0 - darkest, 0.05), 0.0, 0.9);
+		float drop = clamp((clearest - night_luma) / max(clearest, 0.05), 0.0, 0.9);
+		float clear_rim = 1.0 - 0.6 * smoothstep(0.35, 1.0, rim) * (1.0 - solidity);
+		vec3 day_color = mix(color, WHITE, max(max(milk, lift), solidity) * clear_rim);
+		vec3 night_color = mix(color, INK, drop * clear_rim) + 0.02 * WHITE;
+		color = mix(day_color, night_color, night);
+		// Le verre prend un peu la couleur de ce qui est derrière.
+		color *= mix(vec3(1.0), ambient / max(luma, 0.08), 0.16);
+		// L'épaisseur se lit par la lumière que le bord détourne : à peine moins ici, un peu plus là.
+		color *= 1.0 - 0.10 * slope;
+		float spread = (depth - bevel * 0.36) / (bevel * 0.30);
+		float caustic = exp(-spread * spread) * smoothstep(0.55, 1.0, -facing);
+		color += ambient * caustic * 0.20;
+#else
+		vec3 color = WHITE;
+		alpha = max(max(0.76, solidity), glow * 0.96);
+		vec3 behind = vec3(0.0);
+		night = empty;
+#endif
+
+		// Verre sombre : sa propre teinte froide, et un volume qui se voit sans rien derrière.
+		if (empty > 0.0) {
+			float up = 0.5 - 0.5 * across;
+			float lit = max(facing, 0.0);
+			float back = max(-facing, 0.0);
+			vec3 deep = mix(vec3(0.050, 0.078, 0.112), vec3(0.125, 0.172, 0.232), up * up);
+			// La paroi : un bord qui s'éclaire, sa face intérieure, la lumière ressortie en bas.
+			float wall = exp(-pow((depth - bevel) / 5.0, 2.0));
+			float pooled = exp(-pow((depth - bevel * 0.45) / (bevel * 0.28), 2.0));
+			float edge_light = slope * (0.20 + 0.36 * lit * lit + 0.22 * back * back);
+			deep += vec3(0.52, 0.70, 0.92) * (edge_light + wall * 0.06 * back * back);
+			deep += vec3(0.40, 0.62, 0.90) * pooled * smoothstep(0.2, 1.0, back) * 0.24;
+			// Le dos bombé prend le jour : une lueur large, haute, sans arête.
+			float crown = exp(-pow((across + 0.66) / 0.30, 2.0)) * smoothstep(bevel * 0.35, bevel, depth);
+			deep += vec3(0.55, 0.72, 0.95) * crown * 0.11;
+			color = mix(color, mix(deep, behind, 0.14), empty);
+			alpha = max(alpha, 0.95 * empty);
+		}
+
+		float level = traits[owner].z;
+		if (level >= 0.0) {
+			// Une vésicule ronde se remplit par le bas, un capillaire de gauche à droite.
+			vec2 half_size = shapes[owner].zw;
+			if (half_size.x < half_size.y * 1.1) {
+				spot = vec2(-spot.y, spot.x);
+				across = clamp(spot.y / half_size.x, -1.0, 1.0);
+			}
+			float wall = min(half_size.y * 0.22, 6.0);
+			float inside = smoothstep(wall - 0.8, wall + 0.8, -closest);
+			float reach = half_size.x - wall;
+			float edge = mix(-reach, reach, level) + 5.0 * across * across - 2.5 - spot.x;
+			float filled = inside * smoothstep(-0.8, 0.8, edge) * step(0.001, level);
+			vec3 deep = liquid * mix(1.0, 0.50, night);
+			color = mix(color, mix(color * liquid, deep, 0.42), filled);
+			color += inside * 0.16 * exp(-edge * edge * 0.6) * step(0.001, level);
+			alpha = max(alpha, filled);
+		}
+
+		float bright = glow * mix(0.46, 0.12, night) * (1.0 - 0.7 * rim) * step(level, 0.0);
+		color = mix(color, WHITE, bright);
+
+		// Liseré : un pixel et quelque, dont l'éclat dépend de l'angle avec la source.
+		float line = 1.0 - smoothstep(0.35, 1.25, abs(depth - 0.8));
+		line *= (0.16 + 0.74 * facing * facing) * smoothstep(0.1, 0.8, length(n));
+		color = mix(color, vec3(1.0), line);
+		alpha = max(alpha, line);
+#if GLASS_LEVEL > 1
+		// Reflet : un trait net et court, juste sous le liseré, qui glisse avec la source.
+		float glint = smoothstep(0.975, 1.0, facing) * (1.0 - smoothstep(0.4, 1.1, abs(depth - 4.0)));
+		color += glint * 0.24;
+#endif
+
+		// Focus : la paroi se double, d'un trait d'encre lisible sur toute teinte de verre.
+		float wall_line = glow * (1.0 - smoothstep(0.45, 1.25, abs(depth - 5.5)));
+		color = mix(color, mix(INK, WHITE, night), wall_line * 0.85);
+
+		color = clamp(color, 0.0, 1.0);
+		total = alpha * cover + shadow * (1.0 - cover);
+		mixed = color * alpha * cover + INK * 0.5 * shadow * (1.0 - cover);
+	}
 	COLOR = vec4(mixed / max(total, 1e-4), total);
 }

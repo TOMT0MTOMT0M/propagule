@@ -539,7 +539,7 @@ func _be_born() -> void:
 	_born_time = 0.0
 	_sound.born()
 	_ring(_at, 1.0)
-	_say("Première inspiration", "L'air entre. Plus rien ne sera pareil.")
+	_say("Première inspiration", "L'air entre. Tu respires hors de l'eau.")
 	_show_caps([])
 	shot_wanted.emit("06c-rupture", 0.28)
 	shot_wanted.emit("06c-naissance", 1.6)

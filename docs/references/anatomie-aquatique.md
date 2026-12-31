@@ -17,6 +17,7 @@ L = longueur du museau à la base de la caudale ; H = hauteur max ; W = largeur 
 
 Chiffres du tableau : [E], sauf ce qui suit.
 - Finesse optimale à volume donné : 4,5 [Mr, [von Mises via Fish](https://www.wcupa.edu/sciences-mathematics/biology/fFish/documents/1991MRDolphin%20swimming.pdf)]. Scombridés : 4,5 (thon) à 8,4 (wahoo) [Mr, [thèse WMU](https://scholarworks.wmich.edu/cgi/viewcontent.cgi?article=4221&context=honors_theses)]. Dauphins et baleines : 3,3 à 8 [Mr, [revue](https://www.academia.edu/76051836/Review_of_Dolphin_Hydrodynamics_and_Swimming_Performance)].
+- **Le 4,5 n'est pas un optimum universel (corrigé le 31/12/2026).** Chez des poissons de récif, la meilleure vitesse soutenue tombe vers 2,8 pour les nageurs de la queue et 6,2 (modèle) pour les nageurs aux pectorales ([PMC3799785](https://pmc.ncbi.nlm.nih.gov/articles/PMC3799785), lu en partie par l'éclaireur). Tirer 2,5 à 6 pour les actifs, et donner deux ou trois silhouettes à chaque niche.
 - Épaisseur max des dauphins : 34 à 45 % de L depuis le bec [Mr, même revue].
 - La section se règle en une ligne : profil fuselé `r(x)` avec max à x=0,4, avant en ellipse (nez arrondi), arrière en courbe **concave** vers le pédoncule [E]. Jamais un cône droit.
 - Pédoncule rapide : plus **large que haut** chez le thon (carènes latérales, plaques) [Mp pour la carène, [Fish fin](https://en.wikipedia.org/wiki/Fish_fin)] ; chez les cétacés au contraire très **haut et étroit** (W/H 0,3-0,5) [E].

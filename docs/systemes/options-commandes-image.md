@@ -1,6 +1,6 @@
 # Options : panneaux « Commandes » et « Image »
 
-État au 22/12/2026. Commits `c4fb662`, `26c2206`. Direction : jeu et interface.
+État au 22/12/2026. Commits `c4fb662`, `26c2206`. Direction : jeu et interface. La caméra du monde ouvert (`world/open_camera.gd`) hérite de `shore/shore_camera.gd` : les réglages du regard y valent aussi.
 
 ## Ce que ça fait
 
@@ -14,9 +14,9 @@ Dans les options (pause, puis « Options »), deux boutons ouvrent ces panneaux.
 | `invert_y_mouse` | inverser haut et bas | non | `shore/shore_camera.gd` |
 | `look_pad_x`, `look_pad_y` | vitesse du regard à la manette | 100 %, 20 à 300 % | `shore/shore_camera.gd` |
 | `invert_x_pad`, `invert_y_pad` | inversions manette | non | `shore/shore_camera.gd` |
-| `dead_move` | zone morte pour avancer | 20 %, 5 à 50 % | `shore/shore_stage.gd` |
+| `dead_move` | zone morte pour avancer | 20 %, 5 à 50 % | `shore/shore_stage.gd`, `world/open_world.gd` |
 | `dead_look` | zone morte pour regarder | 20 %, 5 à 50 % | `shore/shore_camera.gd` |
-| `invert_y_flight` | en vol, pousser en avant fait piquer | non | `shore/shore_stage.gd` |
+| `invert_y_flight` | en vol, pousser en avant fait piquer | non | `shore/shore_stage.gd`, `world/open_moves.gd` |
 | `cell_cursor` | pointeur en cellule : plus haut, la pleine allure vient plus près du corps | 100 %, 20 à 300 % | `game/game_world.gd` |
 
 **Image** : un onglet « Général » puis les effets du paysage, sept lignes par onglet.
@@ -59,7 +59,7 @@ Dans le panneau « Options » lui-même (`godot/ui/options_menu.gd`) : « Volume
 - Jamais essayé à la main. Manette non essayée.
 - Un préréglage choisi efface les réglages d'effet ; fenêtre et netteté restent.
 - La limite d'images, la synchronisation et le plein écran ne s'appliquent que si le joueur les a réglés.
-- Les effets agissent sur le paysage (rive). Leur effet sur les autres scènes : à vérifier.
-- `dead_move` n'est lu que sur la rive ; zone morte du stick en cellule : à vérifier.
-- Volumes et unités : non commités à l'écriture ; l'effet des curseurs de volume n'a pas été vérifié à l'oreille.
+- Les effets agissent sur le paysage : la rive, et le monde ouvert qui en hérite (`world/open_land.gd`). Leur effet sur les autres scènes : à vérifier.
+- `dead_move` est lu sur la rive et dans le monde ouvert ; zone morte du stick en cellule : à vérifier.
+- Volumes : l'effet des curseurs de volume n'a pas été vérifié à l'oreille.
 - Coût en images par seconde de chaque effet : non mesuré.

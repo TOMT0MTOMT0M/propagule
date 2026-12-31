@@ -5,7 +5,7 @@ argument-hint: <vue ou scène> [lieu] [heure] [réglage]
 ---
 
 1. **Choisir l'outil le moins cher qui montre la chose.**
-   - Dans le jeu : `bash scripts/vue.sh <vue> <sortie.png> [--site= --hour= --weather= --quality=]`. Vues nommées : `godot/tools/viewpoint.gd` (une vue de plus = une ligne). Une image pleine qualité par appel, place de capture prise toute seule ; plusieurs vues : une planche en un seul passage. Monde ouvert : `WINDOW_PHOTO_NEED=4000` devant la commande.
+   - Dans le jeu : `bash scripts/vue-monde.sh <toundra, prairie ou foret>[-sol ou -haut] <sortie.png> [--hour= --weather= --quality= --cap=]`. Une image pleine qualité par appel, place de capture prise toute seule ; plusieurs vues : une planche en un seul passage. Monde ouvert : `WINDOW_PHOTO_NEED=4000` devant la commande.
    - Un geste ou un moment du jeu : `bash scripts/tour.sh <dossier> --start=<étape> --seconds=<120 au plus> --shots-full`.
    - Seul, hors du jeu : le banc du métier (`godot/props/_preview.gd`, banc des créatures, scène d'interface).
 2. **Noter d'où vient l'image** : point de vue, lieu, heure, **réglage vidéo**. Dans le nom du fichier ou à côté. Une paire avant/après se prend aux mêmes réglages : une paire en « ultra » ne prouve rien pour « élevé ».

@@ -28,10 +28,10 @@ Suis `docs/technique/echelle-de-preuve.md` : la preuve la moins chère qui répo
 - Ne modifie pas ton arbre pendant qu'une preuve y tourne : elle ne prouverait plus rien. Prépare la suite à côté (page du système, étape suivante dans ton dossier de lot).
 
 - Règle Rust : `cargo test -p <crate>`.
-- Script hors de la rive : `bash scripts/headless-check.sh` (aucune fenêtre).
-- Rive, shader, matériau : `bash scripts/shore-check.sh` (petite fenêtre, profil « preuve »), ou `scripts/tour.sh … --start=<étape> --seconds=<120 au plus>`.
+- Script hors du monde ouvert : `bash scripts/headless-check.sh` (aucune fenêtre).
+- Monde ouvert, shader, matériau : `bash scripts/world-check.sh` (petite fenêtre).
 - Beau, seul : le banc de ton métier (scène isolée, `godot/props/_preview.gd`, banc des créatures).
-- Beau dans le jeu : `bash scripts/vue.sh <vue> <png>`, une image pleine qualité par appel. Il prend sa place de capture tout seul. Groupe tes vues dans un même passage : le chargement coûte plus que l'image.
+- Beau dans le jeu : `bash scripts/vue-monde.sh <lieu> <png>`, une image pleine qualité par appel. Il prend sa place de capture tout seul. Groupe tes vues dans un même passage : le chargement coûte plus que l'image.
 - Tu ne lances NI `verify-commit.sh`, NI un parcours complet, NI une mesure d'images par seconde : la ronde de `dir-technique` s'en charge.
 - **Tu n'attends jamais en boucle.** Si le jeton n'est pas libre au bout de cinq minutes, rends la main : ton correctif, ce qui est prouvé, ce qui reste à prouver. Pas de `sleep` répété.
 - Un test qui échoue seulement parce que la machine est chargée : seule la liste fermée de `docs/technique/echelle-de-preuve.md` est tolérée. Jamais de test retiré ni assoupli pour passer.

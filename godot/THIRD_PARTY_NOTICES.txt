@@ -42,6 +42,11 @@ glam, proc-macro2, quote, unicode-ident (MIT ou Apache-2.0 : MIT retenue)
   Leurs textes de licence ne portent aucune ligne de copyright. Auteurs déclarés : Cameron Hart
   (glam) ; David Tolnay (les trois autres), avec Alex Crichton (proc-macro2).
 
+Quality hashes collection (https://www.shadertoy.com/view/Xt3cDn)
+  by nimitz 2018 (twitter: @stormoid)
+  One function, taken through GodotOceanWaves. MIT header read in three public copies of the
+  shader (31/12/2026) ; the Shadertoy page itself refuses automated reading.
+
 --------------------------------------------------------------------------------
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -254,10 +259,3 @@ Sans avis exigé, cités par égard
 Domaine public, CC0 ou licence équivalente :
 SplitMix64 (Sebastiano Vigna) ; hash-prospector (Christopher Wellons) ; ACES Filmic Tone Mapping
 Curve (Krzysztof Narkowicz) ; textures et plantes de Poly Haven et d'ambientCG.
-
-================================================================================
-Licence à confirmer à la source
-================================================================================
-
-Quality hashes collection, nimitz, 2018 (https://www.shadertoy.com/view/Xt3cDn) : une fonction, reprise
-par GodotOceanWaves. Licence MIT d'après une recherche, page d'origine non lue.

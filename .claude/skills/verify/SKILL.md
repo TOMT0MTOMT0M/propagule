@@ -8,11 +8,11 @@ Règle : **la preuve la moins chère qui répond à la question** (`docs/techniq
 | Lot | Preuve |
 |---|---|
 | Règle Rust | `cargo test -p <crate>` |
-| Script hors de la rive (menu, globe, cellule, éditeur) | `bash scripts/headless-check.sh [--start=…]` |
-| Rive, shader, matériau, paysage | `bash scripts/shore-check.sh`, ou `bash scripts/tour.sh <dossier> --start=<étape> --seconds=<120 au plus>` |
+| Script hors du monde ouvert (menu, globe, cellule, éditeur) | `bash scripts/headless-check.sh [--start=…]` |
+| Monde ouvert, shader, matériau, paysage | `bash scripts/world-check.sh` (décision 291 : la rive ne prouve plus rien) |
 | Beau, seul | le banc du métier (scène isolée, `godot/props/_preview.gd`, banc des créatures, rendu sonore hors ligne) |
-| Beau dans le jeu | `bash scripts/vue.sh <vue> <png>` (pleine qualité, place de capture prise toute seule) |
-| Nuit, aube, portée, changement d'âge | la ronde seule le prouve : dis-le, et lis `out/studio/rondes.log` |
+| Beau dans le jeu | `bash scripts/vue-monde.sh <lieu> <png>` (pleine qualité, place de capture prise toute seule) |
+| Nuit, aube, portée, changement d'âge | aucun parcours automatique ne le prouve depuis la décision 291 : dis « non prouvé en jeu » |
 
 Ce que tu ne lances pas pour un lot : `verify-commit.sh`, un parcours complet, une mesure d'images par seconde. La ronde de `dir-technique` vérifie HEAD avant chaque version jouable ; son verdict est dans `out/studio/rondes.log` et `out/verif/pass-<commit>.txt`.
 

@@ -49,10 +49,10 @@ Toutes rendent une ligne de verdict. Un code de sortie 0 de Godot ne prouve rien
 |---|---|---|
 | Y a-t-il de la place sur la machine ? | `bash scripts/machine.sh` | secondes |
 | Règles Rust | `cargo test -p <crate>` | secondes |
-| Le jeu sans affichage, du menu à la porte de la rive | `bash scripts/headless-check.sh [--start=…]` | 2 min |
-| La rive en petite fenêtre, profil « preuve » | `bash scripts/shore-check.sh [secondes]` | 45 s |
+| Le jeu sans affichage, du menu à la porte du monde ouvert | `bash scripts/headless-check.sh [--start=…]` | 2 min |
+| Le monde ouvert en petite fenêtre | `bash scripts/world-check.sh [secondes]` | 1 min |
 | Un bout du jeu, depuis une étape | `bash scripts/tour.sh <dossier> --start=<étape> --seconds=<120 au plus>` | 2 min |
-| Une image pleine qualité à un point de vue nommé | `bash scripts/vue.sh <vue> <sortie.png> [--site= --hour= --weather= --quality=]` | 30 s |
+| Une image pleine qualité du monde ouvert, à un point de vue nommé | `bash scripts/vue-monde.sh <lieu> <sortie.png> [--hour= --weather= --quality= --cap=]` | 1 min |
 | Un petit objet du monde | `godot --path godot --script res://props/_preview.gd -- <nom>` | secondes |
 | L'état commité entier | `bash scripts/verify-commit.sh [commit]` | 7 à 10 min |
 | Vérification, parcours complet, pose de la DLL, version jouable | `bash scripts/ronde.sh` (`dir-technique` seule) | 15 min |

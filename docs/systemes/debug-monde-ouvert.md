@@ -75,3 +75,11 @@ La liste des raccourcis.
 La DLL n'est pas suivie par git : après fusion, refaire `cargo build --release -p godot_bridge` et copier la DLL dans `godot/addons/propagule/bin/` (ou faire la ronde qui fige la version jouable).
 
 Preuve automatique : `-- --world=open --debug --debug-shots=<dossier>` (ajouter `--debug-keys` pour les vraies touches et la souris, `DEBUG KEYS: PASS` ; `--debug-flight` pour l'essai de vol, `--debug-seed` pour le changement de graine).
+
+## Limites
+
+- Gravier, terre craquelée, cendre, neige et glace ne sont pas dessinés : « Aller au sol… » n'y mène pas (`NOT_DRAWN`, `debug_map.gd`).
+- Pas de nageur pur dans la liste des créatures ; les corps du jeu ne se font pas apparaître dans l'onglet Faune.
+- Régler ou accélérer l'heure n'avance que l'heure : la faim et la soif gardent leur rythme.
+- « Invulnérable » se perd au rechargement ; à grande vitesse, les obstacles peuvent être traversés.
+- Masquer un élément ne change que l'image, jamais la règle.

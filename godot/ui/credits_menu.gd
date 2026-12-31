@@ -30,7 +30,7 @@ const SECTIONS: Array = [
 			["PCG2D et PCG3D", "Mark Jarzynski et Marc Olano, le hasard des images", "MIT"],
 			["PCG", "Melissa O'Neill, le hasard des roches et des sols", "MIT ou Apache 2.0"],
 			["Hash without Sine", "David Hoskins, le grain des sols et de l'eau", "MIT"],
-			["Quality hashes collection", "nimitz, le hasard de la houle", "MIT, à confirmer"],
+			["Quality hashes collection", "nimitz, le hasard de la houle", "MIT"],
 			["hash-prospector", "Christopher Wellons, le hasard de l'ouverture", "domaine public"],
 			["ACES Filmic Tone Mapping Curve", "Krzysztof Narkowicz, la lumière de l'ouverture", "CC0 ou MIT"],
 			["xxHash", "Yann Collet, le semis des sous-bois", "BSD 2 clauses"],

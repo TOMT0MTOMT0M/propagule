@@ -59,4 +59,4 @@ En sortant, la brume volumétrique renaît vide et se remplissait en une demi-se
 - **Grains** : jugés en « élevé », 1080p, lac et mer à 3 m ; jamais vus en « bas », en vasque, au recentrage du monde. Un très gros flocon tout près peut faire penser à un bout de feuille. Coût non mesuré.
 - Pas de rayons, de bulles ni de taches de lumière au fond : seconde version.
 - L'œil n'est jamais à cheval : la caméra saute la surface de 13 cm.
-- Les vasques ont leur réglage, choisi quand l'eau douce est hors de l'étendue de tout lac ; elles ne sont pas encore dans le jeu, donc pas vues.
+- Les vasques ont leur réglage, choisi quand l'eau douce est hors de l'étendue de tout lac ; elles sont dans le jeu ([sol-du-monde.md](sol-du-monde.md)), mais pas encore vues d'en dessous.

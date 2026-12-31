@@ -133,6 +133,7 @@ une mère qui marche a au moins un petit différent d'elle.
 
 ## Limites
 
+- **Rive seulement** : l'écran de choix (`godot/shore/brood_view.gd`) n'est appelé que par `shore_stage.gd`. Dans le monde ouvert, aucune portée.
 - **Les fidèles, à la longue.** Les neuf natures poussent toutes dans un sens : une lignée finit par
   toucher à ses bornes, la dalle et le chapelet les premiers. Au-delà de dix générations, une portée peut
   n'avoir que trois fidèles (vu à la 15e et à la 24e, sur deux des huit petites lignées suivies trente

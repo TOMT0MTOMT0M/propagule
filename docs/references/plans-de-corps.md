@@ -50,7 +50,7 @@ Cuisse = épaisseur de face du haut du membre. Segments = haut / milieu / pied r
 
 ## Ce que la masse change
 
-- **Os** : la circonférence humérus + fémur croît en masse^0,36 (LU, Campione et Evans 2012, pente 2,78 pour la masse sur la circonférence, partie lue de l'article). Plus que la simple homothétie (0,33) : à longueur en masse^0,3 environ (supposé), une bête 1000 fois plus lourde a des pattes à peu près 1,5 fois plus épaisses pour leur longueur.
+- **Os** : la circonférence humérus + fémur croît en masse^0,36 (LU, Campione et Evans 2012, pente 2,78 pour la masse sur la circonférence, partie lue de l'article). Plus que la simple homothétie (0,33) : à longueur en masse^0,3 environ (supposé). **Corrigé le 31/12/2026** : pour une masse × 1000, l'os ne s'épaissit que de 1,08 fois pour sa longueur au fémur et de 1,16 à l'humérus (calculé sur les droites publiées pour 234 espèces, [PMC3403949](https://www.ebi.ac.uk/europepmc/webservices/rest/PMC3403949/fullTextXML)), et non de 1,5. Une bête lourde fait « colonne » par ses pattes plus courtes et plus droites, son pied et sa chair, pas par des os énormes.
 - **Posture** : les grosses se tiennent plus droites ; l'avantage mécanique du membre croît en masse^0,25 (RÉSULTAT DE RECHERCHE seulement, Biewener 1989/2005). Règle codable, estimée : genou 100° vers 1 kg, 135° vers 50 kg, 165° au-delà de 1 t ; pieds raccourcis et colonnes au-delà de 1 t.
 - **Appuis** : environ 60 % du poids sur l'avant chez les mammifères et l'éléphant, moins de 50 % chez lézards et primates (RÉSULTAT DE RECHERCHE).
 

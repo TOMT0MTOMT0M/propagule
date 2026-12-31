@@ -8,6 +8,8 @@
 #   <lieu>-scripts : à l'arrêt, 10 s sous le profileur de scripts du moteur, temps par fonction et par fichier.
 # PERF_PROJECT=<dossier godot> : l'arbre mesuré (défaut out/perf/tree/godot, préparé par perf-ab.sh).
 # PERF_QUALITY=3 (« ultra ») par défaut. Témoin : nommer le lieu deux fois, ou remesurer l'autre commit à la suite.
+# PERF_CPU=1 : mesure du processeur ; attend aussi la fin d'un jeu sans fenêtre déjà parti (leger-token.sh), cinq
+#   minutes au plus. Sans elle, la ligne finale dit CPU SHARED s'il y en a eu un : les temps de carte valent encore.
 # Résultat : out/perf/open/<nom>-<rang>-<lieu>.{csv,log,voisins}, une ligne OPEN par passage, puis les passes.
 set -u; export PYTHONIOENCODING=utf-8
 cd "$(dirname "$0")/.."
@@ -40,6 +42,16 @@ for place in ${PLACES//,/ }; do
   esac
   rm -f "$OUT/$run".*
   window_token_take_all "perf-open $run (au calme)" 300
+  # Les deux places tenues, aucun jeu sans fenêtre ne part plus ; ceux d'avant finissent.
+  waited=0
+  while [ "${PERF_CPU:-0}" = 1 ] && [ "$waited" -lt 300 ]; do
+    busy=
+    for f in out/studio/leger-*.lock/pid; do
+      pid=; read -r pid 2>/dev/null < "$f"; [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && busy=1
+    done
+    [ -n "$busy" ] || break
+    sleep 5; waited=$((waited + 5))
+  done
   python scripts/debug-sink.py 6017 "$OUT/$run.json" >"$OUT/$run.sink" 2>&1 & SINK=$!
   ( while sleep 3; do echo "$(date +%T) $(wmic process where "name='Godot_v4.8-stable_win64.exe'" get CommandLine 2>/dev/null | grep -i godot | grep -vc -e '--headless') $(wmic cpu get loadpercentage 2>/dev/null | tr -dc '0-9\n' | grep . | head -1) $(nvidia-smi --query-gpu=temperature.gpu,clocks.gr --format=csv,noheader,nounits)"; done > "$OUT/$run.voisins" ) & WATCH=$!
   timeout "${PERF_TIMEOUT:-240}" "$GODOT" --path "$PROJECT" --resolution 1920x1080 --remote-debug tcp://127.0.0.1:6017 -- \

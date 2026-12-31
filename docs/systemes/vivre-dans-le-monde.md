@@ -30,7 +30,7 @@ Lancer : `godot --path godot -- --world=open --seed=1`. Code : `godot/world/open
 - **Action** (E, ou X à la manette), maintenue : manger, boire, dormir, avec les gestes de la rive.
 - **Plantes** : semées à 90 m autour du joueur ; une plante vidée disparaît, et revient quand la règle la fait repousser. Le semis se fait sur un fil du pont : `open_life.gd` lui dit la liste des carrés voulus (`WildSim.sow`), du plus proche au plus lointain, et en dessine un par image quand il est prêt (`WildSim.plants`, `null` en attendant). Un carré ne se mange qu'une fois rendu par `plants` : on ne mange que ce qui est dessiné. Une liste neuve, un corps reposé ailleurs, un recentrage ou une autre vie jettent ce que le fil préparait. `plants` sème encore sur place un carré que `sow` n'a pas demandé (changement de corps du menu de debug, ou fil mort). Un carré qui tarde ne retient pas les suivants ; à l'ouverture, si rien n'arrive pendant 5 s, on entre sans les plantes qui manquent, avec une erreur au journal. Le fil est attendu à la libération de `WildSim` : un carré, ou un palier de la recherche d'eau.
 - **Eau** : lacs et vasques, ceux que l'on voit. La bouche cherche l'eau dessinée devant elle, puis tout autour du corps, aussi loin que la règle le fait boire (`open_table.gd`) ; sans eau dessinée, aucun geste. Un nageur boit juste sous sa bouche, sans bouger ni s'enfoncer ; un corps trop haut perché pour toucher l'eau en flottant (les échasses) boit au son seul. À distance égale, la bouche va du côté du repère. `tick` dit l'eau que la bouche atteint (`water` : 0 rien, 1 douce, 2 croupie, 3 salée). Le repère « Eau » vise un point où l'on boit : le bord de la vasque, côté berge douce (`Basin::bank`), ou le bord du lac à 6 m près, sous 5 à 15 cm d'eau, où tout corps a pied. Du milieu d'un lac, en vol ou en plongée, il vise la rive la plus proche, jamais le large ; à la nage, « Boire » est proposé et il s'efface. Il ne change d'eau que pour une autre bien plus proche, comme de plante. La recherche (`seek_water`, puis `spring`) se fait sur le fil du semis, jamais sur celui du jeu, à 250, 500 et 1 000 m, puis de 500 en 500 jusqu'à 4 000 m, bornée par le lac déjà trouvé ; le repère garde son but en attendant. Elle va par petits bouts, entre deux carrés à semer : huit cercles autour d'un nageur, les vasques d'un carreau de 128 m ; ce découpage ne change pas la réponse. **La berge** (`seek_shore`, puis `shore`) se cherche de même, avant l'eau : la plus proche où l'on a pied, quelle que soit l'eau, pour la noyade. L'écran ne s'en sert pas encore. Si le fil meurt, `spring` rend `false`, et l'écran relance la recherche à la seconde suivante, sur un fil neuf.
-- **Jour et nuit** : le soleil va d'est en ouest, la nuit est celle de la rive (lune, sans ciel de nuit propre).
+- **Jour et nuit** : le soleil va d'est en ouest, la nuit a son ciel et sa lune ([nuit-du-monde-ouvert.md](nuit-du-monde-ouvert.md)).
 - **Couvert** : un arbre à moins de 2,4 m (`SHADE`). La réponse se lit dans les troncs déjà rangés autour du corps (`open_trunks.gd`, `shelters`) et reste celle des bois ; liste vieillie ou tronc à 5 cm de la limite : les bois sont interrogés.
 - **Gîte de naissance** : posé sur le sol sec le plus plat, de 7 à 25 m du lieu de naissance (`WildSim.den_site`). Racines, ou glace sur la banquise.
 - **Mort** : voile, cause, puis l'action pour se relever au gîte. Une bête est dite par son nom si `HerdSim.body` le donne (`name`), « bête » sinon, puis par ses pattes et son poids.
@@ -105,7 +105,7 @@ Manque :
 - **Preuves** : `godot/game/save_safety_proof.gd` (pannes, sans affichage), `SAVE SAFETY: PASS` ; `godot/game/world_passage_proof.gd` (vraies touches, menu compris), `PASSAGE: PASS`.
 - **Limites** : les réserves au départ que promet La Trame (étoffe non dépensée) ne valent que sur la rive ; les dépôts de la Strate gagnés au passage ne sont pas annoncés ; une machine sans calcul graphique revient au menu sans explication.
 
-Manque en jeu : creuser une racine n'a pas de geste, boiterie sans animation propre, ciel de nuit, météo (toujours clair).
+Manque en jeu : creuser une racine n'a pas de geste, boiterie sans animation propre. La pluie se voit ([pluie-du-monde-ouvert.md](pluie-du-monde-ouvert.md)), mais la vie n'en sait rien : pour elle, il fait toujours sec (`open_life.gd`, `_senses`).
 
 ## Pour le pont
 
@@ -241,7 +241,7 @@ Les points tirés qui manquent d'eau ne sont pas listés un par un.
 - Une version du jeu d'avant la clé `planet` ne la connaît pas : elle rouvre une vie de la planète neuve à sa place, qui peut y être sous l'eau, et une vie sans lignée qu'elle récrit repasse ensuite pour une vie de la planète 7.
 - Un couvert arrête la pluie ici ; sur la rive, elle mouille même dessous.
 - La chaleur n'accable qu'à partir du troisième jour et l'eau croupie qu'au deuxième, même pour qui naît au désert : ce sont les jours de la rive.
-- Hors de ces lots : pont et scène (V4), forme des plantes, flaques (la carte n'en a pas), étoffe non dépensée de la Trame (`Shore::stock`), abris du monde, météo.
+- Hors de ces lots : pont et scène (V4), forme des plantes, flaques (celles de la pluie sont dans l'image seulement), étoffe non dépensée de la Trame (`Shore::stock`), abris du monde, effet de la météo sur la vie.
 
 ## Pas prouvé
 

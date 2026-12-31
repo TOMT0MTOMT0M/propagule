@@ -20,6 +20,7 @@ Sans fenêtre (`--headless`), Godot ne dessine rien : ni captures, ni shaders co
 | `smoke.sh` | compilation du pont et scène de fumée | non | oui | `SMOKE: PASS` ou `FAIL` |
 | `tour.sh` | tout le jeu, du menu au monde ouvert ; avec `--start=creature`, l'ancienne rive jusqu'à l'aube | oui | non | `TOUR: PASS` ou `FAIL` |
 | `world-check.sh` | le monde ouvert, 12 s sans erreur, en petite fenêtre | oui | non | `WORLD-CHECK: PASS` ou `FAIL` |
+| `vue-monde.sh` | une image du monde ouvert, lieu, heure et temps fixés, comparable d'un lancement à l'autre | oui | non | `VUE-MONDE: PASS <image>` ou `FAIL` |
 | `rust-tests.sh` | tous les tests Rust, une fois chacun, de front | non | non | `RUST-TESTS: PASS` ou `FAIL` |
 | `tests-longs.sh` | les tests `#[ignore]`, par morceaux de 5 min : [Tests longs](#tests-longs--tests-longssh-27122026) | non | non | `TESTS-LONGS: PASS`, `FAIL` ou `PARTIAL` |
 | `net-test.sh` | réseau, **à la main** (hors de `verify.sh` depuis le 23/12) | non | non | `NET: PASS` ou `FAIL` |
@@ -63,7 +64,7 @@ Il vérifie **ce qui est commité**. Un fichier à moitié écrit par quelqu'un 
 
 Il rend le commit vérifié, la ligne de `verify.sh`, puis `verify-commit: commit <sha>, code <n>`.
 
-Depuis le 22/12/2026 au soir, `verify-commit.sh` ajoute après `verify.sh` un **contrôle court de la rive** (`scripts/shore-check.sh`, environ une minute, avec fenêtre) : le vrai jeu lancé sur la rive avec le pilote automatique, arrêté à la première ligne `ERROR:`, `SCRIPT ERROR` ou `SHADER ERROR`, réussi après 20 s de rive sans erreur. Son échec rend `VERIFY: FAIL (scripts/shore-check.sh)` et aucun `pass-<commit>.txt`. Raison : le lot d'herbe `503acc6` passait la fumée et écrivait une erreur par image sur la rive. La fenêtre attend la fin d'une mesure (`out/studio/perf.lock`) ; `VERIFY_SHORE=0` pour s'en passer. Seul : `bash scripts/shore-check.sh [secondes]`, depuis la racine de l'arbre à éprouver.
+`verify-commit.sh` ajoute après `verify.sh` un **contrôle court du monde ouvert** (`scripts/world-check.sh`, avec fenêtre) : le vrai jeu, arrêté à la première ligne `ERROR:`, `SCRIPT ERROR` ou `SHADER ERROR`, réussi après 12 s sans erreur. Son échec rend `VERIFY: FAIL` et aucun `pass-<commit>.txt`. Raison : le lot d'herbe `503acc6` passait la fumée et écrivait une erreur par image. `VERIFY_WORLD=0` pour s'en passer. Seul : `bash scripts/world-check.sh [secondes]`, depuis la racine de l'arbre à éprouver. Le contrôle de la rive (`shore-check.sh`), joué là depuis le 22/12, en est retiré (décision 291).
 
 ## `figer-jouable.sh` : la version jouable à part
 
@@ -104,7 +105,7 @@ PROPAGULE_BRIDGE_PROFILE=debug bash scripts/smoke.sh    # pont en debug
 
 Il compile `godot_bridge` (release par défaut : en debug, la peau et le motif sont bien plus lents), copie la bibliothèque, importe le projet, lance la scène. Logs : `out/import.log` et `out/smoke.log`. Il exige `SMOKE: PASS` et aucune ligne d'erreur.
 
-Il ne va pas jusqu'à la rive : utiliser `tour.sh`.
+Il s'arrête à la porte du monde ouvert : pour y entrer, `world-check.sh`.
 
 ## `tour.sh` : le parcours complet
 
@@ -194,13 +195,13 @@ La liste complète est en tête de `godot/game/game.gd` et dans la [spec 010](..
 
 ## Ronde de nuit et relevé (23/12/2026)
 
-- `bash scripts/ronde.sh` : vérifie HEAD (`verify-commit.sh`, contrôle de rive compris), joue dans `out/ronde/tree` le parcours complet, du menu au monde ouvert, puis celui de l'ancienne rive jusqu'à l'aube (`RONDE_RIVE=0` saute le second) (graine 2882, toujours la même partie ; `RONDE_SEED=<n>` pour une autre), puis seulement si tout passe pose la DLL (`install-bridge.sh`) et fige ce commit dans `out/jouable` (`figer-jouable.sh <commit>`). Une ligne par ronde dans `out/studio/rondes.log` ; captures du parcours dans `out/studio/tour-<commit>/`.
+- `bash scripts/ronde.sh` : vérifie HEAD (`verify-commit.sh`, contrôle du monde ouvert compris), joue dans `out/ronde/tree` le parcours complet, du menu au monde ouvert, puis celui de l'ancienne rive jusqu'à l'aube (`RONDE_RIVE=0` saute le second ; c'est ainsi qu'elle se lance depuis la décision 291) (graine 2882, toujours la même partie ; `RONDE_SEED=<n>` pour une autre), puis seulement si tout passe pose la DLL (`install-bridge.sh`) et fige ce commit dans `out/jouable` (`figer-jouable.sh <commit>`). Une ligne par ronde dans `out/studio/rondes.log` ; captures du parcours dans `out/studio/tour-<commit>/`.
 - `bash scripts/releve-commits.sh <révision>` : commits de code arrivés depuis cette révision sans documentation dans le même commit ou sans preuve `out/verif/pass-<commit>.txt` (décision 89). `dir-technique` reporte chaque ligne dans le tableau de la direction concernée.
 - `bash scripts/perf-bench.sh <nom> [--bench=1,2] [--cuts] [--passes]` : le verrou `out/studio/perf.lock` n'existe plus (consigne de Tom, 0 h 20). `PERF_CALM=1` attend une carte libre et rejette un passage pollué (mesure finale) ; sans lui, le passage part tout de suite. `--passes` donne le temps de carte de chaque passe du moteur (lignes `PASS`) : les repères du moteur n'existent qu'avec un débogueur branché, `scripts/debug-sink.py` en tient lieu.
 - `JOUER.cmd` (racine du dépôt) : lance `out/jouable` et écrit la console du jeu dans `out/console/jeu-<date>.log` ; `JOUER.cmd travail` lance l'arbre de travail.
 - `scripts/tour.sh` : le parcours complet est réservé à la ronde. Tout autre appel est court (`--start=<étape> --seconds=<120 au plus>`, sinon `TOUR: REFUSED`) et rend `TOUR: PARTIAL` ou `TOUR: FAIL`. Il prend la place de fenêtre longue (`scripts/window-token.sh`) et joue avec **une sauvegarde et des réglages à part** (`out/studio/tour-appdata`, `-2` pour la seconde place) : la partie et les réglages de Tom ne sont ni lus ni touchés ; `TOUR_OWN_SAVE=0` pour l'ancien comportement.
 - **Vérifications fusionnées** : si une vérification d'un commit plus récent qui contient le tien tourne ou attend déjà, `verify-commit.sh` sort tout de suite avec `VERIFY: PENDING (couvert par <commit>)`, code 3. **Ce n'est pas un PASS** : relancer la même commande plus tard, elle répond aussitôt dès qu'un PASS couvre le commit. L'attente du verrou affiche chaque minute le commit en cours et depuis quand ; un verrou dont le porteur est mort est repris.
-- **Un lot se prouve dans un arbre à part, pas dans l'arbre commun** plein de travail non commité des autres directions : `git worktree add --detach out/essaim/<direction>/arbre <commit>`, copie de `godot/addons/propagule/bin/godot_bridge.dll` et de `godot/.godot` depuis l'arbre principal (recette de `scripts/perf-ab.sh`, fonction `put`), puis `bash scripts/tour.sh` ou `bash scripts/shore-check.sh` depuis cet arbre. Ou, plus simple : commiter, puis `bash scripts/verify-commit.sh` (contrôle de rive compris).
+- **Un lot se prouve dans un arbre à part, pas dans l'arbre commun** plein de travail non commité des autres directions : `git worktree add --detach out/essaim/<direction>/arbre <commit>`, copie de `godot/addons/propagule/bin/godot_bridge.dll` et de `godot/.godot` depuis l'arbre principal (recette de `scripts/perf-ab.sh`, fonction `put`), puis `bash scripts/world-check.sh` depuis cet arbre. Ou, plus simple : commiter, puis `bash scripts/verify-commit.sh` (contrôle du monde ouvert compris).
 
 ## Tom joue : rien ne part (26/12/2026)
 
@@ -282,7 +283,7 @@ Cinq copies au plus par direction : le script donne le compte, il ne bloque pas.
 
 | Usage | Taille | Comment |
 |---|---|---|
-| Preuve fonctionnelle : contrôle de rive de `verify-commit.sh` (`shore-check.sh`), `tour.sh` quand on ne lit que le verdict | **480×270, par défaut** | rien à faire ; `SHORE_CHECK_SIZE=1920x1080` ou `TOUR_SIZE=…` pour changer |
+| Preuve fonctionnelle : contrôle du monde ouvert de `verify-commit.sh` (`world-check.sh`), `tour.sh` quand on ne lit que le verdict | **480×270, par défaut** | rien à faire ; `WORLD_CHECK_SIZE=1920x1080` ou `TOUR_SIZE=…` pour changer |
 | Captures à regarder ou à montrer à Tom | 1080p | `bash scripts/tour.sh <dossier> --shots-full` |
 | Mesure de performance | 1080p, seule, jamais en petit | `perf-bench.sh` (inchangé) ; `tour.sh … --perf=<fichier>` repasse tout seul en 1080p |
 

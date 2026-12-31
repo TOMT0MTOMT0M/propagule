@@ -64,10 +64,30 @@ Sans rien à réfracter (l'espace autour du globe), le verre ordinaire devient u
 
 - **Seule**, quand ce qui est juste derrière le centre du corps de verre est presque noir (luminance sous 0,06, lue autour d'un seul point ; en fondu de 0,03 à 0,09 quand l'encre est déjà claire) et que la densité est sous 0,9. Vaut pour tous les verres (`shaders/ui/glass.gdshader` et `ink.gdshader`).
 - **Forcée** : `caption.set_dark(true)`, quel que soit le fond. Utilisée par le voile de mort (`game/death_veil.gd`).
-- Sur le globe, le titre bascule seul ; la légende du bas reste un cadre noir (la planète touche son centre). Il faut `title.set_dark(true)` et `foot.set_dark(true)` dans `globe/globe_proof.gd` : pas encore fait.
+- Sur le globe, le titre, la légende du bas et l'attente sont forcés (`set_dark(true)`, `globe/globe_proof.gd`) : la planète touche le centre de la légende, qui ne basculait pas seule.
 - En qualité « Minimal » (pas de copie d'écran), seule la variante forcée existe.
 
 Essai : `godot --path godot --windowed --resolution 1920x1080 res://ui/glass_dark_proof.tscn -- --out=<png> [--quality=0|1|2]`.
+
+## Ce que le verre dessine
+
+Moins de pixels dessinés (lot J1, 31/12), image inchangée à l'œil mais pas au bit près (écarts plus bas). Surface dessinée, relevée dans le monde ouvert à 1080p, « élevé » :
+
+| Écran | Avant | Après |
+|---|---|---|
+| jauges, réserves pleines | 153 560 px | 128 344 px |
+| jauges, une réserve à 35 % | 2 171 728 px | 177 624 px |
+| jauges, une réserve à 12 % | 2 195 412 px | 212 124 px |
+| options | 1 200 808 px | 1 095 832 px |
+| pause | 243 400 px | 229 000 px |
+
+- **Un rectangle par groupe de vésicules voisines** (`glass_body.gd`, `_patches`) : chaque vésicule élargie de `Membrane.BLEED`, fusionnée avec celles qu'elle touche. Deux rectangles ne se superposent jamais, sinon l'ombre et le verre se mélangeraient deux fois. Une vésicule en bas à gauche et une en haut à droite ne couvrent donc plus tout l'écran.
+- **Rien de visible, rien de dessiné** : une pastille vide ne laisse plus un carré invisible de 120 px, ni ne demande la copie d'écran.
+- `_bounds`, le rectangle qui couvre tout, ne sert plus qu'à placer le point de mesure (`probe`).
+- **L'écran n'est lu que sous le verre** : autour, le shader ne calcule que l'ombre.
+- **Réglages** : seul un changement de taille de texte réécrit le thème ; un cran de sensibilité le réécrivait huit fois et prévenait tous les contrôles.
+- **Jauges du monde** (`shore/shore_hud.gd`) : le cadran a son propre nœud (`_sky`, clé `_sky_key`), les anneaux le leur (`_face`, clé `_face_key`). Un anneau qui baisse ne redessine plus le cadran et ses deux textes : script des jauges, dessins compris, de 0,22 à 0,18 ms par image avec une réserve sous 40 %, de 0,51 à 0,34 ms sous 15 % (monde ouvert, machine partagée). Ce qu'on ajoute à un dessin s'ajoute à sa clé, sinon il ne se redessine pas.
+- **Écart d'image** : 1 sur 255 en quelques dizaines de points du bord du verre ; 5 au plus avec trois anneaux, 10 au plus sur 34 points pendant la demi-seconde où un anneau paraît, la nuit. Le bord se calcule depuis les coins du rectangle dessiné ; l'ancien verre variait déjà de 1 à 2 au cadran dès qu'un anneau paraissait.
 
 ## Polices et tailles
 
@@ -98,4 +118,6 @@ Choisir une variation de thème (`theme_type_variation`), jamais un fichier de p
 - Parcours automatique seulement, pas joué à la main. Le `juge` n'a pas été lancé.
 - Coût du verre ajouté sur la rive : non mesuré. [hud-membrane.md](../perf/hud-membrane.md) est périmé.
 - Textes du globe et de l'ouverture : tous les écrans ne sont peut-être pas passés au thème (à vérifier).
-- Verre sur fond sombre : non commité à l'écriture ; coût non mesuré ; `juge` non lancé.
+- Lot J1 : gain en millisecondes de carte graphique non mesuré ; `juge` : passe, rien de visible à taille réelle ; un anneau qui naît n'a pas été vu en mouvement, ni les écrans hors des paires (repas, annonces, cellule, globe).
+- Changer un réglage remet à nu le verre dense des menus ouverts (`Settings.put` appelle `Membrane.set_contrast`, qui efface la densité posée par `steady()`). Défaut d'avant le lot J1, non corrigé.
+- Verre sur fond sombre : coût non mesuré ; `juge` non lancé.

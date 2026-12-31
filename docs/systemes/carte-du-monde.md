@@ -111,7 +111,7 @@ Ce qui reste cher : les ravines, environ la moitié d'un point sur un versant ra
 
 - La Mare de Fonte est vers −6 °C, pas à 0 °C : le biome glace s'arrête à −10,7 °C, et le lieu doit être à 300 m d'un glacier.
 - Aucune côte volcanique froide n'a de fond de 25 m à moins de 580 m : aux Cheminées, l'eau profonde (40 m) est à 1,2 km au plus.
-- Dans le jeu, seul le ruban (spec 020, `--world=open`) la lit.
+- Dans le jeu, la lisent le monde ouvert (spec 020, `--world=open`), le globe « Où naître ? » et l'ouverture (`godot/satellite/planet_data.gd`) ; la rive, non.
 - Une mer fermée est `Water::Sea`, au niveau 0 ; la banquise est `Water::Sea` avec une altitude positive.
 - Près d'un chemin garanti, la découpe fine de la côte s'efface.
 - La dérive se fait en un pas : pas d'érosion ni de sédiments au fil du temps, et une plaque qui tourne garde sa forme.
@@ -123,7 +123,6 @@ Ce qui reste cher : les ravines, environ la moitié d'un point sur un versant ra
 - **Planète 8 et vies déjà commencées** : elles reprennent toutes à leur lieu de naissance. Les espèces de leur lignée peuvent changer de région ou d'allure, car la faune se tire des provinces de la carte.
 - Un lieu voit son sujet au-dessus du sol nu : les arbres ne sont pas ouverts le long de la ligne. Seuls les 25 m autour de la naissance sont libres.
 - Aucun cratère ne tient l'eau, et les coulées ne changent que le biome, pas le relief.
-- Le globe du menu (`godot/globe`) montre encore la vraie Terre : il ne lit pas cette carte.
 - Sur le sol fini, au pas de 3 m, 3,0 à 7,5 % des terres dépassent 40° et 2,5 à 5,9 % sont entre 38 et 45° (le plus sur la graine 2, la plus montagneuse). Presque tout vient des ravines des versants raides, déjà là avant les parois. La bande de 38 à 45° n'est évidée que sur les parois.
 - Détour d'une paroi, cherché dans un carré de 480 m, graines 1 à 20 : trouvé 548 fois sur 555 entre deux places où l'on tient debout ; une fois, la paroi seule le ferme. Les six autres manquent aussi sans paroi : surtout de longues gorges de montagne. Entre deux points fixes, à 48 ou 64 m du tracé, il manque plus souvent, car un bout tombe parfois sur le flanc d'une ravine.
 - Falaises littorales, mesas, cirques et auges : pas encore. Une paroi n'a ni surplomb ni blocs posés.

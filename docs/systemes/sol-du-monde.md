@@ -9,7 +9,7 @@ Le « ruban » : un sol nu et continu sur lequel on court sans arrêt ([spec 020
 - Le relief large est la carte du monde de la [spec 017](../specs/017-monde-ouvert.md) (`WorldMap`, 1,6 s, calculée sur un des fils). `DraftRelief` ne sert plus qu'aux tests du détail.
 - **Son** : `open_world._listen` demande la place deux fois par seconde (`WorldGround.heard`), suit le corps à chaque image et sonne chaque patte selon le sol ([monde-ouvert.md](../son/monde-ouvert.md)).
 - La mer (`open_sea`) est un simple plan au niveau 0 qui suit le joueur et file jusqu'à l'horizon ; hors du sol dessiné, la nappe est peinte en terre où la carte du monde en a ([eau-qui-reagit.md](eau-qui-reagit.md), « La mer ») ; le corps y patauge et y nage comme sur la rive. Pas encore de rivières : seules leurs vasques se voient (plus bas).
-- On naît à La Mare de Fonte, là où la carte de la graine la place, sur la terre ferme et presque plate la plus proche (`home_mm`). Sauvegarde version 3, écrite toutes les 45 s et à la sortie : une place d'une carte plus ancienne est oubliée.
+- On naît à La Mare de Fonte, là où la carte de la graine la place, sur la terre ferme et presque plate la plus proche (`home_mm`). Sauvegarde version 4 (`SAVE_VERSION`), écrite toutes les 45 s et à la sortie : une place d'une carte plus ancienne est oubliée.
 - `WorldGround` (`crates/godot_bridge/src/world_ground.rs`) sert les morceaux à Godot : une file à rangs, quatre fils au plus, arrêtés et attendus quand l'objet est libéré. Le contrat est dans la spec 020.
   - **Cartes des morceaux** : les tableaux de l'anneau moyen sont resservis d'un morceau à l'autre ; ceux de l'anneau fin sont neufs à chaque fois, car Godot les garde : les resservir ne rapportait rien et ralentissait ceux de l'anneau moyen.
 
@@ -173,21 +173,20 @@ Ce qu'il reste sous 33,3 ms pour les arbres, l'herbe et la faune (courses de 4 0
 
 ## Limites
 
-- En glissade, le corps descend à petits pas, une patte en l'air à la fois : le squelette ne connaît pas la glissade, rien ne dérape à l'image. `footing()` donne `sliding` et `slide` à qui l'animera.
+- En glissade, le corps descend à petits pas, une patte en l'air à la fois. La pose de glissade est dans `creature_mesh/src/rig/slide.rs` ([pentes.md](pentes.md)).
 - Un versant de 44° bosselé retient un corps posé sur un ressaut (vu une fois à 43,7° sous lui, immobile) : l'appui compte la pente la plus douce des deux côtés. Versants lisses de plus de 45° pas essayés en jeu.
 - Rien n'est essayé manette en main ; ni saut contre une paroi, ni chute en descente raide, ni marche dans l'eau avec la règle.
 - Recentrage : SDFGI repart de zéro dans une seule image (+12 ms). Le moteur ne permet ni de le décaler ni de l'étaler ; avec un décor plus lourd, cette image passera au-dessus de 33,3 ms.
 - Par salves d'une demi-seconde, FSR 2 et la profondeur de champ coûtent jusqu'à quatre fois plus (+4 ms), à des endroits différents d'une course à l'autre. Cause non trouvée.
 
 - Aspect vu par le `juge` sur la vraie carte : 4,5/10, relief jugé moins bon que l'actuel (détail dans `docs/studio/dir-technique.md`). Faibles : plaine trop uniforme, vert du sol trop vif, horizon vide (pas d'anneau lointain) ; au massif, vu en images ombrées seulement, ravines « en plume » et plateaux trop lisses.
-- Le squelette du corps se calcule en GDScript : `BodyRig` ne sait pas changer d'origine, il faudrait un `BodyRig.shift`.
 - Lieu fixé à `low_streets` ; ronds de pluie et croûte de sel ne sont pas périodiques.
 - Beaucoup de fuites à la fermeture (1 560 objets), pas cherchées.
-- Sols : seules les côtes ont le leur ; l'intérieur attend l'étape 2. La carte du monde, elle, ne se calcule qu'une fois par graine : `WorldGround` et `PlanetMap` tiennent la même (`one_world.rs`). La dernière demandée reste en mémoire même quand plus personne ne la tient (65 Mo) : le globe la rend avant la cellule, et le monde ouvert la refaisait en entier, 8 à 17 s selon la charge de la machine. Une autre graine la remplace. Elle ne survit pas au jeu : « Continuer » après une fermeture la recalcule.
+- Sols : les côtes et l'intérieur ont le leur (`soil_maps`, plus haut). La carte du monde, elle, ne se calcule qu'une fois par graine : `WorldGround` et `PlanetMap` tiennent la même (`one_world.rs`). La dernière demandée reste en mémoire même quand plus personne ne la tient (65 Mo) : le globe la rend avant la cellule, et le monde ouvert la refaisait en entier, 8 à 17 s selon la charge de la machine. Une autre graine la remplace. Elle ne survit pas au jeu : « Continuer » après une fermeture la recalcule.
 - Lacs : la rive n'a qu'une bande de vase, la même partout ; pas de plage ni de galets à elle (les sols de côte ne connaissent que la mer), pas de végétation d'eau ni de gel. Au-delà du sol fin, la bande est au pas de 1,5 m : sur une rive raide, l'herbe y revient d'un point au suivant. Un nuage reflété peut avoir un bord vertical net : c'est celui du nuage, que l'on retrouve dans le ciel en levant l'œil d'autant (`--lake-eye=27976,8300,80,90,-15/27976,8300,80,90,25`, lac 0), pas un défaut de l'eau. Un rayon caché longtemps par un feuillage proche rend sa teinte, même là où il irait au ciel. Un bras qui sort d'un lac descend sans courant ni écume.
 - Mer sans vagues ; elle ne reflète pas les rives. Le sol, lui, s'arrête toujours entre 768 et 1 536 m du joueur : au-delà, une terre est peinte à plat au niveau de la mer, sans relief ni arbres : ni colline ni montagne à l'horizon.
 - Humidité, roche, occlusion et taches reprennent les formules de `glsl_terrain.gd` ; leurs valeurs n'ont pas été comparées à celles du jeu actuel.
-- Arbres : rien au-delà de l'anneau moyen ; pas de collision ; sol sans racines ni herbe sous le couvert. Détail : [sur-le-ruban.md](../monde/arbres/sur-le-ruban.md). Les tableaux de coût ci-dessus datent d'avant les arbres.
+- Arbres : rien au-delà de l'anneau moyen ; les troncs arrêtent le corps ([collisions-du-decor.md](collisions-du-decor.md)), pas les arbustes ; sol sans racines ni herbe sous le couvert. Détail : [sur-le-ruban.md](../monde/arbres/sur-le-ruban.md). Les tableaux de coût ci-dessus datent d'avant les arbres.
 - Pas prouvé : absence d'éclair sur un film.
 
 Empreintes, sols marquables et glissades : [empreintes.md](empreintes.md).

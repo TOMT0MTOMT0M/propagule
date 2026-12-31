@@ -13,7 +13,12 @@ const PRESS_KICK := -26.0
 var _followed: Array[Dictionary] = []
 var _shapes := PackedVector4Array()
 var _traits := PackedVector4Array()
+## Tout ce que le corps couvre : ne sert qu'au point de mesure.
 var _bounds := Rect2()
+## Ce qui est dessiné : un rectangle par groupe de vésicules voisines, jamais deux l'un sur l'autre.
+var _patches: Array[Rect2] = []
+## Rectangles bruts des vésicules visibles, repris d'une image à l'autre sans rien allouer.
+var _areas: Array[Rect2] = []
 var _ink: ShaderMaterial
 var _lead: Node2D
 var _probe := Vector2(-1.0, -1.0)
@@ -21,6 +26,7 @@ var _probe := Vector2(-1.0, -1.0)
 
 func _init() -> void:
 	material = Membrane.make_material()
+	_areas.resize(MAX_SHAPES)
 
 
 ## Réglages du verre : voir les `uniform` de `glass.gdshader`.
@@ -89,7 +95,8 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	draw_rect(_bounds, Color.WHITE)
+	for patch in _patches:
+		draw_rect(patch, Color.WHITE)
 
 
 func _find(control: Control) -> Dictionary:
@@ -146,6 +153,7 @@ func _refresh() -> void:
 		shapes[count] = Vector4(middle.x, middle.y, half.x, half.y)
 		traits[count] = Vector4(corner, clampf(focus, 0.0, 1.0), state["level"], bulge)
 		bounds = area if count == 0 else bounds.merge(area)
+		_areas[count] = area
 		count += 1
 	if shapes == _shapes and traits == _traits:
 		return
@@ -154,7 +162,24 @@ func _refresh() -> void:
 	material.set_shader_parameter("shape_count", count)
 	material.set_shader_parameter("shapes", shapes)
 	material.set_shader_parameter("traits", traits)
-	bounds = bounds.grow(Membrane.BLEED)
-	if bounds != _bounds:
-		_bounds = bounds
+	_bounds = bounds.grow(Membrane.BLEED)
+	var patches: Array[Rect2] = []
+	for i in count:
+		_add_patch(patches, _areas[i].grow(Membrane.BLEED))
+	if patches != _patches:
+		_patches = patches
 		queue_redraw()
+
+
+## Fusionne `patch` avec ceux qu'il touche, puis le résultat avec les autres, jusqu'à ce que plus
+## rien ne se touche : deux rectangles superposés mélangeraient deux fois le verre.
+static func _add_patch(patches: Array[Rect2], patch: Rect2) -> void:
+	var i := 0
+	while i < patches.size():
+		if patches[i].intersects(patch, true):
+			patch = patch.merge(patches[i])
+			patches.remove_at(i)
+			i = 0
+		else:
+			i += 1
+	patches.append(patch)

@@ -2,7 +2,21 @@
 
 Périmètre d'écriture : `godot/landscape/**` (dont `cover.gd`), `godot/weather/**`, `godot/snow/**`, `godot/opening/**`, `godot/globe/**`, `godot/abyss/**`, `godot/props/**`, rendu de la cellule. Charte : [README.md](README.md). Historique : [archives/dir-monde-2212.md](archives/dir-monde-2212.md).
 
-## Où en est la direction (27/12, 9 h 20, journée arrêtée) : lire ceci d'abord
+## Campagne « ultra » (31/12/2026) : lire ceci d'abord
+
+Optimisation seulement, dans le monde ouvert seulement (décisions 285 à 288 et 291), sans rien perdre à l'image. Départ et détail des coûts : `docs/studio/perf.md`, « Monde ouvert, ultra ». Suivi : `out/essaim/dir-monde/ultra/SUIVI.md`.
+
+| Lot | État | Raison |
+|---|---|---|
+| Place de l'herbe écrite seulement si elle change (`open_cover.gd`) | Livré (`8d2ac3f`), mesuré, gardé | 2,1 ms de fil principal en « élevé » ; image inchangée, la carte limite ; recentrage à voir à la ronde |
+| Tri de l'herbe sur la carte (spec 029), `far` et `sweep`, puis `mid` | En cours | L'herbe coûte 38 ms sur 61 en toundra, 40 sur 80 en forêt |
+| Ombre du feuillage des arbres | En cours | 17,8 ms en forêt, dont 15 au plus à prendre |
+| 8-1, touffes hors de l'anneau | Arrêté, correctif gardé | Ne sert que la rive ; le tri contient déjà cette coupe |
+| 8-2, 8-4 | Abandonnés | 0,3 ms au plus et 0,1 ms |
+| 8-3, litière à erreur bornée | Abandonné, correctif gardé | Change l'ombrage des galets pour 0,1 à 0,2 ms par million de triangles ; rive seulement |
+| 8-7, 7-D | Arrêtés | Rive seulement |
+
+## Où en est la direction (27/12, 9 h 20, journée arrêtée)
 
 Note complète, écrite pour repartir de zéro : `out/essaim/dir-monde/REPRISE.md`, entrée « ARRÊT DU JOUR ». Rien ne tourne, copies de travail rendues.
 

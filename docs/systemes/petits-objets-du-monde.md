@@ -60,6 +60,7 @@ Nombre et triangles par objet, durées, puis eau, gîte, entrée, départ et jou
 
 ## Limites
 
+- Ce semis n'existe que sur la rive (`landscape/props_sow.gd`) : le monde ouvert n'en montre rien, et `_sow_proof.gd` ne prouve plus un lot (décision 291).
 - `lichen_buisson` (refait le 23/12) : le juge lui donne 8/10 ; lobes encore un peu plats, bouts rosés du vrai lichen absents, neige creusée au pied. Coût en images par seconde jamais mesuré.
 - Dans le pré haut, ce qui fait moins de 30 cm ne se voit que de près ou dans une clairière : le gain se lit surtout sur la grève, au pied des arbres et près des ruines.
 - Tailles : plumes, coquilles et lichens sont agrandis jusqu'à deux ou trois fois le modèle (grands animaux, grandes espèces) ; à leur taille d'origine, l'herbe et le relief du sol les cachent.

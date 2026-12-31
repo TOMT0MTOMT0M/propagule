@@ -318,6 +318,11 @@ Chaque paire de pattes forme une ceinture ; le corps est posé par la moyenne de
 Le pont pose le joueur (`open_world.gd`) et les bêtes (`open_herds.gd`). Avant, les deux forçaient `rig.gd`, faute de savoir changer d'origine.
 
 - **Recentrage en un seul endroit** : `Rebase.carry(corps, shift)` (`godot/world/rebase.gd`) décale ce que gardent les scripts, puis le pont (`rig.shift_origin(-shift)`), puis le corps lui-même. Signe moins : `rebase.gd` retire `shift`, le pont ajoute ce qu'on lui donne. Ne jamais recopier cette suite ailleurs.
+- **Ce que le recentrage ne lit pas** (31/12). `rebase.gd` reconnaît une place à sa valeur et lisait donc tout ce que garde un corps. Deux listes nommées, propriété par propriété, lui font sauter le reste ; jamais une règle automatique, qui oublierait un membre 1 536 m derrière :
+  - `LOCAL` : le plan au repos, des directions, des vitesses, et la toile des ailes, comptée depuis `origin`. Une propriété absente de la liste est lue, comme avant.
+  - `CARRIED` : ce que la piste (`landscape/trail.gd`) garde de chaque corps, son squelette, que `carry` décale déjà ; et ses masques d'empreinte. La lire refaisait tout le chemin de chaque bête une seconde fois. Un corps inscrit à la piste doit donc passer par `carry` : c'est le cas du joueur, des bêtes et des amis.
+  - Temps de script d'un recentrage entier, ancien et neuf en alternance dans le même passage, machine chargée : 38,1 ms à 9,6 en toundra (15 à 22 bêtes), 54,7 à 18,5 en prairie (16 à 23) ; en forêt, réglage « bas », 72,9 à 10,8 (11 à 17).
+  - Preuve : `res://world/rebase_proof.gd` (sans fenêtre, `REBASE: PASS`), sept corps, portés par le joueur, par une bête et par le calcul de secours, huit actes dont voler, brouter et mourir. **À rejouer après toute variable neuve** dans un script nommé par ces listes.
 - **Ce qu'une bête garde hors de son corps** se décale à part, dans `recentre` : sa touffe et le point où elle porte la bouche (`HerdStance._spot`).
 - **Nage des bêtes** : `herd_stance.gd` remplace le moteur du corps et doit lui rendre sa flottaison (`draft`, `trim`, `neck`). Sans les deux derniers, la bête nageait à plat, cou baissé, avec l'un ou l'autre calcul.
 - **Ce qui change à l'image, et c'est voulu** : la nage des bêtes ; la glissade sur un versant trop raide, que `rig.gd` ne sait pas poser ; les instants des coups d'œil.

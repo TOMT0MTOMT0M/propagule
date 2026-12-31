@@ -2,6 +2,23 @@
 
 Périmètre d'écriture : `godot/game/**`, `godot/ui/**`, `godot/editor/**`, `godot/shore/**`, `crates/core_sim/**`, `crates/eco_sim/**`, `docs/specs/**`, `docs/propositions/**`. Charte : [README.md](README.md). Plan : [session.md](session.md). Lignes ouvertes : [reste-a-faire.md](reste-a-faire.md). Historique : [archives/dir-jeu-2212.md](archives/dir-jeu-2212.md).
 
+## Campagne d'optimisation du 31/12 (décisions 285 à 288, 291)
+
+Mesures et images dans le monde ouvert seulement. **Aucun gain en images par seconde n'est prouvé** : la carte graphique limite, et seule `dir-technique` mesure.
+
+| Lot | Commit | Gain compté | Pas prouvé |
+|---|---|---|---|
+| Recentrage du monde, tous les 1 536 m : ne plus relire ce qui ne porte aucune place | `a5adfa0` | script du recentrage : toundra 38,1 à 9,6 ms, prairie 54,7 à 18,5, forêt (« bas ») 72,9 à 10,8 | `LIFE` en fenêtre ; aucun recentrage regardé en jeu |
+| Verre : un rectangle par groupe, écran lu sous le verre seulement, thème réécrit s'il change | `61ae338` | verre dessiné : 2 171 728 à 177 624 px avec une réserve à 35 %, 153 560 à 128 344 au repos | temps de carte graphique ; un anneau qui naît, en mouvement ; repas, annonces, cellule, globe. `juge` : passe |
+| Jauges : le cadran du jour à part des anneaux | `3cb3e46` | script des jauges : 520 à 345 µs avec une réserve à 12 %, rien au repos | |
+
+- **Écarté** : la liste des lacs relue moins souvent (0,15 à 0,2 ms par image au mieux, touche au niveau de l'eau). Prouvé identique, gardé dans `out/essaim/dir-jeu/opti-monde/lacs-seuls.patch`.
+- **À demander à `dir-technique` quand la machine se libère** : une course de plus de 1,5 km en prairie avec un troupeau (un vrai recentrage) ; une réserve sous 40 %, avant et après `61ae338`, avec le repos comme témoin.
+- **À rejouer** après tout changement de `rig.gd`, `soft_flesh.gd`, `veil_rig.gd` ou `creature.gd` : `godot --headless --path godot --script res://world/rebase_proof.gd` (`REBASE: PASS`).
+- **Suite, après « paquet 1 réuni »** : l'essentiel du coût des troupeaux est la pose, déjà confiée à la chaîne « pose ». Hors d'elle, il ne reste qu'un petit lot (sol et eau d'une bête lus une fois, dalles gardées, plus d'objet neuf par image) : 0,3 à 0,5 ms par image au mieux avec 15 bêtes, estimé. À remesurer avant de l'ouvrir. Plan : `out/essaim/dir-jeu/troupeaux-scripts/PLAN.md`.
+- **Défauts vus en passant, non corrigés** : la première bête posée a bloqué le jeu 5,3 s avec un dossier de données neuf (cause inconnue) ; une bête qui regarde le joueur à plus de 60 m peut sursauter au recentrage (`creature.gd:752`) ; changer un réglage efface le verre dense des menus ouverts ; `rebase_proof.gd:103` devrait exiger des listes non vides.
+- **Cinq lots de la campagne d'avant, écrits et jamais commités**, dans `out/essaim/dir-jeu/` : `verre/` (dépassé par `61ae338`), `trame-perf/` (la Trame), `regles/` (cellule et bois), `arrivee/arrivee.patch` (entrée dans le monde), `gueule/t2.patch` (geste de morsure du joueur). Aucun n'est à relancer sans accord du producteur.
+
 ## État au 27/12, fin de journée (arrêt demandé par Tom)
 
 Rien ne tourne, rien n'est dans les files. Journal complet, heure par heure : `out/essaim/dir-jeu/REPRISE.md`. Chaque lot rangé a sa propre note : où il est, son empreinte, ce qui est prouvé, la première commande.
@@ -49,7 +66,7 @@ Ce qu'elles disent :
 
 | Lot | Contenu | Fichiers | Preuve | État |
 |---|---|---|---|---|
-| J1. Verre et HUD | un rectangle de verre par groupe au lieu d'un seul presque plein écran quand une réserve passe sous 40 % ; pas de lecture d'écran hors des vésicules ; réglages appliqués seulement s'ils changent ; cadran à part ; horloge des seuls corps visibles (fiches A1 à A5) | `ui/glass_body.gd`, `membrane.gd`, `settings.gd`, `loading_veil.gd`, `shaders/ui/glass.gdshader`, `shore/shore_hud.gd` | mêmes vues avant et après, réserve à 35 % puis 12 % ; écrans du menu | à faire |
+| J1. Verre et HUD | un rectangle de verre par groupe au lieu d'un seul presque plein écran quand une réserve passe sous 40 % ; pas de lecture d'écran hors des vésicules ; réglages appliqués seulement s'ils changent ; cadran à part ; horloge des seuls corps visibles (fiches A1 à A5) | `ui/glass_body.gd`, `membrane.gd`, `settings.gd`, `loading_veil.gd`, `shaders/ui/glass.gdshader`, `shore/shore_hud.gd` | mêmes vues avant et après, réserve à 35 % puis 12 % ; écrans du menu | **fait le 31/12** (`61ae338`, `3cb3e46`), voir plus haut |
 | J2. La Trame | visibilité des yeux et de la bouche calculée une fois par os ; recul de la caméra en une passe ; peau lancée au repos du geste ; ombre pliée dans un fil ; champ de vue gardé ; sol sans calcul nul (B1 à B6) | `editor/trame.gd`, `trame_stage.gd`, `trame_shadow.gd`, `trame_water.gdshader` | ancienne et nouvelle réponse égales sur quatre familles ; `trame_proof` | à faire |
 | J3. Règles pures | cellule : une seule grille de nourriture par pas, rayons calculés d'avance ; bois : case du bruit gardée en mémoire (note 1 F, note 2 fiche 4) | `core_sim/src/world.rs`, `woods.rs`, `woods/draw.rs` | `GOLDEN`, `draws_are_frozen`, `a_seed_makes_one_wood` verts **sans y toucher** ; trois `reviewer` | à faire |
 | J4. Vivre dans le monde ouvert | semis des plantes sur un fil (2,9 et 51 ms relevés au pire, machine chargée) ; eau et air relus une fois par place ; eau lointaine cherchée dès 50 % de soif ; abri sous les arbres lu dans les troncs déjà connus (note 1 E, note 2 fiches 2 et 6, note 3 F6) | `world/open_life.gd`, `open_life_proof.gd`, `open_trunks.gd`, `pont/wild.rs` (annoncé dans `pont.md`) | mêmes plantes, même abri, comparés à chaque image d'une course ; `LIFE: PASS` ; trois `reviewer` | **fait** (26/12) : `LIFE: PASS` ; course de 1 824 images sous les arbres, 0 écart sur l'abri, 12 comparaisons de plantes sans une de moins ; tests du pont, `wild`, `forage`, clippy ; trois `reviewer`. Gain de temps pas mesuré. **DLL à refaire** ; avec l'ancienne, le semis reste direct (pas essayé). Au début d'une vie, l'eau se cherche encore chaque seconde, jusqu'à ce qu'on ait bu |

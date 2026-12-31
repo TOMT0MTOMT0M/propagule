@@ -126,9 +126,9 @@ Contrôle : `godot --headless --path godot --script res://shore/obstacle_walk_pr
 - **Freinage** : `CreatureBody.hold_back(allure)` retient l'élan et ne touche ni au souffle, ni à la place, ni au cap. Le freinage de la rive passe par `place_at`, qui remet le corps à neuf sous la règle de pente.
 - **Naissance et voyage** : `free_place` cherche la place libre la plus proche, jusqu'à 10 m.
 - **Pilotes** : les troncs n'arrêtent le corps que si le pilote le demande (`solid`) ; `run`, `walk` et `lake` mesurent le terrain seul.
-- **Limites** : le feuillage n'arrête pas la caméra ; les troupeaux (`open_herds.gd`) traversent encore les troncs ; pierres et bois couchés n'existent pas encore dans le monde ouvert.
+- **Limites** : le feuillage n'arrête pas la caméra ; une bête peut encore entrer d'elle-même dans un tronc, mais une poussée ne l'y mène pas ([collisions-des-corps.md](collisions-des-corps.md)) ; les bois couchés et les souches du sous-bois se voient mais n'arrêtent personne (`open_understory.gd`, `obstacles`, que rien n'appelle).
 
-Contrôle : `--world=open --seed=1 --ribbon=trunk [--at=<x>,<y>] [--ribbon-out=<dossier>]`, au lac des deux eaux : naissance libre, choc de front au sprint, choc de biais, œil jamais dans un tronc.
+Contrôle (c'est lui qui prouve un lot, décision 291 ; celui de la rive, plus haut, ne sert plus qu'à la table) : `--world=open --seed=1 --ribbon=trunk [--at=<x>,<y>] [--ribbon-out=<dossier>]`, au lac des deux eaux : naissance libre, choc de front au sprint, choc de biais, œil jamais dans un tronc.
 
 ## Murs fantômes du gîte (`aa60b76`, 23/12)
 

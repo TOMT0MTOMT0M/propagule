@@ -117,7 +117,10 @@ func follow(eye: Vector3) -> void:
 	if _ground.soil_maps.is_waiting():
 		return
 	var start := Time.get_ticks_usec()
-	position = _home()
+	# À valeur égale, l'écriture prévient quand même les 7 000 nœuds d'herbe : 3 ms par image.
+	var home := _home()
+	if position != home:
+		position = home
 	var at := eye - position
 	var flat := Vector2(at.x, at.z)
 	_at_once = not _eye.is_finite() or flat.distance_to(_eye) > LEAP
