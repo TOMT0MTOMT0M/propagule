@@ -12,7 +12,8 @@ Session `dir-creatures`. Périmètre : `godot/locomotion/**`, `godot/creature/**
 | Trois fiches de référence corrigées | **commité** (`8a02f52`) |
 | Planche « avant » (`bd62b4e`, 1080p, « élevé ») | **faite**, 27 bêtes (`avant/images/*.jpg`) ; à reprendre avec l'« après », même cadre, plus une série face à un joueur de 15 kg (`avant/REFAIRE.md`) ; `juge` : **3 admises sur 27**, sauvages 11,0 sur 20, joueur et film 3,9 (`avant/JUGE.md`, grille de l'« après » dans `GRILLE-JUGE.md`) |
 | L1 bâti, masse, refus | en cours, branche `allure/l1` ; première mesure à 15 kg : corps dans 0,75-1,33 de leur bâti 39 → 100 %, chasseurs et charognards sur sabots 22,9 → 1,3 % ; **tous les chiffres « après » à refaire**, essais pas encore verts |
-| L6 robe et œil, L4a forme des têtes | lancés, à côté de L1 |
+| L6 robe et œil | première planche en jeu **acceptée** (`allure/l6/planche-1.jpg`, envoyée à Tom) ; retouches en cours (roux trop vif, blanc au désert, pastilles, œil fermé), cinq essais encore rouges, branche `allure/l6` |
+| L4a forme des têtes | becs et trompes réussis, mammifères trop creusés : en reprise, branche `allure/l4a` |
 | L1b, L4b, L3, L2, L5, L7 | L1b prend aussi `bruin`, `rooter`, `springer` et les paires encore confondues ; ensuite, dans l'ordre de la spec |
 
 ## Campagne d'optimisation (depuis le 31/12, décisions 285 à 291)
@@ -23,7 +24,7 @@ Seulement de l'optimisation, prouvée dans le monde ouvert. Les lots rangés le 
 |---|---|
 | Trame : pose lue une fois par image, os proches et cadrage gardés | **commité** ; script de l'écran de 2,75 à 0,77 ms (gueule) et de 3,02 à 1,11 ms (yeux), relevé sans affichage sur machine chargée ; calculs identiques sur 80 750 points et 2 050 cadrages, `headless-check.sh --start=trame` PASS. Aucun effet sur le monde ouvert ; aucune image prise |
 | Petites bêtes de la rive (7-D) | **arrêté** par la décision 291 : reste sur la branche `perf/creatures-libre` (`151df4e`), non réuni ; gain très faible |
-| **4-G première moitié (gel à la première ailée)** | **régression du paquet 1**, mesurée en forêt : environ 60 ms de plus à la première bête ailée de chaque espèce (espèce 31 : 35 à 48 ms avant, 95 et 115 après) ; suspect `veil_sheet.gd:111`, pas chronométré ; part dès que L1 rend sa place |
+| **4-G première moitié (gel à la première ailée)** | **régression du paquet 1**, mesurée en forêt : environ 60 ms de plus à la première bête ailée de chaque espèce (espèce 31 : 35 à 48 ms avant, 95 et 115 après) ; suspect `veil_sheet.gd:111`, pas chronométré ; part dès que L1 rend sa place. **Mise à jour** : le coupable est la boîte de la **peau** (`living_skin.gd:703`), 22 à 55 ms ; passée en Rust, moins de 1 ms, au banc espèce 31 de 91-101 à 27-45 ms ; relu, à fusionner (`perf/gel-ailee`), puis à mesurer en forêt. Reste à part : environ 90 ms uniques à la première créature posée (yeux, fin de `dress`) et `setup.rig`, 14 à 18 ms par espèce neuve |
 | 7-A, 2-F, 4-B, 4-E | plans prêts (`out/essaim/dir-creatures/perf-prep/ORDRE.md`), **après l'allure** : paquet 1 réuni et ronde PASS (`2a4b5f1`). Pose des bêtes mesurée le 31/12 : 8,3 → 7,0 ms pour 24 bêtes et le joueur en « ultra » ; la carte graphique limite, le gain ne se voit pas encore à l'image (`out/studio/bench/h1-*.log`). `motor` à 35 µs : 2-F utile |
 | 2-H (rayon au sol) | **abandonnée** : `motor` à 35 µs par corps, sous le seuil de 40 |
 | 4-F, 4-G seconde moitié | écartées, sauf mesure contraire |
