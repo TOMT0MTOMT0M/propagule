@@ -22,6 +22,7 @@ La géométrie de la peau, le motif et les creux sont calculés en Rust (`creatu
 ### Shaders de la peau
 
 - `skin.gdshader` : la peau en jeu. Ni `discard` ni réglage de construction : la carte peut écarter un pixel caché avant de le calculer.
+- Sous le pixel, les écailles (27 cases lues par pixel) ne se calculent plus (`seen_plates`), sauf si la robe est irisée (`sheen`) ou sous le masque du museau, qui les lisent à toute distance. Leur rugosité varie alors d'une moyenne et non plus d'une écaille à l'autre : paires de 1,5 à 30 m, écart égal au bruit entre deux lancements. De face, 1080p : l'appel cesse vers 7 m pour des écailles de 1 cm [calculé]. Même règle pour les paupières (`eye.gdshader`).
 - `skin_build.gdshader` : la même, avec `SKIN_BUILD` : la peau qui gagne le corps dans l'éditeur (voir [la construction](creatures-construction.md)).
 - `skin_body.gdshaderinc` (réglages, `vertex`, fonctions) et `skin_pixel.gdshaderinc` (contenu de `fragment`) : le code commun. Toute retouche de la peau se fait là. Deux fichiers et non un : Godot 4.8 n'inclut pas deux fois le même, et ne le dit pas.
 

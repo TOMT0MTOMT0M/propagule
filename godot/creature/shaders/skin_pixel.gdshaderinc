@@ -107,10 +107,17 @@
 
 	// 2. Plaques ou écailles.
 	float border = 1.0; vec3 slope = vec3(0.0); vec3 to = vec3(0.0); vec3 rnd = vec3(0.5);
-	if (cuticle < 1.0 && fur < 1.0) {
+	float seen_plates = 1.0 - smoothstep(0.22, 0.6, px / plate_size);
+	float fade = seen_plates * tiles;
+	float micro = plate_size / micro_ratio;
+	float micro_fade = (1.0 - smoothstep(0.22, 0.6, px / micro)) * (1.0 - max(cuticle, fur));
+	// Sous le pixel, les 27 cases ne se calculent plus : seuls le grain, le masque et l'irisation
+	// lisent encore les écailles. Il ne reste d'elles qu'une rugosité moyenne.
+	bool masked = face_mask > 0.0 && mouth.z > 0.0
+			&& rest.z + mid.x * mouth.z * 0.35 > mouth.x - mouth.z * 1.55;
+	if (cuticle < 1.0 && fur < 1.0 && (seen_plates > 0.0 || micro_fade > 0.0 || sheen > 0.0 || masked)) {
 		cells((rest + slow.yzw * plate_size * 0.35) / plate_size, plate_jitter, border, slope, to, rnd);
 	}
-	float fade = (1.0 - smoothstep(0.22, 0.6, px / plate_size)) * tiles;
 	float t = clamp(border / plate_edge, 0.0, 1.0);
 	float belly_flat = mix(0.55, 1.0, smoothstep(0.2, 0.6, dorsal));
 	float depth = plate_depth * belly_flat * (0.75 + 0.5 * rnd.x);
@@ -121,8 +128,6 @@
 	lost += depth * (1.0 - fade);
 
 	// 3. Grain fin de l'épiderme.
-	float micro = plate_size / micro_ratio;
-	float micro_fade = (1.0 - smoothstep(0.22, 0.6, px / micro)) * (1.0 - max(cuticle, fur));
 	float micro_tone = 0.0;
 	if (micro_fade > 0.0) {
 		float mb; vec3 ms; vec3 mt; vec3 mr;
