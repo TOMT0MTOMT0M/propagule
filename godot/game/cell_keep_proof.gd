@@ -6,6 +6,7 @@ extends "res://game/world_passage_proof.gd"
 ## `pause` : ouvrir la pause écrit la partie, une fois, et la relire rend le même état ; `death` :
 ## la même chose après une mort. `window` : la fenêtre quittée met la cellule en pause.
 ## `files` : réglages et mémoire abîmés, tenus par un autre programme, ou d'un autre genre.
+## `planet` : une planète qui ne vient pas ramène au menu, sans figer le jeu ni rien écrire.
 ##
 ## `APPDATA` doit être un dossier d'essai dont le nom contient `essai` : la preuve y écrit et y
 ## efface des parties. `--only=<cas>,<cas>` ne joue que ceux-là. Rend `KEEP: PASS`.
@@ -69,6 +70,8 @@ music=[]
 
 enabled="oui"
 """
+## Durée d'un calcul bloqué (s).
+const STUCK := 12
 const TOLD := "Tes réglages étaient abîmés"
 const FORGOT := "Le jeu a oublié quelle lignée"
 
@@ -93,6 +96,7 @@ func _play() -> void:
 		"death": _death_is_whole,
 		"window": _window_left,
 		"files": _damaged_files,
+		"planet": _no_planet,
 	}
 	_block(DARTER, false)
 	for name: String in cases:
@@ -462,6 +466,75 @@ func _beside() -> Array:
 			var ours := name.begins_with("settings.cfg.") or name.begins_with("memory.cfg.")
 			return ours
 	)
+
+
+# --- La planète qui ne vient pas ---
+
+
+## Deux fois : la carte se calcule encore, puis un calcul bloqué. Le temps du globe est avancé.
+func _no_planet() -> void:
+	_lay_all()
+	var before := _all()
+	var game := await _home()
+	await _choose("Monde ouvert")
+	var globe := await _waiting_globe(game)
+	_check("the map is not there yet", not globe.is_planet_ready())
+	globe._since -= 1000 * 1000
+	await _back_at_the_menu(game, globe, before)
+	_check("no life without a lineage was begun", not game._to_open)
+	await _again_with_no_wait(game)
+	globe = await _waiting_globe(game)
+	var stuck := WorkerThreadPool.add_task(func() -> void: OS.delay_msec(STUCK * 1000))
+	globe._weather._task = stuck
+	globe._since -= 1000 * 1000
+	await _back_at_the_menu(game, globe, before)
+	_check(
+		"the last lineage played is still the one", game._lineage == "darter" and not game._fresh
+	)
+	_check("the stuck screen waits aside", is_instance_valid(globe) and not globe.visible)
+	var gone: WeakRef = weakref(globe)
+	await _soon(func() -> bool: return gone.get_ref() == null, STUCK + 40.0)
+	_check("and goes when it can", not is_instance_valid(globe))
+	# Le globe suivant marche comme avant.
+	await _choose("Monde ouvert")
+	await _on_the_globe(game)
+	_check("then a planet comes", game._stage.has_planet() and game._to_open)
+
+
+func _back_at_the_menu(game: Node, globe: Node, before: Dictionary) -> void:
+	var longest := 0
+	var last := Time.get_ticks_msec()
+	var since := last
+	while not (game._ui.screen == &"home" and not game._changing) and last - since < 30000:
+		await process_frame
+		longest = maxi(longest, Time.get_ticks_msec() - last)
+		last = Time.get_ticks_msec()
+	print("KEEP: longest frame on the way back %d ms" % longest)
+	_check("back to the menu", game._ui.screen == &"home" and not game._changing)
+	_check("without a freeze", longest < 4000)
+	_check("which says why", _notice_begins(game, "La planète n'a pas pu se former"))
+	_check("the globe is not the stage", game._stage != globe)
+	_check("nothing was written", _all() == before)
+
+
+func _waiting_globe(game: Node) -> Node:
+	await _until(func() -> bool: return game._stage != null and "world_seed" in game._stage)
+	return game._stage
+
+
+func _again_with_no_wait(game: Node) -> void:
+	await _open("gleaner")
+	await _tap(KEY_RIGHT)
+	await _tap(KEY_ENTER)
+	await _settle()
+	await _tap(KEY_ENTER)
+	await _until(func() -> bool: return game._changing)
+
+
+func _soon(done: Callable, seconds: float) -> void:
+	var since := Time.get_ticks_msec()
+	while not done.call() and Time.get_ticks_msec() - since < seconds * 1000.0:
+		await process_frame
 
 
 func _kept() -> Dictionary:

@@ -11,7 +11,7 @@ extends Node3D
 signal site_chosen(id: StringName)
 ## Le joueur ne veut plus choisir : retour d'où il vient.
 signal cancelled
-## L'attente est finie. Part toujours, même si la planète n'a pas pu se faire (erreur au journal).
+## L'attente est finie. Part toujours, même si la planète n'a pas pu se faire (`has_planet`).
 signal planet_ready
 
 const Membrane := preload("res://ui/membrane.gd")
@@ -58,6 +58,8 @@ static var last_chosen: StringName = &""
 var world_seed := NO_SEED
 
 var _hidden := false
+## L'écran est quitté sans planète : il attend, caché, la fin de ses calculs.
+var _gone := false
 ## Un lieu est confirmé : la planète passe au film d'ouverture.
 var _sent := false
 var _view := PlanetView.new()
@@ -113,7 +115,31 @@ func is_planet_ready() -> bool:
 	return _done
 
 
+## Faux tant qu'elle n'est pas là, et pour toujours si l'attente a fini sans elle.
+func has_planet() -> bool:
+	return _drawn
+
+
+## L'écran s'en va sans sa planète. Ses calculs tournent peut-être encore : les attendre ici figerait
+## le jeu. Il reste donc dans l'arbre, caché et sourd, et se libère quand ils ont fini.
+func let_go() -> void:
+	_gone = true
+	hide()
+	set_process_input(false)
+	set_process_unhandled_input(false)
+	_view.camera.clear_current()
+	for part in find_children("*", "WorldEnvironment", true, false):
+		part.queue_free()
+	for part in get_children():
+		if part is CanvasLayer:
+			part.hide()
+
+
 func _process(delta: float) -> void:
+	if _gone:
+		if _weather.done() and _view.data.is_idle():
+			queue_free()
+		return
 	_clock += delta
 	if not _drawn:
 		_view.show_stars(delta)
@@ -181,7 +207,8 @@ func _reveal() -> void:
 	_announce()
 
 
-## Pas de planète : les fiches restent, et les flèches y mènent. La partie peut commencer.
+## Pas de planète : le jeu revient au menu (`game.gd`). Lancé seul, l'écran garde ses fiches, et les
+## flèches y mènent.
 func _give_up() -> void:
 	push_error("GLOBE: the planet of seed %d never came" % world_seed)
 	for i in Sites.ALL.size():

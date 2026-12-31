@@ -62,6 +62,7 @@ const UNSAVED := LOST + " Ouvre la pause pour réessayer."
 ## Devant une carte ou un passage, où la pause ne s'ouvre pas : le second essai part.
 const UNSAVED_HERE := LOST + " Au prochain essai, tu pars sans elle."
 const UNSAVED_MS := 7000
+const NO_PLANET := "La planète n'a pas pu se former. Rien n'a changé : tu peux réessayer."
 const AFTER_SHORE := [
 	"Ta lignée quitte la rive et entre dans le monde ouvert.", "Sa rive reste au menu."
 ]
@@ -78,6 +79,8 @@ var _site: StringName = &""
 ## Le globe mène au monde ouvert, et non à la cellule.
 var _to_open := false
 var _stage: Node
+## On revient du globe sans planète : le menu le dit, une fois.
+var _planet_missed := false
 var _world: World
 ## Le monde de la créature, `shore_stage.gd`.
 var _shore: Node
@@ -338,6 +341,9 @@ func _home_words() -> String:
 	var older := _older_words()
 	if not older.is_empty():
 		told.insert(0, older)
+	if _planet_missed:
+		_planet_missed = false
+		told.append(NO_PLANET)
 	return "\n".join(told)
 
 
@@ -696,10 +702,15 @@ func _choose_site() -> void:
 			_stage.cancelled.connect(_leave_globe)
 			add_child(_stage)
 	)
-	# La planète se calcule en une dizaine de secondes : le voile attend qu'elle soit là.
-	if _stage.has_method("is_planet_ready") and not _stage.is_planet_ready():
+	# La planète se calcule en une dizaine de secondes : le voile attend qu'elle soit là. Le globe
+	# borne cette attente (`PATIENCE`) ; sans planète, retour au menu.
+	if not _stage.is_planet_ready():
 		await _stage.planet_ready
 	veil.lift()
+	if not _stage.has_planet():
+		_planet_missed = true
+		await _back_from_globe()
+		return
 	# Pendant qu'on choisit, on lit déjà la suite.
 	_loading.prefetch(OPENING)
 	_loading.prefetch(WORLD)
@@ -756,15 +767,22 @@ func _leave_globe() -> void:
 	if _changing:
 		return
 	_changing = true
+	await _back_from_globe()
+	_changing = false
+
+
+func _back_from_globe() -> void:
 	_to_open = false
 	_fresh = false
 	await _draw_curtain(1.0, 0.4)
-	_stage.queue_free()
+	if _stage.has_planet():
+		_stage.queue_free()
+	else:
+		_stage.let_go()
 	_stage = null
 	await get_tree().process_frame
 	_open_last()
 	await _open_home()
-	_changing = false
 
 
 func _open_story() -> void:
