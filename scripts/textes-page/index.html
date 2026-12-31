@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PROPAGULE : relecture des textes du jeu</title>
+<meta name="claude:search" content="Outil de relecture des textes d'un jeu vidéo. La page liste chaque texte que le joueur peut lire, souligne les tournures toutes faites et les mots d'emphase en français, et permet de corriger un texte ou de le garder tel quel. Les corrections sont enregistrées puis exportées en une liste à reporter dans le code. Relecteur de style, chasse au texte générique, correcteur de micro-textes.">
+<style>
+:root {
+  --bg: #f6f4ef; --card: #ffffff; --ink: #1d1b18; --soft: #6b665e; --line: #e2ddd3;
+  --strong: #c0392b; --weak: #b7791f; --ok: #2f7d4f; --accent: #1f5fa8; --warn-bg: #fdf0ee;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #171614; --card: #211f1c; --ink: #ece8e0; --soft: #a39d92; --line: #36332e;
+    --strong: #ff8a7a; --weak: #e8b765; --ok: #7bd09b; --accent: #8ab8f0; --warn-bg: #3a2320; }
+}
+/* Slop Sans (Context.dev, sur Inter, SIL OFL 1.1) : la police souligne seule les tournures toutes faites EN ANGLAIS. */
+@font-face { font-family: "Slop Sans"; src: url("./SlopSans.woff2") format("woff2"); font-display: swap; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+header { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); padding: 10px 14px 8px; }
+h1 { font-size: 17px; margin: 0 0 4px; }
+#counts { color: var(--soft); font-size: 13px; }
+#sync { font-size: 12px; color: var(--soft); margin-top: 2px; }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.controls input, .controls select { flex: 1 1 140px; min-width: 0; padding: 8px 10px; font: inherit; font-size: 15px; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+.tabs { display: flex; gap: 6px; margin-top: 8px; overflow-x: auto; }
+.tabs button { flex: 0 0 auto; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; font-size: 14px; }
+.tabs button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+main { padding: 12px 14px 90px; max-width: 860px; margin: 0 auto; }
+.item { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; }
+.item.done { border-left: 4px solid var(--ok); }
+.item.kept { opacity: .72; }
+.where { font-size: 12px; color: var(--soft); word-break: break-all; }
+.text, textarea { font-family: "Slop Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-feature-settings: "calt" 1; letter-spacing: normal; line-height: 1.5; }
+.text { font-size: 17px; margin: 6px 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.text.old { text-decoration: line-through; color: var(--soft); font-size: 15px; }
+.text .s { text-decoration: underline wavy var(--strong); text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+.text .w { text-decoration: underline dotted var(--weak); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.text .ph { color: var(--accent); font-family: ui-monospace, Consolas, monospace; font-size: .88em; }
+.why { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.why span { font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--soft); }
+.why span.s { color: var(--strong); border-color: var(--strong); }
+.why span.w { color: var(--weak); border-color: var(--weak); }
+.row { display: flex; flex-wrap: wrap; gap: 8px; }
+button.act { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; font-size: 15px; }
+button.act.main { background: var(--accent); color: #fff; border-color: var(--accent); }
+@media (prefers-color-scheme: dark) { button.act.main { color: #10202f; } }
+button.act:disabled { opacity: .45; }
+textarea { width: 100%; min-height: 76px; padding: 10px; font-size: 17px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; margin-bottom: 8px; }
+.alert { background: var(--warn-bg); color: var(--strong); border-radius: 8px; padding: 8px 10px; font-size: 14px; margin-bottom: 8px; }
+.note { color: var(--soft); font-size: 14px; margin: 14px 0; }
+#more { display: block; width: 100%; margin: 14px 0; }
+footer { position: fixed; left: 0; right: 0; bottom: 0; background: var(--bg); border-top: 1px solid var(--line); padding: 8px 14px; display: flex; gap: 8px; align-items: center; }
+footer span { flex: 1; font-size: 13px; color: var(--soft); }
+#exportBox { display: none; position: fixed; inset: 10% 14px auto; z-index: 9; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; box-shadow: 0 10px 40px rgba(0,0,0,.35); max-width: 760px; margin: 0 auto; }
+#exportBox textarea { min-height: 200px; font: 13px ui-monospace, Consolas, monospace; }
+details.help { font-size: 14px; color: var(--soft); margin-top: 6px; }
+details.help summary { cursor: pointer; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Textes du jeu : relecture</h1>
+  <div id="counts">Chargement des textes…</div>
+  <div id="sync"></div>
+  <div class="controls">
+    <input id="search" type="search" placeholder="Chercher un mot ou un fichier" autocomplete="off">
+    <select id="folder" aria-label="Dossier"><option value="">Tous les dossiers</option></select>
+  </div>
+  <div class="tabs" id="tabs">
+    <button data-tab="todo" aria-pressed="true">À revoir</button>
+    <button data-tab="all" aria-pressed="false">Tous</button>
+    <button data-tab="fix" aria-pressed="false">Corrigés</button>
+    <button data-tab="ok" aria-pressed="false">Gardés</button>
+  </div>
+  <details class="help">
+    <summary>Comment lire les soulignés</summary>
+    <p>Rouge ondulé : tournure toute faite, mot d'emphase, opposition « pas X, mais Y », tiret long. Jaune pointillé : indice plus faible (liste par trois, adverbes en -ment, image abstraite). En bleu : les repères techniques (<code>%s</code>, <code>{act}</code>, <code>\n</code>) à garder tels quels. Le souligné est un indice, pas un verdict : un texte sans souligné peut être creux, et l'inverse.</p>
+    <p>Les textes s'affichent dans la police Slop Sans, qui trace elle-même un trait rouge sous les clichés en anglais, à la frappe. Elle ne connaît pas le français : pour le français, ce sont les soulignés de cette page qui travaillent. Police : Slop Sans, par Context.dev, sur les tracés d'Inter (SIL Open Font License 1.1) ; analyse issue de DualDet-v3-9B par <a href="https://ecogpt.com">EcoGPT</a>. Licences : <a href="OFL.txt">OFL.txt</a>, <a href="EcoGPT-LICENSE.txt">EcoGPT-LICENSE.txt</a>.</p>
+  </details>
+</header>
+<main>
+  <div id="list"></div>
+  <button id="more" class="act" hidden>Afficher la suite</button>
+  <p class="note" id="empty" hidden>Rien dans cette vue.</p>
+</main>
+<footer>
+  <span id="foot"></span>
+  <button class="act main" id="export">Copier les corrections</button>
+</footer>
+<div id="exportBox">
+  <p id="exportMsg" style="margin-top:0"></p>
+  <textarea id="exportText" readonly></textarea>
+  <div class="row"><button class="act" id="exportClose">Fermer</button></div>
+</div>
+
+<script>
+"use strict";
+// ---------- Détecteur de tournures (français). [expression, niveau "s" fort ou "w" faible, raison] ----------
+const RULES = [
+  [/[—–]/g, "s", "tiret long"],
+  [/(?<![A-Za-zÀ-ÿœ])n['’e]\s?(?:est|sont|était|étaient|sera)\s+(?:pas|plus)\s+(?:seulement|juste|simplement|qu['’e]|uniquement)\b[^.!?]{0,80}\b(?:mais|c['’]est|ce sont|il|elle)(?![A-Za-zÀ-ÿœ])/gi, "s", "opposition « pas X, mais Y »"],
+  [/(?<![A-Za-zÀ-ÿœ])pas\s+(?:un|une|de|du|des|le|la|les|qu['’])\s?[^,.;!?]{2,40},\s*(?:mais|c['’]est)(?![A-Za-zÀ-ÿœ])/gi, "s", "opposition « pas X, mais Y »"],
+  [/(?<![A-Za-zÀ-ÿœ])(?:véritable(?:ment)?|fascinant\w*|incroyable\w*|époustouflant\w*|majestueu\w+|mystérieu\w+|luxuriant\w*|vibrant\w*|captivant\w*|envoûtant\w*|immersi\w+|épique\w*|innombrables?|ultime\w*|inoubliable\w*|extraordinaire\w*|merveilleu\w+|magique\w*|grandiose\w*|palpitant\w*|saisissant\w*|sublime\w*|fabuleu\w+|légendaire\w*|ancestral\w*|immémorial\w*|tapisserie|symphonie|kaléidoscope|joyaux?|périple|odyssée)(?![A-Za-zÀ-ÿœ])/gi, "s", "mot d'emphase"],
+  [/au c(?:œ|oe)ur d[eu'’]|à travers les âges|depuis la nuit des temps|bien plus qu['’e]|rien de moins qu|à couper le souffle|en constante évolution|en perpétuel\w* |un monde où|le monde (?:vous|t['’])attend|forge[zr]? (?:ton|votre) destin|êtes-vous prêts?|es-tu prêt|plonge[zr]? (?:dans|au)|embarque[zr]? |laisse[zs]?-(?:toi|vous) |libère[zs]? (?:ton|votre|ta|tes|vos)|raconte(?:nt)? une histoire|n['’]attend(?:ent)? que|à (?:toi|vous) de jouer|et bien plus(?: encore)?|sans limites?|repousse[zr]? les limites|prépare[zs]?-(?:toi|vous)|l['’]aventure (?:commence|t['’]attend|vous attend)|tout (?:commence|change) (?:ici|maintenant)|comme jamais|plus que jamais|ne sera plus jamais|le début d['’]une?/gi, "s", "formule toute faite"],
+  [/(?<![A-Za-zÀ-ÿœ])(?:en somme|en fin de compte|il est important de|il convient de|n['’]hésite[zs]? pas|force est de|en effet|par ailleurs|en outre|tout simplement|pour ainsi dire|il faut savoir que|il est essentiel|sache[zs]? que|à noter que|n['’]oublie[zs]? pas que)(?![A-Za-zÀ-ÿœ])/gi, "s", "remplissage"],
+  [/(?:^|[.!?]\s)(?:Imagine[zs]?|Et si)\b/g, "s", "accroche"],
+  [/(?<![A-Za-zÀ-ÿœ])(?:l['’]essence|harmonie|équilibre fragile|danse (?:de|des|du)|murmur\w+|échos? (?:de|des|du|d['’])|souffle (?:de|du) (?:la )?vie|toile de|fil de la vie|cycle de la vie|au rythme d|berceau de|royaume d|sanctuaire|théâtre d)(?![A-Za-zÀ-ÿœ])/gi, "w", "image abstraite"],
+  [/[\wà-ÿœ'’-]+(?: [\wà-ÿœ'’-]+){0,3}, [\wà-ÿœ'’-]+(?: [\wà-ÿœ'’-]+){0,3},? et [\wà-ÿœ'’-]+/gi, "w", "liste par trois"],
+  [/(?<![A-Za-zÀ-ÿœ])(?:vraiment|totalement|absolument|profondément|incroyablement|extrêmement|particulièrement|littéralement|pleinement|parfaitement|constamment|naturellement)(?![A-Za-zÀ-ÿœ])/gi, "w", "adverbe d'emphase"],
+  [/!\s*!|\?\s*!|!\s*\?/g, "w", "ponctuation appuyée"],
+];
+const PH = /%[-+0-9.]*[sdfxc]|%%|\{[a-z_0-9]+\}|\\[nt]|\[\/?[a-z_]+(?:=[^\]]*)?\]/g;
+
+function marks(text) {
+  const out = [];
+  for (const [re, level, why] of RULES) {
+    re.lastIndex = 0;
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      if (m[0].length === 0) { re.lastIndex++; continue; }
+      out.push({ a: m.index, b: m.index + m[0].length, level, why });
+    }
+  }
+  return out;
+}
+function score(ms) { let s = 0; for (const m of ms) s += m.level === "s" ? 3 : 1; return s; }
+function placeholders(text) { return (text.match(PH) || []).slice().sort(); }
+
+// Fragments à afficher : texte, souligné fort ou faible, repère technique.
+function paint(node, text) {
+  node.textContent = "";
+  const level = new Array(text.length).fill("");
+  for (const m of marks(text)) for (let i = m.a; i < m.b; i++) if (level[i] !== "s") level[i] = m.level;
+  PH.lastIndex = 0;
+  let m;
+  while ((m = PH.exec(text)) !== null) for (let i = m.index; i < m.index + m[0].length; i++) level[i] = "ph";
+  let start = 0;
+  for (let i = 1; i <= text.length; i++) {
+    if (i === text.length || level[i] !== level[start]) {
+      const piece = text.slice(start, i);
+      if (level[start]) { const span = document.createElement("span"); span.className = level[start]; span.textContent = piece; node.appendChild(span); }
+      else node.appendChild(document.createTextNode(piece));
+      start = i;
+    }
+  }
+}
+
+// ---------- État ----------
+const $ = id => document.getElementById(id);
+let items = [];                 // {k, file, line, text, code, ms, score}
+const fixes = {};               // k -> {k, file, line, old, new, state: "fix" | "ok", at}
+const LOCAL = "propagule-textes-v1";
+let tab = "todo", shown = 40, db = null, online = false, openKey = null;
+
+function loadLocal() {
+  try { Object.assign(fixes, JSON.parse(localStorage.getItem(LOCAL) || "{}")); } catch (e) {}
+}
+function saveLocal() {
+  try { localStorage.setItem(LOCAL, JSON.stringify(fixes)); } catch (e) {}
+}
+function draft(k, value) {
+  try {
+    if (value === undefined) return localStorage.getItem(LOCAL + ":d:" + k);
+    if (value === null) localStorage.removeItem(LOCAL + ":d:" + k); else localStorage.setItem(LOCAL + ":d:" + k, value);
+  } catch (e) {}
+  return null;
+}
+function setSync(text) { $("sync").textContent = text; }
+
+// ---------- Enregistrement en ligne (capacité db), sinon sur l'appareil ----------
+const chain = {};
+function push(k) {
+  saveLocal();
+  if (!db) { setSync("Enregistré sur cet appareil seulement. Utilise « Copier les corrections »."); return; }
+  const entry = fixes[k];
+  setSync("Enregistrement…");
+  chain[k] = (chain[k] || Promise.resolve()).then(() => {
+    const ref = db.doc("corrections/" + k);
+    return entry ? ref.set(Object.assign({}, entry)) : ref.delete();
+  }).then(() => setSync("Enregistré en ligne."), () => setSync("Enregistrement en ligne refusé : gardé sur cet appareil. Utilise « Copier les corrections »."));
+}
+async function connect() {
+  let use = null;
+  try { use = self.claude && self.claude.use ? await self.claude.use("db") : null; } catch (e) { use = null; }
+  if (!use) { setSync("Corrections gardées sur cet appareil. Utilise « Copier les corrections » pour les envoyer."); return; }
+  db = use;
+  const timer = setTimeout(() => { if (!online) setSync("Corrections en ligne pas encore lues : ce qui s'affiche peut dater."); }, 10000);
+  db.collection("corrections").onSnapshot(snap => {
+    const fresh = !snap.metadata.fromCache;
+    const seen = {};
+    for (const d of snap.docs) {
+      const data = d.data();
+      if (!data || typeof data.k !== "string") continue;
+      seen[data.k] = true;
+      const mine = fixes[data.k];
+      if (!mine || (data.at || 0) >= (mine.at || 0)) fixes[data.k] = { k: data.k, file: String(data.file || ""), line: Number(data.line) || 0, old: String(data.old || ""), new: String(data.new || ""), state: data.state === "ok" ? "ok" : "fix", at: Number(data.at) || 0 };
+    }
+    if (fresh) {
+      clearTimeout(timer);
+      if (!online) {
+        online = true;
+        // ce qui n'existait que sur cet appareil part en ligne, une fois la vraie liste connue
+        for (const k of Object.keys(fixes)) if (!seen[k]) push(k);
+      }
+      setSync("Corrections enregistrées en ligne.");
+    }
+    saveLocal();
+    if (!openKey) render();
+    counts();
+  }, () => { db = null; clearTimeout(timer); setSync("Enregistrement en ligne indisponible : corrections gardées sur cet appareil."); });
+}
+
+// ---------- Affichage ----------
+function current() {
+  const q = $("search").value.trim().toLowerCase(), folder = $("folder").value;
+  let list = items.filter(it => {
+    const fx = fixes[it.k];
+    if (tab === "todo" && (fx || it.score === 0)) return false;
+    if (tab === "fix" && !(fx && fx.state === "fix")) return false;
+    if (tab === "ok" && !(fx && fx.state === "ok")) return false;
+    if (folder && it.folder !== folder) return false;
+    if (q && !(it.text.toLowerCase().includes(q) || it.file.toLowerCase().includes(q) || (fx && fx.new && fx.new.toLowerCase().includes(q)))) return false;
+    return true;
+  });
+  if (tab === "todo") list = list.slice().sort((a, b) => b.score - a.score);
+  return list;
+}
+function counts() {
+  let flagged = 0, fixed = 0, kept = 0;
+  for (const it of items) {
+    const fx = fixes[it.k];
+    if (fx && fx.state === "fix") fixed++; else if (fx) kept++; else if (it.score > 0) flagged++;
+  }
+  $("counts").textContent = items.length + " textes · " + flagged + " à revoir · " + fixed + " corrigés · " + kept + " gardés";
+  $("foot").textContent = fixed + " correction" + (fixed > 1 ? "s" : "") + " à reporter dans le jeu";
+}
+function button(label, cls, fn) { const b = document.createElement("button"); b.className = "act" + (cls ? " " + cls : ""); b.textContent = label; b.addEventListener("click", fn); return b; }
+
+function card(it) {
+  const fx = fixes[it.k];
+  const box = document.createElement("div");
+  box.className = "item" + (fx ? (fx.state === "fix" ? " done" : " kept") : "");
+  const where = document.createElement("div"); where.className = "where"; where.textContent = it.file.replace(/^godot\//, "") + " : ligne " + it.line; box.appendChild(where);
+
+  if (fx && fx.state === "fix") {
+    const old = document.createElement("div"); old.className = "text old"; old.textContent = it.text; box.appendChild(old);
+    const now = document.createElement("div"); now.className = "text"; paint(now, fx.new); box.appendChild(now);
+  } else {
+    const now = document.createElement("div"); now.className = "text"; paint(now, it.text); box.appendChild(now);
+  }
+  const shownText = fx && fx.state === "fix" ? fx.new : it.text;
+  const ms = marks(shownText);
+  if (ms.length) {
+    const why = document.createElement("div"); why.className = "why";
+    const seen = {};
+    for (const m of ms) { if (seen[m.why]) continue; seen[m.why] = true; const s = document.createElement("span"); s.className = m.level; s.textContent = m.why; why.appendChild(s); }
+    box.appendChild(why);
+  }
+
+  if (openKey === it.k) {
+    const area = document.createElement("textarea");
+    area.id = "edit-" + it.k;
+    area.value = draft(it.k) || (fx && fx.state === "fix" ? fx.new : it.text);
+    const live = document.createElement("div"); live.className = "text";
+    const alert = document.createElement("div"); alert.className = "alert"; alert.hidden = true;
+    const save = button("Enregistrer", "main", () => {
+      fixes[it.k] = { k: it.k, file: it.file, line: it.line, old: it.text, new: area.value, state: "fix", at: Date.now() };
+      draft(it.k, null); openKey = null; push(it.k); render(); counts();
+    });
+    const check = () => {
+      paint(live, area.value);
+      const want = placeholders(it.text).join(" "), got = placeholders(area.value).join(" ");
+      let problem = "";
+      if (want !== got) problem = "Garde les mêmes repères techniques qu'à l'origine : " + (want || "aucun") + ".";
+      else if (/"/.test(area.value.replace(/\\"/g, ""))) problem = "Pas de guillemet droit \" dans un texte : utilise « » ou ’.";
+      else if (/\n/.test(area.value)) problem = "Pas de retour à la ligne : écris \\n là où le texte doit passer à la ligne.";
+      else if (!area.value.trim()) problem = "Le texte est vide.";
+      alert.hidden = !problem; alert.textContent = problem;
+      save.disabled = !!problem || area.value === it.text;
+    };
+    area.addEventListener("input", () => { draft(it.k, area.value); check(); });
+    box.appendChild(area); box.appendChild(live); box.appendChild(alert);
+    const row = document.createElement("div"); row.className = "row";
+    row.appendChild(save);
+    row.appendChild(button("Annuler", "", () => { draft(it.k, null); openKey = null; render(); }));
+    box.appendChild(row);
+    check();
+    setTimeout(() => area.focus(), 0);
+  } else {
+    const row = document.createElement("div"); row.className = "row";
+    row.appendChild(button(fx && fx.state === "fix" ? "Modifier" : "Corriger", "main", () => { openKey = it.k; render(); }));
+    if (!fx) row.appendChild(button("Bon comme ça", "", () => { fixes[it.k] = { k: it.k, file: it.file, line: it.line, old: it.text, new: it.text, state: "ok", at: Date.now() }; push(it.k); render(); counts(); }));
+    if (fx) row.appendChild(button(fx.state === "fix" ? "Retirer la correction" : "Remettre à revoir", "", () => { delete fixes[it.k]; push(it.k); render(); counts(); }));
+    box.appendChild(row);
+  }
+  return box;
+}
+
+function render() {
+  const list = current(), root = $("list");
+  root.textContent = "";
+  for (const it of list.slice(0, shown)) root.appendChild(card(it));
+  $("more").hidden = list.length <= shown;
+  $("more").textContent = "Afficher la suite (" + (list.length - shown) + " restants)";
+  $("empty").hidden = list.length > 0;
+}
+
+// ---------- Export ----------
+function exported() {
+  return items.filter(it => fixes[it.k] && fixes[it.k].state === "fix" && fixes[it.k].new !== it.text)
+    .map(it => ({ file: it.file, line: it.line, old: it.text, new: fixes[it.k].new }));
+}
+$("export").addEventListener("click", () => {
+  const data = JSON.stringify(exported());
+  $("exportText").value = data;
+  $("exportBox").style.display = "block";
+  $("exportMsg").textContent = exported().length + " correction(s). Copie en cours…";
+  const done = ok => { $("exportMsg").textContent = ok ? exported().length + " correction(s) copiées : colle-les dans la conversation avec Claude." : "Copie refusée par l'appareil : sélectionne le texte ci-dessous et copie-le à la main."; };
+  try { navigator.clipboard.writeText(data).then(() => done(true), () => done(false)); } catch (e) { done(false); }
+});
+$("exportClose").addEventListener("click", () => { $("exportBox").style.display = "none"; });
+
+// ---------- Démarrage ----------
+for (const b of $("tabs").querySelectorAll("button")) b.addEventListener("click", () => {
+  tab = b.dataset.tab; shown = 40; openKey = null;
+  for (const o of $("tabs").querySelectorAll("button")) o.setAttribute("aria-pressed", o === b ? "true" : "false");
+  render();
+});
+$("search").addEventListener("input", () => { shown = 40; openKey = null; render(); });
+$("folder").addEventListener("change", () => { shown = 40; openKey = null; render(); });
+$("more").addEventListener("click", () => { shown += 40; render(); });
+
+loadLocal();
+fetch("textes.json").then(r => r.json()).then(rows => {
+  items = rows.map(r => {
+    const ms = marks(r.text);
+    return { k: r.k, file: r.file, line: r.line, text: r.text, code: r.code, score: score(ms), folder: r.file.split("/")[1] || "" };
+  });
+  const folders = Array.from(new Set(items.map(it => it.folder))).sort();
+  for (const f of folders) { const o = document.createElement("option"); o.value = f; o.textContent = f + " (" + items.filter(it => it.folder === f).length + ")"; $("folder").appendChild(o); }
+  counts(); render(); connect();
+}, () => { $("counts").textContent = "Les textes n'ont pas pu être chargés."; });
+</script>
+</body>
+</html>
