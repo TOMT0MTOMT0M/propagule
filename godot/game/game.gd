@@ -33,6 +33,7 @@ const Sites := preload("res://globe/sites.gd")
 const SoundDirector := preload("res://audio/sound_director.gd")
 const TramePassage := preload("res://game/trame_passage.gd")
 const Video := preload("res://bake/video.gd")
+const WindowWatch := preload("res://game/window_watch.gd")
 const World := preload("res://game/game_world.gd")
 const GLOBE := "res://scenes/globe_proof.tscn"
 const OPENING := "res://scenes/opening_proof.tscn"
@@ -159,6 +160,7 @@ func _ready() -> void:
 	_hang_curtain()
 	add_child(_loading)
 	add_child(Comfort.new(self))
+	add_child(WindowWatch.new(self))
 	_site = StringName(_options.get("site", ""))
 	match _options.get("start", "menu"):
 		"play":

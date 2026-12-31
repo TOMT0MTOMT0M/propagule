@@ -4,12 +4,13 @@ extends "res://game/world_passage_proof.gd"
 ##   godot --headless --path godot --script res://game/cell_keep_proof.gd -- --out=<dossier>
 ##
 ## `pause` : ouvrir la pause écrit la partie, une fois, et la relire rend le même état ; `death` :
-## la même chose après une mort.
+## la même chose après une mort. `window` : la fenêtre quittée met la cellule en pause.
 ##
 ## `APPDATA` doit être un dossier d'essai dont le nom contient `essai` : la preuve y écrit et y
 ## efface des parties. `--only=<cas>,<cas>` ne joue que ceux-là. Rend `KEEP: PASS`.
 
 const Autopilot := preload("res://game/autopilot.gd")
+const WindowWatch := preload("res://game/window_watch.gd")
 
 
 func _initialize() -> void:
@@ -30,6 +31,7 @@ func _play() -> void:
 	var cases := {
 		"pause": _pause_keeps,
 		"death": _death_is_whole,
+		"window": _window_left,
 	}
 	_block(DARTER, false)
 	for name: String in cases:
@@ -125,6 +127,104 @@ func _death_is_whole() -> void:
 	game = await _again_into_the_water()
 	_check("the same lineage after a crash", _state(game) == left)
 	_check("alive", game._world.me["id"] != 0 and game._world.me["tier"] == tier)
+
+
+# --- La fenêtre quittée ---
+
+
+func _window_left() -> void:
+	var game := await _into_the_water()
+	var watch := _watch(game)
+	_check("nobody watches a proof", watch == null or not watch.watched)
+	await _focus_window(false)
+	_check("so nothing stops it", game._ui.screen == &"hud")
+	_sit_down(game)
+	await _focus_window(true)
+	await _focus_window(false)
+	_check("the window is left: the pause", game._ui.screen == &"pause")
+	_check("which keeps the game", _kept().has("report"))
+	_check("and the water waits", not game._world.can_process())
+	# À la manette, la fenêtre peut rester derrière : reprendre reprend.
+	await _press(KEY_ESCAPE)
+	await _wait(0.3)
+	_check("the player may still play on", game._ui.screen == &"hud")
+	await _focus_window(true)
+	# Le Kyste et les options attendent déjà.
+	await _press(KEY_E)
+	_check("the Kyste is formed", game._kyste != null)
+	await _focus_window(false)
+	_check("left in the Kyste: nothing more", game._kyste != null and game._ui.screen == &"none")
+	_check("the water waited already", not game._world.can_process())
+	await _focus_window(true)
+	game._kyste.closed.emit()
+	await _wait(0.3)
+	_check("back in time: no pause", game._ui.screen == &"hud")
+	await _press(KEY_E)
+	await _focus_window(false)
+	game._kyste.closed.emit()
+	await _wait(0.3)
+	_check("still away when the Kyste opens: the pause", game._ui.screen == &"pause")
+	await _focus_window(true)
+	game._ui.open(&"options")
+	await _focus_window(false)
+	_check("left in the options: they stay", game._ui.screen == &"options")
+	_check("and the water waits there", not game._world.can_process())
+	await _focus_window(true)
+	game._ui.open(&"pause")
+	game._progress.open_screen()
+	await _focus_window(false)
+	_check("left in the Strate: it stays", game._progress._screen.visible)
+	await _focus_window(true)
+	game._progress._screen.close()
+	await _press(KEY_ESCAPE)
+	_check("back in the water", game._ui.screen == &"hud")
+	# Une carte : rien, puis la pause au retour dans l'eau.
+	game._show_report()
+	await _wait(0.3)
+	await _focus_window(false)
+	_check("left before a card: it stays", game._ui.screen == &"result")
+	game._on_report_choice(&"stay")
+	await _wait(0.3)
+	_check("back in the water, still away: the pause", game._ui.screen == &"pause")
+	# Pendant le chargement.
+	game = await _home()
+	_sit_down(game)
+	await _press(KEY_ENTER)
+	await _until(func() -> bool: return game._changing)
+	await _focus_window(false)
+	_check("left in the wait: nothing breaks", game._world == null)
+	await _until(func() -> bool: return game._ui.screen in [&"hud", &"pause"])
+	await _wait(1.0)
+	_check("the pause at the first moment of play", game._ui.screen == &"pause")
+	game = await _home()
+	_sit_down(game)
+	await _press(KEY_ENTER)
+	await _until(func() -> bool: return game._changing)
+	await _focus_window(false)
+	await _focus_window(true)
+	await _until(func() -> bool: return game._ui.screen == &"hud" and not game._changing)
+	await _wait(0.5)
+	_check("back before the end of the wait: no pause", game._ui.screen == &"hud")
+
+
+func _watch(game: Node) -> WindowWatch:
+	for child in game.get_children():
+		if child is WindowWatch:
+			return child
+	return null
+
+
+## Un joueur est devant l'écran.
+func _sit_down(game: Node) -> void:
+	if _watch(game) != null:
+		_watch(game).watched = true
+
+
+## Ce que Windows dit au jeu quand la fenêtre perd ou reprend la main.
+func _focus_window(here: bool) -> void:
+	var what := Node.NOTIFICATION_APPLICATION_FOCUS_IN
+	root.propagate_notification(what if here else Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	await _wait(0.2)
 
 
 func _kept() -> Dictionary:

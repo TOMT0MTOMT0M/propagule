@@ -72,8 +72,10 @@
 - **Elle garde la partie en s'ouvrant** (`game/game.gd`, `_keep_at_pause`), depuis le jeu seulement : revenir des options ou de la Strate n'écrit rien. Un plantage rend donc la dernière pause, plus la dernière transmission. Une lignée neuve existe sur le disque dès sa première pause ; celle qu'elle remplace est alors copiée à côté, comme à la première transmission.
 - **Ce qui est gardé** : la graine, le lieu, la forme et le palier **transmis**, l'allure, le Kyste, le bilan. Relire rend la lignée à ce palier, vivante, à une autre place. Un palier atteint et pas transmis est perdu, comme en quittant. Après une mort, elle est comptée au bilan et la lignée garde son palier.
 - **Entre une division et le choix de son ébauche, la pause n'écrit pas** : la lignée aurait le palier sans l'organite. Le choix écrit. « Menu principal » et « Quitter » écrivent quand même à ce moment-là : l'organite à choisir est alors perdu (à corriger dans la règle).
+- **Autre fenêtre** (Alt+Tab, `game/window_watch.gd`) : la pause s'ouvre, et garde la partie. Perdue pendant un chargement, l'ouverture, un passage ou une carte, rien ne bouge ; la pause s'ouvre au premier moment jouable si la fenêtre n'est pas revenue. Le Kyste, la Strate et les options arrêtent déjà l'eau : rien de plus. Reprendre à la manette sans rendre la main à la fenêtre est permis. La rive n'écoute pas.
+- **Jamais sans joueur** : ni sans affichage, ni avec `--script`, ni quand le jeu est posé dans une autre scène (`ui/screens_tour.tscn`), ni pendant un film (`--write-movie`), ni avec une option de `PILOTED` (`--autoplay`, `--start=`, `--shots=`, `--save=`…). `JOUER.cmd` n'en passe aucune.
 - **La rive** passe par le même code : sa pause écrit aussi. Pas essayé.
-- **Preuve sans fenêtre** : `godot --headless --path godot --script res://game/cell_keep_proof.gd -- --out=<dossier>`, `KEEP: PASS` ; `APPDATA` dans un dossier dont le nom contient `essai`, `--only=<cas>` pour un seul cas (`pause`, `death`).
+- **Preuve sans fenêtre** : `godot --headless --path godot --script res://game/cell_keep_proof.gd -- --out=<dossier>`, `KEEP: PASS` ; `APPDATA` dans un dossier dont le nom contient `essai`, `--only=<cas>` pour un seul cas (`pause`, `death`, `window`).
 
 ## La pause du monde ouvert
 
