@@ -3,6 +3,7 @@
 //! a les clés de celui de la rive (`shore.rs`) : le même affichage le lit. Page :
 //! `docs/systemes/vivre-dans-le-monde.md`.
 
+use std::cell::Cell;
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -45,6 +46,9 @@ fn moment(country: &Country) -> Moment {
 struct Life {
     wild: Wild,
     springs: Springs,
+    /// La dernière eau lue, avec la place et la portée de bouche : dans un monde, elle ne dépend de rien
+    /// d'autre.
+    sip: Cell<Option<(Vec2, i32, Option<Water>)>>,
     squares: BTreeMap<u32, Vec<Plant>>,
     /// Où et quand la lignée est née : la trêve du premier matin (spec 028, règle 6).
     births: [Birth; 1],
@@ -58,6 +62,7 @@ impl Life {
         Self {
             wild,
             springs,
+            sip: Cell::new(None),
             squares: BTreeMap::new(),
             births: [Birth {
                 at: on_map(home),
@@ -71,7 +76,13 @@ impl Life {
     fn look_around(&self, ground: &Ground<WorldMap>, country: &Country, s: &mut Senses) {
         self.find_meal(country, s);
         let reach = self.wild.vitals().body().mouth_reach();
-        s.water = self.springs.at_hand(ground, s.player, reach);
+        // Dix-sept points du sol au moins : un corps immobile ne les relit pas.
+        let kept = (self.sip.get()).filter(|(at, far, _)| (*at, *far) == (s.player, reach));
+        s.water = match kept {
+            Some((.., water)) => water,
+            None => self.springs.at_hand(ground, s.player, reach),
+        };
+        self.sip.set(Some((s.player, reach, s.water)));
         // Air du lieu, en dixièmes de degré ; la rigueur du froid s'en tire comme sur la rive.
         s.warmth = ground.map().climate_at(on_map(s.player)).temperature * 8 - 200;
         s.cold = (100 + (120 - s.warmth) / 4).clamp(70, 150);
@@ -1015,6 +1026,83 @@ mod tests {
             home,
             &country,
         )
+    }
+
+    /// L'eau gardée est celle d'une lecture neuve, d'une place à l'autre et d'une bouche à l'autre ; un
+    /// corps immobile ne relit rien.
+    #[test]
+    fn the_kept_water_is_the_water_a_new_reading_finds() {
+        let world = slot(1);
+        let ground = world.get_or_init(|| Ground::world(1));
+        let fresh = |at: Vec2, reach: i32| Springs::read(ground.map()).at_hand(ground, at, reach);
+        let births = ground.map().birthplaces();
+        let mut life = born_at(ground, births[0].1);
+        let country = Country::new(1);
+        let look = |life: &Life, at: Vec2| {
+            let mut s = Senses {
+                player: at,
+                ..Senses::default()
+            };
+            life.look_around(ground, &country, &mut s);
+            s.water
+        };
+        let mouth = |life: &Life| life.wild.vitals().body().mouth_reach();
+        let small = mouth(&life);
+        let long = WildConfig {
+            body: Body {
+                senses: Some(creature_core::Senses {
+                    mouth_reach_mm: 4_000,
+                    ..Default::default()
+                }),
+                ..Body::default()
+            },
+            ..WildConfig::default()
+        };
+        let large = long.body.mouth_reach();
+        assert!(large > small + 2_000);
+
+        let springs = Springs::read(ground.map());
+        let mut pools = (births.iter()).flat_map(|(_, at)| basins_near(ground, *at, 300_000));
+        let pool = pools
+            .find(|pool| springs.at_hand(ground, pool.at, small) == Some(Water::Fresh))
+            .unwrap();
+        let east = |k: i32| Vec2 {
+            x: pool.at.x + k * 500,
+            ..pool.at
+        };
+        // Au bord : hors de portée d'une petite bouche, pas d'une longue.
+        let edge = (1..400).map(east).find(|at| {
+            springs.at_hand(ground, *at, small).is_none()
+                && springs.at_hand(ground, *at, large).is_some()
+        });
+        let sea = (0..WIDTH_MM / 48_000)
+            .map(|k| Vec2 {
+                x: k * 48_000,
+                y: DEPTH_MM / 2,
+            })
+            .find(|at| springs.at_hand(ground, *at, small) == Some(Water::Salt));
+        let dry = (1..400)
+            .map(|k| east(k * 20))
+            .find(|at| springs.at_hand(ground, *at, large).is_none());
+        let [edge, sea, dry] = [edge, sea, dry].map(Option::unwrap);
+
+        // La dernière place est la première de la bouche suivante : seule la portée change.
+        let walk = [edge, pool.at, pool.at, sea, dry, sea, pool.at, dry, edge];
+        for reach in [small, large] {
+            if reach == large {
+                life.wild = Wild::new(long.clone());
+            }
+            assert_eq!(mouth(&life), reach);
+            for at in walk {
+                assert_eq!(look(&life, at), fresh(at, reach), "{at:?}, {reach} mm");
+            }
+        }
+
+        // Une réponse fausse glissée à la place de la vraie : immobile, c'est elle qui sort.
+        life.sip.set(Some((edge, large, Some(Water::Foul))));
+        assert_eq!(look(&life, edge), Some(Water::Foul));
+        assert_eq!(look(&life, dry), None);
+        assert_eq!(look(&life, edge), fresh(edge, large));
     }
 
     /// Dans un pays vieux, la trêve est au premier matin de la vie, relue des jours plus tard aussi.
