@@ -58,6 +58,8 @@ Toutes rendent une ligne de verdict. Un code de sortie 0 de Godot ne prouve rien
 | Vérification, parcours complet, pose de la DLL, version jouable | `bash scripts/ronde.sh` (`dir-technique` seule) | 15 min |
 | Mesure d'images par seconde | `bash scripts/perf-bench.sh` (`dir-technique` seule, machine au calme) | 10 min |
 
+**Le monde ouvert d'abord (décision 291, Tom, 31/12/2026)** : toute mesure, toute preuve et toute image se prend dans le monde ouvert. La rive ne sert plus, sauf pour y reprendre des pièces à intégrer au monde ouvert ; `shore-check.sh` et le banc de la rive ne prouvent plus un lot.
+
 Détail et limites de chaque outil : `docs/technique/echelle-de-preuve.md` et `docs/technique/verifier-et-lancer.md`. Version jouable de Tom : `JOUER.cmd` à la racine (lance `out/jouable`).
 
 Formatage : `cargo fmt --all` ; lint : `cargo clippy --workspace --all-targets -- -D warnings`.
