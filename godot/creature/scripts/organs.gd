@@ -185,7 +185,7 @@ static func nearest_of(grid: Dictionary, points: PackedVector3Array, at: Vector3
 	var far := PackedFloat32Array()
 	far.resize(low.size())
 	var closest := 0
-	var side: Vector3 = Vector3.ONE * grid["side"]
+	var side := Vector3.ONE * float(grid["side"])
 	for c in low.size():
 		far[c] = at.distance_squared_to(at.clamp(low[c], low[c] + side))
 		if far[c] < far[closest]:
@@ -211,7 +211,7 @@ static func within(
 ) -> PackedInt32Array:
 	var low: PackedVector3Array = grid["low"]
 	var items: Array[PackedInt32Array] = grid["items"]
-	var side: Vector3 = Vector3.ONE * grid["side"]
+	var side := Vector3.ONE * float(grid["side"])
 	var most := reach * reach
 	var found := PackedInt32Array()
 	for c in low.size():

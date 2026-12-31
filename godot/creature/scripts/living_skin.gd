@@ -749,7 +749,7 @@ static func _held_of(kit: Dictionary, data: Dictionary, marks: Dictionary) -> Di
 static func prepare(data: Dictionary, look: Dictionary, with_mesh := true) -> Dictionary:
 	var kit := {"grid": Organs.sort_points(data["vertices"]), "spots": {}, "meshes": {}, "held": {}}
 	for eye: Dictionary in data["eyes"]:
-		var radius: float = float(eye["radius"]) * look.get("eye_scale", 1.0)
+		var radius: float = float(eye["radius"]) * float(look.get("eye_scale", 1.0))
 		_spot(kit, data, eye["center"], radius * 2.2)
 	if with_mesh:
 		var marks := _marks(data)

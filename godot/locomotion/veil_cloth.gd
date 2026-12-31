@@ -8,7 +8,7 @@ extends RefCounted
 ## `wing.gdshader`. Tout est relatif à `origin`, un point qui suit le corps.
 ##
 ## `solve` ne lit que ses propres tableaux et ceux de l'aile du dessous (`below`), résolue avant
-## elle : les deux côtés du corps se calculent en parallèle.
+## elle. En GDScript, une aile après l'autre : `docs/technique/gdscript-et-fils.md`.
 ##
 ## Le même solveur existe en Rust (`VeilSolver`, `creature_mesh::veil_cloth`) : changer un réglage
 ## ici oblige à le changer là-bas. Le pont ne répond qu'au fil principal.
