@@ -938,6 +938,9 @@ func _drive(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	# Pendant la mort, le menu n'arrête pas le monde : la souris est au menu quand même.
+	if in_menu:
+		return
 	if not is_open or _pilot != null or (_debug != null and _debug.is_menu_open()):
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:

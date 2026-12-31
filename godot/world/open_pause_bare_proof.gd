@@ -203,6 +203,7 @@ func _run() -> void:
 		_sleep,
 		_menu_alone,
 		_no_disk,
+		_dawn,
 		_leave
 	]
 	# `--only=_echoes` : un seul de ces contrôles.
@@ -214,10 +215,12 @@ func _run() -> void:
 		world = await _open(true)
 		if world != null:
 			await _away(world)
-	if only.is_empty():
+	if only.is_empty() or only == "_dead":
 		world = await _open()
 		if world != null:
 			await _dead(world)
+	if only.is_empty():
+		if world != null:
 			world = await _open()
 		if world != null:
 			await _leave_unkept(world)
@@ -671,6 +674,21 @@ func _no_disk(world: Bare) -> void:
 	await _press(KEY_ESCAPE)
 
 
+## L'aube écrit la vie et le dit ; si rien ne s'écrit, c'est cela que le joueur lit.
+func _dawn(world: Bare) -> void:
+	var life: Node3D = world._life
+	var file: RefCounted = world._file
+	life._hear({"type": 10, "detail": 2, "by": 0})
+	_check("a dawn that is written says the day", life._queue[0].begins_with("Jour 2."))
+	world._file = _open_world.book(NOWHERE)
+	print("PAUSE: expecting 1 error: OPEN WORLD: cannot write %s" % RECORD)
+	life._hear({"type": 10, "detail": 3, "by": 0})
+	_check("a dawn that is not says so", life._queue == [_open_world.LOST])
+	world._file = file
+	life._hear({"type": 10, "detail": 4, "by": 0})
+	_check("and no longer, once written", life._queue[0].begins_with("Jour 4."))
+
+
 func _unkept_menu(when: String) -> void:
 	var on := root.gui_get_focus_owner()
 	_check("%s: the retry has the focus" % when, on is Button and _words(on) == RETRY)
@@ -714,6 +732,15 @@ func _dead(world: Bare) -> void:
 	await _press(KEY_ESCAPE)
 	_check("while dead, Escape opens the menu", world.in_menu and world._pause.screen == &"pause")
 	var lived := world.lived
+	var far: float = world._camera.reach
+	# La souris n'existe pas sans écran ; la molette passe par le même chemin que le clic.
+	var wheel := InputEventMouseButton.new()
+	wheel.button_index = MOUSE_BUTTON_WHEEL_UP
+	wheel.position = Vector2(20.0, 1060.0)
+	wheel.global_position = wheel.position
+	wheel.pressed = true
+	root.push_input(wheel)
+	_check("the wheel beside the menu stays out of the world", world._camera.reach == far)
 	await _wait(3.0)
 	_check("and the world goes on", not world.paused and not paused and world.lived > lived)
 	_down("creature_act")

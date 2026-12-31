@@ -381,6 +381,13 @@ func _unkept_cell() -> void:
 	_check("the usual buttons again", not menu.lost and _buttons().has("Menu principal"))
 	await _press(KEY_ESCAPE)
 	_block(DARTER, true)
+	game._store()
+	await _wait(game.UNSAVED_MS / 2000.0)
+	game._store()
+	await _wait(game.UNSAVED_MS / 2000.0 + 1.0)
+	_check("a second notice lives its own time", _notice_begins(game, game.UNSAVED))
+	await _wait(game.UNSAVED_MS / 2000.0)
+	_check("then goes", not _notice_begins(game, game.UNSAVED))
 	game._temper = 0
 	game._show_report()
 	await _wait(0.5)

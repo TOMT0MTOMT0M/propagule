@@ -636,6 +636,7 @@ func _go_home() -> void:
 ## Retire l'âge en cours, quel qu'il soit, et tout ce qui le suivait.
 func _clear_age() -> void:
 	_warned = false
+	_unsaved_until = 0
 	_ui.pause_menu().settle()
 	_progress.leave()
 	_ui.close_drafts()
@@ -955,8 +956,15 @@ func _store() -> bool:
 		_ui.pause_menu().tell(LOST)
 		_ui.tell(UNSAVED, true)
 		_unsaved_until = Time.get_ticks_msec() + UNSAVED_MS
-		get_tree().create_timer(UNSAVED_MS / 1000.0).timeout.connect(_ui.tell.bind(""))
+		var wait := get_tree().create_timer(UNSAVED_MS / 1000.0)
+		wait.timeout.connect(_hush_unsaved.bind(_unsaved_until))
 	return done
+
+
+## Le temps de l'avis est passé, sauf si un autre l'a remplacé ou si la partie est quittée.
+func _hush_unsaved(until: int) -> void:
+	if until == _unsaved_until:
+		_ui.tell("")
 
 
 ## Les mots du guide et de la rive.
