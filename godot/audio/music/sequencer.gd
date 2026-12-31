@@ -10,6 +10,8 @@ const Instruments := preload("res://audio/music/instruments.gd")
 const URGENT: Array[StringName] = [&"danger", &"charge"]
 ## Scènes qui font taire ce qui résonne encore : le danger enlève, la mort coupe.
 const CUTS: Array[StringName] = [&"danger", &"charge", &"death"]
+## Ce que rend `advance` quand rien n'est dû.
+const NOTHING := {"notes": [], "cut": false, "switched": -1.0}
 
 var scene: StringName = &"silence"
 var wanted: StringName = &"silence"
@@ -61,6 +63,8 @@ func advance(delta: float) -> Dictionary:
 			_index = 0
 			_turn += 1
 		_queue_bar()
+	if _pending.is_empty() and not cut and switched < 0.0:
+		return NOTHING
 	var due: Array[Dictionary] = []
 	for i in range(_pending.size() - 1, -1, -1):
 		if _pending[i].beat <= _beats:

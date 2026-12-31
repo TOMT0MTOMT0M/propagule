@@ -135,3 +135,25 @@ Plus généralement, la mesure ne dit pas si un son est agréable ou crédible, 
 `godot --headless --path godot -s res://audio/audio_bench.gd` (deux minutes) fait tourner les vrais nœuds du son à 60 images/s, caches pleins, dans trois situations (rive de jour, rive de nuit sous l'averse et le danger, cellule) et écrit des lignes `BENCH` : moyenne, médiane, p99 et maximum en microsecondes pour chaque `_process` et chaque appel du jeu (pas, cri, gestes), plus `BENCH SPIKE` pour tout appel de plus d'une milliseconde. La ligne `temoin` est un petit calcul sans rapport avec le son : s'il a les mêmes pics, c'est la machine qui est chargée.
 
 Mesure du 22 décembre 2026 : 0,10 à 0,14 ms par image sur la rive, 0,04 à 0,05 ms dans la cellule. Limites : sans fenêtre, le pilote audio est factice, donc le mélange fait par le serveur audio (hors fil principal) n'est pas compté ; le premier lancement à cache vide non plus.
+
+### Le monde ouvert (31/12/2026)
+
+Fil principal, sans fenêtre, machine chargée : des ordres de grandeur, à confirmer au calme. Médianes en µs par image, ancien puis nouveau code. Les deux premiers postes sont pris dans la même image (`duel.gd`), les bêtes à la suite, à dix minutes d'écart.
+
+| Poste | Avant | Après |
+|---|---|---|
+| Ambiance, musique, eau, morsures : prairie calme | 432 | 219 |
+| Les mêmes : maquis, mer, pluie, charge | 433 | 235 |
+| Voix de 40 bêtes | 375 | 130 |
+| Pas de 40 bêtes, 200 contacts par seconde | 249 | 176 |
+
+Le son est le même : ancien et nouveau code côte à côte, mêmes graines, sans écart de niveau, de hauteur, de côté, d'ordre ni de tirage. Seule différence, 0,00024 Hz sur la coupure des pas (arrondi).
+
+Ce qui tient ce coût, et qu'un ajout doit respecter :
+
+- **Au repos, rien ne tourne.** Morsures, eau, pas et voix gardent un drapeau (`_awake`, `_sounding`, `_leaving`). Qui fait sonner une voix par un chemin nouveau doit le lever, sinon elle n'est ni placée ni éteinte.
+- **Une couche muette ne se calcule pas.** Une couche neuve d'`open_world_sound.gd` s'ajoute à `NAMES`, à son rang.
+- **Les numéros de bus sont gardés tant que leur nombre ne change pas.** Remplacer un bus par un autre sans changer leur nombre les fausserait ; rien ne le fait en jeu.
+- **Les comptes d'un groupe de bêtes tiennent tant que les fiches disent la même chose.** Une image où une fiche change relit tout (170 µs pour 40 bêtes).
+
+Bancs hors du dépôt, dans `out/essaim/dir-son/perf-son/outils/` et `perf-betes/outils/`, à remettre dans `godot/` pour les relancer.

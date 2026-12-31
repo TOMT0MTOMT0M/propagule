@@ -320,6 +320,10 @@ var _lull := 0.0
 var _lull_left := 0.0
 var _lull_due := randf_range(4.0, 12.0)
 var _bed: AudioEffectLowPassFilter
+## Numéros de bus, justes tant qu'il y a `_bus_count` bus.
+var _bus_count := -1
+var _bed_bus := -1
+var _life_buses := PackedInt32Array()
 var _temperature := 12.0
 var _brush_wait := 0.0
 var _earth_at := 0
@@ -691,44 +695,23 @@ func _process(delta: float) -> void:
 	_gust = lerpf(_gust, _gust_goal, 1.0 - exp(-delta * 0.8))
 	var wind := clampf(_wind * _gust, 0.0, 1.2)
 	var near := 0.0 if is_inf(_water) else clampf(1.0 - _water / 60.0, 0.0, 1.0)
-	var goals := {
-		"wind": 0.04 + 0.34 * pow(wind, 1.4),
-		# La neige couvre l'herbe.
-		"leaves": (0.02 + 0.4 * wind) * (1.0 - 0.85 * _snow),
-		"river": 0.5 * near * near,
-		"drizzle": 0.42 * smoothstep(0.0, 0.3, _rain),
-		"downpour": 0.32 * smoothstep(0.25, 1.0, _rain),
-		"snowfall": 0.35 * smoothstep(0.0, 0.4, _snow),
-		"wing_glide": 0.13 * _glide * (1.0 - _submerged),
-		"aurora": 0.022 * _aurora * (1.0 - _submerged),
-		"underwater": 0.4 * _submerged,
-	}
-	for layer: String in bed_scale:
-		goals[layer] *= float(bed_scale[layer])
 	var fog: float = _event_now.get(&"brume", 0.0)
-	for layer: String in ["wind", "leaves", "river"]:
-		goals[layer] *= 1.0 - 0.6 * fog
+	var veil := 1.0 - 0.6 * fog
 	# La nuit et le danger retirent au fond. De jour et au calme, rien ne change.
 	_night = lerpf(_night, _night_goal, 1.0 - exp(-delta * 0.4))
 	_tension = lerpf(_tension, _tension_goal, 1.0 - exp(-delta * 2.0))
 	_update_lull(delta)
-	for layer: String in NIGHT_DB:
-		var held: float = (NIGHT_DB[layer] + _lull * lull_share) * _night + TENSE_DB * _tension
-		goals[layer] *= db_to_linear(held)
-	for layer: String in ["drizzle", "downpour"]:
-		goals[layer] *= db_to_linear(TENSE_RAIN_DB * _tension)
-	for layer: String in LOOPS:
-		if not _players.has(layer):
-			if goals[layer] <= 0.0:
-				continue
-			var stream := _bank.fetch(layer)
-			if stream == null:
-				continue
-			_players[layer] = Mix.loop(self, stream, LOOPS[layer])
-		var quick: bool = layer == "underwater" or layer == "wing_glide"
-		Mix.glide(_players[layer], goals[layer], delta, 5.0 if quick else 1.2)
-		if layer in ["wind", "leaves", "river"]:
-			_players[layer].pitch_scale = 1.0 - (0.08 if layer == "leaves" else 0.15) * _night
+	_hold_bed("wind", 0.04 + 0.34 * pow(wind, 1.4), veil, 0.15, delta)
+	# La neige couvre l'herbe.
+	_hold_bed("leaves", (0.02 + 0.4 * wind) * (1.0 - 0.85 * _snow), veil, 0.08, delta)
+	_hold_bed("river", 0.5 * near * near, veil, 0.15, delta)
+	var tense := TENSE_RAIN_DB * _tension
+	_hold_loop("drizzle", 0.42 * smoothstep(0.0, 0.3, _rain), delta, tense)
+	_hold_loop("downpour", 0.32 * smoothstep(0.25, 1.0, _rain), delta, tense)
+	_hold_loop("snowfall", 0.35 * smoothstep(0.0, 0.4, _snow), delta)
+	_hold_loop("wing_glide", 0.13 * _glide * (1.0 - _submerged), delta, 0.0, 5.0)
+	_hold_loop("aurora", 0.022 * _aurora * (1.0 - _submerged), delta)
+	_hold_loop("underwater", 0.4 * _submerged, delta, 0.0, 5.0)
 	# La neige feutre tout ; la distance ôte les aigus de la rivière.
 	_snow_hz = lerpf(_snow_hz, lerpf(OPEN_HZ, 2200.0, _snow), 1.0 - exp(-delta))
 	# L'immersion se fait vite, et se compte en octaves.
@@ -741,12 +724,57 @@ func _process(delta: float) -> void:
 	_river.cutoff_hz = minf(minf(lerpf(900.0, 12000.0, near * near), _sunk_hz), dark)
 	_bed.cutoff_hz = dark
 	# Grand ouvert, le filtre est coupé : le jour sonne comme avant.
-	AudioServer.set_bus_effect_enabled(AudioServer.get_bus_index(BED), 0, dark < OPEN_HZ - 100.0)
+	if AudioServer.bus_count != _bus_count:
+		_find_buses()
+	AudioServer.set_bus_effect_enabled(_bed_bus, 0, dark < OPEN_HZ - 100.0)
 	_update_animals(delta)
 	_update_events(delta)
 	_update_breath(delta)
 	_update_details(delta)
 	_update_life(delta)
+
+
+## Un bus né entre-temps a pu décaler les autres.
+func _find_buses() -> void:
+	_bus_count = AudioServer.bus_count
+	_bed_bus = AudioServer.get_bus_index(BED)
+	_life_buses.clear()
+	for i in LIFE_SLOTS:
+		_life_buses.append(AudioServer.get_bus_index(StringName("WorldLife%d" % i)))
+
+
+## Une couche du fond, que la brume (`veil`), la nuit et le danger retirent ; `drop` : ce que
+## la nuit ôte à sa hauteur.
+func _hold_bed(layer: String, level: float, veil: float, drop: float, delta: float) -> void:
+	# Ce que l'hôte a mis à zéro ne naît jamais.
+	if not _players.has(layer) and (level <= 0.0 or float(bed_scale.get(layer, 1.0)) <= 0.0):
+		return
+	var held: float = (NIGHT_DB[layer] + _lull * lull_share) * _night + TENSE_DB * _tension
+	var player := _hold_loop(layer, level, delta, held, 1.2, veil)
+	if player == null:
+		return
+	var pitch := 1.0 - drop * _night
+	if player.pitch_scale != pitch:
+		player.pitch_scale = pitch
+
+
+## Mène une boucle de `LOOPS` à son niveau, retenu de `held_db`. Elle naît quand il n'est plus
+## nul.
+func _hold_loop(
+	layer: String, level: float, delta: float, held_db := 0.0, speed := 1.2, veil := 1.0
+) -> AudioStreamPlayer:
+	var player: AudioStreamPlayer = _players.get(layer)
+	if player == null and level <= 0.0:
+		return null
+	level = level * float(bed_scale.get(layer, 1.0)) * veil * db_to_linear(held_db)
+	if player == null:
+		var stream := _bank.fetch(layer) if level > 0.0 else null
+		if stream == null:
+			return null
+		player = Mix.loop(self, stream, LOOPS[layer])
+		_players[layer] = player
+	Mix.glide(player, level, delta, speed)
+	return player
 
 
 func _update_lull(delta: float) -> void:
@@ -1198,8 +1226,9 @@ func _update_details(delta: float) -> void:
 func _update_life(delta: float) -> void:
 	var tense := maxf(_tension, _tension_goal) > LIFE_TENSE
 	_life_open = lerpf(_life_open, 0.0 if tense else 1.0, 1.0 - exp(-delta * LIFE_HUSH_SPEED))
-	for i in LIFE_SLOTS:
-		var index := AudioServer.get_bus_index(StringName("WorldLife%d" % i))
+	if AudioServer.bus_count != _bus_count:
+		_find_buses()
+	for index in _life_buses:
 		AudioServer.set_bus_volume_db(index, linear_to_db(maxf(_life_open, Mix.SILENT)))
 	if tense:
 		_next_life = randf_range(LIFE_RETURN.x, LIFE_RETURN.y)

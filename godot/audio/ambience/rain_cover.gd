@@ -4,6 +4,10 @@ extends RefCounted
 ## retenu, rien ne sonne ici. Page : `docs/son/nuit-dehors-et-pluie.md`.
 ##   cover(pluie, mètres, portée, genre)   x : gain (dB) à ajouter ; y : part de la coupure gardée
 ##   share_of(pluie)                       part de la distance où l'on s'entend encore
+##   given_of(pluie)                       ce que l'averse couvre déjà (dB)
+##   gain_db(part, couvert, mètres, portée, perte) ; kept(part, mètres, portée)
+##                                         le x et le y de `cover`, pour qui en pose plusieurs sous
+##                                         la même pluie
 
 ## La règle, en un seul nombre : tout le reste en découle.
 const HALF := 0.5
@@ -37,20 +41,34 @@ static func share_of(rain: float) -> float:
 	return lerpf(1.0, HALF, smoothstep(RAIN.x, RAIN.y, rain))
 
 
+static func given_of(rain: float) -> float:
+	return MASK_DB * smoothstep(MASK_RAIN.x, MASK_RAIN.y, rain)
+
+
 static func cover(rain: float, metres: float, reach: float, kind: StringName) -> Vector2:
 	var share := share_of(rain)
 	if share >= 1.0:
 		return Vector2(0.0, 1.0)
-	var given := MASK_DB * smoothstep(MASK_RAIN.x, MASK_RAIN.y, rain)
+	var given := given_of(rain)
 	if kind == OWN:
 		# Nos pas sont à nos pieds : ils perdent en émergence ce qu'une oreille perd à cette part de
 		# la distance, en champ libre.
 		return Vector2(clampf(linear_to_db(share) + given, OWN_LEAST_DB, MOST_DB), 1.0)
-	var away := metres / share
-	var decade: float = FALL_DB[kind]
-	var gain := fall_db(away, reach, decade) - fall_db(metres, reach, decade) + given
-	var far := minf(away / reach, 1.0) - minf(metres / reach, 1.0)
-	return Vector2(clampf(gain, LEAST_DB, MOST_DB), maxf(pow(FAR_SHARE, far), LEAST_SHARE))
+	return Vector2(gain_db(share, given, metres, reach, FALL_DB[kind]), kept(share, metres, reach))
+
+
+static func gain_db(
+	share: float, given: float, metres: float, reach: float, per_decade: float
+) -> float:
+	var gain := fall_db(metres / share, reach, per_decade) - fall_db(metres, reach, per_decade)
+	return clampf(gain + given, LEAST_DB, MOST_DB)
+
+
+static func kept(share: float, metres: float, reach: float) -> float:
+	if share >= 1.0:
+		return 1.0
+	var far := minf(metres / share / reach, 1.0) - minf(metres / reach, 1.0)
+	return maxf(pow(FAR_SHARE, far), LEAST_SHARE)
 
 
 ## La loi de distance de `herd_steps.gd`, recopiée : ce fichier-là lira celui-ci. La sonde vérifie

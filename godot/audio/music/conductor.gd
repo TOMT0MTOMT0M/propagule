@@ -46,6 +46,9 @@ const RAIN_OFF := 0.4
 const ALARMS: Array[StringName] = [&"danger", &"charge", &"open_alarm"]
 ## Bus de la rive qui reculent sous la voix.
 const SHORE_BUSES: Array[StringName] = [&"World", &"WorldRiver"]
+## Niveau de ces bus dans la table, puis celui de la partition.
+const SHORE_DB: Array[float] = [Buses.LEVELS[&"World"], Buses.LEVELS[&"WorldRiver"]]
+const SCORE_DB: float = Buses.LEVELS[BUS]
 ## Cris du monde ouvert qui effacent le son : alerte, fuite, menace, charge, et les réponses d'une
 ## bête touchée. Un contact ne compte pas.
 const URGENT_CALLS: Array[String] = [
@@ -70,6 +73,11 @@ static var _call_left := 0.0
 static var _call_frame := -1
 ## Un chef vit : c'est lui qui écrit les bus.
 static var _leading := false
+## Numéros des bus de la partition et de la rive (-1 : pas encore né), justes tant qu'il y a
+## `_bus_count` bus.
+static var _bus_count := -1
+static var _score_bus := -1
+static var _shore_buses := PackedInt32Array()
 
 var _game: Node
 ## Le monde ouvert : ni écran, ni cellule, ni signature ; `_game` est alors `open_world.gd`.
@@ -164,13 +172,14 @@ func _exit_tree() -> void:
 
 func _process(delta: float) -> void:
 	_bank.pump()
-	_follow_events()
+	if not _open:
+		_follow_events()
 	_silent = maxf(_silent - delta, 0.0)
 	_mourning = maxf(_mourning - delta, 0.0)
 	_hold = maxf(_hold - delta, 0.0)
 	_hush = maxf(_hush - delta, 0.0)
 	if _open:
-		_follow_rain(_game.get("_sound").ambience())
+		_follow_rain(_game._sound.ambience())
 		_follow_danger(delta)
 	else:
 		_follow_ebb()
@@ -255,11 +264,11 @@ func _follow_rain(ambience: Node) -> void:
 
 ## Le danger du monde ouvert, avec sa mémoire. Mort, plus d'alarme : la phrase de mort va au bout.
 func _follow_danger(delta: float) -> void:
-	if _game.get("_life").now.get("over", false):
+	if _game._life.now.get("over", false):
 		_alarm = 0
 		_alarm_low = 0.0
 		return
-	var told: Variant = _game.get("_sound").get("danger_level")
+	var told: Variant = _game._sound.get("danger_level")
 	var level: float = told if told is float else 0.0
 	var now := int(level >= OPEN_ALARM.x) + int(level >= OPEN_ALARM.y)
 	if now >= _alarm:
@@ -297,14 +306,23 @@ func _mix(delta: float) -> void:
 		var rate := Mixing.FADE_IN_DB_PER_S if _fading_in else 20.0
 		_level = move_toward(_level, goal, delta * rate)
 		_fading_in = _fading_in and _level < goal
-	var calling := _callers.any(func(voice: AudioStreamPlayer) -> bool: return voice.playing)
+	var calling := false
+	for voice in _callers:
+		calling = calling or voice.playing
 	var alarm := _sequencer.wanted in ALARMS
-	_duck = _ducked(_duck, Buses.MUSIC_DUCK_DB, calling or alarm, delta)
+	if calling or alarm or _duck != 0.0:
+		_duck = _ducked(_duck, Buses.MUSIC_DUCK_DB, calling or alarm, delta)
 	var near := _ease_calls(delta)
 	# Deux raisons de reculer ne s'ajoutent pas : la plus forte l'emporte.
-	Buses.set_gain(BUS, Buses.LEVELS[BUS] + _level + minf(_duck, Buses.MUSIC_DUCK_DB * near))
-	Buses.voice_duck_db = _ducked(Buses.voice_duck_db, Buses.VOICE_DUCK_DB, calling, delta)
-	_duck_shore(minf(Buses.voice_duck_db, Buses.VOICE_DUCK_DB * near))
+	if AudioServer.bus_count != _bus_count:
+		_find_buses()
+	var back := minf(_duck, Buses.MUSIC_DUCK_DB * near)
+	AudioServer.set_bus_volume_db(_score_bus, SCORE_DB + _level + back)
+	var voice := Buses.voice_duck_db
+	if calling or voice != 0.0:
+		voice = _ducked(voice, Buses.VOICE_DUCK_DB, calling, delta)
+		Buses.voice_duck_db = voice
+	_duck_shore(minf(voice, Buses.VOICE_DUCK_DB * near))
 
 
 ## Une bête du monde ouvert crie à `metres` du joueur (`herd_voices.gd`).
@@ -331,24 +349,38 @@ static func duck_for_calls(delta: float) -> void:
 	if _leading:
 		return
 	var near := _ease_calls(delta)
-	if AudioServer.get_bus_index(BUS) != -1:
-		Buses.set_gain(BUS, Buses.LEVELS[BUS] + Buses.MUSIC_DUCK_DB * near)
+	if AudioServer.bus_count != _bus_count:
+		_find_buses()
+	if _score_bus != -1:
+		AudioServer.set_bus_volume_db(_score_bus, SCORE_DB + Buses.MUSIC_DUCK_DB * near)
 	_duck_shore(Buses.VOICE_DUCK_DB * near)
 
 
 static func _ease_calls(delta: float) -> float:
 	if Engine.get_process_frames() != _call_frame:
 		_call_frame = Engine.get_process_frames()
+		if call_env == 0.0 and _call_left <= 0.0:
+			return 0.0
 		_call_left = maxf(_call_left - delta, 0.0)
 		var on := _call_left > 0.0
 		call_env = _ducked(call_env, _call_depth, on, delta, Buses.DUCK_ATTACK_S, CALL_RELEASE_S)
 	return call_env
 
 
+## Un bus né entre-temps a pu décaler les autres.
+static func _find_buses() -> void:
+	_bus_count = AudioServer.bus_count
+	_score_bus = AudioServer.get_bus_index(BUS)
+	_shore_buses.clear()
+	for bus in SHORE_BUSES:
+		_shore_buses.append(AudioServer.get_bus_index(bus))
+
+
+## Après `_find_buses`.
 static func _duck_shore(db: float) -> void:
-	for bus: StringName in SHORE_BUSES:
-		if AudioServer.get_bus_index(bus) != -1:
-			Buses.set_gain(bus, Buses.LEVELS[bus] + db)
+	for i in SHORE_BUSES.size():
+		if _shore_buses[i] != -1:
+			AudioServer.set_bus_volume_db(_shore_buses[i], SHORE_DB[i] + db)
 
 
 static func _ducked(
@@ -533,10 +565,10 @@ func _open_scene() -> StringName:
 			if _trace:
 				print("MUSIC: %.1f s, silence for a journey" % (Time.get_ticks_msec() / 1000.0))
 		return &"silence"
-	var now: Dictionary = _game.get("_life").now
+	var now: Dictionary = _game._life.now
 	if now.get("over", false):
 		return &"death"
-	var under: bool = _game.get("player").motor.under
+	var under: bool = _game.player.motor.under
 	if _alarm == 2 and not under:
 		return &"open_alarm"
 	# Plonger sous la charge : le battement s'arrête net, sans attendre la barre de mesure.
