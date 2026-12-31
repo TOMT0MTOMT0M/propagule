@@ -28,6 +28,8 @@ const Plan := preload("res://locomotion/body_plan.gd")
 const LivingSkin := preload("res://creature/scripts/living_skin.gd")
 const VeilSheet := preload("res://creature/scripts/veil_sheet.gd")
 const EYE := preload("res://creature/shaders/eye.gdshader")
+## La peau tant qu'elle gagne le corps ; finie, elle reprend `LivingSkin.SKIN`, sans `discard`.
+const SKIN_BUILD := preload("res://creature/shaders/skin_build.gdshader")
 const MUSCLE := preload("res://creature/build/build_muscle.gdshader")
 const BoneView := preload("res://creature/build/bone_view.gd")
 const Job := preload("res://creature/build/body_job.gd")
@@ -547,6 +549,10 @@ func _pose() -> void:
 	_paint.set_shader_parameter("build_front", 2.0 if covered else front)
 	var reveal := smoothstep(0.3, 1.0, skin) * 0.7 + smoothstep(0.0, 0.5, breath) * 0.45
 	_paint.set_shader_parameter("build_reveal", 1.0 if reveal >= 1.0 else reveal / 1.15)
+	# Au passage seulement : la matière garde ses réglages d'un shader à l'autre.
+	var worn := LivingSkin.SKIN if covered and reveal >= 1.0 else SKIN_BUILD
+	if _paint.shader != worn:
+		_paint.shader = worn
 
 	# Duvet, organes et voiles en dernier.
 	var late := smoothstep(0.7, 1.0, skin) * 0.4 + smoothstep(0.0, 0.5, breath) * 0.6

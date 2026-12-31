@@ -37,7 +37,7 @@ Caché, le corps garde tout ce qui compte hors de l'image : mouvement, pose (don
 | Pelage au loin | `living_skin.gd`, `dress` | `visibility_range_end` = réglage vidéo `down_range` (25 m) ; avant cette portée, les touffes se font moins nombreuses et plus larges, puis rentrent dans la peau (`reach` de `down.gdshader`) |
 | Semis du pelage | `living_skin.gd`, `_plant` ; `fur.gd`, `sow` | un pelage par peau, partagé par tous les individus (`DOWNS_KEPT`, 16 gardés), semé dans un fil à part. Le premier corps reste peint en poil couché, sans touffes, une fraction de seconde (0,16 à 0,30 s au studio) ; un banc attend `down_ready()` avant de photographier |
 | Paupières, buée | `living_skin.gd` | portée de 40 m et 15 m |
-| Uniformes `tone`, `soak`, `night`, `lid` | `living_skin.gd`, `organs.gd` | écrits seulement s'ils changent |
+| Uniformes `tone`, `soak`, `night`, `lid`, `water_y`, `squash`, `jolt` | `living_skin.gd`, `organs.gd` | écrits seulement s'ils changent |
 | Rayons au sol des pattes en vol | `rig.gd`, `_high_above` | aucun au-delà de `AIRBORNE_HIPS` (3) hauteurs de hanche et à plus de `LANDING_S` (0,6 s) du sol |
 | Recherche du sommet le plus proche | `organs.gd`, `_sort_points`, `nearest` | grille de cases (`GRID`), même résultat qu'un parcours complet |
 | Détails de peau sous le pixel | `skin.gdshader` (`cell_fade` et fondus voisins) | écailles, plis, verrues s'effacent quand ils tiennent dans un ou deux pixels |
@@ -144,6 +144,7 @@ Chaque œil dessinait deux sphères de 48 secteurs sur 32 anneaux (3 000 triangl
 
 - Vu par moi, paire au même instant (`--fixed-fps 60`), Six pattes à 1,5 m et à 4 m, agrandie 3 et 4 fois : identique à l'œil (`out/essaim/dir-creatures/yeux-2-1.5-zoom.png`, `yeux-2-4-zoom.png` : avant, après, écart × 8 ; l'écart se réduit à un liseré d'un pixel sur le contour des globes).
 - Compté (pas un temps) : image du banc à 4 m, 2 539 344 → 2 455 200 triangles (− 84 000 pour un corps à dix yeux) ; à 1,5 m, − 8 000. Sur la rive (9,6 millions de triangles), c'est moins de 1 % par corps : gain attendu faible, peut-être sous le bruit de mesure.
+- Ombre (31/12) : un globe enfoncé dans la tête ne porte plus d'ombre quand son rayon tient dans 1,5 pixel (`GLOBE_SHADE`) : un appel de dessin en moins par œil et par cascade touchée. De près rien ne change ; un globe porté par un mât garde toujours la sienne. Essayé sur les 7 corps connus : toutes présentes à 1,5 m, presque toutes coupées à 30 m.
 - Comparer : `--fine-eyes` sur `gpu_probe.tscn` garde les globes au plus fin (`LivingSkin.fine_globes`).
 
 ## Sonde du coût d'un corps sur la carte graphique (`godot/locomotion/gpu_probe.tscn`)
@@ -199,7 +200,7 @@ Le moteur prend le dernier niveau dont `clé × échelle ÷ distance` reste sous
 Limites :
 
 - la carte pose toujours **tous** les sommets de chaque bête, quel que soit le niveau : seuls les triangles diminuent (couleur, profondeur, ombres) ;
-- la distance se compte jusqu'à la boîte du nœud, et `custom_aabb` (8 × 6 × 8 m) la raccourcit de quelques mètres : le niveau choisi est plus fin que nécessaire, jamais plus grossier ;
+- la distance se compte jusqu'à la boîte du nœud, et `custom_aabb` (la portée du corps dans toutes ses poses, voir [la peau](creatures-peau.md), « Boîtes de tri ») la raccourcit d'autant : le niveau choisi est plus fin que nécessaire, jamais plus grossier ;
 - un corps ailé n'a pas de niveaux une fois branché ;
 - pas prouvé : une foule de bêtes à l'écran, la nuit, et les corps extrêmes (38 sur 100 tirés au hasard n'ont aucun niveau et gardent leur peau entière) ;
 - aucun gain en images par seconde n'a été mesuré.
