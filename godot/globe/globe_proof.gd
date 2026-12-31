@@ -2,12 +2,15 @@ extends Node3D
 ## Choix du lieu de naissance : la planète de la partie, tirée de sa graine, que l'on fait tourner.
 ## Souris : glisser, molette, clic sur un repère. Manette : stick gauche, gâchettes,
 ## croix ou LB/RB pour passer d'un site à l'autre, A pour valider, Y pour la nuit.
-## Clavier : flèches, Entrée, N, Échap.
+## Clavier : flèches, Entrée, N, Échap. Échap ou B referme la fiche d'un lieu ; sans fiche, on
+## renonce (`cancelled`).
 ## La planète se calcule en 8 à 17 s, une minute sur machine chargée : `is_planet_ready()`, puis
 ## le signal `planet_ready`.
 ## Arguments après `--` : `--seed=`, `--site=<id>`, `--night`, `--at=lon,lat`, `--far=2.6`.
 
 signal site_chosen(id: StringName)
+## Le joueur ne veut plus choisir : retour d'où il vient.
+signal cancelled
 ## L'attente est finie. Part toujours, même si la planète n'a pas pu se faire (erreur au journal).
 signal planet_ready
 
@@ -221,7 +224,10 @@ func _input(event: InputEvent) -> void:
 	elif event.is_action_pressed("ui_right") or _pad(event, JOY_BUTTON_RIGHT_SHOULDER):
 		_step(1)
 	elif event.is_action_pressed("ui_cancel"):
-		_release()
+		if _picked >= 0 or _hidden:
+			_release()
+		else:
+			cancelled.emit()
 	elif _pad(event, JOY_BUTTON_Y) or (event is InputEventKey and _key(event, KEY_N)):
 		_dusk_goal = 1.0 - _dusk_goal
 	else:
@@ -286,7 +292,7 @@ func _build_interface() -> void:
 	title.set_density(0.42)
 	title.set_dark(true)
 	var help := "Glisser ou stick : tourner     Molette ou gâchettes : approcher"
-	help += "     ◄ ► : site suivant     N ou Y : jour et nuit"
+	help += "     ◄ ► : site suivant     N ou Y : jour et nuit     Échap ou B : retour"
 	_foot.add_line(_words(help, 17, &"Small"))
 	_foot.anchor_left = 0.5
 	_foot.anchor_right = 0.5

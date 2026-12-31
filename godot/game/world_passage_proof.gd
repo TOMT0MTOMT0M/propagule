@@ -82,6 +82,7 @@ func _bare() -> void:
 		"unkept": _unkept_cell,
 		"closed": _closed_world,
 		"replaced": _replaced_world,
+		"globe": _back_from_the_globe,
 	}
 	# Un passage coupé en route a pu laisser le disque bouché.
 	_block(DARTER, false)
@@ -450,6 +451,48 @@ func _replaced_world() -> void:
 	await _choose("Monde ouvert")
 	await _on_the_globe(game)
 	_check("no life waits: straight to the globe", game._to_open)
+
+
+## Échap ou B, sans fiche ouverte, ramène au menu tel qu'il était ; un lieu choisi compte.
+func _back_from_the_globe() -> void:
+	_lay_all()
+	var before := _all()
+	var game := await _home()
+	await _again_with(game, "gleaner")
+	await _press(KEY_RIGHT)
+	_check("a place is shown", game._stage._picked >= 0)
+	await _press(KEY_ESCAPE)
+	await _wait(0.3)
+	_check("Escape closes it first", game._stage._picked < 0 and not game._changing)
+	await _press(KEY_ESCAPE)
+	await _until(func() -> bool: return game._ui.screen == &"home" and not game._changing)
+	_check("then goes back to the menu", game._stage != null and not "world_seed" in game._stage)
+	_check("which offers the last lineage played", game._lineage == "darter" and not game._fresh)
+	await _choose("Monde ouvert")
+	await _on_the_globe(game)
+	_check("for a life without a lineage", game._to_open)
+	await _pad(JOY_BUTTON_B)
+	await _until(func() -> bool: return game._ui.screen == &"home" and not game._changing)
+	_check("B goes back too, and forgets it", not game._to_open)
+	_check("nothing has moved", _all() == before)
+	await _again_with(game, "gleaner")
+	await _press(KEY_RIGHT)
+	await _press(KEY_ENTER)
+	await _until(func() -> bool: return game._stage != null and "cell_scene" in game._stage)
+	_check("a place chosen leads to the opening, not to the open world", current_scene == game)
+	var memory := ConfigFile.new()
+	memory.load("user://memory.cfg")
+	_check("and is the last lineage", memory.get_value("lineage", "last") == "gleaner")
+
+
+## Recommence cette lignée, jusqu'au globe.
+func _again_with(game: Node, id: String) -> void:
+	await _open(id)
+	await _tap(KEY_RIGHT)
+	await _tap(KEY_ENTER)
+	await _settle()
+	await _tap(KEY_ENTER)
+	await _on_the_globe(game)
 
 
 func _on_the_globe(game: Node) -> void:

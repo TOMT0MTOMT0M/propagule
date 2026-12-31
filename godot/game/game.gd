@@ -136,9 +136,7 @@ func _ready() -> void:
 	add_child(_progress)
 	# La musique lit l'état du jeu et ne le modifie pas (audio/music/conductor.gd).
 	add_child(preload("res://audio/music/conductor.gd").new(self))
-	var memory := ConfigFile.new()
-	memory.load(MEMORY)
-	_open_slot(str(memory.get_value("lineage", "last", "")))
+	_open_last()
 	_ui.quit_wanted.connect(_quit)
 	_ui.home().resumed.connect(_resume)
 	_ui.home().started.connect(_start_new)
@@ -357,6 +355,13 @@ func _open_slot(id: String) -> void:
 	_warned = false
 
 
+## La dernière lignée jouée.
+func _open_last() -> void:
+	var memory := ConfigFile.new()
+	memory.load(MEMORY)
+	_open_slot(str(memory.get_value("lineage", "last", "")))
+
+
 ## Où en est une lignée : sa vie dans le monde ouvert, sinon sa partie ; vide sans l'une ni l'autre.
 ## Âge `busy` : un autre programme tient un de ses fichiers. Âge `spoiled` : sa vie ne se lit plus ;
 ## `before` est la partie qu'elle avait avant.
@@ -545,8 +550,8 @@ func _on_lineage(id: String, resume: bool) -> void:
 	if _changing:
 		return
 	_open_slot(id)
-	FirstRun.remember(MEMORY, id)
 	if resume:
+		FirstRun.remember(MEMORY, id)
 		_resume()
 		return
 	_changing = true
@@ -670,6 +675,7 @@ func _choose_site() -> void:
 			if "world_seed" in _stage:
 				_stage.world_seed = int(_seed)
 			_stage.site_chosen.connect(_on_site_chosen)
+			_stage.cancelled.connect(_leave_globe)
 			add_child(_stage)
 	)
 	# La planète se calcule en une dizaine de secondes : le voile attend qu'elle soit là.
@@ -714,12 +720,32 @@ func _on_site_chosen(id: StringName) -> void:
 	if _to_open:
 		OpenDoor.pass_through(get_tree(), {"seed": _seed, "site": str(id), "fresh": ""})
 		return
+	if not _lineage.is_empty():
+		# Pas avant : on pouvait renoncer, et « Continuer » reste à la dernière lignée jouée.
+		FirstRun.remember(MEMORY, _lineage)
 	await _draw_curtain(1.0, 0.6)
 	_stage.queue_free()
 	_stage = null
 	# Une image d'écart : le globe rend sa mémoire avant que l'ouverture prenne la sienne.
 	await get_tree().process_frame
 	await _open_story()
+	_changing = false
+
+
+## Renoncer à choisir un lieu : le menu, comme avant « Nouvelle lignée » ou « Monde ouvert ». Rien
+## n'est encore écrit.
+func _leave_globe() -> void:
+	if _changing:
+		return
+	_changing = true
+	_to_open = false
+	_fresh = false
+	await _draw_curtain(1.0, 0.4)
+	_stage.queue_free()
+	_stage = null
+	await get_tree().process_frame
+	_open_last()
+	await _open_home()
 	_changing = false
 
 
