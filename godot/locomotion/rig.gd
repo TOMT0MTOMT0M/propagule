@@ -647,6 +647,11 @@ func soaring() -> float:
 	return rust.call(&"soaring") if rust != null and not _both else _soaring
 
 
+## Le pont, s'il tient la pose montrée ; nul quand elle est calculée ici.
+func bridge() -> RefCounted:
+	return null if _both else rust
+
+
 ## Racine du tronc dans le monde (`pose[0].origin`), sans relire la pose.
 func root_at() -> Vector3:
 	return _root if _pose_due else pose[0].origin

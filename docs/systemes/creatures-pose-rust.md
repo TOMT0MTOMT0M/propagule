@@ -19,6 +19,7 @@ Entrée : [creatures.md](creatures.md). Pourquoi : [creatures-optimisations.md](
 | `air.rs` | `rig.gd` | saut, vol porté, nage (assiette et cou relevé donnés par `Motion.pitch` et `Motion.crest`) |
 | `wings.rs`, `flesh.rs` | `wing_pose.gd`, `flesh.gd` | geste des ailes ; capsules du corps |
 | `drive.rs` | `joint_drive.gd` | tonus des muscles |
+| `soft.rs` | `soft_flesh.gd` | chairs molles et plis de la peau |
 | `math.rs` | Godot | mêmes définitions de `slerp`, `Basis(Quaternion)`, ressorts |
 
 Mêmes constantes et même ordre que le GDScript. **Tant que les deux existent, un réglage se change des deux côtés**, puis on rejoue les traces. Scalaires en `f64`, vecteurs et repères en `f32`, comme Godot. Aucun hasard dans le module.
@@ -403,3 +404,7 @@ Aucune étape de cette section ne change une valeur affichée, sauf « Paliers �
 - `rig.pose`, `rig.shown`, `rig.feet`, `rig.gait`, `rig.wings`, `rig.flesh` se lisent comme avant ; ils ne sont convertis qu'à la première lecture de l'image. Pour la seule hauteur du corps ou les yeux, lire `root_at()` et `eye_point()`.
 - Qui garde un objet `Fold` ou `Flesh` sans repasser par `rig` appelle `rig.catch_wings()` avant de le lire (les voiles).
 - Reste à part : `write`, qui pose les os après la toile.
+
+**Chairs molles en Rust.** `soft.rs` porte la formule de `soft_flesh.gd`. La classe `BodySoftFlesh` la donne à Godot : `setup(body)`, `follow(rig, delta)` sur la pose que `BodyRig` tient déjà, `follow_pose(pose, delta)` pour un corps posé ailleurs (`rig.gd`, un mort), `impact`, `skip`, `shift`. Elle est à part de `BodyRig` pour garder son élan quand la pose repart de zéro. `--soft=gdscript` garde l'ancien calcul. Comparé à l'ancien : identique au bit près, sauf 4 images sur 9 396 où un pli diffère de 7·10⁻¹² rad (l'arc tangente des deux compilateurs). Un recentrage du monde ne s'y voit pas.
+
+**Rayons sans dictionnaire : pas fait.** `intersect_ray_into` n'existe que dans l'API 4.8 ; le pont est en `api-4-7`, figé. Le moteur 4.8 l'offre au GDScript.

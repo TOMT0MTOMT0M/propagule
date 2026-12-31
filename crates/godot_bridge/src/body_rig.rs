@@ -13,7 +13,7 @@ use std::sync::Arc;
 use creature_core::{Capabilities, Recipe};
 use creature_mesh::glam::{Mat3, Vec2, Vec3};
 use creature_mesh::rig::{
-    self, Ability, BodyPlan, Capsule, Flesh, Fold, Frame, Glance, Motion, Reach, Rig,
+    self, Ability, BodyPlan, Capsule, Flesh, Fold, Frame, Glance, Motion, Reach, Rig, SoftFlesh,
 };
 use creature_mesh::Skeleton;
 use godot::builtin::{Basis, Quaternion, Transform3D};
@@ -513,6 +513,91 @@ impl BodyRig {
     }
 }
 
+/// Les chairs molles d'un corps (`creature_mesh::rig::SoftFlesh`), tenues par `soft_flesh.gd`. À part de
+/// `BodyRig` : elles gardent leur élan quand la pose repart de zéro (`move_to`) et à la mort.
+#[derive(GodotClass)]
+#[class(base = RefCounted, init)]
+struct BodySoftFlesh {
+    base: Base<RefCounted>,
+    soft: Option<SoftFlesh>,
+}
+
+#[godot_api]
+impl BodySoftFlesh {
+    /// Lit le corps, déjà chargé. Faux s'il est refusé : garder alors le calcul de `soft_flesh.gd`.
+    #[func]
+    fn setup(&mut self, body: Option<Gd<CreatureBody>>) -> bool {
+        self.soft = body.and_then(|body| {
+            let bound = body.bind();
+            let (recipe, skeleton, _) = bound.anatomy()?;
+            let plan = BodyPlan::read(recipe, skeleton).ok()?;
+            Some(SoftFlesh::new(&plan))
+        });
+        self.soft.is_some()
+    }
+
+    /// Une image, après `BodyRig.frame`, sur la pose que `rig` tient déjà : retard des chairs, puis
+    /// pli de tête et pli de queue de chaque os, trois tableaux de 80 pour le shader. Vide si refusé.
+    #[func]
+    fn follow(&mut self, rig: Option<Gd<BodyRig>>, delta: f64) -> Array<PackedVector4Array> {
+        let Some(rig) = rig else {
+            return Array::new();
+        };
+        let bound = rig.bind();
+        match bound.placed() {
+            Some(puppet) => self.step(puppet.rig.pose(), delta),
+            None => Array::new(),
+        }
+    }
+
+    /// La même image, sur une pose venue d'ailleurs (`rig.gd`, un mort).
+    #[func]
+    fn follow_pose(&mut self, pose: Array<Transform3D>, delta: f64) -> Array<PackedVector4Array> {
+        let pose: Vec<Frame> = pose.iter_shared().map(|t| frame_of(&t)).collect();
+        self.step(&pose, delta)
+    }
+
+    /// Réception d'un saut ou d'un vol, `speed` en m/s vers le bas.
+    #[func]
+    fn impact(&mut self, speed: f64) {
+        if let Some(soft) = &mut self.soft {
+            soft.impact(speed);
+        }
+    }
+
+    /// Le corps n'a pas été suivi un moment : ni vitesse ni secousse à la prochaine image.
+    #[func]
+    fn skip(&mut self) {
+        if let Some(soft) = &mut self.soft {
+            soft.skip();
+        }
+    }
+
+    /// L'origine du monde change, comme `BodyRig.shift`.
+    #[func]
+    fn shift(&mut self, by: Vector3) {
+        if let Some(soft) = self.soft.as_mut().filter(|_| by.is_finite()) {
+            soft.shift(vec3(by));
+        }
+    }
+
+    fn step(&mut self, pose: &[Frame], delta: f64) -> Array<PackedVector4Array> {
+        let Some(soft) = &mut self.soft else {
+            return Array::new();
+        };
+        if !soft.follow(pose, delta) {
+            return Array::new();
+        }
+        [soft.lag(), soft.near(), soft.far()]
+            .into_iter()
+            .map(|slots| -> PackedVector4Array {
+                let slots = slots.iter().map(|v| Vector4::new(v.x, v.y, v.z, v.w));
+                slots.collect()
+            })
+            .collect()
+    }
+}
+
 /// Ce que fait `BodyRig`, sans le moteur.
 struct Puppet {
     rig: Rig,
@@ -824,6 +909,19 @@ fn basis(m: &Mat3) -> Basis {
 
 fn transform(frame: &Frame) -> Transform3D {
     Transform3D::new(basis(&frame.basis), vector(frame.origin))
+}
+
+fn frame_of(place: &Transform3D) -> Frame {
+    let axes = [
+        place.basis.col_a(),
+        place.basis.col_b(),
+        place.basis.col_c(),
+    ];
+    let [x, y, z] = axes.map(vec3);
+    Frame {
+        origin: vec3(place.origin),
+        basis: Mat3::from_cols(x, y, z),
+    }
 }
 
 fn packed(points: &[Vec3]) -> PackedVector3Array {

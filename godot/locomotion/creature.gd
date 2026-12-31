@@ -232,7 +232,7 @@ func setup(at: Vector2, heading: float) -> void:
 		_skeleton.add_child(_sheet)
 		_sheet.dress(veils, _skeleton, _look, _veils.cloths)
 	Clock.mark(&"setup.sheet")
-	_flesh.setup(plan)
+	_flesh.setup(plan, body)
 	_find_weather()
 	Clock.mark(&"setup.weather")
 	_build_voice()
@@ -637,8 +637,10 @@ func lying_frame() -> Dictionary:
 	return _carcass.lying_frame() if _carcass != null else {}
 
 
-## L'origine du monde a bougé : le pont garde les places du mort (`world/rebase.gd`).
+## L'origine du monde a bougé : le pont garde les places du mort et celles des chairs
+## (`world/rebase.gd`).
 func shift_carcass(by: Vector3) -> void:
+	_flesh.shift_origin(by)
 	if _carcass != null:
 		_carcass.shift_origin(by)
 
@@ -659,7 +661,7 @@ func _mourn() -> bool:
 func _rest_in_place(delta: float) -> void:
 	if _carcass.advance(rig, delta, get_world_3d().direct_space_state):
 		motor.speed = 0.0
-		_flesh.follow(rig.shown, delta)
+		_flesh.follow(rig, delta)
 		_skin.wobble(_flesh.lag, _flesh.near, _flesh.far)
 		_drape(_weather_step(delta), delta)
 		_write_pose()
@@ -745,7 +747,7 @@ func advance(delta: float) -> void:
 	elif posed:
 		if back:
 			_flesh.skip()
-		_flesh.follow(rig.shown, step)
+		_flesh.follow(rig, step)
 		Clock.mark(&"soft.follow")
 		_skin.wobble(_flesh.lag, _flesh.near, _flesh.far)
 		Clock.mark(&"skin.wobble")
