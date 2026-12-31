@@ -166,6 +166,8 @@ class Measure:
 		super(delta)
 
 	func _report() -> void:
+		# En « ultra », presque toute image dépasse le seuil du banc du paysage : ces lignes noieraient les autres.
+		_late.clear()
 		super()
 		var count := _frames.size()
 		var cut: String = "" if _index < profiles.size() else _cuts[_cut][0]
