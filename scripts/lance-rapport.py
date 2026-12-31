@@ -5,12 +5,14 @@
 Git Bash coupe ces rapports pour tout ce qu'il lance (SetErrorMode 0x3, hérité) : le jeu se fermait sans une ligne.
 Ici le programme repart du réglage normal ; Windows dépose alors un .dmp dans %LOCALAPPDATA%/CrashDumps, que
 `python scripts/lit-rapport.py` lit. Le programme meurt avec ce lanceur (`timeout`, arrêt de la tâche).
-Un plantage est écrit sur la sortie : « LANCE: crashed 0xC0000005 ».
+Un plantage est écrit sur la sortie : « LANCE: crashed 0xC0000005 », et dans out/studio/arrets.log de l'arbre principal.
 """
 import ctypes
 import subprocess
 import sys
 from ctypes import wintypes
+
+from arrets import noter_arret
 
 DEFAULT_ERROR_MODE = 0x04000000
 KILL_ON_JOB_CLOSE = 0x2000
@@ -44,6 +46,7 @@ def main():
     code = child.wait() & 0xFFFFFFFF
     if code >= 0xC0000000:
         print("LANCE: crashed 0x%08X" % code, flush=True)
+        noter_arret(code, sys.argv[1:])
         return 139
     return code & 0xFF
 

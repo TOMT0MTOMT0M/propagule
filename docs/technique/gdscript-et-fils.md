@@ -1,0 +1,47 @@
+# GDScript sur plusieurs fils : le premier passage peut fermer le jeu
+
+Trouvé dans la nuit du 31/12/2026 au 01/01/2027. **Défaut de Godot 4.8**, pas du jeu : godotengine/godot#124010, ouvert ; correction en brouillon (#124887), dans aucune version publiée.
+
+## Ce qui se passe
+
+Un calcul dont les deux termes n'ont **pas de type connu à l'écriture** (`form.high * wide`, où `form` est un dictionnaire) choisit sa fonction à sa première exécution et la range pour les suivantes. Godot range d'abord « c'est prêt », puis l'adresse de la fonction. Un second fil qui passe entre les deux appelle l'adresse vide : le jeu se ferme net, sans une ligne au journal (code 139, `0xC0000005`, exécution de `0x0`).
+
+Il faut donc trois choses ensemble : un calcul sans type, plusieurs fils dans la même fonction, et la première fois. C'est rare et au hasard.
+
+## Preuves
+
+| Essai | Arrêts nets |
+|---|---|
+| Petit programme, calculs sans type, 8 fils | 4 sur 4 |
+| Le même, types déclarés | 0 sur 4 |
+| Le même, un premier passage seul avant les fils | 0 sur 4 |
+| Nos arbres (`tree_forms.gd`), copie neuve à chaque tour, tous les cœurs | 2 sur 3 lancements de 250 tours |
+| Chargement réel des arbres, tous les cœurs (`dir-monde`) | 2 sur les 127 premiers |
+
+Les six premiers rapports de Windows, dont ceux des deux arrêts réels, donnent la même instruction : `Godot_v4.8-stable_win64.exe+0x660538`. Les arrêts du 31/12 à 20:01, 20:28, 22:11 et 23:40 n'ont pas de rapport : même allure, cause **probable**, pas prouvée.
+
+## La règle
+
+Dans toute fonction qui peut tourner sur un fil, et dans celles qu'elle appelle :
+
+1. **Typer les termes avant de calculer** : `var high: float = form.high`, puis `low / (thick * high)`. Cela vaut pour `+ - * / %`, les comparaisons, `==`, `not` et les textes collés. Une valeur lue dans un dictionnaire, un tableau sans type, un `Callable` ou un appel dynamique n'a pas de type.
+2. À défaut, **faire le premier appel seul** et attendre sa fin avant de lancer les autres. Cela ne protège que les branches et les types rencontrés ce jour-là : un pis-aller.
+3. Le Rust du pont n'est pas concerné.
+
+Les tâches de groupe (`add_group_task`) d'abord : tous leurs fils entrent dans la même fonction au même instant. Puis les tâches simples lancées à plusieurs, et les fonctions partagées avec le fil principal.
+
+## Prouver une correction
+
+```
+LEGER_COEURS=FFFF python scripts/leger-lance.py 150 <journal> <godot> --headless --path godot --script T:/propagule/scripts/sonde/premier-fils.gd -- --cas=arbres --tours=250
+```
+
+Après `leger_token_take`, et en remettant `LEGER_COEURS=FFFF` **après** la prise. Une minute environ par lancement. Avant correction, 2 sur 3 cassent : il en faut **six réussis de suite** (moins d'une chance sur cent de se tromper, si ce taux est juste). Sur deux cœurs, la panne ne sort presque jamais : ne prouve rien. Un cas de plus : une ligne dans `FILES`, une branche dans `_calls`.
+
+## Quand un jeu se ferme net
+
+Les lanceurs communs (`headless-check`, `world-check`, `tour`, `vue`, `vue-monde`, `leger-lance.py`, `perf-open`) laissent Windows écrire son rapport et ajoutent une ligne à `out/studio/arrets.log`. `python scripts/lit-rapport.py` lit le dernier et reconnaît ce défaut-ci.
+
+## Écarté en chemin
+
+`setlocale` dans la compilation des shaders (33 920 compilations à 16 fils), lecture d'une même table constante par plusieurs fils (24 essais), dossier partagé entre deux jeux, erreurs matérielles au journal de Windows.

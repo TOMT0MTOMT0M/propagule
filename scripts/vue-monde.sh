@@ -48,7 +48,7 @@ window_photo_take "vue-monde $VIEW"
 MAIN="$(cd "$(git rev-parse --git-common-dir)/.." && pwd)"
 OWN="$MAIN/out/studio/tour-appdata-photo$WINDOW_TOKEN_SLOT"; mkdir -p "$OWN"
 APPDATA="$(cd "$OWN" && pwd -W 2>/dev/null || pwd)"; export APPDATA
-timeout "${VUE_TIMEOUT:-170}" "$GODOT" --path godot --windowed --resolution 1920x1080 --fixed-fps 60 \
+timeout "${VUE_TIMEOUT:-170}" python scripts/lance-rapport.py "$GODOT" --path godot --windowed --resolution 1920x1080 --fixed-fps 60 \
   --script res://tools/film/monde.gd -- --fresh --seed=1 --no-music $HERDS --at="$at" --cles="$key" \
   --hour="$HOUR" --weather="$WEATHER" --quality="$QUALITY" --image="$ABS" ${MORE[@]+"${MORE[@]}"} >"$LOG" 2>&1
 CODE=$?

@@ -19,7 +19,7 @@ mkdir -p out
 # Sauvegarde et réglages propres à CE lancement (plusieurs contrôles de front).
 OWN="$(mktemp -d)"
 APPDATA="$(cd "$OWN" && pwd -W 2>/dev/null || pwd)"; export APPDATA
-"$GODOT" --headless --path godot -- --autoplay --haste "$@" >"$LOG" 2>&1 &
+python scripts/lance-rapport.py "$GODOT" --headless --path godot -- --autoplay --haste "$@" >"$LOG" 2>&1 &
 PID=$!
 trap 'kill "$PID" 2>/dev/null; wait "$PID" 2>/dev/null; rm -rf "$OWN"' EXIT
 # Chaque erreur et sa ligne « at: » sur une seule ligne. Écartées : le nom des touches, sans objet sans écran, et

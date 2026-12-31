@@ -2,7 +2,7 @@
 
     python scripts/lit-rapport.py [fichier.dmp]     sans fichier : le dernier rapport de Godot
 
-La pile est devinée : toute valeur de la pile du fil fautif qui tombe dans un module chargé, dans l'ordre. Des
+La pile part de l'instruction fautive. Elle est devinée : toute valeur de la pile du fil fautif qui tombe dans un module chargé, dans l'ordre. Des
 restes d'appels finis s'y mêlent. Les adresses sont relatives au module : elles se comparent d'un rapport à l'autre.
 """
 import glob
@@ -12,6 +12,8 @@ import sys
 
 THREADS, MODULES, EXCEPTION = 3, 4, 6
 MOST = 40
+# Premier retour de pile du défaut de GDScript 4.8 décrit dans docs/technique/gdscript-et-fils.md.
+FIRST_RUN = "Godot_v4.8-stable_win64.exe+0x660538"
 
 
 def newest():
@@ -51,11 +53,17 @@ def main():
     print("  code 0x%08X, thread %d, at %s" % (code, thread, where(address) or hex(address)))
     if code == 0xC0000005 and len(about) == 2:
         print("  %s of 0x%x" % ({0: "read", 1: "write", 8: "execution"}.get(about[0], "?"), about[1]))
+    # Registre RSP du contexte fautif : au-dessous, c'est la pile de Windows qui écrit le rapport.
+    top = get("Q", get("I", streams[EXCEPTION] + 164)[0] + 0x98)[0]
     at = streams[THREADS]
     for i in range(get("I", at)[0]):
         ident, _, _, _, _, start, size, memory = get("IIIIQQII", at + 4 + 48 * i)
         if ident == thread:
+            if start <= top < start + size:
+                memory, size = memory + top - start, start + size - top
             shown = [where(v) for (v,) in struct.iter_unpack("<Q", data[memory : memory + size // 8 * 8])]
+            if shown and shown[0] == FIRST_RUN:
+                print("  CONNU: premier passage de GDScript sur plusieurs fils (docs/technique/gdscript-et-fils.md)")
             for line in [s for s in shown if s][:MOST]:
                 print("    " + line)
     return 0
