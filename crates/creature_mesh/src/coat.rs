@@ -173,11 +173,14 @@ fn attributes(mesh: &CreatureMesh, near: &Neighbours, pattern: &Pattern, stop: &
     let (lo, hi) = extent(&mesh.positions);
     let size = hi.z - lo.z;
 
-    let mut dorsal: Vec<f32> = mesh.normals.iter().map(|n| n.y).collect();
-    smooth(near, &mut dorsal, 40);
-    dorsal
-        .iter_mut()
-        .for_each(|d| *d = (*d * 0.62 + 0.5).clamp(0.0, 1.0));
+    let dorsal = || {
+        let mut dorsal: Vec<f32> = mesh.normals.iter().map(|n| n.y).collect();
+        smooth(near, &mut dorsal, 40);
+        dorsal
+            .iter_mut()
+            .for_each(|d| *d = (*d * 0.62 + 0.5).clamp(0.0, 1.0));
+        dorsal
+    };
 
     // Épaisseur locale : rayon des os qui portent le sommet, là où il se trouve sur eux.
     let along = |bone: &Bone, p: Vec3| {
@@ -187,28 +190,42 @@ fn attributes(mesh: &CreatureMesh, near: &Neighbours, pattern: &Pattern, stop: &
     let radius = |bone: &Bone, p: Vec3| {
         bone.radius_head + (bone.radius_tail - bone.radius_head) * along(bone, p)
     };
-    let mut thin: Vec<f32> = mesh
-        .positions
-        .iter()
-        .zip(&mesh.weights)
-        .map(|(p, w)| w.iter().map(|(b, k)| radius(&bones[b], *p) * k).sum())
-        .collect();
-    smooth(near, &mut thin, 8);
+    let thin = || {
+        let mut thin: Vec<f32> = mesh
+            .positions
+            .iter()
+            .zip(&mesh.weights)
+            .map(|(p, w)| w.iter().map(|(b, k)| radius(&bones[b], *p) * k).sum())
+            .collect();
+        smooth(near, &mut thin, 8);
+        thin
+    };
 
-    let mut flat = mesh.positions.clone();
-    for _ in 0..12 {
-        let next = (0..count).map(|i| {
-            let ring = near.get(i);
-            let sum: Vec3 = ring.iter().map(|j| flat[*j as usize]).sum();
-            flat[i] * 0.5 + sum * (0.5 / ring.len().max(1) as f32)
-        });
-        flat = next.collect();
-    }
-    let edge = mesh.grid.step;
-    let mut curve: Vec<f32> = (0..count)
-        .map(|i| (mesh.positions[i] - flat[i]).dot(mesh.normals[i]) / edge)
-        .collect();
-    smooth(near, &mut curve, 3);
+    let curve = || {
+        let mut flat = mesh.positions.clone();
+        for _ in 0..12 {
+            let next = (0..count).map(|i| {
+                let ring = near.get(i);
+                let sum: Vec3 = ring.iter().map(|j| flat[*j as usize]).sum();
+                flat[i] * 0.5 + sum * (0.5 / ring.len().max(1) as f32)
+            });
+            flat = next.collect();
+        }
+        let edge = mesh.grid.step;
+        let mut curve: Vec<f32> = (0..count)
+            .map(|i| (mesh.positions[i] - flat[i]).dot(mesh.normals[i]) / edge)
+            .collect();
+        smooth(near, &mut curve, 3);
+        curve
+    };
+
+    // Un fil par lissage, pas par tranche : les trois ne prenaient ensemble qu'une vingtaine de
+    // millisecondes, en une soixantaine de passes trop courtes pour ouvrir des fils à chacune.
+    // Aucun des trois ne lit les autres.
+    let (dorsal, thin, curve) = std::thread::scope(|scope| {
+        let (thin, curve) = (scope.spawn(thin), scope.spawn(curve));
+        (dorsal(), joined(thin), joined(curve))
+    });
 
     let motif = gray_scott(mesh, near, &dorsal, pattern, (WORKERS, stop));
     let girth = bones
@@ -245,6 +262,13 @@ fn attributes(mesh: &CreatureMesh, near: &Neighbours, pattern: &Pattern, stop: &
             }
         })
         .collect()
+}
+
+/// Ce qu'un fil a calculé ; sa panique, s'il en a eu une, passe à celui qui l'attendait.
+fn joined<T>(thread: std::thread::ScopedJoinHandle<'_, T>) -> T {
+    thread
+        .join()
+        .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
 }
 
 fn extent(points: &[Vec3]) -> (Vec3, Vec3) {
