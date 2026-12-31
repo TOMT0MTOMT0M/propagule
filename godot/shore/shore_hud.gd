@@ -94,6 +94,8 @@ var _glass := GlassBody.new()
 var _face := Node2D.new()
 ## L'encre de tout l'affichage bascule d'un coup, avec une marge.
 var _memory := InkMemory.new()
+## La course du soleil, à part : elle ne change presque jamais, les anneaux si.
+var _sky := Node2D.new()
 ## Les bulles d'air, par-dessus le verre mais sans l'encre adaptative.
 var _water := Node2D.new()
 var _bubbles := {}
@@ -114,6 +116,7 @@ var _hurt := 0.0
 var _clock := 0.0
 var _was_live := true
 var _face_was: Array = [null]
+var _sky_was: Array = [null]
 var _water_was: Array = []
 
 
@@ -158,6 +161,9 @@ func _make_vessels() -> void:
 	_face.material = ink
 	_face.draw.connect(_draw_face)
 	add_child(_face)
+	_sky.material = ink
+	_sky.draw.connect(_draw_day)
+	add_child(_sky)
 	_water.draw.connect(_draw_air)
 	add_child(_water)
 
@@ -376,6 +382,10 @@ func _redraw_changed() -> void:
 	if face != _face_was:
 		_face_was = face
 		_face.queue_redraw()
+	var sky := _sky_key()
+	if sky != _sky_was:
+		_sky_was = sky
+		_sky.queue_redraw()
 	var water := [_state.is_empty(), _strip.visible, _strip.position, ceili(_air * BUBBLES)]
 	water.append(_air < 0.3)
 	if water != _water_was:
@@ -383,11 +393,11 @@ func _redraw_changed() -> void:
 		_water.queue_redraw()
 
 
-## Tout ce dont dépend le dessin posé sur le verre (`_draw_face`).
+## Tout ce dont dépend le dessin posé sur le verre (`_draw_face`), cadran à part.
 func _face_key() -> Array:
 	if _state.is_empty():
 		return []
-	var key := [size, day, _strip.visible, _strip.position, _air < 0.3, _dial.position]
+	var key := [size, _strip.visible, _strip.position, _air < 0.3]
 	for need: Array in NEEDS:
 		var bubble: Control = _bubbles[need[0]]
 		if not bubble.visible:
@@ -399,8 +409,15 @@ func _face_key() -> Array:
 			key.append(_clock)
 	if _drown.visible:
 		key.append_array([_drown.position, _state.get("drowning", 0.0), _recovering])
+	return key
+
+
+## Tout ce dont dépend le cadran (`_draw_day`).
+func _sky_key() -> Array:
+	if _state.is_empty():
+		return []
 	# Le soleil parcourt 59 pixels par unité d'heure : pas de 0,002, soit 0,12 pixel.
-	key.append_array([snappedf(_state["hour"], 0.002), floori(_state["hour"])])
+	var key := [day, _dial.position, snappedf(_state["hour"], 0.002), floori(_state["hour"])]
 	key.append_array([_state.get("over", false), _state.get("cause", 0)])
 	return key
 
@@ -450,7 +467,7 @@ func _pulse_edge(bands: int, deep: float) -> void:
 		draw_rect(edge, Color(DANGER, deep * (1.0 - float(i) / bands)), false, 9.0)
 
 
-## Sur le verre : réserves, air, noyade, course du soleil.
+## Sur le verre : réserves, air, noyade.
 func _draw_face() -> void:
 	if _state.is_empty():
 		return
@@ -460,7 +477,6 @@ func _draw_face() -> void:
 		_say_at(label, "Air", SMALL, DANGER if _air < 0.3 else INK)
 	if _drown.visible:
 		_draw_drowning()
-	_draw_day()
 
 
 func _draw_goal() -> void:
@@ -594,24 +610,26 @@ func _draw_need(at: Vector2, key: StringName, ink: Color) -> void:
 
 ## La course du soleil : un demi-cercle en haut à droite, le jour puis la nuit, l'aube en jaune.
 func _draw_day() -> void:
+	if _state.is_empty():
+		return
 	var hour: float = clampf(_state["hour"], 0.0, 3.0)
 	var at := _dial.position + Vector2(DIAL.x * 0.5, DIAL.y * 0.62)
 	var reach := DIAL_REACH
 	# Le jour occupe les deux premiers tiers, la nuit le dernier.
-	_face.draw_arc(at, reach, PI, PI + PI * 2.0 / 3.0, 40, Color(INK, 0.45), 3.0, true)
-	_face.draw_arc(at, reach, PI + PI * 2.0 / 3.0, TAU, 20, Color(0.52, 0.66, 1.0), 3.0, true)
-	_face.draw_circle(at + Vector2(reach, 0.0), 6.0, Color(INK, 0.6), true, -1.0, true)
-	_face.draw_circle(at + Vector2(reach, 0.0), 4.0, GOAL, true, -1.0, true)
+	_sky.draw_arc(at, reach, PI, PI + PI * 2.0 / 3.0, 40, Color(INK, 0.45), 3.0, true)
+	_sky.draw_arc(at, reach, PI + PI * 2.0 / 3.0, TAU, 20, Color(0.52, 0.66, 1.0), 3.0, true)
+	_sky.draw_circle(at + Vector2(reach, 0.0), 6.0, Color(INK, 0.6), true, -1.0, true)
+	_sky.draw_circle(at + Vector2(reach, 0.0), 4.0, GOAL, true, -1.0, true)
 	var turn := PI + PI * hour / 3.0
 	var sun := at + Vector2(cos(turn), sin(turn)) * reach
 	if hour < 2.0:
-		_face.draw_circle(sun, 13.0, Color(AMBER, 0.28), true, -1.0, true)
-		_face.draw_circle(
+		_sky.draw_circle(sun, 13.0, Color(AMBER, 0.28), true, -1.0, true)
+		_sky.draw_circle(
 			sun, 8.0, Color(1.0, 0.92, 0.60).lerp(AMBER, clampf(hour, 0.0, 1.0)), true, -1.0, true
 		)
 	else:
-		_face.draw_circle(sun, 8.0, Color(0.60, 0.74, 1.0), true, -1.0, true)
-		_face.draw_circle(sun + Vector2(4.0, -3.0), 7.0, Color(0.86, 0.91, 0.97), true, -1.0, true)
+		_sky.draw_circle(sun, 8.0, Color(0.60, 0.74, 1.0), true, -1.0, true)
+		_sky.draw_circle(sun + Vector2(4.0, -3.0), 7.0, Color(0.86, 0.91, 0.97), true, -1.0, true)
 	var moment := "Jour"
 	if _state.get("over", false) and _state.get("cause", 0) < 0:
 		moment = "Aube"
@@ -619,14 +637,14 @@ func _draw_day() -> void:
 		moment = "Nuit"
 	elif hour >= 1.0:
 		moment = "Crépuscule"
-	_say_at(at + Vector2(0.0, -12.0), "Jour %d" % day, SMALL, INK)
-	_say_at(at + Vector2(0.0, 24.0), moment if moment != "Jour" else "Lumière", SMALL, INK)
+	_say_at(at + Vector2(0.0, -12.0), "Jour %d" % day, SMALL, INK, _sky)
+	_say_at(at + Vector2(0.0, 24.0), moment if moment != "Jour" else "Lumière", SMALL, INK, _sky)
 
 
-func _say_at(at: Vector2, words: String, tall: int, tint: Color) -> void:
+func _say_at(at: Vector2, words: String, tall: int, tint: Color, on: Node2D = _face) -> void:
 	var wide := _font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, tall).x
 	var from := at - Vector2(wide * 0.5, 0.0)
-	_face.draw_string(_font, from, words, HORIZONTAL_ALIGNMENT_LEFT, -1, tall, tint)
+	on.draw_string(_font, from, words, HORIZONTAL_ALIGNMENT_LEFT, -1, tall, tint)
 
 
 ## Trois chevrons emboîtés, pointés du côté de la chasseuse : on la situe sans le son.

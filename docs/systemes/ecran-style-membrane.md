@@ -86,6 +86,7 @@ Moins de pixels dessinés (lot J1, 31/12), image inchangée à l'œil mais pas a
 - `_bounds`, le rectangle qui couvre tout, ne sert plus qu'à placer le point de mesure (`probe`).
 - **L'écran n'est lu que sous le verre** : autour, le shader ne calcule que l'ombre.
 - **Réglages** : seul un changement de taille de texte réécrit le thème ; un cran de sensibilité le réécrivait huit fois et prévenait tous les contrôles.
+- **Jauges du monde** (`shore/shore_hud.gd`) : le cadran a son propre nœud (`_sky`, clé `_sky_key`), les anneaux le leur (`_face`, clé `_face_key`). Un anneau qui baisse ne redessine plus le cadran et ses deux textes : script des jauges, dessins compris, de 0,22 à 0,18 ms par image avec une réserve sous 40 %, de 0,51 à 0,34 ms sous 15 % (monde ouvert, machine partagée). Ce qu'on ajoute à un dessin s'ajoute à sa clé, sinon il ne se redessine pas.
 - **Écart d'image** : 1 sur 255 en quelques dizaines de points du bord du verre ; 5 au plus avec trois anneaux, 10 au plus sur 34 points pendant la demi-seconde où un anneau paraît, la nuit. Le bord se calcule depuis les coins du rectangle dessiné ; l'ancien verre variait déjà de 1 à 2 au cadran dès qu'un anneau paraissait.
 
 ## Polices et tailles
