@@ -78,7 +78,10 @@ func _bare() -> void:
 		"spoiled": _spoiled_life,
 		"spoiled-world": _spoiled_world,
 		"older": _older_copy,
+		"unkept": _unkept_cell,
 	}
+	# Un passage coupé en route a pu laisser le disque bouché.
+	_block(DARTER, false)
 	for name: String in cases:
 		if str(_options.get("only", name)) == name:
 			print("PASSAGE: --- %s" % name)
@@ -338,6 +341,60 @@ func _older_copy() -> void:
 	_check("the player knows why", _notice_begins(game, "Ta dernière sauvegarde est abîmée"))
 
 
+## Une cellule qui ne s'écrit pas : la pause le dit, « Réessayer de garder » ne part jamais, et seul
+## le bouton qui l'annonce part sans garder. Devant une carte, la croix est retenue une fois.
+func _unkept_cell() -> void:
+	var game := await _into_the_water()
+	var menu: Control = game._ui.pause_menu()
+	var before := FileAccess.get_file_as_bytes(DARTER)
+	_block(DARTER, true)
+	print("PASSAGE: expecting errors: GAME: the game could not be saved")
+	game._temper = 2
+	await _press(KEY_ESCAPE)
+	_check("the usual pause", not menu.lost and game._ui.screen == &"pause")
+	await _choose("Menu principal")
+	await _wait(0.5)
+	_check("held back, in the pause", game._world != null and game._ui.screen == &"pause")
+	_check("which says why", _shows(menu, game.LOST))
+	var there := _buttons()
+	for words: String in ["Réessayer de garder", "Menu principal, sans garder"]:
+		_check("« %s » is there" % words, there.has(words))
+	_check("the retry has the hand", root.gui_get_focus_owner() == menu.retry)
+	await _press(KEY_ENTER)
+	await _wait(0.5)
+	_check("a failed retry does not leave", game._world != null and not game._changing)
+	_check("and counts", _shows(menu, game.LOST + " Essai 2."))
+	await _press(KEY_ESCAPE)
+	_check("back in the water", game._ui.screen == &"hud" and game._world.can_process())
+	await _press(KEY_ESCAPE)
+	_check("the pause still offers the retry", menu.retry.is_visible_in_tree())
+	_check("the game before is there", FileAccess.get_file_as_bytes(DARTER) == before)
+	_block(DARTER, false)
+	await _choose("Réessayer de garder")
+	await _wait(0.5)
+	_check("a good retry says so, and stays", _shows(menu, menu.KEPT) and game._world != null)
+	_check("it is written", SaveFile.new(DARTER).read()["temper"] == 2)
+	_check("the usual buttons again", not menu.lost and _buttons().has("Menu principal"))
+	await _press(KEY_ESCAPE)
+	_block(DARTER, true)
+	game._temper = 0
+	game._show_report()
+	await _wait(0.5)
+	root.propagate_notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+	await _wait(0.5)
+	_check("the cross is held back before a card", game._ui.screen == &"result" and game._warned)
+	_check("and says what the next one does", _notice_begins(game, game.UNSAVED_HERE))
+	game._on_report_choice(&"stay")
+	await _wait(0.3)
+	await _press(KEY_ESCAPE)
+	await _choose("Menu principal, sans garder")
+	await _until(func() -> bool: return game._ui.screen == &"home" and not game._changing)
+	_check("the button that says so leaves without keeping", game._world == null)
+	_check("nothing was written", SaveFile.new(DARTER).read()["temper"] == 2)
+	_check("the pause starts afresh", not menu.lost and not game._warned)
+	_block(DARTER, false)
+
+
 func _notice_begins(game: Node, words: String) -> bool:
 	for label: Label in game._ui._notice.find_children("*", "Label", true, false):
 		if label.is_visible_in_tree() and label.text.begins_with(words):
@@ -386,8 +443,8 @@ func _unsaved() -> void:
 	game._temper = 2 if game._temper != 2 else 1
 	root.propagate_notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
 	await _wait(1.0)
-	_check("held back once", game._warned and game._ui.screen == &"hud")
-	_check("it says so", _shows(game._ui._notice, game.UNSAVED))
+	_check("held back once", game._warned and game._ui.screen == &"pause")
+	_check("it says so", _shows(game._ui.pause_menu(), game.LOST))
 	await _shot("pas-gardee")
 	_check("the game before", FileAccess.get_file_as_bytes(slot) == before)
 	_block(slot, false)

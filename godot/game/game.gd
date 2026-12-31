@@ -57,7 +57,10 @@ const SIZE := Vector2i(1920, 1080)
 const AFTER_WATER := [
 	"Des milliers de générations plus tard,", "ses filles marchent sur la terre ferme."
 ]
-const UNSAVED := "La partie n'a pas pu être gardée. Réessaie, ou pars sans elle."
+const LOST := "La partie n'a pas pu être gardée."
+const UNSAVED := LOST + " Ouvre la pause pour réessayer."
+## Devant une carte ou un passage, où la pause ne s'ouvre pas : le second essai part.
+const UNSAVED_HERE := LOST + " Au prochain essai, tu pars sans elle."
 const UNSAVED_MS := 7000
 const AFTER_SHORE := [
 	"Ta lignée quitte la rive et entre dans le monde ouvert.", "Sa rive reste au menu."
@@ -83,7 +86,7 @@ var _save: SaveFile
 var _lineage := ""
 ## Une vie neuve pas encore écrite : à sa première écriture, l'ancienne est rangée à côté.
 var _fresh := false
-## Le joueur sait que sa partie n'a pas pu être écrite : il peut partir quand même.
+## Un départ a été retenu une fois, la partie n'ayant pas pu être écrite : le suivant part.
 var _warned := false
 ## Tant que ces mots-là sont à l'écran, ni le guide ni la rive ne passent dessus (ms).
 var _unsaved_until := 0
@@ -143,6 +146,7 @@ func _ready() -> void:
 	_ui.home().world_wanted.connect(_go_open)
 	_ui.home().shore_wanted.connect(_go_old_shore)
 	_ui.pause_menu().home_wanted.connect(_go_home)
+	_ui.pause_menu().retry_wanted.connect(_keep_again)
 	_ui.pause_menu().leave_wanted.connect(_leave_water)
 	_ui.screen_changed.connect(_on_screen_changed)
 	_ui.draft_chosen.connect(func(index: int) -> void: _world.choose(index))
@@ -218,22 +222,30 @@ func _wake_sound() -> void:
 
 
 func _quit() -> void:
-	if _may_leave():
+	if _may_leave(_ui.pause_menu().lost):
 		_leave_game()
 
 
-## Garde la partie avant de partir. Si elle ne s'écrit pas, le dire et rester, une fois.
-func _may_leave() -> bool:
-	if _store() or _warned:
+## Garde la partie avant de partir. Si elle ne s'écrit pas, on reste et la pause le dit, sauf si le
+## bouton pressé annonçait un départ sans garder (`anyway`). Comme dans le monde ouvert.
+func _may_leave(anyway := false) -> bool:
+	if _store() or anyway or _warned:
 		return true
 	_warned = true
-	if _changing or _ui.screen == &"result":
+	if _changing or _kyste != null or _ui.screen == &"result":
 		# Une carte ou un passage en cours reste là ; les mots passent devant.
+		_ui.tell(UNSAVED_HERE, true)
 		_ui._notice.show()
 		_ui.root().move_child(_ui._notice, -1)
 	else:
-		_ui.open(&"hud" if _world != null else &"shore")
+		_ui.open(&"pause")
 	return false
+
+
+## Réécrit, et reste en pause. Raté, `_store` l'a déjà dit au menu.
+func _keep_again() -> void:
+	if _store():
+		_ui.pause_menu().tell_kept()
 
 
 func _leave_game() -> void:
@@ -593,7 +605,7 @@ func _resume() -> void:
 
 
 func _go_home() -> void:
-	if _changing or not _may_leave():
+	if _changing or not _may_leave(_ui.pause_menu().lost):
 		return
 	_changing = true
 	_ui.open(&"none")
@@ -606,6 +618,7 @@ func _go_home() -> void:
 ## Retire l'âge en cours, quel qu'il soit, et tout ce qui le suivait.
 func _clear_age() -> void:
 	_warned = false
+	_ui.pause_menu().settle()
 	_progress.leave()
 	_ui.close_drafts()
 	_ui.pause_menu().leave.hide()
@@ -864,7 +877,7 @@ static func _whole(items: Array) -> Array:
 
 
 ## Écrit la partie en cours. Appelé aux moments sûrs : transmission, bilan, menu, sortie. Faux si
-## elle n'a pas pu l'être ; le joueur le lit, et la prochaine fois réessaie.
+## elle n'a pas pu l'être : le joueur le lit, et la pause propose de réessayer tant que c'est vrai.
 func _store() -> bool:
 	var data := {}
 	if _world != null:
@@ -896,8 +909,11 @@ func _store() -> bool:
 	if done:
 		_fresh = false
 		_warned = false
+		if _ui.pause_menu().lost:
+			_ui.pause_menu().settle()
 	else:
 		push_error("GAME: the game could not be saved")
+		_ui.pause_menu().tell(LOST)
 		_ui.tell(UNSAVED, true)
 		_unsaved_until = Time.get_ticks_msec() + UNSAVED_MS
 		get_tree().create_timer(UNSAVED_MS / 1000.0).timeout.connect(_ui.tell.bind(""))
