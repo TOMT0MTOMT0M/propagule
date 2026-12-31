@@ -67,6 +67,60 @@ Banc de la rive, paysage seul, 1080p, A-B-A-B dans `out/perf/tree`, DLL de `2811
 
 Pas mesurés seuls : GI en demi-résolution, animation selon la distance, niveaux de l'interface, cellule, globe.
 
+## Campagne « ultra » : références du 28/12/2026 (au calme)
+
+But (décision 287) : « ultra » à 60 images/s, soit 16,7 ms, sans rien perdre à l'image. Banc de la rive, `low_streets`, 1080p, `--passes`, RTX 3060 Ti. « moyen » et « élevé » à 19 h 07 sur `927dc70`, « ultra » à 19 h 13 sur `804323a` (entre les deux, des documents seulement), aucune autre fenêtre. Journaux : `out/studio/bench/ref-2812.log`, `ref-ultra-2812.log`.
+
+| Profil | Moyenne | Médiane | 99e centile | Image la plus longue | Au-dessus de 33,3 ms | Carte | Processeur du rendu | Triangles | Appels | Objets | Mémoire vidéo |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| moyen | 12,00 ms (83 images/s) | 11,84 | 13,91 | 21,8 ms | 0 | 11,58 ms | 3,10 ms | 4,91 M | 1 947 | 3 019 | 967 Mo |
+| élevé | 15,70 ms (64 images/s) | 15,34 | 19,06 | 19,9 ms | 0 | 15,31 ms | 3,61 ms | 6,53 M | 2 328 | 3 627 | 1 400 Mo |
+| **ultra** | **20,50 ms (49 images/s)** | 20,13 | 24,32 | 39,7 ms | 2 | 19,99 ms | 6,13 ms | 12,41 M | 2 728 | 4 099 | 1 574 Mo |
+
+**La carte graphique fixe le temps d'image dans les trois profils.** Il manque 3,8 ms de moyenne en « ultra ».
+
+| Passe (ms de carte) | moyen | élevé | ultra |
+|---|---|---|---|
+| Prépasse de profondeur | 2,86 | 3,76 | 4,60 |
+| Mouvement | 2,34 | 2,98 | 4,41 |
+| Opaque | 3,25 | 3,88 | 4,08 |
+| Ombres du soleil, et lumière rebondie dès « élevé » | 0,29 | 0,81 | 2,35 |
+| FSR 2 | 1,08 | 1,08 | 1,08 |
+| Interface | 0,09 | 0,29 | 0,42 |
+| Profondeur de champ | sous 0,02 | 0,41 | 0,41 |
+| SSIL | sous 0,02 | sous 0,02 | 0,35 |
+
+Ne se comparent pas aux relevés du 23/12 plus haut : le jeu a changé entre-temps. Ce banc n'a qu'une créature, un lieu et le jour ; le monde ouvert, où Tom joue, coûtait 34,3 ms en toundra, en « élevé », le 26/12.
+
+### Où passe le temps en « ultra » (31/12/2026, 18 h 28 à 18 h 42, commit `4248873`)
+
+Une coupe à la fois sur le banc de la rive (`godot/landscape/bench.gd`, `--cuts=<noms>`), processeur sous 10 %, aucune autre fenêtre. Outil d'attribution : aucune de ces coupes n'est un réglage proposé. **Bruit : ± 0,3 ms sur le total** (la référence rejouée va de 20,10 à 20,68 et monte avec la carte, de 50 à 85 °C) ; le temps d'une passe est plus stable, ± 0,05 à 0,1. Journaux : `ultra-gi-3112`, `ultra-ombres-3112`, `ultra-triangles-3112`, `ultra-arbres-3112`.
+
+| Ce qu'on retire en « ultra » | Triangles (M) | Prépasse | Mouvement | Opaque | Ombres + lumière rebondie | Carte, en tout |
+|---|---|---|---|---|---|---|
+| *référence, ms* | *12,0* | *4,55* | *4,30* | *4,07* | *2,35* | *19,7 à 20,3* |
+| Lumière rebondie en demi-définition | 0 | 0 | 0 | 0 | −0,28 | dans le bruit |
+| Toute la lumière rebondie | 0 | −0,4 | 0 | 0 | −0,39 | −1,1 |
+| Toutes les ombres du soleil | −4,7 | 0 | −0,6 | −0,7 | −1,96 | −3,6 |
+| Carte d'ombre de 8192 à 4096 | 0 | 0 | 0 | 0 | **−0,8** | **−1,1** |
+| Portée des ombres divisée par deux | −0,2 | 0 | 0 | 0 | 0 | dans le bruit |
+| Ombres de fougères et roseaux au-delà de 16 m | −0,8 | 0 | 0 | 0 | −0,2 | dans le bruit |
+| Ombre de l'herbe à 11,5 m au lieu de 17 | −0,2 | 0 | 0 | 0 | −0,1 | dans le bruit |
+| Double grossier du sol ; ruines ; objets à 14 m | −0,5 ; −0,6 ; −0,1 | 0 | 0 | 0 | −0,1 au plus | dans le bruit |
+| Terrain lointain à 64 cases | −0,5 | −0,1 | 0 | 0 | 0 | dans le bruit |
+| Litière allégée (celle d'« élevé ») | −0,9 | −0,1 | 0 | −0,1 | 0 | −0,1 à −0,2 |
+| Brins allégés (ceux d'« élevé ») | −1,0 | −0,2 | **−0,8** | 0 | 0 | **−0,9** |
+| Ombre des arbres | −0,6 | 0 | −0,1 | 0 | −0,39 | −0,6 |
+| Arbres entiers | −0,8 | −0,2 | −0,2 | −0,1 | −0,41 | −1,0 |
+| Tout le couvert (herbe, litière, fougères, arbres) | −7,5 | −1,2 | **−4,2** | +1,1 | −1,3 | **−5,8** |
+
+Ce que ça dit :
+- **Le nombre de triangles ne prédit pas le coût.** Un million de triangles d'herbe coûte 0,9 ms ; un million de litière, 0,1 à 0,2 ; le terrain lointain, rien de mesurable. L'herbe est calculée deux fois par sommet dans la passe de mouvement.
+- **La passe de mouvement, 4,3 ms, est presque entièrement le couvert.** C'est là qu'il faut enlever du travail : les touffes envoyées puis écrasées (lot 8-1), puis celles hors du champ.
+- **L'ombre du soleil coûte par la définition de sa carte**, pas par le nombre d'objets : ce sont des pixels d'ombre qu'on paie.
+- **Les ombres se répartissent sans gros poste** : arbres 0,39 ms, plantes hautes au-delà de 16 m 0,2, reste du couvert environ 0,7, sol, roches et ruines environ 0,65 (ces deux derniers par soustraction).
+- **Images longues, sans cause trouvée.** Sur quatre lancements : aucune de plus de 30 ms dans trois d'entre eux (hors une image de 509 ms à la coupe des ombres, propre à la coupe) ; dans `ultra-ombres-3112`, cinq au premier trajet (67,5 ms au pire), puis trois isolées, à des endroits différents. Ni le démarrage à froid ni la pose des tuiles ne suffisent à l'expliquer.
+
 ## Classement des coûts (22/12/2026, 20 h 44 et 20 h 55, au calme)
 
 ### Carte graphique : banc de la rive en « élevé », une famille retirée à la fois (`cuts-a`)
