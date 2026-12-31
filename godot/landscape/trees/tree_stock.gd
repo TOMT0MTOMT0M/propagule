@@ -6,10 +6,12 @@ extends RefCounted
 const Species := preload("species.gd")
 const Skins := preload("forest_skins.gd")
 const Shots := preload("tree_shots.gd")
+const Shades := preload("tree_shades.gd")
 
 const ROLE_CLOSE := 0 # rank 0, under 20 m
 const ROLE_MID := 1 # rank 1, 20 m to the relay
 const ROLE_SHADE := 2 # rank 1, shadows only
+const ROLE_SMOOTH := 3 # not a node: the matters of ROLE_SHADE nearer than the relay, without its screen
 ## Floats of one instance of a silhouette in its MultiMesh.
 const CARD := 16
 
@@ -24,15 +26,21 @@ var shade_reach := 94.0
 var clump_band := Vector2(225.0, 300.0)
 
 var species: Array[Dictionary] = []
-## {species, port, meshes, mesh, skins, wide, tall, tris, foot, line}: `line` is its line in its atlas.
+## {species, port, meshes, mesh, shade, skins, wide, tall, tris, foot, line}: `line` is its line in its atlas,
+## `shade` the mesh of its shadow alone (without `own_shade`, none: `mesh` serves).
 var rows: Array[Dictionary] = []
 ## Per row of the clump photographs: main species. They are the last rows.
 var clumps: Array = []
 ## Per row, per role: [wood, leaves].
 var roles: Array = []
 
+## The leaves cast their shadow with the meshes of `tree_shades.gd` and the matter of `Skins.shade`.
+## `--leaf-shade=off`: with the simple mesh and the matter one sees, to compare.
+var own_shade := _own_asked()
+
 var _seed := 0
 var _faded := {} # [skin, role] -> material
+var _shade_map := Vector2(4096.0, 4096.0) # what one cascade draws in (px)
 var _sheets: Array[ShaderMaterial] = []
 
 
@@ -42,6 +50,8 @@ var _sheets: Array[ShaderMaterial] = []
 func load_species(list: Array[Dictionary], rng_seed: int, brush: Array, done := Callable()) -> void:
 	species = list
 	_seed = rng_seed
+	var shades: Array = [] # per species, an array that never changes size: [mesh, time worked] of each row, made while the next grow
+	var works: Array[int] = []
 	for index in species.size():
 		var s := species[index]
 		var skins: Array = Species.skins(s.id)
@@ -52,7 +62,16 @@ func load_species(list: Array[Dictionary], rng_seed: int, brush: Array, done := 
 		var count := Species.variants(s.id)
 		var made: Array = []
 		made.resize(count)
-		await _spread(func(variant: int) -> void: made[variant] = _grow(s.id, variant), count)
+		var layer: int = Species.SPECIES[s.id].leaf[0]
+		# The arrays the simple meshes are born with: read back from the card, they would stall it.
+		var kept: Array = range(count).map(func(_variant: int) -> Array: return [])
+		await _spread(func(variant: int) -> void: made[variant] = _grow(s.id, variant, kept[variant]), count)
+		if own_shade:
+			var into: Array = []
+			into.resize(count)
+			shades.append(into)
+			# Of high priority: they take the idle threads, not the few where the trees grow.
+			works.append(WorkerThreadPool.add_group_task(func(variant: int) -> void: into[variant] = _shade(kept[variant], layer), count, -1, true))
 		var parts: Array = made.map(func(meshes: Array) -> Array: return _arrays(meshes[0]))
 		await _spread(func(variant: int) -> void: made[variant] = _measured(made[variant], parts[variant]), count)
 		for variant in count:
@@ -68,22 +87,61 @@ func load_species(list: Array[Dictionary], rng_seed: int, brush: Array, done := 
 			rows.append(row)
 			var mats: Array = []
 			for role in 3:
-				mats.append(pair.map(func(skin: ShaderMaterial) -> ShaderMaterial: return _skin(skin, role)))
+				# The leaves of the shadow wait for their mesh (`_take_shades`).
+				mats.append([_skin(pair[0], role), null if own_shade and role == ROLE_SHADE else _skin(pair[1], role)])
 			roles.append(mats)
 		if done.is_valid():
 			done.call()
+	if own_shade:
+		await _take_shades(shades, works)
 	bands()
 
 
+## On a worker thread. `kept`: arrays of the simple mesh.
+static func _shade(kept: Array, layer: int) -> Array:
+	var from := Time.get_ticks_usec()
+	var mesh := Shades.build(Shades.as_read(kept[0]), Shades.as_read(kept[1]), layer, layer in Species.CELLS)
+	return [mesh, Time.get_ticks_usec() - from]
+
+
+## The shadows of all the rows, once made, and their matter. Tells what they add to the loading.
+func _take_shades(shades: Array, works: Array[int]) -> void:
+	var from := Time.get_ticks_usec()
+	for group in works:
+		await _finished(group)
+	var waited := Time.get_ticks_usec() - from
+	var worked := 0
+	var known := {}
+	var flat: Array = []
+	for one: Array in shades:
+		flat.append_array(one)
+	for n in rows.size():
+		var layer: int = Species.SPECIES[species[rows[n].species].id].leaf[0]
+		var skin: ShaderMaterial = rows[n].skins[1]
+		if not known.has(skin):
+			known[skin] = Shades.check(layer, Species.DIR + "textures/leaf_%s_c.webp", skin, layer in Species.CELLS)
+		rows[n].shade = flat[n][0]
+		worked += flat[n][1]
+		var cut := Shades.is_cut(rows[n].shade)
+		roles[n][ROLE_SHADE][1] = _shade_skin(skin, cut, layer in Species.CELLS, false)
+		roles[n].append([_bark_shade(rows[n].skins[0]), _shade_skin(skin, cut, layer in Species.CELLS, true)])
+	print("TREE SHADES: %d meshes, loading held up %d ms (%d waiting for them, %d on the main thread), %d ms of work beside it" % [
+			rows.size(), (Time.get_ticks_usec() - from) / 1000, waited / 1000, (Time.get_ticks_usec() - from - waited) / 1000, worked / 1000])
+
+
 func _spread(work: Callable, count: int) -> void:
-	var group := WorkerThreadPool.add_group_task(work, count)
+	await _finished(WorkerThreadPool.add_group_task(work, count))
+
+
+func _finished(group: int) -> void:
 	while not WorkerThreadPool.is_group_task_completed(group):
 		await (Engine.get_main_loop() as SceneTree).process_frame
 	WorkerThreadPool.wait_for_group_task_completion(group)
 
 
-func _grow(id: String, variant: int) -> Array:
-	return [Species.mesh(id, variant, 0, _seed), Species.mesh(id, variant, 1, _seed)]
+## `kept`: receives the arrays of the simple mesh.
+func _grow(id: String, variant: int, kept: Array) -> Array:
+	return [Species.mesh(id, variant, 0, _seed), Species.mesh(id, variant, 1, _seed, kept)]
 
 
 ## Vertices of each surface.
@@ -128,6 +186,29 @@ func _skin(skin: ShaderMaterial, role: int) -> ShaderMaterial:
 	var key := [skin, role]
 	if not _faded.has(key):
 		_faded[key] = Skins.faded(skin)
+	return _faded[key]
+
+
+static func _own_asked() -> bool:
+	for word in OS.get_cmdline_user_args():
+		if word.begins_with("--leaf-shade=") and not word in ["--leaf-shade=off", "--leaf-shade=full"]:
+			push_warning("TREE SHADES: %s is unknown, the shadow stays `full`" % word)
+	return not "--leaf-shade=off" in OS.get_cmdline_user_args()
+
+
+func _bark_shade(skin: ShaderMaterial) -> ShaderMaterial:
+	var key := [skin, "bark"]
+	if not _faded.has(key):
+		_faded[key] = Skins.bark_shade(skin)
+	return _faded[key]
+
+
+func _shade_skin(skin: ShaderMaterial, tight: bool, cells: bool, smooth: bool) -> ShaderMaterial:
+	var key := [skin, "tight" if tight else "shade", smooth]
+	if not _faded.has(key):
+		_faded[key] = Skins.shade(skin, tight, smooth)
+		_faded[key].set_shader_parameter("shade_map", _shade_map)
+		_faded[key].set_shader_parameter("card_side", 512.0 if cells else 1024.0)
 	return _faded[key]
 
 
@@ -196,19 +277,43 @@ func photograph(host: Node, picked: Array, cell := 256, done := Callable()) -> S
 func bands() -> void:
 	for row in roles.size():
 		var switch_ := switch_of(row)
-		for role in 3:
+		for role: int in roles[row].size():
 			var inner := Vector2(-2.0, -1.0)
 			var outer := switch_
 			if role == ROLE_MID:
 				inner = switch_
 				outer = relay
-			elif role == ROLE_SHADE:
+			elif role >= ROLE_SHADE:
 				outer = Vector2(minf(relay.x, shade_reach - 8.0), minf(relay.y, shade_reach))
 			for m: ShaderMaterial in roles[row][role]:
 				m.set_shader_parameter("forest_in", inner)
 				m.set_shader_parameter("forest_out", outer)
 	for sheet in _sheets:
 		sheet.set_shader_parameter("forest_out", relay)
+
+
+## The mesh of this row in this role.
+func mesh_of(row: int, role: int) -> ArrayMesh:
+	if role == ROLE_SHADE and own_shade:
+		return rows[row].shade
+	return rows[row].meshes[0 if role == ROLE_CLOSE else 1]
+
+
+## The map of the sun changed: its side (px), and how the cascades share it (`DirectionalLight3D.directional_shadow_mode`). Four take a
+## quarter each, two take a half each, as wide as the map and half as high.
+func tell_shade_map(side: int, mode: DirectionalLight3D.ShadowMode) -> void:
+	_shade_map = Vector2.ONE * side
+	if mode != DirectionalLight3D.SHADOW_ORTHOGONAL:
+		_shade_map.y *= 0.5
+	if mode == DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS:
+		_shade_map.x *= 0.5
+	if not own_shade:
+		return
+	for trio: Array in roles:
+		for role in range(ROLE_SHADE, trio.size()):
+			# Null while the trees still load: `_shade_skin` gives it the size.
+			if trio[role][1] != null:
+				trio[role][1].set_shader_parameter("shade_map", _shade_map)
 
 
 ## Where the simple rank takes over from the full one, for this row.

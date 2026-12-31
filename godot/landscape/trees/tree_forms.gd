@@ -173,7 +173,7 @@ class Wood:
 		else:
 			indices.append_array([a, b, c])
 
-	func commit(mesh: ArrayMesh) -> void:
+	func commit(mesh: ArrayMesh, kept: Array) -> void:
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
 		arrays[Mesh.ARRAY_VERTEX] = vertices
@@ -183,6 +183,7 @@ class Wood:
 		arrays[Mesh.ARRAY_COLOR] = colors
 		arrays[Mesh.ARRAY_INDEX] = indices
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		kept.append(arrays)
 
 
 ## Everything collected while growing, before it is turned into triangles for one rank.
@@ -197,7 +198,7 @@ class Plant:
 	var mood := -1.0 # tint draw shared by a bunch; negative: one draw per card
 
 
-static func grow(recipe: Dictionary, port: String, seed_value: int, rank: int) -> ArrayMesh:
+static func grow(recipe: Dictionary, port: String, seed_value: int, rank: int, kept: Array = []) -> ArrayMesh:
 	var plant := Plant.new()
 	plant.rng.seed = seed_value
 	var r: Dictionary = recipe.duplicate()
@@ -207,7 +208,7 @@ static func grow(recipe: Dictionary, port: String, seed_value: int, rank: int) -
 		_shrub(plant, r)
 	else:
 		_tree(plant, r, port)
-	return _build(plant, r, port, rank, SHRUB_BUDGET[rank] if shrub else BUDGET[rank])
+	return _build(plant, r, port, rank, SHRUB_BUDGET[rank] if shrub else BUDGET[rank], kept)
 
 
 ## Reach of the limbs along the crown (u: 0 at the crown base, 1 at the top).
@@ -691,7 +692,7 @@ static func _ball(p: Plant, r: Dictionary) -> void:
 	p.cards = p.cards.slice(0, total)
 
 
-static func _build(p: Plant, r: Dictionary, port: String, rank: int, budget: int) -> ArrayMesh:
+static func _build(p: Plant, r: Dictionary, port: String, rank: int, budget: int, kept: Array) -> ArrayMesh:
 	var shrub: bool = r.get("shrub", false)
 	var wood := Wood.new()
 	var tall: float = r.tall
@@ -771,7 +772,7 @@ static func _build(p: Plant, r: Dictionary, port: String, rank: int, budget: int
 		wood.tube(path, radii, sides, twig_paint if limb else (limb_paint if tube[3] > 0.3 else paint), tube[3], r.get("flute", 0.07) if trunk and rank == 0 else 0.0,
 				p.roots if trunk and tube[2] > 8.0 else PackedVector3Array(), r.get("stout", 0.4), form if rooted else {})
 	var mesh := ArrayMesh.new()
-	wood.commit(mesh)
+	wood.commit(mesh, kept)
 	var leaves := Shapes.Builder.new()
 	var total := p.cards.size() + p.tips.size()
 	if total > 0:
@@ -811,6 +812,14 @@ static func _build(p: Plant, r: Dictionary, port: String, rank: int, budget: int
 		for k in 3:
 			leaves.point(Vector3.UP * tall * 0.5, Vector3.UP, Vector2.ZERO)
 		leaves.triangle(0, 1, 2)
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = leaves.vertices
+	arrays[Mesh.ARRAY_NORMAL] = leaves.normals
+	arrays[Mesh.ARRAY_TEX_UV] = leaves.uvs
+	arrays[Mesh.ARRAY_COLOR] = leaves.colors
+	arrays[Mesh.ARRAY_INDEX] = leaves.indices
+	kept.append(arrays)
 	return leaves.commit(mesh)
 
 

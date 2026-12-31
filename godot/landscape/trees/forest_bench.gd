@@ -97,6 +97,7 @@ func _plant(seed_value: int) -> void:
 	if _km2:
 		_forest.clip = Rect2(-500, -500, 1000, 1000)
 	await _forest.build()
+	_forest.stock.tell_shade_map(Proof.PROFILES[_quality].shadow, _sun.directional_shadow_mode)
 	var far := _forest.far_material()
 	for key: String in ["gain", "shade_floor"]:
 		if _args.has(key):
