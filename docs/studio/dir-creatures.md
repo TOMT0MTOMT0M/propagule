@@ -12,9 +12,9 @@ Session `dir-creatures`. Périmètre : `godot/locomotion/**`, `godot/creature/**
 | Trois fiches de référence corrigées | **commité** (`8a02f52`) |
 | Planche « avant » (`bd62b4e`, 1080p, « élevé ») | **faite**, 27 bêtes (`avant/images/*.jpg`) ; à reprendre avec l'« après », même cadre, plus une série face à un joueur de 15 kg (`avant/REFAIRE.md`) ; `juge` : **3 admises sur 27**, sauvages 11,0 sur 20, joueur et film 3,9 (`avant/JUGE.md`, grille de l'« après » dans `GRILLE-JUGE.md`) |
 | L1 bâti, masse, refus | en cours, branche `allure/l1` ; première mesure à 15 kg : corps dans 0,75-1,33 de leur bâti 39 → 100 %, chasseurs et charognards sur sabots 22,9 → 1,3 % ; **tous les chiffres « après » à refaire**, essais pas encore verts |
-| L6 robe et œil | première planche en jeu **acceptée** (`allure/l6/planche-1.jpg`, envoyée à Tom) ; retouches en cours (roux trop vif, blanc au désert, pastilles, œil fermé), cinq essais encore rouges, branche `allure/l6` |
+| L6 robe et œil | première planche en jeu **acceptée** (`allure/l6/planche-1.jpg`, envoyée à Tom) ; retouches en cours (**trop de bêtes unies : une dizaine sur seize**, roux trop vif, blanc au désert, pastilles, œil fermé), cinq essais encore rouges, branche `allure/l6` |
 | L4a forme des têtes | becs et trompes réussis, mammifères trop creusés : en reprise, branche `allure/l4a` |
-| L1b, L4b, L3, L2, L5, L7 | L1b prend aussi `bruin`, `rooter`, `springer` et les paires encore confondues ; ensuite, dans l'ordre de la spec |
+| L4a, puis **L3 corps du joueur et bête du film**, L1b, L4b, L2, L5, L7 | L1b prend aussi `bruin`, `rooter`, `springer` et les paires encore confondues ; ensuite, dans l'ordre de la spec |
 
 ## Campagne d'optimisation (depuis le 31/12, décisions 285 à 291)
 
