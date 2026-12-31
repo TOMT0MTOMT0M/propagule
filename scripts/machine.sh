@@ -11,7 +11,7 @@
 # Deux fenêtres pleines au plus et deux petites, surveillées (décision 171) : règle et seuils en tête de scripts/window-token.sh, qui les tient.
 # Limites : docs/studio/README.md, « La machine ».
 set -u
-# Passages cargo de front : trois, moins un par grande fenêtre ouverte (décisions 170 et 171), réglé dans scripts/rust-token.sh.
+# Passages cargo de front : quatre, moins un par grande fenêtre ouverte (décisions 170 et 171), réglé dans scripts/rust-token.sh.
 RAM_MIN="${MACHINE_RAM_MIN:-8}"           # Go libres pour lancer une compilation ou une fenêtre (décision 153)
 DISK_MIN="${MACHINE_DISK_MIN:-80}"        # Go libres sur le disque qui porte out/ (le SSD, décisions 144 et 159)
 COPY_DISK_MIN=100                        # Go libres pour ouvrir une copie : 20 de marge avant l'arrêt des compilations
@@ -42,6 +42,10 @@ video="$(nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits 2>/dev
 room="$(df -BG "$main/out" 2>/dev/null | awk 'NR==2{print $4}' | tr -dc 0-9)"
 echo "MACHINE: $cargo passage(s) Rust sur $_cap (dont $_raw sans jeton), ${ram:-?} Go de mémoire libre, ${room:-?} Go libres pour out/, disque de out/ (C:) occupé à ${disk:-?} %, ${video:-?} Mo de mémoire vidéo libre, fenêtres pleines : $windows sur $most (petites : $((_open - _large))), Tom joue : $play"
 [ -z "$alarm" ] || echo "ALERTE: une seule fenêtre, $alarm"
+soft=; most_light=3; [ -e "$main/out/studio/MACHINE-DOUCE" ] && { soft=" (MACHINE-DOUCE : une seule de chaque)"; most_light=1; }
+light=0; for f in "$main"/out/studio/leger-*.lock/pid; do pid=; read -r pid 2>/dev/null < "$f"; [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && light=$((light + 1)); done
+echo "SANS FENÊTRE: $light place(s) prise(s) sur $most_light$soft"
+[ -n "${ram:-}" ] && [ "$ram" -lt 6 ] && echo "MÉMOIRE: sous 6 Go libres, prévenir dir-technique (décision 307)"
 [ "$play" = non ] && ( bash "$(dirname "$0")/menage.sh" --auto >/dev/null 2>&1 & )
 if [ -z "${ram:-}" ]; then echo "RUST: NON (état de la machine illisible)"
 elif [ "$play" = oui ]; then echo "RUST: NON (Tom joue : ni compilation, ni test, ni Godot, même sans affichage)"
