@@ -132,6 +132,8 @@ Douze sur quatorze ; l'okapi et la truffe de chien ne se sont pas affichés. Vue
 | Hippopotame mouillé | reflets **sur le haut du dos seulement**, cassés par le grain de la peau, jamais en miroir ; flanc mat et finement craquelé. Le voisin sec est mat et plus clair | confirme 10 ; le reflet doit être brisé par le relief |
 | Scarabée rhinocéros | élytre brun à large reflet doux ; à côté, un corselet strié bien plus mat | deux finitions sur un même corps sec |
 
+**Ajout du 31/12 (vignettes de recherche Commons regardées, rien de téléchargé, licences non relevées)** : [nyala et guib](https://commons.wikimedia.org/w/index.php?search=nyala+OR+bushbuck+female+side+view&title=Special:MediaSearch&type=image) : robe rousse unie, une dizaine de traits clairs, minces et inégaux, sur les seuls flancs ; le mâle, brun sombre, les a presque perdus ; ventre et dedans des pattes plus clairs. [Serval](https://commons.wikimedia.org/w/index.php?search=serval+OR+ocelot+side+profile&title=Special:MediaSearch&type=image) : taches inégales, allongées dans le sens du corps, fondues en traits à la nuque et à l'épaule, petites aux pattes ; queue annelée à bout noir ; face et ventre presque sans marque. Paupière close : aucune photo trouvée.
+
 ## Dix règles pour le juge
 
 1. **Un fond, un accent.** Hors yeux et bouche, une seule famille de teinte et un accent au plus, sur 1 à 10 % du corps ; plusieurs teintes voisines ne passent que fondues l'une dans l'autre. [E, d'après L8 et les photos]

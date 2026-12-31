@@ -130,11 +130,27 @@ L'effort des pattes est cherché par dichotomie pour mettre la pointe dans les b
 
 Côté Godot les bornes sont en m/s (`ShoreSim.speed_bounds`).
 
-## La robe
+## La robe des chasseurs de la rive
 
 `hide` tire un fond (ocre, vert, bleu, violet : teintes de 40 à 330° seulement, le rouge-orangé est réservé au danger), un motif de la même teinte à 10° près, plus sombre ou plus clair de 16 à 24 points (taches, bandes, réseau ; une seconde couleur coupait le corps en deux), ses paramètres de réaction-diffusion, un relief et un duvet (35 %). `FaunaSim.hide` rend `base`, `accent`, `motif`, `relief`, `down`, et `pattern` à passer à `CreatureBody.grow_skin`.
 
 L'allongement du motif (`axis_pm`) ne descend jamais sous 1 000.
+
+## La robe et l'œil d'une espèce (spec 045, règles 24 et 25, 31/12)
+
+Trois fichiers : `crates/creature_mesh/src/robe.rs` choisit (teintes, motif, gorge, œil), `markings.rs` pose le motif sur le corps, les shaders peignent. Tout se tire en entiers ; la fiche gardée (`sheet.rs`) n'a pas changé de format, `Robe::of(&espèce)` déduit de ses champs ce qu'elle ne dit pas.
+
+- **Teintes** : un poil ou une plume ne prend que onze gammes, du noir au blanc par le brun, le bai, le roux, le fauve, le sable et le gris (`pelts`, par milieu). Un cuir nu est de la même gamme, délavée. Écailles, mucus et plaques gardent les palettes de `habitat.rs`, verts et bleus ramenés à une nuance (`muted`). Une touche vive, à la gorge seulement, chez une bête à plumes ou à peau nue sur cinq.
+- **Contre-ombre** : le dos s'assombrit (`back_pm`, uniforme `back_shade`), le ventre est plus clair que le fond. Une bête à poil sur deux environ n'a que cela.
+- **Motif** (`Plan`) : uni, rayures, traits clairs, taches, mouchetures claires, rosaces, manteau, grandes plaques ; avec ou sans queue annelée, chaussettes, face sombre et raie du dos. Il lit le squelette : en travers du tronc, plus petit vers les bouts, rien au ventre, au dedans des pattes ni sur la face. Son échelle suit la masse. Les parts sont dans `MARKED`, `FEATHERED`, `SCALED`, `SOBER`. `Plan::Raw` garde la réaction-diffusion d'avant : une peau à écailles sur trois, les carapaces, et tout motif choisi dans l'éditeur.
+- **Œil** : iris brun, ambre, jaune ou noir ; pupille en barre chez le brouteur de plaine, en fente chez la petite chasseuse et le reptile qui chasse, ronde ailleurs ; l'iris remplit la fente des paupières, aucun blanc. Close, la paupière a la teinte et le poil de la joue, et un pli fin à la place d'un trait noir.
+- **Face** : poil ras du museau au front et autour de l'œil, plus long à la joue et à la nuque ; truffe et lèvres nues et sombres (`muzzle`, `sculpted`). La fente d'une tête modelée par la faune n'a plus d'onde peinte, et rien n'est peint devant la lèvre.
+- **Touffes** (`fur.gd`) : poils de longueurs inégales au bout, moins levées, élargies de 20 % au plus sur une grande bête. Réunis en pointe et élargis, ils se lisaient comme des feuilles. Surtout, la touffe (`down.gdshader`) rend autant de lumière que la peau qui la porte, et cette peau n'a sous le poil ni reflet, ni rose de chair : le moindre écart de clarté entre les deux redessine chaque touffe.
+- **Corps du joueur** : un motif par famille (`MANTLE`, `BROAD`, `BLACK_LEGS`, `BANDED` dans `skin_presets.gd`) et des iris bruns ou ambre par défaut. Ses teintes, et tout motif ou iris choisi dans l'éditeur, restent les siens.
+
+Limites : le bec porte encore la robe, plumes comprises ; un poil ne se distinguant plus par la teinte, `apart` (`species.rs`), qui demande 40° ou 40 points de clarté, écarte trop d'espèces d'un même milieu ; une espèce déjà gardée dans une partie prend le nouveau motif avec ses anciennes couleurs ; robes jamais regardées de nuit, mouillées ni sous la pluie.
+
+Voir sans Godot ni fenêtre : `cargo run --release -p creature_mesh --example robes -- <image.ppm> <graine> <combien>`, ou `… -- <image.ppm> motifs <graine>` pour tous les motifs sur un même corps.
 
 ## Planche de contrôle
 
