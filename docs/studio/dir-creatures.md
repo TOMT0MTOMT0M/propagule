@@ -10,9 +10,10 @@ Session `dir-creatures`. Périmètre : `godot/locomotion/**`, `godot/creature/**
 |---|---|
 | Relevé chiffré, 40 mondes, 2 033 espèces | **fini** (`releve/passage-1/resume.md`) ; outil `allure` commité sur `allure/releve` (`03f6929`), 272 essais verts, à réunir avec L1 |
 | Trois fiches de référence corrigées | **commité** (`8a02f52`) |
-| Planche « avant » | scripts prêts, attend la fenêtre (mesures de `dir-technique` en cours) |
+| Planche « avant » (`bd62b4e`, 1080p, « élevé ») | sept sauvages sur vingt, `avant/premiere/*.jpg`, regardées : robes de peluche, têtes en poire sans oreilles, bipède lourd sur moignons ; suite de la série en cours, puis `juge` |
 | L1 bâti, masse, refus | en cours, branche `allure/l1` |
-| L2 à L7 | dans l'ordre de la spec |
+| L6 robe et L4 têtes | juste après L1 |
+| L2, L3, L5, L7 | ensuite, dans l'ordre de la spec |
 
 ## Campagne d'optimisation (depuis le 31/12, décisions 285 à 291)
 

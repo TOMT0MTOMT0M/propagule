@@ -70,7 +70,7 @@ Lecture : la hauteur imposée par le niveau (`Stature::height`) raccourcit ou é
 **G. Entre voisines**
 22. **Pas deux fois le même bâti dans une province**, tant qu'un autre convient. La répartition vient de la graine seule, sur toute la faune, jamais de l'ordre du voyage.
 23. **Deux voisines diffèrent de 25 % sur trois mesures** au moins [P], et leur silhouette noire ne se confond pas.
-24. **La robe est d'un seul dessin** : motif, iris et seconde teinte découlent du fond (spec 023, règles 13 et 14).
+24. **La robe est d'un seul dessin** : motif, iris et seconde teinte découlent du fond (spec 023, règles 13 et 14). Vu sur la planche « avant » : vert vif à pois menthe, taches vert fluo. Un poil n'est jamais vert, bleu ni rose vif : ses teintes vont du noir au blanc par le brun, le roux et le fauve [P]. Une couleur vive reste la touche rare d'une peau nue, d'une plume ou d'écailles. Un motif suit le corps (dos, flancs, pattes), il n'est pas semé en pois égaux.
 
 Tout est en entiers, sur le PRNG figé. `SPECIES_VERSION` monte à chaque lot qui change un corps. Une partie commencée garde ses espèces (184, 198) ; aucune migration.
 
@@ -87,7 +87,7 @@ Mains, queues et dents qui attrapent (297). Variantes radioactives. Arthropodes 
 | L3 corps du joueur | 19 à 21 | `families.rs`, `heads.rs`, `trame.rs` | `procgen-dev` | avec L4 |
 | L4 têtes | 16 à 18 | `heads.rs`, `creature_core` (format) | `procgen-dev` | après L1 ; repart de `oreilles/en-cours.patch` |
 | L5 voisines et formes de mythe | 12 à 14, 22, 23 | `fauna/`, `species.rs`, puis `godot_bridge/src/herds.rs` | `procgen-dev` | tirage après L4 ; branchement après « paquet 1 réuni » |
-| L6 robe | 24 | `species.rs`, `habitat.rs` | `procgen-dev` | après L5 |
+| L6 robe | 24 | `species.rs`, `habitat.rs` | `procgen-dev` | juste après L1, à côté de L4 : c'est ce qui choque d'abord sur la planche « avant » |
 | L7 dragon | 15 | `fauna/breeds.rs`, pose de l'aile | `procgen-dev` | en dernier, après « paquet 1 réuni » |
 
 Branchement : `standing_species`, que le monde ouvert appelle déjà. L1, L2 et L4 se voient donc dans le jeu dès leur réunion.
