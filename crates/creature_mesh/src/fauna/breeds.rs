@@ -1169,10 +1169,10 @@ pub(super) const BREEDS: &[Breed] = &[
         name: "bruin",
         drawn: true,
         stature: Hump,
-        // Ours malais 25 à 65 kg, brun 100 à 600, blanc 350 à 600.
+        // Ours malais 25 à 65 kg, brun 100 à 600, blanc 350 à 600. L'ours de Gobi vit au désert.
         life: life(
             [25, 100, 80],
-            (COLD | WOODS | SHORE, DESERT),
+            (COLD | WOODS | SHORE, NOWHERE),
             (12, 48),
             (13_000, 1_200_000),
         ),
@@ -2086,7 +2086,7 @@ pub(super) const BREEDS: &[Breed] = &[
         // Forme de salamandre ; masse d'Eryops, amphibien fossile d'environ 90 kg, et de ses parents plus petits. [E]
         life: life(
             HUNTS,
-            (WET | JUNGLE | FOREST, ICE | TUNDRA | DESERT),
+            (WET | JUNGLE | FOREST, ICE | TUNDRA | DRY),
             (8, 42),
             (1_000, 100_000),
         ),

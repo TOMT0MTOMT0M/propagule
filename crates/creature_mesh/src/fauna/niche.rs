@@ -65,7 +65,7 @@ pub(crate) struct Life {
 pub const LEAST_BREEDS: usize = 6;
 /// Le haut de la part commune à deux plages de masse, en % de son bas, pour qu'elles se touchent. En dessous,
 /// le bâti est au bout de sa plage, et presque toutes ses bêtes sont trop faibles ou trop fortes pour le niveau.
-const LEAST_SHARED_PC: u64 = 150;
+const LEAST_SHARED_PC: u64 = 135;
 /// À partir de cette part de chair, on mange un peu de tout, puis de la chair d'abord. Les bornes des
 /// régimes de `core_sim` : brouteur et petite proie jusqu'à 16, omnivore de 16 à 40, le reste au-delà.
 const MIXED: u8 = 17;
