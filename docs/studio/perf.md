@@ -15,7 +15,7 @@ Chantier de la décision 88 (Tom, 22/12/2026) : toutes les directions optimisent
 - **Avant et après d'un lot** : le commit d'avant, celui d'après, puis celui d'avant, à la suite, aux mêmes lieux. Gain retenu s'il dépasse l'écart entre les deux témoins, et si le 99e centile et la pire image ne montent pas. Puis `<lieu>-course` : 330 m à 6,6 m/s, pour les images longues.
 - Pour chercher un coût : `<lieu>-coupes` (une famille à la fois), `<lieu>-scripts` (temps par fonction).
 - Une mesure vaut si la ligne finale dit `CLEAN` et si le processeur est resté au repos ; sinon elle se rejoue.
-- **Arrêts nets, cause inconnue** : deux passages sur 38 le 31/12 (`midi-4both`, `tdra-3off`) se sont fermés après 26 s, au chargement ou juste après, sans erreur ni rapport de Windows. Les deux tournaient avec le lot « ombre du feuillage » chargé (2 sur 15, contre 0 sur 23 sans lui) : trop peu pour l'accuser (15 % de chances que ce soit le hasard), trop pour l'écarter. Les passages du paquet 1, sans ce lot, le diront. Rejouer le passage ; le code de sortie s'écrit désormais dans `out/perf/open/arrets.log`.
+- **Arrêts nets, cause inconnue** : deux passages sur 38 le 31/12 (`midi-4both`, `tdra-3off`) se sont fermés après 26 s, au chargement ou juste après, sans erreur ni rapport de Windows. Les deux tournaient avec le lot « ombre du feuillage » chargé (2 sur 15, contre 0 sur 23 sans lui) : trop peu pour l'accuser (15 % de chances que ce soit le hasard), trop pour l'écarter. Les quinze passages du paquet 1, sans ce lot, n'en ont eu aucun : 0 sur 38 sans lui, 8 % de chances que ce soit le hasard. Rejouer le passage ; le code de sortie s'écrit désormais dans `out/perf/open/arrets.log`.
 - L'arbre mesuré est `out/perf/tree`, préparé par `PERF_PREPARE=1 bash scripts/perf-ab.sh prep <commit> <commit>`. Il prend la DLL du jeu : un lot qui touche au Rust demande la sienne.
 
 ## Protocole de la rive (historique depuis la décision 291)
@@ -120,7 +120,8 @@ Une mesure à la fois, au calme, par `dir-technique`. Un lot se mesure contre so
 | Tri de l'herbe (spec 029) : `--grass-cook=off`, le tri, puis `floor` (image fausse : plafond du gain si les valeurs par touffe étaient calculées une fois) | `dir-monde` | plaine et forêt, « ultra » | l'arbre est attendu |
 | Ombre du feuillage, version finale de `tight` | `dir-monde` | forêt à midi et à 14° | commit attendu |
 | Temps de processeur sans voisin : `8d2ac3f`, scripts des trois lieux ; plaine et prairie à midi | `dir-technique` | après les images de `dir-creatures` | prêt |
-| Paquet 1 : ronde, plaine, prairie, forêt et banc des troupeaux en « ultra » | producteur | après « paquet 1 réuni » | attendu |
+| Paquet 1 : ronde, toundra, plaine, forêt et banc des troupeaux | producteur | après « paquet 1 réuni » | **fait** : ronde PASS, pose −1,3 ms, image inchangée ; première ailée +60 ms à corriger |
+| Lot « robe » : shaders de peau, de duvet et d'œil | `dir-creatures` | banc des troupeaux et forêt, avant la fusion | attendu |
 | Banc des troupeaux, `--cuts`, « élevé » et « ultra » : bêtes éveillées, figées, absentes ; toutes les lignes `BENCH herds pose` ; première ailée de chaque espèce (`HERDS: beast … placed`) ; délai jusqu'à la huitième espèce prête | `dir-creatures` | dans le même passage que le paquet 1 | attendu |
 
 ### Monde ouvert, « ultra » : le point de départ (31/12/2026, 18 h 50, commit `66765c0`)
@@ -182,6 +183,19 @@ Une mesure à la fois, au calme, par `dir-technique`. Un lot se mesure contre so
 - L'image « après » est 0,5 ms plus longue, mais elle l'est autant sans aucune bête : c'est l'écart d'un lancement à l'autre, pas les peaux.
 - Par corps : 334 → 282 µs, dont `rig.rust` 124 → 92, `soft.follow` 34 → 11, `skin.live` 11 → 7. Restent en tête `rig.rust` 92, `veil.solve` 72, `motor` 35.
 - 24 bêtes coûtent environ 1,3 ms à l'image en « ultra » (1,4 à 1,5 avant).
+
+**Paquet 1, monde ouvert** (même avant et même après, 31/12 de 21 h 20 à 21 h 44 ; `out/perf/open/p1-*`) : quinze passages propres, aucun arrêt net.
+
+| ms par image (99e centile) | Avant 1 | Après | Avant 2 |
+|---|---|---|---|
+| **Toundra, « ultra »** (la vraie, première mesure) | 56,8 (59,2) | 56,9 (59,8) | 57,1 (59,2) |
+| Plaine, « ultra » | 61,2 (63,5) | 61,1 (63,6) | 61,4 (63,9) |
+| Forêt, « ultra » | 80,1 (82,6) | 80,2 (82,0) | 80,2 (82,0) |
+| Toundra, « élevé » | 35,1 (37,1) | 35,0 (35,5) | 35,1 (38,0) |
+| Forêt, « élevé » | 42,7 (44,3) | 42,3 (44,8) | 41,7 (42,9) |
+
+- **Aucun effet sur les images par seconde.** Dans la vraie toundra aussi, l'herbe domine : 29,8 ms pour la passe de mouvement, 13,6 de prépasse, 3,2 d'ombres.
+- **Une régression : la première bête ailée de chaque espèce se pose plus lentement**, en une seule image. Espèce 9 : 159, 159, 171, 139 ms avant, **219 et 236 après**. Espèce 31 : 45, 35, 46, 48 avant, **95 et 115 après**. Cause probable, lue et non chronométrée : `veil_sheet.gd`, `_room`, relit chaque sommet de l'aile en GDScript (`LivingSkin.held_by`) à la première pose. Les suivantes ne changent pas. À corriger par `dir-creatures`, avec son lot « l'aile prête avant la naissance ».
 
 #### En course, « ultra » (plaine, 330 m, 19 h 17)
 
