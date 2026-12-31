@@ -143,7 +143,7 @@ Le choix du cap commun coûte maintenant 90 lectures au plus par pas (compté da
 
 Depuis le 31/12, la hauteur déjà lue sert aussi à la profondeur (`depth_over`). Même essai, cinq bêtes : 307 lectures par pas avant, 225 après ; au pire 891, puis 653 ; 1,31 ms par pas, puis 0,94. Avec 24 bêtes sur le sol d'essai, rien de mesurable (28 µs en fuite, puis 27).
 
-**Listes réutilisées** (31/12) : la foule, la foule vue du groupe, les voisines de chaque bête (`Crowd`, `herds/mind.rs`) et les formes des corps se vident et se remplissent à chaque pas, sans nouvelle mémoire. L'ordre des voisines ne doit pas changer : les sommes flottantes en dépendent. Mêmes 225 lectures. Avec 24 bêtes, 17 µs par pas au calme (21 avant) et 24 à 26 en fuite (27 avant), sur les deux passages non gênés d'une machine partagée : quelques microsecondes au mieux, à confirmer au calme.
+**Listes réutilisées** (31/12) : la foule, la foule vue du groupe, les voisines de chaque bête (`Crowd`, `herds/mind.rs`) et les formes des corps se vident et se remplissent à chaque pas, sans nouvelle mémoire. L'ordre des voisines ne doit pas changer : les sommes flottantes en dépendent. Mêmes 225 lectures. Avec 24 bêtes, six passages alternés sur une machine partagée : 21 µs par pas au calme (24 sans ces listes) et 27 en fuite (32), pires pas semblables. Quelques microsecondes, donc rien de visible en jeu.
 
 | Preuve | Commande |
 |---|---|
