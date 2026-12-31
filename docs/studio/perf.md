@@ -92,6 +92,17 @@ But (décision 287) : « ultra » à 60 images/s, soit 16,7 ms, sans rien perdre
 
 Ne se comparent pas aux relevés du 23/12 plus haut : le jeu a changé entre-temps. Ce banc n'a qu'une créature, un lieu et le jour ; le monde ouvert, où Tom joue, coûtait 34,3 ms en toundra, en « élevé », le 26/12.
 
+### File de la campagne
+
+Une mesure à la fois, au calme, par `dir-technique`. Un lot se mesure contre son parent : `scripts/perf-ab.sh` (rive), `scripts/perf-open.sh` (monde ouvert).
+
+| Demande | De | Quand | État |
+|---|---|---|---|
+| Point de départ du monde ouvert, « ultra » : toundra, prairie, forêt (moyenne, 99e centile, pire image, avec témoin) | producteur, `dir-monde` | avant le premier lot d'herbe | en cours |
+| 8-1 (touffes hors de l'anneau), 8-3 (litière), un commit chacun | `dir-monde` | à la réception | attendu |
+| Paquet 1 : ronde, rive et banc des troupeaux en « ultra » | producteur | après « paquet 1 réuni » | attendu |
+| Banc des troupeaux, `--cuts`, « élevé » et « ultra » : bêtes éveillées, figées, absentes ; toutes les lignes `BENCH herds pose` ; première ailée de chaque espèce (`HERDS: beast … placed`) ; délai jusqu'à la huitième espèce prête | `dir-creatures` | dans le même passage que le paquet 1 | attendu |
+
 ### Où passe le temps en « ultra » (31/12/2026, 18 h 28 à 18 h 42, commit `4248873`)
 
 Une coupe à la fois sur le banc de la rive (`godot/landscape/bench.gd`, `--cuts=<noms>`), processeur sous 10 %, aucune autre fenêtre. Outil d'attribution : aucune de ces coupes n'est un réglage proposé. **Bruit : ± 0,3 ms sur le total** (la référence rejouée va de 20,10 à 20,68 et monte avec la carte, de 50 à 85 °C) ; le temps d'une passe est plus stable, ± 0,05 à 0,1. Journaux : `ultra-gi-3112`, `ultra-ombres-3112`, `ultra-triangles-3112`, `ultra-arbres-3112`.
