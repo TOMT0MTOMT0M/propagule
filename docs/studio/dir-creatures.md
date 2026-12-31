@@ -2,6 +2,18 @@
 
 Session `dir-creatures`. Périmètre : `godot/locomotion/**`, `godot/creature/**`, `godot/flight/**`, `crates/creature_core/**`, `crates/creature_mesh/**`. Tenu à jour à chaque lot ; une session coupée repart d'ici.
 
+## Allure des bêtes (depuis le 31/12, décisions 293, 294, 296) : priorité du moment
+
+[Spec 045](../specs/045-allure-des-betes.md). Dossier : `out/essaim/dir-creatures/allure/`.
+
+| Étape | État |
+|---|---|
+| Relevé chiffré, 40 mondes, 2 033 espèces | chiffres rendus (`releve/a/resume.md`) ; outil `allure` encore sur sa branche, essais en cours |
+| Trois fiches de référence corrigées | **commité** (`8a02f52`) |
+| Planche « avant » | scripts prêts, attend la fenêtre (mesures de `dir-technique` en cours) |
+| L1 bâti, masse, refus | prochain lot de code |
+| L2 à L7 | dans l'ordre de la spec |
+
 ## Campagne d'optimisation (depuis le 31/12, décisions 285 à 291)
 
 Seulement de l'optimisation, prouvée dans le monde ouvert. Les lots rangés le 27/12, plus bas, ne reprennent pas sans un mot de Tom.

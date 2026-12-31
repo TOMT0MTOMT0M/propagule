@@ -1,0 +1,112 @@
+# Spec 045 : des bêtes justes, avec un seul écart
+
+**Statut (31/12/2026) :** écrite par `dir-creatures`, rien de codé. Décisions 293, 294 et 296 (Tom), 298 à 300 (provisoires). Complète la [spec 023](023-corps-credibles-et-catalogue.md), dont elle reprend les règles 13 à 16 et les lots R3, R8 et C4. **[P]** : chiffre provisoire, à régler sur planche.
+
+## But
+
+Chaque bête se lit d'abord comme un animal qui existe, puis un seul détail trouble. Deux espèces du même pays ne se confondent plus, et quelques-unes portent la forme d'une créature des mythes. **Jalon :** phase créature (5). Toutes les bêtes sont concernées : la faune, le corps du joueur, la bête du film.
+
+## Ce qui est mesuré
+
+Relevé du 31/12 par le chemin du jeu : 40 mondes, 2 033 espèces, joueur de 15,1 kg.
+
+| Défaut | Mesure |
+|---|---|
+| Corps resté à un tiers près des proportions de son propre bâti (patte, tronc, cuisse, patte sur tronc entre 0,75 et 1,33) | **39 %** ; échassiers `wader` et `stilt` : 0 sur 71, pattes à 0,52 et 0,73 de leur longueur |
+| Patte à sabot : métatarse sur fémur | 1,65 sur presque tous les plans à sabots ; réel de 0,57 à 1,14, girafe 1,42. **Une seule table** (`HOOF_HIND`) en est la cause |
+| Chasseurs et charognards sur un plan à sabots | 22,9 % |
+| Brouteurs sur un plan de carnassier | 18,0 % |
+| Masses | trois paquets seulement : 3 à 9 kg, 14 à 27, 48 à 119 |
+| Doublon de bâti parmi huit espèces d'un monde | 64 % ; dans une province de cinq espèces, 31 % |
+| Graines sautées aujourd'hui | 0,02 par espèce : presque rien n'est jamais refusé |
+
+Lecture : la hauteur imposée par le niveau (`Stature::height`) raccourcit ou étire les pattes. **Refuser sans libérer la hauteur tournerait en rond** : les règles 1 à 8 forment un seul lot.
+
+## Règles
+
+**A. Le bâti et la taille**
+1. **Les gabarits de patte sont justes.** Métatarse sur fémur : 0,8 à 1,1 pour un sabot léger, 0,57 à 0,81 pour un sabot lourd, 0,48 au plus pour une patte à griffes de coureur ou d'affût.
+2. **Chaque bâti déclare** ses régimes, ses milieux, son allure et sa plage de masse, lus sur ses animaux. Un test refuse un bâti sans ces quatre lignes.
+3. **Le tirage est pondéré par la niche** : poids 0, impossible ; poids faible, inattendu ; poids fort, ordinaire. Un chasseur sur sabots ou un brouteur sur un plan de chasseur reste possible, à 3 % au plus [P] : c'est alors l'écart de la bête (règle 9).
+4. **La masse dit le danger, la hauteur ne le dit plus** (décision 298). Les bandes de masse par niveau ne changent pas. La hauteur découle du bâti et de la masse : un échassier de 4 kg peut dépasser le joueur.
+5. **Un niveau n'offre que les bâtis dont la plage de masse le touche.** Moins de six bâtis possibles : on prend les plus proches, et le relevé le compte.
+
+**B. Le refus**
+6. **Un corps mal proportionné n'entre pas en jeu.** Contrôle à la fin de la mise à la taille, en entiers :
+   - contre son bâti : patte, tronc, cuisse et patte sur tronc entre 0,75 et 1,33 [P] ;
+   - contre le vivant : les interdits de la note 2 § 6, avec les bornes ajustées du relevé (patte, tête trop lourde pour le cou, envergure, charge et allongement d'aile, fouisseur trop gros, écartée trop haute).
+7. **Un refus rapproche avant de rejeter** : retirer le trait poussé, puis reprendre les proportions du bâti, puis passer à la graine suivante. Jamais de repli sur le chapelet.
+8. **Aucune espèce ne se perd**, et le tirage reste court : trois graines de plus en moyenne au plus, 32 au pire.
+
+**C. Un seul écart**
+9. **Chaque espèce a un écart et un seul**, tiré une fois (décision 299). Les tirages séparés d'aujourd'hui (avant rare 24 %, trait franc une fois sur cinq) disparaissent.
+
+| Écart | Part [P] | Ce que c'est |
+|---|---|---|
+| Proportion poussée | 68 % | l'axe déjà le plus écarté du bâti est poussé de 1,3 à 2 fois, un axe lié suit d'un tiers, le reste revient vers le bâti |
+| Forme de mythe | 12 % | règles 12 à 15 |
+| Avant rare | 10 % | trompe, étoile, bouclier |
+| Trait franc | 10 % | voile de dos, queue grasse, anneaux |
+
+10. **L'axe poussé** est l'un de ceux-ci : pattes, cou, tête, queue, avant contre arrière, profondeur du tronc, oreilles ou cornes. Il échappe à la règle 6 sur ce seul axe, jamais aux interdits du vivant. L'œil n'est jamais poussé.
+11. **Une place est gardée** pour des écarts futurs, dont le côté radioactif : la liste des écarts s'allonge sans changer les autres tirages. Rien d'autre maintenant.
+
+**D. Les formes de mythe** (décision 300)
+12. **Un animal donne le squelette**, la posture et les membres ; **un second donne une région entière** : tête et cou, avant-train, ou queue. Jamais trois. Un arthropode ne se mêle pas à un vertébré.
+13. **Une couture, à une ceinture** : base du cou, épaule ou hanche. Écart de calibre de 15 % au plus, fondu sur 0,5 à 1 diamètre. La couverture change en langues irrégulières, là où la peau plisse.
+14. **Une espèce sur huit, une au plus par province.** La part se règle en un seul endroit, à côté des poids de la règle 9. Une province sans forme de mythe est normale.
+15. **Le dragon vient en dernier**, comme bâti : quatre membres, l'aile est la patte avant, avant massif, 250 kg au plus en vol ([fiche](../references/grands-voiliers-et-dragons.md)). Il entre fermé au tirage (décision 209).
+
+**E. La tête**
+16. **Toute tête de vertébré est construite** : arcade, pommette, angle de mâchoire derrière l'œil, chanfrein d'une seule courbe, nuque, oreille derrière l'articulation de la mâchoire. L'œil suit la masse (14,7·M^0,16 mm).
+17. **La famille de tête vient du régime et du bâti**, jamais du seul pied : un chasseur n'a plus une tête d'antilope.
+18. **Oreilles chez les plans de mammifères**, 0,25 à 0,35 de la tête, nulles chez un fouisseur. Cornes chez les seuls plans qui en portent. L'avant s'écrit dans la recette (ADR à faire).
+
+**F. Le corps du joueur**
+19. **Ses corps de départ ont un crâne** et des attaches nettes, par les mêmes règles.
+20. **Le chapelet est redessiné** : trois paires de pattes au plus, sur la première moitié du corps ; pincement du tronc de 8 % au plus.
+21. **Un corps déjà enregistré ne change pas** : seule une recette qui porte le nouvel avant reçoit la nouvelle tête.
+
+**G. Entre voisines**
+22. **Pas deux fois le même bâti dans une province**, tant qu'un autre convient. La répartition vient de la graine seule, sur toute la faune, jamais de l'ordre du voyage.
+23. **Deux voisines diffèrent de 25 % sur trois mesures** au moins [P], et leur silhouette noire ne se confond pas.
+24. **La robe est d'un seul dessin** : motif, iris et seconde teinte découlent du fond (spec 023, règles 13 et 14).
+
+Tout est en entiers, sur le PRNG figé. `SPECIES_VERSION` monte à chaque lot qui change un corps. Une partie commencée garde ses espèces (184, 198) ; aucune migration.
+
+## Hors périmètre
+
+Mains, queues et dents qui attrapent (297). Variantes radioactives. Arthropodes fermés (202). Nouveaux bâtis autres que le dragon. Aucune image en moins par seconde : os et triangles restent dans les plafonds actuels.
+
+## Lots
+
+| Lot | Règles | Fichiers | Agent | Quand |
+|---|---|---|---|---|
+| L1 bâti, masse, refus | 1 à 8 | `creature_mesh` : `fauna.rs`, `fauna/breeds.rs`, `fauna/frame.rs`, `species.rs`, un fichier neuf pour le contrôle | `procgen-dev` | maintenant |
+| L2 un seul écart | 9 à 11 | les mêmes | `procgen-dev` | après L1 |
+| L3 corps du joueur | 19 à 21 | `families.rs`, `heads.rs`, `trame.rs` | `procgen-dev` | avec L4 |
+| L4 têtes | 16 à 18 | `heads.rs`, `creature_core` (format) | `procgen-dev` | après L1 ; repart de `oreilles/en-cours.patch` |
+| L5 voisines et formes de mythe | 12 à 14, 22, 23 | `fauna/`, `species.rs`, puis `godot_bridge/src/herds.rs` | `procgen-dev` | tirage après L4 ; branchement après « paquet 1 réuni » |
+| L6 robe | 24 | `species.rs`, `habitat.rs` | `procgen-dev` | après L5 |
+| L7 dragon | 15 | `fauna/breeds.rs`, pose de l'aile | `procgen-dev` | en dernier, après « paquet 1 réuni » |
+
+Branchement : `standing_species`, que le monde ouvert appelle déjà. L1, L2 et L4 se voient donc dans le jeu dès leur réunion.
+
+## Preuves de fin
+
+| Règles | Preuve |
+|---|---|
+| 1 à 11 | `cargo test -p creature_mesh`, avec un essai par règle ; relevé `allure` refait sur les mêmes 40 mondes : 100 % des corps dans la règle 6, chasseurs sur sabots à 3 % au plus, règle 8 tenue, temps de tirage comparé |
+| 12 à 15 | un essai par couture (calibre, ceinture, deux parents) ; planche de chaque combinaison |
+| 16 à 21 | essais des repères du crâne ; ancienne recette relue à l'octet près ; `headless-check.sh --start=trame` |
+| 22, 23 | essai : la même faune dans deux ordres de voyage ; relevé des doublons par province |
+| Allure | **planche « après »** aux graines et au point de vue de la planche « avant » (monde ouvert, 1080p, « élevé »), jugée avec la grille de la note 1 § 5 : 14 sur 20 au moins, aucun zéro aux critères 1, 4, 5 et 7. Puis envoyée à Tom, avec un avis franc |
+| Relecture | trois `reviewer` de front pour chaque lot du générateur |
+
+## Choix provisoires faits à la place de Tom
+
+- La hauteur ne dit plus le danger (298). Risque : une petite bête haute peut impressionner à tort ; à regarder en jeu.
+- Un écart et un seul par espèce, avec les parts du tableau (299).
+- Une forme de mythe sur huit espèces, une au plus par province (300).
+
+Sources : `out/essaim/producteur/creatures-3112/` (cinq notes et synthèse), `out/essaim/dir-creatures/allure/releve/` (relevé).

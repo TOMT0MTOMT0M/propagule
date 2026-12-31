@@ -176,9 +176,15 @@ Les trois corps fixes (`families::hunter`, `ambusher`, `plunger`) servent quand 
 
 Limites : en partie normale les chasseurs sont tirés par la Donne, ces corps ne se voient donc que sans tirage ; jamais vus chasser sur la rive ; la simulation (`ShoreSim`, dans la DLL) garde les chiffres des anciens corps fixes. Planches : `out/essaim/dir-creatures/lot-s1/planche.png`, `planche-aplomb.png` (au sol et en vol).
 
+## Ce qui va changer : une bête juste, un seul écart (spec 045, 31/12)
+
+**Rien de codé.** Règles et ordre des lots : [spec 045](../specs/045-allure-des-betes.md). Relevé du 31/12 sur 2 033 espèces du jeu : 39 % seulement des corps restent à un tiers près des proportions de leur bâti, 22,9 % des chasseurs et charognards sont sur un plan à sabots, et la patte à sabot a un métatarse 1,65 fois plus long que le fémur (réel : 0,57 à 1,14).
+
+À venir : bâti choisi par la niche, masse propre à chaque bâti, hauteur libre (décision 298), refus des corps mal proportionnés, un seul écart par espèce (299), une forme de mythe sur huit (300), têtes construites, corps du joueur compris.
+
 ## Les espèces du monde (spec 018, lot E2, 23/12)
 
-**Pas branché dans le jeu** : aucun pont, aucun écran ne l'appelle. Règles de vie et de comportement : [especes-du-monde.md](especes-du-monde.md).
+**Branché dans le monde ouvert** : `godot_bridge/src/herds.rs` appelle `standing_species`. Règles de vie et de comportement : [especes-du-monde.md](especes-du-monde.md).
 
 Code : `crates/creature_mesh/src/species.rs` et `habitat.rs`. En entiers ; mêmes entrées, mêmes octets ; rien n'est écrit à la main, sauf les plages.
 
