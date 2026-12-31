@@ -1,15 +1,17 @@
 # 0007 — Herbe du monde ouvert : touffes triées puis cuites par calcul, dessin ordinaire
 
-**Statut :** proposé (26/12/2026), révisé le même jour après la mesure de la toundra. Le tri devient accepté quand la carte a confirmé le majorant (voir « Le majorant ») ; les valeurs cuites restent proposées jusqu'à la mesure du lot 4. Aucun invariant de `CLAUDE.md` n'est touché. L'architecte n'a rien lancé pour cet ADR.
+**Statut :** proposé (26/12/2026), révisé le même jour après la mesure de la naissance. Le tri devient accepté quand la carte a confirmé le majorant (voir « Le majorant ») ; les valeurs cuites restent proposées jusqu'à la mesure du lot 4. Aucun invariant de `CLAUDE.md` n'est touché. L'architecte n'a rien lancé pour cet ADR.
+
+**Correction de lieu (31/12/2026)** : le point `24,23784`, appelé « toundra » jusqu'ici, est de la prairie à 100 % (la naissance ; vérifié par `dir-technique`). Il est renommé partout ci-dessous, les chiffres restent bons. Aucune vraie toundra (herbe rase, neige) n'a été mesurée.
 
 **[M]** mesuré, **[C]** calculé, **[S]** supposé, **[E]** lu dans Godot `4.8-stable`.
 
 ## Contexte
 
-- Toundra, « élevé », 1080p : 34,3 ms de carte, dont **13,9 pour l'herbe**, autant à 50 % qu'à 100 % d'échelle : le prix est aux sommets [M].
-- Triangles d'herbe envoyés à la vue : 5,41 M (toundra), 5,45 (prairie), 5,48 (forêt), plus 1,59 à l'ombre ; `vertex()` en efface 78, 46 et 81 % [M]. Deux causes : hors de l'anneau de la famille (36 % partout), au-delà de la couverture (42, 10 et 45 %) [C sur M].
+- Naissance, « élevé », 1080p : 34,3 ms de carte, dont **13,9 pour l'herbe**, autant à 50 % qu'à 100 % d'échelle : le prix est aux sommets [M].
+- Triangles d'herbe envoyés à la vue : 5,41 M (naissance), 5,45 (prairie), 5,48 (forêt), plus 1,59 à l'ombre ; `vertex()` en efface 78, 46 et 81 % [M]. Deux causes : hors de l'anneau de la famille (36 % partout), au-delà de la couverture (42, 10 et 45 %) [C sur M].
 - Chaque sommet relit 22 cartes et 12 bruits qui ne dépendent que de sa touffe, deux fois en passe de mouvement, une fois en prépasse.
-- **Envoyer ou calculer ?** (26/12, `dir-technique`, toundra, herbe allégée `394539c`, un passage par variante) [M] : 32,1 ms par image, dont 10,9 pour la passe de mouvement ; sommets écrasés d'entrée 2,1, écrasés après tout le calcul 10,0. Le calcul au sommet coûte donc **7,2 ms**, l'envoi des sommets peu, les triangles et les pixels presque rien. C'est le plus que le tri et la cuisson puissent rendre, avant leur propre coût. Relevés : [mesures.md](../optimisation/mesures.md).
+- **Envoyer ou calculer ?** (26/12, `dir-technique`, naissance, herbe allégée `394539c`, un passage par variante) [M] : 32,1 ms par image, dont 10,9 pour la passe de mouvement ; sommets écrasés d'entrée 2,1, écrasés après tout le calcul 10,0. Le calcul au sommet coûte donc **7,2 ms**, l'envoi des sommets peu, les triangles et les pixels presque rien. C'est le plus que le tri et la cuisson puissent rendre, avant leur propre coût. Relevés : [mesures.md](../optimisation/mesures.md).
 
 ## Options
 
@@ -69,17 +71,17 @@ Il remplace la marge fixe de 0,02.
 
 ## Gains attendus
 
-Calcul au sommet de l'herbe, en ms de carte, avant le coût du tri lui-même. Seul le 7,2 de la toundra est mesuré ; le reste en est déduit.
+Calcul au sommet de l'herbe, en ms de carte, avant le coût du tri lui-même. Seul le 7,2 de la naissance est mesuré ; le reste en est déduit.
 
 | | Triangles gardés / effacés par la couverture (M) [C sur M] | Calcul aujourd'hui | Rendu par le tri [S] | Reste [S] |
 |---|---|---|---|---|
-| Toundra | 1,19 / 2,27 | **7,2 [M]** | 3,5 à 4,7 | 2,5 à 3,7 |
+| Naissance | 1,19 / 2,27 | **7,2 [M]** | 3,5 à 4,7 | 2,5 à 3,7 |
 | Forêt | 1,04 / 2,51 | environ 7,3 [S] | 3,9 à 5,2 | 2,2 à 3,2 |
 | Prairie | 2,94 / 0,57 | 7,3 à 10 [S] | **0,9 à 1,2** | **6,1 à 9,1** |
 
 - **Les 78, 46 et 81 % d'effacés ne sont pas le gain** : 36 points viennent de l'anneau, que `394539c` ne fait presque plus payer. Seules comptent les touffes effacées par la couverture.
 - Fourchette : une touffe effacée par la couverture coûte de la moitié à la totalité d'une touffe gardée [S], et ce prix est supposé le même partout.
-- **Le tri vaut donc pour la toundra et la forêt, presque rien pour la prairie.** L'étape 3 n'est pas obligatoire pour garder le tri ; elle l'est, très probablement, pour alléger la prairie. Le lot 4 tranche.
+- **Le tri vaut donc pour la naissance et la forêt, presque rien pour la prairie.** L'étape 3 n'est pas obligatoire pour garder le tri ; elle l'est, très probablement, pour alléger la prairie. Le lot 4 tranche.
 - **Gain de l'étape 3 : inconnu.** Elle retire les lectures de cartes et laisse les bruits. Leur part dans les 7,2 ms n'a pas été mesurée : c'est l'autre question du lot 4.
 
 ### « L'image ne change pas »
@@ -112,7 +114,7 @@ Calcul au sommet de l'herbe, en ms de carte, avant le coût du tri lui-même. Se
 
 - **Une seule touffe oubliée sur la carte** alors que chaque coin est pris au plus haut de ses variantes : le majorant est faux, retour à l'architecte avant tout branchement.
 - **Touffes en trop au-delà de 15 % des gardées** (hors ceinture, plage et pieds d'arbres) : le majorant est trop large, l'option H redevient la plus simple.
-- Le tri rend moins de 2 ms en toundra, son coût déduit : le retirer, il n'aide nulle part.
+- Le tri rend moins de 2 ms à la naissance, son coût déduit : le retirer, il n'aide nulle part.
 - **Un gel de plus que le témoin** (seuils dans la spec 029, « Le coût de la pose »), après cinq essais : retirer le lot, puis étudier la commande indirecte (option B).
 - Godot qui permet à plusieurs MultiMesh de partager un tampon, ou de dessiner depuis une adresse de tampon.
 - Mémoire vidéo : si l'étape 3 dépasse 100 Mo dans un réglage, n'allouer que les cases du disque visible.
