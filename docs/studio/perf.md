@@ -111,6 +111,7 @@ Une mesure à la fois, au calme, par `dir-technique`. Un lot se mesure contre so
 | Demande | De | Quand | État |
 |---|---|---|---|
 | Point de départ du monde ouvert, « ultra » : toundra, prairie, forêt (moyenne, 99e centile, pire image, avec témoin) | producteur, `dir-monde` | avant le premier lot d'herbe | **fait**, ci-dessous |
+| Place du parent de l'herbe réécrite chaque image (`open_cover.gd:120`) | `dir-jeu` (trouvé), `dir-monde` (corrige) | toundra en « ultra » puis « élevé », avant et après, sur le temps du fil principal (`cpu.scripts`) | attendu ; `dir-jeu` relève 0,94 ms dans le script et 2,1 à 2,35 après les `_process` |
 | Tri de l'herbe (spec 029), témoin `--grass-cook=off`, sur l'arbre du lot | `dir-monde` | à la réception | attendu ; 8-1 et 8-3 en pause |
 | Paquet 1 : ronde, toundra, prairie, forêt et banc des troupeaux en « ultra » | producteur | après « paquet 1 réuni » | attendu |
 | Banc des troupeaux, `--cuts`, « élevé » et « ultra » : bêtes éveillées, figées, absentes ; toutes les lignes `BENCH herds pose` ; première ailée de chaque espèce (`HERDS: beast … placed`) ; délai jusqu'à la huitième espèce prête | `dir-creatures` | dans le même passage que le paquet 1 | attendu |
@@ -186,9 +187,9 @@ Quatre fois moins de pixels ne la rend pas moins chère. Il faut envoyer moins d
 
 #### Temps des scripts (toundra, 19 h 07)
 
-Profileur du moteur pendant 164 images, 12 bêtes et le joueur (`toundra-scripts`). Il ralentit un peu ce qu'il mesure. **6,2 ms de GDScript par image sur le fil principal**, appels à Rust compris ; la sonde en compte 12 à 13 entre le début de l'image et le rendu, donc 6 à 7 ms restent au moteur ou ne sont pas attribuées.
+Profileur du moteur pendant 164 images, 12 bêtes et le joueur (`toundra-scripts`). Il ralentit un peu ce qu'il mesure. **6,2 ms de GDScript par image sur le fil principal**, appels à Rust compris ; la sonde en compte 12 à 13 entre le début de l'image et le rendu, donc 6 à 7 ms restent au moteur ou ne sont pas attribuées. `dir-jeu` en a trouvé 2,1 à 2,35 : le moteur y met à jour les 7 224 nœuds de l'herbe, parce que leur parent reçoit chaque image une place pourtant identique (`out/essaim/dir-jeu/opti-monde/herbe-follow.md`).
 
-Corrigé le 31/12 à 19 h 25 (trouvé par `dir-jeu`) : le profileur laisse dans le temps propre d'une fonction ce que coûte son appel à `super()`, qui se comptait donc deux fois. La première version disait 8,1 ms. Six fonctions sont touchées, dont `landscape_stage.gd` `_process` et `herd_stance.gd` `advance`.
+Corrigé le 31/12 à 19 h 21 (trouvé par `dir-jeu`) : le profileur laisse dans le temps propre d'une fonction ce que coûte son appel à `super()`, qui se comptait donc deux fois. La première version disait 8,1 ms. Six fonctions sont touchées, dont `landscape_stage.gd` `_process` et `herd_stance.gd` `advance`.
 
 | Poste (temps total, appels compris) | ms par image | À qui |
 |---|---|---|
