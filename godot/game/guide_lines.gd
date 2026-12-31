@@ -131,7 +131,7 @@ const LINES := {
 		"gap": 45.0,
 		"texts":
 		[
-			"Une proie avalée. Elle te portera loin",
+			"Une proie avalée. Un vrai repas",
 			"Tu as mangé une plus petite que toi",
 			"Prise entière. Rien ne nourrit plus vite",
 			"Elle est en toi maintenant",

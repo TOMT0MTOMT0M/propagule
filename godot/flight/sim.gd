@@ -197,7 +197,7 @@ func _air(dt: float, input: Dictionary, _pressed: bool) -> void:
 		# Décrochage doux : trop lent et trop cabré, l'aile lâche et le nez tombe.
 		if airspeed < body.min_speed * 0.92 and not input.flap and brake < 0.5 and _airborne > 1.0:
 			if stall < 0.05:
-				say("Décrochage : rendez la main", 1.6)
+				say("Décrochage : rends la main", 1.6)
 			stall = 1.0
 		cl *= 1.0 - 0.55 * stall
 		var max_load := 4.5 * body.weight()
@@ -222,7 +222,7 @@ func _air(dt: float, input: Dictionary, _pressed: bool) -> void:
 		if breath > 0.02:
 			watts = maxf(body.sustained_power_w, body.peak_power_w * 0.8)
 		else:
-			say("À bout de souffle : planez", 0.5)
+			say("À bout de souffle : plane", 0.5)
 		if body.mass_kg < 1.0:
 			watts *= 0.6
 		# Au départ, lentement, chaque battement coûte bien plus cher.
@@ -414,7 +414,7 @@ func _water(dt: float, input: Dictionary, pressed: bool) -> void:
 		vel.y += buoyancy * dt * (0.4 if swimming else 1.0)
 		oxygen = maxf(oxygen - dt / body.breath_hold_s, 0.0)
 		if oxygen < 0.25:
-			say("Air ! Remontez respirer", 0.4)
+			say("Air ! Remonte respirer", 0.4)
 		if oxygen <= 0.0:
 			vel.y += 3.0 * dt
 			pitch = lerpf(pitch, 0.9, 1.0 - exp(-2.0 * dt))

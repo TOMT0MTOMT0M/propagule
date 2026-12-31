@@ -42,7 +42,7 @@ const LINES := {
 	10: ["La rivière est basse : tu la traverses plus aisément", "Demain, la rivière va baisser"],
 	11: ["La rive est en fleurs : chaque plante te rassasie mieux", "Demain, la rive fleurira"],
 	12: ["Un troupeau approche : à son passage, la chasse cessera", "Demain, un troupeau passera"],
-	13: ["Une odeur de mort flotte sur la rive", "Demain, la mort rôdera sur la rive"],
+	13: ["Une odeur de mort flotte sur la rive", "Demain, une odeur de mort sur la rive"],
 	14: ["Les insectes éclosent : qui mange de tout se régale", "Demain, les insectes vont éclore"],
 	15: ["Le gel viendra tôt : trouve ton gîte avant le soir", "Demain, le gel viendra tôt"],
 	16: ["La pente roule : on t'entend trotter de plus loin", "Demain, les pierres vont rouler"],

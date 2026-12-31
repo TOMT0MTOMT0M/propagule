@@ -38,7 +38,7 @@ static func card(all: Dictionary, ranking: Array) -> ResultCard:
 	]
 	return ResultCard.new(
 		"Une lignée tient",
-		"Ta forme est transmise. L'eau est devenue trop petite pour ce qui vient.",
+		"Ta forme est transmise. Ta lignée peut sortir de l'eau.",
 		rows,
 		[[&"leave", "Sortir de l'eau", &"climb"], [&"stay", "Rester encore", &"resume"]],
 		figures,
