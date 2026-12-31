@@ -1,6 +1,6 @@
 extends SceneTree
-## Preuve des touches réassignables, sans affichage : le vrai menu « Touches », de vrais appuis, un
-## vrai fichier de réglages.
+## Preuve des touches réassignables et du plein écran à confirmer, sans affichage : les vrais menus
+## « Touches » et « Image », de vrais appuis, un vrai fichier de réglages.
 ##
 ##   godot --headless --path godot --script res://ui/bindings_proof.gd
 ##
@@ -9,6 +9,7 @@ extends SceneTree
 
 const Bindings := preload("res://ui/bindings.gd")
 const BindingsMenu := preload("res://ui/bindings_menu.gd")
+const ImageMenu := preload("res://ui/image_menu.gd")
 ## Les seules entrées que deux actions ont le droit de partager d'origine : l'une ne s'écoute que
 ## dans l'eau, l'autre qu'à terre. Dans un même groupe, aucune.
 const WANTED := [
@@ -50,6 +51,7 @@ func _run() -> void:
 	_many_in_a_row()
 	Bindings.restore()
 	_menu.queue_free()
+	_full_screen()
 	for what: String in _told:
 		if _told[what] > SAID:
 			print("BINDINGS: %s: %d in all" % [what, _told[what]])
@@ -133,6 +135,39 @@ func _many_in_a_row() -> void:
 		var entry: Variant = entries[rng.randi() % entries.size()]
 		_press(group, action, entry)
 		_check("in a row", _clean(), "%d: %s" % [i, _mess()])
+
+
+## Le plein écran n'est écrit qu'à « Garder » : ni pendant la question, ni au retour.
+func _full_screen() -> void:
+	var menu := ImageMenu.new()
+	root.add_child(menu)
+	menu.open()
+	menu._screen.chosen.emit(1)
+	_check("full screen is tried", ImageMenu.Video.value("fullscreen") == true)
+	_check("closed during the question", _written() == null, str(_written()))
+	menu._revert.pressed.emit()
+	_check("back to the window", ImageMenu.Video.value("fullscreen") == false)
+	_check("nothing is written on the way back", _written() == null, str(_written()))
+	menu._screen.chosen.emit(1)
+	menu._answer(true)
+	_check("kept", _written() == true, str(_written()))
+	menu._screen.chosen.emit(0)
+	_check("a window tried, then closed", _written() == true, str(_written()))
+	menu._process(ImageMenu.CONFIRM_SECONDS + 1.0)
+	_check("out of time", ImageMenu.Video.value("fullscreen") == true)
+	menu._screen.chosen.emit(0)
+	menu.close()
+	_check("the menu is left", ImageMenu.Video.value("fullscreen") == true and _written() == true)
+	menu.queue_free()
+
+
+## Ce que lirait le prochain lancement.
+func _written() -> Variant:
+	var file := ConfigFile.new()
+	file.load(Bindings.PATH)
+	if not file.has_section_key("video", "fullscreen"):
+		return null
+	return file.get_value("video", "fullscreen")
 
 
 ## Ce qu'on peut vouloir prendre à une action : tout ce qu'elle écoute.

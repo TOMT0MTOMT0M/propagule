@@ -46,10 +46,12 @@ static func has(key: String) -> bool:
 	return _values.has(key)
 
 
-static func put(key: String, wanted: Variant) -> void:
+## `write` : faux pour un essai, que le fichier ne doit pas garder si le jeu se ferme.
+static func put(key: String, wanted: Variant, write := true) -> void:
 	_load()
 	_values[key] = wanted
-	_save()
+	if write:
+		_save()
 	apply()
 	changed().emit(key)
 
