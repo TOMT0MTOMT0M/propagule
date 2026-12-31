@@ -62,18 +62,20 @@ Ces signaux viennent de l'analyse de formes et de la biologie ; aucune source d�
 
 ## Règles pour notre grammaire de têtes
 
-1. **Pas de museau allongé** : longueur du museau au plus égale à 0,6 fois la longueur du crâne. Au-delà, c'est la lecture reptile ou dragon.
-2. **Bouche jamais au bout d'un museau** : elle est ventrale, en disque, en anneau radial ou au bout d'une trompe ventrale (type Opabinia).
-3. **Yeux par nombre impair ou en groupe** : 1, 3 ou 5 yeux, ou plusieurs petits yeux en rangée. Pas de paire d'yeux identique posée de chaque côté d'une fente horizontale.
+**Portée, corrigée le 31/12/2026 (décisions 293 et 294).** Une bête ordinaire a une vraie tête : crâne, joue, mâchoire, orbites, bouche, d'après `anatomie-mammiferes.md` § 5 et la spec 023, règles 5 et 15. Ces règles-ci ne valent que pour les avants rares sans tête de vertébré (disque, étoile, trompe, tiges). Les règles 1, 2, 3, 8, 11 et 12 interdisaient à toutes les bêtes le museau, la bouche au bout, la paire d'yeux et la lecture « dragon » : appliquées partout, elles donnaient des galets aux yeux semés. Elles sont réécrites ci-dessous.
+
+1. **Museau** : sur une tête de vertébré, sa longueur vient du régime et de la famille, court ou long. Un avant sans crâne n'en a pas.
+2. **Bouche** : au bout du museau et fendue vers la joue sur une tête de vertébré. Ventrale, en disque, en anneau ou au bout d'une trompe sur un avant rare seulement.
+3. **Yeux** : une paire principale, logée dans une orbite. Des yeux en plus sont l'écart rare d'une espèce : plus petits (0,6 fois la paire principale au plus, à régler sur image) et derrière elle.
 4. **Yeux sur pédoncule court** : longueur du pédoncule au plus 0,4 fois la longueur de la tête. Au-delà, c'est un effet de cartoon.
 5. **Pas de cou long** : longueur du cou au plus 0,5 fois la longueur de la tête. Un cou long et une tête petite donnent oiseau ou dinosaure.
 6. **Pas de bec plat sans dents** sur une tête triangulaire, pour éviter le canard.
 7. **Tête absente possible** : les sens sont répartis sur le bord du tronc (type Pecten) et la bouche est ventrale. Aucun cou.
-8. **Ornement de tête en épines, tentacules ou antennes courtes** : pas de crête dorsale continue, qui fait dragon.
+8. **Ornement** : un seul par bête, posé là où un animal réel en porte. Une crête dorsale continue est admise.
 9. **Organe tactile à rayons** : une étoile de 10 à 22 rayons charnus autour de la bouche ou des narines (type condylure), à la place d'un museau.
 10. **Bouche filtreuse** : entonnoir ou plaque de fanons, plutôt qu'une mâchoire à dents.
-11. **Symétrie** : bilatérale ou radiale, jamais une tête frontale symétrique à deux yeux et une fente de bouche horizontale.
-12. **Test de lecture** : avant de valider une tête, la silhouette de profil ne doit pas se lire comme dinosaure, oiseau, canard ou dragon. À confirmer par une capture comparée.
+11. **Symétrie** : bilatérale, ou radiale pour un avant rare. Une tête à deux yeux et une bouche est la règle, pas une faute.
+12. **Test de lecture** : de profil, on nomme un ou deux animaux parents en deux secondes, puis on trouve l'écart. La lecture « dragon » ou « dinosaure » est permise ; ce qui est refusé, c'est une tête sans crâne lisible, ou qui se lit « canard » sans que la bête en soit un.
 
 ## Sources
 
