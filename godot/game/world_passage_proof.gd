@@ -329,6 +329,8 @@ func _spoiled_life() -> void:
 	await _wait(0.3)
 	_check("a card, and no water", game._ui.screen == &"result" and game._world == null)
 	_check("it is told", _shows(game._ui.root(), "Vie abîmée"))
+	var on := root.gui_get_focus_owner()
+	_check("the way that costs nothing is held", on != null and _words(on).begins_with("Menu"))
 	_check("nothing has moved", _all() == before)
 	await _shot("vie-abimee")
 	await _choose("Menu principal")
@@ -468,7 +470,7 @@ func _closed_world() -> void:
 	await _home()
 	print("PASSAGE: expecting errors: OPEN WORLD: no life to read, this machine cannot draw")
 	OpenDoor.step_through(self, DARTER)
-	await _refusal_told("a damaged life", "Cette vie ne se lit plus. Ses fichiers sont gardés.")
+	await _refusal_told("a damaged life", "Cette vie est abîmée : tu ne peux plus la reprendre. Rien n'est effacé.")
 	if DisplayServer.get_name() != "headless":
 		return
 	var blind: String = LifeCards.REFUSALS[&"blind"]

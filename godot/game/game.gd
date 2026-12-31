@@ -328,7 +328,8 @@ func _open_home() -> void:
 ## Le menu, avec où en est la lignée ouverte. `saved` : sa partie.
 func _show_home(saved: Dictionary) -> void:
 	_ui.home().offer(_describe(saved), OpenDoor.is_waiting(), _shore_words())
-	_ui.tell(_home_words())
+	# Une perte de jeu s'annonce en rouge, comme une partie non gardée.
+	_ui.tell(_home_words(), not _older_words().is_empty())
 	_ui.open(&"home")
 
 
