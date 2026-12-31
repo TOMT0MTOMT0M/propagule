@@ -134,8 +134,28 @@ const MUCUS: &[Cover] = &[Cover::Slick];
 /// Triton, crapaud : la même, lisse ou à verrues.
 const MUCUS_OR_WARTS: &[Cover] = &[Cover::Slick, Cover::Warts];
 
-/// Antilope : métatarse aussi long que le tibia, sabot.
+/// Antilope, cerf : un pied (tarse et métatarse) de 1,2 fémur, le jarret aux deux cinquièmes de la hanche.
+/// Mesuré : métatarse seul de 0,78 à 1,14 fémur chez les cerfs et les antilopes, plus 0,2 pour le tarse
+/// (spec 045, règle 1).
 const HOOF_HIND: &Limb = &[
+    ([0, 1_000, 19], (125, 125)),
+    ([8, 705, 199], (120, 74)),
+    ([-18, 440, -91], (72, 31)),
+    ([-22, 32, -50], (31, 29)),
+    ([-20, 25, 37], (31, 22)),
+];
+/// Bison, buffle : cuisse longue, jarret plus bas, pied court et plus fort, de 0,85 fémur. Mesuré : 0,57 à
+/// 0,81 sans le tarse.
+const HEAVY_HOOF_HIND: &Limb = &[
+    ([0, 1_000, 19], (125, 125)),
+    ([8, 650, 209], (122, 78)),
+    ([-18, 370, -91], (76, 37)),
+    ([-22, 34, -50], (36, 34)),
+    ([-20, 26, 40], (36, 26)),
+];
+/// La patte à sabot d'avant la spec 045, un pied de 1,65 fémur. La Coureuse de la rive seule la garde : ses
+/// corps sont dans des parties et ne changent pas.
+const SHORE_HOOF_HIND: &Limb = &[
     ([0, 1_000, 19], (125, 125)),
     ([8, 772, 194], (120, 74)),
     ([-18, 506, -88], (72, 31)),
@@ -982,7 +1002,7 @@ pub(super) const BREEDS: &[Breed] = &[
         droop: -820,
         tail: &[(640, -520, 26), (500, -545, 20), (380, -550, 24)],
         legs: &[
-            on(-370, (670, 100), 128, HOOF_HIND),
+            on(-370, (670, 100), 128, HEAVY_HOOF_HIND),
             on(280, (640, 122), 136, HOOF_FORE),
         ],
         arms: false,
@@ -2056,11 +2076,24 @@ const LURKERS: &[Breed] = &[
     },
 ];
 
+/// La bête à sabots de la Coureuse, telle qu'avant la spec 045.
+const SHORE_COURSER: &Breed = &Breed {
+    legs: &[
+        on(-360, (800, 98), 100, SHORE_HOOF_HIND),
+        on(300, (750, 92), 100, HOOF_FORE),
+    ],
+    ..BREEDS[0]
+};
+
 /// Les bâtis d'un chasseur de la rive : ceux du monde qui vont à son genre.
 pub(super) fn hunting(kind: HunterKind) -> Vec<&'static Breed> {
     let named = |names: &[&str]| BREEDS.iter().filter(|b| names.contains(&b.name)).collect();
     match kind {
-        HunterKind::Runner => named(&["courser", "hound", "stalker", "prowler"]),
+        HunterKind::Runner => {
+            let mut found = vec![SHORE_COURSER];
+            found.extend(named(&["hound", "stalker", "prowler"]) as Vec<_>);
+            found
+        }
         HunterKind::Ambush => LURKERS.iter().collect(),
         HunterKind::Sky => named(&["glider", "soarer", "pelican"]),
     }
