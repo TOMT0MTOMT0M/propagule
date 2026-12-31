@@ -23,7 +23,8 @@ Seulement de l'optimisation, prouvée dans le monde ouvert. Les lots rangés le 
 |---|---|
 | Trame : pose lue une fois par image, os proches et cadrage gardés | **commité** ; script de l'écran de 2,75 à 0,77 ms (gueule) et de 3,02 à 1,11 ms (yeux), relevé sans affichage sur machine chargée ; calculs identiques sur 80 750 points et 2 050 cadrages, `headless-check.sh --start=trame` PASS. Aucun effet sur le monde ouvert ; aucune image prise |
 | Petites bêtes de la rive (7-D) | **arrêté** par la décision 291 : reste sur la branche `perf/creatures-libre` (`151df4e`), non réuni ; gain très faible |
-| 7-A, 2-F, 4-B, 4-G première moitié, 4-E | plans prêts (`out/essaim/dir-creatures/perf-prep/ORDRE.md`), **après l'allure** : paquet 1 réuni et ronde PASS (`2a4b5f1`). Pose des bêtes mesurée le 31/12 : 8,3 → 7,0 ms pour 24 bêtes et le joueur en « ultra » ; la carte graphique limite, le gain ne se voit pas encore à l'image (`out/studio/bench/h1-*.log`). `motor` à 35 µs : 2-F utile |
+| **4-G première moitié (gel à la première ailée)** | **régression du paquet 1**, mesurée en forêt : environ 60 ms de plus à la première bête ailée de chaque espèce (espèce 31 : 35 à 48 ms avant, 95 et 115 après) ; suspect `veil_sheet.gd:111`, pas chronométré ; part dès que L1 rend sa place |
+| 7-A, 2-F, 4-B, 4-E | plans prêts (`out/essaim/dir-creatures/perf-prep/ORDRE.md`), **après l'allure** : paquet 1 réuni et ronde PASS (`2a4b5f1`). Pose des bêtes mesurée le 31/12 : 8,3 → 7,0 ms pour 24 bêtes et le joueur en « ultra » ; la carte graphique limite, le gain ne se voit pas encore à l'image (`out/studio/bench/h1-*.log`). `motor` à 35 µs : 2-F utile |
 | 2-H (rayon au sol) | **abandonnée** : `motor` à 35 µs par corps, sous le seuil de 40 |
 | 4-F, 4-G seconde moitié | écartées, sauf mesure contraire |
 
