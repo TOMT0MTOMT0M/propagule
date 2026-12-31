@@ -140,6 +140,8 @@ var _breath := 0.0
 var _pooled := false
 var _watched := Vector3.INF
 var _tone := PackedFloat32Array()
+## Le souffle montré à la dernière image de près, en mètres ; `INF` : jamais vu de près.
+var _sigh := INF
 ## Le rayon du sol sous le corps, réutilisé d'une image à l'autre.
 var _ray := PhysicsRayQueryParameters3D.new()
 ## Temps pas encore donné à la pose.
@@ -341,10 +343,11 @@ func _drape(rain: float, delta: float) -> void:
 	if _sheet == null:
 		return
 	var space := get_world_3d().direct_space_state
+	rig.catch_wings()
 	_veils.advance(rig, motor, wind, rain, bed_level, space, delta)
 	Clock.mark(&"veil.solve")
 	var shake := 0.0007 * motor.airspeed * plan.hip_height if motor.flying else 0.0
-	var at := Vector3(motor.position.x, rig.pose[0].origin.y - 1.0, motor.position.y)
+	var at := Vector3(motor.position.x, rig.root_at().y - 1.0, motor.position.y)
 	# La toile se mouille avec le corps (la simulation garde sa propre charge d'eau).
 	_sheet.drape(_veils.texels(), _veils.origin - at, shake, maxf(soak, _veils.soak))
 	Clock.mark(&"veil.drape")
@@ -400,10 +403,6 @@ func _fit_mouth() -> void:
 ## `&"chair"`, `&"eau"` ; `at` : le point visé dans le monde.
 func feed(kind: StringName, at: Vector3) -> void:
 	if _carcass != null:
-		return
-	# Un pont qui calcule la pose sans savoir tendre la bouche : la tête baisse par le regard.
-	if rig.rust != null and not rig.rust.has_method("reach"):
-		rig.look_target = at
 		return
 	if _feeding == null:
 		var neck := 0.0
@@ -574,7 +573,7 @@ func _feed_walk(delta: float) -> void:
 
 ## Le geste donne à la pose où mettre la bouche.
 func _feed_pose(delta: float) -> void:
-	var center := Vector3(motor.position.x, rig.pose[0].origin.y, motor.position.y)
+	var center := Vector3(motor.position.x, rig.root_at().y, motor.position.y)
 	var away := _feed_seek() if _feeding.placing() else 0.0
 	if _feed_flow != Vector2.ZERO:
 		away = maxf(away, 0.001)
@@ -728,22 +727,21 @@ func advance(delta: float) -> void:
 	effort = maxf(effort, maxf(1.0 - motor.breath, parched * 0.85))
 	_winded = maxf(effort, _winded - delta * 0.09)
 	_breath += delta * lerpf(1.6, 9.0, maxf(effort, _winded * 0.8)) / sqrt(plan.hip_height)
-	if not hidden:
-		# De loin aussi : la matière garde ce même tableau, un corps visible y lit donc son tonus.
-		var tone: PackedFloat32Array = rig.drive.tone
-		for i in mini(tone.size(), TONES):
-			_tone[i] = tone[i]
 	if not light and not hidden:
 		var deep := lerpf(0.016, 0.034, maxf(effort, _winded) * maxf(effort, _winded))
-		_skin.live(sin(_breath) * deep * plan.hip_height, _tone)
+		_sigh = sin(_breath) * deep * plan.hip_height
+		_skin.live(_sigh, _full_tone())
 		# Il rend l'air quand le flanc redescend.
 		if not (motor.swimming or motor.under):
 			_skin.exhale(cos(_breath) < 0.0, _cold(), _winded)
+	elif not hidden and _sigh != INF:
+		# De loin, le souffle s'arrête où il en était, mais les muscles jouent encore sous la peau.
+		_skin.live(_sigh, _full_tone())
 	Clock.mark(&"skin.live")
 	_land(delta)
 	if hidden:
 		# Le nœud suit quand même : le son en part, et c'est lui qu'on cherche dans le champ.
-		position = Vector3(motor.position.x, rig.pose[0].origin.y - 1.0, motor.position.y)
+		position = Vector3(motor.position.x, rig.root_at().y - 1.0, motor.position.y)
 	elif posed:
 		if back:
 			_flesh.skip()
@@ -788,6 +786,16 @@ func advance(delta: float) -> void:
 	if _feeding != null and not hidden:
 		_skin.jaw(_feeding.jaw.x, _feeding.jaw.y)
 		_skin.gulp(_feeding.gulp.x, _feeding.gulp.y)
+
+
+## Le tonus de chaque os, complété de zéros jusqu'à la taille du tableau du shader.
+func _full_tone() -> PackedFloat32Array:
+	var tone := rig.tone()
+	if tone.size() == TONES:
+		return tone
+	for i in mini(tone.size(), TONES):
+		_tone[i] = tone[i]
+	return _tone
 
 
 ## Le corps du joueur est celui que la scène désigne comme tel : toujours à plein régime.
@@ -878,7 +886,7 @@ func _floor_under(at: Vector2) -> float:
 		return bed_level
 	# D'au-dessus du relief (voir `Rig.CAST_REACH`). Sous l'eau, du corps : le plan qui porte les
 	# nageurs est au-dessus de lui, et c'est le fond qui compte.
-	var from := Vector3(at.x, rig.pose[0].origin.y, at.y)
+	var from := Vector3(at.x, rig.root_at().y, at.y)
 	_ray.to = from + Vector3.DOWN * 400.0
 	from.y += plan.hip_height if motor.under else Rig.CAST_REACH
 	_ray.from = from
@@ -888,8 +896,9 @@ func _floor_under(at: Vector2) -> float:
 	var ground: float = hit.position.y
 	if motor.air != Motor.Air.FLIGHT and not (motor.swimming or motor.under):
 		# Plus bas que ce qu'une pente de 65° explique : le corps est dessous.
-		var behind := Vector2(rig.pose[0].origin.x, rig.pose[0].origin.z).distance_to(at)
-		if rig.pose[0].origin.y < ground - plan.hip_height - 2.2 * behind:
+		var root := rig.root_at()
+		var behind := Vector2(root.x, root.z).distance_to(at)
+		if root.y < ground - plan.hip_height - 2.2 * behind:
 			_surface()
 	return ground
 
@@ -964,10 +973,7 @@ func span() -> float:
 
 
 func eye_point() -> Vector3:
-	if plan.mast < 0:
-		return rig.pose[plan.head].origin
-	var mast := rig.pose[plan.mast]
-	return mast.origin + mast.basis.y * plan.bones[plan.mast].length() * 0.82
+	return rig.eye_point()
 
 
 func _find_mast(eyes: Array) -> void:
@@ -1032,7 +1038,7 @@ func set_voice_state(d: Dictionary) -> void:
 
 func _write_pose(wings := true) -> void:
 	Clock.start()
-	var at := Vector3(motor.position.x, rig.pose[0].origin.y - 1.0, motor.position.y)
+	var at := Vector3(motor.position.x, rig.root_at().y - 1.0, motor.position.y)
 	position = at
 	if shiver > 0.0:
 		# Le corps tremble par salves : le squelette de calcul n'en sait rien.

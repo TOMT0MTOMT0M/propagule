@@ -176,6 +176,9 @@ rust.write(skeleton, position)
 | `setup(body: CreatureBody, thick: PackedFloat32Array, taper: PackedFloat32Array) -> bool` | `false` si le corps est refusé. Capsules : une valeur par os, ou deux tableaux vides (rayons de la recette) |
 | `reset(space: PhysicsDirectSpaceState3D) -> void` | repose le corps là où `place_at` l'a mis |
 | `advance(delta: float, look: Vector3, space: PhysicsDirectSpaceState3D) -> Array[Transform3D]` | pose monde, un repère par os. `look` à `Vector3.INF` : pas de cible |
+| `frame(delta, look, space, rest, bone, target, weight, brace, step, led) -> PackedFloat32Array` | **l'appel de chaque image du jeu** : `lead` (si `led` n'est pas vide), `reach`, `stance` et `advance` d'un coup. Voir « Une image, un appel » |
+| `pose() -> Array[Transform3D]` | la pose de la dernière image, à la demande |
+| `feet_flat() -> PackedFloat64Array` | les pieds, 8 nombres par patte : posé, `spot` xyz, `load`, `normal` xyz |
 | `reach(rest: Vector3, bone: int, target: Vector3, weight: float) -> void` | avant `advance`, vaut jusqu'au prochain appel : place de la bouche au repos (repère du corps), os qui la porte (-1 : la tête), cible du monde (`Vector3.INF` : aucune), poids de 0 à 1 |
 | `mouth() -> PackedFloat32Array` | la bouche à la dernière image : point xyz, puis distance à la cible (`INF` sans cible) |
 | `stance(brace: bool, step: Vector2) -> void` | après `reach`, vaut jusqu'au prochain appel : voir « Pattes écartées » |
@@ -301,7 +304,7 @@ Chaque paire de pattes forme une ceinture ; le corps est posé par la moyenne de
 `herd_stance.gd` remplace le moteur d'une bête par `Crouching`, qui retouche ce que le corps a rendu : armement sur place, arrêt contre le joueur. `rig.gd` le confie quand même au pont, en passant son mouvement par `BodyRig.lead` avant chaque `reset`, `advance`, `foresee` et `would_spread`.
 
 - **Liste** : 31 valeurs. Les 26 premières ne changent pas, puis glissade (x, z), pente (x, z), et `crest`, le cou relevé d'un nageur. `BodyRig.led_size()` rend 31 ; sa présence dit que le pont lit `crest`.
-- **Pont sans `led_size`** : la faune reste sur `rig.gd` (`RIGHIRE … pont sans crest`). Changer de calcul au moment où une bête entre dans l'eau se verrait. Le joueur, dont le moteur est celui du corps, n'est pas concerné.
+- **Pont sans `frame`** (31/12) : tous les corps restent sur `rig.gd` (`RIGHIRE … pont plus ancien`). Script et DLL vont ensemble.
 - **Restent en GDScript** : l'Affût et l'Aplomb (`shore/beast_motor.gd`), dont le corps n'avance pas.
 - **Recentrage** : `Rebase.carry(corps, shift)`, pour le joueur et pour chaque bête (« Monde ouvert »).
 - **Régime allégé** : avec le pont, un corps lointain ou hors champ est posé à chaque image. Sauter une image sur deux ne vaut plus que pour le calcul GDScript.
@@ -386,3 +389,17 @@ Aucune étape de cette section ne change une valeur affichée, sauf « Paliers �
 - `open_bodies.gd` lit la glissade d'un corps une fois par image, et non deux.
 
 **Tonus.** `creature.gd` ne le recopie plus pour un corps caché. De loin, il le faut encore : la matière garde le tableau même du script, un corps visible au-delà de 30 m y lit donc son tonus. Le couper figerait ses muscles.
+
+**Une image, un appel.** `rig.gd` appelle `BodyRig.frame` une fois par image de pose, au lieu de 9 à 11 appels et d'une liste de `Transform3D`. Il rend un seul tableau de nombres :
+
+| Rangs | Contenu |
+|---|---|
+| 0 à 2, 3, 4 | bouche (monde), écart à sa cible (`INF` sans cible), corps prêt (0 ou 1) |
+| 5 à 7 | racine du tronc (`rig.root_at()`) |
+| 8 à 10, 11 à 13, 14 | os du regard : place, axe, numéro (`rig.eye_point()`) |
+| 15 à 94 | tonus de chaque os, complété de zéros à 80 (`rig.tone()`) |
+| 95 et suivants | neuf par pas : les huit de `footfalls`, puis la patte |
+
+- `rig.pose`, `rig.shown`, `rig.feet`, `rig.gait`, `rig.wings`, `rig.flesh` se lisent comme avant ; ils ne sont convertis qu'à la première lecture de l'image. Pour la seule hauteur du corps ou les yeux, lire `root_at()` et `eye_point()`.
+- Qui garde un objet `Fold` ou `Flesh` sans repasser par `rig` appelle `rig.catch_wings()` avant de le lire (les voiles).
+- Reste à part : `write`, qui pose les os après la toile.
