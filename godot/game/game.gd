@@ -90,6 +90,8 @@ var _fresh := false
 var _warned := false
 ## Tant que ces mots-là sont à l'écran, ni le guide ni la rive ne passent dessus (ms).
 var _unsaved_until := 0
+## L'écran d'avant celui-ci : la pause n'écrit qu'en venant du jeu, pas en revenant des options.
+var _screen_was: StringName = &"none"
 ## Le joueur vient de se servir de la manette : l'invite du Kyste la nomme.
 var _by_pad := false
 ## Allure de la lignée ouverte (règle `Temper` : 0 calme, 1 vive, 2 rude), gardée avec la partie.
@@ -238,6 +240,8 @@ func _may_leave(anyway := false) -> bool:
 		_ui._notice.show()
 		_ui.root().move_child(_ui._notice, -1)
 	else:
+		# L'écriture vient de rater : ouvrir la pause n'en tente pas une seconde.
+		_screen_was = &"pause"
 		_ui.open(&"pause")
 	return false
 
@@ -927,8 +931,18 @@ static func _whole(items: Array) -> Array:
 # --- Sauvegarde et fin de la phase cellule ---
 
 
-## Écrit la partie en cours. Appelé aux moments sûrs : transmission, bilan, menu, sortie. Faux si
-## elle n'a pas pu l'être : le joueur le lit, et la pause propose de réessayer tant que c'est vrai.
+## La pause s'ouvre depuis le jeu : la partie s'écrit, comme dans le monde ouvert. Pas entre une
+## division et le choix de son ébauche : relue, la lignée aurait le palier sans l'organite. La
+## partie d'avant reste, et ce choix écrira.
+func _keep_at_pause() -> void:
+	if _world != null and _world.me.get("drafts_open", 0) > 0:
+		return
+	_ui.pause_menu().settle()
+	_store()
+
+
+## Écrit la partie en cours : transmission, pause, bilan, menu, sortie. Faux si elle n'a pas
+## pu l'être : le joueur le lit, et la pause propose de réessayer tant que c'est vrai.
 func _store() -> bool:
 	var data := {}
 	if _world != null:
@@ -965,6 +979,8 @@ func _store() -> bool:
 	else:
 		push_error("GAME: the game could not be saved")
 		_ui.pause_menu().tell(LOST)
+		if _ui.screen == &"pause":
+			return false
 		_ui.tell(UNSAVED, true)
 		_unsaved_until = Time.get_ticks_msec() + UNSAVED_MS
 		var wait := get_tree().create_timer(UNSAVED_MS / 1000.0)
@@ -975,6 +991,13 @@ func _store() -> bool:
 ## Le temps de l'avis est passé, sauf si un autre l'a remplacé ou si la partie est quittée.
 func _hush_unsaved(until: int) -> void:
 	if until == _unsaved_until:
+		_ui.tell("")
+
+
+## La pause dit elle-même ce qui n'est pas gardé : l'écran de jeu n'a plus à le dire.
+func _drop_unsaved() -> void:
+	if Time.get_ticks_msec() < _unsaved_until:
+		_unsaved_until = 0
 		_ui.tell("")
 
 
@@ -1289,6 +1312,11 @@ func _on_screen_changed(screen: StringName) -> void:
 		_guide.process_mode = mode
 	if _shore != null:
 		_shore.set_paused(stopped)
+	if screen == &"pause":
+		_drop_unsaved()
+		if _screen_was in [&"hud", &"shore"]:
+			_keep_at_pause()
+	_screen_was = screen
 
 
 func _start_sound() -> void:
