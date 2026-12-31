@@ -2,6 +2,18 @@
 
 Session `dir-creatures`. Périmètre : `godot/locomotion/**`, `godot/creature/**`, `godot/flight/**`, `crates/creature_core/**`, `crates/creature_mesh/**`. Tenu à jour à chaque lot ; une session coupée repart d'ici.
 
+## Campagne d'optimisation (depuis le 31/12, décisions 285 à 291)
+
+Seulement de l'optimisation, prouvée dans le monde ouvert. Les lots rangés le 27/12, plus bas, ne reprennent pas sans un mot de Tom.
+
+| Lot | État |
+|---|---|
+| Trame : pose lue une fois par image, os proches et cadrage gardés | **commité** ; script de l'écran de 2,75 à 0,77 ms (gueule) et de 3,02 à 1,11 ms (yeux), relevé sans affichage sur machine chargée ; calculs identiques sur 80 750 points et 2 050 cadrages, `headless-check.sh --start=trame` PASS. Aucun effet sur le monde ouvert ; aucune image prise |
+| Petites bêtes de la rive (7-D) | **arrêté** par la décision 291 : reste sur la branche `perf/creatures-libre` (`151df4e`), non réuni ; gain très faible |
+| 7-A, 2-F, 4-B, 4-G première moitié, 4-E | plans prêts (`out/essaim/dir-creatures/perf-prep/ORDRE.md`), attendent « paquet 1 réuni » |
+| 2-H (rayon au sol) | à chronométrer seul avant de décider ; monde ouvert seulement |
+| 4-F, 4-G seconde moitié | écartées, sauf mesure contraire |
+
 ## À lire en premier : arrêt du 27/12, par où reprendre
 
 Tom a arrêté la journée le 27/12 au matin. Rien ne tourne, aucune copie de travail ouverte. Notes et correctifs : `out/essaim/dir-creatures/A-REPRENDRE.md` ; constats du `juge` : `juge/2026-12-27-matin.md`, dans le même dossier.

@@ -139,6 +139,14 @@ var _above := 14.0
 var _bone_heads := PackedVector3Array()
 var _bone_tails := PackedVector3Array()
 var _veiled := PackedByteArray()
+## Os le plus proche de chaque point du repos ; puis les os dans la pose, lue une fois par image.
+var _nearest := {}
+var _thick := PackedFloat64Array()
+var _pose_read := false
+var _moves: Array[Transform3D] = []
+var _moved_heads := PackedVector3Array()
+var _moved_tails := PackedVector3Array()
+var _fit_kept := []
 
 
 func _ready() -> void:
@@ -540,20 +548,19 @@ func sees(point: Vector3) -> bool:
 		return false
 	var own := _bone_near(point)
 	var axis := Geometry3D.get_closest_point_to_segment(point, _bone_heads[own], _bone_tails[own])
-	var at := _moved(own) * point
+	_read_pose()
+	var at := _moves[own] * point
 	var eye := camera.position
-	var out := at - _moved(own) * axis
+	var out := at - _moves[own] * axis
 	# De profil (le dessous de la tête vu de côté), le point reste sur le contour.
 	if out.normalized().dot((eye - at).normalized()) < -0.3:
 		return false
-	for i in mini(_bone_heads.size(), player.plan.bones.size()):
+	for i in _thick.size():
 		if _veiled[i] != 0:
 			continue
-		var bone := player.plan.bones[i]
-		var thick := maxf(bone.radius_head, bone.radius_tail)
-		var moved := _moved(i)
+		var thick := _thick[i]
 		var near := Geometry3D.get_closest_points_between_segments(
-			eye, at, moved * _bone_heads[i], moved * _bone_tails[i]
+			eye, at, _moved_heads[i], _moved_tails[i]
 		)
 		# Près du point, c'est sa propre peau : elle ne le cache pas.
 		if near[0].distance_to(near[1]) < thick * 0.85 and near[0].distance_to(at) > thick * 0.6:
@@ -562,6 +569,8 @@ func sees(point: Vector3) -> bool:
 
 
 func _bone_near(point: Vector3) -> int:
+	if _nearest.has(point):
+		return _nearest[point]
 	var best := player.plan.head
 	var closest := INF
 	for i in _bone_heads.size():
@@ -572,12 +581,28 @@ func _bone_near(point: Vector3) -> int:
 		if gap < closest:
 			closest = gap
 			best = i
+	# Un long geste donne sans cesse des points neufs : la mémoire repart de zéro au lieu de grossir.
+	if _nearest.size() >= 4096:
+		_nearest.clear()
+	_nearest[point] = best
 	return best
 
 
 ## Du repos à la pose du moment, pour cet os.
 func _moved(bone: int) -> Transform3D:
-	return player.rig.pose[bone] * player.plan.bones[bone].rest.affine_inverse()
+	_read_pose()
+	return _moves[bone]
+
+
+func _read_pose() -> void:
+	if _pose_read:
+		return
+	_pose_read = true
+	for i in _moves.size():
+		_moves[i] = player.rig.pose[i] * player.plan.bones[i].rest.affine_inverse()
+	for i in _thick.size():
+		_moved_heads[i] = _moves[i] * _bone_heads[i]
+		_moved_tails[i] = _moves[i] * _bone_tails[i]
 
 
 ## Ce que la tête regarde ; `Vector3.INF` : rien.
@@ -593,6 +618,7 @@ func _process(delta: float) -> void:
 	if player != null:
 		player.rig.look_target = _aim
 		player.advance(delta)
+		_pose_read = false
 	_swap()
 	_follow(delta)
 
@@ -748,6 +774,14 @@ func _measure() -> void:
 	_bone_heads = bones["head"]
 	_bone_tails = bones["tail"]
 	_veiled = bones["veil"]
+	_nearest.clear()
+	_pose_read = false
+	_moves.resize(player.plan.bones.size())
+	_thick.resize(mini(_bone_heads.size(), player.plan.bones.size()))
+	_moved_heads.resize(_thick.size())
+	_moved_tails.resize(_thick.size())
+	for i in _thick.size():
+		_thick[i] = maxf(player.plan.bones[i].radius_head, player.plan.bones[i].radius_tail)
 	_span = maxf(box.get_longest_axis_size(), 0.2)
 	_middle = box.get_center()
 	var head: int = player.plan.head
@@ -835,6 +869,10 @@ func _fit(
 	var most := near * (1.6 if close else 3.0)
 	var tall := points.size() if not close else 0
 	points.append_array(held)
+	# Corps cadré et caméra posée : même demande, même réponse.
+	var asked := [target, way, near, close, view_size, camera.fov, points]
+	if not _fit_kept.is_empty() and asked == _fit_kept[0]:
+		return _fit_kept[1]
 	while true:
 		var least := Vector2(-INF, -INF)
 		var limit := Vector2(INF, INF)
@@ -852,7 +890,8 @@ func _fit(
 				limit.y = minf(limit.y, hi.y)
 		var fits := least.x <= limit.x and least.y <= limit.y
 		if fits or far >= most:
-			return [far, (least + limit) * 0.5]
+			_fit_kept = [asked, [far, (least + limit) * 0.5]]
+			return _fit_kept[1]
 		far = minf(far * 1.04, most)
 	return [near, Vector2.ZERO]
 
