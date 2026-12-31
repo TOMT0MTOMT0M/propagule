@@ -3,6 +3,13 @@ extends RefCounted
 ## carte par cas ; `game.gd` la montre et suit le choix.
 
 const ResultCard := preload("res://game/result_card.gd")
+const BUSY := "Un autre programme tient le fichier de cette partie. Rien n'est perdu : réessaie bientôt."
+## Pourquoi le monde ouvert a rendu la place au menu (`open_world.gd`, `refusal`).
+const REFUSALS := {
+	&"busy": BUSY,
+	&"spoiled": "Cette vie ne se lit plus. Ses fichiers sont gardés.",
+	&"blind": "La carte graphique de cette machine ne sait pas le dessiner. Ta partie est intacte.",
+}
 const HOME := [&"home", "Menu principal", &"back"]
 ## Au menu, sous le nom d'une lignée.
 const SPOILED := "Cette vie ne se lit plus"
@@ -30,3 +37,8 @@ static func spoiled_world() -> ResultCard:
 	var words := "Cette vie dans le monde ouvert ne se lit plus. Ses fichiers sont gardés."
 	words += " « Monde ouvert », au menu, en commence une autre."
 	return ResultCard.new("Vie abîmée", words, [], [HOME])
+
+
+## Le monde ouvert ne s'est pas ouvert.
+static func refused(why: StringName) -> ResultCard:
+	return ResultCard.new("Le monde ouvert reste fermé", REFUSALS[why], [], [HOME])

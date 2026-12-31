@@ -312,6 +312,9 @@ func _open_home() -> void:
 	veil.lift()
 	if _options.has("autoplay"):
 		_demo_home(saved)
+	elif not OpenDoor.OpenWorld.refusal.is_empty():
+		_ask(LifeCards.refused(OpenDoor.OpenWorld.refusal))
+	OpenDoor.OpenWorld.refusal = &""
 
 
 ## Le menu, avec où en est la lignée ouverte. `saved` : sa partie.
@@ -453,7 +456,7 @@ func _go_old_shore() -> void:
 func _tell_busy(again: Callable) -> void:
 	var card := ResultCard.new(
 		"Partie occupée",
-		"Un autre programme tient le fichier de cette partie. Rien n'est perdu : réessaie bientôt.",
+		LifeCards.BUSY,
 		[],
 		[[&"again", "Réessayer", &"resume"], [&"home", "Menu principal", &"back"]]
 	)

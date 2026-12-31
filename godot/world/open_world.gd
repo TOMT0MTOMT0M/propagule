@@ -99,6 +99,9 @@ const RAIN_LEAD := 20
 static var launch := {}
 ## Ce qui passe devant la ligne de commande au prochain chargement (changement de graine du debug).
 static var again := {}
+## Pourquoi ce monde vient de rendre la place au menu sans s'ouvrir : `busy`, `spoiled` ou `blind`.
+## Le menu le dit, puis l'oublie (`game/life_cards.gd`).
+static var refusal: StringName = &""
 ## La version de la planète (`PLANET_VERSION`), lue du pont à la première demande ; 0 avant.
 static var planet_now := 0
 
@@ -213,6 +216,7 @@ func _ready() -> void:
 		_open_record(options["record"])
 		if _record.is_empty():
 			push_error("OPEN WORLD: no life to read in " + _save)
+			refusal = &"busy" if _file.locked else &"spoiled"
 			get_tree().change_scene_to_file.call_deferred(GAME)
 			return
 		saved = _record
@@ -221,6 +225,7 @@ func _ready() -> void:
 	elif _pilot == null and not options.has("fresh"):
 		if options.has("menu") and _file.is_busy():
 			push_error("OPEN WORLD: another program holds " + _save)
+			refusal = &"busy"
 			get_tree().change_scene_to_file.call_deferred(GAME)
 			return
 		saved = kept(_save)
@@ -241,7 +246,7 @@ func _ready() -> void:
 	loader.queue_free()
 	if land.is_blind():
 		print("OPEN WORLD: no compute device or no WorldGround, nothing to draw")
-		if not _record.is_empty():
+		if not _record.is_empty() or options.has("menu"):
 			_leave_blind()
 		return
 	await _wake(saved)
@@ -273,6 +278,7 @@ func _leave_blind() -> void:
 		get_tree().quit()
 		return
 	push_error("OPEN WORLD: this machine cannot draw the open world")
+	refusal = &"blind"
 	get_tree().change_scene_to_file(GAME)
 
 

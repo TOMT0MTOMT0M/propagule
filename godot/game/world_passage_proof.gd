@@ -17,6 +17,7 @@ extends "res://game/lineage_proof_tools.gd"
 ## `--expect=<étiquette>` compare la faune et le corps à ceux d'un passage noté sous ce nom.
 
 const GAME := "res://scenes/game.tscn"
+const LifeCards := preload("res://game/life_cards.gd")
 ## Le monde ouvert met longtemps à venir (s).
 const LONG := 260.0
 
@@ -79,6 +80,7 @@ func _bare() -> void:
 		"spoiled-world": _spoiled_world,
 		"older": _older_copy,
 		"unkept": _unkept_cell,
+		"closed": _closed_world,
 	}
 	# Un passage coupé en route a pu laisser le disque bouché.
 	_block(DARTER, false)
@@ -393,6 +395,48 @@ func _unkept_cell() -> void:
 	_check("nothing was written", SaveFile.new(DARTER).read()["temper"] == 2)
 	_check("the pause starts afresh", not menu.lost and not game._warned)
 	_block(DARTER, false)
+
+
+## Le monde rend la place au menu : une vie abîmée depuis qu'on l'a choisie, puis une machine qui ne
+## peut pas le dessiner, avec et sans lignée. Le menu dit pourquoi, une fois.
+func _closed_world() -> void:
+	_lay_spoiled()
+	await _home()
+	print("PASSAGE: expecting errors: OPEN WORLD: no life to read, this machine cannot draw")
+	OpenDoor.step_through(self, DARTER)
+	await _refusal_told("a damaged life", "Cette vie ne se lit plus. Ses fichiers sont gardés.")
+	if DisplayServer.get_name() != "headless":
+		return
+	var blind: String = LifeCards.REFUSALS[&"blind"]
+	_clean()
+	_write(_life(), DARTER)
+	await _home()
+	var before := _all()
+	await _choose("Continuer")
+	await _refusal_told("no picture for a lineage", blind)
+	_check("its life is untouched", _all() == before)
+	OpenDoor.pass_through(self, {"seed": "5", "site": "brine", "fresh": ""})
+	await _refusal_told("no picture without a lineage", blind)
+	change_scene_to_file(GAME)
+	await process_frame
+	await _menu()
+	_check("told once", current_scene._ui.screen == &"home")
+
+
+func _refusal_told(what: String, words: String) -> void:
+	var old := current_scene.get_instance_id()
+	await _until(
+		func() -> bool:
+			var ui: Variant = current_scene.get("_ui") if current_scene != null else null
+			return ui != null and current_scene.get_instance_id() != old and ui.screen == &"result"
+	)
+	var ui: Node = current_scene._ui
+	_check("%s: told" % what, _shows(ui.root(), "Le monde ouvert reste fermé"))
+	_check("%s: why" % what, _shows(ui.root(), words))
+	await _wait(1.0)
+	await _choose("Menu principal")
+	await _wait(0.3)
+	_check("%s: then the menu" % what, ui.screen == &"home" and not current_scene._changing)
 
 
 func _notice_begins(game: Node, words: String) -> bool:

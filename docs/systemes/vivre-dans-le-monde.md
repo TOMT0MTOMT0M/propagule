@@ -102,9 +102,9 @@ Manque :
 - **Départ par argument** (`--start=` autre que `menu`) : la partie d'essai (`partie-essai…`), jamais celle du joueur.
 - **Souris** : prise à l'ouverture, comme sur la rive. Échap ouvre la pause, où tout s'arrête : [menu-et-ecrans.md](menu-et-ecrans.md), « La pause du monde ouvert ».
 - **`--debug`** : la vie d'une lignée est lue, jamais écrite.
-- **Sans carte graphique** : retour au menu ; en `--autoplay` sans écran, la ligne « GAME: end of the tour ».
+- **Le monde ne s'ouvre pas** (vie abîmée ou occupée depuis le menu, machine sans calcul graphique) : retour au menu, qui dit pourquoi une fois, par une carte (`refusal` dans `open_world.gd`, mots dans `game/life_cards.gd`). Rien n'est écrit. Sans carte graphique, en `--autoplay` sans écran, la ligne « GAME: end of the tour ».
 - **Preuves** : `godot/game/save_safety_proof.gd` (pannes, sans affichage), `SAVE SAFETY: PASS` ; `godot/game/world_passage_proof.gd` (vraies touches, menu compris), `PASSAGE: PASS`.
-- **Limites** : les réserves au départ que promet La Trame (étoffe non dépensée) ne valent que sur la rive ; les dépôts de la Strate gagnés au passage ne sont pas annoncés ; une machine sans calcul graphique revient au menu sans explication.
+- **Limites** : les réserves au départ que promet La Trame (étoffe non dépensée) ne valent que sur la rive ; les dépôts de la Strate gagnés au passage ne sont pas annoncés.
 
 Manque en jeu : creuser une racine n'a pas de geste, boiterie sans animation propre. La pluie se voit ([pluie-du-monde-ouvert.md](pluie-du-monde-ouvert.md)), mais la vie n'en sait rien : pour elle, il fait toujours sec (`open_life.gd`, `_senses`).
 
