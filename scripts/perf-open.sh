@@ -18,6 +18,9 @@ GODOT="${PROPAGULE_GODOT:-/t/tools/godot/4.8/Godot_v4.8-stable_win64.exe}"
 PROJECT="${PERF_PROJECT:-out/perf/tree/godot}"
 [ -d "$PROJECT/.godot" ] || { echo "PERF-OPEN: no imported tree at $PROJECT"; exit 2; }
 grep -q max_timestamp_query_elements "$PROJECT/override.cfg" 2>/dev/null || { echo "PERF-OPEN: $PROJECT/override.cfg is missing (perf-ab.sh writes it)"; exit 2; }
+# Un pilote d'avant 9ff07eb ignore l'heure sans le dire : six passages « midi » du 31/12 étaient à 14°.
+case " $* " in *" --ribbon-hour="*) grep -q -e '--ribbon-hour' "$PROJECT/world/ribbon_pilot.gd" 2>/dev/null ||
+  { echo "PERF-OPEN: REFUSED ($PROJECT/world/ribbon_pilot.gd ignores --ribbon-hour)"; exit 2; } ;; esac
 OUT=out/perf/open; mkdir -p "$OUT" out/perf/appdata
 ABS="$(cd "$OUT" && pwd -W)"; APPDATA="$(cd out/perf/appdata && pwd -W)"; export APPDATA
 WINDOW_VERDICT=PERF-OPEN
@@ -57,6 +60,7 @@ for place in ${PLACES//,/ }; do
   timeout "${PERF_TIMEOUT:-240}" python scripts/lance-rapport.py "$GODOT" --path "$PROJECT" --resolution 1920x1080 --remote-debug tcp://127.0.0.1:6017 -- \
     --world=open --seed=1 --quality="${PERF_QUALITY:-3}" --at=$at $pace --ribbon-out="$ABS/$run.csv" "$@" > "$OUT/$run.log" 2>&1
   code=$?
+  [ -s "$OUT/$run.log" ] || echo "PERF-OPEN: EMPTY LOG ($run), its errors were not seen"
   # Trois jeux se sont fermés net le 31/12, sans une ligne : `python scripts/lit-rapport.py` dit où (docs/studio/perf.md).
   [ "$code" = 0 ] || echo "PERF-OPEN: game exit code $code at $(date +%T) ($run)" | tee -a "$OUT/arrets.log"
   kill $SINK $WATCH 2>/dev/null; wait $SINK $WATCH 2>/dev/null; SINK=; WATCH=
