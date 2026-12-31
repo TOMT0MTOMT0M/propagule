@@ -98,7 +98,7 @@ func open(wanted: StringName) -> void:
 		_show_divide_keys()
 	for part: Control in [_status, _notice, _prompt]:
 		part.visible = wanted == &"hud"
-	_notice.visible = wanted in [&"hud", &"shore"]
+	_notice.visible = wanted in [&"hud", &"shore", &"home"]
 	_cell_notes.visible = wanted == &"hud"
 	_scrim.visible = wanted == &"result"
 	_cards.visible = wanted == &"hud" and _cards.get_meta(&"open", false)

@@ -22,6 +22,7 @@ const FirstRun := preload("res://game/first_run.gd")
 const Comfort := preload("res://game/comfort.gd")
 const GameUi := preload("res://game/game_ui.gd")
 const Guide := preload("res://game/guide.gd")
+const LifeCards := preload("res://game/life_cards.gd")
 const OpenDoor := preload("res://game/open_door.gd")
 const Passage := preload("res://game/passage.gd")
 const Photographer := preload("res://game/photographer.gd")
@@ -292,14 +293,27 @@ func _open_home() -> void:
 			if not saved.is_empty():
 				_open_slot(entry["id"])
 				break
-	_ui.home().offer(_describe(saved), OpenDoor.is_waiting(), _shore_words())
 	_shoot("00-menu", 2.5)
-	_ui.open(&"home")
+	_show_home(saved)
 	_ui.layout_soon()
 	_link_buttons()
 	veil.lift()
 	if _options.has("autoplay"):
 		_demo_home(saved)
+
+
+## Le menu, avec où en est la lignée ouverte. `saved` : sa partie.
+func _show_home(saved: Dictionary) -> void:
+	_ui.home().offer(_describe(saved), OpenDoor.is_waiting(), _shore_words())
+	_ui.tell(_older_words())
+	_ui.open(&"home")
+
+
+## La copie d'avant va s'ouvrir à la place de la dernière sauvegarde : le joueur le sait d'avance.
+func _older_words() -> String:
+	if OpenDoor.is_older(_save.path):
+		return LifeCards.OLDER
+	return LifeCards.OLDER_WORLD if OpenDoor.is_world_older() else ""
 
 
 func _demo_home(saved: Dictionary) -> void:
@@ -329,12 +343,16 @@ func _open_slot(id: String) -> void:
 
 
 ## Où en est une lignée : sa vie dans le monde ouvert, sinon sa partie ; vide sans l'une ni l'autre.
-## Âge `busy` : un autre programme tient un de ses fichiers.
+## Âge `busy` : un autre programme tient un de ses fichiers. Âge `spoiled` : sa vie ne se lit plus ;
+## `before` est la partie qu'elle avait avant.
 func _latest(id: String) -> Dictionary:
 	if OpenDoor.is_busy(_slot_path(id)):
 		return {"age": "busy"}
 	var life := OpenDoor.life(_slot_path(id))
-	return life if not life.is_empty() else SaveFile.new(_slot_path(id)).read()
+	if not life.is_empty():
+		return life
+	var before := SaveFile.new(_slot_path(id)).read()
+	return {"age": "spoiled", "before": before} if OpenDoor.is_spoiled(_slot_path(id)) else before
 
 
 ## Les lignées sorties de l'eau, la dernière jouée d'abord.
@@ -342,7 +360,8 @@ func _ashore() -> Array:
 	var all := [_lineage] + Lineages.ALL.map(func(e: Dictionary) -> String: return e["id"])
 	return all.filter(
 		func(id: String) -> bool:
-			return _latest(id).get("age", "") in ["shore", OpenDoor.OpenWorld.AGE]
+			var found := _latest(id)
+			return found.get("before", found).get("age", "") in ["shore", OpenDoor.OpenWorld.AGE]
 	)
 
 
@@ -361,6 +380,8 @@ func _describe(saved: Dictionary) -> String:
 		return ""
 	if saved["age"] == "busy":
 		return "Occupée par un autre programme"
+	if saved["age"] == "spoiled":
+		return LifeCards.SPOILED
 	var words := "Sur la rive, jour %d" % int(str(saved.get("day", 1)))
 	if saved["age"] == "cell":
 		words = "Cellule, palier %s" % GameUi.TierLens.numeral(int(str(saved.get("tier", 1))))
@@ -382,6 +403,9 @@ func _go_open(resume: bool) -> void:
 	_changing = true
 	if resume and OpenDoor.is_world_busy():
 		_tell_busy(_go_open.bind(true))
+		return
+	if resume and OpenDoor.is_world_spoiled():
+		_ask(LifeCards.spoiled_world())
 		return
 	if resume:
 		OpenDoor.pass_through(get_tree(), {})
@@ -415,24 +439,41 @@ func _go_old_shore() -> void:
 
 ## Un autre programme tient la partie : ni l'ouvrir, ni en reprendre une plus vieille sans le dire.
 func _tell_busy(again: Callable) -> void:
-	_changing = false
 	var card := ResultCard.new(
 		"Partie occupée",
 		"Un autre programme tient le fichier de cette partie. Rien n'est perdu : réessaie bientôt.",
 		[],
 		[[&"again", "Réessayer", &"resume"], [&"home", "Menu principal", &"back"]]
 	)
+	_ask(card, {&"again": again})
+
+
+## Une carte devant le menu, qui revient ensuite. `ways` : ce que fait chaque choix, s'il fait plus.
+func _ask(card: ResultCard, ways := {}) -> void:
+	_changing = false
 	card.chosen.connect(
 		func(id: StringName) -> void:
-			_ui.open(&"home")
-			if id == &"again":
-				again.call()
+			if ways.has(id):
+				_ui.open(&"home")
+				ways[id].call()
+			else:
+				_show_home(_latest(_lineage))
 	)
 	_ui.present(card)
 	_link_buttons()
 
 
+## La vie de cette lignée ne se lit plus : ne rien ouvrir à sa place sans le dire.
+func _tell_spoiled() -> void:
+	var slot := _save.path
+	var back := func() -> void:
+		OpenDoor.set_spoiled_aside(slot)
+		_resume()
+	_ask(LifeCards.spoiled_life(_save.read()), {&"before": back})
+
+
 func _close_home() -> void:
+	_ui.tell("")
 	_ui.open(&"none")
 	await _draw_curtain(1.0, 0.5)
 	_stage.queue_free()
@@ -520,6 +561,9 @@ func _resume() -> void:
 	_changing = true
 	if OpenDoor.is_busy(_save.path):
 		_tell_busy(_resume)
+		return
+	if OpenDoor.is_spoiled(_save.path):
+		_tell_spoiled()
 		return
 	if not OpenDoor.life(_save.path).is_empty():
 		OpenDoor.step_through(get_tree(), _save.path)

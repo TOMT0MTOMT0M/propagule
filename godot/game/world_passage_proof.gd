@@ -9,9 +9,9 @@ extends "res://game/lineage_proof_tools.gd"
 ## disque refuse la vie, la porte reste fermée, puis s'ouvre. `unsaved` : une cellule qui ne s'écrit plus
 ## retient la croix de la fenêtre, une fois. Rend `PASSAGE: PASS`.
 ##
-## `bare` : sans affichage (`--headless`), sur des parties qu'il écrit lui-même, donc dans un dossier
-## `APPDATA` dont le nom contient `essai` ; il s'arrête où il faudrait dessiner. `--only=<cas>` ne
-## joue qu'un cas (`_bare`).
+## `bare` : sans affichage (`--headless`), sur des parties qu'il écrit lui-même, donc dans un
+## dossier `APPDATA` dont le nom contient `essai` ; il s'arrête où il faudrait dessiner.
+## `--only=<cas>` ne joue qu'un cas (`_bare`).
 ##
 ## `APPDATA` doit être un dossier d'essai : ce sont les fichiers d'un joueur qui servent.
 ## `--expect=<étiquette>` compare la faune et le corps à ceux d'un passage noté sous ce nom.
@@ -75,6 +75,9 @@ func _bare() -> void:
 	_last = _first
 	var cases := {
 		"kyste": _kyste_stops,
+		"spoiled": _spoiled_life,
+		"spoiled-world": _spoiled_world,
+		"older": _older_copy,
 	}
 	for name: String in cases:
 		if str(_options.get("only", name)) == name:
@@ -257,6 +260,89 @@ func _again() -> void:
 	await _wait(1.0)
 	await _menu()
 	await _shot("menu-recommence")
+
+
+## Une vie de lignée dont rien ne se lit plus : le menu et les cartes le disent, « Continuer »
+## n'ouvre pas la cellule d'avant à sa place, et la rouvre si le joueur le demande.
+func _spoiled_life() -> void:
+	_lay_spoiled()
+	var before := _all()
+	var game := await _home()
+	_check("the menu says it", _shows(game._ui.home(), "Cette vie ne se lit plus"))
+	await _choose("Continuer")
+	await _wait(0.3)
+	_check("a card, and no water", game._ui.screen == &"result" and game._world == null)
+	_check("it is told", _shows(game._ui.root(), "Vie abîmée"))
+	_check("nothing has moved", _all() == before)
+	await _shot("vie-abimee")
+	await _choose("Menu principal")
+	await _wait(0.3)
+	_check("back to the menu", game._ui.screen == &"home" and not game._changing)
+	_check("which still says it", _shows(game._ui.home(), "Cette vie ne se lit plus"))
+	await _choose("Continuer")
+	await _wait(0.3)
+	await _choose("Reprendre la cellule")
+	await _until(func() -> bool: return game._world != null and not game._changing)
+	_check("the cell, when asked for", game._world.seed_text() == "5")
+	for name: String in before:
+		_check("%s is kept" % name, _all().values().has(before[name]))
+	_check("and is no longer in the way", not game.OpenDoor.is_spoiled(DARTER))
+	# Sans cellule non plus : rien à reprendre, et la place se laisse.
+	_lay_spoiled()
+	_halve(DARTER)
+	game = await _home()
+	await _choose("Continuer")
+	await _wait(0.3)
+	var there := _buttons()
+	_check("nothing before: only the menu, among %s" % [there], there == ["Menu principal"])
+
+
+func _lay_spoiled() -> void:
+	_clean()
+	_write(_life(), DARTER)
+	_write(_life({"day": 13}), DARTER, false)
+	_halve(OpenDoor.beside(DARTER))
+	_halve(OpenDoor.beside(DARTER) + ".bak")
+
+
+## La même chose pour la vie sans lignée : son bouton reste, et dit pourquoi il n'ouvre rien.
+func _spoiled_world() -> void:
+	_clean()
+	var file := OpenWorld.plain(OpenWorld.SAVE)
+	for day in [11, 12]:
+		file.write(OpenWorld.OpenSave.parted(_life({"day": day, "id": "a"})))
+	for end: String in ["", ".bak"]:
+		_halve(OpenWorld.SAVE + end)
+	var before := _all()
+	var game := await _home()
+	await _choose("Reprendre le monde ouvert")
+	await _wait(0.3)
+	_check("a card, and no door", current_scene == game and game._ui.screen == &"result")
+	_check("it is told", _shows(game._ui.root(), "Vie abîmée"))
+	await _choose("Menu principal")
+	await _wait(0.3)
+	_check("back to the menu", game._ui.screen == &"home" and not game._changing)
+	_check("nothing has moved", _all() == before)
+
+
+## La copie d'avant prend le relais : une phrase le dit au menu, et s'en va avec lui.
+func _older_copy() -> void:
+	_clean()
+	_write(_life({"day": 11}), DARTER)
+	_write(_life(), DARTER, false)
+	var game := await _home()
+	_check("a sound life: nothing to say", not _notice_begins(game, "Ta dernière"))
+	_halve(OpenDoor.beside(DARTER))
+	game = await _home()
+	_check("the day before", _shows(game._ui.home(), "Monde ouvert, jour 11, La Saumure"))
+	_check("the player knows why", _notice_begins(game, "Ta dernière sauvegarde est abîmée"))
+
+
+func _notice_begins(game: Node, words: String) -> bool:
+	for label: Label in game._ui._notice.find_children("*", "Label", true, false):
+		if label.is_visible_in_tree() and label.text.begins_with(words):
+			return true
+	return false
 
 
 ## Un dossier au nom du fichier temporaire : plus rien ne s'écrit, comme sur un disque plein.

@@ -4,7 +4,8 @@ extends RefCounted
 ##
 ## Écriture dans un fichier temporaire, relu avant de compter, puis deux renommages : la partie
 ## devient `.bak`, la neuve prend sa place. À chaque instant, l'une des deux se lit. Un fichier
-## abîmé est mis de côté et la copie prend le relais ; sans copie saine, il n'y a pas de partie.
+## abîmé est mis de côté et la copie prend le relais ; sans copie saine, il n'y a pas de partie, et
+## les deux restent là (`spoiled`) jusqu'à ce qu'une écriture les mette de côté.
 ## Preuve de panne : `save_safety_proof.gd`.
 
 const HEADER := "propagule 1 "
@@ -20,6 +21,10 @@ var path := "user://partie.sav"
 var bare := false
 ## Le dernier fichier lu existe mais ne s'ouvre pas : on ne sait pas ce qu'il contient.
 var locked := false
+## Le dernier `read` a trouvé une partie, mais ni elle ni sa copie ne se lisent.
+var spoiled := false
+## Le dernier `read` a rendu la copie d'avant : la dernière écriture ne se lit plus.
+var older := false
 var _ages: Array[String] = []
 
 
@@ -34,16 +39,25 @@ func _init(file_path: String, ages := AGES) -> void:
 ## d'avant ne prend alors pas sa place en silence.
 func read() -> Dictionary:
 	locked = false
-	if FileAccess.file_exists(path):
+	spoiled = false
+	older = false
+	var there := FileAccess.file_exists(path)
+	if there:
 		var found := _parse(path)
 		if locked:
 			push_warning("SAVE: %s is held by another program" % path)
 		if locked or not found.is_empty():
 			return found
-		_bury()
-	if FileAccess.file_exists(path + ".bak"):
-		return _parse(path + ".bak")
-	return {}
+	var spare := _parse(path + ".bak")
+	if locked:
+		return {}
+	if not spare.is_empty():
+		older = true
+		if there:
+			_bury(path)
+	else:
+		spoiled = there or FileAccess.file_exists(path + ".bak")
+	return spare
 
 
 ## Une partie est là, mais un autre programme la tient.
@@ -65,7 +79,8 @@ func write(data: Dictionary) -> bool:
 	var temp := path + ".tmp"
 	if locked or not _put(temp, text) or not _is(temp, text) or _parse(temp).is_empty():
 		return _give_up(temp)
-	if FileAccess.file_exists(path) and _parse(path).is_empty() and (locked or not _bury()):
+	# La copie aussi : le renommage qui suit la recouvrirait.
+	if not bury():
 		return _give_up(temp)
 	var had := FileAccess.file_exists(path)
 	if had and not _move(path, path + ".bak"):
@@ -110,6 +125,18 @@ func forget(suffix := ASIDE) -> void:
 		var bytes := _bytes(from)
 		if not locked and FileAccess.file_exists(from) and _has_twin(bytes, suffix):
 			_drop(from)
+
+
+## Met de côté ce qui ne se lit plus, la partie comme sa copie d'avant. Faux si l'un des deux est
+## tenu ou n'a pas pu bouger.
+func bury() -> bool:
+	for from: String in [path, path + ".bak"]:
+		locked = false
+		if not FileAccess.file_exists(from) or not _parse(from).is_empty():
+			continue
+		if locked or not _bury(from):
+			return false
+	return true
 
 
 func _has_twin(bytes: PackedByteArray, suffix: String) -> bool:
@@ -192,10 +219,10 @@ func _give_up(temp: String) -> bool:
 
 
 ## Un fichier qui ne se lit plus laisse sa place, sous un nom libre.
-func _bury() -> bool:
+func _bury(from: String) -> bool:
 	var aside := _free_name(".illisible")
 	push_warning("SAVE: unreadable game moved to %s" % aside)
-	return _move(path, aside)
+	return _move(from, aside)
 
 
 static func pack(bytes: PackedByteArray) -> String:
