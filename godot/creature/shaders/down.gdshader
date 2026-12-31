@@ -58,6 +58,7 @@ varying float damp_here;
 varying float shade;
 varying float crisp; // 1 : les poils se voient ; vers 0, la touffe se fond dans la peau
 varying float over; // dos-ventre
+varying float full; // 1 : touffe entière ; vers 0, le poil ras se fond dans la peau peinte
 varying vec2 cell; // place dans l'atlas
 varying vec3 dye; // la peau à la racine
 varying vec3 strand; // direction du poil, vue
@@ -116,6 +117,8 @@ void vertex() {
 	over = CUSTOM0.z;
 	shade = UV2.x;
 	float len = UV2.y;
+	// `SHORTEST` et le double de `SHORT` du semis : rien ne dépasse seul au bord du poil ras.
+	full = smoothstep(0.009, 0.036, len);
 	float dorsal = CUSTOM0.z;
 	vec3 root = CUSTOM1.xyz;
 	float swell = CUSTOM1.w;
@@ -171,7 +174,7 @@ void vertex() {
 	float draw = fract(shade * 613.7);
 	float kept = smoothstep(0.0, 0.12, share * 1.12 - draw);
 	wide *= kept / max(share, 0.35) * (1.0 - 0.45 * wet);
-	crisp = smoothstep(0.2, 1.0, share);
+	crisp = smoothstep(0.2, 1.0, share) * mix(0.35, 1.0, full);
 	// Avant de disparaître, le pelage rentre dans la peau.
 	float ending = smoothstep(reach * 0.75, reach * 0.98, away);
 	world -= hide * len * 0.45 * up * ending;
@@ -247,6 +250,7 @@ void fragment() {
 	// Le bout se défait en tramé : FSR 2 le fond avec le poil d'à côté, au lieu d'un bord de tuile.
 	float grain = fract(52.9829189 * fract(dot(FRAGCOORD.xy + 5.588238 * floor(mod(TIME * 60.0, 64.0)), vec2(0.06711056, 0.00583715))));
 	mask *= 1.0 - smoothstep(0.4, 1.0, up) * grain;
+	mask *= mix(0.5, 1.0, full);
 	ALPHA = clamp(mask + (grain - 0.5) * 0.6, 0.0, 1.0);
 	ALPHA_SCISSOR_THRESHOLD = 0.42;
 	ALPHA_ANTIALIASING_EDGE = 0.3;

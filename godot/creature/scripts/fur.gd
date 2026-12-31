@@ -22,6 +22,10 @@ const SKULL := 0.32
 const MUZZLE := 0.05
 ## Poil ras autour de l'œil : de tant de rayons d'œil à tant, il reprend sa longueur.
 const BROW := Vector2(1.6, 4.5)
+## Du museau à la joue, en longueurs de tête depuis le bout ; puis de la joue à la crinière, en
+## longueurs de tête depuis la nuque : le poil s'allonge sur toute cette distance, jamais d'un coup.
+const CHEEK := Vector2(0.35, 1.3)
+const MANE := Vector2(0.15, 1.2)
 const THIGH := 0.5
 const SHIN := 0.2
 const SHANK := 0.13
@@ -41,6 +45,9 @@ const LONGEST := 0.09
 ## Une touffe : largeur en part de sa longueur, bornes en mètres (`WIDEST` du shader).
 const ASPECT := 0.2
 const NARROWEST := 0.0065
+## Une touffe rase reste au moins deux fois et demie plus longue que large : à la borne du dessus,
+## elle serait un carré de papier.
+const SLIMMEST := 0.4
 const WIDEST := 0.08
 ## Épaisseurs de touffes sur la peau : somme de leurs aires (longueur x largeur) sur celle de la
 ## peau.
@@ -139,6 +146,8 @@ static func regions(plan: RefCounted) -> Dictionary:
 	var map := {
 		"length": length, "round": round_off, "flow": flow, "head": -1, "tip": 0.0, "skull": 0.1
 	}
+	map["neck"] = plan.neck if plan != null else PackedInt32Array()
+	map["joint"] = Vector3.ZERO
 	if plan == null:
 		return map
 	var count: int = plan.bones.size()
@@ -176,6 +185,7 @@ static func regions(plan: RefCounted) -> Dictionary:
 		map["head"] = plan.head
 		map["tip"] = maxf(skull.tail.z, skull.head.z)
 		map["skull"] = maxf(skull.length(), 0.01)
+		map["joint"] = skull.head
 	for leg: RefCounted in plan.legs:
 		for bone: int in leg.bones:
 			length[bone] = SHANK
@@ -397,6 +407,7 @@ static func sow(data: Dictionary, map: Dictionary, longest: float) -> ArrayMesh:
 		lean = lean.normalized().rotated(out, wave)
 		var length := longest * part * random.randf_range(0.68, 1.15)
 		var width := clampf(length * ASPECT, NARROWEST, WIDEST * 0.8) * broaden
+		width = minf(width, length * SLIMMEST)
 		# Le motif varie dans la largeur : chaque bord prend celui de sa propre racine, d'après la
 		# pente
 		# du motif dans le triangle. Sans cela, une tache a des bords en tuiles.
@@ -489,6 +500,8 @@ static func _reach(data: Dictionary, map: Dictionary) -> PackedFloat32Array:
 	var head: int = map["head"]
 	var tip: float = map["tip"]
 	var skull: float = map["skull"]
+	var neck: PackedInt32Array = map["neck"]
+	var joint: Vector3 = map["joint"]
 	var out := PackedFloat32Array()
 	out.resize(points.size())
 	for i in points.size():
@@ -510,10 +523,16 @@ static func _reach(data: Dictionary, map: Dictionary) -> PackedFloat32Array:
 			var own := length[bone]
 			if bone == head:
 				# Ras du museau au front, il s'allonge à la joue et à la nuque.
-				own = lerpf(MUZZLE, SKULL, smoothstep(0.55, 1.15, (tip - points[i].z) / skull))
+				own = lerpf(
+					MUZZLE, SKULL, smoothstep(CHEEK.x, CHEEK.y, (tip - points[i].z) / skull)
+				)
 				for eye: Dictionary in eyes:
 					var off := points[i].distance_to(eye["center"]) / float(eye["radius"])
 					own = minf(own, lerpf(MUZZLE, SKULL, smoothstep(BROW.x, BROW.y, off)))
+			elif head >= 0 and neck.has(bone):
+				# Au ras du crâne, le cou a le poil de la joue.
+				var off := points[i].distance_to(joint) / skull
+				own = lerpf(minf(own, SKULL), own, smoothstep(MANE.x, MANE.y, off))
 			long += weight * own
 			even += weight * round_off[bone]
 		out[i] = long * lerpf(over, 1.0, clampf(even, 0.0, 1.0))
