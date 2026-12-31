@@ -117,7 +117,7 @@ Une mesure à la fois, au calme, par `dir-technique`. Un lot se mesure contre so
 |---|---|---|---|
 | Point de départ du monde ouvert, « ultra » : plaine, prairie, forêt (moyenne, 99e centile, pire image, avec témoin) | producteur, `dir-monde` | avant le premier lot d'herbe | **fait**, ci-dessous |
 | Place du parent de l'herbe réécrite chaque image (`8d2ac3f`) | `dir-jeu` (trouvé), `dir-monde` (corrigé) | plaine, « ultra » et « élevé » | **mesuré, 19 h 39 à 19 h 50 : gardé**, voir « Lots mesurés » |
-| Tri de l'herbe (spec 029) : `--grass-cook=off`, le tri, puis `floor` (image fausse : plafond du gain si les valeurs par touffe étaient calculées une fois) | `dir-monde` | plaine et forêt, « ultra » | l'arbre est attendu |
+| Tri de l'herbe (spec 029) | `dir-monde` | plaine, forêt, toundra, « ultra » | à l'arrêt **fait** : −5,7, −24,0 et −12,0 ms ; en marche à faire après la correction des à-coups |
 | Ombre du feuillage, version à livrer | `dir-monde` | forêt à midi et à 14° | 14° **fait** : `full` −10,1 ms ; midi à faire |
 | Temps de processeur sans voisin : `8d2ac3f`, scripts des trois lieux ; plaine et prairie à midi | `dir-technique` | après les images de `dir-creatures` | prêt |
 | Paquet 1 : ronde, toundra, plaine, forêt et banc des troupeaux | producteur | après « paquet 1 réuni » | **fait** : ronde PASS, pose −1,3 ms, image inchangée ; première ailée +60 ms à corriger |
@@ -168,6 +168,20 @@ Une mesure à la fois, au calme, par `dir-technique`. Un lot se mesure contre so
 - Plaine, 14° : ombre 4,4 → 4,0 ms, image 61,4 → 61,1 : dans le bruit, presque pas d'arbres (`tdra-*`).
 - Trier les cartes ne sert qu'à midi. Il reste 5,4 ms de feuillage à midi et environ 11 à 14°, d'après la passe sans feuilles (3,2 ms relevés par `dir-monde`, 4,4 par moi).
 - **Ces chiffres sont ceux d'une version écartée** : sous le vent, son ombre s'écartait de la feuille (`dir-monde`, 31/12 à 21 h). La version corrigée porte 8 triangles par carte au lieu de 6, sans l'image d'opacité à part : tout est à remesurer.
+
+**Herbe triée par la carte graphique** (`dir-monde`, spec 029, `ultra/029/tree`, « ultra », soleil à 14°, **à l'arrêt**, 31/12 de 22 h 44 à 23 h 26 ; `h29-*`). Un passage par variante, témoin au début et à la fin.
+
+| ms par image (99e centile) | Plaine | Forêt | Toundra |
+|---|---|---|---|
+| `off`, témoins | 62,9 et 63,1 (65,7 ; 65,4) | 82,0 et 81,9 (84,1 ; 83,9) | 58,3 et 58,4 (60,6 ; 59,1) |
+| **`on`, le tri** | **57,3** (58,2), −5,7 | **57,9** (59,8), −24,0 | **46,4** (48,3), −12,0 |
+| `floor-maps` | 51,3 | 55,6 | 43,2 |
+| `floor` | 42,0 | 50,7 | 35,1 |
+
+- **Le plus gros gain de la campagne** : la forêt passe de 12 à 17 images/s. Il vient de la passe de mouvement (33,3 → 16,1 ms en forêt) et de la prépasse (16,2 → 10,3).
+- `floor-maps` et `floor` ont une image fausse : ils disent ce que l'étape suivante peut rendre **au mieux** en calculant une fois les valeurs de chaque touffe : 15,4 ms de plus en plaine, 11,3 en toundra, 7,1 en forêt. L'essentiel vient des cartes du sol lues au sommet (9,3, 8,1 et 4,8 ms), le reste des bruits.
+- Même à ce plafond, « ultra » reste loin des 16,7 ms : il faudra d'autres postes, dont l'ombre des bois (21 ms en forêt) et la prépasse.
+- Pas mesuré en marche : des à-coups à la pose sont en correction. Aucune erreur, aucun arrêt net.
 
 **Ombre du feuillage, version à livrer** (`dir-monde`, `ultra/ombre-v3/tree`, forêt, « ultra », soleil à 14°, 31/12 de 22 h 20 à 22 h 43 ; `o3-*`). Témoins et `tight` : quatre passages ; `edge` et `full` : deux.
 
