@@ -78,6 +78,11 @@ impl<'a> Water<'a> {
             .max(self.lake_mm(at))
     }
 
+    /// Eau au-dessus d'un sol de cette hauteur ; nulle ou négative au sec.
+    fn over_mm(&mut self, x: i64, y: i64, height_mm: i32) -> i32 {
+        self.level_mm(x, y) - height_mm
+    }
+
     /// Le plus haut lac de la case et de ses huit voisines, ou la mer. L'eau dessinée déborde un peu
     /// de ses cases : mieux vaut éviter une bande de rive en trop.
     fn lake_mm(&mut self, at: Vec2) -> i32 {
@@ -133,7 +138,12 @@ impl Terrain for Laid<'_> {
     }
 
     fn depth_mm(&mut self, x: i64, y: i64) -> i32 {
-        self.water.level_mm(x, y) - self.height_mm(x, y)
+        let height = self.height_mm(x, y);
+        self.depth_over(x, y, height)
+    }
+
+    fn depth_over(&mut self, x: i64, y: i64, height_mm: i32) -> i32 {
+        self.water.over_mm(x, y, height_mm)
     }
 }
 
@@ -1112,6 +1122,43 @@ mod tests {
             count += 1;
         }
         assert!(count > 8, "{count}");
+    }
+
+    fn ground_mm(ground: &Ground<WorldMap>, cell: usize) -> i32 {
+        let at = center_of(cell);
+        ground.height_mm(at.x.into(), at.y.into())
+    }
+
+    /// La profondeur tirée d'une hauteur connue, au sec, dans un lac et dans une vasque : le niveau de
+    /// la carte moins cette hauteur. `Laid` ne se bâtit pas ici (`WorldGround` veut le moteur) ; son
+    /// `depth_mm` passe par ce même calcul.
+    #[test]
+    fn a_known_height_gives_the_depth() {
+        let ground = Ground::world(1);
+        let map = ground.map();
+        let mut water = Water {
+            whole: Some(&ground),
+            ..Water::new(map)
+        };
+        let lake =
+            (0..CELLS).find(|cell| map.lake_level_mm(*cell) > Some(ground_mm(&ground, *cell)));
+        let dry = (0..CELLS).find(|cell| {
+            let at = center_of(*cell);
+            Water::new(map).lake_mm(at) == 0 && ground_mm(&ground, *cell) > 5_000
+        });
+        let births = map.birthplaces();
+        let mut pools = births
+            .iter()
+            .flat_map(|(_, at)| basins_near(&ground, *at, 300_000));
+        let pool = pools.next().expect("a basin").at;
+        let [lake, dry] = [lake, dry].map(|cell| center_of(cell.expect("a cell")));
+        for (at, is_wet) in [(dry, false), (lake, true), (pool, true)] {
+            let [x, y] = [at.x, at.y].map(i64::from);
+            let height = ground.height_mm(x, y);
+            let depth = water.over_mm(x, y, height);
+            assert_eq!(depth, water.level_mm(x, y) - height);
+            assert_eq!(depth > 0, is_wet, "{at:?} : {depth} mm");
+        }
     }
 
     #[test]

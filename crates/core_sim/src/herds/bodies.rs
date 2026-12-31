@@ -709,8 +709,9 @@ fn ground_mm<T: Terrain>(eyes: &mut Eyes<T>, p: V2) -> i32 {
 /// Un corps couché tient là : 35° au plus, l'eau où l'on chasse encore, et pas plus haut que `highest`.
 fn holds<T: Terrain>(eyes: &mut Eyes<T>, p: V2, highest: i32) -> bool {
     let (x, y) = spot(eyes.origin, p);
-    eyes.terrain.height_mm(x, y) <= highest
-        && eyes.terrain.depth_mm(x, y) <= HUNTER_DEPTH
+    let ground = eyes.terrain.height_mm(x, y);
+    ground <= highest
+        && eyes.terrain.depth_over(x, y, ground) <= HUNTER_DEPTH
         && eyes.ill(p)[0] <= 0.0
 }
 
