@@ -462,8 +462,8 @@ func _hear(event: Dictionary) -> void:
 		10:
 			_refresh_plants()
 			_tell_day()
-			_world._write()
 			_say_words("Jour %d. Les plantes ont repoussé." % event["detail"])
+			_world._write()  # En dernier : si elle échoue, c'est cela qu'il faut lire.
 		11:
 			_say_words(_cause(event["detail"], event["by"]) + SPARED)
 		12:

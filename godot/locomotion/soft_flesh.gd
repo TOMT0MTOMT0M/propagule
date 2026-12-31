@@ -2,10 +2,18 @@ extends RefCounted
 ## Chairs molles : chaque os porteur traîne une masse amortie qui retarde sur lui (ventre, gorge,
 ## cuisses), et chaque articulation pliée fronce la peau autour d'elle. Le résultat est donné au
 ## shader de peau, os par os.
+##
+## Calculé en Rust dès que le pont porte `BodySoftFlesh` (`creature_mesh/src/rig/soft.rs`) ; le
+## calcul d'ici reste le repli, et `--soft=gdscript` le garde pour comparer. Même résultat, à un
+## arrondi près : changer un réglage ici oblige à le changer là-bas.
 
 const Plan := preload("body_plan.gd")
+const Rig := preload("rig.gd")
 ## Taille des tableaux du shader.
 const SLOTS := 80
+
+static var _asked := false
+static var _on_rust := true
 
 ## xyz : retard de la chair, en mètres.
 var lag := PackedVector4Array()
@@ -20,10 +28,19 @@ var _was := PackedVector3Array()
 var _went := PackedVector3Array()
 var _angle := PackedFloat32Array()
 var _born := false
+## Le même calcul dans le pont, ou nul.
+var _rust: RefCounted
 
 
-func setup(plan: Plan) -> void:
+func setup(plan: Plan, body: CreatureBody) -> void:
 	_plan = plan
+	if not _asked:
+		_asked = true
+		_on_rust = not OS.get_cmdline_user_args().has("--soft=gdscript")
+	if _on_rust and ClassDB.class_exists("BodySoftFlesh"):
+		var made: RefCounted = ClassDB.instantiate("BodySoftFlesh")
+		if made.call("setup", body):
+			_rust = made
 	for slots in [lag, near, far]:
 		slots.resize(SLOTS)
 	var count := mini(plan.bones.size(), SLOTS)
@@ -51,6 +68,9 @@ func setup(plan: Plan) -> void:
 ## Réception d'un saut ou d'un vol, `speed` en m/s vers le bas : les chairs continuent de
 ## descendre, butent et remontent.
 func impact(speed: float) -> void:
+	if _rust != null:
+		_rust.call(&"impact", speed)
+		return
 	for i in _soft.size():
 		if _soft[i] > 0.0:
 			_pace[i] += Vector3(0.0, -minf(speed, 7.0) * 1.6, 0.0)
@@ -59,9 +79,34 @@ func impact(speed: float) -> void:
 ## Le corps n'a pas été suivi un moment : la prochaine image n'y lit ni vitesse ni secousse.
 func skip() -> void:
 	_born = false
+	if _rust != null:
+		_rust.call(&"skip")
 
 
-func follow(shown: Array[Transform3D], delta: float) -> void:
+## L'origine du monde a bougé de `by`. Les places d'ici sont déplacées par `rebase.gd`.
+func shift_origin(by: Vector3) -> void:
+	if _rust != null:
+		_rust.call(&"shift", by)
+
+
+## Une image, après la pose.
+func follow(rig: Rig, delta: float) -> void:
+	if _rust == null:
+		_follow_here(rig.shown, delta)
+		return
+	var bridge := rig.bridge()
+	var made: Array[PackedVector4Array] = (
+		_rust.call(&"follow", bridge, delta)
+		if bridge != null
+		else _rust.call(&"follow_pose", rig.shown, delta)
+	)
+	if made.size() == 3:
+		lag = made[0]
+		near = made[1]
+		far = made[2]
+
+
+func _follow_here(shown: Array[Transform3D], delta: float) -> void:
 	var dt := clampf(delta, 0.002, 0.034)
 	var w := 20.0 / sqrt(_plan.hip_height / 0.4)
 	for i in _soft.size():

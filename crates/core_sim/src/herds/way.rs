@@ -68,9 +68,13 @@ impl<T: Terrain> Eyes<'_, T> {
         )
     }
 
-    fn height(&mut self, p: V2) -> f32 {
+    fn height_mm(&mut self, p: V2) -> i32 {
         let (x, y) = self.place(p);
-        self.terrain.height_mm(x, y) as f32 / 1_000.0
+        self.terrain.height_mm(x, y)
+    }
+
+    fn height(&mut self, p: V2) -> f32 {
+        self.height_mm(p) as f32 / 1_000.0
     }
 
     fn span(&self) -> f32 {
@@ -99,6 +103,12 @@ impl<T: Terrain> Eyes<'_, T> {
         self.terrain.depth_mm(x, y) as f32 / 1_000.0 > WADE * self.leg
     }
 
+    /// [`Eyes::deep`] là où [`Eyes::height_mm`] vient de rendre `ground`.
+    fn deep_over(&mut self, p: V2, ground: i32) -> bool {
+        let (x, y) = self.place(p);
+        self.terrain.depth_over(x, y, ground) as f32 / 1_000.0 > WADE * self.leg
+    }
+
     /// Ce sol ne porte pas la bête, ou elle y perd pied.
     pub fn bad(&mut self, p: V2) -> bool {
         let [east, south] = self.lean(p);
@@ -124,8 +134,9 @@ impl<T: Terrain> Eyes<'_, T> {
         let mut far = STEP;
         while far <= reach {
             let p = add(from, way, far);
-            let here = self.height(p);
-            let bad = Self::steep((here - before) / STEP, 0.0) || self.deep(p);
+            let ground = self.height_mm(p);
+            let here = ground as f32 / 1_000.0;
+            let bad = Self::steep((here - before) / STEP, 0.0) || self.deep_over(p, ground);
             match (bad, clear) {
                 (true, true) => return run,
                 (true, false) => run.trouble += STEP,
@@ -144,15 +155,20 @@ impl<T: Terrain> Eyes<'_, T> {
         let span = self.span();
         let step = span.max(0.5);
         let side = [way[1], -way[0]];
-        let mut clear = !self.bad(from);
-        let mut before = self.height(from);
+        // `bad(from)`, sans relire la hauteur du départ.
+        let [east, south] = self.lean(from);
+        let ground = self.height_mm(from);
+        let mut clear = !(Self::steep(east, south) || self.deep_over(from, ground));
+        let mut before = ground as f32 / 1_000.0;
         let mut run = Run::default();
         let mut far = step;
         while far <= reach.max(if clear { step } else { ESCAPE }) {
             let p = add(from, way, far);
-            let here = self.height(p);
+            let ground = self.height_mm(p);
+            let here = ground as f32 / 1_000.0;
             let [a, b] = [-span, span].map(|k| self.height(add(p, side, k)));
-            let bad = Self::steep((here - before) / step, (b - a) / (2.0 * span)) || self.deep(p);
+            let bad = Self::steep((here - before) / step, (b - a) / (2.0 * span))
+                || self.deep_over(p, ground);
             match (bad, clear) {
                 (true, true) => return run,
                 (true, false) => run.trouble += step,

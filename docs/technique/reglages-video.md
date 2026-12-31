@@ -33,7 +33,7 @@ Toutes static.
 |---|---|
 | `value(key, fallback)` | valeur réglée, sinon le défaut, sinon `fallback` |
 | `has(key)` | le joueur l'a réglée lui-même |
-| `put(key, wanted)` | règle, enregistre, applique la fenêtre, émet `changed(key)` |
+| `put(key, wanted, write = true)` | règle, enregistre, applique la fenêtre, émet `changed(key)` ; `write` faux : un essai, que le fichier ne garde pas |
 | `forget(key)` | revient au préréglage, émet `changed(key)` (sans `apply`) |
 | `choose_preset(preset)` | efface les réglages d'effets (fenêtre et netteté restent), émet `changed("")` |
 | `preset_index()` | 0 à 3 |

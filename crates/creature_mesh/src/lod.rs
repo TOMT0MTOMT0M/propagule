@@ -11,10 +11,14 @@
 //! - la peau d'un os ne disparaît jamais, et la couture entre deux os reste entre ces deux os ;
 //! - aucune face ne se retourne ni ne se dédouble.
 //!
-//! Même peau, même résultat : aucun hasard, aucun fil, aucune table de hachage.
+//! Même peau, même résultat : aucun hasard, aucune table de hachage. Les effacements se suivent sur un
+//! seul fil ; seuls les premiers avis et le relevé d'un niveau, où chaque sommet est indépendant, se
+//! partagent entre plusieurs, et leur nombre ne change pas un bit.
 
 use crate::coat::{Coat, Dressed};
+use crate::field::WORKERS;
 use crate::mesher::Stop;
+use crate::refine::by_slices;
 use crate::skin::SkinWeights;
 use fast_surface_nets::glam::{DVec3, Quat, Vec3};
 use std::cmp::Reverse;
@@ -42,7 +46,7 @@ const POSES: usize = 5;
 const TURNS: usize = 256;
 
 /// Une peau allégée. Écarts en mètres : le pire sommet de la peau entière face à la peau allégée.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Level {
     /// Triangles, dans le même sens que `CreatureMesh::indices` et sur les mêmes sommets.
     pub indices: Vec<u32>,
@@ -59,7 +63,12 @@ pub struct Level {
 
 /// Les niveaux d'une peau, du plus fin au plus grossier ; il en manque si `stop` est levé.
 pub(crate) fn levels(skin: &Dressed, stop: &Stop) -> Vec<Level> {
-    let mut cut = Cut::new(skin, stop);
+    levels_on(skin, stop, WORKERS)
+}
+
+/// [`levels`], sur `workers` fils.
+fn levels_on(skin: &Dressed, stop: &Stop, workers: usize) -> Vec<Level> {
+    let mut cut = Cut::new(skin, stop, workers);
     let full = skin.mesh.indices.len() / 3;
     let mut last = (full, 0.0f32);
     let mut out = Vec::new();
@@ -71,7 +80,7 @@ pub(crate) fn levels(skin: &Dressed, stop: &Stop) -> Vec<Level> {
         if cut.count as f32 > last.0 as f32 * (1.0 - LEAST_CUT) {
             break;
         }
-        let mut level = cut.measure();
+        let mut level = cut.measure(workers);
         // Le prix est une moyenne sur les plans : un sommet peut avoir perdu plus. Un niveau qui
         // s'écarte vraiment trop ne sert pas, ni les suivants, faits de lui.
         let shape = level.gap.max(level.posed);
@@ -211,7 +220,7 @@ struct Cut<'a> {
 }
 
 impl<'a> Cut<'a> {
-    fn new(skin: &'a Dressed, stop: &'a Stop) -> Self {
+    fn new(skin: &'a Dressed, stop: &'a Stop, workers: usize) -> Self {
         let mesh = &skin.mesh;
         let count = mesh.positions.len();
         let faces: Vec<Option<[u32; 3]>> = (mesh.indices.as_chunks::<3>().0.iter())
@@ -243,11 +252,18 @@ impl<'a> Cut<'a> {
             wishes: BinaryHeap::with_capacity(count * 2),
         };
         cut.weigh();
-        for v in 0..count as u32 {
-            if cut.halted(v as usize) {
-                break;
+        let mut first = vec![None; count];
+        by_slices(&mut first, 1, workers, |start, slice| {
+            for (k, best) in slice.iter_mut().enumerate() {
+                if cut.halted(k) {
+                    return;
+                }
+                *best = cut.best((start + k) as u32);
             }
-            cut.wish(v);
+        });
+        // Rangés dans l'ordre des sommets, comme sur un seul fil.
+        for (v, best) in first.into_iter().enumerate() {
+            cut.note(v as u32, best);
         }
         cut
     }
@@ -381,14 +397,27 @@ impl<'a> Cut<'a> {
         some
     }
 
-    /// Le meilleur voisin où effacer `v`, s'il y en a un.
+    /// Un avis neuf sur `v`, qui périme les précédents.
     fn wish(&mut self, v: u32) {
+        let best = self.best(v);
+        self.note(v, best);
+    }
+
+    fn note(&mut self, v: u32, best: Option<(u64, u32)>) {
         self.age[v as usize] += 1;
+        if let Some((cost, b)) = best {
+            self.wishes
+                .push(Reverse((cost, v, b, self.age[v as usize])));
+        }
+    }
+
+    /// Le meilleur voisin où effacer `v`, s'il y en a un, et son coût.
+    fn best(&self, v: u32) -> Option<(u64, u32)> {
         let ring = self.ring(v);
         let rim = ring.rim();
         // Un pli où trois faces partagent une arête, ou un coin de bord : on n'y touche pas.
         if ring.near.is_empty() || ring.near.iter().any(|(_, n)| *n > 2) || !matches!(rim, 0 | 2) {
-            return;
+            return None;
         }
         let mut open: Vec<(u64, u32)> = (ring.near.iter())
             .filter(|(_, n)| rim == 0 || *n == 1)
@@ -398,11 +427,7 @@ impl<'a> Cut<'a> {
             .map(|(price, b)| (price.to_bits(), b))
             .collect();
         open.sort_unstable();
-        let best = open.into_iter().find(|(_, b)| self.allowed(v, *b, &ring));
-        if let Some((cost, b)) = best {
-            self.wishes
-                .push(Reverse((cost, v, b, self.age[v as usize])));
-        }
+        open.into_iter().find(|(_, b)| self.allowed(v, *b, &ring))
     }
 
     fn down_to(&mut self, target: usize) {
@@ -455,16 +480,29 @@ impl<'a> Cut<'a> {
 
     /// Relève le niveau en cours. Chaque sommet se compare aux faces proches de celui qui le
     /// remplace, jamais à toute la peau : l'écart rendu est exact ou trop grand.
-    fn measure(&self) -> Level {
-        let mut level = Level {
+    fn measure(&self, workers: usize) -> Level {
+        let mut parts = vec![Level::default(); workers];
+        by_slices(&mut parts, 1, workers, |worker, part| {
+            part[0] = self.worst((worker..self.heir.len()).step_by(workers));
+        });
+        // Des maximums : ni l'ordre ni le partage n'y changent rien.
+        let whole = Level {
             indices: self.faces.iter().flatten().flatten().copied().collect(),
-            gap: 0.0,
-            posed: 0.0,
-            tint: 0.0,
-            reach: 0.0,
+            ..Level::default()
         };
+        parts.iter().fold(whole, |level, part| Level {
+            gap: level.gap.max(part.gap),
+            posed: level.posed.max(part.posed),
+            tint: level.tint.max(part.tint),
+            ..level
+        })
+    }
+
+    /// Les pires écarts de ces sommets, sans les triangles.
+    fn worst(&self, vertices: impl Iterator<Item = usize>) -> Level {
+        let mut level = Level::default();
         let mut near: Vec<u32> = Vec::new();
-        for i in 0..self.heir.len() {
+        for i in vertices {
             let mut heir = self.heir[i];
             if heir as usize == i {
                 continue;
@@ -558,4 +596,29 @@ fn nearest(p: Vec3, [a, b, c]: [Vec3; 3]) -> [f32; 3] {
     let v = v.clamp(0.0, 1.0);
     let w = w.clamp(0.0, 1.0 - v);
     [1.0 - v - w, v, w]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{build, dress, families, Pattern, Quality};
+
+    #[test]
+    fn levels_ignore_the_number_of_workers() {
+        let pattern = Pattern {
+            feed: 0.037,
+            kill: 0.0605,
+            axis: 1.7,
+            steps: 101,
+            seed: 9,
+        };
+        for recipe in families::all().unwrap() {
+            let skin = dress(build(&recipe, Quality::Preview).unwrap(), &pattern);
+            // `Debug` écrit chaque flottant sans perte.
+            let told = |workers| format!("{:?}", levels_on(&skin, &Stop::default(), workers));
+            let alone = told(1);
+            assert!(alone.contains("indices"));
+            assert!([2, 3, 4, 7].iter().all(|n| told(*n) == alone));
+        }
+    }
 }

@@ -29,7 +29,7 @@ Lecture : la hauteur imposée par le niveau (`Stature::height`) raccourcit ou é
 2. **Chaque bâti déclare** ses régimes, ses milieux, son allure et sa plage de masse, lus sur ses animaux. Un test refuse un bâti sans ces quatre lignes.
 3. **Le tirage est pondéré par la niche** : poids 0, impossible ; poids faible, inattendu ; poids fort, ordinaire. Un chasseur sur sabots ou un brouteur sur un plan de chasseur reste possible, à 3 % au plus [P] : c'est alors l'écart de la bête (règle 9).
 4. **La masse dit le danger, la hauteur ne le dit plus** (décision 298). Les bandes de masse par niveau ne changent pas. La hauteur découle du bâti et de la masse : un échassier de 4 kg peut dépasser le joueur.
-5. **Un niveau n'offre que les bâtis dont la plage de masse le touche.** Moins de six bâtis possibles : on prend les plus proches, et le relevé le compte.
+5. **Un niveau n'offre que les bâtis dont la plage de masse le touche.** Moins de six bâtis possibles : on prend les plus proches, et le relevé le compte. Un volant pèse 20 kg au plus, un bipède 160 kg au plus [P]. Le `glider`, à six membres, sort du tirage (301).
 
 **B. Le refus**
 6. **Un corps mal proportionné n'entre pas en jeu.** Contrôle à la fin de la mise à la taille, en entiers :
@@ -69,8 +69,11 @@ Lecture : la hauteur imposée par le niveau (`Stature::height`) raccourcit ou é
 
 **G. Entre voisines**
 22. **Pas deux fois le même bâti dans une province**, tant qu'un autre convient. La répartition vient de la graine seule, sur toute la faune, jamais de l'ordre du voyage.
-23. **Deux voisines diffèrent de 25 % sur trois mesures** au moins [P], et leur silhouette noire ne se confond pas.
-24. **La robe est d'un seul dessin** : motif, iris et seconde teinte découlent du fond (spec 023, règles 13 et 14).
+23. **Deux voisines diffèrent de 25 % sur trois mesures** au moins [P], et leur silhouette noire ne se confond pas. Deux bâtis différents non plus : sur la planche « avant », le coureur, le chien et le brouteur de pente sont la même bête à trois tailles.
+24. **La robe est d'un seul dessin** : motif, iris et seconde teinte découlent du fond (spec 023, règles 13 et 14). Vu sur la planche « avant » : vert vif à pois menthe, taches vert fluo. Un poil n'est jamais vert, bleu ni rose vif : ses teintes vont du noir au blanc par le brun, le roux et le fauve [P]. Une couleur vive reste la touche rare d'une peau nue, d'une plume ou d'écailles. Un motif suit le corps (dos, flancs, pattes), il n'est pas semé en pois égaux.
+25. **L'iris est brun, ambre, jaune ou noir**, la pupille assez grande pour que le blanc ne se voie pas. Une teinte vive est l'écart rare d'une bête sans poil. Une paupière fermée est un pli de peau, pas une fente de vis.
+26. **La cuisse sort du corps et s'amincit sans marche** jusqu'au genou ; aucun sillon entre tronc et croupe. **Un pied d'oiseau a des doigts.**
+27. **Un corps du joueur porte un organe voyant au plus** en grand ; les autres se réduisent ou se rangent là où un animal réel les porte. Ce que la cellule a donné reste, et reste choisi dans La Trame.
 
 Tout est en entiers, sur le PRNG figé. `SPECIES_VERSION` monte à chaque lot qui change un corps. Une partie commencée garde ses espèces (184, 198) ; aucune migration.
 
@@ -83,11 +86,13 @@ Mains, queues et dents qui attrapent (297). Variantes radioactives. Arthropodes 
 | Lot | Règles | Fichiers | Agent | Quand |
 |---|---|---|---|---|
 | L1 bâti, masse, refus | 1 à 8 | `creature_mesh` : `fauna.rs`, `fauna/breeds.rs`, `fauna/frame.rs`, `species.rs`, un fichier neuf pour le contrôle | `procgen-dev` | maintenant |
-| L2 un seul écart | 9 à 11 | les mêmes | `procgen-dev` | après L1 |
-| L3 corps du joueur | 19 à 21 | `families.rs`, `heads.rs`, `trame.rs` | `procgen-dev` | avec L4 |
-| L4 têtes | 16 à 18 | `heads.rs`, `creature_core` (format) | `procgen-dev` | après L1 ; repart de `oreilles/en-cours.patch` |
+| L1b cuisses, croupe, pieds d'oiseau | 26 | `fauna/frame.rs`, `feet.rs`, chair de la patte | `procgen-dev` | après L1 |
+| L2 un seul écart | 9 à 11 | les mêmes | `procgen-dev` | après L1b |
+| L3 corps du joueur | 19 à 21, 27 | `families.rs`, `heads.rs`, `trame.rs` | `procgen-dev` | avec L4 |
+| L4a forme des têtes | 16 | `heads.rs` | `procgen-dev` | maintenant, à côté de L1 |
+| L4b avant dans la recette, oreilles, cornes | 17, 18 | `creature_core` (format), `fauna.rs`, `species.rs` | `procgen-dev` | après L1 ; repart de `oreilles/en-cours.patch` |
 | L5 voisines et formes de mythe | 12 à 14, 22, 23 | `fauna/`, `species.rs`, puis `godot_bridge/src/herds.rs` | `procgen-dev` | tirage après L4 ; branchement après « paquet 1 réuni » |
-| L6 robe | 24 | `species.rs`, `habitat.rs` | `procgen-dev` | après L5 |
+| L6 robe et œil | 24, 25 | `habitat.rs`, peau et œil dans `godot/creature` ; `species.rs` après L1 | `render-dev` | maintenant : c'est ce qui rapporte le plus selon le `juge` |
 | L7 dragon | 15 | `fauna/breeds.rs`, pose de l'aile | `procgen-dev` | en dernier, après « paquet 1 réuni » |
 
 Branchement : `standing_species`, que le monde ouvert appelle déjà. L1, L2 et L4 se voient donc dans le jeu dès leur réunion.

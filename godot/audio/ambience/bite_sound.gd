@@ -122,6 +122,10 @@ var _time := 0.0
 var _queue: Array[Dictionary] = []
 var _own: Array[Dictionary] = []
 var _herd: Array[Dictionary] = []
+## Toutes les voix, les nôtres d'abord.
+var _slots: Array[Dictionary] = []
+## Une voix sonne ou attend peut-être. Faux : plus rien à suivre d'une image à l'autre.
+var _awake := false
 var _last := {}
 ## En voyage, de `clear` au prochain `follow` : ce qu'on demande est oublié, pas remis à l'arrivée.
 var _away := false
@@ -139,6 +143,7 @@ func setup(ambience: Node, me := PLAYER) -> void:
 		_own.append(_new_slot(StringName(OWN_BUS % i), World.MOVES))
 	for i in SLOTS:
 		_herd.append(_new_slot(StringName(BUS % i), HerdSteps.ALL))
+	_slots = _own + _herd
 
 
 ## Une voix : un lecteur par couche, un filtre, un côté. `late` : [heure, lecteur] à venir.
@@ -221,13 +226,10 @@ func _ask(event: Dictionary) -> void:
 func follow(delta: float, ear: Transform3D) -> void:
 	_time += delta
 	_away = false
-	for slot in _own + _herd:
-		if _busy(slot):
-			_place(slot, ear)
-		for part: Array in slot["late"]:
-			if part[0] <= _time:
-				part[1].play()
-		slot["late"] = slot["late"].filter(func(part: Array) -> bool: return part[0] > _time)
+	if _awake:
+		_follow_slots(ear)
+	if _queue.is_empty():
+		return
 	var due := _queue
 	_queue = []
 	for event in due:
@@ -238,8 +240,25 @@ func follow(delta: float, ear: Transform3D) -> void:
 			_sound(event, ear)
 
 
+func _follow_slots(ear: Transform3D) -> void:
+	# En pause, un lecteur ne se dit plus actif : il le redeviendra.
+	var busy := not can_process()
+	for slot in _slots:
+		if not _busy(slot):
+			continue
+		busy = true
+		_place(slot, ear)
+		if slot["late"].is_empty():
+			continue
+		for part: Array in slot["late"]:
+			if part[0] <= _time:
+				part[1].play()
+		slot["late"] = slot["late"].filter(func(part: Array) -> bool: return part[0] > _time)
+	_awake = busy
+
+
 func moved(by: Vector3) -> void:
-	for slot in _own + _herd:
+	for slot in _slots:
 		slot["at"] -= by
 	for event in _queue:
 		event["at"] -= by
@@ -249,7 +268,7 @@ func moved(by: Vector3) -> void:
 func clear() -> void:
 	_away = true
 	_queue.clear()
-	for slot in _own + _herd:
+	for slot in _slots:
 		_leave(slot)
 
 
@@ -260,7 +279,9 @@ static func _leave(slot: Dictionary) -> void:
 
 ## Hors de `follow`, que personne n'appelle pendant un voyage.
 func _process(delta: float) -> void:
-	for slot in _own + _herd:
+	if not _awake:
+		return
+	for slot in _slots:
 		if not slot["leaving"]:
 			continue
 		for player: AudioStreamPlayer in slot["players"]:
@@ -358,12 +379,13 @@ func _sound(event: Dictionary, ear: Transform3D) -> void:
 	if loud < HerdSteps.HUSH_DB:
 		return
 	# Le même corps recommence : rien ne déborde sur la morsure suivante.
-	for slot in _own + _herd:
+	for slot in _slots:
 		if slot["by"] == event["by"] and event["kind"] == &"lunge":
 			_leave(slot)
 	var slot := _free_slot(_own, INF) if own else _free_slot(_herd, loud)
 	if slot.is_empty():
 		return
+	_awake = true
 	slot["at"] = event["at"]
 	slot["event"] = event
 	slot["inside"] = inside
@@ -413,10 +435,12 @@ func _free_slot(slots: Array[Dictionary], db: float) -> Dictionary:
 
 
 static func _busy(slot: Dictionary) -> bool:
-	return (
-		not slot["late"].is_empty()
-		or slot["players"].any(func(player: AudioStreamPlayer) -> bool: return player.playing)
-	)
+	if not slot["late"].is_empty():
+		return true
+	for player: AudioStreamPlayer in slot["players"]:
+		if player.playing:
+			return true
+	return false
 
 
 ## Le son reste où il a eu lieu. Chez nous, le côté seul ; chez les autres, l'air en plus.

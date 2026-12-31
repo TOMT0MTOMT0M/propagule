@@ -166,9 +166,14 @@ void fragment() {
 		vec4 slow = noise_d(rest / (plate_size * 9.0));
 		vec4 broad = noise_d(rest / (plate_size * 38.0) + 5.7);
 		vec4 mid = noise_d(rest / (plate_size * 3.1) + 71.0);
-		float border; vec3 slope; vec3 to; vec3 rnd;
-		cells((rest + slow.yzw * plate_size * 0.35) / plate_size, plate_jitter, border, slope, to, rnd);
+		float border = 1.0; vec3 slope = vec3(0.0); vec3 to = vec3(0.0); vec3 rnd = vec3(0.5);
 		float fade = 1.0 - smoothstep(0.22, 0.6, px / plate_size);
+		float micro = plate_size / micro_ratio;
+		float micro_fade = 1.0 - smoothstep(0.22, 0.6, px / micro);
+		// Comme la peau : sous le pixel, les écailles ne se calculent plus.
+		if (fade > 0.0 || micro_fade > 0.0 || (face_mask > 0.0 && mouth.z > 0.0)) {
+			cells((rest + slow.yzw * plate_size * 0.35) / plate_size, plate_jitter, border, slope, to, rnd);
+		}
 		float t = clamp(border / plate_edge, 0.0, 1.0);
 		float depth = plate_depth * (0.75 + 0.5 * rnd.x);
 		// Écailles de paupière : les mêmes, un peu moins creusées (la peau y est souple).
@@ -176,8 +181,6 @@ void fragment() {
 		grad += (vec3(0.0, 0.0, -1.0) * plate_tilt + (rnd - 0.5) * plate_tilt * 0.9) * fade * 0.7;
 		float groove = pow(1.0 - t, 3.0);
 		float crease = groove * fade * clamp(plate_depth * 5.0, 0.0, 1.0);
-		float micro = plate_size / micro_ratio;
-		float micro_fade = 1.0 - smoothstep(0.22, 0.6, px / micro);
 		float micro_tone = 0.0;
 		if (micro_fade > 0.0) {
 			float mb; vec3 ms; vec3 mt; vec3 mr;

@@ -1636,3 +1636,49 @@ fn a_shift_moves_every_place_and_nothing_else() {
         }
     }
 }
+
+/// Les chairs traînent, reviennent, restent dans leur débattement, et un changement d'origine ne s'y
+/// voit pas. L'égalité avec `soft_flesh.gd` se prouve dans Godot (`docs/systemes/creatures-pose-rust.md`).
+#[test]
+fn soft_flesh_lags_behind_and_stays_in_its_bounds() {
+    let by = Vec3::new(-1_536.0, 0.0, 1_536.0);
+    for recipe in &samples() {
+        let mut rig = rig_of(recipe).unwrap();
+        let plan = Arc::clone(rig.plan());
+        let mut soft = SoftFlesh::new(&plan);
+        let mut away = soft.clone();
+        away.shift(by);
+        let (mut most, mut image) = (0.0_f32, 0);
+        outing(&mut rig, |rig, _| {
+            image += 1;
+            if image == 90 {
+                soft.impact(5.0);
+                away.impact(5.0);
+            }
+            let there: Vec<Frame> = rig
+                .pose()
+                .iter()
+                .map(|f| Frame {
+                    origin: f.origin + by,
+                    ..*f
+                })
+                .collect();
+            assert!(soft.follow(rig.pose(), STEP) && away.follow(&there, STEP));
+            for (i, bone) in plan.bones.iter().enumerate() {
+                let lag = soft.lag()[i].truncate();
+                most = most.max(lag.length());
+                let room = 0.55 * bone.radius_head.max(bone.radius_tail);
+                assert!(math::length(lag) <= room + 1e-6, "bone {i}: {lag}");
+                assert!((soft.near()[i].w - away.near()[i].w).abs() < 1e-6);
+            }
+        });
+        assert!(most > 0.002, "{most}");
+        assert!(!soft.follow(&rig.pose()[1..], STEP) && !soft.follow(rig.pose(), f64::NAN));
+        // Au repos, tout revient.
+        soft.skip();
+        for _ in 0..600 {
+            soft.follow(rig.pose(), STEP);
+        }
+        assert!(soft.lag().iter().all(|lag| lag.length() < 1e-4));
+    }
+}

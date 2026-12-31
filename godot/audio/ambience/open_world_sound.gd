@@ -54,6 +54,33 @@ const PLANTS: Array[String] = ["aiguilles", "feuilles", "dures", "herbe", "roche
 const INSECTS: Array[String] = ["cigales", "sauterelles"]
 const RIVERS: Array[String] = ["filet", "ruisseau", "riviere"]
 const GLIDES: Array[String] = ["glisse_terre", "glisse_herbe", "glisse_pierre", "glisse_neige"]
+## Rang de chaque couche dans `_levels` : `PLANTS`, la houle, `INSECTS`, `RIVERS`, puis `GLIDES`.
+const NAMES: Array[String] = [
+	"aiguilles",
+	"feuilles",
+	"dures",
+	"herbe",
+	"roche",
+	"sable",
+	"houle",
+	"cigales",
+	"sauterelles",
+	"filet",
+	"ruisseau",
+	"riviere",
+	"glisse_terre",
+	"glisse_herbe",
+	"glisse_pierre",
+	"glisse_neige",
+]
+const GRASS := 3
+const ROCK := 4
+const SAND := 5
+const SWELL := 6
+const CICADAS := 7
+const HOPPERS := 8
+const RIVER := 9
+const GLIDE := 12
 ## Couches tenues hors le vent et le corps : trois au plus, deux quand les vagues jouent.
 const LAYERS := 3
 ## Fondu d'un milieu à l'autre (constante de temps : 95 % en trois fois autant).
@@ -198,6 +225,27 @@ var _untold := 0.0
 var _chorus_pace := 1.0
 var _far_calls := 1.0
 var _players := {}
+## Les mêmes lecteurs par rang, nuls quand la couche se tait ; le gain et le niveau visé de chaque
+## rang ; les places que `_cap` compare.
+var _loops: Array[AudioStreamPlayer] = []
+var _gains := PackedFloat64Array()
+var _aims := PackedFloat64Array()
+var _ranks := PackedFloat64Array()
+## Ce que les parts des biomes donnent à l'herbe, à la pierre et au sable ; refait quand la carte
+## bouge.
+var _stirred := true
+var _grass := 0.0
+var _bare := 0.0
+var _sand := 0.0
+## Ce que la masse `_fine_kg` laisse entendre des feuilles et des insectes (gain linéaire).
+var _fine_kg := NAN
+var _leaf_gain := 1.0
+var _insect_gain := 1.0
+## Numéros des bus que le danger fait reculer, justes tant qu'il y a `_bus_count` bus.
+var _bus_count := -1
+var _far_buses := PackedInt32Array()
+var _bed_bus := -1
+var _water_buses := PackedInt32Array()
 var _heard := false
 var _counted := false
 ## La carte, lissée, et ce qu'elle vise.
@@ -244,6 +292,11 @@ func _init() -> void:
 	_shares.resize(Biomes.NAMES.size())
 	_shares[5] = 1.0
 	_shares_goal = _shares.duplicate()
+	_loops.resize(NAMES.size())
+	_aims.resize(NAMES.size())
+	_ranks.resize(SWELL + 2)
+	for layer in NAMES:
+		_gains.append(GAIN[layer])
 
 
 func setup(weather: Node, world_seed: int) -> void:
@@ -448,80 +501,119 @@ static func river_force(metres: float, flow: float) -> float:
 ## Niveaux visés de chaque couche tenue, pour les preuves.
 func goals() -> Dictionary:
 	var out := {}
+	var levels := _levels()
+	for i in NAMES.size():
+		out[NAMES[i]] = levels[i]
+	return out
+
+
+## Les mêmes, par rang. Une couche que rien ne nourrit ne coûte pas son calcul. Le tableau rendu est
+## réécrit à l'appel suivant.
+func _levels() -> PackedFloat64Array:
+	var out := _aims
+	out.fill(0.0)
+	if _held:
+		return out
+	if _stirred:
+		_stirred = false
+		_grass = Biomes.mix(_shares, Biomes.GRASS)
+		_bare = Biomes.mix(_shares, Biomes.BARE)
+		_sand = Biomes.mix(_shares, Biomes.SAND)
+	var mass := float(_body.get("mass", 0.0))
+	if mass != _fine_kg:
+		_fine_kg = mass
+		_leaf_gain = db_to_linear(FineSize.of(mass, &"leaf").x)
+		_insect_gain = db_to_linear(FineSize.of(mass, &"insect").x)
 	var cover := clampf(_plants.x + _plants.y + _plants.z, 0.0, 1.0)
 	var wind: float = _ambience.wind_now()
-	var snow := float(_ambience.get("_snow"))
+	var snow: float = _ambience._snow
 	var hold: float = _ambience.bed_hold()
 	var breeze := 0.07 + 0.93 * pow(wind, 1.3)
-	var names := ["aiguilles", "feuilles", "dures"]
-	for k in 3:
-		out[names[k]] = pow(_plants[k], 0.6) * breeze * (1.0 - 0.5 * snow) * hold
+	for k in GRASS:
+		if _plants[k] > 0.0:
+			out[k] = pow(_plants[k], 0.6) * breeze * (1.0 - 0.5 * snow) * hold * _gains[k]
 	var open := (1.0 - cover) * (1.0 - snow)
 	# La pierre nue prend le dessus sur l'herbe : en montant, et sur les crêtes hautes.
 	var high := smoothstep(300.0, 1400.0, _altitude)
 	high += 0.6 * smoothstep(0.75, 0.95, _ridge) * smoothstep(150.0, 500.0, _altitude)
-	var rock := clampf(Biomes.mix(_shares, Biomes.BARE) + high, 0.0, 1.0)
-	out["herbe"] = Biomes.mix(_shares, Biomes.GRASS) * open * (1.0 - 0.7 * rock)
-	out["herbe"] *= (0.03 + 0.97 * pow(wind, 1.4)) * hold
-	var mass := float(_body.get("mass", 0.0))
-	out["herbe"] *= db_to_linear(FineSize.of(mass, &"leaf").x)
-	rock *= (1.0 - 0.7 * cover) * (0.65 + 0.6 * _ridge)
-	out["roche"] = rock * (0.08 + 0.92 * pow(wind, 1.6)) * hold
-	out["sable"] = Biomes.mix(_shares, Biomes.SAND) * open * smoothstep(0.1, 0.8, wind) * hold
-	out["houle"] = SEA_FULL / maxf(_sea, SEA_FULL)
-	out["houle"] *= 1.0 - smoothstep(0.6 * SEA_REACH, SEA_REACH, _sea)
-	# Au bord, le souffle s'efface devant les vagues.
-	out["houle"] *= lerpf(0.35, 1.0, smoothstep(10.0, 1.5 * SEA_FULL, _sea))
-	# Les insectes chantent le jour, au sec, et pas en altitude.
-	var night := float(_body.get("night", 0.0))
-	var warm := (1.0 - snow) * (1.0 - clampf(3.0 * float(_ambience.get("_rain")), 0.0, 1.0))
-	warm *= (1.0 - smoothstep(Biomes.THIN_AIR.x, Biomes.THIN_AIR.y, _altitude)) * hold
-	out["cigales"] = (_shares[Biomes.MAQUIS] + 0.4 * _shares[Biomes.SAVANNA]) * warm * (1.0 - night)
-	var meadow := _shares[Biomes.PRAIRIE] + 0.5 * _shares[Biomes.SAVANNA]
-	meadow += 0.3 * _shares[Biomes.MARSH]
-	out["sauterelles"] = meadow * (1.0 - cover) * warm * (1.0 - 0.6 * night)
-	for layer: String in INSECTS:
-		out[layer] *= db_to_linear(FineSize.of(mass, &"insect").x) * _chorus(layer)
-	# Débits de la carte : 220 au moins, 677 au milieu, 22 800 au plus.
-	var thread := 1.0 - smoothstep(150.0, 260.0, _flow)
-	var river := smoothstep(log(500.0), log(2500.0), log(maxf(_flow, 1.0)))
-	var weights := [thread, (1.0 - thread) * (1.0 - river), river]
-	var loud := pow(clampf(_force / RIVER_FULL, 0.0, 1.0), RIVER_CURVE) if rivers_shown else 0.0
-	for k in RIVERS.size():
-		out[RIVERS[k]] = float(weights[k]) * loud
-	for layer: String in out:
-		out[layer] = float(out[layer]) * float(GAIN[layer])
+	var rock := clampf(_bare + high, 0.0, 1.0)
+	var grass := _grass * open * (1.0 - 0.7 * rock)
+	grass *= (0.03 + 0.97 * pow(wind, 1.4)) * hold
+	out[GRASS] = grass * _leaf_gain * _gains[GRASS]
+	if rock > 0.0:
+		rock *= (1.0 - 0.7 * cover) * (0.65 + 0.6 * _ridge)
+		out[ROCK] = rock * (0.08 + 0.92 * pow(wind, 1.6)) * hold * _gains[ROCK]
+	if _sand > 0.0:
+		out[SAND] = _sand * open * smoothstep(0.1, 0.8, wind) * hold * _gains[SAND]
+	if _sea < SEA_REACH:
+		var swell := SEA_FULL / maxf(_sea, SEA_FULL)
+		swell *= 1.0 - smoothstep(0.6 * SEA_REACH, SEA_REACH, _sea)
+		# Au bord, le souffle s'efface devant les vagues.
+		swell *= lerpf(0.35, 1.0, smoothstep(10.0, 1.5 * SEA_FULL, _sea))
+		out[SWELL] = swell * _gains[SWELL]
+	_add_insects(out, cover, snow, hold)
+	if rivers_shown and _force > 0.0:
+		# Débits de la carte : 220 au moins, 677 au milieu, 22 800 au plus.
+		var thread := 1.0 - smoothstep(150.0, 260.0, _flow)
+		var river := smoothstep(log(500.0), log(2500.0), log(maxf(_flow, 1.0)))
+		var loud := pow(clampf(_force / RIVER_FULL, 0.0, 1.0), RIVER_CURVE)
+		out[RIVER] = thread * loud * _gains[RIVER]
+		out[RIVER + 1] = (1.0 - thread) * (1.0 - river) * loud * _gains[RIVER + 1]
+		out[RIVER + 2] = river * loud * _gains[RIVER + 2]
 	_cap(out)
-	var glide := ""
 	var speed := float(_body.get("slide_speed", 0.0))
-	if bool(_body.get("sliding", false)) and speed > 0.1:
-		glide = _glide_of(surface_of(_body.get("matter", &"herbe")))
-	for layer: String in GLIDES:
-		var pace := pow(smoothstep(0.1, 5.0, speed), 0.6)
-		out[layer] = float(GAIN[layer]) * pace if layer == glide else 0.0
-	if _held:
-		for layer: String in out:
-			out[layer] = 0.0
+	if speed > 0.1 and bool(_body.get("sliding", false)):
+		var glide := GLIDES.find(_glide_of(surface_of(_body.get("matter", &"herbe"))))
+		if glide != -1:
+			out[GLIDE + glide] = _gains[GLIDE + glide] * pow(smoothstep(0.1, 5.0, speed), 0.6)
 	return out
 
 
+## Les insectes chantent le jour, au sec, et pas en altitude.
+func _add_insects(out: PackedFloat64Array, cover: float, snow: float, hold: float) -> void:
+	var dry := _shares[Biomes.MAQUIS] + 0.4 * _shares[Biomes.SAVANNA]
+	var meadow := _shares[Biomes.PRAIRIE] + 0.5 * _shares[Biomes.SAVANNA]
+	meadow += 0.3 * _shares[Biomes.MARSH]
+	if dry <= 0.0 and meadow <= 0.0:
+		return
+	var night := float(_body.get("night", 0.0))
+	var warm := (1.0 - snow) * (1.0 - clampf(3.0 * float(_ambience._rain), 0.0, 1.0))
+	warm *= (1.0 - smoothstep(Biomes.THIN_AIR.x, Biomes.THIN_AIR.y, _altitude)) * hold
+	dry = dry * warm * (1.0 - night)
+	out[CICADAS] = dry * (_insect_gain * _chorus("cigales")) * _gains[CICADAS]
+	meadow = meadow * (1.0 - cover) * warm * (1.0 - 0.6 * night)
+	out[HOPPERS] = meadow * (_insect_gain * _chorus("sauterelles")) * _gains[HOPPERS]
+
+
 ## Ne garde que les couches les plus fortes. Les trois eaux douces comptent pour une.
-func _cap(out: Dictionary) -> void:
-	var ranked: Array = []
-	var water := 0.0
-	for layer: String in RIVERS:
-		water = maxf(water, out[layer])
-	for layer: String in PLANTS + ["houle"]:
-		# Une couche déjà là garde l'avantage : pas de va-et-vient entre deux voisines.
-		var bonus := 1.25 if _players.has(layer) else 1.0
-		ranked.append([float(out[layer]) * bonus, [layer]])
-	var flowing := RIVERS.any(func(layer: String) -> bool: return _players.has(layer))
-	ranked.append([water * (1.25 if flowing else 1.0), RIVERS])
-	ranked.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+func _cap(out: PackedFloat64Array) -> void:
+	var water := maxf(maxf(out[RIVER], out[RIVER + 1]), out[RIVER + 2])
 	var room := LAYERS - (1 if _sea < WAVE_REACH else 0)
-	for i in range(room, ranked.size()):
-		for layer: String in ranked[i][1]:
-			out[layer] = 0.0
+	var sounding := int(water > 0.0)
+	for i in SWELL + 1:
+		sounding += int(out[i] > 0.0)
+	if sounding <= room:
+		return
+	for i in SWELL + 1:
+		# Une couche déjà là garde l'avantage : pas de va-et-vient entre deux voisines.
+		_ranks[i] = out[i] * (1.25 if _loops[i] != null else 1.0)
+	var flowing := false
+	for i in RIVERS.size():
+		flowing = flowing or _loops[RIVER + i] != null
+	_ranks[SWELL + 1] = water * (1.25 if flowing else 1.0)
+	for turn in room:
+		# À égalité, la première garde sa place.
+		var best := 0
+		for i in range(1, _ranks.size()):
+			if _ranks[i] > _ranks[best]:
+				best = i
+		_ranks[best] = -1.0
+	for i in SWELL + 1:
+		if _ranks[i] >= 0.0:
+			out[i] = 0.0
+	if _ranks[SWELL + 1] >= 0.0:
+		for i in RIVERS.size():
+			out[RIVER + i] = 0.0
 
 
 func _process(delta: float) -> void:
@@ -534,9 +626,10 @@ func _process(delta: float) -> void:
 	if _settle <= 0.0:
 		_settle = 0.5
 		_apply_life()
-	var wanted := goals()
-	for layer: String in wanted:
-		_hold(layer, wanted[layer], delta)
+	var wanted := _levels()
+	for i in _loops.size():
+		if wanted[i] >= 0.002 or _loops[i] != null:
+			_hold(i, wanted[i], delta)
 	_place(delta)
 	_update_waves(delta)
 	_update_pebbles(delta)
@@ -546,8 +639,10 @@ func _process(delta: float) -> void:
 
 
 func _blend(t: float) -> void:
-	for i in _shares.size():
-		_shares[i] = lerpf(_shares[i], _shares_goal[i], t)
+	if _shares != _shares_goal:
+		for i in _shares.size():
+			_shares[i] = lerpf(_shares[i], _shares_goal[i], t)
+		_stirred = true
 	_sea = lerpf(_sea, _sea_goal, t)
 	_sea_way = _sea_way.lerp(_sea_way_goal, t)
 	_river = lerpf(_river, _river_goal, t)
@@ -587,16 +682,24 @@ func _update_hush(delta: float) -> void:
 	var shut := _calm < LIFE_BACK_S
 	_ambience.set_tension(maxf(_hush, LIFE_TENSION if shut else 0.0))
 	_far_calls = move_toward(_far_calls, 0.0 if shut else 1.0, delta / HUSH_S)
+	if AudioServer.bus_count != _bus_count:
+		_find_buses()
+	var far_db := linear_to_db(maxf(_far_calls, Mix.SILENT))
+	for index in _far_buses:
+		AudioServer.set_bus_volume_db(index, far_db)
+	AudioServer.set_bus_volume_db(_bed_bus, HUSH_BED_DB * _hush)
+	for index in _water_buses:
+		AudioServer.set_bus_volume_db(index, HUSH_WATER_DB * _hush)
+
+
+## Un bus né entre-temps a pu décaler les autres.
+func _find_buses() -> void:
+	_bus_count = AudioServer.bus_count
+	_far_buses = [AudioServer.get_bus_index(_ambience.NEAR)]
 	for i: int in _ambience.CALL_SLOTS:
-		_gain(StringName("WorldFauna%d" % i), linear_to_db(maxf(_far_calls, Mix.SILENT)))
-	_gain(_ambience.NEAR, linear_to_db(maxf(_far_calls, Mix.SILENT)))
-	_gain(_ambience.BED, HUSH_BED_DB * _hush)
-	_gain(SEA, HUSH_WATER_DB * _hush)
-	_gain(STREAM, HUSH_WATER_DB * _hush)
-
-
-static func _gain(bus: StringName, db: float) -> void:
-	AudioServer.set_bus_volume_db(AudioServer.get_bus_index(bus), db)
+		_far_buses.append(AudioServer.get_bus_index(StringName("WorldFauna%d" % i)))
+	_bed_bus = AudioServer.get_bus_index(_ambience.BED)
+	_water_buses = [AudioServer.get_bus_index(SEA), AudioServer.get_bus_index(STREAM)]
 
 
 ## Part de son niveau qu'un insecte ose, après un danger : deux essais, puis il reprend.
@@ -661,33 +764,36 @@ static func _glide_of(surface: String) -> String:
 
 
 ## Mène une boucle à son niveau ; éteinte, son lecteur est rendu.
-func _hold(layer: String, goal: float, delta: float) -> void:
-	var player: AudioStreamPlayer = _players.get(layer)
+func _hold(rank: int, goal: float, delta: float) -> void:
+	var player := _loops[rank]
 	if player == null:
 		if goal < 0.002:
 			return
+		var layer := NAMES[rank]
 		var stream := _bank.fetch(_sound(layer))
 		if stream == null:
 			return
 		var bus: StringName = _ambience.BED
-		if layer == "houle":
-			bus = SEA
-		elif RIVERS.has(layer):
-			bus = STREAM
-		elif GLIDES.has(layer):
+		if rank >= GLIDE:
 			bus = _ambience.MOVES
+		elif rank >= RIVER:
+			bus = STREAM
+		elif rank == SWELL:
+			bus = SEA
 		player = Mix.loop(self, stream, bus)
 		_players[layer] = player
+		_loops[rank] = player
 	var speed := 3.0 if _held else 1.6
-	if GLIDES.has(layer):
+	if rank >= GLIDE:
 		speed = GLIDE_IN if goal > db_to_linear(player.volume_db) else GLIDE_OUT
-	elif INSECTS.has(layer) and _calm < INF:
+	elif (rank == CICADAS or rank == HOPPERS) and _calm < INF:
 		speed = CHORUS_IN if goal > db_to_linear(player.volume_db) else CHORUS_OUT
 	Mix.glide(player, goal, delta, speed)
 	if goal < 0.002 and db_to_linear(player.volume_db) < 0.001:
 		player.stop()
 		player.queue_free()
-		_players.erase(layer)
+		_players.erase(NAMES[rank])
+		_loops[rank] = null
 
 
 ## Chaque eau vient de son côté, et perd ses aigus avec la distance.

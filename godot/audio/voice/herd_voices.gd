@@ -34,12 +34,13 @@ const Render := preload("res://audio/voice/herd_render.gd")
 const Mix := preload("res://audio/ambience/ambience_mix.gd")
 const Buses := preload("res://audio/sound_buses.gd")
 const Conductor := preload("res://audio/music/conductor.gd")
+const Members := preload("res://audio/voice/herd_members.gd")
 
 ## `core_sim::herds::Posture`.
 const GRAZE := 0
-const WATCH := 1
+const WATCH := Members.WATCH
 const WALK := 2
-const FLEE := 3
+const FLEE := Members.FLEE
 const THREATEN := 4
 const CHARGE := 5
 ## Une carcasse reste dans les fiches : elle ne compte plus dans son groupe.
@@ -111,18 +112,31 @@ const GROUP_M := 40.0
 var _rng := RandomNumberGenerator.new()
 var _world_seed := 0
 var _time := 0.0
-## numéro -> {seed, mass_kg, reach, body, form, temperament, kinds, near, bank}. `kinds` : les voix
-## rendues ou demandées ; `near` : une de ses bêtes a été à portée de morsure ; `bank` :
-## {appel -> [AudioStreamWAV]}, partagé avec les fils, sous `_mutex`.
+## numéro -> {seed, mass_kg, reach, body, form, temperament, kinds, bank}. `kinds` : les voix
+## rendues ou demandées ; `bank` : {appel -> [AudioStreamWAV]}, partagé avec les fils, sous
+## `_mutex`.
 var _species := {}
+## Espèces dont aucune bête n'a encore été à portée de morsure : numéro -> vrai.
+var _far := {}
 ## Voix à calculer, {known, kind, turn}, et fils au travail : sous `_mutex` aussi.
 var _jobs: Array[Dictionary] = []
 var _builders := 0
 var _mutex := Mutex.new()
 var _tasks: Array[int] = []
 var _cancelled := false
+## id -> Beast.
 var _beasts := {}
+## Clé de groupe -> Crowd, et clé -> {contact_at : heure du prochain contact}.
+var _crowds := {}
 var _groups := {}
+## Groupes de l'image, dans l'ordre où leur première bête vivante se présente.
+var _awake: Array[Members.Crowd] = []
+## Bêtes de l'image, dans l'ordre des fiches ; `_stale` : à relire en entier.
+var _row: Array[Members.Beast] = []
+var _stale := true
+var _frame := 0
+## Faux quand aucune voix ne sonne ni ne s'en va : rien à suivre.
+var _sounding := false
 ## Appels à venir : {at, kind, id, group}.
 var _queue: Array[Dictionary] = []
 var _slots: Array[Dictionary] = []
@@ -131,7 +145,8 @@ var _last := {}
 ## Tirage à part, pour choisir la prise d'une réponse. Un appel ordinaire qu'une réponse fait taire
 ## ne tire pas la sienne : les tirages suivants en sont décalés.
 var _reply_rng := RandomNumberGenerator.new()
-## id -> instant de la dernière plaie ; id -> instant de la mort ; id -> dernière fiche.
+## id -> instant de la dernière plaie ; id -> instant de la mort ; id -> Beast sortie des
+## fiches.
 var _wounds := {}
 var _dead := {}
 var _gone := {}
@@ -192,9 +207,9 @@ func species(number: int, entry: Dictionary) -> void:
 		"form": Form.draw(own, body),
 		"kinds": none,
 		"temperament": int(entry.get("temperament", -1)),
-		"near": false,
 		"bank": {},
 	}
+	_far[number] = true
 	_want(number, kinds_of(entry))
 
 
@@ -290,18 +305,23 @@ func _is_made(number: int, among: Array[String]) -> bool:
 func follow(
 	delta: float, orders: Array[Dictionary], bodies: Dictionary, listener: Transform3D, night: float
 ) -> void:
+	var was := _time
 	_time += delta
 	for call in _queue:
 		if call.has("after"):
 			call["at"] = _time + call["after"]
 			call.erase("after")
-	var members := _read(orders, bodies)
-	_prepare_near(bodies, listener)
-	for key: Variant in members:
-		_watch_group(key, members[key], bodies, night)
-	for key: Variant in _groups.keys():
-		if not members.has(key):
-			_groups.erase(key)
+	if not _is_same(orders, bodies):
+		_read(orders, bodies)
+	_forget_old()
+	_prepare_near(listener)
+	for crowd in _awake:
+		_watch_group(crowd, orders, _time - was, night)
+	if _crowds.size() > _awake.size():
+		for key: Variant in _crowds.keys():
+			if _crowds[key].seen != _frame:
+				_crowds.erase(key)
+				_groups.erase(key)
 	_speak(bodies, listener)
 	_carry(delta, bodies, listener)
 
@@ -311,18 +331,22 @@ func moved(by: Vector3) -> void:
 		slot["at"] -= by
 		if not slot["next"].is_empty():
 			slot["next"]["at"] -= by
-	for beast: Dictionary in _beasts.values() + _gone.values():
-		beast["at"] -= by
+	for beast: Members.Beast in _beasts.values() + _gone.values():
+		beast.at -= by
 
 
 ## Voyage : les voix s'éteignent en fondu ; les espèces déjà calculées sont gardées.
 func clear() -> void:
 	_queue.clear()
 	_groups.clear()
+	_crowds.clear()
+	_awake.clear()
+	_stale = true
 	_beasts.clear()
 	_gone.clear()
 	_wounds.clear()
 	_dead.clear()
+	_sounding = true
 	for slot in _slots:
 		slot["leaving"] = true
 		slot["next"] = {}
@@ -349,6 +373,7 @@ func bitten(by: int, on: int, issue: int) -> void:
 			_silence(on)
 			_reply(on, Reply.DEATH)
 			_dead[on] = _time
+			_stale = true
 			_wounds.erase(on)
 
 
@@ -367,9 +392,9 @@ func answer(id: int, issue: StringName, gap: int = 0, wear: float = 0.0) -> void
 
 func _reply(id: int, kind: String, soft: float = 0.0) -> void:
 	var beast := _known(id)
-	if beast.is_empty() or _dead.has(id) or not _species.has(beast["species"]):
+	if beast == null or _dead.has(id) or not _species.has(beast.species):
 		return
-	if kind not in replies_of(_species[beast["species"]]["temperament"]):
+	if kind not in replies_of(_species[beast.species]["temperament"]):
 		return
 	# Deux gueules dans la même image : l'effort n'efface pas le cri de blessée.
 	var lighter := (KINDS + Reply.KINDS).filter(
@@ -392,8 +417,8 @@ func _silence(id: int) -> void:
 	_hush([id], KINDS + Reply.KINDS)
 
 
-func _known(id: int) -> Dictionary:
-	return _beasts.get(id, _gone.get(id, {}))
+func _known(id: int) -> Members.Beast:
+	return _beasts.get(id, _gone.get(id))
 
 
 ## Voix qui sonnent, pour les preuves.
@@ -437,14 +462,16 @@ static func _turn(kind: String) -> int:
 
 
 ## Les voix de la morsure, dès qu'une bête de l'espèce est assez près.
-func _prepare_near(bodies: Dictionary, listener: Transform3D) -> void:
-	for id: int in _beasts:
-		var number: int = _beasts[id]["species"]
-		if not _species.has(number) or _species[number]["near"] or not bodies.has(id):
+func _prepare_near(listener: Transform3D) -> void:
+	if _far.is_empty():
+		return
+	var ear := listener.origin
+	for beast: Members.Beast in _beasts.values():
+		if not beast.here or beast.posture == DOWN or not _far.has(beast.species):
 			continue
-		if _beasts[id]["posture"] != DOWN and listener.origin.distance_to(bodies[id]) < PREPARE_M:
-			_species[number]["near"] = true
-			_want(number, _replies(number, true))
+		if ear.distance_to(beast.at) < PREPARE_M:
+			_far.erase(beast.species)
+			_want(beast.species, _replies(beast.species, true))
 
 
 ## Un fil : la voix la plus pressée, puis la suivante, jusqu'à la dernière.
@@ -487,170 +514,225 @@ func _takes(known: Dictionary, kind: String) -> Array[AudioStreamWAV]:
 # --- Ce que disent les fiches ---
 
 
-## Met à jour chaque bête et rend les groupes : clé -> ids.
-func _read(orders: Array[Dictionary], bodies: Dictionary) -> Dictionary:
-	var members := {}
-	var seen := {}
+## Vrai si ces fiches disent la même chose qu'à l'image d'avant : mêmes bêtes, dans le même ordre,
+## mêmes groupes, postures et regards, mêmes corps. Seules les places ont pu changer, et elles sont
+## relues ici. C'est le cas de presque toutes les images : les comptes des groupes tiennent alors.
+func _is_same(orders: Array[Dictionary], bodies: Dictionary) -> bool:
+	if _stale or orders.size() != _row.size():
+		return false
+	var i := 0
+	for order in orders:
+		var beast := _row[i]
+		i += 1
+		var id: int = order["id"]
+		var at: Variant = bodies.get(id)
+		if id != beast.id or order["posture"] != beast.posture or (at != null) != beast.here:
+			return false
+		if beast.here:
+			beast.at = at
+		var key: Variant = order.get("group")
+		var wary: Variant = order.get("wary")
+		if key != null and not is_same(key, beast.group) or wary != beast.wary:
+			return false
+		if wary == null and (order.get("gaze") != null) != beast.told:
+			return false
+	return true
+
+
+## Met à jour chaque bête, et compte chaque groupe : `_awake`.
+func _read(orders: Array[Dictionary], bodies: Dictionary) -> void:
+	_frame += 1
+	_awake.clear()
+	_row.clear()
+	_stale = false
 	for order in orders:
 		var id: int = order["id"]
-		seen[id] = true
 		var posture: int = order["posture"]
-		var fresh := not _beasts.has(id)
-		if fresh:
-			_beasts[id] = {
-				"posture": posture,
-				"since": -INF,
-				"threat_at": -INF,
-				"species": int(order["species"]),
-				"at": Vector3.ZERO,
-				"group": null,
-			}
-		var beast: Dictionary = _beasts[id]
-		var was: int = beast["posture"]
-		if posture != was:
-			beast["since"] = _time
-		beast["posture"] = posture
-		beast["seed"] = int(order.get("seed", id))
-		beast["gaze"] = order.get("gaze")
-		beast["mm"] = order.get("at")
-		beast["wary"] = order.get("wary")
-		if bodies.has(id):
-			beast["at"] = bodies[id]
-			beast["placed"] = true
-		var pressing := _is_pressing(posture)
-		var pressed := not fresh and _is_pressing(was)
-		if (
-			pressing
-			and not pressed
-			and not _dead.has(id)
-			and _time - beast["threat_at"] > THREAT_EVERY_S
-		):
-			beast["threat_at"] = _time
-			_call(0.0, THREAT, id)
+		var beast: Members.Beast = _beasts.get(id)
+		if beast == null:
+			beast = Members.Beast.new(order)
+			_beasts[id] = beast
+		_row.append(beast)
+		beast.seen = _frame
+		var at: Variant = bodies.get(id)
+		beast.here = at != null
+		if beast.here:
+			beast.at = at
+			beast.placed = true
+		var dead := _dead.has(id)
+		var was := beast.posture
+		if posture != was or beast.fresh:
+			_turn_to(beast, posture, dead)
+		beast.wary = order.get("wary")
+		beast.told = order.get("gaze") != null
 		var key: Variant = order.get("group")
-		if key == null:
-			key = _cluster(id, beast, bodies)
-		beast["group"] = key
-		if posture == DOWN or _dead.has(id):
+		beast.group = _cluster(beast) if key == null else key
+		if posture == DOWN or dead:
+			beast.crowd = null
 			# Tombée sans morsure annoncée : elle se tait aussi.
-			if was != DOWN and not _dead.has(id):
+			if was != DOWN and not dead:
 				_silence(id)
 			continue
-		if not members.has(key):
-			members[key] = []
-		members[key].append(id)
+		_count(beast)
+	_let_go()
+
+
+## Une bête vivante de plus dans son groupe.
+func _count(beast: Members.Beast) -> void:
+	var crowd: Members.Crowd = _crowds.get(beast.group)
+	if crowd == null:
+		crowd = Members.Crowd.new()
+		crowd.key = beast.group
+		_crowds[crowd.key] = crowd
+	if crowd.seen != _frame:
+		crowd.restart(_frame)
+		_awake.append(crowd)
+	crowd.add(beast)
+
+
+## Une posture neuve. Celle d'une bête inconnue l'est aussi : elle peut arriver en menaçant.
+func _turn_to(beast: Members.Beast, posture: int, dead: bool) -> void:
+	var pressed := not beast.fresh and _is_pressing(beast.posture)
+	if posture != beast.posture:
+		beast.since = _time
+		beast.posture = posture
+	beast.fresh = false
+	if not _is_pressing(posture) or pressed or dead:
+		return
+	if _time - beast.threat_at > THREAT_EVERY_S:
+		beast.threat_at = _time
+		_call(0.0, THREAT, beast.id)
+
+
+## Les bêtes sorties des fiches : gardées un moment si elles ont eu un corps.
+func _let_go() -> void:
 	for id: int in _beasts.keys():
-		if not seen.has(id):
-			if _beasts[id].has("placed"):
-				_gone[id] = _beasts[id]
-				_gone[id]["left"] = _time
-			_beasts.erase(id)
-	for id: int in _gone.keys():
-		if _time - float(_gone[id]["left"]) > GONE_S:
-			_gone.erase(id)
-	for id: int in _wounds.keys():
-		if _time - float(_wounds[id]) > WOUND_S:
-			_wounds.erase(id)
-	for id: int in _dead.keys():
-		var lies: bool = _beasts.has(id) and _beasts[id]["posture"] == DOWN
-		if _time - float(_dead[id]) > GONE_S and not lies:
-			_dead.erase(id)
-	return members
+		var beast: Members.Beast = _beasts[id]
+		if beast.seen == _frame:
+			continue
+		if beast.placed:
+			beast.left = _time
+			_gone[id] = beast
+		_beasts.erase(id)
+
+
+## Départs, plaies et morts trop anciens.
+func _forget_old() -> void:
+	if not _gone.is_empty():
+		for id: int in _gone.keys():
+			if _time - float(_gone[id].left) > GONE_S:
+				_gone.erase(id)
+	if not _wounds.is_empty():
+		for id: int in _wounds.keys():
+			if _time - float(_wounds[id]) > WOUND_S:
+				_wounds.erase(id)
+	if not _dead.is_empty():
+		for id: int in _dead.keys():
+			var lies: bool = _beasts.has(id) and _beasts[id].posture == DOWN
+			if _time - float(_dead[id]) > GONE_S and not lies:
+				_dead.erase(id)
+				_stale = true
 
 
 ## Sans `group` : rejoint le groupe d'une voisine de son espèce, et y reste.
-func _cluster(id: int, beast: Dictionary, bodies: Dictionary) -> Variant:
-	if beast["group"] != null:
-		return beast["group"]
-	for other: int in _beasts:
-		var near: Dictionary = _beasts[other]
-		if other == id or near["group"] == null or near["species"] != beast["species"]:
+func _cluster(beast: Members.Beast) -> Variant:
+	if beast.group != null:
+		return beast.group
+	for near: Members.Beast in _beasts.values():
+		if near == beast or near.group == null or near.species != beast.species:
 			continue
-		if not bodies.has(id) or near["at"].distance_to(beast["at"]) < GROUP_M:
-			return near["group"]
-	return "alone %d" % id
+		if not beast.here or near.at.distance_to(beast.at) < GROUP_M:
+			return near.group
+	return "alone %d" % beast.id
 
 
 ## La part du groupe qui fixe quelque chose. Avec `wary` dans les fiches, c'est dit : on compte.
-## Sinon : Au calme une tête au moins est levée et elles se
-## relaient : chacune regarde alors à `LOOKOUT_M` devant elle, au hasard. Une alerte, elle, tourne
-## les têtes vers le joueur. Sans aucun `gaze`, seules comptent les têtes levées à l'instant.
-func _attention(ids: Array) -> int:
-	if ids.any(func(id: int) -> bool: return _beasts[id]["wary"] != null):
-		return ids.filter(func(id: int) -> bool: return _beasts[id]["wary"] == true).size()
-	var told := ids.any(func(id: int) -> bool: return _beasts[id]["gaze"] != null)
+## Sinon : au calme une tête au moins est levée et elles se relaient, chacune regarde alors à
+## `LOOKOUT_M` devant elle, au hasard. Une alerte, elle, tourne les têtes vers le joueur. Sans aucun
+## `gaze`, seules comptent les têtes levées à l'instant.
+func _attention(crowd: Members.Crowd, orders: Array[Dictionary]) -> int:
+	if crowd.minded or crowd.watching == 0:
+		return crowd.wary
 	var count := 0
-	for id: int in ids:
-		var beast: Dictionary = _beasts[id]
-		if beast["posture"] != WATCH:
+	for order in orders:
+		var beast: Members.Beast = _beasts[order["id"]]
+		if beast.crowd != crowd or beast.posture != WATCH:
 			continue
-		if not told:
-			count += int(_time - float(beast["since"]) < ONSET_S)
-		elif beast["gaze"] != null and beast["mm"] != null:
-			var far := Vector2(beast["gaze"] - beast["mm"]).length() / 1000.0
+		var gaze: Variant = order.get("gaze")
+		var at: Variant = order.get("at")
+		if not crowd.told:
+			count += int(_time - beast.since < ONSET_S)
+		elif gaze != null and at != null:
+			var far := Vector2(gaze - at).length() / 1000.0
 			count += int(absf(far - LOOKOUT_M) > LOOKOUT_SLACK_M)
 	return count
 
 
-func _watch_group(key: Variant, ids: Array, bodies: Dictionary, night: float) -> void:
-	var fleeing := ids.filter(func(id: int) -> bool: return _beasts[id]["posture"] == FLEE)
-	var attentive := _attention(ids)
+func _watch_group(
+	crowd: Members.Crowd, orders: Array[Dictionary], step: float, night: float
+) -> void:
+	var fleeing := crowd.fleeing > 0
+	var attentive := _attention(crowd, orders)
 	# Sans regard pour trancher, il faut tout le groupe.
-	var told := ids.any(
-		func(id: int) -> bool: return _beasts[id]["gaze"] != null or _beasts[id]["wary"] != null
+	var most := (
+		crowd.size > 1
+		and attentive * 2 > (crowd.size if crowd.told or crowd.minded else crowd.size * 2 - 1)
 	)
-	var most: bool = ids.size() > 1 and attentive * 2 > (ids.size() if told else ids.size() * 2 - 1)
-	if not _groups.has(key):
+	if crowd.touch.is_empty():
 		# Un groupe qui s'éveille déjà en alerte ou en fuite ne crie pas.
-		_groups[key] = {
-			"alert_armed": not most,
-			"alert_at": -INF,
-			"held": 0.0,
-			"loose": 0.0,
-			"flight_armed": fleeing.is_empty(),
-			"fled_at": -INF,
-			"contact_at": _time + _rng.randf_range(4.0, CONTACT_EVERY.y),
-			"was": _time,
-		}
-	var group: Dictionary = _groups[key]
-	var step: float = _time - group["was"]
-	group["was"] = _time
-	var posed := ids.filter(func(id: int) -> bool: return bodies.has(id))
-	if not fleeing.is_empty():
-		group["fled_at"] = _time
-		var running := fleeing.filter(func(id: int) -> bool: return bodies.has(id))
-		if group["flight_armed"] and not running.is_empty():
-			group["flight_armed"] = false
-			_hush(ids, [ALERT, CONTACT])
-			var wait := 0.0
-			for i in mini(clampi(1 + ids.size() / 3, 1, 3), running.size()):
-				var pick: int = running.pop_at(_rng.randi_range(0, running.size() - 1))
-				_call(wait, FLIGHT, pick)
-				wait += _rng.randf_range(0.22, 0.5)
-	elif _time - float(group["fled_at"]) > FLIGHT_REARM_S:
-		group["flight_armed"] = true
+		crowd.alert_armed = not most
+		crowd.flight_armed = not fleeing
+		crowd.touch["contact_at"] = _time + _rng.randf_range(4.0, CONTACT_EVERY.y)
+		_groups[crowd.key] = crowd.touch
+		step = 0.0
+	var due: bool = _time >= crowd.touch["contact_at"]
+	# Au calme depuis longtemps, tout réarmé, rien à dire : l'ordinaire.
+	if not (most or fleeing or due or crowd.held > 0.0):
+		if crowd.alert_armed and crowd.flight_armed:
+			return
+	if fleeing:
+		crowd.fled_at = _time
+		if crowd.flight_armed and crowd.running > 0:
+			_take_flight(crowd)
+	elif _time - crowd.fled_at > FLIGHT_REARM_S:
+		crowd.flight_armed = true
 	# Alerte : une par groupe, sur la majorité, avec de la mémoire.
-	group["held"] = group["held"] + step if most else 0.0
-	group["loose"] = 0.0 if most else group["loose"] + step
-	if group["loose"] > ALERT_REARM_S:
-		group["alert_armed"] = true
-	var calm: bool = fleeing.is_empty() and _time - float(group["fled_at"]) > FLIGHT_REARM_S
-	if most and group["held"] >= ALERT_HOLD_S and group["alert_armed"]:
-		group["alert_armed"] = false
-		var fresh: bool = _time - float(group["alert_at"]) > ALERT_EVERY_S
-		if calm and fresh and not posed.is_empty():
-			group["alert_at"] = _time
-			_call(0.0, ALERT, posed[_rng.randi_range(0, posed.size() - 1)])
-	_keep_touch(group, ids, posed, calm and not most, night)
+	crowd.held = crowd.held + step if most else 0.0
+	crowd.loose = 0.0 if most else crowd.loose + step
+	if crowd.loose > ALERT_REARM_S:
+		crowd.alert_armed = true
+	var calm := not fleeing and _time - crowd.fled_at > FLIGHT_REARM_S
+	if most and crowd.held >= ALERT_HOLD_S and crowd.alert_armed:
+		crowd.alert_armed = false
+		if calm and _time - crowd.alert_at > ALERT_EVERY_S:
+			var posed := crowd.posed(_row)
+			if not posed.is_empty():
+				crowd.alert_at = _time
+				_call(0.0, ALERT, posed[_rng.randi_range(0, posed.size() - 1)])
+	if due:
+		_keep_touch(crowd, calm and not most, night)
+
+
+## Le départ : une à trois voix, l'une après l'autre.
+func _take_flight(crowd: Members.Crowd) -> void:
+	var running := crowd.posed(_row).filter(
+		func(id: int) -> bool: return _beasts[id].posture == FLEE
+	)
+	crowd.flight_armed = false
+	_hush(crowd.ids(_row), [ALERT, CONTACT])
+	var wait := 0.0
+	for i in mini(clampi(1 + crowd.size / 3, 1, 3), running.size()):
+		var pick: int = running.pop_at(_rng.randi_range(0, running.size() - 1))
+		_call(wait, FLIGHT, pick)
+		wait += _rng.randf_range(0.22, 0.5)
 
 
 ## Au calme, un contact de loin en loin, parfois une réponse.
-func _keep_touch(group: Dictionary, ids: Array, posed: Array, calm: bool, night: float) -> void:
-	if _time < float(group["contact_at"]):
-		return
+func _keep_touch(crowd: Members.Crowd, calm: bool, night: float) -> void:
 	var spacing := lerpf(1.0, NIGHT_SPACING, clampf(night, 0.0, 1.0))
-	group["contact_at"] = _time + _rng.randf_range(CONTACT_EVERY.x, CONTACT_EVERY.y) * spacing
-	var quiet := ids.all(func(id: int) -> bool: return _beasts[id]["posture"] <= WALK)
+	crowd.touch["contact_at"] = _time + _rng.randf_range(CONTACT_EVERY.x, CONTACT_EVERY.y) * spacing
+	var quiet := crowd.ids(_row).all(func(id: int) -> bool: return _beasts[id].posture <= WALK)
+	var posed := crowd.posed(_row)
 	if not calm or not quiet or posed.is_empty():
 		return
 	var first: int = posed[_rng.randi_range(0, posed.size() - 1)]
@@ -677,6 +759,8 @@ func _hush(ids: Array, kinds: Array) -> void:
 
 ## Lance les appels dus, la menace d'abord.
 func _speak(bodies: Dictionary, listener: Transform3D) -> void:
+	if _queue.is_empty():
+		return
 	var due := _queue.filter(func(call: Dictionary) -> bool: return call["at"] <= _time)
 	if due.is_empty():
 		return
@@ -689,18 +773,18 @@ func _speak(bodies: Dictionary, listener: Transform3D) -> void:
 		var id: int = call["id"]
 		var kind: String = call["kind"]
 		var beast := _known(id)
-		if kind != Reply.DEATH and (_dead.has(id) or beast.get("posture") == DOWN):
+		if kind != Reply.DEATH and (_dead.has(id) or beast != null and beast.posture == DOWN):
 			continue
 		if _is_awaited(id, kind, _queue + due.slice(i + 1)):
 			if _may_wait(call, beast):
 				_queue.append(call)
 			continue
 		# Une bête tuée quitte les fiches : son dernier souffle sonne là où elle était.
-		var last_breath: bool = kind == Reply.DEATH and beast.has("placed")
+		var last_breath: bool = kind == Reply.DEATH and beast != null and beast.placed
 		if not last_breath and (not _beasts.has(id) or not bodies.has(id)):
 			continue
-		var number: int = beast["species"]
-		var at: Vector3 = bodies.get(id, beast["at"])
+		var number := beast.species
+		var at: Vector3 = bodies.get(id, beast.at)
 		if not _species.has(number) or listener.origin.distance_to(at) >= _species[number]["reach"]:
 			continue
 		var stream := _pick(number, kind)
@@ -710,7 +794,7 @@ func _speak(bodies: Dictionary, listener: Transform3D) -> void:
 		if slot.is_empty():
 			continue
 		var next := {"stream": stream, "kind": kind, "id": id, "species": number, "at": at}
-		next["seed"] = beast.get("seed", id)
+		next["seed"] = beast.own
 		next["soft"] = call.get("soft", 0.0)
 		next["due"] = call["at"]
 		if slot["player"].playing:
@@ -744,10 +828,10 @@ func _is_awaited(id: int, kind: String, coming: Array[Dictionary]) -> bool:
 
 ## Une annonce garde son heure et attend la fin d'une voix de morsure : sans elle, la bête mordue
 ## chargerait en silence. Le grondement tombe si la bête a changé d'avis.
-func _may_wait(call: Dictionary, beast: Dictionary) -> bool:
-	if _time - float(call["at"]) > LATE_MOST_S or beast.is_empty():
+func _may_wait(call: Dictionary, beast: Members.Beast) -> bool:
+	if _time - float(call["at"]) > LATE_MOST_S or beast == null:
 		return false
-	return call["kind"] == Reply.CHARGE or call["kind"] == THREAT and _is_pressing(beast["posture"])
+	return call["kind"] == Reply.CHARGE or call["kind"] == THREAT and _is_pressing(beast.posture)
 
 
 static func _is_pressing(posture: int) -> bool:
@@ -850,9 +934,11 @@ func _start(slot: Dictionary, next: Dictionary, listener: Transform3D) -> void:
 		slot[key] = next[key]
 	slot["leaving"] = false
 	slot["next"] = {}
+	_sounding = true
 	var player: AudioStreamPlayer = slot["player"]
 	player.stream = next["stream"]
-	var own := posmod(hash(_beasts.get(next["id"], next).get("seed", next["id"])), 1000)
+	var beast: Members.Beast = _beasts.get(next["id"])
+	var own := posmod(hash(next["seed"] if beast == null else beast.own), 1000)
 	player.pitch_scale = 0.96 + 0.00008 * own
 	_place(slot, listener, 1.0)
 	player.volume_db = slot["gain"]
@@ -869,6 +955,9 @@ func _start(slot: Dictionary, next: Dictionary, listener: Transform3D) -> void:
 
 ## Suit la bête, et mène chaque voix qui s'en va jusqu'au silence.
 func _carry(delta: float, bodies: Dictionary, listener: Transform3D) -> void:
+	if not _sounding:
+		return
+	_sounding = false
 	for slot in _slots:
 		var player: AudioStreamPlayer = slot["player"]
 		var id: int = slot["id"]
@@ -886,6 +975,7 @@ func _carry(delta: float, bodies: Dictionary, listener: Transform3D) -> void:
 				slot["leaving"] = false
 				if not slot["next"].is_empty():
 					_start(slot, slot["next"], listener)
+		_sounding = _sounding or player.playing or slot["leaving"]
 
 
 ## Plus faible et plus sourde au loin, du côté de la bête.

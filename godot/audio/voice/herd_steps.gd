@@ -115,12 +115,49 @@ const ALL := &"WorldHerdSteps"
 ## Fondu (dB/s) des sons coupés par un voyage : assez vite pour se taire, assez peu pour ne pas
 ## claquer.
 const RAMP_DB_S := 300.0
+## Masses dont la loi reste calculée ; au-delà, on repart de zéro.
+const LAWS := 64
+
+
+## Une voix : son bus (coupure, côté), un lecteur pour le frottement et un pour le coup sourd.
+class Slot:
+	var scuff: AudioStreamPlayer
+	var thud: AudioStreamPlayer
+	var filter: AudioEffectLowPassFilter
+	var pan: AudioEffectPanner
+	var at := Vector3.ZERO
+	var db := -80.0
+	var since := 0.0
+	var leaving := false
+	## Coupure de près (Hz) et portée (m) de ce qui sonne.
+	var top := 0.0
+	var reach := 0.0
+
+	func is_playing() -> bool:
+		return scuff.playing or thud.playing
+
+
+## Une bête suivie : son corps, le squelette écouté, et l'heure où ses pas sonnent.
+class Walker:
+	var id := 0
+	var body: Node3D
+	var rig: RefCounted
+	var quiet_until := 0.0
+
+
+## Ce qui ne dépend que de la masse : `World.step_law` et `reach_of`.
+class Law:
+	var pitch: float
+	var scuff: float
+	var thud: float
+	var reach: Vector2
+
 
 var _ambience: Node
 var _surface: Callable
 var _rng := RandomNumberGenerator.new()
 var _time := 0.0
-## id -> {body, rig : numéro du squelette écouté, quiet_until}.
+## id -> Walker.
 var _bodies := {}
 ## id -> {patte -> [Vector4(place, heure)]} : derniers contacts.
 var _spots := {}
@@ -130,10 +167,26 @@ var _sweep_at := 0.0
 ## Ce qui reste d'un cri qui presse (s), et sa crête la plus haute.
 var _call_left := 0.0
 var _call_db := -80.0
+## Faux quand les pas sont revenus à leur niveau et qu'aucun cri ne presse.
+var _yielding := true
 ## Contacts de l'image, dans l'ordre où ils arrivent : {id, at, mass, effort, paw}.
 var _queue: Array[Dictionary] = []
-var _slots: Array[Dictionary] = []
-var _roll_slots: Array[Dictionary] = []
+var _slots: Array[Slot] = []
+var _roll_slots: Array[Slot] = []
+## Les deux ensemble.
+var _all_slots: Array[Slot] = []
+## Faux quand aucune voix ne sonne ; quand aucune ne s'éteint en fondu.
+var _sounding := false
+var _leaving := false
+## masse (kg) -> Law.
+var _laws := {}
+## Sol -> ses variantes, et le coup sourd, une fois que la banque les a rendus.
+var _takes := {}
+var _thud: AudioStreamWAV
+## Pluie de l'image, part de distance laissée, et ce que l'averse couvre déjà (`RainCover`).
+var _rain := 0.0
+var _rain_share := 1.0
+var _rain_given := 0.0
 ## Énergie des contacts pas encore fondus en un grain ; voir `_gather`.
 var _roll := {}
 var _roll_due := 0.0
@@ -163,45 +216,44 @@ func setup(ambience: Node, surface: Callable) -> void:
 		_slots.append(_new_slot(StringName(BUS % i)))
 	for i in ROLL_SLOTS:
 		_roll_slots.append(_new_slot(StringName(ROLL_BUS % i)))
+	_all_slots = _slots + _roll_slots
 
 
-## Une voix : son bus (coupure, côté), un lecteur pour le frottement et un pour le coup sourd.
-func _new_slot(bus: StringName) -> Dictionary:
-	var filter := Mix.bus(bus)
+func _new_slot(bus: StringName) -> Slot:
+	var slot := Slot.new()
+	slot.filter = Mix.bus(bus)
 	var index := AudioServer.get_bus_index(bus)
 	AudioServer.set_bus_send(index, ALL)
 	if AudioServer.get_bus_effect_count(index) < 2:
 		AudioServer.add_bus_effect(index, AudioEffectPanner.new())
-	var players: Array[AudioStreamPlayer] = []
-	for i in 2:
-		var player := AudioStreamPlayer.new()
-		player.bus = bus
-		add_child(player)
-		players.append(player)
-	return {
-		"scuff": players[0],
-		"thud": players[1],
-		"filter": filter,
-		"pan": AudioServer.get_bus_effect(index, 1),
-		"at": Vector3.ZERO,
-		"db": -80.0,
-		"since": 0.0,
-		"leaving": false,
-	}
+	slot.pan = AudioServer.get_bus_effect(index, 1)
+	slot.scuff = _new_player(bus)
+	slot.thud = _new_player(bus)
+	return slot
+
+
+func _new_player(bus: StringName) -> AudioStreamPlayer:
+	var player := AudioStreamPlayer.new()
+	player.bus = bus
+	add_child(player)
+	return player
 
 
 ## Une bête posée. Écoute son squelette une seule fois ; `move_to` en change et recopie le lien.
 func watch(id: int, body: Node3D) -> void:
 	forget(id)
-	_bodies[id] = {"body": body, "rig": 0, "quiet_until": 0.0}
-	_listen(id)
+	var walker := Walker.new()
+	walker.id = id
+	walker.body = body
+	_bodies[id] = walker
+	_listen(walker)
 
 
 ## Une bête retirée : plus aucun lien vers elle. Ses derniers sons finissent, ils ont eu lieu.
 func forget(id: int) -> void:
-	var known: Dictionary = _bodies.get(id, {})
-	if not known.is_empty() and is_instance_valid(known["body"]):
-		var rig: Variant = known["body"].get("rig")
+	var walker: Walker = _bodies.get(id)
+	if walker != null and is_instance_valid(walker.body):
+		var rig: Variant = walker.body.get(&"rig")
 		var link := _on_footfall.bind(id)
 		if rig != null and rig.footfall.is_connected(link):
 			rig.footfall.disconnect(link)
@@ -213,27 +265,26 @@ func forget(id: int) -> void:
 
 
 ## Un squelette neuf vient d'être posé ou recalé : il se tait un instant.
-func _listen(id: int) -> void:
-	var known: Dictionary = _bodies[id]
-	var rig: Variant = known["body"].get("rig")
-	if rig == null or known["rig"] == rig.get_instance_id():
+func _listen(walker: Walker) -> void:
+	var rig: Variant = walker.body.get(&"rig")
+	if rig == null or walker.rig == rig:
 		return
-	known["rig"] = rig.get_instance_id()
-	known["quiet_until"] = _time + SETTLE_S
-	_spots.erase(id)
-	var link := _on_footfall.bind(id)
+	walker.rig = rig
+	walker.quiet_until = _time + SETTLE_S
+	_spots.erase(walker.id)
+	var link := _on_footfall.bind(walker.id)
 	if not rig.footfall.is_connected(link):
 		rig.footfall.connect(link)
 
 
 func _on_footfall(at: Vector3, _normal: Vector3, _yaw: float, _radius: float, id: int) -> void:
-	var known: Dictionary = _bodies.get(id, {})
-	if known.is_empty() or not is_instance_valid(known["body"]):
+	var walker: Walker = _bodies.get(id)
+	if walker == null or not is_instance_valid(walker.body):
 		return
 	# Changé dans l'image même.
-	_listen(id)
-	var body: Node3D = known["body"]
-	if _time < known["quiet_until"] or not body.is_visible_in_tree():
+	_listen(walker)
+	var body := walker.body
+	if _time < walker.quiet_until or not body.is_visible_in_tree():
 		return
 	var able: RefCounted = body.motor
 	if able.air == body.Motor.Air.FLIGHT or able.flying or able.swimming or able.under:
@@ -279,9 +330,13 @@ func follow(delta: float, listener: Transform3D) -> void:
 	_time += delta
 	if _ambience == null:
 		return
-	for id: int in _bodies:
-		if is_instance_valid(_bodies[id]["body"]):
-			_listen(id)
+	for walker: Walker in _bodies.values():
+		if is_instance_valid(walker.body) and walker.body.get(&"rig") != walker.rig:
+			_listen(walker)
+	if _rain != _ambience._rain:
+		_rain = _ambience._rain
+		_rain_share = RainCover.share_of(_rain)
+		_rain_given = RainCover.given_of(_rain)
 	var fade := exp(-delta / CROWD_S)
 	_crowd *= fade
 	_crowd_peak *= fade
@@ -299,12 +354,17 @@ func follow(delta: float, listener: Transform3D) -> void:
 func _process(delta: float) -> void:
 	if _ambience == null:
 		return
-	_give_way(delta)
-	for slot in _slots + _roll_slots:
-		if not slot["leaving"]:
+	if _yielding:
+		_give_way(delta)
+	if not _leaving:
+		return
+	_leaving = false
+	for slot in _all_slots:
+		if not slot.leaving:
 			continue
-		for player: AudioStreamPlayer in [slot["scuff"], slot["thud"]]:
+		for player: AudioStreamPlayer in [slot.scuff, slot.thud]:
 			if player.playing:
+				_leaving = true
 				player.volume_db -= RAMP_DB_S * delta
 				if player.volume_db < -70.0:
 					player.stop()
@@ -326,8 +386,8 @@ func _sweep() -> void:
 
 
 func moved(by: Vector3) -> void:
-	for slot in _slots + _roll_slots:
-		slot["at"] -= by
+	for slot in _all_slots:
+		slot.at -= by
 	for step in _queue:
 		step["at"] -= by
 	for paws: Dictionary in _spots.values():
@@ -350,8 +410,9 @@ func clear() -> void:
 	_crowd = 0.0
 	_crowd_peak = 0.0
 	_call_left = 0.0
-	for slot in _slots + _roll_slots:
-		slot["leaving"] = true
+	_leaving = true
+	for slot in _all_slots:
+		slot.leaving = true
 
 
 # --- La loi ---
@@ -375,26 +436,52 @@ static func fall_db(metres: float, reach: float, per_decade: float) -> float:
 
 ## Niveaux (dB) du frottement (x) et du coup sourd (y) d'un contact à cette distance.
 static func levels(mass_kg: float, effort: float, metres: float) -> Vector2:
-	var law := World.step_law(mass_kg)
-	var reach := reach_of(mass_kg)
+	return _loud(_draw_law(mass_kg), effort, metres)
+
+
+static func _loud(law: Law, effort: float, metres: float) -> Vector2:
 	var soft := BASE_DB + SOFT_DB * (1.0 - effort)
 	return Vector2(
-		law[1] + soft + fall_db(metres, reach.x, SCUFF_FALL_DB),
-		law[2] + THUD_DB + soft + fall_db(metres, reach.y, THUD_FALL_DB)
+		law.scuff + soft + fall_db(metres, law.reach.x, SCUFF_FALL_DB),
+		law.thud + THUD_DB + soft + fall_db(metres, law.reach.y, THUD_FALL_DB)
 	)
 
 
-## `levels`, sous la pluie du moment.
-func _heard(mass_kg: float, effort: float, metres: float) -> Vector2:
-	var reach := reach_of(mass_kg)
-	var rain: float = _ambience._rain
+## `levels`, sous la pluie de l'image.
+func _heard(law: Law, effort: float, metres: float) -> Vector2:
+	var loud := _loud(law, effort, metres)
+	if _rain_share >= 1.0:
+		return loud
+	var reach := law.reach
 	return (
-		levels(mass_kg, effort, metres)
+		loud
 		+ Vector2(
-			RainCover.cover(rain, metres, reach.x, RainCover.SCUFF).x,
-			RainCover.cover(rain, metres, reach.y, RainCover.THUD).x
+			RainCover.gain_db(_rain_share, _rain_given, metres, reach.x, SCUFF_FALL_DB),
+			RainCover.gain_db(_rain_share, _rain_given, metres, reach.y, THUD_FALL_DB)
 		)
 	)
+
+
+static func _draw_law(mass_kg: float) -> Law:
+	var drawn := World.step_law(mass_kg)
+	var law := Law.new()
+	law.pitch = drawn[0]
+	law.scuff = drawn[1]
+	law.thud = drawn[2]
+	law.reach = reach_of(mass_kg)
+	return law
+
+
+## Une bête garde sa masse d'un pas à l'autre : sa loi ne se calcule qu'une fois.
+func _law_of(mass_kg: float) -> Law:
+	var law: Law = _laws.get(mass_kg)
+	if law != null:
+		return law
+	if _laws.size() >= LAWS:
+		_laws.clear()
+	law = _draw_law(mass_kg)
+	_laws[mass_kg] = law
+	return law
 
 
 static func _log10(value: float) -> float:
@@ -413,9 +500,16 @@ func _sound(listener: Transform3D) -> void:
 	var near: Array[Dictionary] = []
 	for step in _queue:
 		var away: float = listener.origin.distance_to(step["at"])
-		if _weigh(step, _heard(step["mass"], step["effort"], away)) >= HUSH_DB:
+		var law := _law_of(step["mass"])
+		# Au bout de la portée du grave, la plus longue, il ne reste rien à peser.
+		if away >= law.reach.y:
+			continue
+		step["law"] = law
+		if _weigh(step, _heard(law, step["effort"], away)) >= HUSH_DB:
 			near.append(step)
 	_queue.clear()
+	if near.is_empty():
+		return
 	near.sort_custom(_louder)
 	near = near.filter(_beat)
 	if near.is_empty():
@@ -426,9 +520,11 @@ func _sound(listener: Transform3D) -> void:
 		_crowd_peak = maxf(_crowd_peak, step["energy"])
 	var held := -CROWD_DB * _log10(maxf(_crowd / _crowd_peak / CROWD_FREE, 1.0))
 	for step in near:
-		var db := _weigh(step, step["loud"] + Vector2.ONE * held)
+		if held < 0.0:
+			_weigh(step, step["loud"] + Vector2.ONE * held)
+		var db: float = step["db"]
 		var slot := _free_slot(db)
-		if slot.is_empty():
+		if slot == null:
 			_gather(step)
 		else:
 			_strike(slot, step, db, listener)
@@ -441,8 +537,11 @@ static func _louder(a: Dictionary, b: Dictionary) -> bool:
 ## Donne ses niveaux à un contact, et rend leur somme (dB).
 static func _weigh(step: Dictionary, loud: Vector2) -> float:
 	step["loud"] = loud
-	step["energy"] = _energy(loud.x) + _energy(loud.y)
-	return 10.0 * _log10(step["energy"])
+	var energy := _energy(loud.x) + _energy(loud.y)
+	var db := 10.0 * _log10(energy)
+	step["energy"] = energy
+	step["db"] = db
+	return db
 
 
 ## Les deux freins du joueur (`World.footstep`), bête par bête : les contacts trop serrés comptent
@@ -462,27 +561,29 @@ func _beat(step: Dictionary) -> bool:
 		times.pop_front()
 	times.append(_time)
 	var extra := maxi(times.size() - World.STEP_CROWD, 0)
-	var brake := maxf(World.STEP_CROWD_DB * extra, World.STEP_CROWD_FLOOR_DB)
-	_weigh(step, step["loud"] + Vector2.ONE * brake)
+	if extra > 0:
+		var brake := maxf(World.STEP_CROWD_DB * extra, World.STEP_CROWD_FLOOR_DB)
+		_weigh(step, step["loud"] + Vector2.ONE * brake)
 	return true
 
 
-func _strike(slot: Dictionary, step: Dictionary, db: float, listener: Transform3D) -> void:
+func _strike(slot: Slot, step: Dictionary, db: float, listener: Transform3D) -> void:
 	var id: int = step["id"]
+	var law: Law = step["law"]
 	var own := 1.0 + OWN_PITCH * (posmod(hash(id), 201) / 100.0 - 1.0)
-	slot["top"] = World.MOVE_TOP_HZ * lerpf(SOFT_TOP, 1.0, step["effort"])
-	slot["reach"] = reach_of(step["mass"]).y
-	_play(slot, step, World.step_law(step["mass"])[0] * own, db, false, listener)
+	slot.top = World.MOVE_TOP_HZ * lerpf(SOFT_TOP, 1.0, step["effort"])
+	slot.reach = law.reach.y
+	_play(slot, step, law.pitch * own, db, false, listener)
 
 
-## Une voix libre, ou la plus éteinte si ce contact la domine ; vide sinon.
-func _free_slot(db: float) -> Dictionary:
-	var found := {}
+## Une voix libre, ou la plus éteinte si ce contact la domine ; nulle sinon.
+func _free_slot(db: float) -> Slot:
+	var found: Slot = null
 	var lowest := db - STEAL_DB
 	for slot in _slots:
-		if not (slot["scuff"].playing or slot["thud"].playing):
+		if not (slot.scuff.playing or slot.thud.playing):
 			return slot
-		var left: float = slot["db"] - DECAY_DB_S * (_time - slot["since"])
+		var left := slot.db - DECAY_DB_S * (_time - slot.since)
 		if left < lowest:
 			lowest = left
 			found = slot
@@ -517,43 +618,48 @@ func _sound_roll(listener: Transform3D) -> void:
 	)
 	loud += Vector2.ONE * ROLL_DB
 	var weight: float = made["weight"]
-	var mass := exp(float(made["mass"]) / weight)
+	var law := _draw_law(exp(float(made["mass"]) / weight))
 	var step := {"id": top["id"], "at": made["at"] / weight, "loud": loud}
 	var slot := _roll_slots[0]
 	for other in _roll_slots:
-		if not (other["scuff"].playing or other["thud"].playing):
+		if not other.is_playing():
 			slot = other
 			break
-		if other["since"] < slot["since"]:
+		if other.since < slot.since:
 			slot = other
-	slot["top"] = ROLL_HZ
-	slot["reach"] = reach_of(mass).y
+	slot.top = ROLL_HZ
+	slot.reach = law.reach.y
 	var db := 10.0 * _log10(_energy(loud.x) + _energy(loud.y))
-	_play(slot, step, World.step_law(mass)[0] * ROLL_PITCH, db, true, listener)
+	_play(slot, step, law.pitch * ROLL_PITCH, db, true, listener)
 
 
 ## Muet tant que la banque n'a pas le son. `step` : {id, at, loud}.
 func _play(
-	slot: Dictionary, step: Dictionary, pitch: float, db: float, rolled: bool, listener: Transform3D
+	slot: Slot, step: Dictionary, pitch: float, db: float, rolled: bool, listener: Transform3D
 ) -> void:
 	var at: Vector3 = step["at"]
 	var family := _family(at)
 	var variant := _variant(step["id"])
-	var scuff: AudioStreamWAV = _ambience._bank.fetch("%s_%d" % [family, variant])
+	var scuff := _take_of(family, variant)
 	var loud: Vector2 = step["loud"]
-	var thud: AudioStreamWAV = _ambience._bank.fetch("thud") if loud.y > HUSH_DB else null
+	var thud: AudioStreamWAV = null
+	if loud.y > HUSH_DB:
+		if _thud == null:
+			_thud = _ambience._bank.fetch("thud")
+		thud = _thud
 	if scuff == null and thud == null:
 		return
-	slot["at"] = at
-	slot["since"] = _time
-	slot["leaving"] = false
+	slot.at = at
+	slot.since = _time
+	slot.leaving = false
+	_sounding = true
 	_place(slot, listener)
 	var shift := _rng.randf_range(JITTER_DB.x, JITTER_DB.y)
-	slot["db"] = db + shift
+	slot.db = db + shift
 	var bent := pitch * _rng.randf_range(1.0 - JITTER_PITCH, 1.0 + JITTER_PITCH)
 	bent = minf(bent, World.STEP_MAX_PITCH)
-	_start(slot["scuff"], scuff, loud.x + shift, bent)
-	_start(slot["thud"], thud, loud.y + shift, bent)
+	_start(slot.scuff, scuff, loud.x + shift, bent)
+	_start(slot.thud, thud, loud.y + shift, bent)
 	heard.emit(step["id"], at, family, db + shift, rolled)
 
 
@@ -561,7 +667,8 @@ func _start(player: AudioStreamPlayer, stream: AudioStreamWAV, db: float, pitch:
 	player.stop()
 	if stream == null:
 		return
-	player.stream = stream
+	if player.stream != stream:
+		player.stream = stream
 	player.volume_db = db
 	player.pitch_scale = pitch
 	player.play()
@@ -577,6 +684,16 @@ func _family(at: Vector3) -> String:
 	if surface == "neige" and _ambience._snow_wet > 0.5:
 		surface = "neige_mouillee"
 	return extra.get(surface, surface)
+
+
+## Redemandé à la banque tant qu'elle ne l'a pas : un son rendu, lui, ne change plus.
+func _take_of(family: String, variant: int) -> AudioStreamWAV:
+	var takes: Array = _takes.get_or_add(family, [])
+	if takes.is_empty():
+		takes.resize(World.STEP_VARIANTS)
+	if takes[variant] == null:
+		takes[variant] = _ambience._bank.fetch("%s_%d" % [family, variant])
+	return takes[variant]
 
 
 ## Ni la dernière de cette bête, ni la dernière entendue.
@@ -598,6 +715,7 @@ func make_way(kind: String, _id: int, _species: int) -> void:
 		if _call_left <= 0.0:
 			_call_db = -80.0
 		_call_left = CALL_S
+		_yielding = true
 
 
 ## Le genre du cri décide (`make_way`), ce qui sonne vraiment sur le bus des voix dose.
@@ -615,23 +733,29 @@ func _give_way(delta: float) -> void:
 	var index := AudioServer.get_bus_index(ALL)
 	var now := AudioServer.get_bus_volume_db(index)
 	var pace := YIELD_DB_S if goal < now else RETURN_DB_S
-	AudioServer.set_bus_volume_db(index, move_toward(now, goal, pace * delta))
+	var next := move_toward(now, goal, pace * delta)
+	AudioServer.set_bus_volume_db(index, next)
+	_yielding = _call_left > 0.0 or next != 0.0
 
 
 ## Le contact reste où il a eu lieu ; la caméra, elle, bouge et tourne.
 func _carry(listener: Transform3D) -> void:
-	for slot in _slots + _roll_slots:
-		if slot["scuff"].playing or slot["thud"].playing:
+	if not _sounding:
+		return
+	_sounding = false
+	for slot in _all_slots:
+		if slot.scuff.playing or slot.thud.playing:
+			_sounding = true
 			_place(slot, listener)
 
 
 ## Plus sourd au loin, du côté du contact.
-func _place(slot: Dictionary, listener: Transform3D) -> void:
-	var to: Vector3 = slot["at"] - listener.origin
+func _place(slot: Slot, listener: Transform3D) -> void:
+	var to := slot.at - listener.origin
 	var away := to.length()
-	var far := clampf(away / float(slot["reach"]), 0.0, 1.0)
-	var top: float = slot["top"]
-	var wet := RainCover.cover(_ambience._rain, away, float(slot["reach"]), RainCover.SCUFF).y
-	slot["filter"].cutoff_hz = top * pow(minf(FAR_HZ / top, 1.0), far) * wet
+	var far := clampf(away / slot.reach, 0.0, 1.0)
+	var top := slot.top
+	var wet := RainCover.kept(_rain_share, away, slot.reach)
+	slot.filter.cutoff_hz = top * pow(minf(FAR_HZ / top, 1.0), far) * wet
 	var side := to.dot(listener.basis.x.normalized()) / maxf(away, 0.01)
-	slot["pan"].pan = side * lerpf(PAN.x, PAN.y, far) * smoothstep(1.0, 8.0, away)
+	slot.pan.pan = side * lerpf(PAN.x, PAN.y, far) * smoothstep(1.0, 8.0, away)

@@ -51,6 +51,8 @@ const PAD_NAMES := {
 	JOY_BUTTON_DPAD_LEFT: "Croix gauche",
 	JOY_BUTTON_DPAD_RIGHT: "Croix droite",
 }
+## Autant de manettes que Godot en suit.
+const PADS := 16
 const KEY_NAMES := {
 	KEY_SPACE: "Espace",
 	KEY_SHIFT: "Maj",
@@ -87,24 +89,13 @@ static func actions() -> Array:
 	return _defaults.keys()
 
 
-## Change la touche d'une action ; celle qui l'avait dans le même groupe reprend l'ancienne.
-static func rebind_key(group: String, action: String, code: Key) -> void:
-	var old := key_of(action)
-	for entry: Array in GROUPS[group]:
-		if entry[0] != action and key_of(entry[0]) == code:
-			_store("keys", entry[0], old)
-	_store("keys", action, code)
-	apply()
+## Change la touche d'une action ; celle qui l'avait reprend l'ancienne.
+static func rebind_key(action: String, code: Key) -> void:
+	_give("keys", action, int(code))
 
 
-static func rebind_pad(group: String, action: String, event: InputEvent) -> void:
-	var made := _pack(event)
-	var old := _pad_pack(action)
-	for entry: Array in GROUPS[group]:
-		if entry[0] != action and _pad_pack(entry[0]) == made and not old.is_empty():
-			_store("pads", entry[0], old)
-	_store("pads", action, made)
-	apply()
+static func rebind_pad(action: String, event: InputEvent) -> void:
+	_give("pads", action, _pack(event))
 
 
 static func restore() -> void:
@@ -118,10 +109,34 @@ static func restore() -> void:
 
 
 static func key_of(action: String) -> int:
-	for event in InputMap.action_get_events(action):
-		if event is InputEventKey:
-			return event.physical_keycode if event.physical_keycode != 0 else event.keycode
-	return 0
+	var shown: Variant = _shown("keys", action)
+	return 0 if shown == null else shown
+
+
+## Force d'appui, de 0 à 1, sur ce que le menu montre pour cette action, quelle que soit la manette.
+## Les flèches, seconde touche de la nage, n'y comptent pas : dans un écran, elles vont d'un bouton
+## à l'autre.
+static func strength(action: String) -> float:
+	if Input.is_physical_key_pressed(key_of(action) as Key):
+		return 1.0
+	var packed: Array = _shown("pads", action)
+	var most := 0.0
+	for pad in PADS:
+		if packed[0] == "button":
+			most = maxf(most, float(Input.is_joy_button_pressed(pad, packed[1])))
+		else:
+			most = maxf(most, Input.get_joy_axis(pad, packed[1]) * packed[2])
+	return most
+
+
+## Cet événement vient-il de ce que `strength` lit ? Un stick, dans un sens comme dans l'autre.
+static func is_shown(action: String, event: InputEvent) -> bool:
+	if event is InputEventKey:
+		return _code(event) == key_of(action)
+	if event is InputEventJoypadMotion:
+		var packed: Array = _shown("pads", action)
+		return packed[0] == "axis" and packed[1] == event.axis
+	return event is InputEventJoypadButton and _pack(event) == _shown("pads", action)
 
 
 ## Nom de la touche sur le clavier du joueur (la touche physique W se lit Z en azerty).
@@ -139,9 +154,10 @@ static func key_name(action: String) -> String:
 
 
 static func pad_name(action: String) -> String:
-	var packed := _pad_pack(action)
-	if packed.is_empty():
+	var shown: Variant = _shown("pads", action)
+	if shown == null:
 		return "—"
+	var packed: Array = shown
 	if packed[0] == "button":
 		return PAD_NAMES.get(int(packed[1]), "Bouton %d" % int(packed[1]))
 	var axis := int(packed[1])
@@ -206,15 +222,65 @@ static func _put_pad(action: String, packed: Array) -> void:
 	InputMap.action_add_event(action, made)
 
 
-static func _pad_pack(action: String) -> Array:
-	# Le bouton d'abord : c'est lui qu'on montre.
+## Donne `wanted` à `action`. « Avancer » sert dans l'eau et à terre : on cherche qui l'avait dans
+## tous ses groupes, pas seulement dans celui qu'on lit. Celle qui la perd reprend l'ancienne, et la
+## cherche à son tour dans les siens. Celle qui ne l'avait qu'en second (RT pour l'effort) la perd
+## et garde la première. `moved` : une action ne bouge qu'une fois.
+static func _give(
+	section: String, action: String, wanted: Variant, moved: Array[String] = []
+) -> void:
+	var old: Variant = _shown(section, action)
+	if old == wanted:
+		return
+	moved.append(action)
+	_store(section, action, wanted)
+	apply()
+	for other in _rivals(action):
+		var held := _held(section, other)
+		if other in moved or wanted not in held:
+			continue
+		if held[0] != wanted:
+			_store(section, other, held[0])
+			apply()
+		elif old != null:
+			_give(section, other, old, moved)
+
+
+## Les actions qui partagent au moins un groupe avec celle-ci.
+static func _rivals(action: String) -> Array[String]:
+	var found: Array[String] = []
+	for group: String in GROUPS:
+		var names: Array = GROUPS[group].map(func(entry: Array) -> String: return entry[0])
+		if action in names:
+			for other: String in names:
+				if other != action and other not in found:
+					found.append(other)
+	return found
+
+
+## Ce que le menu montre pour cette action, ou `null`.
+static func _shown(section: String, action: String) -> Variant:
+	var held := _held(section, action)
+	return null if held.is_empty() else held[0]
+
+
+## Tout ce que cette action écoute, ce que le menu montre en premier : à la manette, le bouton
+## passe devant la gâchette et le stick.
+static func _held(section: String, action: String) -> Array:
+	var first := []
+	var second := []
 	for event in InputMap.action_get_events(action):
-		if event is InputEventJoypadButton:
-			return _pack(event)
-	for event in InputMap.action_get_events(action):
-		if event is InputEventJoypadMotion:
-			return _pack(event)
-	return []
+		if section == "keys" and event is InputEventKey:
+			first.append(_code(event))
+		elif section == "pads" and event is InputEventJoypadButton:
+			first.append(_pack(event))
+		elif section == "pads" and event is InputEventJoypadMotion:
+			second.append(_pack(event))
+	return first + second
+
+
+static func _code(event: InputEventKey) -> int:
+	return event.physical_keycode if event.physical_keycode != 0 else event.keycode
 
 
 static func _pack(event: InputEvent) -> Array:

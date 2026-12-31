@@ -2,6 +2,8 @@ extends MultiMeshInstance3D
 ## La neige en l'air : gerbes, poudre des ailes, paquets qui tombent du dos ou des branches.
 
 const COUNT := 1400
+## Nombres par grain dans le tampon : trois lignes de transformation (12), puis la donnée propre (4).
+const STRIDE := 16
 
 var _at := PackedVector3Array()
 var _speed := PackedVector3Array()
@@ -10,6 +12,8 @@ var _life := PackedFloat32Array()
 var _size := PackedFloat32Array()
 var _chunk := PackedByteArray()
 var _floor := PackedFloat32Array()
+## Ce que la carte graphique reçoit, en un seul envoi par image. Les cases jamais écrites restent à 0.
+var _buffer := PackedFloat32Array()
 var _next := 0
 var _random := RandomNumberGenerator.new()
 
@@ -27,13 +31,15 @@ func _ready() -> void:
 	multimesh.instance_count = COUNT
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	custom_aabb = AABB(Vector3.ONE * -500.0, Vector3.ONE * 1000.0)
+	# Sans elle, le moteur recalcule la boîte des 1400 grains à chaque envoi.
+	multimesh.custom_aabb = custom_aabb
 	for array in [_at, _speed]:
 		array.resize(COUNT)
 	for array in [_age, _life, _size, _floor]:
 		array.resize(COUNT)
 	_chunk.resize(COUNT)
-	for i in COUNT:
-		multimesh.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ZERO)))
+	_buffer.resize(COUNT * STRIDE)
+	multimesh.buffer = _buffer
 
 
 ## `count` éclats autour de `at` (rayon `spread`), lancés à `push` avec une dispersion `speed`.
@@ -53,6 +59,7 @@ func burst(at: Vector3, ground: float, count: int, spread: float, push: Vector3,
 
 
 func advance(delta: float, wind: Vector3) -> void:
+	var moved := false
 	for i in COUNT:
 		if _age[i] >= _life[i]:
 			continue
@@ -76,5 +83,16 @@ func advance(delta: float, wind: Vector3) -> void:
 		if _age[i] >= _life[i]:
 			size = 0.0
 		var alpha := (1.0 - smoothstep(0.6, 1.0, part)) if _chunk[i] == 1 else 0.48 * (1.0 - part) * smoothstep(0.0, 0.12, part)
-		multimesh.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * size), at))
-		multimesh.set_instance_custom_data(i, Color(_chunk[i], alpha, float(i % 97) / 97.0, 0.0))
+		var n := i * STRIDE
+		_buffer[n] = size
+		_buffer[n + 3] = at.x
+		_buffer[n + 5] = size
+		_buffer[n + 7] = at.y
+		_buffer[n + 10] = size
+		_buffer[n + 11] = at.z
+		_buffer[n + 12] = _chunk[i]
+		_buffer[n + 13] = alpha
+		_buffer[n + 14] = float(i % 97) / 97.0
+		moved = true
+	if moved:
+		multimesh.buffer = _buffer

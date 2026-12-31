@@ -139,6 +139,8 @@ const PARTS := 4
 const STROKE_EVERY := Vector2(0.15, 0.45)
 ## Vitesse (dB/s) à laquelle un son parti s'éteint de lui-même, pour savoir lequel céder.
 const DECAY_DB_S := 20.0
+## Une voix finie reste placée tant de secondes : le mélangeur rend sa dernière tranche après coup.
+const TAIL_S := 0.5
 const BUS := "WorldHerdWater%d"
 
 var _ambience: Node
@@ -148,6 +150,10 @@ var _time := 0.0
 var _queue: Array[Dictionary] = []
 var _own: Array[Dictionary] = []
 var _herd: Array[Dictionary] = []
+## Toutes les voix, celles du joueur d'abord.
+var _slots: Array[Dictionary] = []
+## Secondes où il reste une voix à suivre d'une image à l'autre ; 0 : rien ne sonne ni n'attend.
+var _awake := 0.0
 ## Dernière variante de chaque famille : celles du joueur, puis celles des bêtes.
 var _last: Array[Dictionary] = [{}, {}]
 var _hushed := false
@@ -178,6 +184,7 @@ func setup(ambience: Node) -> void:
 		slot["filter"] = filter
 		slot["pan"] = AudioServer.get_bus_effect(index, 1)
 		_herd.append(slot)
+	_slots = _own + _herd
 
 
 ## Une voix : ses lecteurs, un par couche d'un même événement, et le dernier pour la pluie d'une
@@ -235,14 +242,10 @@ func _passes(entering: bool, head: bool) -> bool:
 
 func follow(delta: float, ear: Transform3D, own: Node3D) -> void:
 	_time += delta
-	for slot in _herd:
-		_place(slot, ear)
-	for slot in _own + _herd:
-		for part: Array in slot["late"]:
-			if part[0] <= _time:
-				part[1].play()
-		slot["late"] = slot["late"].filter(func(part: Array) -> bool: return part[0] > _time)
-		slot["shaped"] = slot["shaped"].filter(_shape)
+	if _awake > 0.0:
+		_follow_slots(delta, ear)
+	if _queue.is_empty():
+		return
 	var others: Array[Dictionary] = []
 	for event in _queue:
 		if event["id"] == own.get_instance_id():
@@ -256,6 +259,23 @@ func follow(delta: float, ear: Transform3D, own: Node3D) -> void:
 		_sound_other(event, ear)
 
 
+func _follow_slots(delta: float, ear: Transform3D) -> void:
+	for slot in _herd:
+		_place(slot, ear)
+	# En pause, un lecteur ne se dit plus actif : il le redeviendra.
+	var busy := not can_process()
+	for slot in _slots:
+		if not slot["late"].is_empty():
+			for part: Array in slot["late"]:
+				if part[0] <= _time:
+					part[1].play()
+			slot["late"] = slot["late"].filter(func(part: Array) -> bool: return part[0] > _time)
+		if not slot["shaped"].is_empty():
+			slot["shaped"] = slot["shaped"].filter(_shape)
+		busy = busy or _busy(slot)
+	_awake = TAIL_S if busy else _awake - delta
+
+
 func moved(by: Vector3) -> void:
 	for slot in _herd:
 		slot["at"] -= by
@@ -267,7 +287,7 @@ func moved(by: Vector3) -> void:
 func clear() -> void:
 	_queue.clear()
 	_pass = {}
-	for slot in _own + _herd:
+	for slot in _slots:
 		slot["late"] = []
 		slot["shaped"] = []
 		slot["leaving"] = true
@@ -275,7 +295,9 @@ func clear() -> void:
 
 ## Hors de `follow`, que personne n'appelle pendant un voyage.
 func _process(delta: float) -> void:
-	for slot in _own + _herd:
+	if _awake <= 0.0:
+		return
+	for slot in _slots:
 		if not slot["leaving"]:
 			continue
 		for player: AudioStreamPlayer in slot["players"]:
@@ -513,11 +535,12 @@ func _sound_other(event: Dictionary, ear: Transform3D) -> void:
 
 
 static func _busy(slot: Dictionary) -> bool:
-	return (
-		not slot["late"].is_empty()
-		or not slot["shaped"].is_empty()
-		or slot["players"].any(func(player: AudioStreamPlayer) -> bool: return player.playing)
-	)
+	if not (slot["late"].is_empty() and slot["shaped"].is_empty()):
+		return true
+	for player: AudioStreamPlayer in slot["players"]:
+		if player.playing:
+			return true
+	return false
 
 
 ## Muet tant que la banque n'a pas les sons.
@@ -529,6 +552,7 @@ func _strike(slot: Dictionary, event: Dictionary, fall: float, own: bool) -> voi
 	var wait := _rng.randf_range(0.0, STROKE_LATE_S) if stroke else 0.0
 	var tune := _rng.randf_range(1.0 - bend, 1.0 + bend)
 	var parts := parts_of(event["kind"], event["force"], event["mass"])
+	_awake = TAIL_S
 	slot["late"] = []
 	slot["shaped"] = []
 	slot["players"][PARTS].stop()

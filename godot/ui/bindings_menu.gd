@@ -7,7 +7,6 @@ signal closed
 const Bindings := preload("res://ui/bindings.gd")
 const WAIT := "Appuie…"
 
-var _group := "water"
 var _rows := VBoxContainer.new()
 var _tabs := {}
 var _cells := {}
@@ -72,7 +71,6 @@ func close() -> void:
 
 func _show_group(group: String) -> void:
 	_drop()
-	_group = group
 	_cells.clear()
 	for child in _rows.get_children():
 		_rows.remove_child(child)
@@ -160,7 +158,7 @@ func _input(event: InputEvent) -> void:
 	elif kind == "key" and event is InputEventKey and event.pressed and not event.echo:
 		var code: Key = event.physical_keycode if event.physical_keycode != 0 else event.keycode
 		_waiting = []
-		Bindings.rebind_key(_group, action, code)
+		Bindings.rebind_key(action, code)
 		_refresh()
 	elif (
 		kind == "pad"
@@ -170,7 +168,7 @@ func _input(event: InputEvent) -> void:
 		)
 	):
 		_waiting = []
-		Bindings.rebind_pad(_group, action, event)
+		Bindings.rebind_pad(action, event)
 		_refresh()
 	elif not (event is InputEventKey or event is InputEventJoypadButton):
 		return

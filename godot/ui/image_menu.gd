@@ -1,7 +1,8 @@
 extends "res://ui/settings_page.gd"
 ## « Image » en onglets : le préréglage et l'écran, puis chaque effet du paysage, tiré de sa
 ## liste (`video_presets.gd`). Tout est rangé par `VideoSettings` (`bake/video.gd`). Un passage
-## en plein écran (ou en fenêtre) se confirme, sinon il est annulé au bout de quelques secondes.
+## en plein écran (ou en fenêtre) se confirme, sinon il est annulé au bout de quelques secondes ;
+## il n'est enregistré qu'à « Garder » : fermer le jeu sur une image noire ne le garde pas.
 
 const Video := preload("res://bake/video.gd")
 const VideoPresets := preload("res://ui/video_presets.gd")
@@ -274,7 +275,7 @@ func _on_vsync(on: bool) -> void:
 
 func _on_screen(index: int) -> void:
 	var previous: bool = Video.value("fullscreen")
-	Video.put("fullscreen", index == 1)
+	Video.put("fullscreen", index == 1, false)
 	ask(previous)
 
 
@@ -324,8 +325,10 @@ func _recenter() -> void:
 ## `stay` : faux quand le menu se ferme ; l'écran suivant a déjà pris le focus.
 func _answer(keep: bool, stay := true) -> void:
 	_left = 0.0
-	if not keep:
-		Video.put("fullscreen", _previous)
+	if keep:
+		Video.put("fullscreen", Video.value("fullscreen"))
+	else:
+		Video.put("fullscreen", _previous, false)
 	_swap(false)
 	refresh()
 	if visible:

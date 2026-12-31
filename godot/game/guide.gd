@@ -288,12 +288,21 @@ func _speak(entry: Dictionary) -> void:
 
 
 func _words() -> String:
-	var values: Dictionary = Lines.KEYS[_pad].duplicate()
-	values["burst"] = Bindings.pad_name("burst") if _pad else Bindings.key_name("burst")
-	var divide := Bindings.pad_name("divide") if _pad else Bindings.key_name("divide")
-	values["divide"] = ("le bouton " if _pad else "la touche ") + divide
+	var values := names(_pad)
 	values.merge(_current["values"])
 	return _current["raw"].format(values)
+
+
+## Les touches que nomment les lignes, telles que le joueur les a réglées.
+static func names(pad: bool) -> Dictionary:
+	var said: Callable = Bindings.pad_name if pad else Bindings.key_name
+	var picks: Array = ["choose_1", "choose_2", "choose_3"].map(said)
+	var cross := picks.all(func(word: String) -> bool: return word.begins_with("Croix"))
+	return {
+		"burst": said.call("burst"),
+		"divide": ("le bouton " if pad else "la touche ") + said.call("divide"),
+		"choose": "la croix directionnelle" if cross else "%s, %s ou %s" % picks,
+	}
 
 
 func _emit() -> void:

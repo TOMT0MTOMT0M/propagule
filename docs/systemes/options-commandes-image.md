@@ -21,7 +21,7 @@ Dans les options (pause, puis « Options »), deux boutons ouvrent ces panneaux.
 
 **Image** : un onglet « Général » puis les effets du paysage, sept lignes par onglet.
 
-- Général : préréglage (Bas, Moyen, Élevé, Ultra ; « Personnalisé » s'affiche dès qu'un effet s'écarte), netteté de la 3D (59, 77 ou 100 %), images par seconde (30, 60, 120, 144, sans limite), fenêtre ou plein écran (à confirmer en 10 s, sinon retour), synchronisation verticale, taille du cache disque et bouton « Vider » (deux appuis).
+- Général : préréglage (Bas, Moyen, Élevé, Ultra ; « Personnalisé » s'affiche dès qu'un effet s'écarte), netteté de la 3D (59, 77 ou 100 %), images par seconde (30, 60, 120, 144, sans limite), fenêtre ou plein écran (à confirmer en 10 s, sinon retour ; enregistré seulement à « Garder » : fermer le jeu pendant la question garde l'ancien affichage), synchronisation verticale, taille du cache disque et bouton « Vider » (deux appuis).
 - Les onglets d'effets sont découpés par sept dans l'ordre de `OPTIONS` (« Lumière », « Paysage », « Finitions », puis « Suite 2 », etc.).
 - Effets : ombres, ombres de contact, ombrage des creux, lumière rebondie et indirecte, brume, herbe, sol sans motifs répétés, reflets dans l'eau, flou de distance.
 
@@ -53,6 +53,8 @@ Dans le panneau « Options » lui-même (`godot/ui/options_menu.gd`) : « Volume
 ## Lancer l'essai
 
 `godot --path godot --windowed --resolution 1920x1080 res://ui/options_proof.tscn -- --out=<dossier> --demo [--night]`. N'enregistre rien.
+
+Sans fenêtre, `res://ui/bindings_proof.gd` ([rive-guide-touches-sons.md](rive-guide-touches-sons.md), « Lancer ») vérifie ce que le fichier garde du plein écran à chaque réponse.
 
 ## Limites et non vérifié
 

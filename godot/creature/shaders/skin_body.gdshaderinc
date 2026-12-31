@@ -1,0 +1,314 @@
+// Peau, première moitié : réglages, fonctions et `vertex`, communs à `skin` (le jeu) et à
+// `skin_build` (`SKIN_BUILD` : la construction dans l'éditeur, seule à avoir un `discard`).
+// Le contenu de `fragment` est dans `skin_pixel.gdshaderinc`.
+// Peau procédurale d'une créature générée. Tout part de la position de repos (CUSTOM0) et de
+// quatre attributs cuits par sommet (CUSTOM1) : motif de réaction-diffusion, dos-ventre,
+// finesse des tissus, courbure. Longueurs en mètres de créature.
+
+#include "organic.gdshaderinc"
+
+uniform float unit_scale = 1.0; // mètres de créature -> unités de scène
+
+group_uniforms pigment;
+uniform vec3 color_base : source_color = vec3(0.10, 0.08, 0.06);
+uniform vec3 color_mark : source_color = vec3(0.60, 0.42, 0.18);
+uniform vec3 color_edge : source_color = vec3(0.03, 0.02, 0.02);
+uniform vec3 color_belly : source_color = vec3(0.70, 0.58, 0.48);
+uniform float mark_level = 0.5;
+uniform float mark_soft = 0.08;
+uniform float mark_amount = 1.0;
+uniform float edge_amount = 0.6;
+uniform float belly_level = 0.32;
+uniform float belly_soft = 0.16;
+uniform float mottle = 0.35;
+uniform float freckles = 0.0;
+uniform float mosaic = 0.0; // 1 = une couleur par écaille
+// Zones vives des animaux réels (gorge, bas des flancs) : nulles, la peau d'origine.
+uniform vec3 color_flush : source_color = vec3(0.0);
+uniform float flush_zone = 0.0;
+
+group_uniforms relief;
+uniform float fold_size = 0.05;
+uniform float fold_depth = 0.0;
+uniform float fold_across = 2.0; // > 1 : plis en travers du corps
+uniform float plate_size = 0.01;
+uniform float plate_depth = 0.1; // fraction de la taille
+uniform float plate_edge = 0.25;
+uniform float plate_tilt = 0.0; // recouvrement des écailles vers la queue
+uniform float plate_jitter = 0.9;
+uniform float micro_ratio = 4.3;
+uniform float micro_depth = 0.08;
+uniform float wart_size = 0.02;
+uniform float wart_depth = 0.0;
+uniform float wart_density = 0.3;
+
+group_uniforms cuticle; // arthropodes (`cuticle.gd`) ; à zéro, rien ne change
+uniform float cuticle = 0.0; // 1 : ni écailles ni pavage, des coupures aux seuls segments
+uniform float cuticle_grain = 0.0;
+uniform float hatch = 0.0; // ponctuation et microrayures
+uniform vec3 color_cuff : source_color = vec3(0.0); // liseré au bord des articles
+uniform int plate_mark = 0; // sur chaque segment : 1 bande, 2 tache au milieu du dos, 3 deux taches
+uniform vec4 shell[80]; // par os : arceaux, coupure au début, à la fin, genre (-1 dos, 1 queue, 0 membre)
+uniform vec4 span[80]; // par os : abscisse du début, de la fin, largeur de la coupure à chacun
+uniform int host[80]; // os dont la peau suit les coupures : lui-même, ou le tronc pour une hanche soudée
+uniform float elytra = -1e9; // avancée où finissent les élytres, au repos
+uniform float folium = -1e9; // avancée où finit l'abdomen d'une araignée, au repos
+
+group_uniforms armour; // cuirasse d'un tatou ou d'une tortue (`cuticle.gd`) ; à zéro, rien ne change
+uniform int armour = 0; // 1 : deux boucliers et des bandes ; 2 : écussons alignés sur le dos
+uniform vec4 hull; // au repos : avancée de l'arrière et de l'avant de la coque, hauteur de son axe, son bord
+uniform vec4 dome; // demi-largeur, hauteur au-dessus de l'axe, écailles sur un tour, longueur d'une rangée
+uniform vec4 bands; // avancée où commencent et finissent les bandes, leur nombre, relief
+uniform vec4 naked; // avancée de la nuque, abscisse où la patte s'écaille, anneau de queue
+
+group_uniforms coat; // pelage (`fur.gd`) ; à zéro, rien ne change
+uniform float fur = 0.0; // 1 : du poil couché à la place des écailles et du grain
+uniform vec4 nap[80]; // par os : sens du poil au repos, sa longueur en mètres
+
+group_uniforms surface;
+uniform float dry_roughness = 0.7;
+uniform float wetness = 0.0;
+uniform float bead_size = 0.0; // gouttes d'eau, 0 = aucune
+uniform float sheen = 0.0; // reflet structurel des écailles
+uniform float scatter = 0.5;
+uniform vec3 blood : source_color = vec3(0.75, 0.22, 0.14);
+uniform float translucency = 0.5;
+uniform vec3 dust_color : source_color = vec3(0.45, 0.36, 0.27);
+uniform float dust = 0.0;
+uniform float mud_height = 0.0; // hauteur de boue séchée, position posée
+
+group_uniforms heritage; // tout à zéro : la peau d'origine
+uniform float lichen = 0.0; // croûte symbiotique sur le dos
+uniform float lichen_size = 0.09;
+uniform vec3 lichen_color : source_color = vec3(0.36, 0.42, 0.26);
+uniform vec3 lichen_dark : source_color = vec3(0.10, 0.15, 0.07);
+uniform float lichen_glow = 0.0; // spores pâles, visibles à la brune
+uniform float scars = 0.0;
+uniform float scar_size = 0.20;
+uniform float innards = 0.0; // organes vus au travers des flancs
+uniform float face_mask = 0.0; // face nue, couleur d'os
+uniform vec3 mask_color : source_color = vec3(0.55, 0.50, 0.42);
+uniform float glow = 0.0; // points lumineux des flancs
+uniform float glow_size = 0.07;
+uniform vec3 glow_color : source_color = vec3(0.2, 0.9, 0.7);
+
+#ifdef SKIN_BUILD
+group_uniforms build; // construction dans l'éditeur ; les défauts ne changent rien
+uniform float build_front = 2.0; // la membrane gagne du ventre (0) au dos (1) ; 1,5 et plus : finie
+uniform float build_reveal = 1.0; // le motif s'étale depuis les foyers ; 1 : partout
+uniform vec3 build_foci[5]; // foyers, au repos
+uniform float build_span = 1.0; // longueur du corps, mètres
+#endif
+
+group_uniforms face;
+uniform vec4 orbits[8]; // chaque œil : centre au repos, rayon
+uniform int orbit_count = 0;
+uniform vec4 mouth = vec4(0.0); // z du museau, y de la fente, longueur, pente
+uniform vec4 nostril = vec4(0.0); // position (|x|, y, z), rayon
+uniform vec4 siphon = vec4(0.0); // bout de l'avant : centre au repos, rayon ; remplace la gueule
+
+// Repas : nuls hors repas. `jaw` : ouverture (rad) et décalage de côté (m) autour de la charnière,
+// donnée posée ; `gulp` : centre au repos de la gorgée et hauteur du renflement (m).
+uniform vec2 jaw = vec2(0.0);
+uniform int jaw_bone = -1;
+uniform vec3 jaw_hinge = vec3(0.0);
+uniform vec3 jaw_axis = vec3(1.0, 0.0, 0.0);
+uniform vec4 gulp = vec4(0.0);
+uniform vec4 gulp_axis = vec4(0.0, 0.0, 1.0, 0.05); // axe de la gorge, étalement
+uniform float gulp_reach = 0.2;
+
+group_uniforms life;
+uniform float breath = 0.0; // mètres, à la cage thoracique (UV.x)
+uniform float squash = 0.0; // réception d'un saut : la chair s'étale puis rentre, mètres
+uniform vec2 jolt = vec2(0.0); // ébranlement à l'impact : déplacement vertical (m), force 0..1
+uniform float soak = 0.0; // trempé à 1 ; sèche du dos vers le ventre
+uniform float water_y = -1e9; // surface de l'eau, monde
+uniform float night = 0.0;
+uniform vec4 lag[80]; // retard des chairs de chaque os, mètres
+uniform vec4 joint_near[80]; // articulations de chaque os : place au repos, flexion en radians
+uniform vec4 joint_far[80];
+uniform float joint_reach = 0.08; // étendue des fronces autour d'une articulation
+uniform float tone[80]; // tonus de chaque os ; UV2 = os dominant, gonflement en mètres
+uniform vec4 ray_at[80]; // os d'un rayon d'aile : racine du rayon au repos, longueur ; 0 sinon
+
+varying vec3 rest;
+varying vec4 baked;
+varying float height;
+varying vec3 limb; // axe de l'os porteur
+varying float depth_under; // mètres sous la surface
+varying flat int own_bone;
+varying vec4 path; // abscisse sur la colonne, sur le membre, puis part des poids de chacun
+varying vec3 onward; // sens des abscisses croissantes
+varying vec4 knot; // articulation la plus proche, force des fronces
+varying vec2 ray; // part de rayon d'aile (0 ou 1), place de la racine (0) au bout (1)
+
+// Un détail s'efface quand sa cellule passe de deux pixels à un seul.
+float cell_fade(float px, float size) {
+	return 1.0 - smoothstep(0.5, 1.0, px / size);
+}
+
+// Une bande de tatou : écailles allongées dans le sens du corps, bord arrière posé sur la suivante.
+// Rend le relief en mètres, le sillon, et l'usure claire du bord.
+vec3 band_at(float along, float pitch, float around, float width) {
+	float f = fract(along);
+	float side = (0.5 - abs(fract(around) - 0.5)) * width;
+	float groove = smoothstep(0.0, 0.16 * width, side);
+	float step_up = smoothstep(0.0, 0.08, f);
+	float h = bands.w * ((1.0 - f) * step_up + 0.30 * groove);
+	float seam = max(1.0 - smoothstep(0.02, 0.12, f), (1.0 - groove) * 0.45);
+	return vec3(h, seam, smoothstep(0.08, 0.14, f) * (1.0 - smoothstep(0.2, 0.42, f)));
+}
+
+// La cuirasse en un point du repos : relief en mètres, sillon, clarté de l'écaille. `px`, mètres par pixel :
+// au loin, un joint de tortue s'élargit au pixel et pâlit d'autant.
+vec3 armour_at(vec3 p, float px) {
+	if (armour == 1) {
+		float turn = atan(p.x, p.y - hull.z) / TAU;
+		float width = TAU * dome.x / dome.z;
+		float along = (p.z - bands.x) / (bands.y - bands.x);
+		if (along > 0.0 && along < 1.0) {
+			float pitch = (bands.y - bands.x) / bands.z;
+			return band_at(along * bands.z, pitch, turn * dome.z, width);
+		}
+		// Un bouclier : de petites écailles rondes, en rangées décalées d'une demi-écaille.
+		float row = (p.z - (along <= 0.0 ? bands.x : bands.y)) / dome.w;
+		// Vers la queue le tour se resserre : deux fois moins d'écailles, au changement de rangée.
+		float count = p.z - fract(row) * dome.w < hull.x + 0.75 * dome.x ? dome.z * 0.5 : dome.z;
+		float slot = turn * count + 0.5 * mod(floor(row), 2.0);
+		float d = length(vec2(fract(row) - 0.5, fract(slot) - 0.5));
+		float bead = 1.0 - smoothstep(0.18, 0.56, d);
+		return vec3(bead * bands.w * 0.42, smoothstep(0.40, 0.62, d), bead * 0.35);
+	}
+	// Tortue : cinq plaques au milieu du dos, quatre de chaque côté en quinconce, une rangée au bord.
+	float half_long = (hull.y - hull.x) * 0.5;
+	vec3 q = normalize(vec3(p.x / dome.x, (p.y - hull.z) / dome.y, (p.z - hull.x) / half_long - 1.0));
+	const float EDGE = 0.24;
+	float d;
+	if (q.y < EDGE) {
+		float slot = fract(atan(q.x, q.z) / PI * 12.0);
+		d = min(min(slot, 1.0 - slot) * PI / 12.0 * half_long, (EDGE - q.y) * dome.y);
+	} else {
+		float u = 0.5 + 0.5 * clamp(q.z / 0.97, -1.0, 1.0);
+		float f = fract(u * 5.0);
+		float border = 0.42 - 0.12 * abs(f - 0.5) * 2.0;
+		float lat = abs(q.x);
+		float cross_seam;
+		if (lat < border) {
+			// Les deux bouts vont jusqu'à la rangée du bord.
+			float k = clamp(u * 5.0, 0.5, 4.5);
+			cross_seam = min(fract(k), 1.0 - fract(k));
+		} else {
+			float k = clamp(u * 5.0 - 0.5, 0.5, 3.5);
+			cross_seam = min(fract(k), 1.0 - fract(k));
+		}
+		d = min(cross_seam * 0.4 * half_long, min(abs(lat - border) * dome.x, (q.y - EDGE) * dome.y));
+	}
+	float wide = dome.w;
+	float plate = smoothstep(0.0, wide, d);
+	// Stries d'accroissement, parallèles au bord, de plus en plus faibles vers le centre.
+	float rings = sin(d / wide * 5.2) * exp(-d / (wide * 4.0)) * smoothstep(wide * 0.6, wide * 1.4, d);
+	float heart = smoothstep(wide * 1.5, wide * 6.0, d);
+	float line = max(wide * 0.8, px * 1.5);
+	float seam = (1.0 - smoothstep(line * 0.19, line, d)) * wide * 0.8 / line;
+	return vec3(bands.w * (plate + 0.035 * rings + 0.6 * heart), seam, heart);
+}
+
+vec3 turn_about(vec3 v, vec3 axis, float angle) {
+	float c = cos(angle);
+	return v * c + cross(axis, v) * sin(angle) + axis * dot(axis, v) * (1.0 - c);
+}
+
+float fold_field(vec3 p, out vec3 grad) {
+	vec3 k = vec3(1.0, 1.0, fold_across) / fold_size;
+	vec4 warp = noise_d(p * k * 0.45 + 11.3);
+	vec4 a = noise_d(p * k + warp.x * 1.3);
+	vec4 b = noise_d(p * k * 2.3 + 37.1 + warp.x * 1.8);
+	float ca = exp(-a.x * a.x * 90.0), cb = exp(-b.x * b.x * 60.0);
+	grad = (180.0 * a.x * ca * a.yzw + 120.0 * 0.45 * 2.3 * b.x * cb * b.yzw) * k;
+	return -(ca + 0.45 * cb);
+}
+
+void vertex() {
+	rest = CUSTOM0.xyz;
+	baked = CUSTOM1;
+	height = VERTEX.y;
+	// Ventre et gorge ballottent, le dos à peine.
+	ivec4 held = ivec4(CUSTOM2 + 0.5);
+	vec3 loose = lag[held.x].xyz * CUSTOM3.x + lag[held.y].xyz * CUSTOM3.y
+			+ lag[held.z].xyz * CUSTOM3.z + lag[held.w].xyz * CUSTOM3.w;
+	// À l'impact, les flancs et les cuisses suivent aussi, pas seulement le dessous.
+	VERTEX += loose * max(1.0 - smoothstep(0.15, 0.55, CUSTOM1.y), jolt.y * 0.8);
+	// Autour d'une articulation pliée, la peau glisse sur le muscle et se fronce.
+	int own = int(UV2.x + 0.5);
+	own_bone = own;
+	if (fur > 0.0) {
+		// Un corps à poil n'a ni cuticule ni cuirasse : les mêmes sorties portent le sens et la longueur du poil.
+		vec4 way = nap[held.x] * CUSTOM3.x + nap[held.y] * CUSTOM3.y + nap[held.z] * CUSTOM3.z + nap[held.w] * CUSTOM3.w;
+		onward = way.xyz;
+		path = vec4(way.w, 0.0, 0.0, 0.0);
+	} else if (cuticle > 0.0 || armour > 0) {
+		// L'abscisse le long des os, mêlée par les poids : continue d'un os à l'autre.
+		own_bone = host[own];
+		vec2 sum = vec2(0.0), pull = vec2(0.0);
+		ivec4 near_by = ivec4(CUSTOM2 + 0.5);
+		for (int k = 0; k < 4; k++) {
+			int b = host[near_by[k]];
+			vec3 from = joint_near[b].xyz, to = joint_far[b].xyz - from;
+			float t = clamp(dot(CUSTOM0.xyz - from, to) / max(dot(to, to), 1e-8), -1.0, 2.0);
+			int kind = shell[b].w == 0.0 ? 1 : 0;
+			sum[kind] += CUSTOM3[k] * mix(span[b].x, span[b].y, t);
+			pull[kind] += CUSTOM3[k];
+		}
+		path = vec4(sum / max(pull, vec2(1e-5)), pull);
+		vec3 way = joint_far[own_bone].xyz - joint_near[own_bone].xyz;
+		onward = way * sign(span[own_bone].y - span[own_bone].x) / max(length(way), 1e-4);
+	}
+	vec4 a = joint_near[own], b = joint_far[own];
+	float to_a = distance(rest, a.xyz), to_b = distance(rest, b.xyz);
+	knot = to_a < to_b ? a : b;
+	limb = (b.xyz - a.xyz) / max(distance(a.xyz, b.xyz), 1e-4);
+	float reach = min(joint_reach, 0.55 * distance(a.xyz, b.xyz));
+	knot.w = clamp(knot.w * 1.9, 0.0, 1.0) * (1.0 - smoothstep(0.3, 1.0, abs(dot(rest - knot.xyz, limb)) / reach));
+	rest += (rest - knot.xyz) * knot.w * 0.16;
+	VERTEX += NORMAL * (breath * UV.x * (1.0 - 0.9 * smoothstep(0.35, 0.75, CUSTOM1.y)) + tone[int(UV2.x + 0.5)] * UV2.y);
+	if (fold_depth > 0.0) {
+		vec3 g;
+		VERTEX += NORMAL * fold_field(rest, g) * fold_depth * 0.8;
+	}
+	// Le flanc s'élargit et les gros muscles (cuisses) s'écrasent en bourrelet.
+	float meat = max(UV.x, clamp(UV2.y * 60.0, 0.0, 0.8));
+	VERTEX += NORMAL * squash * meat * (1.0 - 0.6 * CUSTOM1.y);
+	// Le ventre, la gorge et les cuisses tombent puis rebondissent ; l'échine tient.
+	float soft = meat * (1.0 - smoothstep(0.45, 0.75, CUSTOM1.y));
+	VERTEX.y += jolt.x * soft;
+	// Il s'étale en tombant ; au rebond il rentre à peine, sans se creuser.
+	VERTEX += NORMAL * max(-jolt.x * 0.55, -jolt.x * 0.2) * soft;
+	if (jaw != vec2(0.0) && mouth.z > 0.0) {
+		// La mâchoire du bas : sous la fente, devant la charnière, portée par l'os de la bouche.
+		float carried = CUSTOM3.x * float(held.x == jaw_bone) + CUSTOM3.y * float(held.y == jaw_bone)
+				+ CUSTOM3.z * float(held.z == jaw_bone) + CUSTOM3.w * float(held.w == jaw_bone);
+		vec3 at = CUSTOM0.xyz;
+		float back = mouth.x - at.z;
+		float line = mouth.y + mouth.w * back;
+		float soft = mouth.z * 0.05;
+		float lower = (1.0 - smoothstep(line - soft, line + soft, at.y))
+				* smoothstep(line - mouth.z * 0.9, line - mouth.z * 0.45, at.y)
+				* (1.0 - smoothstep(mouth.z * 0.6, mouth.z * 1.1, back))
+				* smoothstep(0.1, 0.6, carried);
+		VERTEX = jaw_hinge + turn_about(VERTEX - jaw_hinge, jaw_axis, jaw.x * lower);
+		NORMAL = turn_about(NORMAL, jaw_axis, jaw.x * lower);
+		VERTEX += jaw_axis * jaw.y * lower;
+	}
+	if (gulp.w > 0.0) {
+		vec3 off = CUSTOM0.xyz - gulp.xyz;
+		float along = dot(off, gulp_axis.xyz);
+		float across = length(off - gulp_axis.xyz * along);
+		float bulge = exp(-along * along / (gulp_axis.w * gulp_axis.w))
+				* (1.0 - smoothstep(gulp_reach * 0.7, gulp_reach, across))
+				* (1.0 - smoothstep(0.35, 0.65, CUSTOM1.y));
+		VERTEX += NORMAL * gulp.w * bulge;
+	}
+	depth_under = water_y - (MODEL_MATRIX * vec4(VERTEX, 1.0)).y;
+	vec4 spoke = ray_at[own];
+	ray = spoke.w > 0.0 ? vec2(1.0, clamp(distance(CUSTOM0.xyz, spoke.xyz) / spoke.w, 0.0, 1.0)) : vec2(0.0);
+}

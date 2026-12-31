@@ -8,7 +8,8 @@ extends RefCounted
 ## se propose tant que ce fait dure. `waits` : elle patiente tant que ce fait dure.
 ## `gap` : secondes avant de redire ; `times` : au plus.
 ##
-## Touches, selon le périphérique : {burst}, {divide}, {choose}.
+## Touches réglées par le joueur, selon le périphérique : {burst}, {divide}, {choose}
+## (`guide.gd`, `names`).
 
 const AMBIENT := 0
 const HINT := 1
@@ -17,11 +18,6 @@ const BIRTH := 3
 const DRAFT := 4
 const DANGER := 5
 const DEATH := 6
-
-const KEYS := {
-	false: {"burst": "Espace", "divide": "la touche F", "choose": "1, 2 ou 3"},
-	true: {"burst": "A ou RT", "divide": "le bouton Y", "choose": "la croix directionnelle"},
-}
 
 const LINES := {
 	"welcome":
@@ -391,7 +387,7 @@ const LINES := {
 		"tips":
 		[
 			"Palier à l'abri. Choisis ton nouveau corps : {choose}",
-			"Une forme t'attend. {choose} pour la garder",
+			"Une forme t'attend : garde-la avec {choose}",
 			"Tu peux nager en choisissant : {choose}",
 		],
 		"texts":

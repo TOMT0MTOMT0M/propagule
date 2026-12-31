@@ -16,6 +16,10 @@ const DAY_GLOW := 0.08
 ## Ce qu'est un sommet d'appendice, dans CUSTOM0.w : 0, un ruban ; un tube ; une peau de crête.
 const TUBE := 1.0
 const WEB := 2.0
+## Boîte de tri des pièces quand le corps n'a pas donné la sienne.
+const ROOM := AABB(Vector3(-5, -3, -5), Vector3(10, 8, 10))
+## Traîne la plus longue d'un appendice, en part de sa longueur souple.
+const TRAIL := 0.75
 
 var _points: PackedVector3Array
 var _normals: PackedVector3Array
@@ -56,6 +60,8 @@ var _nape := Vector3.ZERO
 ## Sommets rangés par case (`sort_points`), partagés par les corps d'une même espèce : lus, jamais
 ## modifiés.
 var _grid := {}
+## Boîte où reste la peau dans toutes les poses, donnée par `living_skin.gd` avant les pièces.
+var room := AABB()
 
 
 ## La robe du corps (`look["skin"]`) : à donner avant `setup`.
@@ -264,7 +270,10 @@ func material(name: String, values: Dictionary, sail := false) -> void:
 		"c": PackedFloat32Array(),
 		"b": PackedInt32Array(),
 		"w": PackedFloat32Array(),
-		"i": PackedInt32Array()
+		"i": PackedInt32Array(),
+		# Plus grand écart d'un sommet à son ancrage, plus grande longueur souple (voir `finish`).
+		"out": 0.0,
+		"soft": 0.0
 	}
 	_appendages.append(made)
 	if _shade_only and float(values.get("glow", 0.0)) > 0.0:
@@ -594,6 +603,11 @@ func _vertex(
 	if kind == 0.0:
 		# Le shader ne la lit pas : un travers quelconque.
 		out = way.cross(Vector3.UP if absf(way.y) < 0.9 else Vector3.RIGHT).normalized()
+	# Le shader pousse de `way`, unitaire une fois rangée, sur `uv2.x` mètres au bout.
+	var off := place - _points[at]
+	var grown := off + way.normalized() * uv2.x * uv.y
+	m.out = maxf(m.out, maxf(off.length(), grown.length()) + clump.length() * absf(uv.y))
+	m.soft = maxf(m.soft, uv.y * uv.y * absf(uv2.x))
 	m.t.append_array([out.x, out.y, out.z, 1.0])
 	m.c.append_array([clump.x, clump.y, clump.z, kind])
 	m.v.append(place)
@@ -628,11 +642,30 @@ func finish() -> void:
 		var node := MeshInstance3D.new()
 		node.mesh = mesh
 		node.material_override = m.material
-		node.custom_aabb = AABB(Vector3(-5, -3, -5), Vector3(10, 8, 10))
+		node.custom_aabb = _around(m) if room.has_volume() else ROOM
 		_skeleton.add_child(node)
 		node.skin = _binds
 		node.skeleton = node.get_path_to(_skeleton)
 	_mesh.clear()
+
+
+## La boîte de la maille `m` : celle de la peau, plus la pousse et ce que `appendage.gdshader` peut
+## ajouter au plus : balancement, traîne et, vers le bas seulement, affaissement, couchée (`raise` à
+## 0) et trempée.
+func _around(m: Dictionary) -> AABB:
+	var worn := {"sway": 0.10, "give": 1.0, "droop": 0.0}
+	for key: String in worn:
+		var value: Variant = (m.material as ShaderMaterial).get_shader_parameter(key)
+		if value != null:
+			worn[key] = absf(float(value))
+	var trail: float = TRAIL * worn["give"]
+	var side: float = m.out + m.soft * (worn["sway"] + trail)
+	var up: float = m.out + m.soft * (worn["sway"] * 0.3 + trail)
+	var fall: float = m.soft * (worn["droop"] + 0.35 + 0.30)
+	return AABB(
+		room.position - Vector3(side, up + fall, side),
+		room.size + Vector3(side * 2.0, up * 2.0 + fall, side * 2.0)
+	)
 
 
 ## Attache un nœud à un os, à une place donnée dans la pose de repos.
@@ -904,7 +937,7 @@ func live(
 	var goal := ((wind - drift) * 0.05).limit_length(0.55)
 	_trail_pace += ((goal - _trail) * 110.0 - _trail_pace * 6.0 - jolt * 0.22) * dt
 	_trail += _trail_pace * dt
-	var lag := _trail.limit_length(0.75)
+	var lag := _trail.limit_length(TRAIL)
 	for m in _appendages:
 		m.set_shader_parameter("lag", lag)
 	# La voile dort couchée au repos, se dresse à l'alerte, à l'effort (elle évacue la chaleur).

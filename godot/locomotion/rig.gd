@@ -16,6 +16,9 @@ const WingPose := preload("wing_pose.gd")
 const Clock := preload("clock.gd")
 ## Chasseurs de la rive, placés par la règle sans que leur corps avance : leur pose reste ici.
 const PLACED := "res://shore/beast_motor.gd"
+## Rangs de `BodyRig.frame` : les nombres d'un corps, puis ses tonus, puis neuf valeurs par pas.
+const TOLD := 15
+const TONES := 80
 ## Au-dessus, en vol, les pattes ne cherchent plus le sol (voir `_high_above`).
 const AIRBORNE_HIPS := 3.0
 const LANDING_S := 0.6
@@ -244,16 +247,44 @@ static var _on_rust := true
 static var _both := false
 
 var plan: Plan
-var gait := Gait.new()
-var feet: Array[Foot] = []
-## Pose monde voulue pour chaque os, puis pose affichée une fois passée par `drive`.
-var pose: Array[Transform3D] = []
-var shown: Array[Transform3D] = []
+## Allure et pieds : avec le pont, relus dans `rust` seulement quand un script les demande.
+var gait := Gait.new():
+	get:
+		if _gait_due:
+			_take_gait()
+		return gait
+var feet: Array[Foot] = []:
+	get:
+		if _feet_due:
+			_take_feet()
+		return feet
+## Pose monde voulue pour chaque os, puis pose affichée une fois passée par `drive`. Avec le pont,
+## une seule et même liste, relue elle aussi à la demande : à chaque image, `root_at` et `eye_point`
+## suffisent.
+var pose: Array[Transform3D] = []:
+	get:
+		if _pose_due:
+			_take_pose()
+		return pose
+var shown: Array[Transform3D] = []:
+	get:
+		if _pose_due:
+			_take_pose()
+		return shown
 ## Source du mouvement des articulations, remplaçable (modèle musculaire à venir).
 var drive := JointDrive.new()
 ## Volumes du corps, donnés avant `setup` par la créature : les voiles s'y appuient.
-var flesh := Flesh.new()
-var wings := WingPose.new()
+## Avec le pont, ses places et celles des ailes sont relues à la demande (`catch_wings`).
+var flesh := Flesh.new():
+	get:
+		if _wings_due:
+			catch_wings()
+		return flesh
+var wings := WingPose.new():
+	get:
+		if _wings_due:
+			catch_wings()
+		return wings
 var look_target := Vector3.INF
 ## Bouche (spec 015, lot 3) : sa place au repos, l'os qui la porte (-1 : la tête), le point du monde
 ## où elle doit aller et avec quelle force (0 : la pose ordinaire).
@@ -272,8 +303,13 @@ var mouth_at := Vector3.ZERO
 var mouth_gap := INF
 ## Enregistreur de référence (`rig_trace.gd`), nul hors des bancs lancés avec `--trace`.
 var trace: RefCounted
-## La même pose calculée en Rust (`BodyRig` du pont), ou nul : alors tout se calcule ici.
-var rust: RefCounted
+## La même pose calculée en Rust (`BodyRig` du pont), ou nul : alors tout se calcule ici. Le quitter
+## relit d'abord ce qui ne l'a pas été.
+var rust: RefCounted:
+	set(value):
+		if value == null:
+			_catch_up()
+		rust = value
 var space: PhysicsDirectSpaceState3D
 
 ## Mesures : glissement d'un pied posé, sauts d'angle, pour juger sans voir bouger.
@@ -330,6 +366,19 @@ var _hiring := false
 var _landed := false
 ## Vrai si le pont reçoit le mouvement par `lead`, au lieu de le lire dans le corps.
 var _led := false
+## Ce que le pont sait de cette image et qu'aucun script n'a encore demandé.
+var _pose_due := false
+var _wings_due := false
+var _gait_due := false
+var _feet_due := false
+## L'image du pont en nombres (`BodyRig.frame`), et ses places, tenues à part : `rebase.gd` les
+## déplace. Racine du tronc ; os du regard, sa place et son axe.
+var _told := PackedFloat32Array()
+var _winged := false
+var _root := Vector3.ZERO
+var _eye_bone := -1
+var _eye := Vector3.ZERO
+var _eye_up := Vector3.UP
 var _stroke := 0.0
 ## Part de la colonne dans la nage : faible chez qui rame.
 var _sinuous := 0.3
@@ -430,6 +479,7 @@ func setup(body: Plan, motor: Motor, world: PhysicsDirectSpaceState3D) -> void:
 	if flesh.count == 0:
 		flesh.setup(plan, {})
 	wings.setup(plan)
+	_winged = not wings.folds.is_empty()
 	for i in _supports.size():
 		var support := _supports[i]
 		support.ground = _ground_under(i, motor)
@@ -459,8 +509,8 @@ func _hire(motor: Motor) -> void:
 	_led = motor.get_script() != Motor
 	if trace != null or motor.body() == null or motor.get_script().resource_path == PLACED:
 		why = "mouvement hors du corps"
-	elif _led and not ClassDB.class_has_method("BodyRig", "led_size"):
-		why = "pont sans crest"
+	elif not ClassDB.class_has_method("BodyRig", "frame"):
+		why = "pont plus ancien"
 	elif drive.has_meta(&"orphans") and not drive.get(&"_twins").is_empty():
 		why = "os rapiécés"
 	else:
@@ -482,68 +532,145 @@ func _advance_rust(motor: Motor, delta: float) -> bool:
 		rust = null
 		_recover(motor)
 		return false
-	_lead(motor)
-	_order_rust()
-	var made: Array[Transform3D] = rust.call("advance", delta, look_target, space)
-	if made.is_empty():
+	var told := _frame_rust(motor, delta)
+	if told.is_empty():
 		push_warning("Rig: BodyRig refused a frame, back to GDScript")
 		rust = null
 		_recover(motor)
 		return false
-	_read_rust(made)
-	_feel_mouth()
-	var steps: PackedFloat32Array = rust.call("footfalls")
-	var stepped := PackedInt32Array()
-	if not steps.is_empty() and rust.has_method("footfall_legs"):
-		stepped = rust.call("footfall_legs")
-	for k in range(0, steps.size(), 8):
-		self.steps += 1
-		footfall_leg = stepped[k >> 3] if k >> 3 < stepped.size() else -1
+	_told = told
+	_pose_due = true
+	_gait_due = true
+	_feet_due = true
+	_wings_due = _winged
+	mouth_at = Vector3(told[0], told[1], told[2])
+	mouth_gap = told[3]
+	mouth_ready = told[4] != 0.0
+	_root = Vector3(told[5], told[6], told[7])
+	_eye = Vector3(told[8], told[9], told[10])
+	_eye_up = Vector3(told[11], told[12], told[13])
+	_eye_bone = int(told[14])
+	for k in range(TOLD + TONES, told.size(), 9):
+		steps += 1
+		footfall_leg = int(told[k + 8])
 		footfall.emit(
-			Vector3(steps[k], steps[k + 1], steps[k + 2]),
-			Vector3(steps[k + 3], steps[k + 4], steps[k + 5]),
-			steps[k + 6],
-			steps[k + 7]
+			Vector3(told[k], told[k + 1], told[k + 2]),
+			Vector3(told[k + 3], told[k + 4], told[k + 5]),
+			told[k + 6],
+			told[k + 7]
 		)
 	return true
 
 
-func _read_rust(made: Array[Transform3D]) -> void:
-	if made.is_empty():
+## Le seul appel du pont par image de pose.
+func _frame_rust(motor: Motor, delta: float) -> PackedFloat32Array:
+	return rust.call(
+		&"frame",
+		delta,
+		look_target,
+		space,
+		mouth_rest,
+		mouth_bone,
+		mouth_target,
+		mouth_weight,
+		mouth_brace,
+		mouth_step,
+		_lead_values(motor) if _led else PackedFloat64Array()
+	)
+
+
+func _take_pose() -> void:
+	_pose_due = false
+	pose = rust.call(&"pose")
+	shown = pose
+
+
+## Les ailes et les capsules de cette image. Qui garde une aile ou `flesh` sans repasser par ici
+## (les voiles) appelle d'abord.
+func catch_wings() -> void:
+	if not _wings_due:
 		return
-	pose = made
-	shown = made
-	drive.tone = rust.call("tone")
-	_soaring = rust.call("soaring")
-	var stride: Dictionary = rust.call("gait")
-	gait.cycle = stride["cycle"]
-	gait.stride = stride["stride"]
-	gait.frequency = stride["frequency"]
-	gait.run = stride["run"]
-	gait.called = stride["name"]
-	var state: Array = rust.call("feet")
-	for i in mini(state.size(), feet.size()):
-		var foot := feet[i]
-		var read: Dictionary = state[i]
-		foot.planted = read["planted"]
-		foot.spot = read["spot"]
-		foot.load = read["load"]
-		foot.normal = read["normal"]
-	if wings.folds.is_empty():
-		return
-	var folds: Array = rust.call("folds")
+	_wings_due = false
+	var folds: Array = rust.call(&"folds")
 	for i in mini(folds.size(), wings.folds.size()):
 		var fold := wings.folds[i]
 		var read: Dictionary = folds[i]
 		for key: String in read:
 			fold.set(key, read[key])
-	flesh.from = rust.call("flesh_from")
-	flesh.axis = rust.call("flesh_axis")
+	flesh.from = rust.call(&"flesh_from")
+	flesh.axis = rust.call(&"flesh_axis")
+
+
+func _take_gait() -> void:
+	_gait_due = false
+	var stride: Dictionary = rust.call(&"gait")
+	gait.cycle = stride["cycle"]
+	gait.stride = stride["stride"]
+	gait.frequency = stride["frequency"]
+	gait.run = stride["run"]
+	gait.called = stride["name"]
+
+
+func _take_feet() -> void:
+	_feet_due = false
+	var read: PackedFloat64Array = rust.call(&"feet_flat")
+	var k := 0
+	for foot in feet:
+		if k + 8 > read.size():
+			return
+		foot.planted = read[k] != 0.0
+		foot.spot = Vector3(read[k + 1], read[k + 2], read[k + 3])
+		foot.load = read[k + 4]
+		foot.normal = Vector3(read[k + 5], read[k + 6], read[k + 7])
+		k += 8
+
+
+## Relit tout ce que le pont savait encore seul.
+func _catch_up() -> void:
+	if rust == null:
+		return
+	_soaring = soaring()
+	if not _told.is_empty():
+		drive.tone = rust.call(&"tone")
+		_told.clear()
+	catch_wings()
+	if _pose_due:
+		_take_pose()
+	if _gait_due:
+		_take_gait()
+	if _feet_due:
+		_take_feet()
 
 
 ## Part de vol porté, de 0 à 1, en fondu : pour une caméra qui prend du champ.
 func soaring() -> float:
-	return _soaring
+	return rust.call(&"soaring") if rust != null and not _both else _soaring
+
+
+## Le pont, s'il tient la pose montrée ; nul quand elle est calculée ici.
+func bridge() -> RefCounted:
+	return null if _both else rust
+
+
+## Racine du tronc dans le monde (`pose[0].origin`), sans relire la pose.
+func root_at() -> Vector3:
+	return _root if _pose_due else pose[0].origin
+
+
+## Les yeux, ou le bout du mât qui les porte.
+func eye_point() -> Vector3:
+	var bone := plan.mast if plan.mast >= 0 else plan.head
+	var known := _pose_due and bone == _eye_bone
+	var at := _eye if known else pose[bone].origin
+	if plan.mast < 0:
+		return at
+	var up := _eye_up if known else pose[bone].basis.y
+	return at + up * plan.bones[bone].length() * 0.82
+
+
+## Tonus de 0 à 1 par os ; avec le pont, toujours `TONES` valeurs, un tableau neuf à chaque image.
+func tone() -> PackedFloat32Array:
+	return drive.tone if _told.is_empty() else _told.slice(TOLD, TOLD + TONES)
 
 
 ## Point de la pose de repos, porté par la position et le cap de la simulation.
@@ -565,9 +692,8 @@ func advance(motor: Motor, delta: float) -> void:
 		_recover(motor)
 	var twin: Array[Transform3D] = []
 	if rust != null and _both:
-		_lead(motor)
-		_order_rust()
-		twin = rust.call("advance", delta, look_target, space)
+		if not _frame_rust(motor, delta).is_empty():
+			twin = rust.call(&"pose")
 	elif rust != null and _advance_rust(motor, delta):
 		Clock.mark(&"rig.rust")
 		return
@@ -2422,25 +2548,21 @@ func _mouth_order() -> PackedFloat64Array:
 	return order
 
 
-## Une DLL sans `reach` garde le geste d'avant : la tête baissée par le regard.
+## L'ordre de la bouche hors d'une image, pour une question (`foresee`).
 func _order_rust() -> void:
-	if rust.has_method("reach"):
-		rust.call("reach", mouth_rest, mouth_bone, mouth_target, mouth_weight)
-	if rust.has_method("ready"):
-		rust.call("stance", mouth_brace, mouth_step)
+	rust.call(&"reach", mouth_rest, mouth_bone, mouth_target, mouth_weight)
+	rust.call(&"stance", mouth_brace, mouth_step)
 
 
 ## Le mouvement de `motor`, dans l'ordre de `BodyRig.lead` : place, champs `MOTION` de `rig_trace.gd`
-## jusqu'à `under`, glissade et pente (x, z), cou relevé.
+## jusqu'à `under`, cou relevé. Glissade et pente, le pont les prend dans le mouvement du corps.
 func _lead(motor: Motor) -> void:
-	if not _led:
-		return
-	var footing := motor.body().footing()
-	var slide: Vector2 = footing.get("slide", Vector2.ZERO)
-	if not footing.get("sliding", false):
-		slide = Vector2.ZERO
-	var lean: Vector2 = footing.get("lean", Vector2.ZERO)
-	var values := PackedFloat64Array(
+	if _led:
+		rust.call(&"lead", _lead_values(motor))
+
+
+func _lead_values(motor: Motor) -> PackedFloat64Array:
+	return PackedFloat64Array(
 		[
 			motor.position.x,
 			motor.position.y,
@@ -2468,33 +2590,22 @@ func _lead(motor: Motor) -> void:
 			motor.load,
 			motor.altitude,
 			float(motor.under),
-			slide.x,
-			slide.y,
-			lean.x,
-			lean.y,
 			motor.crest
 		]
 	)
-	rust.call("lead", values)
 
 
 ## L'origine du monde change : ce que le pont garde comme place bouge de `by`. Les places d'ici sont
-## déplacées par `rebase.gd`. Un pont sans `shift` rend la pose au calcul d'ici.
+## déplacées par `rebase.gd`.
 func shift_origin(by: Vector3) -> void:
-	if rust == null:
-		return
-	if rust.has_method("shift"):
-		rust.call("shift", by)
-	else:
-		rust = null
+	if rust != null:
+		rust.call(&"shift", by)
 
 
 ## Où irait la bouche pour cette cible, à poids 1, sans que rien ne bouge. Un corps haut perché est
-## compté pattes avant écartées. `INF` avec un pont qui ne sait pas le dire.
+## compté pattes avant écartées.
 func foresee(motor: Motor, target: Vector3) -> Vector3:
 	if rust != null and not _both:
-		if not rust.has_method("foresee"):
-			return Vector3.INF
 		_lead(motor)
 		_order_rust()
 		return rust.call("foresee", target)
@@ -2527,7 +2638,7 @@ func foresee(motor: Motor, target: Vector3) -> Vector3:
 func would_spread(motor: Motor, target: Vector3) -> bool:
 	if rust != null and not _both:
 		_lead(motor)
-		return rust.has_method("would_spread") and rust.call("would_spread", target)
+		return rust.call(&"would_spread", target)
 	var r := _reach_of(motor, target)
 	_solved(r)
 	return _straddles(r)
@@ -2541,14 +2652,6 @@ func _mouth_of(frames_of: Array[Transform3D]) -> Vector3:
 
 ## Où est la bouche dans la pose affichée, et ce qui la sépare de sa cible.
 func _feel_mouth() -> void:
-	if rust != null and not _both and rust.has_method("mouth"):
-		var read: PackedFloat32Array = rust.call("mouth")
-		if read.size() == 4:
-			mouth_at = Vector3(read[0], read[1], read[2])
-			mouth_gap = read[3]
-			# Un pont qui ne sait pas écarter les pattes est toujours prêt.
-			mouth_ready = rust.call("ready") if rust.has_method("ready") else mouth_brace
-			return
 	mouth_ready = _braced_for != Vector3.INF and not _spreading()
 	mouth_at = _mouth_of(shown)
 	mouth_gap = mouth_at.distance_to(mouth_target) if mouth_target.is_finite() else INF

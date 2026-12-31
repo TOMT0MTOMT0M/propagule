@@ -19,12 +19,29 @@
 
 La géométrie de la peau, le motif et les creux sont calculés en Rust (`creature_mesh`), dans un fil (`grow_skin`, `skin_ready`, `take_skin`).
 
+### Shaders de la peau
+
+- `skin.gdshader` : la peau en jeu. Ni `discard` ni réglage de construction : la carte peut écarter un pixel caché avant de le calculer.
+- Sous le pixel, les écailles (27 cases lues par pixel) ne se calculent plus (`seen_plates`), sauf si la robe est irisée (`sheen`) ou sous le masque du museau, qui les lisent à toute distance. Leur rugosité varie alors d'une moyenne et non plus d'une écaille à l'autre : paires de 1,5 à 30 m, écart égal au bruit entre deux lancements. De face, 1080p : l'appel cesse vers 7 m pour des écailles de 1 cm [calculé]. Même règle pour les paupières (`eye.gdshader`).
+- `skin_build.gdshader` : la même, avec `SKIN_BUILD` : la peau qui gagne le corps dans l'éditeur (voir [la construction](creatures-construction.md)).
+- `skin_body.gdshaderinc` (réglages, `vertex`, fonctions) et `skin_pixel.gdshaderinc` (contenu de `fragment`) : le code commun. Toute retouche de la peau se fait là. Deux fichiers et non un : Godot 4.8 n'inclut pas deux fois le même, et ne le dit pas.
+
 ### Shaders des poils, des organes et du bruit
 
 - `appendage.gdshader` : crins, antennes, crête, branchies, tige et filaments du leurre, barbillons. Appelé par `organs.gd` (`material`), une matière par sorte de pièce. Réglages : `sway` (balancement), `droop` (chute), `raise` (dressé ou couché), `give` (part de la traîne suivie), `ribs` et `ragged` (rayons et bord entaillé d'une voile), `glow`. Limites : le balancement est une onde fixe, le vent n'agit que par `lag`, le même pour toutes les pièces du corps ; un ruban sans `ribs` est éclairé selon sa pousse, pas selon sa face.
 - `down.gdshader` : les touffes du pelage, rubans courbes d'une image de mèches peinte par `fur.gd`. Appelé par `living_skin.gd` (`dress`), si `down` dépasse 0. Réglages : `root_gain`, `tip_gain`, `grizzle`, `reach`.
 - `sac.gdshader` : les poches molles (gorge, bulbes) et la perle du leurre, avec veines et cœur lumineux. Appelé par `organs.gd` (`sac`) et `organs_heritage.gd` (`_lure`). Réglages : `skin_color`, `vein_color`, `glow`, `glow_color`, `opacity` ; le gonflement est l'échelle du nœud (`live`), pas le shader. Limite : aucun `soak`, une poche ne fonce pas sous la pluie.
 - `organic.gdshaderinc` : ne dessine rien. Bruit avec gradient (`noise_d`), cellules d'écailles et de pores (`cells`), relief (`bump`), sans texture ni UV. Inclus par `skin`, `eye`, `down`, `appendage`, `sac`, `veil`, `wing`, le sol du studio (`ground`) et `build_bone`, `build_muscle` (construction du corps). Aucun réglage. Limites : `cells` lit 27 cases par appel ; rien ne s'efface au loin, c'est à l'appelant de le faire.
+
+## Boîtes de tri (31/12/2026)
+
+`custom_aabb` dit au moteur où un nœud peut se dessiner : il en tire le tri à l'écran, les cascades d'ombre touchées et la distance du niveau de détail. Elle était fixe (8 × 6 × 8 m), trop grande pour une petite bête, trop petite pour une grande ailée, dont les ailes en sortaient de 5 à 6 m et pouvaient disparaître au bord de l'écran.
+
+- `living_skin.gd`, `box_of` : les os tournent sans s'allonger, donc aucun sommet ne s'éloigne du milieu du corps de plus que le chemin, d'articulation en articulation, jusqu'à lui. S'y ajoutent l'allongement des rayons d'aile (`RAY_STRETCH`), la chair (`FLESH`), la mâchoire et une marge (`SPARE`). La boîte vaut pour toutes les poses, sans en essayer aucune.
+- Calculée une fois par espèce, gardée avec sa peau (`held`). Pelage : la même, plus la longueur du poil. Organes : plus leur pousse et leur balancement (`organs.gd`, `_around`). Voiles et ailes : la même, plus leur étoffe (`veil_sheet.gd`, `_room`).
+- Un mort finit à côté de son nœud : ses boîtes s'élargissent de `FALLEN`, puis reviennent s'il revit (`_spread`).
+- Mesuré sans affichage, sommets posés un à un pendant marche, course, saut, vol, nage et mort, 7 corps connus et 20 espèces de quatre mondes : tout reste dedans, 0,5 m de marge au moins. Tailles de la peau : 2,6 à 5,5 m pour une petite espèce, 7 à 8 m pour une lourde, 26 à 28 m pour une grande ailée.
+- Limite : c'est une borne, pas la taille vue ; le corps n'en occupe que 50 à 75 %. Les organes longs du quadrupède, du bipède et du six-pattes gardent une boîte de 10 à 11 m, comme avant.
 
 ## Voir
 
@@ -174,7 +191,7 @@ Fenêtre 1080p, avec le jeton des fenêtres.
 | Uniformes de la peau et de l'œil | en tête des shaders |
 | Vitesse de mouillage et de séchage | `creature.gd`, `_weather_step` |
 | Rebond à la réception | `creature.gd`, `_land` |
-| Débattement des chairs | `soft_flesh.gd`, `setup` |
+| Débattement des chairs | `soft_flesh.gd`, `setup`, et `soft.rs` |
 | Distance du pelage | réglage vidéo `down_range` (25 m par défaut) |
 
 ## Cuticule des arthropodes (lot R4, 26/12)
