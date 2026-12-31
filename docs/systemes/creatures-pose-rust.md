@@ -381,7 +381,7 @@ Une bête à la nage, mêmes réglages : sans `trim` ni `neck`, seul le dos sort
 
 ## Ce qui entoure la pose (campagne du 28/12, fait le 31/12/2026)
 
-Aucune étape de cette section ne change une valeur affichée, sauf « Paliers » si elle est décrite plus bas. Preuve commune : les mêmes ordres joués avant et après par 14 corps (sept recettes, moteur ordinaire puis celui de la faune), 27 s chacun (arrêt, marche, course, saut, vol, menace, repas, nage, versant de 40° et plus), et comparaison **au bit près** de la pose, des os écrits, des pieds, des pas, de la bouche, des ailes, de la toile et des uniformes de peau ; sans caméra, de près, à 45 m et hors champ.
+Aucune étape de cette section ne change une valeur affichée. Preuve commune : les mêmes ordres joués avant et après par 14 corps (sept recettes, moteur ordinaire puis celui de la faune), 27 s chacun (arrêt, marche, course, saut, vol, menace, repas, nage, versant de 40° et plus), et comparaison **au bit près** de la pose, des os écrits, des pieds, des pas, de la bouche, des ailes, de la toile et des uniformes de peau ; sans caméra, de près, à 45 m et hors champ.
 
 **Relecture.** Le script ne redemande plus ce que Rust sait déjà.
 
