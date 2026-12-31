@@ -14,7 +14,6 @@ uniform vec2 pupil = vec2(0.22, 0.12); // demi-axes horizontal, vertical : fente
 uniform float iris_size = 0.72;
 uniform vec3 lid_color : source_color = vec3(0.12, 0.09, 0.07);
 uniform float lid = 0.0; // 0 ouvert, 1 fermé
-uniform float shut_flat = 0.32; // aplatissement de l'œil clos ; au-delà la joue le traverse
 uniform float lid_side = 0.0; // 1 : la paupière se ferme de côté
 uniform float shine = 0.0; // tapis réfléchissant, pour les yeux de nuit
 uniform vec3 shine_tone : source_color = vec3(0.45, 0.95, 0.55);
@@ -53,6 +52,7 @@ uniform float soak = 0.0;
 uniform float unit_scale = 1.0;
 uniform vec4 mouth = vec4(0.0);
 uniform vec4 coat_here = vec4(0.5, 0.7, 0.0, 0.5); // attributs cuits de la peau autour de l'œil
+uniform vec3 dorsal_slope = vec3(0.0); // de combien `coat_here.y` change par mètre, au repos
 uniform mat4 rest_place = mat4(1.0); // du repère de l'œil au repos du corps
 uniform float halo = 0.30; // cerne sombre que la peau porte autour de chaque œil
 group_uniforms;
@@ -130,10 +130,8 @@ void vertex() {
 		// Le dos du globe se retire : au bout d'un pédoncule, il dépassait sous la paupière.
 		VERTEX *= mix(0.84, 1.0, smoothstep(-0.10, 0.35, VERTEX.z));
 	}
-	// Les paupières closes s'aplatissent sur l'orbite (le globe avec elles) : pas de bille.
-	float flat_to = 1.0 - shut_flat * lid * step(0.0, VERTEX.z);
-	VERTEX.z *= flat_to;
-	NORMAL = normalize(vec3(NORMAL.xy, NORMAL.z / flat_to));
+	// L'œil clos garde son volume : le maillage du corps porte le relief des paupières ouvertes, et une
+	// coque aplatie passait dessous ; l'ombre sous ce rebord dessinait deux traits noirs, un bouton.
 	if (shell > 0.5) {
 		// La peau glisse : le grain de la paupière descend (ou remonte) avec elle.
 		vec2 q = lid_plane(normalize(local));
@@ -193,7 +191,9 @@ void fragment() {
 			micro_tone = (mr.y - 0.5) * micro_fade;
 		}
 		float pat = coat_here.x + mid.x * 0.10;
-		float dor = coat_here.y + slow.x * 0.10;
+		// La joue s'éclaircit vers le bas : la paupière suit la même pente, sinon un disque d'une seule
+		// teinte s'y découpe.
+		float dor = coat_here.y + dot(rest - rest_place[3].xyz, dorsal_slope) * lid + slow.x * 0.10;
 		// Le poil ras de la paupière, vers l'arrière et vers le bas, comme celui de la joue.
 		float strands = 0.0;
 		if (fur > 0.0) {
@@ -213,7 +213,7 @@ void fragment() {
 		col *= 1.0 - back_shade * smoothstep(0.48, 0.95, dor + broad.x * 0.10);
 		col *= 1.0 + clamp(strands, -0.6, 0.6) * 0.55 * fur;
 		col *= 1.0 + (rnd.z - 0.5) * 0.30 * fade + micro_tone * 0.22;
-		col = mix(col, col * (0.6 + blood * 1.3), (coat_here.z * coat_here.z * 0.28 + belly * 0.12) * scatter);
+		col = mix(col, col * (0.6 + blood * 1.3), (coat_here.z * coat_here.z * 0.28 + belly * 0.12) * scatter * (1.0 - fur * lid));
 		if (face_mask > 0.0 && mouth.z > 0.0) {
 			float front = smoothstep(mouth.x - mouth.z * 1.55, mouth.x - mouth.z * 1.15, rest.z + mid.x * mouth.z * 0.35);
 			col = mix(col, mask_color * (1.0 + slow.x * 0.35) * (1.0 - groove * 0.35), front * face_mask);
@@ -226,16 +226,16 @@ void fragment() {
 		float within = 1.0 - smoothstep(0.55, 0.95, abs(q.x));
 		float fold = (exp(-pow((from_meet - 0.30) * 13.0, 2.0)) + 0.6 * exp(-pow((from_meet - 0.55) * 14.0, 2.0))
 				+ 0.7 * exp(-pow((from_meet + 0.24) * 15.0, 2.0))) * within * lid;
-		crease = clamp(crease + fold * 0.32, 0.0, 1.0);
+		crease = clamp(crease + fold * mix(0.32, 0.20, fur), 0.0, 1.0);
 		col = mix(col, col * vec3(0.30), crease * 0.72);
 		// Les deux bords de paupière, bombés par le pli, accrochent un peu la lumière.
 		float lips = (exp(-pow((from_meet - 0.09) * 20.0, 2.0)) + 0.7 * exp(-pow((from_meet + 0.085) * 22.0, 2.0)))
-				* within * lid;
+				* within * lid * (1.0 - fur);
 		col = col * (1.0 + 0.16 * lips) + vec3(0.004, 0.003, 0.003) * lips;
 		// Liseré au bord quand l'œil est ouvert ; fermé, un pli de la peau, plus fin et plus pâle vers
 		// ses deux bouts : un trait noir d'un bord à l'autre fait une vis.
 		float edge = 1.0 - smoothstep(0.012, mix(0.05, 0.034, lid), max(d_lid, 0.0));
-		edge *= mix(1.0, 0.82 * (1.0 - smoothstep(0.30, 0.84, abs(q.x))), lid);
+		edge *= mix(1.0, 0.82 * (1.0 - smoothstep(mix(0.30, 0.12, fur), mix(0.84, 0.74, fur), abs(q.x))), lid);
 		float open_ring = (1.0 - smoothstep(0.05, 0.3, d_lid)) * (1.0 - lid);
 		// Le bord d'une paupière à poil est nu et sombre.
 		col *= 1.0 - mix(0.4, 0.72, fur) * open_ring;

@@ -834,7 +834,8 @@ static func _spot(kit: Dictionary, data: Dictionary, at: Vector3, reach: float) 
 	var spots: Dictionary = kit["spots"]
 	if not spots.has(key):
 		var near: int = Organs.nearest_of(kit["grid"], data["vertices"], at)
-		spots[key] = [near, _coat_around(kit["grid"], data, at, reach, near)]
+		var coat := _coat_around(kit["grid"], data, at, reach, near)
+		spots[key] = [near, coat, _dorsal_slope(kit["grid"], data, at, reach, coat.y)]
 	return spots[key]
 
 
@@ -1022,6 +1023,7 @@ func _eyeball(
 		cover.set_shader_parameter(key, look["skin"][key])
 	cover.set_shader_parameter("mouth", _mouth)
 	cover.set_shader_parameter("coat_here", spot[1])
+	cover.set_shader_parameter("dorsal_slope", spot[2])
 	cover.set_shader_parameter("rest_place", place)
 	var lids := MeshInstance3D.new()
 	lids.mesh = ball
@@ -1133,6 +1135,22 @@ static func _coat_around(
 	for i in inside:
 		sum += Vector4(coat[i * 4], coat[i * 4 + 1], coat[i * 4 + 2], coat[i * 4 + 3])
 	return sum / inside.size()
+
+
+## De combien la hauteur sur le corps (`coat`, y) change par mètre autour de `at`, dont `mean` est la moyenne.
+static func _dorsal_slope(
+	grid: Dictionary, data: Dictionary, at: Vector3, reach: float, mean: float
+) -> Vector3:
+	var coat: PackedFloat32Array = data["coat"]
+	var points: PackedVector3Array = data["vertices"]
+	var sum := Vector3.ZERO
+	var spread := 0.0
+	for i in Organs.within(grid, points, at, reach):
+		var off := points[i] - at
+		sum += off * (coat[i * 4 + 1] - mean)
+		spread += off.length_squared()
+	# Des points étalés sur une calotte : deux directions sur trois portent l'écart.
+	return sum * 2.0 / maxf(spread, 1e-9)
 
 
 ## Siphon (centre au repos, rayon) si deux yeux au moins sont au bout d'os portés par la tête.

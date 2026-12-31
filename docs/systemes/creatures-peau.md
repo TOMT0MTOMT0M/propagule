@@ -56,7 +56,11 @@ La géométrie de la peau, le motif et les creux sont calculés en Rust (`creatu
   est rentré de 16 % : il ne dépasse plus dessous. Bord de paupière mouillé, larme contre la paupière du bas.
 - Sclère sombre, iris fibreux, pupille réglable (`pupil` : fente, barre, rond).
 - Éclat de nuit (`shine`, `shine_tone`, `night`), visible selon l'angle.
-- La paupière porte le grain de la joue, avec une fente sombre quand elle est close.
+- La paupière porte le grain de la joue et, close, sa teinte et sa pente de clarté (`dorsal_slope`), avec un pli fin. L'œil
+  clos garde son volume : le maillage du corps porte le relief des paupières ouvertes, et une coque aplatie passait dessous
+  (deux traits noirs). Limite : ce relief ne se ferme pas ; de très près, un bord pâle reste lisible autour de l'œil clos. Et la
+  paupière lit une seule valeur de motif, la moyenne de la joue (`_coat_around`) : près du bord d'un masque ou d'une tache,
+  elle peut prendre la teinte claire du motif (S10, S42).
 - Clignement irrégulier, plus rapide à l'alerte (`organs.gd`, `live`).
 - La chasseuse : fente verticale et éclat rouge-orangé (dans `_add_eyes`).
 - Une orbite par œil dans la peau, 8 au plus (`MAX_ORBITS`, tableau `orbits`).
