@@ -98,10 +98,91 @@ Une mesure à la fois, au calme, par `dir-technique`. Un lot se mesure contre so
 
 | Demande | De | Quand | État |
 |---|---|---|---|
-| Point de départ du monde ouvert, « ultra » : toundra, prairie, forêt (moyenne, 99e centile, pire image, avec témoin) | producteur, `dir-monde` | avant le premier lot d'herbe | en cours |
-| 8-1 (touffes hors de l'anneau), 8-3 (litière), un commit chacun | `dir-monde` | à la réception | attendu |
+| Point de départ du monde ouvert, « ultra » : toundra, prairie, forêt (moyenne, 99e centile, pire image, avec témoin) | producteur, `dir-monde` | avant le premier lot d'herbe | **fait**, ci-dessous |
+| Tri de l'herbe (spec 029), témoin `--grass-cook=off`, sur l'arbre du lot | `dir-monde` | à la réception | attendu ; 8-1 et 8-3 en pause |
 | Paquet 1 : ronde, rive et banc des troupeaux en « ultra » | producteur | après « paquet 1 réuni » | attendu |
 | Banc des troupeaux, `--cuts`, « élevé » et « ultra » : bêtes éveillées, figées, absentes ; toutes les lignes `BENCH herds pose` ; première ailée de chaque espèce (`HERDS: beast … placed`) ; délai jusqu'à la huitième espèce prête | `dir-creatures` | dans le même passage que le paquet 1 | attendu |
+
+### Monde ouvert, « ultra » : le point de départ (31/12/2026, 18 h 50, commit `66765c0`)
+
+**En « ultra », là où Tom joue, le jeu tourne entre 12 et 19 images/s.** Le vrai jeu, à l'arrêt, de jour, graine 1, 1080p, faune et bois présents, 15 s d'installation puis mesure ; processeur sous 10 %, aucune autre fenêtre. Le jeu est le même que la version jouable `bd62b4e`. Commande : `bash scripts/perf-open.sh depart toundra,prairie,foret,toundra`. Relevés : `out/perf/open/depart-*`.
+
+| Lieu | Moyenne | 99e centile | Pire image | Mouvement | Prépasse | Ombres + lumière rebondie | Opaque | Scripts |
+|---|---|---|---|---|---|---|---|---|
+| Toundra `24,23784` | **61,2 ms** (16 images/s) | 63,1 | 67,7 | 37,6 | 12,9 | 4,4 | 2,0 | 13,2 |
+| Prairie `41472,25500` | **53,3 ms** (19 images/s) | 55,9 | 56,0 | 32,2 | 11,5 | 3,6 | 1,7 | 13,3 |
+| Forêt `44544,21000` | **80,6 ms** (12 images/s) | 82,2 | 86,6 | 32,3 | 16,1 | 22,2 | 5,5 | 11,5 |
+| Toundra, témoin | 61,4 ms | 63,6 | 65,4 | 37,7 | 12,9 | 4,4 | 2,0 | 11,9 |
+| Toundra, « élevé » | 33,6 ms (30 images/s) | 35,1 | 41,0 | 18,5 | 7,4 | 1,4 | 2,5 | 11,8 |
+
+- La carte graphique limite partout. Les deux toundras diffèrent de 0,25 ms : c'est le bruit à retenir ici.
+- « Élevé » retrouve la mesure du 26/12 au même endroit (34,3 ms).
+- Pas couvert : la course, la nuit, la pluie, un lac dans la vue.
+
+#### Temps de carte par famille, « ultra » (18 h 58 à 19 h 12)
+
+Une chose cachée ou ramenée au réglage d'« élevé » à la fois, dans la même fenêtre (`<lieu>-coupes`, pilote `godot/world/ribbon_cuts.gd`). Aucune de ces coupes n'est un réglage proposé. Bruit entre références : ± 0,2 ms en toundra, ± 0,5 en forêt. Relevés : `out/perf/open/coupes-*`, `detail*`.
+
+| Ce qu'on retire | Toundra (61,5 ms ; 23,7 M de triangles) | Forêt (80,0 ms ; 28,7 M) |
+|---|---|---|
+| **Toute l'herbe** | **−38,0** | **−40,1** |
+| Lit `near` / `mid` / `far` / `sweep` | −3,2 / −12,3 / −11,4 / −8,7 | −8,5 / −9,2 / −9,4 / −8,1 |
+| Lit `shade` (ombre de l'herbe) / roseaux | −2,3 / 0 | −1,9 / 0 |
+| Portée × 1,0 au lieu de 1,25 | −14,5 | −12,0 |
+| Densité 0,85 | −6,6 | −4,5 |
+| Brins allégés | −10,8 | −8,2 |
+| **Ombre des bois** | −1,0 | **−19,9** |
+| Bois entiers | −1,5 | −19,5 |
+| Sous-bois, ou son ombre | 0 | dans le bruit |
+| Toutes les ombres du soleil | −5,3 | −25,3 |
+| Carte d'ombre de 8192 à 4096 | −1,0 | **−14,7** |
+| Sol | −3,6 | −8,4 |
+| Lumière rebondie | −1,0 | dans le bruit |
+
+**L'herbe coûte par ses sommets, pas par ses pixels.** Toundra, avec et sans herbe :
+
+| Définition | Avec | Sans | Coût de l'herbe |
+|---|---|---|---|
+| 100 % | 61,1 ms | 23,5 | 37,6 |
+| 50 % (quatre fois moins de pixels) | 54,6 ms | 11,1 | **43,5** |
+
+Quatre fois moins de pixels ne la rend pas moins chère. Il faut envoyer moins de touffes ou de sommets (tri de la [spec 029](../specs/029-herbe-triee-et-cuite.md), touffes hors du champ), pas alléger la matière du brin.
+
+**L'ombre des arbres coûte par les pixels, et par le feuillage seul** (forêt, passe d'ombre de 22,1 ms) :
+
+| Coupe | Passe d'ombre | Carte, écart |
+|---|---|---|
+| Feuillage retiré des doubles d'ombre | 4,4 ms | −19,6 |
+| Écorce retirée | 21,8 | dans le bruit |
+| **Mêmes feuilles, pleines : ni découpe, ni texture, ni vent** | **7,2** | **−16,6** |
+| Arbres au-delà de 60 m sans ombre | 14,6 | −8,5 |
+| Arbres au-delà de 30 m sans ombre | 8,0 | −16,6 |
+| Arbres au-delà de 15 m sans ombre | 5,5 | −19,5 |
+| Deux cascades au lieu de quatre | 30,6 | +10,1 |
+| Portée des ombres 190 m au lieu de 240 | 31,3 | +10,8 |
+
+- Le feuillage coûte 17,8 ms avec sa découpe et 2,8 sans, à triangles égaux : **environ 15 ms viennent du programme de pixel des feuilles** (`foliage.gdshader`) et de ce que la découpe empêche la carte d'écarter d'avance. C'est un plafond de gain, pas une promesse : la découpe elle-même doit rester.
+- Les trois quarts viennent d'arbres à plus de 30 m, dont un tiers du total au-delà de 60 m.
+- 968 doubles d'ombre, 0,75 M de triangles une fois ; la coupe en retire 1,8 M, donc chaque arbre est redessiné dans **2,4 cascades en moyenne**.
+- Resserrer la portée ou les cascades renchérit la passe : les mêmes feuilles y couvrent plus de points de la carte.
+
+#### Temps des scripts (toundra, 19 h 07)
+
+Profileur du moteur pendant 164 images, 12 bêtes et le joueur (`toundra-scripts`). Il ralentit un peu ce qu'il mesure. **8,1 ms de GDScript par image sur le fil principal**, appels à Rust compris ; la sonde en compte 12 à 13 entre le début de l'image et le rendu, donc 4 à 5 ms restent au moteur ou ne sont pas attribuées.
+
+| Poste (temps total, appels compris) | ms par image | À qui |
+|---|---|---|
+| Troupeaux, `open_herds.gd` `follow` | **4,05** | `dir-creatures`, `dir-jeu` |
+| dont mener les 12 corps (`_drive`) | 3,10, soit 0,26 par bête | `dir-creatures` |
+| Avancer un corps, `creature.gd` `advance`, 13 corps | 2,82, soit 0,22 par corps | `dir-creatures` |
+| dont la pose, `rig.gd` `advance` | 1,34 (Rust : 1,30) | `dir-creatures` |
+| Lumière et paysage, `landscape_stage.gd` `_process` | 1,22 | `dir-monde` |
+| Herbe qui suit l'œil, `open_cover.gd` `follow` | 0,95 | `dir-monde` |
+| Eau remuée, `water_stir.gd` | 0,30 | `dir-monde` |
+| Lacs, `open_lakes.gd` | 0,26 | `dir-monde` |
+| Caméra | 0,21 | `dir-jeu` |
+
+Ces temps se recouvrent (la pose est dans le corps, le corps dans les troupeaux). La synthèse des voix tourne dans des fils à part : elle n'est pas dans l'image. À 24 bêtes, le banc des troupeaux dira le vrai prix ; ici il n'y en avait que 12.
 
 ### Où passe le temps en « ultra » (31/12/2026, 18 h 28 à 18 h 42, commit `4248873`)
 

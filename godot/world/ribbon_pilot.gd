@@ -15,8 +15,10 @@ extends Node
 ##   objets immobiles (deux témoins) puis dans celle des objets qui bougent ;
 ## - `check` : compare en 10 000 points la carte, le rayon physique et `height_mm` ; avec
 ##   `--ribbon-out=<dossier>`, une image du départ d'abord ;
+## - `cuts` : à l'arrêt, temps de carte par famille ; `scripts` : temps de chaque script (`ribbon_cuts.gd`) ;
 ## - `walk` : la règle de pente, seule à mener le corps (`ribbon_walk.gd`).
 
+const Cuts := preload("res://world/ribbon_cuts.gd")
 const Passes := preload("res://world/ribbon_passes.gd")
 const WALK := 6.6
 const FAST := 20.0
@@ -133,8 +135,12 @@ func drive(delta: float) -> void:
 			_take_stills()
 		elif _mode == "check":
 			_check()
+		elif _mode in ["cuts", "scripts"]:
+			var cuts := Cuts.new()
+			add_child(cuts)
+			cuts.begin(_world, _passes)
 		print("RUBAN: start %s at %s" % [_mode, _world.place_mm()])
-	if _mode == "check" or _over:
+	if _mode in ["check", "cuts", "scripts"] or _over:
 		body.wish = Vector2.ZERO
 		return
 	if _mode == "run":

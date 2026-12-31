@@ -5,20 +5,74 @@ import os
 import re
 import sys
 
-base, skip = sys.argv[1], float(sys.argv[2])
-name = os.path.basename(base)
+base, name = sys.argv[1], os.path.basename(sys.argv[1])
+
+
+def verdict():
+    log = open(base + ".log", encoding="utf-8", errors="replace").read()
+    errors = re.findall(r"^(?:SCRIPT ERROR|SHADER ERROR|ERROR: RUBAN).*", log, re.M)
+    near = [l.split() for l in open(base + ".voisins") if len(l.split()) >= 4]
+    load = sorted(int(l[2]) for l in near if l[2].isdigit())
+    heat = max((float(l[3].rstrip(",")) for l in near), default=0)
+    for line in errors[:5]:
+        print(line)
+    print(
+        "PERF-OPEN: %s (%s, cpu median %s %%, card %.0f °C at most, script or shader errors %d)"
+        % ("POLLUTED" if any(int(l[1]) > 1 for l in near) else "CLEAN", name, load[len(load) // 2] if load else "?", heat, len(errors))
+    )
+
+
+# Les coupes : une ligne par famille, ses quatre passes, et l'écart à la moyenne des références.
+if sys.argv[2] == "coupes":
+    PARTS = (("mouv", "Motion Pass"), ("prepasse", "Depth Pre-Pass"), ("ombres", "Shadows"), ("opaque", "Opaque Pass"))
+    cuts = []
+    for line in open(base + ".log", encoding="utf-8", errors="replace"):
+        head = re.match(r"CUT ([\w-]+): mean ([\d.]+) ms, worst ([\d.]+), gpu ([\d.]+) ms, ([\d.]+) M tris, (\d+) draws", line)
+        part = re.match(r"PASS ([\d.]+) ms  (.*)", line)
+        if head:
+            cuts.append((head[1], [float(v) for v in head.groups()[1:]], {}))
+        elif part and cuts:
+            for key, word in PARTS:
+                if word in part[2]:
+                    cuts[-1][2][key] = cuts[-1][2].get(key, 0.0) + float(part[1])
+    marks = [c for c in cuts if c[0] == "reference"]
+    if not marks:
+        sys.exit("PERF-OPEN: FAIL %s, no reference (see %s.log)" % (name, base))
+    card = sum(c[1][2] for c in marks) / len(marks)
+    print("%-20s %7s %7s %7s %7s | %s" % ("coupe", "carte", "écart", "Mtri", "appels", " ".join("%8s" % k for k, _ in PARTS)))
+    for title, (_, _, gpu, tris, draws), parts in cuts:
+        print("%-20s %7.2f %+7.2f %7.2f %7d | %s" % (title, gpu, gpu - card, tris, draws, " ".join("%8.2f" % parts.get(k, 0.0) for k, _ in PARTS)))
+    verdict()
+    sys.exit()
+
+# Les scripts : ms par image dessinée, par fichier puis par fonction. Le profileur ralentit ce qu'il mesure.
+if sys.argv[2] == "scripts":
+    told = re.search(r"SCRIPTS: (\d+) frames, (\d+) physics steps", open(base + ".log", encoding="utf-8", errors="replace").read())
+    if not told or not os.path.exists(base + ".json"):
+        sys.exit("PERF-OPEN: FAIL %s, no profile (see %s.log and .sink)" % (name, base))
+    frames = int(told[1])
+    table = json.load(open(base + ".json", encoding="utf-8"))
+    files = {}
+    for row in table:
+        path = row["name"].split("::")[0]
+        files[path] = files.get(path, 0.0) + row["self"]
+    print("%d frames, %d physics steps, %.2f ms of script per frame" % (frames, int(told[2]), sum(files.values()) * 1000 / frames))
+    for path, spent in sorted(files.items(), key=lambda e: -e[1])[:25]:
+        print("%8.3f ms  %s" % (spent * 1000 / frames, path))
+    print("-- functions: self ms, total ms, calls per frame")
+    for row in sorted(table, key=lambda r: -r["self"])[:40]:
+        print("%8.3f %8.3f %8.1f  %s" % (row["self"] * 1000 / frames, row["total"] * 1000 / frames, row["calls"] / frames, row["name"]))
+    verdict()
+    sys.exit()
+
+skip = float(sys.argv[2])
 if not os.path.exists(base + ".csv"):
     sys.exit("PERF-OPEN: FAIL %s, no frames written (see %s.log)" % (name, base))
 rows = [(float(r["t_s"]), float(r["frame_ms"])) for r in csv.DictReader(open(base + ".csv"))]
 kept = sorted(ms for t, ms in rows if t > skip)
 if len(kept) < 100:
     sys.exit("PERF-OPEN: FAIL %s, only %d frames after %.0f s" % (name, len(kept), skip))
-log = open(base + ".log", encoding="utf-8", errors="replace").read()
-errors = len(re.findall(r"^(?:SCRIPT ERROR|SHADER ERROR)", log, re.M))
-quality = re.search(r"quality (\w+)", log)
-near = [l.split() for l in open(base + ".voisins") if len(l.split()) >= 4]
-others = sum(int(l[1]) > 1 for l in near)
-load = sorted(int(l[2]) for l in near if l[2].isdigit())
+quality = re.search(r"quality (\w+)", open(base + ".log", encoding="utf-8", errors="replace").read())
 print(
     "OPEN %s: mean %.2f ms, median %.2f, p99 %.2f, worst %.1f, over 33.3 ms: %d, over 50: %d, %d frames, %s"
     % (
@@ -41,7 +95,4 @@ if os.path.exists(base + ".csv.passes.jsonl"):
 for key, value in sorted(sums.items(), key=lambda e: -e[1]):
     if value / count >= 0.15:
         print("  %9.2f  %s" % (value / count, key))
-print(
-    "PERF-OPEN: %s (%s, cpu median %s %%, script or shader errors %d)"
-    % ("POLLUTED" if others else "CLEAN", name, load[len(load) // 2] if load else "?", errors)
-)
+verdict()
