@@ -12,8 +12,8 @@ def verdict():
     log = open(base + ".log", encoding="utf-8", errors="replace").read()
     errors = re.findall(r"^(?:SCRIPT ERROR|SHADER ERROR|ERROR: RUBAN).*", log, re.M)
     near = [l.split() for l in open(base + ".voisins") if len(l.split()) >= 4]
-    load = sorted(int(l[2]) for l in near if l[2].isdigit())
-    heat = max((float(l[3].rstrip(",")) for l in near), default=0)
+    load = sorted(int(l[2]) for l in near if len(l) == 5 and l[2].isdigit())
+    heat = max((float(l[-2].rstrip(",")) for l in near), default=0)
     for line in errors[:5]:
         print(line)
     print(

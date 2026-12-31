@@ -131,6 +131,12 @@ Une mesure à la fois, au calme, par `dir-technique`. Un lot se mesure contre so
 - « Élevé » retrouve la mesure du 26/12 au même endroit (34,3 ms).
 - Pas couvert : la course, la nuit, la pluie, un lac dans la vue.
 
+#### En course, « ultra » (toundra, 330 m, 19 h 17)
+
+61,5 ms en moyenne, 99e centile 66,2, pire image 67,1 : **aucune image longue en se déplaçant**, les tuiles se posent sans à-coup (`course-1-toundra-course`).
+
+**Sous 25 images/s, le jeu passe au ralenti.** `open_world.gd` borne le pas d'une image à 1/25 s : à 61 ms, le temps du jeu avance à 65 %. La course demandée à 6,6 m/s en a fait 4,3 (330 m en 77 s). « Ultra » est sous ce seuil dans les trois lieux ; « élevé » en toundra (33,6 ms) est au-dessus. Une course avant et après un lot se compare donc à distance égale, pas à durée égale.
+
 #### Temps de carte par famille, « ultra » (18 h 58 à 19 h 12)
 
 Une chose cachée ou ramenée au réglage d'« élevé » à la fois, dans la même fenêtre (`<lieu>-coupes`, pilote `godot/world/ribbon_cuts.gd`). Aucune de ces coupes n'est un réglage proposé. Bruit entre références : ± 0,2 ms en toundra, ± 0,5 en forêt. Relevés : `out/perf/open/coupes-*`, `detail*`.
@@ -193,6 +199,19 @@ Profileur du moteur pendant 164 images, 12 bêtes et le joueur (`toundra-scripts
 | Eau remuée, `water_stir.gd` | 0,30 | `dir-monde` |
 | Lacs, `open_lakes.gd` | 0,26 | `dir-monde` |
 | Caméra | 0,21 | `dir-jeu` |
+
+Les deux autres lieux, relevés à 19 h 15 (`lieux-1-prairie-scripts`, `lieux-2-foret-scripts`) :
+
+| ms par image | Toundra | Prairie | Forêt |
+|---|---|---|---|
+| Bêtes menées | 12 | 15 | 10 |
+| GDScript, fil principal | 8,1 | 9,6 | 9,1 |
+| Troupeaux, `follow` | 4,05 | 5,47 | 3,24 |
+| dont par bête menée (`_drive`) | 0,26 | 0,30 | 0,26 |
+| Lumière et paysage | 1,22 | 1,28 | 1,10 |
+| Herbe qui suit l'œil | 0,95 | 1,01 | 0,89 |
+
+**Le coût des scripts suit surtout le nombre de bêtes menées** : environ 0,3 ms chacune.
 
 Ces temps se recouvrent (la pose est dans le corps, le corps dans les troupeaux). La synthèse des voix tourne dans des fils à part : elle n'est pas dans l'image. À 24 bêtes, le banc des troupeaux dira le vrai prix ; ici il n'y en avait que 12.
 
