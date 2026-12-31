@@ -750,10 +750,11 @@ func _open_kyste() -> void:
 	if not why.is_empty():
 		_ui.tell(why)
 		return
+	_ui.close_drafts()
+	# D'abord : changer d'écran remet l'eau et le guide en marche (`_on_screen_changed`).
+	_ui.open(&"none")
 	_world.process_mode = PROCESS_MODE_DISABLED
 	_guide.process_mode = PROCESS_MODE_DISABLED
-	_ui.close_drafts()
-	_ui.open(&"none")
 	_kyste = Kyste.new(_world, lineage["recipe"], _pocket)
 	_kyste.closed.connect(_close_kyste)
 	_kyste.applied.connect(_reshape)

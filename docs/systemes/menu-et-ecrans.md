@@ -17,6 +17,9 @@
 - **Allure** (`game/lineage_pick.gd`) : après « Choisir » ou « Laisser vivre sans toi » : Calme, Vive, Rude. Elle est gardée dans la partie (`temper` : 0, 1, 2) et passée à la rive (`ShoreSim` et `DealSim`) et à la vie du monde ouvert (`WildSim`, par `open_life.gd`) ; les troupeaux, eux, ne la lisent pas. « Reprendre » garde l'allure de la partie ; une partie ancienne est Vive. Elle ne change rien à la phase cellule.
 - **Pour cent** : mesures des lignées (part de la meilleure des trois ; « Autonomie » est la réserve rapportée à l'entretien), ébauches, Kyste, choix du petit (les valeurs brutes en m/s et en secondes sont retirées).
 
+- **Kyste** (`game/game.gd`, `_open_kyste`) : l'eau et le guide attendent tant qu'il est ouvert, comme sous la pause. Jusqu'au 31/12, changer d'écran les remettait en marche aussitôt : on pouvait être mangé derrière, et pousser un organite faisait nager la cellule.
+- **Preuve du menu et des parties, sans affichage** : `godot --headless --path godot --script res://game/world_passage_proof.gd -- --passage=bare --out=<dossier>`, `PASSAGE: PASS` ; `APPDATA` dans un dossier dont le nom contient `essai`, où elle écrit ses propres parties. `--only=<cas>` ne joue qu'un cas (`_bare`).
+
 ## Lisibilité (22/12, après jugement)
 
 - **Bilan** : le classement montre chaque lignée en part de la meilleure, avec une barre. Les décomptes d'actes restent des nombres (décision 83).

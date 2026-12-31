@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://game/lineage_proof_tools.gd"
 ## Preuve du passage des lignées vers le monde ouvert, par de vraies touches, menu compris :
 ##
 ##   godot --path godot --script res://game/world_passage_proof.gd -- --passage=… --out=<dossier>
@@ -9,15 +9,20 @@ extends SceneTree
 ## disque refuse la vie, la porte reste fermée, puis s'ouvre. `unsaved` : une cellule qui ne s'écrit plus
 ## retient la croix de la fenêtre, une fois. Rend `PASSAGE: PASS`.
 ##
+## `bare` : sans affichage (`--headless`), sur des parties qu'il écrit lui-même, donc dans un dossier
+## `APPDATA` dont le nom contient `essai` ; il s'arrête où il faudrait dessiner. `--only=<cas>` ne
+## joue qu'un cas (`_bare`).
+##
 ## `APPDATA` doit être un dossier d'essai : ce sont les fichiers d'un joueur qui servent.
 ## `--expect=<étiquette>` compare la faune et le corps à ceux d'un passage noté sous ce nom.
 
 const GAME := "res://scenes/game.tscn"
-const PATIENCE := 260.0
+## Le monde ouvert met longtemps à venir (s).
+const LONG := 260.0
 
 var _options := {}
 var _out := ""
-var _bad: Array[String] = []
+var _missed: Array[String] = []
 
 
 func _initialize() -> void:
@@ -25,7 +30,15 @@ func _initialize() -> void:
 		var parts := argument.trim_prefix("--").split("=")
 		_options[parts[0]] = parts[1] if parts.size() > 1 else ""
 	_out = _options["out"]
+	var home := OS.get_environment("APPDATA").replace("\\", "/").get_file()
+	if _options["passage"] == "bare" and not home.contains("essai"):
+		print("PASSAGE: REFUSED (APPDATA n'est pas un dossier d'essai)")
+		quit(1)
+		return
 	DirAccess.make_dir_recursive_absolute(_out)
+	if _options["passage"] == "bare":
+		_bare.call_deferred()
+		return
 	change_scene_to_file(GAME)
 	_run.call_deferred()
 
@@ -45,8 +58,73 @@ func _run() -> void:
 			await _unsaved()
 		_:
 			await _shot("menu")
-	print("PASSAGE: %s" % ("PASS" if _bad.is_empty() else "FAIL " + ", ".join(_bad)))
+	_verdict()
+
+
+func _verdict() -> void:
+	print("PASSAGE: %s" % ("PASS" if _missed.is_empty() else "FAIL " + ", ".join(_missed)))
 	quit()
+
+
+# --- Sans affichage ---
+
+
+## Chaque cas pose ses parties, puis part d'un menu neuf.
+func _bare() -> void:
+	_first = CreatureBody.heir(Lineages.recipe("darter"))
+	_last = _first
+	var cases := {
+		"kyste": _kyste_stops,
+	}
+	for name: String in cases:
+		if str(_options.get("only", name)) == name:
+			print("PASSAGE: --- %s" % name)
+			await cases[name].call()
+	_clean()
+	_verdict()
+
+
+## Le menu, comme au lancement, sur les parties du moment.
+func _home() -> Node:
+	var memory := ConfigFile.new()
+	memory.set_value("lineage", "last", "darter")
+	memory.save("user://memory.cfg")
+	change_scene_to_file(GAME)
+	await process_frame
+	await _menu()
+	return current_scene
+
+
+## « Continuer » dans la partie de cellule de la lignée.
+func _into_the_water() -> Node:
+	_clean()
+	SaveFile.new(DARTER).write(_cell())
+	var game := await _home()
+	await _choose("Continuer")
+	await _until(func() -> bool: return game._world != null and not game._changing)
+	await _until(func() -> bool: return game._world.me.get("id", 0) != 0)
+	await _wait(1.0)
+	return game
+
+
+## Dans le Kyste, l'eau et le guide attendent ; ils repartent quand il s'ouvre.
+func _kyste_stops() -> void:
+	var game := await _into_the_water()
+	var alive: bool = game._world.can_process() and game._guide.can_process()
+	_check("the water lives", alive)
+	await _press(KEY_E)
+	_check("the Kyste is formed", game._kyste != null)
+	if game._kyste == null:
+		return
+	var asleep: bool = not game._world.can_process() and not game._guide.can_process()
+	_check("the water and the guide wait for it", asleep)
+	var before: Vector2 = game._world.me["pos"]
+	await _hold("swim_up", 1.0)
+	_check("a push of an organelle does not swim", game._world.me["pos"] == before)
+	game._kyste.closed.emit()
+	await _wait(0.3)
+	var back: bool = game._world.can_process() and game._guide.can_process()
+	_check("the water lives again", back and game._ui.screen == &"hud")
 
 
 func _resume() -> void:
@@ -307,7 +385,7 @@ func _wait(seconds: float) -> void:
 func _until(done: Callable) -> void:
 	var since := Time.get_ticks_msec()
 	while not done.call():
-		if Time.get_ticks_msec() - since > PATIENCE * 1000.0:
+		if Time.get_ticks_msec() - since > LONG * 1000.0:
 			_check("in time", false)
 			return
 		await process_frame
@@ -323,4 +401,4 @@ func _shot(title: String) -> void:
 func _check(what: String, good: bool) -> void:
 	print("PASSAGE: %s: %s" % [what, "yes" if good else "NO"])
 	if not good:
-		_bad.append(what)
+		_missed.append(what)
