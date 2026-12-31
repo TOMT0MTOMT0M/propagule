@@ -41,7 +41,7 @@ Caché, le corps garde tout ce qui compte hors de l'image : mouvement, pose (don
 | Rayons au sol des pattes en vol | `rig.gd`, `_high_above` | aucun au-delà de `AIRBORNE_HIPS` (3) hauteurs de hanche et à plus de `LANDING_S` (0,6 s) du sol |
 | Recherche du sommet le plus proche | `organs.gd`, `_sort_points`, `nearest` | grille de cases (`GRID`), même résultat qu'un parcours complet |
 | Détails de peau sous le pixel | `skin.gdshader` (`cell_fade` et fondus voisins) | écailles, plis, verrues s'effacent quand ils tiennent dans un ou deux pixels |
-| Cache de peau par recette | pont, `creature.rs` (`cbc54de`, direction Technique) | la chasseuse n'est plus recalculée à chaque retour |
+| Cache de peau par recette | pont, `creature.rs` (`cbc54de`, direction Technique) | la chasseuse n'est plus recalculée à chaque retour ; depuis le 31/12/2026, la peau la moins récemment **servie** sort, et 16 places (`SKINS_KEPT`, environ 80 Mo, contre 50 pour les 10 d'avant) couvrent les 9 espèces à portée au pire, le joueur et l'éditeur |
 
 ## Recentrage du monde ouvert (26/12/2026)
 

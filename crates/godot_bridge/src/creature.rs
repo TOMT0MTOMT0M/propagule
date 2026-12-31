@@ -22,8 +22,14 @@ use crate::world_ground::WorldGround;
 
 type Skin = Option<Arc<Dressed>>;
 
-/// Peaux gardées en mémoire ; la plus ancienne sort.
-const SKIN_CACHE_SIZE: usize = 10;
+/// Peaux gardées en mémoire : 9 espèces à portée au pire (`Herds::in_reach`, 6 000 lieux tirés sur
+/// quatre mondes), le joueur, l'éditeur, et cinq de marge. Une peau et ses niveaux prennent 4,9 Mo en
+/// moyenne, 8,9 au pire (47 corps) : environ 80 Mo en tout, 142 au pire.
+const SKINS_KEPT: usize = 16;
+
+/// Corps sans visage gardés en mémoire. Ils ne servent qu'à une peau absente des [`SKINS_KEPT`]
+/// (visage retouché dans l'éditeur) : pas besoin d'une place par espèce vivante.
+const BODIES_KEPT: usize = 10;
 
 /// Tout ce qui change une peau : la recette, le motif et ses niveaux de détail (la qualité du
 /// maillage est fixe).
@@ -84,34 +90,41 @@ struct BodyKey {
     face: Option<Face>,
 }
 
+/// `places` valeurs au plus ; la moins récemment servie sort.
 struct Cache<K, V> {
+    /// De la moins récemment servie à la dernière servie.
     entries: Mutex<VecDeque<(K, Arc<V>)>>,
+    places: usize,
 }
 
 impl<K: PartialEq, V> Cache<K, V> {
-    fn new() -> Self {
+    fn new(places: usize) -> Self {
         Self {
             entries: Mutex::new(VecDeque::new()),
+            places,
         }
     }
 
     /// Le calcul se fait hors verrou : deux demandes simultanées peuvent calculer deux fois, la
     /// première rangée sert aux deux. Un échec n'est pas gardé.
     fn get_or_compute(&self, key: K, compute: impl FnOnce() -> Option<V>) -> Option<Arc<V>> {
-        let find = |entries: &VecDeque<(K, Arc<V>)>| {
-            let hit = entries.iter().find(|(k, _)| *k == key);
-            hit.map(|(_, v)| Arc::clone(v))
+        let serve = |entries: &mut VecDeque<(K, Arc<V>)>| {
+            let at = entries.iter().position(|(k, _)| *k == key)?;
+            let hit = entries.remove(at)?;
+            let value = Arc::clone(&hit.1);
+            entries.push_back(hit);
+            Some(value)
         };
         let lock = || self.entries.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(hit) = find(&lock()) {
+        if let Some(hit) = serve(&mut lock()) {
             return Some(hit);
         }
         let value = Arc::new(compute()?);
         let mut entries = lock();
-        if let Some(first) = find(&entries) {
+        if let Some(first) = serve(&mut entries) {
             return Some(first);
         }
-        if entries.len() >= SKIN_CACHE_SIZE {
+        if entries.len() >= self.places {
             entries.pop_front();
         }
         entries.push_back((key, Arc::clone(&value)));
@@ -122,7 +135,7 @@ impl<K: PartialEq, V> Cache<K, V> {
 /// Avec `levels`, la peau porte ses niveaux de détail. Rien n'est rendu ni gardé si `stop` est levé.
 fn skin_of(recipe: &Recipe, pattern: &Pattern, levels: bool, stop: &Stop) -> Skin {
     static SKINS: OnceLock<Cache<SkinKey, Dressed>> = OnceLock::new();
-    let skins = SKINS.get_or_init(Cache::new);
+    let skins = SKINS.get_or_init(|| Cache::new(SKINS_KEPT));
     skins.get_or_compute(SkinKey::of(recipe, pattern, levels), || {
         let skin = body_of(recipe, pattern, stop)?.wear(recipe.parts());
         if levels {
@@ -157,7 +170,8 @@ fn body_of(recipe: &Recipe, pattern: &Pattern, stop: &Stop) -> Option<Arc<Grown>
         pattern: PatternKey::of(pattern),
         face: creature_mesh::face(recipe),
     };
-    BODIES.get_or_init(Cache::new).get_or_compute(key, || {
+    let bodies = BODIES.get_or_init(|| Cache::new(BODIES_KEPT));
+    bodies.get_or_compute(key, || {
         let mesh = build_until(recipe, Quality::Baked, stop).ok()?;
         grow_until(mesh, pattern, stop)
     })
@@ -1137,15 +1151,34 @@ mod tests {
 
     #[test]
     fn cache_shares_values_and_drops_the_oldest() {
-        let cache = Cache::<usize, usize>::new();
+        let cache = Cache::<usize, usize>::new(4);
         assert!(cache.get_or_compute(0, || None).is_none());
         let first = cache.get_or_compute(0, || Some(0)).unwrap();
         let again = cache.get_or_compute(0, || unreachable!()).unwrap();
         assert!(Arc::ptr_eq(&first, &again));
-        for key in 1..=SKIN_CACHE_SIZE {
+        for key in 1..=4 {
             cache.get_or_compute(key, || Some(key));
         }
         let rebuilt = cache.get_or_compute(0, || Some(0)).unwrap();
         assert!(!Arc::ptr_eq(&first, &rebuilt));
+    }
+
+    /// Resservie, la plus ancienne reste ; celle que personne n'a redemandée sort à sa place.
+    #[test]
+    fn a_value_served_again_outlives_an_older_one_never_served_again() {
+        let cache = Cache::<usize, usize>::new(3);
+        let first = cache.get_or_compute(0, || Some(0)).unwrap();
+        for key in 1..3 {
+            cache.get_or_compute(key, || Some(key));
+        }
+        cache.get_or_compute(0, || unreachable!()).unwrap();
+        cache.get_or_compute(3, || Some(3)).unwrap();
+        for key in [0, 2, 3] {
+            let kept = cache.get_or_compute(key, || unreachable!()).unwrap();
+            assert_eq!(*kept, key);
+        }
+        assert!(cache.get_or_compute(1, || None).is_none());
+        let again = cache.get_or_compute(0, || unreachable!()).unwrap();
+        assert!(Arc::ptr_eq(&first, &again));
     }
 }
