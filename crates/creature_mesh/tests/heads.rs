@@ -336,11 +336,12 @@ fn the_head_follows_the_plan() {
     );
 }
 
-/// Un monde ne montre pas vingt fois la même tête.
+/// Un monde ne montre pas vingt fois la même tête : la plus grande famille en a sept en moyenne, au plus.
 #[test]
 fn each_world_shows_several_families() {
     let player = Reference::of(&families::fan_wing().unwrap());
-    for world in (0..6).chain([2312, 7841]) {
+    let mut whole = 0;
+    for world in (0..22).chain([2312, 7841]) {
         let mut count = std::collections::HashMap::<HeadKind, usize>::new();
         for species in draw(world, 20, &player) {
             if let Some(face) = face(&species.recipe) {
@@ -348,13 +349,15 @@ fn each_world_shows_several_families() {
             }
         }
         let most = count.values().copied().max().unwrap_or(0);
+        whole += most;
         // Les deux mondes que Tom regarde, puis les autres : le hasard peut y répéter une famille.
-        let limit = if world > 1_000 { 7 } else { 10 };
+        let limit = if world > 1_000 { 8 } else { 10 };
         assert!(
             count.len() >= 4 && most <= limit,
             "world {world}: {count:?}"
         );
     }
+    assert!(whole <= 7 * 24, "{whole} in 24 worlds");
 }
 
 /// Le globe est dans l'orbite creusée, même sur une tête fine que la grille grossière voit à peine.

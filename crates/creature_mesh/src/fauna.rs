@@ -909,7 +909,7 @@ use breeds::Breed;
 pub use frame::AsRead;
 use frame::Frame;
 pub use niche::LEAST_BREEDS;
-pub(crate) use niche::{shared, Niche};
+pub(crate) use niche::{between, shared, Niche};
 
 /// Rôle d'une paire de membres qui ne porte pas le corps.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -2897,5 +2897,33 @@ pub fn hide(seed: u64) -> Hide {
         seed: within((1, i32::MAX)),
         relief_pm: within((150, 900)),
         down: within((0, 99)) < 35,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::habitat::{Climate, Habitat};
+
+    /// Du plus froid au plus sec, et quel que soit l'écart de l'essai, le milieu laisse la garde au sol à 14 % de
+    /// celle du bâti.
+    #[test]
+    fn a_habitat_moves_the_clearance_by_a_seventh_at_most() {
+        let mut met = (i32::MAX, 0);
+        for habitat in (0..13).filter_map(Habitat::from_code) {
+            for (limbs, nudge) in
+                (0..=3).flat_map(|limbs| [(limbs, 56), (limbs, 100), (limbs, 144)])
+            {
+                let climate = Climate {
+                    habitat,
+                    fat: 0,
+                    fur: 0,
+                    limbs,
+                };
+                let own = Identity::clearance(1_000, &climate.fit(false), nudge);
+                met = (met.0.min(own), met.1.max(own));
+            }
+        }
+        assert_eq!(met, (860, 1_140));
     }
 }

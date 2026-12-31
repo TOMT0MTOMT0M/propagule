@@ -9,7 +9,7 @@ use creature_mesh::species::{Habitat, Species};
 use creature_mesh::Skeleton;
 
 /// Les rapports relevés, dans l'ordre des colonnes.
-pub const RATIOS: [&str; 19] = [
+pub const RATIOS: [&str; 21] = [
     "patte_J",
     "metatarse_femur",
     "tete_tronc_long",
@@ -29,6 +29,8 @@ pub const RATIOS: [&str; 19] = [
     "envergure_attendue",
     "charge_alaire",
     "allongement",
+    "avant_bras_humerus",
+    "etire_avant",
 ];
 
 #[derive(Clone, Debug)]
@@ -129,6 +131,11 @@ impl Measures {
             own(leg, read.hind.iter().sum()),
             own(trunk_long, read.trunk),
         );
+        // La patte avant d'une bête à quatre pattes : la dernière du plan.
+        let forearm = (s.legs == 4 && read.fore[0] > 0).then(|| {
+            let fore = plan.legs.last().expect("four legs");
+            f64::from(all[fore.lower].length) / f64::from(all[fore.upper].length)
+        });
         let lofty = mass_kg.powf(0.35);
         let ratios = [
             Some(leg / 10.0 / mass_kg.cbrt()),
@@ -150,6 +157,8 @@ impl Measures {
             wing(span / lofty / 1.12),
             wing(mass_kg * 9.81 / area),
             wing(span * span / area),
+            forearm,
+            forearm.map(|v| v * f64::from(read.fore[0]) / f64::from(read.fore[1])),
         ];
         Ok(Self {
             foot: s.recipe.segments()[all[hind.paw].source].tissue.foot,
@@ -174,6 +183,8 @@ pub enum Broken {
     Canon,
     /// Os du fémur plus fin que 0,07 fois sa longueur.
     Bone,
+    /// Avant-bras hors de 0,55 à 1,35 humérus.
+    Forearm,
     /// Cou de plus d'une fois et demie la patte, à terre.
     Neck,
     /// Tête trop lourde pour le cou.
@@ -193,10 +204,11 @@ pub enum Broken {
 }
 
 impl Broken {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Leg,
         Self::Canon,
         Self::Bone,
+        Self::Forearm,
         Self::Neck,
         Self::Head,
         Self::Span,
@@ -212,6 +224,7 @@ impl Broken {
             Self::Leg => "patte_J",
             Self::Canon => "canon",
             Self::Bone => "os_fin",
+            Self::Forearm => "avant_bras",
             Self::Neck => "cou_long",
             Self::Head => "tete_lourde",
             Self::Span => "envergure",
@@ -262,7 +275,13 @@ pub fn broken(s: &Species, m: &Measures, bounds: Bounds) -> Vec<Broken> {
     let sprawled = !s.posture.is_upright();
     let hit = |rule: &Broken| match rule {
         Broken::Leg => {
-            let most = if m.mass_kg > 1_000.0 { 13.0 } else { 22.0 };
+            // La girafe, seul géant haut sur pattes.
+            let lofty = s.breed == "sloper" && bounds == Bounds::Redrawn;
+            let most = if m.mass_kg > 1_000.0 && !lofty {
+                13.0
+            } else {
+                22.0
+            };
             (note || walker) && (under("patte_J", least) || over("patte_J", most))
         }
         Broken::Canon => match bounds {
@@ -271,6 +290,7 @@ pub fn broken(s: &Species, m: &Measures, bounds: Bounds) -> Vec<Broken> {
             Bounds::Redrawn => false,
         },
         Broken::Bone => under("femur_os_epais_long", 0.07),
+        Broken::Forearm => under("avant_bras_humerus", 0.55) || over("avant_bras_humerus", 1.35),
         Broken::Neck => !swims && over("cou_patte", 1.5),
         Broken::Head => over("charge_cou", 8.0),
         Broken::Span => {

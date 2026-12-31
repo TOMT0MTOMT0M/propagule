@@ -42,7 +42,8 @@ type Fare = [u32; 3];
 pub(super) const GRAZES: Fare = [100, 30, 4];
 /// Rongeurs, sauteurs, tortues : des plantes d'abord, un peu de tout.
 pub(super) const NIBBLES: Fare = [70, 40, 5];
-pub(super) const EATS_ALL: Fare = [70, 100, 40];
+/// Racines, fruits, insectes : presque jamais un chasseur.
+pub(super) const FORAGES: Fare = [70, 100, 5];
 /// Insectes, œufs, petites bêtes, racines.
 pub(super) const DIGS_UP: Fare = [30, 100, 80];
 pub(super) const HUNTS: Fare = [2, 50, 100];
@@ -183,6 +184,23 @@ impl Niche {
     }
 }
 
+/// La masse à cette place, de 0 à 1 023, entre ces deux-là : régulière en proportion, et non en kilos. Sans
+/// cela, presque toutes seraient dans le haut de la plage.
+pub(crate) fn between(low: u64, high: u64, place: u32) -> u64 {
+    const ONE: u128 = 1 << 20;
+    let low = u128::from(low.max(1));
+    // Le rapport des bouts, puis ses racines successives : une par bit de la place.
+    let mut step = (u128::from(high) * ONE / low).max(ONE);
+    let mut found = low * ONE;
+    for bit in (0..10).rev() {
+        step = (step * ONE).isqrt();
+        if place >> bit & 1 == 1 {
+            found = found * step / ONE;
+        }
+    }
+    (found / ONE) as u64
+}
+
 /// Les masses communes au bâti et à son niveau ; `None` : ils ne se touchent pas.
 pub(crate) fn shared(life: &Life, band_g: (u64, u64)) -> Option<(u64, u64)> {
     let low = life.mass_g.0.max(band_g.0);
@@ -238,6 +256,17 @@ mod tests {
                 "{name}"
             );
         }
+    }
+
+    /// Une place régulière donne des masses régulières en proportion.
+    #[test]
+    fn the_place_spreads_the_masses() {
+        assert_eq!(between(3_000, 9_000, 0), 3_000);
+        let middle = between(3_000, 9_000, 512);
+        assert!(middle.abs_diff(5_196) < 10, "{middle}");
+        assert!(between(3_000, 9_000, 1_023).abs_diff(9_000) < 20);
+        assert!((1..1_024).all(|k| between(286_000, 400_000, k) > between(286_000, 400_000, k - 1)));
+        assert_eq!(between(1, 0, 700), 1);
     }
 
     /// Règle 3 : impossible, inattendu, ordinaire.

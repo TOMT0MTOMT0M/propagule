@@ -10,7 +10,7 @@
 //! bâti. Photos et proportions lues : `docs/systemes/creatures-faune.md`.
 
 use super::niche::{
-    Life, ASH, COLD, DESERT, DIGS_UP, DRY, EATS_ALL, FOREST, GRASS, GRAZES, HUNTS, ICE, JUNGLE,
+    Life, ASH, COLD, DESERT, DIGS_UP, DRY, FORAGES, FOREST, GRASS, GRAZES, HUNTS, ICE, JUNGLE,
     MAQUIS, MARSH, NIBBLES, NOWHERE, OPEN, SAVANNA, SHORE, TAIGA, TUNDRA, WATER, WET, WOODS,
 };
 use super::{HunterKind, Posture, Stature, Trunk};
@@ -184,12 +184,28 @@ const SHORE_HOOF_HIND: &Limb = &[
     ([-22, 32, -50], (31, 29)),
     ([-20, 25, 37], (31, 22)),
 ];
+/// Avant-bras de 1,1 humérus : 0,98 à 1,16 chez un daguet et un dik-dik (`docs/references/bornes-des-vertebres`).
 const HOOF_FORE: &Limb = &[
+    ([0, 1_000, 195], (124, 110)),
+    ([8, 792, -12], (106, 64)),
+    ([-14, 469, 0], (60, 34)),
+    ([-18, 35, 8], (33, 31)),
+    ([-16, 27, 101], (33, 23)),
+];
+/// Les deux pattes avant d'avant cette mesure, coude trop haut : les chasseurs de la rive les gardent.
+const SHORE_HOOF_FORE: &Limb = &[
     ([0, 1_000, 157], (120, 104)),
     ([8, 853, 11], (92, 60)),
     ([-14, 469, 3], (58, 33)),
     ([-18, 35, 8], (33, 31)),
     ([-16, 27, 101], (33, 23)),
+];
+const SHORE_PAW_FORE: &Limb = &[
+    ([0, 1_000, 150], (122, 106)),
+    ([10, 780, 0], (108, 72)),
+    ([-15, 235, 12], (70, 42)),
+    ([-20, 52, 40], (45, 44)),
+    ([-15, 38, 160], (50, 34)),
 ];
 /// Chien, chat, hyène : sur les doigts, le talon au quart de la hauteur.
 const PAW_HIND: &Limb = &[
@@ -199,12 +215,13 @@ const PAW_HIND: &Limb = &[
     ([-20, 48, -62], (40, 40)),
     ([-15, 36, 70], (46, 32)),
 ];
+/// Avant-bras de la longueur de l'humérus, comme chez le loup et les hyènes : le bras est pris dans l'épaule.
 const PAW_FORE: &Limb = &[
-    ([0, 1_000, 150], (122, 106)),
-    ([10, 780, 0], (108, 72)),
-    ([-15, 235, 12], (70, 42)),
-    ([-20, 52, 40], (45, 44)),
-    ([-15, 38, 160], (50, 34)),
+    ([0, 1_000, 200], (126, 114)),
+    ([10, 654, -25], (124, 76)),
+    ([-15, 235, 0], (72, 42)),
+    ([-20, 52, 36], (45, 44)),
+    ([-15, 38, 156], (50, 34)),
 ];
 /// Rhinocéros : cuisse large, pied court et rond.
 const PILLAR_HIND: &Limb = &[
@@ -213,6 +230,14 @@ const PILLAR_HIND: &Limb = &[
     ([-15, 305, 130], (150, 108)),
     ([-18, 110, 160], (106, 106)),
     ([-12, 94, 270], (108, 92)),
+];
+/// Tapir, sanglier : un sabot sous un pied court, de 0,51 fémur. Mesuré chez le tapir : 0,31 sans le tarse.
+const SWINE_HIND: &Limb = &[
+    ([0, 1_000, 64], (222, 214)),
+    ([20, 590, 280], (204, 142)),
+    ([-15, 330, 116], (142, 88)),
+    ([-18, 98, 176], (86, 80)),
+    ([-12, 84, 280], (84, 70)),
 ];
 const PILLAR_FORE: &Limb = &[
     ([0, 1_000, 290], (250, 225)),
@@ -229,10 +254,11 @@ const DIG_HIND: &Limb = &[
     ([0, 82, 160], (84, 80)),
     ([10, 62, 310], (80, 56)),
 ];
+/// Avant-bras de 0,84 humérus : 0,76 à 0,93 chez l'ours, le blaireau et le wombat.
 const DIG_FORE: &Limb = &[
-    ([0, 1_000, 170], (195, 185)),
-    ([20, 690, -30], (205, 150)),
-    ([-15, 190, 40], (152, 108)),
+    ([0, 1_000, 200], (198, 190)),
+    ([20, 590, -50], (212, 150)),
+    ([-15, 190, 40], (150, 108)),
     ([-5, 95, 110], (104, 96)),
     ([5, 72, 290], (98, 62)),
 ];
@@ -251,6 +277,23 @@ const BIRD: &Limb = &[
     ([-20, 450, -60], (106, 44)),
     ([-40, 38, 110], (46, 40)),
     ([-30, 28, 330], (42, 24)),
+];
+/// Dromæosaure : cuisse longue, jambe de 1,1 fémur, pied court. Mesuré chez Deinonychus et le vélociraptor.
+const RAPTOR: &Limb = &[
+    ([0, 1_000, 0], (190, 180)),
+    ([20, 650, 330], (156, 116)),
+    ([-20, 270, -31], (106, 48)),
+    ([-40, 38, 31], (50, 42)),
+    ([-30, 28, 250], (44, 24)),
+];
+/// Marcheur sur deux pattes, entre le pangolin (jambe de 0,85 fémur) et le kangourou à face courte (plus de
+/// 1,2) : un compromis, pas une mesure. [E]
+const STRIDE: &Limb = &[
+    ([0, 1_000, 0], (190, 180)),
+    ([20, 690, 330], (150, 114)),
+    ([-20, 300, -80], (106, 52)),
+    ([-40, 38, 54], (56, 48)),
+    ([-30, 28, 270], (50, 28)),
 ];
 /// Sauteur : cuisse courte, jambe longue, pied immense.
 const HOP: &Limb = &[
@@ -274,6 +317,22 @@ const CRAWL_FORE: &Limb = &[
     ([640, 240, 20], (150, 102)),
     ([740, 90, 170], (96, 90)),
     ([920, 70, 420], (88, 46)),
+];
+/// Salamandre : la jambe de 0,6 fémur, la hanche basse dans le flanc. Mesuré chez la salamandre tachetée et
+/// *Eryops*.
+const NEWT_HIND: &Limb = &[
+    ([0, 1_000, 0], (330, 316)),
+    ([980, 960, 500], (330, 226)),
+    ([1_010, 330, 330], (220, 146)),
+    ([1_180, 110, 650], (136, 125)),
+    ([1_400, 84, 1_050], (122, 63)),
+];
+const NEWT_FORE: &Limb = &[
+    ([0, 1_000, 50], (314, 293)),
+    ([780, 960, -440], (293, 204)),
+    ([830, 330, -20], (204, 139)),
+    ([1_000, 110, 190], (131, 122)),
+    ([1_240, 84, 520], (120, 63)),
 ];
 /// Scorpion : la patte monte, passe le genou au-dessus du dos et redescend loin du corps, sur une pointe
 /// courte : la pose a besoin d'un pied, si petit soit-il.
@@ -475,12 +534,13 @@ pub(super) const BREEDS: &[Breed] = &[
         name: "stalker",
         drawn: true,
         stature: Runner,
-        // Chat sauvage 3 à 6 kg, lynx 18 à 30, guépard 35 à 65, panthère jusqu'à 90.
+        // Chat sauvage 3 à 6 kg, lynx 18 à 30, guépard 35 à 65, panthère jusqu'à 90 ; Smilodon populator,
+        // fossile : 220 à 360, les plus grands plus de 400 (Christiansen et Harris 2005). Doublé (décision 309).
         life: life(
             HUNTS,
             (WOODS | SAVANNA | MAQUIS, WATER),
             (30, 63),
-            (2_000, 180_000),
+            (2_000, 800_000),
         ),
         spine: &[
             (820, -560, 92),
@@ -747,7 +807,7 @@ pub(super) const BREEDS: &[Breed] = &[
         droop: -360,
         tail: &[(700, -570, 26), (600, -600, 20), (500, -600, 12)],
         legs: &[
-            on(-390, (700, 130), 72, PILLAR_HIND),
+            on(-390, (700, 130), 72, SWINE_HIND),
             on(310, (660, 140), 74, PILLAR_FORE),
         ],
         arms: false,
@@ -792,7 +852,7 @@ pub(super) const BREEDS: &[Breed] = &[
             (700, -1_000, 32),
             (700, -1_200, 16),
         ],
-        legs: &[on(-60, (840, 104), 104, BIRD)],
+        legs: &[on(-60, (840, 104), 104, RAPTOR)],
         arms: false,
         foot: Foot::Digitigrade,
         posture: Zigzag,
@@ -812,8 +872,8 @@ pub(super) const BREEDS: &[Breed] = &[
         stature: Biped,
         // Nandou 20 à 40 kg, casoar 30 à 60, autruche 90 à 150.
         life: life(
-            EATS_ALL,
-            (OPEN | DRY | JUNGLE, WATER),
+            [70, 100, 15],
+            (OPEN | DRY | JUNGLE, WATER | ICE),
             (34, 63),
             (10_000, 160_000),
         ),
@@ -852,8 +912,8 @@ pub(super) const BREEDS: &[Breed] = &[
         stature: Biped,
         // Pangolin géant 30 kg, kangourou marcheur à face courte (fossile) jusqu'à 230.
         life: life(
-            EATS_ALL,
-            (OPEN | DRY | FOREST | JUNGLE, WATER),
+            FORAGES,
+            (OPEN | DRY | FOREST | JUNGLE, WATER | ICE),
             (10, 42),
             (12_000, 160_000),
         ),
@@ -872,7 +932,7 @@ pub(super) const BREEDS: &[Breed] = &[
             (400, -730, 42),
             (360, -930, 18),
         ],
-        legs: &[on(-70, (840, 92), 84, BIRD)],
+        legs: &[on(-70, (840, 92), 84, STRIDE)],
         arms: false,
         foot: Foot::Plantigrade,
         posture: Zigzag,
@@ -967,12 +1027,13 @@ pub(super) const BREEDS: &[Breed] = &[
         name: "prowler",
         drawn: true,
         stature: Withers,
-        // Protèle 8 à 12 kg, hyène rayée 25 à 45, tachetée 45 à 80.
+        // Protèle 8 à 12 kg, hyène rayée 25 à 45, tachetée 45 à 80 ; Dinocrocuta, fossile de la même forme : 200 à
+        // 380 selon les auteurs [E]. Le double du plus bas (décision 309).
         life: life(
             HUNTS,
             (OPEN | DRY | TUNDRA, WATER),
             (20, 55),
-            (5_000, 160_000),
+            (5_000, 400_000),
         ),
         spine: &[
             (730, -420, 88),
@@ -1054,7 +1115,7 @@ pub(super) const BREEDS: &[Breed] = &[
         // Agouti 2 à 4 kg, mara 8 à 16, capybara 35 à 65.
         life: life(
             NIBBLES,
-            (JUNGLE | GRASS | MARSH | FOREST, NOWHERE),
+            (JUNGLE | GRASS | MARSH | FOREST, ICE),
             (24, 56),
             (1_000, 130_000),
         ),
@@ -1462,7 +1523,7 @@ pub(super) const BREEDS: &[Breed] = &[
         // Lièvre sauteur 2 à 4 kg, bettongie 1 à 3 ; la gerboise, bien plus légère, donne la forme.
         life: life(
             NIBBLES,
-            (DRY | GRASS | TUNDRA, WATER),
+            (DRY | GRASS | TUNDRA, WATER | ICE),
             (30, 63),
             (500, 8_000),
         ),
@@ -1503,7 +1564,7 @@ pub(super) const BREEDS: &[Breed] = &[
         stature: Armoured,
         // Tatou à neuf bandes 3 à 6 kg, géant 19 à 54.
         life: life(
-            EATS_ALL,
+            FORAGES,
             (OPEN | DRY | JUNGLE | ASH | SHORE, ICE),
             (8, 38),
             (1_500, 100_000),
@@ -1660,7 +1721,7 @@ pub(super) const BREEDS: &[Breed] = &[
         drawn: false,
         stature: Hexapod,
         // Décision 200.
-        life: life(EATS_ALL, (WOODS | SAVANNA, ICE), (8, 40), (2_000, 20_000)),
+        life: life(FORAGES, (WOODS | SAVANNA, ICE), (8, 40), (2_000, 20_000)),
         spine: &[
             // Des élytres larges d'un bout à l'autre, une croupe ronde, un pronotum presque aussi large.
             (202, -285, 94),
@@ -1946,7 +2007,7 @@ pub(super) const BREEDS: &[Breed] = &[
         // des cuisses hors de son bâti : les plus grandes ne quittent guère l'eau.
         life: life(
             HUNTS,
-            (WET | JUNGLE | FOREST, ICE | TUNDRA | DRY),
+            (WET | JUNGLE | FOREST, ICE | TUNDRA | DRY | ASH),
             (0, 34),
             (750, 12_000),
         ),
@@ -2086,7 +2147,7 @@ pub(super) const BREEDS: &[Breed] = &[
         // Forme de salamandre ; masse d'Eryops, amphibien fossile d'environ 90 kg, et de ses parents plus petits. [E]
         life: life(
             HUNTS,
-            (WET | JUNGLE | FOREST, ICE | TUNDRA | DRY),
+            (WET | JUNGLE | FOREST, ICE | TUNDRA | DRY | ASH),
             (8, 42),
             (1_000, 100_000),
         ),
@@ -2107,8 +2168,8 @@ pub(super) const BREEDS: &[Breed] = &[
             (175, -1_340, 18),
         ],
         legs: &[
-            on(-390, (225, 96), 104, CRAWL_HIND),
-            on(310, (225, 104), 104, CRAWL_FORE),
+            on(-390, (165, 96), 104, NEWT_HIND),
+            on(310, (165, 104), 104, NEWT_FORE),
         ],
         arms: false,
         foot: Foot::Plantigrade,
@@ -2131,7 +2192,7 @@ pub(super) const BREEDS: &[Breed] = &[
         stature: Winged,
         // Colugo 1 à 2 kg ; aucun animal n'a quatre pattes et des ailes. Plafond : le plus lourd oiseau volant. [E]
         life: life(
-            EATS_ALL,
+            FORAGES,
             (WOODS | MAQUIS | ASH, NOWHERE),
             (24, 60),
             (600, 20_000),
@@ -2175,7 +2236,7 @@ pub(super) const BREEDS: &[Breed] = &[
         stature: Winged,
         // Aigle royal 3 à 6 kg, condor 8 à 15, outarde 5 à 18.
         life: life(
-            [12, 60, 100],
+            [2, 60, 100],
             (OPEN | DRY | COLD | ASH, NOWHERE),
             (28, 63),
             (1_500, 20_000),
@@ -2209,7 +2270,7 @@ pub(super) const BREEDS: &[Breed] = &[
         drawn: true,
         stature: Winged,
         // Pélicans 4 à 13 kg.
-        life: life([8, 60, 100], (WET, DESERT), (15, 50), (2_000, 20_000)),
+        life: life([2, 60, 100], (WET, DESERT), (15, 50), (2_000, 20_000)),
         spine: &[
             (700, -300, 90),
             (770, -120, 134),
@@ -2381,7 +2442,7 @@ const SHORE_COURSER: &Breed = &Breed {
     skull: 60,
     legs: &[
         on(-360, (800, 98), 100, SHORE_HOOF_HIND),
-        on(300, (750, 92), 100, HOOF_FORE),
+        on(300, (750, 92), 100, SHORE_HOOF_FORE),
     ],
     ..BREEDS[0]
 };
@@ -2403,7 +2464,34 @@ const SHORE_HOUND: &Breed = &Breed {
         (560, -660, 24),
         (420, -700, 13),
     ],
+    legs: &[
+        on(-380, (800, 92), 100, PAW_HIND),
+        on(300, (760, 96), 100, SHORE_PAW_FORE),
+    ],
     ..BREEDS[1]
+};
+
+/// Le félin, la hyène et le planeur des chasseurs, avec leur ancienne patte avant.
+const SHORE_STALKER: &Breed = &Breed {
+    legs: &[
+        on(-500, (750, 96), 112, PAW_HIND),
+        on(340, (730, 100), 112, SHORE_PAW_FORE),
+    ],
+    ..BREEDS[2]
+};
+const SHORE_PROWLER: &Breed = &Breed {
+    legs: &[
+        on(-370, (670, 98), 116, PAW_HIND),
+        on(290, (780, 106), 112, SHORE_PAW_FORE),
+    ],
+    ..BREEDS[14]
+};
+const SHORE_GLIDER: &Breed = &Breed {
+    legs: &[
+        on(-360, (700, 86), 96, PAW_HIND),
+        on(270, (720, 90), 92, SHORE_PAW_FORE),
+    ],
+    ..BREEDS[BREEDS.len() - 3]
 };
 
 /// Le pélican du chasseur volant, tel qu'avant la spec 045 : pattes moins écartées.
@@ -2414,34 +2502,49 @@ const SHORE_PELICAN: &Breed = &Breed {
 
 /// Les bâtis d'un chasseur de la rive : ceux du monde qui vont à son genre.
 pub(super) fn hunting(kind: HunterKind) -> Vec<&'static Breed> {
-    let named = |names: &[&str]| BREEDS.iter().filter(|b| names.contains(&b.name)).collect();
     match kind {
-        HunterKind::Runner => {
-            let mut found = vec![SHORE_COURSER, SHORE_HOUND];
-            found.extend(named(&["stalker", "prowler"]) as Vec<_>);
-            found
-        }
+        HunterKind::Runner => vec![SHORE_COURSER, SHORE_HOUND, SHORE_STALKER, SHORE_PROWLER],
         HunterKind::Ambush => LURKERS.iter().collect(),
-        HunterKind::Sky => {
-            let mut found: Vec<_> = named(&["glider", "soarer"]);
-            found.push(SHORE_PELICAN);
-            found
-        }
+        HunterKind::Sky => vec![SHORE_GLIDER, &BREEDS[BREEDS.len() - 2], SHORE_PELICAN],
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::super::breed_as_read;
+    use super::*;
 
-    /// Spec 045, règle 1 : le pied sur le fémur, tarse compris, d'un sabot léger et d'un sabot lourd.
+    /// Les pattes mesurées (`docs/references/bornes-des-vertebres`) : jambe et pied sur la cuisse, avant-bras sur
+    /// l'humérus, et les chasseurs de la rive nommés comme leur bâti.
+    #[test]
+    fn measured_legs_stay_measured() {
+        for (breed, shank, foot) in [("strider", 1_090, 500), ("loper", 1_250, 650)] {
+            let [femur, tibia, sole] = breed_as_read(breed).unwrap().hind;
+            assert!((tibia * 1_000 / femur - shank).abs() < 40, "{breed}");
+            assert!((sole * 1_000 / femur - foot).abs() < 40, "{breed}");
+        }
+        let [femur, tibia, _] = breed_as_read("newt").unwrap().hind;
+        assert!((560..=640).contains(&(tibia * 1_000 / femur)));
+        for (breed, wanted) in [("hound", 1_000), ("courser", 1_100), ("bruin", 840)] {
+            let [humerus, radius] = breed_as_read(breed).unwrap().fore;
+            assert!((radius * 1_000 / humerus - wanted).abs() < 40, "{breed}");
+        }
+        let names = |kind| hunting(kind).iter().map(|b| b.name).collect::<Vec<_>>();
+        assert_eq!(
+            names(HunterKind::Runner),
+            ["courser", "hound", "stalker", "prowler"]
+        );
+        assert_eq!(names(HunterKind::Sky), ["glider", "soarer", "pelican"]);
+    }
+
+    /// Spec 045, règle 1 : le pied sur le fémur, tarse compris, d'un sabot léger, puis lourd, puis d'un tapir.
     #[test]
     fn a_hoofed_foot_has_a_real_length() {
-        let light = [
+        let slender = [
             "courser", "camelid", "browser", "sloper", "grazer", "duiker",
         ];
-        let both = light.map(|b| (b, 1_100..=1_350)).into_iter();
-        for (breed, wanted) in both.chain([("hulk", 750..=1_000)]) {
+        let light = slender.map(|b| (b, 1_100..=1_350)).into_iter();
+        for (breed, wanted) in light.chain([("hulk", 750..=1_000), ("rooter", 470..=550)]) {
             let [femur, _, foot] = breed_as_read(breed).unwrap().hind;
             let share = foot * 1_000 / femur;
             assert!(wanted.contains(&share), "{breed}: {share}");

@@ -213,11 +213,23 @@ fn summit(recipe: &Recipe, shape: &Outline) -> f32 {
         .fold(0.0, f32::max)
 }
 
+/// Épaisseur du tronc d'une bête basse, sur sa hauteur.
+const DEEP: f32 = 0.3;
+
+/// La plus forte épaisseur du tronc.
+fn depth(recipe: &Recipe) -> f32 {
+    let bones = Skeleton::of(recipe).bones;
+    let axis = bones.iter().filter(|b| b.kind == SegmentKind::Axis);
+    axis.map(|b| 2.0 * b.radius_head.max(b.radius_tail))
+        .fold(0.0, f32::max)
+}
+
 /// Chaque bête a un contour fermé, sans croisement, rempli juste ; et ses mesures sont celles de ses os, à
 /// 5 % : sa hauteur contre leur hauteur, sa longueur contre leur longueur.
 ///
-/// Une exception, le garrot et la croupe : la chair du dos passe au-dessus de la vertèbre qu'elle couvre, d'une
-/// demi-épaisseur de cet os au plus. Chez une bête basse et massive, cela fait plus de 5 % de sa hauteur.
+/// Une exception, le garrot et la croupe d'une bête basse, dont le tronc fait au moins trois dixièmes de la hauteur
+/// ([`DEEP`]) : la chair du dos passe au-dessus de la vertèbre qu'elle couvre, d'une demi-épaisseur de cet os au
+/// plus. Deux contours sur cinq au plus en ont besoin.
 #[test]
 fn every_beast_has_a_sound_outline_at_its_own_size() {
     let all = everyone();
@@ -232,7 +244,8 @@ fn every_beast_has_a_sound_outline_at_its_own_size() {
             if along.abs() > 0.05 * length {
                 wrong.push(format!("{name}: length {} for {length}", shape.length));
             }
-            if up > 0.05 * height && up < 0.5 * summit(recipe, &shape) {
+            let deep = depth(recipe) >= DEEP * height;
+            if deep && up > 0.05 * height && up < 0.5 * summit(recipe, &shape) {
                 withers += 1;
             } else if up.abs() > 0.05 * height {
                 wrong.push(format!(
@@ -244,6 +257,7 @@ fn every_beast_has_a_sound_outline_at_its_own_size() {
     }
     let count = 2 * all.len();
     println!("{count} outlines, {withers} with withers past 5 %");
+    assert!(withers * 5 <= 2 * count, "{withers} of {count} past 5 %");
     assert!(wrong.is_empty(), "off their bones:\n{}", wrong.join("\n"));
 }
 

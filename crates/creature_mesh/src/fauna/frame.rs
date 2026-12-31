@@ -49,8 +49,8 @@ impl std::fmt::Debug for Frame {
 }
 
 /// Un bâti tel qu'il a été lu sur son animal, avant toute variation : ce à quoi se mesure un corps fini.
-/// Longueurs et rayons en millièmes du plus fort rayon du tronc. Pour les relevés ([`super::breed_as_read`]) ;
-/// le tirage ne s'en sert pas.
+/// Longueurs et rayons en millièmes du plus fort rayon du tronc. Le contrôle d'anatomie
+/// (`anatomy.rs`) y compare chaque corps tiré ; les relevés aussi ([`super::breed_as_read`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AsRead {
     /// Os du tronc, puis du cou.
@@ -59,6 +59,8 @@ pub struct AsRead {
     pub neck: i32,
     /// Patte arrière : fémur, tibia, métatarse.
     pub hind: [i32; 3],
+    /// Patte avant : humérus, avant-bras. Zéros chez un bipède.
+    pub fore: [i32; 2],
     /// Rayon moyen de la cuisse arrière.
     pub thigh: i32,
     pub foot: Foot,
@@ -115,6 +117,9 @@ impl Frame {
             trunk: whole(&self.spine),
             neck: whole(&self.neck),
             hind: [1, 2, 3].map(|k| bones.get(k).map_or(0, |(way, _)| norm(*way))),
+            fore: self.legs.get(1).map_or([0; 2], |limb| {
+                [1, 2].map(|k| limb.bones.get(k).map_or(0, |(way, _)| norm(*way)))
+            }),
             thigh: (from + to) / 2,
             foot: self.breed.foot,
         }

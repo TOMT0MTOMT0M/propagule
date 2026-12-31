@@ -1,6 +1,6 @@
 # Spec 045 : des bêtes justes, avec un seul écart
 
-**Statut (31/12/2026) :** écrite par `dir-creatures`, rien de codé. Décisions 293, 294 et 296 (Tom), 298 à 300 (provisoires). Complète la [spec 023](023-corps-credibles-et-catalogue.md), dont elle reprend les règles 13 à 16 et les lots R3, R8 et C4. **[P]** : chiffre provisoire, à régler sur planche.
+**Statut (01/01/2027) :** écrite par `dir-creatures`. Lot L1 (règles 1 à 8) codé, à réunir avec L6 ; le reste, rien de codé par L1. Décisions 293, 294 et 296 (Tom), 298 à 300 (provisoires). Complète la [spec 023](023-corps-credibles-et-catalogue.md), dont elle reprend les règles 13 à 16 et les lots R3, R8 et C4. **[P]** : chiffre provisoire, à régler sur planche.
 
 ## But
 
@@ -25,7 +25,7 @@ Lecture : la hauteur imposée par le niveau (`Stature::height`) raccourcit ou é
 ## Règles
 
 **A. Le bâti et la taille**
-1. **Les gabarits de patte à sabot sont justes.** Pied sur fémur, tarse compris comme dans notre squelette : 1,1 à 1,35 pour un sabot léger, 0,75 à 1 pour un sabot lourd [P]. C'est le métatarse seul mesuré (0,93 à 1,14 et 0,57 à 0,81, note 2 § 1.2) plus 0,2 pour le tarse, écart lu chez les félins. Les pattes à griffes ne changent pas : 0,61 chez nous, 0,61 à 0,64 chez le guépard et le chat (`anatomie-mammiferes`, § 1.1).
+1. **Les gabarits de patte à sabot sont justes.** Pied sur fémur, tarse compris comme dans notre squelette : 1,1 à 1,35 pour un sabot léger, 0,75 à 1 pour un sabot lourd, 0,47 à 0,55 pour un tapir ou un sanglier (`rooter`) [P]. C'est le métatarse seul mesuré (0,93 à 1,14, 0,57 à 0,81 et 0,31, [bornes-des-vertebres](../references/bornes-des-vertebres.md)) plus 0,2 pour le tarse, écart lu chez les félins. Les pattes à griffes ne changent pas : 0,61 chez nous, 0,61 à 0,64 chez le guépard et le chat (`anatomie-mammiferes`, § 1.1).
 2. **Chaque bâti déclare** ses régimes, ses milieux, son allure et sa plage de masse, lus sur ses animaux. Un test refuse un bâti sans ces quatre lignes.
 3. **Le tirage est pondéré par la niche** : poids 0, impossible ; poids faible, inattendu ; poids fort, ordinaire. Un chasseur sur sabots ou un brouteur sur un plan de chasseur reste possible, à 3 % au plus [P] : c'est alors l'écart de la bête (règle 9).
 4. **La masse dit le danger, la hauteur ne le dit plus** (décision 298). Les bandes de masse par niveau ne changent pas. La hauteur découle du bâti et de la masse : un échassier de 4 kg peut dépasser le joueur.
@@ -33,8 +33,8 @@ Lecture : la hauteur imposée par le niveau (`Stature::height`) raccourcit ou é
 
 **B. Le refus**
 6. **Un corps mal proportionné n'entre pas en jeu.** Contrôle à la fin de la mise à la taille, en entiers :
-   - contre son bâti : patte, tronc, cuisse et patte sur tronc entre 0,75 et 1,33 [P] ;
-   - contre le vivant : les interdits de la note 2 § 6, avec les bornes ajustées du relevé (patte, tête trop lourde pour le cou, envergure, charge et allongement d'aile, fouisseur trop gros, écartée trop haute).
+   - contre son bâti : patte, tronc, cuisse, patte sur tronc et avant-bras sur humérus entre 0,75 et 1,33 [P] ;
+   - contre le vivant : les interdits de [bornes-des-vertebres](../references/bornes-des-vertebres.md), avec les bornes ajustées du relevé (patte, avant-bras de 0,55 à 1,35 humérus, tête trop lourde pour le cou, envergure, charge et allongement d'aile, fouisseur trop gros, écartée trop haute).
 7. **Un refus rapproche avant de rejeter** : retirer le trait poussé, puis reprendre les proportions du bâti, puis passer à la graine suivante. Jamais de repli sur le chapelet.
 8. **Aucune espèce ne se perd**, et le tirage reste court : trois graines de plus en moyenne au plus, 32 au pire.
 

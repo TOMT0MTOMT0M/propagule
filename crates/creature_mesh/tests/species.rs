@@ -86,8 +86,7 @@ fn never_mistaken(s: &Species, o: &Species, told: &str) {
 
 /// Une planète de quarante espèces, puis plus que de couples d'un tronc et d'un avant : une espèce
 /// peut manquer, jamais deux ne se confondent. Ce qui manque alors est une couleur : dans un même milieu, les
-/// fonds de robe s'épuisent. Sur 48 mondes de 52 espèces, 2,7 manquantes par monde avant la spec 045 et 2,8
-/// après, 5 puis 6 au pire ; le monde 3 était à 3, il est à 5.
+/// fonds de robe s'épuisent (lot L6).
 #[test]
 fn a_whole_planet_has_no_lookalikes() {
     let player = player();
@@ -96,15 +95,14 @@ fn a_whole_planet_has_no_lookalikes() {
         let all = draw(world, count, &player);
         let missing = count as usize - all.len();
         lost += missing;
-        let most = if count > 48 { 5 } else { 3 };
-        assert!(missing <= most, "{world}: {missing} missing");
+        assert!(missing <= 3, "{world}: {missing} missing");
         for (i, s) in all.iter().enumerate() {
             for o in &all[..i] {
                 never_mistaken(s, o, &format!("{world}/{} / {}", s.number, o.number));
             }
         }
     }
-    assert!(lost <= 8, "{lost} missing");
+    assert!(lost <= 5, "{lost} missing");
 }
 
 /// Forêt humide : du vert et du brun, au fond comme au motif.
@@ -608,7 +606,7 @@ fn species_are_frozen() {
     }
     assert_eq!(
         (SPECIES_VERSION, print),
-        (5, 0x805f_9467_9abf_0431),
+        (5, 0xed5d_d352_1e3a_c047),
         "{print:#018x}"
     );
 }

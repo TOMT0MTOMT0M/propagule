@@ -4,17 +4,17 @@
 use crate::measure::{Broken, RATIOS};
 use crate::{Found, Row};
 use core_sim::fauna::{Diet, PROVINCES};
-use creature_mesh::fauna::breed_as_read;
-use creature_mesh::species::{Reference, TRIES};
+use creature_mesh::fauna::{breed_as_read, breeds_within, LEAST_BREEDS};
+use creature_mesh::species::{band, Reference, TRIES};
 use std::collections::BTreeMap;
 use std::fmt::{Error, Write};
 
 /// Le groupe où une bête se compte.
 type Group = fn(&Found) -> String;
 
-/// Les plans de carnassier, d'après l'audit du 31/12/2026 (note 5, § 2) : pour se comparer à lui.
-const CARNIVORE_PLANS: [&str; 7] = [
-    "hound", "stalker", "prowler", "weasel", "otter", "monitor", "strider",
+/// Les plans de carnassier, d'après l'audit du 31/12/2026 (note 5, § 2), plus les deux oiseaux de chair.
+const CARNIVORE_PLANS: [&str; 9] = [
+    "hound", "stalker", "prowler", "weasel", "otter", "monitor", "strider", "soarer", "pelican",
 ];
 /// Ce que cet audit avait calculé, par niveau, à parts égales entre les bâtis.
 const AUDIT: [[f64; 3]; 2] = [[11.0, 26.0, 29.0], [25.0, 21.0, 14.0]];
@@ -43,12 +43,36 @@ pub fn write(rows: &[Row], player: &str, own: &Reference) -> Result<String, Erro
         rows.len() - alive.len(),
         own.mass_g as f64 / 1_000.0,
     )?;
+    offered(&mut out, own)?;
     niche(&mut out, &alive)?;
     spreads(&mut out, &alive)?;
     worst(&mut out, &alive)?;
     twins(&mut out, rows)?;
     skipped(&mut out, rows, &alive)?;
     Ok(out)
+}
+
+/// Combien de bâtis chaque niveau offre à ce joueur, avant le milieu et le régime.
+fn offered(out: &mut String, own: &Reference) -> Result<(), Error> {
+    writeln!(
+        out,
+        "\n| Niveau | masses | bâtis de cette masse |\n|---|---|---|"
+    )?;
+    for level in -1..=1 {
+        let (low, high) = band(own, level);
+        let count = breeds_within((low, high));
+        let short = if count < LEAST_BREEDS {
+            format!(", complétés à {LEAST_BREEDS}")
+        } else {
+            String::new()
+        };
+        let [low, high] = [low, high].map(|g| g as f64 / 1_000.0);
+        writeln!(
+            out,
+            "| {level} | {low:.1} à {high:.1} kg | {count}{short} |"
+        )?;
+    }
+    Ok(())
 }
 
 fn part(count: usize, of: usize) -> String {
@@ -132,6 +156,7 @@ fn rule_of(ratio: &str) -> Option<Broken> {
         "patte_J" => Broken::Leg,
         "metatarse_femur" => Broken::Canon,
         "femur_os_epais_long" => Broken::Bone,
+        "avant_bras_humerus" => Broken::Forearm,
         "cou_patte" => Broken::Neck,
         "charge_cou" => Broken::Head,
         "envergure_attendue" => Broken::Span,
