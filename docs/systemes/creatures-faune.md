@@ -178,7 +178,7 @@ Limites : en partie normale les chasseurs sont tirés par la Donne, ces corps ne
 
 ## Ce qui va changer : une bête juste, un seul écart (spec 045, 31/12)
 
-**Rien de codé.** Règles et ordre des lots : [spec 045](../specs/045-allure-des-betes.md). Relevé du 31/12 sur 2 033 espèces du jeu : 39 % seulement des corps restent à un tiers près des proportions de leur bâti, 22,9 % des chasseurs et charognards sont sur un plan à sabots, et la patte à sabot a un métatarse 1,65 fois plus long que le fémur (réel : 0,57 à 1,14).
+**Rien de codé.** Règles et ordre des lots : [spec 045](../specs/045-allure-des-betes.md). Relevé du 31/12 sur 2 033 espèces du jeu : 39 % seulement des corps restent à un tiers près des proportions de leur bâti, 22,9 % des chasseurs et charognards sont sur un plan à sabots, et la patte à sabot a un pied 1,65 fois plus long que le fémur (réel, tarse compris : 0,75 à 1,35 environ).
 
 À venir : bâti choisi par la niche, masse propre à chaque bâti, hauteur libre (décision 298), refus des corps mal proportionnés, un seul écart par espèce (299), une forme de mythe sur huit (300), têtes construites, corps du joueur compris.
 
