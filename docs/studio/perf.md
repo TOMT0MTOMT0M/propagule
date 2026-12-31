@@ -8,6 +8,8 @@ Chantier de la décision 88 (Tom, 22/12/2026) : toutes les directions optimisent
 
 ### Protocole du monde ouvert
 
+- **Soleil : 14° de hauteur**, sauf mention contraire. Sous le pilote, la journée ne démarre pas. Tous les chiffres du 31/12 avant 19 h 55 sont pris ainsi, y compris les 22 ms d'ombre en forêt. `--ribbon-hour=0.5` tient midi (environ 28°) ; une mesure d'ombre se prend aux deux. Forêt à midi : image 67,4 ms au lieu de 80,6, passe d'ombre 11,9 ms au lieu de 22,2 (`midi-1off-1-foret`).
+- **Voisins sans fenêtre** : un jeu sans affichage (`leger-token.sh`) ne touche pas la carte, mais fausse les temps de processeur. La ligne finale dit alors `CPU SHARED`. Trouvé par `dir-jeu` le 31/12 à 19 h 55 : presque tous les temps de processeur du jour sont dans ce cas, scripts compris ; **ils sont provisoires et seront refaits**. Les temps de carte tiennent.
 - `bash scripts/perf-open.sh <nom> toundra,prairie,foret,toundra` : vrai jeu, 1080p, « ultra », graine 1, à l'arrêt, une fenêtre par lieu, environ une minute chacun. La toundra rejouée à la fin est le témoin.
 - **Avant et après d'un lot** : le commit d'avant, celui d'après, puis celui d'avant, à la suite, aux mêmes lieux. Gain retenu s'il dépasse l'écart entre les deux témoins, et si le 99e centile et la pire image ne montent pas. Puis `<lieu>-course` : 330 m à 6,6 m/s, pour les images longues.
 - Pour chercher un coût : `<lieu>-coupes` (une famille à la fois), `<lieu>-scripts` (temps par fonction).
@@ -138,8 +140,8 @@ Une mesure à la fois, au calme, par `dir-technique`. Un lot se mesure contre so
 
 | | Avant | Après | Avant, rejoué | Gain |
 |---|---|---|---|---|
-| « Élevé » | 8,55 ms | **6,42** | 8,48 | **2,1 ms** |
-| « Ultra » | 10,97 | **6,86** | 8,38 | 1,5 à 4,1 : les deux témoins s'écartent de 2,6 ms |
+| « Élevé » (voisin sans fenêtre pendant les deux premiers passages) | 8,55 ms | **6,42** | 8,48 | **2,1 ms**, à refaire au calme |
+| « Ultra » | 10,97 | **6,86** | 8,38 | 1,5 à 4,1 ; le premier témoin avait un voisin sans fenêtre. Parties au calme seulement : 8,2 → 5,6 |
 
 - Dont 0,9 ms dans le script (`landscape_stage` `_process` : 1,22 → 0,30) ; le reste est la mise à jour des nœuds par le moteur.
 - **L'image ne va pas plus vite** : 33,7 → 33,6 ms en « élevé », 61,1 → 61,1 en « ultra ». La carte limite. Le gain se verra quand elle ira plus vite.

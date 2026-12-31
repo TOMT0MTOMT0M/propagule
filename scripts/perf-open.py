@@ -4,8 +4,37 @@ import json
 import os
 import re
 import sys
+import time
 
 base, name = sys.argv[1], os.path.basename(sys.argv[1])
+
+
+def light():
+    """Part of the run (0 to 1) during which a windowless game ran elsewhere: the log of light places says so."""
+    clock = lambda told: sum(int(n) * k for n, k in zip(told.split(":"), (3600, 60, 1)))
+    marks = [l.split()[0] for l in open(base + ".voisins") if l.strip()]
+    journal = os.path.join(os.path.dirname(__file__), "..", "out", "studio", "leger.log")
+    if len(marks) < 2 or not os.path.exists(journal):
+        return 0.0
+    day = time.strftime("%Y-%m-%d", time.localtime(os.path.getmtime(base + ".voisins")))
+    first, last = clock(marks[0]), clock(marks[-1])
+    spans, open_ones = [], {}
+    for line in open(journal, encoding="utf-8", errors="replace"):
+        told = re.match(r"(\S+) (\S+) ([-+]) (?:place \d+ )?(.*), (?:attendu )?(\d+) s", line)
+        if not told or told[1] != day:
+            continue
+        at = clock(told[2])
+        if told[3] == "+":
+            open_ones[told[4]] = at
+        else:
+            open_ones.pop(told[4], None)
+            spans.append((at - int(told[5]), at))
+    # Pas encore rendue : une place ne se garde pas plus d'un quart d'heure.
+    spans += [(at, at + 900) for at in open_ones.values()]
+    seconds = set()
+    for start, end in spans:
+        seconds.update(range(max(start, first), min(end, last)))
+    return len(seconds) / max(last - first, 1)
 
 
 def verdict():
@@ -17,8 +46,8 @@ def verdict():
     for line in errors[:5]:
         print(line)
     print(
-        "PERF-OPEN: %s (%s, cpu median %s %%, card %.0f °C at most, script or shader errors %d)"
-        % ("POLLUTED" if any(int(l[1]) > 1 for l in near) else "CLEAN", name, load[len(load) // 2] if load else "?", heat, len(errors))
+        "PERF-OPEN: %s (%s, windowless neighbour %.0f %% of the time, cpu median %s %%, card %.0f °C at most, script or shader errors %d)"
+        % ("POLLUTED" if any(int(l[1]) > 1 for l in near) else "CPU SHARED" if light() > 0.05 else "CLEAN", name, 100 * light(), load[len(load) // 2] if load else "?", heat, len(errors))
     )
 
 
