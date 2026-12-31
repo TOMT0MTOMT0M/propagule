@@ -7,6 +7,7 @@
 use crate::field::{smoothstep, Grid, WORKERS};
 use crate::heads::{Face, Head};
 use crate::lod::Level;
+use crate::markings::{self, Marks, Plan};
 use crate::mesher::{CreatureMesh, Stop};
 use crate::refine::Neighbours;
 use crate::skeleton::{Bone, Skeleton};
@@ -86,22 +87,33 @@ pub struct Grown {
 
 /// Fait pousser la peau d'un maillage.
 pub fn grow(mesh: CreatureMesh, pattern: &Pattern) -> Grown {
-    grown(mesh, pattern, &Stop::default())
+    grown(mesh, pattern, Marks::default(), &Stop::default())
 }
 
 /// [`grow`], qui rend `None` peu après que `stop` est levé.
 pub fn grow_until(mesh: CreatureMesh, pattern: &Pattern, stop: &Stop) -> Option<Grown> {
+    grow_marked(mesh, pattern, Marks::default(), stop)
+}
+
+/// [`grow_until`], sous le motif `marks`. Tout autre que [`Plan::Raw`] se passe de la réaction-diffusion :
+/// de `pattern`, il ne lit que la graine.
+pub fn grow_marked(
+    mesh: CreatureMesh,
+    pattern: &Pattern,
+    marks: Marks,
+    stop: &Stop,
+) -> Option<Grown> {
     if stop.raised() {
         return None;
     }
-    let grown = grown(mesh, pattern, stop);
+    let grown = grown(mesh, pattern, marks, stop);
     (!stop.raised()).then_some(grown)
 }
 
 /// Ne vaut rien si `stop` a été levé en chemin.
-fn grown(mesh: CreatureMesh, pattern: &Pattern, stop: &Stop) -> Grown {
+fn grown(mesh: CreatureMesh, pattern: &Pattern, marks: Marks, stop: &Stop) -> Grown {
     let near = Neighbours::of(&mesh.indices, mesh.positions.len());
-    let coat = attributes(&mesh, &near, pattern, stop);
+    let coat = attributes(&mesh, &near, (pattern, marks), stop);
     Grown { mesh, coat }
 }
 
@@ -167,7 +179,12 @@ fn smooth(near: &Neighbours, values: &mut Vec<f32>, passes: usize) {
     }
 }
 
-fn attributes(mesh: &CreatureMesh, near: &Neighbours, pattern: &Pattern, stop: &Stop) -> Vec<Coat> {
+fn attributes(
+    mesh: &CreatureMesh,
+    near: &Neighbours,
+    (pattern, marks): (&Pattern, Marks),
+    stop: &Stop,
+) -> Vec<Coat> {
     let bones = &mesh.skeleton.bones;
     let count = mesh.positions.len();
     let (lo, hi) = extent(&mesh.positions);
@@ -227,7 +244,10 @@ fn attributes(mesh: &CreatureMesh, near: &Neighbours, pattern: &Pattern, stop: &
         (dorsal(), joined(thin), joined(curve))
     });
 
-    let motif = gray_scott(mesh, near, &dorsal, pattern, (WORKERS, stop));
+    let motif = match marks.plan {
+        Plan::Raw => gray_scott(mesh, near, &dorsal, pattern, (WORKERS, stop)),
+        _ => markings::paint(mesh, &dorsal, marks, pattern.seed, head_bone(bones), stop),
+    };
     let girth = bones
         .iter()
         .filter(|b| b.kind == SegmentKind::Axis)

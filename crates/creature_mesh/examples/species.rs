@@ -13,6 +13,7 @@
 
 use creature_core::{encode, Capabilities, Recipe, SplitMix64};
 use creature_mesh::fauna::{hide, hunter_drawn, HunterKind, Presence, Silhouette};
+use creature_mesh::robe::Robe;
 use creature_mesh::species::{
     draw, gap, menace, species, species_of, Climate, Habitat, Reference, Species, LEAST_GAP, TRIES,
 };
@@ -282,9 +283,15 @@ fn entry(s: &Species, player: &Presence) -> Result<String, std::fmt::Error> {
     let (h, g) = (&s.hide, &s.grain);
     write!(
         out,
-        "\"hide\": {{\"base\": {:?}, \"accent\": {:?}, \"belly\": {:?}, \"motif\": \"{}\", \"feed_ppm\": {}, \"kill_ppm\": {}, \"axis_pm\": {}, \"seed\": {}, \"relief_pm\": {}, \"down\": {}, \"grain_pm\": {}, \"depth_pm\": {}, \"gloss_pm\": {}, \"density_pm\": {}}}, ",
+        "\"hide\": {{\"base\": {:?}, \"accent\": {:?}, \"belly\": {:?}, \"motif\": \"{}\", \"feed_ppm\": {}, \"kill_ppm\": {}, \"axis_pm\": {}, \"seed\": {}, \"relief_pm\": {}, \"down\": {}, \"grain_pm\": {}, \"depth_pm\": {}, \"gloss_pm\": {}, \"density_pm\": {}, ",
         h.base, h.accent, s.belly, h.motif.name(), h.feed_ppm, h.kill_ppm, h.axis_pm, h.seed, h.relief_pm, h.down,
         g.grain_pm, g.depth_pm, g.gloss_pm, g.density_pm
+    )?;
+    let (r, vivid) = (Robe::of(s), u32::from(Robe::of(s).throat.is_some()));
+    write!(
+        out,
+        "\"marks\": {}, \"back_pm\": {}, \"throat\": {:?}, \"vivid\": {vivid}, \"iris\": {:?}, \"iris_pm\": {}, \"pupil_wide_pm\": {}, \"pupil_high_pm\": {}}}, ",
+        r.marks.code(), r.back_pm, r.throat.unwrap_or(h.base), r.eye.iris, r.eye.iris_pm, r.eye.pupil_pm[0], r.eye.pupil_pm[1]
     )?;
     let facts: Vec<String> = (s.facts.iter())
         .map(|f| {

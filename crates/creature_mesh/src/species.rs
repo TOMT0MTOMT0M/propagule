@@ -21,8 +21,8 @@ use crate::fauna::{
     cube_scale, first_plan, identity, is_spike, kin_of, pick, rgb, Extra, Front, Gear, Hide, Motif,
     Posture, Presence, Quirk, Silhouette, SpeciesTraits, Stature, Tail, Trunk, Window, MOST_SIZE,
 };
-use crate::habitat::Milieu;
 pub use crate::habitat::{Climate, Habitat};
+use crate::robe::{self, Matter};
 use creature_core::capabilities::Flight;
 use creature_core::{Body, Capabilities, PartKind, Recipe, Segment, SegmentKind, SplitMix64};
 
@@ -936,9 +936,10 @@ fn born(
         size: size_of(middle),
         ..*traits
     };
-    let ground = ground(climate.habitat.milieu(), level, seed);
-    let base = rgb(ground.0, ground.1, ground.2);
     let first = first_plan(&kin, seed, traits.flesh >= 24);
+    let matter = Matter::of_kin(first.breed.covers);
+    let ground = robe::ground(matter, climate.habitat, level, seed);
+    let base = rgb(ground.0, ground.1, ground.2);
     let mut glimpse = Glimpse {
         stature,
         breed: first.breed.name,
@@ -1066,7 +1067,7 @@ fn born(
         recipe,
     };
     made.facts = facts(&made, &gear, &c, player);
-    dress(&mut made, &mut rng, milieu, ground, motif);
+    robe::dress(&mut made, &mut rng, motif);
     Some(made)
 }
 
@@ -1126,22 +1127,6 @@ fn facts(s: &Species, gear: &Gear, c: &Capabilities, player: &Reference) -> Vec<
 /// ne se lit plus. Réglage provisoire, choisi à l'œil.
 pub const LIGHTEST: i32 = 205;
 
-/// Une couleur de cette teinte, de cette saturation et de cette clarté (sur 255), sous [`LIGHTEST`].
-fn shade(hue: i32, saturation: i32, light: i32) -> [u8; 3] {
-    let own = |value: i32| lightness(rgb(hue, saturation, value));
-    let allowed = (3..=96).filter(|value| own(*value) <= LIGHTEST);
-    let near = |value: &i32| (own(*value) - light).abs();
-    rgb(hue, saturation, allowed.min_by_key(near).unwrap_or(50))
-}
-
-/// Teinte, saturation et valeur d'un fond de la palette du milieu.
-fn tone(milieu: &Milieu, rng: &mut SplitMix64) -> (i32, i32, i32) {
-    let mut within = |(low, high): (i32, i32)| rng.range(low, high);
-    let last = milieu.grounds.len() as i32 - 1;
-    let (hue, saturation, value) = milieu.grounds[within((0, last)) as usize];
-    (within(hue), within(saturation), within(value))
-}
-
 /// Cette couleur se perd dans l'herbe, ou dans son ombre.
 pub fn is_grassy(color: [u8; 3]) -> bool {
     let (hue, chroma, light) = tint(color);
@@ -1158,102 +1143,6 @@ pub fn from_afar(base: [u8; 3], accent: [u8; 3]) -> [u8; 3] {
 /// Une robe que l'herbe cache : par son fond, ou par ce que son motif en fait de loin.
 pub fn is_hidden(base: [u8; 3], accent: [u8; 3]) -> bool {
     is_grassy(base) || is_grassy(from_afar(base, accent))
-}
-
-/// Le fond de la robe, dû à la graine, au milieu et au niveau seuls : [`draw`] écarte une robe déjà
-/// prise avant de bâtir le corps. Une petite proie a le droit de se fondre dans l'herbe ; une égale ou
-/// une plus forte s'y voit.
-fn ground(milieu: &Milieu, level: i32, seed: u64) -> (i32, i32, i32) {
-    let mut rng = SplitMix64::new(seed ^ 0xD7E5_5000);
-    let mut found = tone(milieu, &mut rng);
-    for _ in 0..12 {
-        let color = rgb(found.0, found.1, found.2);
-        // Trop clair : un autre fond de la palette, plutôt que tous les pâles au même plafond.
-        if lightness(color) <= LIGHTEST && (level < 0 || !is_grassy(color)) {
-            break;
-        }
-        found = tone(milieu, &mut rng);
-    }
-    // Une palette toute verte : le même vert, éclairci jusqu'à sortir de l'herbe.
-    while level >= 0 && found.2 < 90 && is_grassy(rgb(found.0, found.1, found.2)) {
-        found.2 += 2;
-    }
-    while lightness(rgb(found.0, found.1, found.2)) > LIGHTEST {
-        found.2 -= 1;
-    }
-    found
-}
-
-/// Motifs tirés avant de garder celui que l'herbe cache.
-const MARKS: u32 = 16;
-
-/// La robe du milieu : un fond de sa palette, le motif de la graine au contraste du milieu, et les
-/// réglages fins de la peau.
-fn dress(
-    s: &mut Species,
-    rng: &mut SplitMix64,
-    milieu: &Milieu,
-    (hue, saturation, value): (i32, i32, i32),
-    motif: Motif,
-) {
-    let base = rgb(hue, saturation, value);
-    let light = lightness(base);
-    let mut mark = |k: u32| {
-        let (other, vivid, _) = tone(milieu, rng);
-        let far = rng.range(milieu.contrast.0, milieu.contrast.1);
-        // Vers le sombre si le fond le permet, sinon vers le clair : le plafond peut l'y retenir tant
-        // que le motif se lit encore.
-        let (dark, pale) = (light - far, (light + far).min(LIGHTEST));
-        let shows = pale - light >= milieu.contrast.0.min(LEAST_LIGHT);
-        let target = if dark >= 12 && (k < MARKS / 2 || !shows) {
-            dark
-        } else {
-            pale
-        };
-        shade(other, vivid, target)
-    };
-    let mut accent = mark(0);
-    for k in 1..MARKS {
-        if s.level < 0 || !is_hidden(base, accent) {
-            break;
-        }
-        accent = mark(k);
-    }
-    // Dessous clair des bêtes d'eau ; ailleurs, à peine plus clair que le dos.
-    let belly = shade(hue, saturation / 2, light + milieu.belly);
-    let [feed, kill, axis] = motif.ranges();
-    let relief = match s.cover {
-        Cover::Slick => (80, 200),
-        Cover::Down => (150, 350),
-        Cover::Leather => (350, 600),
-        Cover::Scales => (500, 750),
-        Cover::Warts | Cover::Plates => (700, 950),
-    };
-    let density = match (s.cover, s.climate.fur) {
-        (Cover::Down, 0 | 1) => (80, 300),
-        (Cover::Down, 2) => (500, 720),
-        (Cover::Down, _) => (800, 1_000),
-        _ => (0, 1_000),
-    };
-    let mut within = |(low, high): (i32, i32)| rng.range(low, high) as u32;
-    s.hide = Hide {
-        base,
-        accent,
-        motif,
-        feed_ppm: within(feed),
-        kill_ppm: within(kill),
-        axis_pm: within(axis),
-        seed: within((1, i32::MAX)),
-        relief_pm: within(relief),
-        down: s.cover == Cover::Down,
-    };
-    s.belly = belly;
-    s.grain = Grain {
-        grain_pm: within((0, 1_000)),
-        depth_pm: within((0, 1_000)),
-        gloss_pm: within((0, 1_000)),
-        density_pm: within(density),
-    };
 }
 
 /// Clarté d'une couleur, de 0 à 255.
