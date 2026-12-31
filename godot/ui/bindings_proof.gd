@@ -21,6 +21,7 @@ const WANTED := [
 ]
 ## Le regard n'est pas réassignable, mais s'écoute à terre avec le reste.
 const LOOKS: Array[String] = ["look_left", "look_right", "look_up", "look_down"]
+const DRAWS := 300
 ## Constats écrits en entier pour chaque contrôle ; les autres sont comptés.
 const SAID := 4
 
@@ -45,6 +46,8 @@ func _run() -> void:
 	root.add_child(_menu)
 	_menu.open()
 	_water_and_land()
+	_every_key()
+	_many_in_a_row()
 	Bindings.restore()
 	_menu.queue_free()
 	for what: String in _told:
@@ -92,6 +95,44 @@ func _water_and_land() -> void:
 	_press("shore", "swim_up", ["button", JOY_BUTTON_Y])
 	_check("forward on the Y button: the water", _clean(), _mess())
 	Bindings.restore()
+
+
+## Chaque geste sur chaque touche d'un autre, en repartant de l'origine.
+func _every_key() -> void:
+	for group: String in Bindings.GROUPS:
+		var entries := []
+		for action in _names(group):
+			for entry: Variant in _wanted_from(action):
+				if entry not in entries:
+					entries.append(entry)
+		for action in _names(group):
+			if action in Bindings.UNOFFERED:
+				continue
+			for entry: Variant in entries:
+				_press(group, action, entry)
+				var words := "%s, %s on %s" % [group, action, entry]
+				_check("one press", _clean(), "%s: %s" % [words, _mess()])
+				_check("one press is heard", _holds(action, entry), words)
+				Bindings.restore()
+
+
+## Beaucoup de changements à la suite, dans les deux onglets, sans jamais rétablir.
+func _many_in_a_row() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var entries := [KEY_G, KEY_UP, ["button", JOY_BUTTON_LEFT_SHOULDER]]
+	for group: String in Bindings.GROUPS:
+		for action in _names(group):
+			entries.append_array(_wanted_from(action))
+	for i in DRAWS:
+		var group: String = Bindings.GROUPS.keys()[rng.randi() % 2]
+		var names := _names(group)
+		var action: String = names[rng.randi() % names.size()]
+		if action in Bindings.UNOFFERED:
+			continue
+		var entry: Variant = entries[rng.randi() % entries.size()]
+		_press(group, action, entry)
+		_check("in a row", _clean(), "%d: %s" % [i, _mess()])
 
 
 ## Ce qu'on peut vouloir prendre à une action : tout ce qu'elle écoute.

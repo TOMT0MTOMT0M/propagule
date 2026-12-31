@@ -107,10 +107,8 @@ static func restore() -> void:
 
 
 static func key_of(action: String) -> int:
-	for event in InputMap.action_get_events(action):
-		if event is InputEventKey:
-			return event.physical_keycode if event.physical_keycode != 0 else event.keycode
-	return 0
+	var shown: Variant = _shown("keys", action)
+	return 0 if shown == null else shown
 
 
 ## Nom de la touche sur le clavier du joueur (la touche physique W se lit Z en azerty).
@@ -128,9 +126,10 @@ static func key_name(action: String) -> String:
 
 
 static func pad_name(action: String) -> String:
-	var packed := _pad_pack(action)
-	if packed.is_empty():
+	var shown: Variant = _shown("pads", action)
+	if shown == null:
 		return "—"
+	var packed: Array = shown
 	if packed[0] == "button":
 		return PAD_NAMES.get(int(packed[1]), "Bouton %d" % int(packed[1]))
 	var axis := int(packed[1])
@@ -197,7 +196,8 @@ static func _put_pad(action: String, packed: Array) -> void:
 
 ## Donne `wanted` à `action`. « Avancer » sert dans l'eau et à terre : on cherche qui l'avait dans
 ## tous ses groupes, pas seulement dans celui qu'on lit. Celle qui la perd reprend l'ancienne, et la
-## cherche à son tour dans les siens. `moved` : une action ne bouge qu'une fois.
+## cherche à son tour dans les siens. Celle qui ne l'avait qu'en second (RT pour l'effort) la perd
+## et garde la première. `moved` : une action ne bouge qu'une fois.
 static func _give(
 	section: String, action: String, wanted: Variant, moved: Array[String] = []
 ) -> void:
@@ -208,7 +208,13 @@ static func _give(
 	_store(section, action, wanted)
 	apply()
 	for other in _rivals(action):
-		if other not in moved and _shown(section, other) == wanted and old != null:
+		var held := _held(section, other)
+		if other in moved or wanted not in held:
+			continue
+		if held[0] != wanted:
+			_store(section, other, held[0])
+			apply()
+		elif old != null:
 			_give(section, other, old, moved)
 
 
@@ -226,20 +232,27 @@ static func _rivals(action: String) -> Array[String]:
 
 ## Ce que le menu montre pour cette action, ou `null`.
 static func _shown(section: String, action: String) -> Variant:
-	if section == "keys":
-		return key_of(action) if key_of(action) != 0 else null
-	return _pad_pack(action) if not _pad_pack(action).is_empty() else null
+	var held := _held(section, action)
+	return null if held.is_empty() else held[0]
 
 
-static func _pad_pack(action: String) -> Array:
-	# Le bouton d'abord : c'est lui qu'on montre.
+## Tout ce que cette action écoute, ce que le menu montre en premier : à la manette, le bouton
+## passe devant la gâchette et le stick.
+static func _held(section: String, action: String) -> Array:
+	var first := []
+	var second := []
 	for event in InputMap.action_get_events(action):
-		if event is InputEventJoypadButton:
-			return _pack(event)
-	for event in InputMap.action_get_events(action):
-		if event is InputEventJoypadMotion:
-			return _pack(event)
-	return []
+		if section == "keys" and event is InputEventKey:
+			first.append(_code(event))
+		elif section == "pads" and event is InputEventJoypadButton:
+			first.append(_pack(event))
+		elif section == "pads" and event is InputEventJoypadMotion:
+			second.append(_pack(event))
+	return first + second
+
+
+static func _code(event: InputEventKey) -> int:
+	return event.physical_keycode if event.physical_keycode != 0 else event.keycode
 
 
 static func _pack(event: InputEvent) -> Array:
