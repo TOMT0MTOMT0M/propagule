@@ -16,7 +16,8 @@ Il faut donc trois choses ensemble : un calcul sans type, plusieurs fils dans la
 | Le même, types déclarés | 0 sur 4 |
 | Le même, un premier passage seul avant les fils | 0 sur 4 |
 | Nos arbres (`tree_forms.gd`), copie neuve à chaque tour, tous les cœurs | 2 sur 3 lancements de 250 tours |
-| Chargement réel des arbres, tous les cœurs (`dir-monde`) | 2 sur les 127 premiers |
+| Chargement réel des arbres, tous les cœurs (`dir-monde`) | 3 sur 270 (2 sur 150 avec l'ombre du feuillage, 1 sur 120 sans) |
+| Le même, deux cœurs | 0 sur 302 |
 
 Les six premiers rapports de Windows, dont ceux des deux arrêts réels, donnent la même instruction : `Godot_v4.8-stable_win64.exe+0x660538`. Les arrêts du 31/12 à 20:01, 20:28, 22:11 et 23:40 n'ont pas de rapport : même allure, cause **probable**, pas prouvée.
 
