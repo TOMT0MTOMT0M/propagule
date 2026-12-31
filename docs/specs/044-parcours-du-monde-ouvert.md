@@ -194,3 +194,12 @@ J1 et J2 suffisent pour fermer le plus gros trou. Le court se branche sans atten
 | Deux minutes de plus par vérification de gameplay ? | oui |
 
 **Ce qui ferait réviser cette spec** : un monde ouvert qui s'ouvre sans affichage (tout passerait au barreau 2), ou plus d'un faux échec sur vingt lancements.
+
+## Retouches demandées par `dir-technique` (31/12/2026, lecture et contrôle partiel du code, rien lancé)
+
+1. La ronde jouerait la journée deux fois (le court dans `verify-commit.sh`, puis le complet qui le contient) : la ronde appelle la vérification avec `VERIFY_DAY=0`.
+2. Les preuves de fin coûtent environ une heure de fenêtre (dix courts, cinq complets, une casse par geste). Avec une seule fenêtre sur la machine, J1 et J2 se font **après** la campagne d'optimisation, et non pendant.
+3. `ronde.sh` et `verify-commit.sh` ne citent que `WORLD-CHECK`, `SHORE-CHECK` et `SMOKE` dans leur ligne d'échec : ajouter `DAY-CHECK` dans J5, pour que `rondes.log` dise quel geste a cassé.
+4. Hors périmètre, à écrire en clair : le pas fixe cache les défauts de lenteur (images longues, ralenti sous 25 images/s). `tour.sh` et le banc les couvrent.
+
+Contrôlé et juste : aucune option `--day` n'existe déjà ; le hasard de `open_herds.gd` est bien celui que `seed(1)` fixe ; `force_hour` existe dans la vie du monde ouvert.
