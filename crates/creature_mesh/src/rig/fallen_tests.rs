@@ -184,7 +184,8 @@ fn faults(plan: &BodyPlan, flesh: &[Capsule], laid: &Lying, hill: Hill) -> Vec<S
     all
 }
 
-/// Juste au-dessus de la pire tête relevée avant la règle du museau : 21,8 mm, un tatou (`docs/a-auditer.md`).
+/// Juste au-dessus de la pire tête relevée avant la règle du museau : 21,8 mm, un tatou (`docs/a-auditer.md`). Un plafond
+/// pour toutes : une tête qui passerait de 2 à 20 mm resterait verte ; les `HEAD` imprimés servent à comparer.
 const DEEPEST: f32 = 0.022;
 
 /// Un museau plus long que son os ne finit pas dans le sol : en jeu, un mort se pose sur sa peau ([`Touch`]), pas sur
