@@ -18,7 +18,7 @@ Un PC qui fige, un disque plein ou deux jeux ouverts ne coûtent ni une partie n
 
 **Deux jeux à la fois**
 
-6. Une lignée (sa partie et sa vie du monde ouvert) ou la vie sans lignée n'est tenue que par un seul jeu. Le verrou est celui du système, dans un fichier à part, `.verrou` : il tombe avec le jeu, même planté. Un fichier `.verrou` qui traîne ne bloque rien.
+6. Une lignée (sa partie et sa vie du monde ouvert) ou la vie sans lignée n'est tenue que par un seul jeu. Le verrou est celui du système, dans un fichier à part, `.verrou`, rangé dans un sous-dossier : il tombe avec le jeu, même planté. Un fichier `.verrou` qui traîne ne bloque rien.
 7. Un second jeu ne peut ni l'ouvrir ni l'écrire. Le menu dit ce qu'il dit déjà d'une partie tenue par un autre programme. Une écriture refusée est un échec qui se dit, jamais une réussite.
 8. Dans un même jeu, rien ne change : aller au menu et revenir, ou lire la partie pour le menu, ne se bloque jamais soi-même. Quitter une partie la rend.
 9. Deux jeux sur deux lignées différentes jouent normalement : c'est ainsi qu'on essaie les parties entre amis. Un visiteur ne prend aucun verrou.

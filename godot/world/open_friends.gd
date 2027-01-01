@@ -77,6 +77,9 @@ static var refusal := ""
 class VisitorBook:
 	extends SaveFile
 
+	func hold() -> bool:
+		return true
+
 	func read() -> Dictionary:
 		return {}
 

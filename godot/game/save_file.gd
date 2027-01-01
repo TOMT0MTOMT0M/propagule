@@ -7,7 +7,10 @@ extends RefCounted
 ## va la renouvelle toutes les dix minutes. À chaque instant, l'une des trois se lit. Un fichier
 ## abîmé est mis de côté et la copie suivante prend le relais ; sans copie saine, il n'y a pas de
 ## partie, et tous restent là (`spoiled`) jusqu'à ce qu'une écriture les mette de côté.
-## Avec un pont d'avant (sans `SaveDisk`), Godot écrit comme il sait : pas jusqu'au disque.
+## Une lignée n'est tenue que par un seul jeu à la fois (`hold`) : le verrou est celui du système,
+## et tombe avec le jeu, même planté.
+## Avec un pont d'avant (sans `SaveDisk` ni `SaveLock`), Godot écrit comme il sait :
+## pas jusqu'au disque, sans verrou.
 ## Preuve de panne : `save_safety_proof.gd`.
 
 const HEADER := "propagule 1 "
@@ -17,19 +20,33 @@ const COPY := ".bak"
 const OLD_COPY := ".bak2"
 ## L'âge où `.bak2` se renouvelle (s).
 const OLD_COPY_LASTS := 600
+## Le verrou d'une lignée ; sa partie et sa vie du monde ouvert (`BESIDE`) ont le même. Dans un
+## dossier à part : qui parcourt les parties ne tombe pas sur un fichier qui ne se lit pas.
+const LOCK := ".verrou"
+const LOCKS := "verrous"
+const BESIDE := ".monde"
+## Les parties d'essai n'ont pas de verrou : le pilote automatique joue parfois à plusieurs dessus.
+const ESSAY := "partie-essai"
 ## Un fichier qu'un autre programme tient se redemande quelques fois avant de renoncer.
 const TRIES := 5
 const TRY_WAIT_MS := 40
+const LOOKS := 3
+const LOOK_WAIT_MS := 3
 
 ## Le pont a les gestes du disque (`save_disk.rs`). La preuve le met à faux : un pont d'avant.
-static var has_disk := ClassDB.class_exists("SaveDisk")
+static var has_disk := ClassDB.class_exists("SaveDisk") and ClassDB.class_exists("SaveLock")
 static var _told_no_disk := false
+## Les verrous que ce jeu tient, par fichier : une référence faible, le dernier `SaveFile` les rend.
+static var _locks := {}
+## Ceux dont le dossier ne peut pas se créer : dit une fois, on regarde sans plus les prendre.
+static var _no_locks := {}
 
 var path := "user://partie.sav"
 ## Lit aussi du JSON seul, sans en-tête ni somme, de n'importe quel âge : la vie du monde ouvert
 ## sans lignée (`open_world.gd`), telle qu'une version d'avant l'écrivait. On écrit la somme.
 var bare := false
-## Le dernier fichier lu existe mais ne s'ouvre pas : on ne sait pas ce qu'il contient.
+## Le dernier fichier lu existe mais ne s'ouvre pas, ou un autre jeu tient la lignée : on ne sait
+## pas ce qu'il contient.
 var locked := false
 ## Le dernier `read` a trouvé une partie, mais ni elle ni ses copies ne se lisent.
 var spoiled := false
@@ -38,6 +55,7 @@ var older := false
 var _ages: Array[String] = []
 ## La vie dont on sait qu'aucune copie n'en porte une autre.
 var _alone := []
+var _lock: RefCounted
 ## Le dernier fichier demandé à `_bytes` s'ouvre, et ne se lit jamais en entier : un secteur mort.
 var _cut_short := false
 
@@ -49,12 +67,53 @@ func _init(file_path: String, ages := AGES) -> void:
 	_ages = ages
 
 
+## Tient la lignée pour ce jeu, jusqu'à `release` ou à la fin de ce `SaveFile`. Dans le même jeu,
+## chacun peut la tenir. Faux, et `locked`, si un autre jeu la tient. `read` ne la prend pas.
+func hold() -> bool:
+	locked = false
+	var place := _lock_place()
+	if _lock != null or place.is_empty():
+		return true
+	_lock = _ours(place)
+	if _lock != null:
+		return true
+	if _no_locks.has(place):
+		# Un autre jeu a pu la prendre depuis.
+		locked = _is_elsewhere()
+		return not locked
+	DirAccess.make_dir_absolute(place.get_base_dir())
+	if not DirAccess.dir_exists_absolute(place.get_base_dir()):
+		_no_locks[place] = true
+		push_warning("SAVE: %s, no folder for its lock" % path)
+		return true
+	var lock: RefCounted = ClassDB.instantiate("SaveLock")
+	var found := 0
+	for i in TRIES:
+		found = lock.call("take", place)
+		if found == ClassDB.class_get_integer_constant("SaveLock", "TAKEN"):
+			_lock = lock
+			_locks[place] = weakref(lock)
+			return true
+		OS.delay_msec(TRY_WAIT_MS)
+	locked = found == ClassDB.class_get_integer_constant("SaveLock", "ELSEWHERE")
+	push_warning("SAVE: %s, %s" % [path, "another game has it" if locked else "cannot be locked"])
+	return not locked
+
+
+## La partie est quittée : un autre jeu peut l'ouvrir.
+func release() -> void:
+	_lock = null
+
+
 ## Vide s'il n'y a rien à reprendre, ou si un autre programme tient le fichier (`locked`) : une
 ## copie d'avant ne prend alors pas sa place en silence.
 func read() -> Dictionary:
 	locked = false
 	spoiled = false
 	older = false
+	if _is_elsewhere():
+		locked = true
+		return {}
 	var torn: Array[String] = []
 	for place in _places():
 		if not FileAccess.file_exists(place):
@@ -73,9 +132,11 @@ func read() -> Dictionary:
 	return {}
 
 
-## Une partie est là, mais un autre programme la tient.
+## Un autre jeu tient cette lignée, ou un autre programme sa partie.
 func is_busy() -> bool:
-	locked = false
+	locked = _is_elsewhere()
+	if locked:
+		return true
 	for place in _places():
 		# Un fichier abîmé passe la main au suivant, qui peut être tenu.
 		if not _parse(place).is_empty() or locked:
@@ -83,9 +144,10 @@ func is_busy() -> bool:
 	return locked
 
 
-## Faux si rien n'a pu être écrit : la partie d'avant est alors toujours là.
+## Faux si rien n'a pu être écrit : la partie d'avant est alors toujours là. Tient la lignée.
 func write(data: Dictionary) -> bool:
-	locked = false
+	if not hold():
+		return false
 	var body := JSON.stringify(data)
 	var text := HEADER + body.sha256_text() + "\n" + body
 	# Récrire la même chose effacerait la copie d'avant.
@@ -100,19 +162,24 @@ func write(data: Dictionary) -> bool:
 		or _told(text.to_utf8_buffer()).is_empty()
 	):
 		return _give_up(temp)
-	# Les copies aussi : le renommage qui suit les recouvrirait.
-	if not bury():
-		return _give_up(temp)
-	var had := FileAccess.file_exists(path)
-	if had and not (_renew_old_copy() and _move(path, path + COPY)):
-		return _give_up(temp)
-	if not _move(temp, path):
-		if had:
-			_move(path + COPY, path)
+	# Les copies abîmées partent aussi : le renommage qui suit les recouvrirait.
+	if not bury() or not _take_place(temp):
 		return _give_up(temp)
 	_drop_others(data)
 	print("SAVE: %s, %d bytes" % [data.get("age", "open"), body.length()])
 	return true
+
+
+## La neuve prend la place de la partie, qui devient la copie d'avant.
+func _take_place(temp: String) -> bool:
+	var had := FileAccess.file_exists(path)
+	if had and not (_renew_old_copy() and _move(path, path + COPY)):
+		return false
+	if _move(temp, path):
+		return true
+	if had:
+		_move(path + COPY, path)
+	return false
 
 
 ## La copie qui s'en va prend la place de la plus vieille, si celle-ci a fait son temps. Une date
@@ -131,6 +198,8 @@ func _renew_old_copy() -> bool:
 ## telle quelle, ou rien à copier : vrai. Une copie n'en recouvre jamais une autre. `end` : `.bak`
 ## pour les deux copies d'avant. Un fichier tenu par un autre programme : faux.
 func put_aside(suffix := ASIDE, end := "") -> bool:
+	if not hold():
+		return _no_copy(path)
 	if end.is_empty():
 		return _put_first_aside(_places(), suffix)
 	return _put_first_aside([path + COPY], suffix) and _put_first_aside([path + OLD_COPY], suffix)
@@ -162,6 +231,8 @@ func _put_first_aside(places: Array[String], suffix: String) -> bool:
 ## Retire la partie et ses copies de leur place. Seulement ce dont `put_aside` a une copie, à
 ## l'octet près. Faux si l'une d'elles, tenue, est restée.
 func forget(suffix := ASIDE) -> bool:
+	if not hold():
+		return false
 	var gone := true
 	for place in _places():
 		gone = _drop_twin(place, suffix) and gone
@@ -212,6 +283,8 @@ func _drop_twin(from: String, suffix: String) -> bool:
 ## Met de côté ce qui ne se lit plus, la partie comme ses copies d'avant. Faux si l'un d'eux est
 ## tenu ou n'a pas pu bouger.
 func bury() -> bool:
+	if not hold():
+		return false
 	for from in _places():
 		locked = false
 		if not FileAccess.file_exists(from) or not _parse(from).is_empty():
@@ -249,6 +322,32 @@ func _free_name(suffix: String) -> String:
 func _no_copy(from: String) -> bool:
 	push_warning("SAVE: cannot keep a copy of %s" % from)
 	return false
+
+
+## Vide si rien ne se verrouille ici.
+func _lock_place() -> String:
+	if not has_disk or path.get_file().begins_with(ESSAY):
+		return ""
+	var slot := _real(path.trim_suffix(BESIDE))
+	return slot.get_base_dir().path_join(LOCKS).path_join(slot.get_file() + LOCK)
+
+
+static func _ours(place: String) -> RefCounted:
+	var kept: WeakRef = _locks.get(place)
+	return kept.get_ref() if kept != null else null
+
+
+## Regarder n'est pas prendre : deux menus qui regardent ensemble ne doivent pas se croire occupés.
+func _is_elsewhere() -> bool:
+	var place := _lock_place()
+	if place.is_empty() or _ours(place) != null:
+		return false
+	var lock: RefCounted = ClassDB.instantiate("SaveLock")
+	for i in LOOKS:
+		if not lock.call("is_elsewhere", place):
+			return false
+		OS.delay_msec(LOOK_WAIT_MS)
+	return true
 
 
 # --- Le disque : un seul endroit pour chaque geste, que la preuve de panne coupe où elle veut ---
@@ -303,7 +402,7 @@ static func _disk() -> RefCounted:
 		return ClassDB.instantiate("SaveDisk")
 	if not _told_no_disk:
 		_told_no_disk = true
-		push_warning("SAVE: older bridge, a power cut may cost the last writes")
+		push_warning("SAVE: older bridge, neither flush to the disk nor lock between two games")
 	return null
 
 

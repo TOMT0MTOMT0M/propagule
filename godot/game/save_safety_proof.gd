@@ -9,7 +9,8 @@ extends SceneTree
 ## dossier du joueur. Deux jeux à la fois : `save_lock_proof.gd` ; le profil de la Strate :
 ## `progress/profile_proof.gd`.
 ## `--old-bridge` : comme avec un pont qui n'a pas encore les gestes du disque.
-## `APPDATA` doit être un dossier d'essai. Rend `SAVE SAFETY: PASS`.
+## `APPDATA` doit être un dossier d'essai : s'il porte une partie, rien ne se joue ni ne se touche,
+## et c'est un échec (code 1). Rend `SAVE SAFETY: PASS`.
 
 const SaveFile := preload("res://game/save_file.gd")
 const OpenDoor := preload("res://game/open_door.gd")
@@ -94,10 +95,17 @@ func _initialize() -> void:
 	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("--part="):
 			_part = argument.trim_prefix("--part=")
+	var players := _players()
+	if not players.is_empty():
+		var there := [ProjectSettings.globalize_path("user://"), ", ".join(players)]
+		print("SAVE SAFETY: FAIL, nothing touched: %s has a player's games: %s" % there)
+		quit(1)
+		return
 	SaveFile.has_disk = SaveFile.has_disk and not "--old-bridge" in OS.get_cmdline_user_args()
 	print("SAVE SAFETY: bridge %s" % ("with the disk" if SaveFile.has_disk else "without the disk"))
 	DirAccess.make_dir_recursive_absolute(FOLDER)
 	_play()
+	DirAccess.remove_absolute(FOLDER.path_join(SaveFile.LOCKS))
 	DirAccess.remove_absolute(FOLDER)
 	print("SAVE SAFETY: %d cases, %s" % [_count, "all parts" if _part.is_empty() else _part])
 	# Une partie que personne ne connaît ne joue rien : ce n'est pas une réussite.
@@ -105,6 +113,15 @@ func _initialize() -> void:
 	var mode := "" if SaveFile.has_disk else " (sans verrou ni vidage, pont d'avant)"
 	print("SAVE SAFETY: %s%s" % ["PASS" if good else "FAIL (%d)" % _bad, mode])
 	quit()
+
+
+## Les parties du joueur et leurs copies : la preuve du verrou écrit à la place de l'une d'elles.
+func _players() -> PackedStringArray:
+	var found := PackedStringArray()
+	for name: String in DirAccess.get_files_at("user://"):
+		if name.begins_with("partie") or name.begins_with("strate"):
+			found.append(name)
+	return found
 
 
 func _play() -> void:

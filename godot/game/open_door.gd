@@ -70,14 +70,15 @@ static func set_spoiled_aside(slot: String) -> bool:
 	return world.forget() and world.bury()
 
 
-## Un autre programme tient la partie de cette lignée, ou sa vie : on ne sait pas où elle en est.
+## Un autre jeu tient cette lignée, ou un autre programme sa partie ou sa vie : on ne sait pas où
+## elle en est.
 static func is_busy(slot: String) -> bool:
 	return SaveFile.new(slot).is_busy() or OpenWorld.book(beside(slot)).is_busy()
 
 
 ## Le fichier de la vie d'une lignée dans le monde ouvert ; `slot` : celui de sa partie.
 static func beside(slot: String) -> String:
-	return slot + ".monde"
+	return slot + SaveFile.BESIDE
 
 
 ## Cette vie ; vide s'il n'y en a pas, si elle ne se lit plus, ou si la partie a été recommencée
