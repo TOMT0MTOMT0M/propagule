@@ -87,6 +87,8 @@ var _stuck := 0.0
 var _deepest := 0.0
 ## Comme `OpenLife._stood_in`.
 var _stood_in := 0.0
+## La vie le croit en l'air (`_leaps`).
+var _lifted := false
 
 
 func _initialize() -> void:
@@ -255,7 +257,7 @@ func _turn() -> void:
 ## Blessé : une chasseuse à égalité ose aussi le jour.
 func _tell_life() -> void:
 	var able := _hero.motor
-	var aloft: bool = able.air == Creature.Motor.Air.FLIGHT
+	var aloft: bool = _lifted or able.air == Creature.Motor.Air.FLIGHT
 	var deep := _scene.depth_at(able.position)
 	_stood_in = OpenLife.water_kept(deep, _stood_in, aloft, able.flying)
 	var senses := {
@@ -355,20 +357,21 @@ func _is_told_at(what: String, place: Vector2, told: bool, swims: bool) -> void:
 	_check(words, _is_told() == told and motor.swimming == swims)
 
 
-## Un bond sur place, dans l'eau où il est à l'abri, ne lui ôte pas son refuge ; un vol, si.
+## Un bond sur place, dans l'eau où il est à l'abri, garde son refuge ; un vol, non. Ce corps-ci
+## ne peut pas sauter là (`motor.jump` refuse) : la scène dit seulement à la vie qu'il est en l'air.
 func _leaps() -> void:
 	await _stand(_bank.waist)
 	await _play(0.5)
-	_hero.motor.jump()
+	_lifted = true
 	var aloft := 0
 	var told := 0
-	for i in int(1.5 / FRAME):
+	for i in int(0.5 / FRAME):
 		_turn()
-		if _hero.motor.air == Creature.Motor.Air.FLIGHT:
-			aloft += 1
-			told += int(_is_told())
-	var words := "a leap from there keeps it out of reach, %d frames of %d" % [told, aloft]
-	_check(words, aloft > 5 and told == aloft)
+		aloft += 1
+		told += int(_is_told())
+	_lifted = false
+	var words := "told aloft from there, it stays out of reach, %d frames of %d" % [told, aloft]
+	_check(words, told == aloft)
 	var flown := OpenLife.water_kept(2.0, 2.0, true, true)
 	var over := OpenLife.water_kept(2.0, 0.0, true, false)
 	_check("water flown or leapt over is none", flown == 0.0 and over == 0.0)

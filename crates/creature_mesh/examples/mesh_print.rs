@@ -195,7 +195,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     for (i, recipe) in own.enumerate() {
         bodies.push((format!("corps-{i}"), recipe, FULL));
     }
-    let player = Reference::of(&families::fan_wing()?);
+    let player = Reference::ORDINARY;
     for world in WORLDS {
         for s in draw(world, SPECIES, &player) {
             bodies.push((format!("{world}-{:02}", s.number), s.recipe, SHORT));

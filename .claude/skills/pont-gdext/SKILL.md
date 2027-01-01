@@ -16,8 +16,8 @@ description: Expose un type ou une fonction Rust à Godot par la crate godot_bri
 1. Écris la logique dans la crate Rust pure concernée, avec ses tests.
 2. Dans `godot_bridge`, ajoute une méthode `#[func]` sur `PropaguleBridge` (ou une nouvelle classe `#[derive(GodotClass)]`). Types d'échange : `Dictionary`, `Array`, `PackedVector2Array`, `PackedByteArray`, `Vector2`, `GString`.
 3. Note la signature dans la spec de la tâche, côté GDScript.
-4. Fais vérifier la présence de la méthode par la scène de fumée (`godot/scripts/smoke.gd`).
-5. `bash scripts/smoke.sh` : il compile le pont, copie la bibliothèque dans `godot/addons/propagule/bin/`, lance Godot et exige `SMOKE: PASS`.
+4. L'auteur écrit sans rien lancer. La session compile le pont dans la copie du jet : `bash scripts/rust.sh build --release --locked -p godot_bridge`, copie `target/release/godot_bridge.dll` dans `godot/addons/propagule/bin/` de la copie, puis fait les trois contrôles (`/verify`).
+5. Le pont du jeu, dans l'arbre principal, n'est construit et posé que par la session d'essai, à la pose de la version jouable.
 
 ## Pièges constatés
 

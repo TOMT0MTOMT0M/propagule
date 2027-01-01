@@ -11,6 +11,8 @@
 //! donnés par l'appelant. Même suite d'entrées, même suite de poses.
 
 mod air;
+#[cfg(test)]
+mod bite_tests;
 mod carcass;
 mod carried;
 mod drive;
@@ -21,16 +23,20 @@ mod fallen;
 mod fallen_tests;
 mod feet;
 mod flesh;
+mod flesh_table;
 mod gait;
+mod hollow;
 mod legs;
 mod math;
 mod mouth;
+mod place;
 mod plan;
 mod slide;
 mod soft;
 #[cfg(test)]
 mod tests;
 mod trunk;
+mod tug;
 mod wings;
 mod world;
 
@@ -39,11 +45,15 @@ pub use drive::JointDrive;
 pub use fallen::{lay, Bed, LaidWing, Lying, Rest, Touch};
 pub use feet::Foot;
 pub use flesh::{Capsule, Flesh};
+pub use flesh_table::{body_flesh, bottom, eater_mouth, Bottom, RIB_UNDER};
 pub use gait::Gait;
+pub use hollow::{Hollow, Print};
 pub use math::Frame;
 pub use mouth::Reach;
+pub use place::{Hide, Maw, Place, Ring};
 pub use plan::{BodyPlan, Girdle, Leg, PlanBone, Wing};
 pub use soft::SoftFlesh;
+pub use tug::{Hold, Strain, Tug};
 pub use wings::{Fold, Wings};
 pub use world::{Ability, Air, Glance, Ground, Motion, Whim};
 

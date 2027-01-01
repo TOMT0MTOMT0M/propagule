@@ -22,6 +22,8 @@ C'est la méthode du studio depuis le 1er janvier 2027 (décision 349). Deux age
 - **La relecture de fin**, fichier par fichier : chaque variable a-t-elle un type que Godot peut connaître ? (`var v := a.b()` échoue si `b()` rend un `Variant` : écris `var v: Vector2 = …`.) Chaque appel correspond-il à la signature du plan, dans l'ordre des arguments ? Chaque nom existe-t-il ? Chaque fichier neuf est-il appelé par quelque chose ? En Rust : emprunts, types de retour, `&` devant ce qui attend une référence.
 - **Écris sobre** : le code le plus simple qui donne l'image ou la règle voulue. Pas de système « au cas où ».
 - **La page du système** (`docs/systemes/`) s'écrit dans le même jet : ce que ça fait, les réglages, les limites.
+- **En Rust, écris au format de `rustfmt`** et sans avertissement de `clippy` (pas de variable inutile, pas de `clone` gratuit) : la session formate et lance le lint, autant qu'elle n'ait rien à corriger.
+- **Si aucun outil ne sait prendre les captures de ton jet**, ta mission te demande une petite scène de prise : elle place le jeu à l'instant voulu, enregistre l'image, ferme. Prends modèle sur une preuve voisine (`*_proof.gd`).
 - **Commite par étapes** dans ta copie (`git -c user.name="Tom" commit`, fichiers nommés, message en anglais, `Co-Authored-By` de ton modèle). Un `.gd` neuf part avec son `.uid` si tu peux l'écrire ; sinon dis-le, la session le fabrique.
 
 ### Quand la session te renvoie des captures
@@ -32,7 +34,7 @@ Un retour de Tom, entre guillemets, passe avant tout : il dit ce qu'il voulait v
 
 ## Ton périmètre, ta copie, ton dossier
 
-- N'écris QUE dans les fichiers que ta mission nomme. Jamais `project.godot`, `Cargo.toml` racine, `scripts/`, `CLAUDE.md`, `.claude/`, ni les fichiers d'un autre jet.
+- N'écris QUE dans les fichiers que ta mission nomme. Jamais `Cargo.toml` racine, `scripts/`, `CLAUDE.md`, `.claude/`, ni les fichiers d'un autre jet. Dans un fichier carrefour (`open_world.gd`, `project.godot`, réglages, pont), seulement la ligne de branchement que ton plan nomme : un appel, une déclaration ; ta logique vit dans tes fichiers.
 - Travaille dans TA copie (`out/essaim/<chantier>/<jet>/tree`), pas dans l'arbre commun. Notes et fichiers jetables dans `out/essaim/<chantier>/<jet>/`. **Jamais dans le dossier temporaire du système.**
 - Aucune commande git qui modifie l'arbre commun : pas de commit, `stash`, `checkout`, `reset` hors de ta copie. C'est la session qui fait entrer le jet.
 - Aucun secret affiché : jamais `env`, `printenv`, `set`, ni le contenu d'un `.env*`.

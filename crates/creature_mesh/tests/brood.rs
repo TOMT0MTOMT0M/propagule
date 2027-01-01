@@ -205,7 +205,7 @@ fn any_body_at_all_has_three_young() {
 #[test]
 fn the_same_seed_gives_the_same_litter_on_any_thread() {
     const KNOWN: [u64; 4] = [
-        0xb2bc_1641_b934_902c,
+        0x55ef_676a_6403_5f0d,
         0xf6ca_4254_0b54_0e84,
         0x1c1d_999c_b18b_83c8,
         0xd595_af1e_c2b0_e79d,

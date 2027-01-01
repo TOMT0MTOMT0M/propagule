@@ -37,12 +37,13 @@ Cinq sessions de direction et un producteur. Chaque direction tient son tableau.
 | Document | À quoi il sert | État |
 |---|---|---|
 | [README.md](studio/README.md) | Charte : périmètres d'écriture, règles communes, messages | à jour |
-| [dir-jeu.md](studio/dir-jeu.md) | Tableau jeu et interface | vivant |
-| [dir-monde.md](studio/dir-monde.md) | Tableau monde | vivant |
-| [dir-creatures.md](studio/dir-creatures.md) | Tableau créatures | vivant |
-| [dir-son.md](studio/dir-son.md) | Tableau son | vivant |
-| [dir-technique.md](studio/dir-technique.md) | Tableau technique | vivant |
-| [pont.md](studio/pont.md) | Demandes d'accès au pont Rust | vivant |
+| [dir-jeu.md](studio/dir-jeu.md) | Tableau jeu et interface | fermé le 1/01/2027 |
+| [dir-monde.md](studio/dir-monde.md) | Tableau monde | fermé le 1/01/2027 |
+| [dir-creatures.md](studio/dir-creatures.md) | Tableau créatures | fermé le 1/01/2027 |
+| [dir-son.md](studio/dir-son.md) | Tableau son | fermé le 1/01/2027 |
+| [dir-technique.md](studio/dir-technique.md) | Tableau technique | fermé le 1/01/2027 |
+| [chantier.md](studio/chantier.md) | Tableau unique du chantier en cours (décision 349) | vivant |
+| [pont.md](studio/pont.md) | Demandes d'accès au pont Rust | fermé le 1/01/2027 |
 
 ## `technique/` : comment ça marche
 

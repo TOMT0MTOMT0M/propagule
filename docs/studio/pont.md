@@ -1,5 +1,7 @@
 # Demandes d'accès au pont Rust
 
+> **Fermé le 1/01/2027 (décision 349).** Le pont du jeu est reconstruit par la session d'essai à chaque entrée qui change du Rust ; les demandes passent par le journal de [chantier.md](chantier.md).
+
 Seule `dir-technique` compile `godot_bridge` et copie la DLL. Une direction qui a changé du Rust dans son périmètre, ou qui a besoin d'une fonction du pont, ajoute une ligne ici et prévient `dir-technique` par message.
 
 Une ligne = qui demande, ce qu'il faut (entrées, sorties), pourquoi, et l'état : `demandé`, `en cours`, `livré (commit)`, `refusé (raison)`.

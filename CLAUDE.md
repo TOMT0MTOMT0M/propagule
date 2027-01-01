@@ -48,16 +48,16 @@ Toutes rendent une ligne de verdict. Un code de sortie 0 de Godot ne prouve rien
 | Besoin | Commande | Durée |
 |---|---|---|
 | Y a-t-il de la place sur la machine ? | `bash scripts/machine.sh` | secondes |
-| Godot lit-il tous les scripts et shaders ? | `godot --headless --path godot --import`, puis chercher `SCRIPT ERROR`, `Parse Error`, `SHADER ERROR` | 30 s |
-| Règles Rust | `cargo test -p <crate>`, la seule crate touchée | secondes |
+| Le projet se lit-il ? | `bash scripts/lire-tout.sh` (`LECTURE: PASS`, tous les scripts chargés ; `--import` seul n'en compile qu'une partie), puis `bash scripts/verif-fils.sh` (`FILS: PASS`) | 2 à 3 min |
+| Règles Rust | `cargo fmt --all`, puis `bash scripts/rust.sh clippy -p <crate> --all-targets -- -D warnings` et `bash scripts/rust.sh test -p <crate>` : la seule crate touchée | minutes |
 | Le jeu sans affichage, du menu à la porte du monde ouvert | `bash scripts/headless-check.sh [--start=…]` | 2 min |
 | Le monde ouvert en petite fenêtre | `bash scripts/world-check.sh [secondes]` | 1 min |
 | Un bout du jeu, depuis une étape | `bash scripts/tour.sh <dossier> --start=<étape> --seconds=<120 au plus>` | 2 min |
 | Une image pleine qualité du monde ouvert, à un point de vue nommé | `bash scripts/vue-monde.sh <lieu> <sortie.png> [--hour= --weather= --quality= --cap=]` | 1 min |
 | Un petit objet du monde | `godot --path godot --script res://props/_preview.gd -- <nom>` | secondes |
 | L'état commité entier | `bash scripts/verify-commit.sh [commit]` | 7 à 10 min |
-| Pose de la version jouable après une entrée | la session d'essai : pont si du Rust a changé, lecture par Godot, ouverture du monde, `bash scripts/figer-jouable.sh` | 10 min |
-| La ronde : tout vérifier, une fois par jour, la nuit | `bash scripts/ronde.sh` (session d'essai seule) | 45 min |
+| Pose de la version jouable après une entrée | `bash scripts/pose-jouable.sh [commit]` (session d'essai seule) : pont si du Rust a changé, lecture par Godot, ouverture du monde, gel | 10 min |
+| La ronde : tout vérifier, une fois par jour, la nuit | `RONDE_RIVE=0 bash scripts/ronde.sh` (session d'essai seule) | 45 min |
 | Mesure d'images par seconde | seulement si Tom la demande (décision 119) : `bash scripts/perf-bench.sh`, session d'essai seule, machine au calme | 10 min |
 
 **Le monde ouvert d'abord (décision 291, Tom, 31/12/2026)** : toute mesure, toute preuve et toute image se prend dans le monde ouvert. La rive ne sert plus, sauf pour y reprendre des pièces à intégrer au monde ouvert ; `shore-check.sh` et le banc de la rive ne prouvent plus un lot.
@@ -74,11 +74,11 @@ Le détail est dans la charte (`docs/studio/README.md`, décision 349). En bref 
 2. **L'intention d'abord**, en une page, dans les mots de Tom : ce que le joueur voit et fait, ce qu'on ne fait pas. Une règle de jeu nouvelle va aussi dans sa page `docs/systemes/` et dans `docs/propositions/decisions.md` (provisoire). Décision technique durable : `/adr`. On regarde le réel et on cherche en ligne avant de fabriquer (`/reference`, `/emprunt`).
 3. **Un plan de branchement** par un éclaireur, en lecture seule (`/eclaireur`) : où va chaque pièce, signatures recopiées, conventions, pièges.
 4. **Un seul auteur écrit tout le jet, d'un trait, sans rien lancer** : `sim-dev` (règles), `procgen-dev` (créatures, génération), `render-dev` (image, shaders), `godot-dev` (scènes, déroulement), `hud-dev` (interface). Il travaille dans la copie du jet, sous `out/essaim/`.
-5. **L'essai, en cinq minutes** (`/verify`) : Godot lit tout, le monde s'ouvre, une capture est regardée (`/capture`). Pour du Rust : `cargo test -p <crate>`.
+5. **L'essai, en cinq minutes** (`/verify`) : le projet se lit (`lire-tout.sh` et contrôle des fils), le monde s'ouvre, une capture est prise en jouant le chemin du jet et regardée (`/capture`). Pour du Rust : format, lint et tests de la crate touchée.
 6. **Les tours sur captures** (`/boucle-qualite`) : le même auteur corrige, sans rien lancer, ce que la session a vu sur ses images. Quatre tours au plus.
 7. **L'entrée** (`/fin-de-lot`), puis **Tom joue** : ses retours font un tour de plus.
 
-On ne fait pas, pour un jet : `juge` d'office, relectures en série, mesure de coût, ronde, suite Rust complète. Un seul `reviewer`, une fois, pour ce qui ne se voit pas en jouant : règles du jeu, sauvegardes, générateur, réseau.
+On ne fait pas, pour un jet : `juge` d'office, relectures en série, mesure de coût, ronde, suite Rust complète. Un seul `reviewer`, une fois, lancé dès que le jet est écrit, pour ce qui ne se voit pas en jouant : règles du jeu, sauvegardes, générateur, réseau.
 
 ## Définition de « fini »
 
@@ -88,7 +88,7 @@ Un jet est **entré** quand ces points sont vrais :
 - il est **branché dans le jeu** : un son, un objet, une règle ou un écran que rien n'appelle n'existe pas ;
 - sa **page `docs/systemes/`** dit ce qu'il fait, ses réglages, ses limites, et en clair **ce qui n'a pas été essayé** ;
 - la **version jouable** est posée, et le tableau du chantier dit à Tom quoi essayer ;
-- sa **copie de travail est supprimée** : `bash scripts/menage.sh --faire` (décision 143).
+- sa **copie de travail est supprimée** : `bash scripts/menage.sh --faire <copie>` (décision 143) ; sa branche reste pour les retouches.
 
 Il est **fini** quand Tom l'a essayé et que ses retouches sont entrées. Un chantier se ferme quand tous ses jets sont finis.
 

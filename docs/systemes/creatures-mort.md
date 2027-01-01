@@ -49,6 +49,7 @@ cargo test --release -p creature_mesh --lib rig::fallen_tests -- --nocapture
 | `lying_frame()` | `front`, `back`, `girth`, `tall` en mètres, depuis `rest` ; vide sur un vivant |
 
 - Le pont ne lit que la peau (`feet_mesh` avant `web_from`) : la toile des ailes, cousue au dos, porterait le corps.
+| `carcass()` | le mort, pour qui le mord et le tire (« Mordre et tirer ») ; nul sur un vivant |
 - La graine est un entier de 64 bits ; au-dessus de 2^63 elle arrive négative de GDScript, le pont la reprend bit à bit.
 - Un mort ne saute, ne crie et ne mange plus. Une fois posé, il ne coûte plus que le choix de son niveau de détail.
 - Si le pont refuse le corps, il reste en vie.
@@ -60,9 +61,83 @@ Preuve : `godot --headless --path godot --script res://locomotion/carcass_proof.
 
 ## Limites
 
+### Mordre et tirer
+
+Une carcasse couchée se mord et se tire (spec 054, morceau E3). Le pont est `BodyCarcass` ; `body.carcass()` rend l'objet de `carcass.gd`, nul sur un vivant. **Le jeu ne l'appelle pas encore** : ce sera le geste (E5). La règle est chez `HerdSim` ; rien ici ne compte la chair. Une place a les mêmes clés des deux côtés (`bone`, `along_pm`, `turn_pm`, `at_mm`, `way`).
+
+| Appel de `carcass.gd` | Quand, et ce qu'il rend |
+|---|---|
+| `place_under(at, ahead, up, space)` | au geste : la place de peau sous la gueule, à donner à `HerdSim.aim`, et `point`, `normal`. Jamais contre le sol. Balaie toute la peau : pas à chaque image |
+| `place_shown(place)` | après `aim` : `point`, `normal`, `ahead`. La gueule descend là, la tête suit `ahead` |
+| `grip(eater, place, toward, mass, wide)` | à la prise acceptée et à chaque reprise ; `toward` : vers où l'on tire, dans le monde |
+| `pull(eater, pull_pm)` | à chaque image de la prise |
+| `strain(eater, skeleton)` | à chaque image tant que `is_tugged()` : `at`, `on`, `by`, `across`, `turn` de `wounds.tug` ; vide quand la peau est revenue |
+| `let_go(eater)` | la chair cède, la gueule lâche, le mangeur meurt ou s'enfuit |
+| `hollows(bites)` puis `turns(skeleton)` | quand le compteur de la carcasse bouge : la liste pour `wounds.mark` et ses rotations pour `wounds.carry`. `turns` seul quand le corps bouge |
+
+- `advance` avance le ressort tant que `is_tugged()`, puis rend la pose couchée au bit près ; les voiles se reposent ensuite.
+- La peau n'est donnée au pont qu'à la première gueule : la plupart des morts ne sont jamais mordus.
+- Le ventre et les côtes : `BodyCarcass.ribbed(body)`, statique, rend les os du tronc qui portent des côtes, tels que la table de chair les compte. `wounds.gd` le demande à l'ouverture de la plaie et le donne à `bone_view.gd` (clé `ribbed` de `hide`) : aucune copie du calcul dans Godot.
+- Quatre gueules tirent ensemble, au plus ; la cinquième mange sans que le corps bouge.
+- Preuve : `carcass_proof.gd` mord, tire et lâche chacun des sept corps.
+
 - Un corps à hanches larges (bipède) garde la croupe haute et le ventre en l'air : l'affaissement de l'échine a été essayé et retiré, il enfonçait le tronc d'autres corps.
 - Les butées sont estimées : la plage des corps vivants n'a pas été mesurée.
 - Le lit refermé des arthropodes laisse des bouts de patte en l'air. Ces corps ne sont plus tirés dans le jeu.
 - **Corps à longues pattes (`sample(5)`)** : son mât d'yeux pend maintenant vers le sol, mais le tronc reste versé à 64° seulement, porté par les cuisses. À 87°, il descend de 6 cm et le mât touche le sol, mais une cuisse entre de 2 cm dans le sol et `lay_on` écarte cette pose.
 - Une tortue morte peut passer pour une bête affalée : seules la gueule et les paupières la distinguent.
 - Le banc et les tests ne prouvent ni l'étoffe des ailes au vent ou l'une sur l'autre, ni le duvet, ni les paupières, ni le jeu lui-même.
+
+## La plaie
+
+Une carcasse mordue le montre ([spec 054](../specs/054-la-carcasse-entamee.md), morceau F ; 01/01/2027). **Vu au banc (planche F1), pas encore en jeu** : seul le banc l'emploie ; `creature.gd` l'appellera avec le morceau E.
+
+- **La peau s'enfonce, elle n'est pas trouée** : les sommets descendent dans le shader, la chair se peint au pixel. Ni `discard`, ni maillage refait, puisque le maillage est partagé par toute l'espèce.
+- **Une bête vivante ne paie rien** : les variantes `skin_bitten.gdshader` et `down_bitten.gdshader` (le corps commun sous `#define SKIN_BITTEN`) ne se posent qu'à la première prise.
+- **Un creux** : l'empreinte de la bouche, puis la lanière derrière elle, qui ne remonte jamais le fond de l'empreinte. Même formule dans `bite_shape` (`bite.gdshaderinc`) et dans `Hole.hollow` (`wounds.gd`) : les changer ensemble, ainsi que les facteurs de volume de la règle.
+- **Une seule plaie** : les creux voisins se fondent, bord et fond (`bite_edge`) ; à moins d'une demi-gueule, aucun îlot de peau ne reste entre eux. Le volume compté par la règle, lui, reste creux par creux. **L'image montre 30 à 40 % de chair partie en plus ; seule la règle compte la nourriture**, et rien ne se déduit de l'image.
+
+  | À 8 bouchées (calcul hors du jeu, à quelques points près) | Règle | Réunion des creux | Avec le fond abaissé sous les os |
+  |---|---|---|---|
+  | S31 | 9,2 l | +8 % | +32 % |
+  | S15 | 4,1 l | +20 % | +42 % |
+
+  Réglage : `PROUD` (0,40 du creux, 34 mm au plus), qui fait ressortir les côtes. Le baisser réduit l'écart, et les côtes se lisent moins.
+- **Rien hors du corps** : aucun sommet ne dépasse la peau saine ; près de l'échine, `thick` (de la peau à l'axe) borne le fond, et la peau qui regarde ailleurs n'est pas mordue.
+- **Lanière** : de la longueur que dit la règle ; son sens tourne vers le long de l'os, de 40° au plus [P], pour que la peau la porte. Au-delà elle est plus courte. La règle la compte sur une table grossière : `carried` (`wounds.gd`) arrête l'image à la dernière peau qui la porte, et `trimmed` dit combien l'ont été. Au banc, 120 mm de trop ont été ramenés à la peau dans 82 prises sur 120, et la peau portait le reste.
+- **Poil souillé** : jusqu'à 1,3 fois la demi-gueule (`STAIN`), 100 mm au plus, moitié plus loin vers le sol, en fondu.
+- **Creux nul** : une marque de dents, au pixel seulement.
+- **Rouge veut dire « il reste à manger »** : un creux arrivé au bout de la chair (couche 2) n'est plus rouge, sauf au bord. Membrane sèche, brun sombre, os blanc cassé ; il descend un peu plus à l'image (`PROUD`) pour que l'os en sorte. Les autres gardent la viande fraîche.
+- **Maigreur** : la peau se rabat vers l'os, par os, mêlée par les poids ; jamais sous une côte, presque pas aux articulations, pas du tout à la tête. **Borne actuelle** : `LEAN_SHOWN` 0, l'image n'en montre rien ; une carcasse très mangée garde l'aspect « entamée, os visibles » tant que le lot F2 n'est pas accepté.
+- **Vidée (lot F2, éteint)** : au banc seulement (`lean_shown` à 1). La peau part d'un seul tenant selon la maigreur de chaque os (`OPEN_*` : où elle commence, où elle est finie, rayon qui reste) : le ventre d'abord, jusqu'au bout des côtes, puis la cage en montant, les cuisses, la hanche. Une bande reste sur l'échine, des manchons aux articulations, et la peau posée au sol. Dans cette région, les creux des bouchées s'effacent.
+  - `open_at` (`bite.gdshaderinc`) rend la distance à ce bord ; `open_pixel.gdshaderinc` peint la cage, le creux du ventre et la viande sèche. Les côtes sont des cylindres que le regard rencontre, comptés d'un bout à l'autre du tronc : plus de maillage de côte dès que la cage est ouverte (`LAID_BARE`). Cuisses, épaules et hanches montrent leur os entier.
+  - **Décision du 01/01/2027** : deux passes au banc, puis arrêt. La cage et les os longs sont réussis et restent tels quels ; le ventre ne se lit pas comme un creux. En jeu, une carcasse très mangée garde donc l'aspect entamé.
+  - **Ce qui manque, pour qui reprendra** : un intérieur au ventre (la paroi de l'autre flanc, vue de dedans) : la peau du jeu est une seule surface qu'on creuse, d'où une masse noire (S31) ; la peau posée au sol, qui doit s'affaisser au lieu de garder sa rondeur (S15) ; la viande de l'épaule et de la hanche, en tirets trop réguliers ; les pans noirs repliés à l'aisselle et à l'aine ; la part mangée de chaque os, à lire dans la règle (le banc l'invente, `_leanness`).
+  - **Coût éteint** : aucune variante de shader, aucune texture en plus, rien sur une bête vivante. Une bête entamée paie un test d'uniforme par sommet et par pixel et 12 nombres de plus passés du sommet au pixel ; son shader est plus long à compiler, au préchauffage. Temps non mesuré. La peau entamée est au plafond de 32 `varying` : pour en ajouter une, en réunir d'autres.
+- **Os** : ceux de `bone_view.gd`, côtes ouvertes à `RIB_UNDER` (0,84 de l'axe à la peau, `RIB_ROOT` 0,62 près de l'échine), comme `rig/flesh_table.rs` ; en lames couchées vers l'arrière, inégales, deux paires par vertèbre dessinée, aucune aux lombes. Calculés dans un fil ; seuls ceux qu'un creux arrivé à l'os découvre vraiment sont posés, et réduits à ce qui passe dessous : aucun éclat ne perce la viande.
+- **Brins, crêtes, poches** : ce dont la racine est partie se replie ou se cache ; une pièce dont l'attache est saine reste entière. Le moteur ne refait pas la maille d'un corps immobile : `prune` la repose exprès. Sans retour : un corps entamé se jette, il ne ressert pas.
+- **Marque de dents** (creux nul) : des trous le long de l'arcade, le poil autour mouillé et sombre. Rien n'est ouvert.
+- **La peau qu'on tire** (`bite_pull`, `tug_folds`) : la gueule pince une ligne (`PINCH`, 0,7 de sa demi-largeur de chaque côté), la peau d'alentour vient vers elle, des plis inégaux s'en écartent, plus serrés du côté où l'on tire. Haut de la moyenne des deux demi-mesures de l'empreinte, au plus.
+- **Le morceau** (`flap.gd` pour la forme, `flap.gdshader` pour la matière) : une lanière au moins 2,7 fois plus longue que large, aux bords inégaux, vrillée de plus d'un quart de tour, le bout en langues et en fils. D'un côté le cuir, avec le motif lu sur la peau sous la bouchée (`pigment.gdshaderinc`, partagé avec le duvet) et son poil qui dépasse des bords ; de l'autre, la chair du fond des plaies, qui prend la lumière des deux faces.
+- **Au sol** (`wound_spill.gd`) : sept fragments lâchés vers le mangeur, une tache de 70 cm au plus. Aucun jet. La tache (`stain.gdshader`) **multiplie** le sol déjà dessiné : elle le fonce au soleil comme à l'ombre, sur tout sol, et descend un peu la pente. Elle se pose au pied de la carcasse : sous la plaie, le corps la cacherait. Elle teinte aussi ce qui se dresse dans ses 12 premiers centimètres. Pas encore vue dans l'herbe du monde ouvert.
+
+| Appel de `wounds.gd` | Quand |
+|---|---|
+| `setup(skin, plan, skeleton, feet_mesh, numéro, body)` | à la première prise ; s'accroche seul sous la peau |
+| `tug(at, on, by, wide, long, across, turn)` | à chaque image d'une prise ; `by` nul quand la peau est revenue ; `across` : `away` x `ahead`, au repos ; `turn` : du repos à la pose. Sans ces deux-là, elle pince un point |
+| `mark(list, lean_pm, left_pm, at_once)` | quand le compteur de la règle bouge ; `at_once` pour une carcasse retrouvée |
+| `carry(turns)` | quand le corps bouge, et une fois après `mark` |
+| `morsel(bite)` | le morceau entier, forme et matière, à accrocher à la gueule (il pend de son origine vers -Y, cuir vers +Z) ; à la prise, pas à la rupture : il se calcule |
+| `foot(on, toward)` | le point, au pied du corps, du côté du mangeur ; le monde le pose sur son sol |
+| `spill(at, ground, wide, up)` de `wound_spill.gd` | une fois, quand la bouchée cède ; `ground` : le point de `foot`, posé sur le sol ; `up` : la normale du sol |
+| `close()` | une prise qui n'a rien laissé |
+
+**Encore visible au banc, à revoir en jeu** : l'aisselle à moitié noire (à corriger si elle le reste sous la lumière du jeu) ; une voile coupée droit ; des côtes qui paraissent en brindilles sur le rouge ; des points de dents trop réguliers ; une tache sans coulure depuis la plaie, et trop ronde quand elle est petite ; à la rupture, le creux paraît entier d'une image à l'autre, ce que la gueule doit cacher.
+
+Réglages : `KEEP_*` (chair qui reste par partie), `LEAN_SHOWN`, `PROUD`, `STAIN`, `GLIDE`, `SHRINK`, `STRETCH` dans `wounds.gd` ; couleurs de la chair dans `skin_bitten.gdshader`.
+
+Coût, **non mesuré**, lu dans le code : rien pour une bête vivante, aucune texture en plus. Sur une carcasse mordue, au pixel : trois bruits par creux proche (24 creux au plus, écartés d'abord par une boule), une dizaine dans la chair, trois dans le poil souillé. Et un maillage à part par os découvert.
+
+Limites : sous l'aisselle d'un corps couché, la peau suit l'épaule et la côte reste avec le tronc, si bien que le fond n'y montre pas d'os ; une bouche plus petite que la maille n'a pas de relief ; l'ombre portée est celle de la maille ; les voiles ne s'entament pas ; les fragments ne se voient qu'un quart de seconde ; à l'ombre, le cuir du morceau est presque noir.
+
+Banc : `locomotion/carcass_bites_bench.gd`, verdict `BITES: PASS`, refusé à la moindre erreur du moteur ou de script (`-- --bodies=<recettes> --plan=<json> --shots=<dossier>`).

@@ -1,5 +1,7 @@
 # Plan de la grande session du 23 décembre
 
+> **Fermé le 1/01/2027 (décision 349).** Ce plan ne fait plus foi : le chantier en cours est dans [chantier.md](chantier.md), la façon de travailler dans la [charte](README.md). Gardé pour l'historique.
+
 Demande de Tom (23/12, 2 h 42) : documenter, vider toutes les sessions, relire et améliorer les règles avec ce que la nuit a appris, puis repartir sur des bases fraîches et **finir tout ce qui est prévu dans la check-list**, comme au début.
 
 Ce plan est écrit une fois. Il fait foi jusqu'au prochain point d'étape. Règles : `CLAUDE.md` et la charte (`docs/studio/README.md`) ; leurs raisons : `docs/studio/lecons-2312.md`.

@@ -128,7 +128,7 @@ func _wear(leg: float) -> bool:
 	var look := Looks.walker(index)
 	for key: String in Looks.SIZES:
 		if look["skin"].has(key):
-			look["skin"][key] *= _world.SKIN_SIZE * size
+			look["skin"][key] *= CreatureBody.heir_size(_world.FAMILY) * size
 	var body := Creature.new()
 	var recipe := CreatureBody.resized(CreatureBody.sample(index), roundi(size * 1000.0))
 	if recipe.is_empty() or not body.grow(recipe, look):

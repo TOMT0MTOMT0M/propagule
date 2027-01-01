@@ -59,7 +59,7 @@ const BREEDS: [&str; 42] = [
 
 /// Un corps de chaque bâti, les chasseurs, les corps du joueur, et deux mondes entiers.
 fn everyone() -> Vec<(String, Recipe)> {
-    let player = Reference::of(&families::fan_wing().unwrap());
+    let player = Reference::ORDINARY;
     let climate = Climate {
         habitat: Habitat::from_code(4).unwrap(),
         fat: 1,
