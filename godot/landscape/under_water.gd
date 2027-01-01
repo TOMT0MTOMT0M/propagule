@@ -51,6 +51,7 @@ const REFILL := 3
 
 const LENS := """
 shader_type canvas_item;
+#include "res://world/shaders/glass_line.gdshaderinc"
 uniform sampler2D screen : hint_screen_texture, filter_linear_mipmap, repeat_disable;
 uniform vec3 tone = vec3(0.85, 0.98, 0.88);
 uniform vec3 rim = vec3(0.02, 0.05, 0.03);
@@ -58,15 +59,10 @@ uniform vec3 rim = vec3(0.02, 0.05, 0.03);
 uniform vec3 tilt = vec3(0.0, 1.0, 0.0);
 uniform vec2 spread = vec2(1.0, 0.6);
 uniform vec2 lift = vec2(0.74, 1.28);
-// À 1, l'œil passe la surface (`open_dive.gd`) : rien que sur les pixels mouillés. La ligne d'eau est celle de
-// `dive_veil.gd` et de `dive_glass.gdshader`, à garder pareille : hauteur de l'œil, rayon de la vitre, houle, clapot (m).
+// À 1, l'œil passe la surface (`open_dive.gd`) : rien que sur les pixels mouillés.
 uniform float parted = 0.0;
 uniform vec4 glass = vec4(0.0, 0.2, 0.0, 0.0);
 uniform float phase = 0.0;
-float glass_wave(float x) {
-	return glass.z * (0.5 * sin(5.0 * x + phase) + 0.3 * sin(11.0 * x - 1.7 * phase + 1.3) + 0.2 * sin(19.0 * x + 2.6 * phase + 4.1))
-			+ glass.w * sin(3.0 * x + 3.0 * phase);
-}
 void fragment() {
 	vec2 uv = SCREEN_UV;
 	uv += vec2(sin(uv.y * 19.0 + TIME * 1.7) + sin(uv.y * 43.0 - TIME * 2.3) * 0.4,
@@ -78,7 +74,7 @@ void fragment() {
 	float wet = 1.0;
 	if (parted > 0.5) {
 		float soft = 0.004 * glass.y;
-		wet = 1.0 - smoothstep(-soft, soft, glass.x + glass.y * dot(ray, tilt) - glass_wave(ray.x));
+		wet = 1.0 - smoothstep(-soft, soft, glass_dry(ray, tilt, glass, phase));
 	}
 	COLOR = vec4(mix(seen, rim, edge * 0.45), wet);
 }
@@ -240,10 +236,11 @@ func follow(camera: Camera3D, body: Vector3, delta: float, night: float) -> void
 
 
 ## La vitre bombée de la plongée (`open_dive.gd`) : `glass`, hauteur de l'œil sur l'eau, rayon, houle et clapot
-## (m) ; `phase` de la houle. Rayon nul : aucune nappe n'est percée.
+## (m) ; `phase` de la houle. Rayon nul : aucune nappe n'est coupée.
 func set_glass(glass: Vector4, phase: float) -> void:
 	for sheet in _sheets:
-		sheet.set_shader_parameter("glass_reach", glass.y)
+		sheet.set_shader_parameter("glass_line", glass)
+		sheet.set_shader_parameter("glass_phase", phase)
 	_lens.set_shader_parameter("glass", glass)
 	_lens.set_shader_parameter("phase", phase)
 

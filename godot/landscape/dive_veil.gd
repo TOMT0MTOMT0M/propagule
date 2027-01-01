@@ -4,8 +4,8 @@ extends CompositorEffect
 ## Éteinte hors d'une plongée. Réglée par `world/open_dive.gd` ; page : `docs/systemes/sous-l-eau.md`.
 ##
 ## Ligne d'eau : l'œil est à `glass.x` mètres au-dessus de l'eau, au centre d'une vitre ronde de `glass.y` ; un
-## pixel est mouillé si son regard perce la vitre sous l'eau. Même formule dans `under_water.gd` (`LENS`) et dans
-## `world/shaders/dive_glass.gdshader` : les changer ensemble.
+## pixel est mouillé si son regard perce la vitre sous l'eau. Même formule dans
+## `world/shaders/glass_line.gdshaderinc`, dont se servent les nappes, la lentille et le ménisque : les changer ensemble.
 
 const SOURCE := """#version 450
 layout(local_size_x = 8, local_size_y = 8) in;
@@ -17,6 +17,11 @@ float glass_wave(float x) {
 	return p.glass.z * (0.5 * sin(5.0 * x + p.phase) + 0.3 * sin(11.0 * x - 1.7 * p.phase + 1.3) + 0.2 * sin(19.0 * x + 2.6 * p.phase + 4.1))
 			+ p.glass.w * sin(3.0 * x + 3.0 * p.phase);
 }
+float glass_dry(vec3 ray) {
+	float wave = glass_wave(ray.x);
+	if (p.glass.x < 0.0) wave = max(wave, p.glass.x);
+	return p.glass.x + p.glass.y * dot(ray, p.tilt.xyz) - wave;
+}
 void main() {
 	ivec2 c = ivec2(gl_GlobalInvocationID.xy);
 	if (any(greaterThanEqual(c, ivec2(p.size)))) return;
@@ -24,7 +29,7 @@ void main() {
 	vec3 aim = vec3((uv.x * 2.0 - 1.0) / p.scale.x, (1.0 - uv.y * 2.0) / p.scale.y, -1.0);
 	vec3 ray = normalize(aim);
 	float edge = 0.004 * p.glass.y;
-	float wet = 1.0 - smoothstep(-edge, edge, p.glass.x + p.glass.y * dot(ray, p.tilt.xyz) - glass_wave(ray.x));
+	float wet = 1.0 - smoothstep(-edge, edge, glass_dry(ray));
 	if (wet <= 0.0) return;
 	// Ciel : 0. Comme la brume du moteur, on compte la longueur du regard, pas z.
 	float d = textureLod(depth, uv, 0.0).r;

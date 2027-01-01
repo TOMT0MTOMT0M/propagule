@@ -6,6 +6,7 @@ render_mode ambient_light_disabled, cull_disabled, specular_schlick_ggx, depth_d
 
 #include "res://landscape/shaders/atmosphere.gdshaderinc"
 #include "res://landscape/shaders/sky_baked.gdshaderinc"
+#include "res://world/shaders/glass_line.gdshaderinc"
 // `BARE` : aucun fond de mer n'est dessiné, seule la mer lointaine peut se voir. Ni image ni profondeur lues :
 // une seule matière qui les lit, même cachée par une colline, les fait copier en entier à chaque image.
 #ifdef UNDER
@@ -66,8 +67,10 @@ const float AIR = 0.00036;
 const vec3 SEA_ABSORB = vec3(0.45, 0.16, 0.13);
 // Sa couleur propre, là où l'on ne voit plus le fond.
 const vec3 SEA_DEEP = vec3(0.018, 0.055, 0.065);
-// Rayon (m) de la vitre bombée autour de l'œil : l'eau n'y est pas dessinée. 0 hors d'une plongée (`open_dive.gd`).
-uniform float glass_reach = 0.0;
+// La ligne d'eau de la plongée (`open_dive.gd`, `glass_line.gdshaderinc`) : la nappe s'arrête juste dessus. Rayon
+// (y) nul hors d'un passage : rien n'est coupé.
+uniform vec4 glass_line = vec4(0.0);
+uniform float glass_phase = 0.0;
 
 global uniform float wx_cloud;
 global uniform float wx_fog;
@@ -141,7 +144,8 @@ void vertex() {
 }
 
 void fragment() {
-	if (distance(world, CAMERA_POSITION_WORLD) < glass_reach) {
+	vec3 glass_up = vec3(INV_VIEW_MATRIX[0].y, INV_VIEW_MATRIX[1].y, INV_VIEW_MATRIX[2].y);
+	if (glass_hides(CAMERA_POSITION_WORLD.y - world.y, normalize(VERTEX), glass_up, glass_line, glass_phase)) {
 		discard;
 	}
 	vec3 sight = normalize(world - CAMERA_POSITION_WORLD);

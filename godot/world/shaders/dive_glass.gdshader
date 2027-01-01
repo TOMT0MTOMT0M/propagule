@@ -6,6 +6,8 @@ shader_type canvas_item;
 // Après la courbe de tons : des couleurs d'écran, pas de lumière. Réglé par `open_dive.gd`, jamais par `TIME` :
 // en pause, rien ne coule. Page : `docs/systemes/sous-l-eau.md`.
 
+#include "res://world/shaders/glass_line.gdshaderinc"
+
 uniform sampler2D screen : hint_screen_texture, filter_linear_mipmap, repeat_disable;
 // Le regard de chaque pixel, comme la lentille d'`under_water.gd` : ligne y du repère de l'œil, demi-ouverture.
 uniform vec3 tilt = vec3(0.0, 1.0, 0.0);
@@ -38,16 +40,10 @@ float dice(vec2 at) {
 	return fract(sin(dot(at, vec2(127.1, 311.7))) * 43758.5453);
 }
 
-// La même formule que `landscape/dive_veil.gd` et que la lentille d'`under_water.gd`.
-float glass_wave(float x) {
-	return glass.z * (0.5 * sin(5.0 * x + phase) + 0.3 * sin(11.0 * x - 1.7 * phase + 1.3) + 0.2 * sin(19.0 * x + 2.6 * phase + 4.1))
-			+ glass.w * sin(3.0 * x + 3.0 * phase);
-}
-
 // Mètres au-dessus de l'eau, là où le regard de ce pixel perce la vitre : négatif, il est mouillé.
 float dry_height(vec2 uv) {
 	vec3 ray = normalize(vec3((uv * 2.0 - 1.0) * vec2(1.0, -1.0) * spread, -1.0));
-	return glass.x + glass.y * dot(ray, tilt) - glass_wave(ray.x);
+	return glass_dry(ray, tilt, glass, phase);
 }
 
 // Hasard lisse : ni arête, ni période qu'on reconnaîtrait.
