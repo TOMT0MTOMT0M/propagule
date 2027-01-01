@@ -124,17 +124,19 @@ impl Puppet {
         }
     }
 
-    fn steer(&mut self, heading: f32, speed: f32) {
-        let limit = 2.45_f32.min(6.9 / self.speed.max(0.5)) * DT;
+    fn steer(&mut self, heading: f32, speed: f32, dt: f32) {
+        let limit = 2.45_f32.min(6.9 / self.speed.max(0.5)) * dt;
         let error = (heading - self.heading + PI).rem_euclid(TAU) - PI;
         self.heading += error.clamp(-limit, limit);
         let speed = speed * (1.15 - error.abs() / 1.7).clamp(0.12, 1.0);
-        self.speed += (speed - self.speed).clamp(-10.0 * DT, 10.0 * DT);
+        self.speed += (speed - self.speed).clamp(-10.0 * dt, 10.0 * dt);
     }
 }
 
 struct Stage {
     herds: Herds,
+    /// Durée d'une image.
+    dt: f32,
     rule: Bodies,
     players: Vec<Player>,
     bodies: BTreeMap<u32, Puppet>,
@@ -237,6 +239,7 @@ impl Stage {
         };
         let mut stage = Self {
             herds,
+            dt: DT,
             rule: Bodies::default(),
             players: vec![player],
             bodies: BTreeMap::new(),
@@ -320,7 +323,7 @@ impl Stage {
                 ..lying.body(carcass.id)
             });
         }
-        for stride in self.rule.part(DT, &all, &mut Flat) {
+        for stride in self.rule.part(self.dt, &all, &mut Flat) {
             // Le joueur tient sa place : l'essai la choisit.
             if let Some(body) = self.bodies.get_mut(&stride.id) {
                 body.at = shifted(body.at, stride.by);
@@ -330,8 +333,8 @@ impl Stage {
         for (id, body) in &self.bodies {
             (self.herds).moved(*id, body.at, body.heading, body.speed);
         }
-        self.beasts = self.herds.step(DT, &self.players, &mut Flat).to_vec();
-        self.clock += DT;
+        self.beasts = self.herds.step(self.dt, &self.players, &mut Flat).to_vec();
+        self.clock += self.dt;
         self.bitten |= self.players.iter().any(|p| p.struck.is_some());
         let chased = self.strict && !self.bitten && self.is_out() && self.gap() > 15.0;
         let told = &self.beasts;
@@ -345,7 +348,7 @@ impl Stage {
                 assert!(ready, "{beast:?} après {} s d'annonce", body.warned);
             }
             let warns = beast.posture == Posture::Threaten;
-            body.warned = if warns { body.warned + DT } else { 0.0 };
+            body.warned = if warns { body.warned + self.dt } else { 0.0 };
             assert!(!(chased && rushes(beast.posture)), "poursuite : {beast:?}");
             if beast.posture != Posture::Charge {
                 self.late.remove(&beast.id);
@@ -361,13 +364,13 @@ impl Stage {
             if beast.posture == Posture::Down {
                 (body.at, body.heading, body.fixed) = (beast.at, beast.heading, true);
             } else {
-                body.steer(beast.heading, beast.pace * 8.0);
+                body.steer(beast.heading, beast.pace * 8.0, self.dt);
             }
             if presses(beast.posture) {
                 self.pressed.push((self.clock, beast.id, beast.posture));
             }
             if beast.posture == Posture::Feed {
-                *self.fed.entry(beast.id).or_default() += DT;
+                *self.fed.entry(beast.id).or_default() += self.dt;
             }
         }
         if let Some(answer) = self.answer {
@@ -394,11 +397,11 @@ impl Stage {
 
     /// Nous allons là, à quatre mètres par seconde, et y restons.
     fn walk(&mut self, to: [f32; 2], seconds: f32) {
-        for _ in 0..(seconds / DT).round() as u32 {
+        for _ in 0..(seconds / self.dt).round() as u32 {
             let me = &mut self.players[0];
             let by = apart(me.at, place(to));
             let by = [by.x, by.y].map(|v| v as f32 / 1_000.0);
-            let part = 4.0 * DT / by[0].hypot(by[1]).max(1e-3);
+            let part = 4.0 * self.dt / by[0].hypot(by[1]).max(1e-3);
             me.at = if part < 1.0 {
                 shifted(me.at, by.map(|v| v * part))
             } else {
@@ -414,7 +417,7 @@ impl Stage {
         self.herds.bites();
         assert!(self.herds.bite(PLAYER), "gueule pas prête");
         self.bitten = true;
-        for _ in 0..(0.5 / DT) as u32 {
+        for _ in 0..(0.5 / self.dt) as u32 {
             self.players[0].at = shifted(self.bodies[&id].at, [0.0, -1.0]);
             self.tick();
             let bites = self.herds.bites();
@@ -426,17 +429,32 @@ impl Stage {
         None
     }
 
-    /// Nous voilà à cinq mètres d'elle, du côté de la carcasse.
-    fn come_near(&mut self, id: u32) {
+    /// À cinq mètres d'elle, du côté de la carcasse.
+    fn beside(&self, id: u32) -> Vec2 {
         let her = self.bodies[&id].at;
         let by = apart(her, place(TABLE));
         let by = [by.x, by.y].map(|v| v as f32 / 1_000.0);
         let far = by[0].hypot(by[1]);
-        self.players[0].at = shifted(her, by.map(|v| v * 5.0 / far));
+        shifted(her, by.map(|v| v * 5.0 / far))
+    }
+
+    fn come_near(&mut self, id: u32) {
+        self.players[0].at = self.beside(id);
+    }
+
+    /// Un ami se tient là, à ce jour de sa vie.
+    fn befriend(&mut self, at: Vec2, day: u32) {
+        let friend = Player {
+            id: PLAYER - 1,
+            at,
+            day,
+            ..self.players[0]
+        };
+        self.players.push(friend);
     }
 
     fn play(&mut self, seconds: f32) {
-        for _ in 0..(seconds / DT).round() as u32 {
+        for _ in 0..(seconds / self.dt).round() as u32 {
             self.tick();
         }
     }
@@ -444,7 +462,7 @@ impl Stage {
     /// Joue jusqu'à ce que ceci soit vrai ; rend le temps passé.
     fn until(&mut self, seconds: f32, told: &str, what: impl Fn(&Self) -> bool) -> f32 {
         let start = self.clock;
-        for _ in 0..(seconds / DT).round() as u32 {
+        for _ in 0..(seconds / self.dt).round() as u32 {
             self.tick();
             if what(self) {
                 return self.clock - start;
@@ -808,6 +826,7 @@ fn a_bite_breaks_the_truce_then_all_go_home() {
     for (temperament, gap, answers) in [
         (Hunting, 1, true),
         (Territorial, 1, true),
+        (Hunting, 2, true),
         (Territorial, 0, true),
         (Fearful, 0, false),
     ] {
@@ -1012,6 +1031,113 @@ fn an_equal_charges_only_once() {
     assert_eq!(s.charges.iter().filter(|id| **id == who).count(), 1);
 }
 
+/// Ni après un sommeil : la sortie s'en souvient.
+#[test]
+fn a_sleep_does_not_give_an_equal_a_second_charge() {
+    let mut s = Stage::face_off(Territorial, 0, &PAIR, 4);
+    s.until(5.0, "une menace", |s| s.count(Posture::Threaten) > 0);
+    s.come_near(s.pressed[s.pressed.len() - 1].1);
+    s.until(4.0, "la charge", |s| !s.charges.is_empty());
+    let who = s.charges[0];
+    s.until(6.0, "sa fin", |s| s.count(Posture::Charge) == 0);
+    s.players[0].at = place([60.0, 200.0]);
+    s.play(1.0);
+    assert!(s.beasts.is_empty(), "toujours éveillées");
+    s.players[0].at = place([60.0, 100.0]);
+    s.play(1.0);
+    assert!(s.beasts.len() == 2 && s.is_out(), "pas réveillées");
+    s.stand_by(2.0);
+    s.until(20.0, "une menace", |s| s.count(Posture::Threaten) > 0);
+    s.come_near(who);
+    s.play(3.0);
+    assert_eq!(s.charges.iter().filter(|id| **id == who).count(), 1);
+}
+
+/// Après une charge, le compte des vingt secondes repart de zéro.
+#[test]
+fn after_a_charge_the_count_starts_over() {
+    let mut s = Stage::face_off(Hunting, 1, &THREE, 4);
+    s.until(35.0, "la charge", Stage::charged);
+    s.until(6.0, "sa fin", |s| s.count(Posture::Charge) == 0);
+    s.play(16.0);
+    assert_eq!(s.charges.len(), 1);
+}
+
+/// La charge des vingt secondes revient à la plus proche de celles qui menacent.
+#[test]
+fn the_nearest_of_those_that_threaten_charges() {
+    let mut uneven = false;
+    for seed in 1..=4 {
+        let mut s = Stage::drawn(Hunting, 1, &[&THREE], ABSENT, Temper::Brisk, seed);
+        s.kill_at(TABLE);
+        s.play(21.0);
+        s.stand_by(2.0);
+        let me = s.players[0].at;
+        s.until(40.0, "deux menaces", |s| s.count(Posture::Threaten) == 2);
+        s.play(17.0);
+        let mut left = None;
+        for _ in 0..(8.0 / DT) as u32 {
+            let threaten = s.beasts.iter().filter(|b| b.posture == Posture::Threaten);
+            let before: Vec<(u32, f32)> = threaten
+                .map(|b| (b.id, metres(s.bodies[&b.id].at, me)))
+                .collect();
+            s.tick();
+            let quits = |id: u32| {
+                let now = s.beasts.iter().find(|b| b.id == id);
+                now.is_some_and(|b| b.posture == Posture::Watch)
+            };
+            if let Some((_, far)) = before.iter().find(|(id, _)| quits(*id)) {
+                left = Some((*far, before.clone()));
+                break;
+            }
+        }
+        let (far, all) = left.expect("aucun temps d'arrêt");
+        assert!(all.iter().all(|(_, other)| far <= *other), "{far} : {all:?}");
+        uneven |= all.iter().any(|(_, other)| *other > far + 0.02);
+    }
+    assert!(uneven, "toujours à égalité : l'essai ne prouve rien");
+}
+
+/// Une espèce qui nous tolère attend, même plus forte.
+#[test]
+fn those_at_peace_with_us_only_wait() {
+    for temperament in [Hunting, Territorial] {
+        let mut s = Stage::new(temperament, 1, &THREE);
+        s.herds.set_trust(0, 40);
+        s.kill_at(TABLE);
+        s.play(21.0);
+        s.stand_by(2.0);
+        let me = s.players[0].at;
+        s.until(40.0, "le groupe devant nous", |s| s.nearest(me) < 13.5);
+        s.play(25.0);
+        assert!(s.pressed.is_empty() && !s.eats(), "{temperament:?}");
+    }
+}
+
+/// Arrêté par la carcasse, à plus de quinze mètres de nous qui la tenons de l'autre côté, un groupe plus fort
+/// menace quand même.
+#[test]
+fn a_stronger_herd_threatens_from_across_the_carcass() {
+    let mut s = Stage::new(Hunting, 1, &THREE);
+    s.kill_at(TABLE);
+    s.play(21.0);
+    s.players[0].at = place([TABLE[0] + 14.0, TABLE[1]]);
+    assert!((6.0..15.0).contains(&s.gap()));
+    s.until(40.0, "une menace", |s| s.count(Posture::Threaten) > 0);
+    assert!(s.nearest(s.players[0].at) > 15.0 && !s.charged());
+}
+
+/// Nous partons au bout de quarante secondes : le groupe a tout le temps d'aller à table, et finit son repas.
+#[test]
+fn leaving_late_still_lets_them_eat() {
+    let mut s = Stage::face_off(Territorial, -1, &THREE, 4);
+    s.play(40.0);
+    assert!(s.is_out() && s.fed.is_empty());
+    s.stand_by(20.0);
+    s.until(300.0, "rentrées", |s| !s.is_out());
+    assert!(200_000 - s.grams() >= 3 * FULL, "{} g", 200_000 - s.grams());
+}
+
 /// Sans bouchée pendant 45 s, le groupe rentre, et ne revient pas : devant un joueur contre la carcasse comme
 /// devant un joueur arrêté à dix mètres d'elle, qui la tient déjà quand le groupe arrive.
 #[test]
@@ -1152,16 +1278,63 @@ fn the_nearest_person_holds_the_carcass() {
 #[test]
 fn between_two_as_near_the_smallest_number_holds_it() {
     for (day, friend, charges) in [(1, 4, true), (4, 1, false)] {
-        let mut s = Stage::face_off(Hunting, 1, &THREE, day);
-        let friend = Player {
-            id: PLAYER - 1,
-            day: friend,
-            ..s.players[0]
-        };
-        s.players.push(friend);
-        s.play(27.0);
-        assert_eq!(s.charged(), charges, "jour {}", friend.day);
+        let mut s = Stage::new(Hunting, 1, &THREE);
+        s.players[0].day = day;
+        s.befriend(place(ABSENT), friend);
+        s.kill_at(TABLE);
+        s.play(21.0);
+        s.stand_by(2.0);
+        s.players[1].at = s.players[0].at;
+        s.until(40.0, "une menace", |s| s.count(Posture::Threaten) > 0);
+        s.play(25.0);
+        assert_eq!(s.charged(), charges, "jour {friend}");
     }
+}
+
+/// Deux joueurs qui bougent, tour à tour le plus proche : la carcasse reste tenue, et le compte des vingt
+/// secondes ne repart pas de zéro.
+#[test]
+fn two_who_trade_places_are_charged_all_the_same() {
+    let mut s = Stage::face_off(Hunting, 1, &THREE, 4);
+    s.befriend(place([TABLE[0], TABLE[1] + 3.5]), 4);
+    s.until(5.0, "une menace", |s| s.count(Posture::Threaten) > 0);
+    let start = s.clock;
+    while !s.charged() {
+        assert!(s.clock - start < 30.0, "toujours pas chargés");
+        let (mine, other) = if s.clock as u32 % 2 == 0 {
+            (2.0, 3.5)
+        } else {
+            (3.5, 2.0)
+        };
+        s.stand_by(mine);
+        s.players[1].at = place([TABLE[0], TABLE[1] + other]);
+        s.tick();
+    }
+    assert!(s.clock - start > 19.0, "{} s", s.clock - start);
+}
+
+/// Six mètres d'une bête valent pour tout joueur : l'ami qui s'en approche se fait charger, même si c'est nous
+/// qui tenons la carcasse.
+#[test]
+fn a_friend_who_comes_near_is_charged_too() {
+    let mut s = Stage::face_off(Territorial, 1, &THREE, 1);
+    s.until(5.0, "une menace", |s| s.count(Posture::Threaten) > 0);
+    let friend = s.beside(s.pressed[s.pressed.len() - 1].1);
+    s.befriend(friend, 1);
+    s.until(4.0, "la charge", Stage::charged);
+    let charge = s.beasts.iter().find(|b| b.posture == Posture::Charge);
+    let gaze = charge.and_then(|b| b.gaze).expect("elle regarde qui elle charge");
+    assert!(metres(gaze, friend) < 0.1);
+}
+
+/// Une charge lancée va à son terme, même si un autre devient le plus proche de la carcasse.
+#[test]
+fn a_charge_is_not_given_up_for_who_comes_nearer() {
+    let mut s = Stage::face_off(Hunting, 1, &THREE, 4);
+    s.until(35.0, "la charge", Stage::charged);
+    s.befriend(place([TABLE[0], TABLE[1] + 1.0]), 4);
+    let strikes = |s: &Stage| s.beasts.iter().any(|b| b.strikes);
+    s.until(4.0, "le coup", strikes);
 }
 
 // ---------------------------------------------------------------- ce qui dure
@@ -1182,6 +1355,83 @@ fn a_herd_that_flees_does_not_come_back() {
     s.until(400.0, "rentrées", |s| !s.is_out());
     s.play(30.0);
     assert!(s.fed.is_empty() && !s.is_out());
+}
+
+/// Un joueur bruyant reste sur le chemin du retour d'un groupe craintif : au troisième essai au plus, il y
+/// renonce. Pas d'allers et retours sans fin.
+#[test]
+fn a_shy_herd_gives_up_going_home_past_who_stays() {
+    let mut s = Stage::new(Fearful, 0, &THREE);
+    s.kill_at(TABLE);
+    s.until(60.0, "à table", Stage::eats);
+    (s.players[0].at, s.players[0].noise_mm) = (place([30.0, 0.0]), 9_000);
+    let (mut flights, mut fled) = (0, false);
+    for _ in 0..(400.0 / DT) as u32 {
+        s.tick();
+        let flees = s.count(Posture::Flee) > 0;
+        flights += u32::from(flees && !fled);
+        fled = flees;
+        if !s.is_out() {
+            break;
+        }
+    }
+    assert!(!s.is_out(), "toujours dehors après {flights} fuites");
+    assert!((1..=3).contains(&flights), "{flights} fuites");
+}
+
+/// Un joueur immobile en travers du chemin, à l'aller puis au retour : chacune le contourne.
+#[test]
+fn nobody_shoves_who_stands_in_the_way() {
+    let mut s = Stage::new(Hunting, 1, &THREE);
+    s.kill_at(TABLE);
+    s.until(30.0, "parties", Stage::is_out);
+    s.players[0].at = place([30.0, 0.3]);
+    let me = s.players[0].at;
+    let mut least = f32::MAX;
+    for _ in 0..(300.0 / DT) as u32 {
+        s.tick();
+        least = least.min(s.nearest(me));
+        if !s.is_out() {
+            break;
+        }
+    }
+    assert!(!s.is_out() && s.fed.len() == 3, "{:?}", s.fed);
+    // Corps contre corps, elles seraient à un mètre de lui.
+    assert!(least > 1.8, "{least} m");
+}
+
+/// Un groupe que nous avons fait saigner ce jour-là ne sort pas ; sans cette morsure, il sortirait.
+#[test]
+fn a_herd_that_bled_today_stays_home() {
+    for bled in [false, true] {
+        let mut s = Stage::new(Hunting, 1, &PAIR);
+        if bled {
+            s.bite(s.first).expect("mordue");
+            s.players[0].at = place(ABSENT);
+        }
+        s.play(60.0);
+        s.kill_at(TABLE);
+        let mut out = false;
+        for _ in 0..(60.0 / DT) as u32 {
+            s.tick();
+            out |= s.is_out();
+        }
+        assert_eq!(out, !bled);
+    }
+}
+
+/// Tué jusqu'au dernier, un groupe n'est plus en sortie.
+#[test]
+fn a_herd_killed_to_the_last_is_no_longer_out() {
+    let mut s = Stage::new(Hunting, 0, &[[0.0, 0.0]]);
+    s.kill_at(TABLE);
+    s.until(30.0, "partie", Stage::is_out);
+    s.play(3.0);
+    let by = apart(STAGE, s.bodies[&s.first].at);
+    let at = [by.x, by.y].map(|v| v as f32 / 1_000.0);
+    s.lay(s.first, 0, at, MASS);
+    s.play(1.0);
+    assert!(!s.is_out());
 }
 
 /// Endormi en plein repas, un groupe n'oublie ni la carcasse, ni ce qu'il a déjà mangé ; vidée pendant son
@@ -1275,7 +1525,6 @@ fn the_whole_rule_played() {
         (Territorial, -1),
         (Fearful, 0),
     ] {
-        let mut charges = 0;
         for seed in 1..=4 {
             let told = format!("{temperament:?} {gap}, graine {seed}");
             let mut rng = Rng::new(seed);
@@ -1287,6 +1536,15 @@ fn the_whole_rule_played() {
             let hold = rng.range(20, 45) as f32 / 10.0;
             // Le temps que le groupe arrive, puis celui d'une charge.
             s.walk([TABLE[0], -hold], 15.0 + rng.range(24, 28) as f32);
+            // Puis nous allons voir de près l'une de celles qui menacent : chacune qui l'ose charge.
+            let threatens = s.beasts.iter().find(|b| b.posture == Posture::Threaten);
+            if let Some(id) = threatens.map(|b| b.id) {
+                s.come_near(id);
+                s.play(4.0);
+            }
+            if gap >= 0 && temperament != Fearful {
+                assert!(!s.charges.is_empty(), "{told} : aucune charge");
+            }
             for (least, most, seconds) in [(45, 75, 4), (170, 260, 18), (20, 45, 20), (60, 140, 6)]
             {
                 let far = rng.range(least, most) as f32 / 10.0;
@@ -1296,7 +1554,6 @@ fn the_whole_rule_played() {
                     rng.range(seconds / 2, seconds) as f32,
                 );
             }
-            charges += s.charges.len();
             if gap < 0 || temperament == Fearful {
                 assert!(s.pressed.is_empty(), "{told}");
             }
@@ -1323,8 +1580,29 @@ fn the_whole_rule_played() {
                 assert!(!s.is_out(), "{told} : ressorties");
             }
         }
-        // Sans une charge, l'essai ne prouverait rien.
-        assert!(charges > 0 || gap < 1, "{temperament:?} {gap}");
+    }
+}
+
+/// La même scène à 30, 60 et 144 images par seconde : la charge vient au même moment, et le repas est le même.
+#[test]
+fn the_scene_is_the_same_at_every_frame_rate() {
+    for rate in [30.0, 60.0, 144.0] {
+        let mut s = Stage::new(Hunting, 1, &THREE);
+        s.dt = 1.0 / rate;
+        s.kill_at(TABLE);
+        s.play(21.0);
+        s.stand_by(2.0);
+        s.until(40.0, "une menace", |s| s.count(Posture::Threaten) > 0);
+        let charge = s.until(30.0, "la charge", Stage::charged);
+        // Vingt secondes, le temps d'arrêt, l'annonce.
+        assert!((21.5..24.0).contains(&charge), "{rate} : {charge} s");
+        s.strict = true;
+        s.stand_by(20.0);
+        s.until(20.0, "à table", Stage::eats);
+        s.until(300.0, "rentrées", |s| !s.is_out());
+        let eaten = 200_000 - s.grams();
+        let most = 3 * (FULL + MOST_BITE);
+        assert!((3 * FULL..=most).contains(&eaten), "{rate} : {eaten} g");
     }
 }
 
