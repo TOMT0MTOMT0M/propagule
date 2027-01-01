@@ -228,6 +228,7 @@ func _mouthful(name: String, meal: Mouthful, rule: Rule, eater: Creature, dead: 
 	var drawn := 0.0
 	var hangs := 0.0
 	var strays := 0.0
+	var held_off := 0.0
 	var lean := 0.0
 	var feet := _feet(eater)
 	var planted := _planted(eater)
@@ -304,6 +305,8 @@ func _mouthful(name: String, meal: Mouthful, rule: Rule, eater: Creature, dead: 
 			planted = down
 		if eater.is_crowned():
 			strays = maxf(strays, _stray(eater))
+			if began >= 0.0 and ended < 0.0 and dropped < 0.0:
+				held_off = maxf(held_off, _stray(eater))
 			folded = maxf(folded, _folds(eater))
 			turned = maxf(turned, _head_turn(eater))
 		if _options.has("shots") and cut in _options.get("cuts", "").split("+"):
@@ -315,8 +318,8 @@ func _mouthful(name: String, meal: Mouthful, rule: Rule, eater: Creature, dead: 
 	var told := PackedStringArray()
 	for step: Array in _steps:
 		told.append("%s %.2f" % step)
-	print("MOUTHFUL: %s | %s | off the skin %.0f mm, skin drawn %.0f mm, strip %.0f mm, lean %.3f hip, feet slide %.0f mm, %d steps, crown folds %.3f, head turns %.2f, neck strays %.0f mm, flick %.1f m/s, lasts %.2f s" % [
-		name, ", ".join(told), worst * 1000, drawn * 1000, hangs * 1000, lean, _most(slid) * 1000, steps, folded / hip, turned, strays * 1000, flick, _clock
+	print("MOUTHFUL: %s | %s | off the skin %.0f mm, skin drawn %.0f mm, strip %.0f mm, lean %.3f hip, feet slide %.0f mm, %d steps, crown folds %.3f, head turns %.2f, neck strays %.0f mm (%.0f while it holds), flick %.1f m/s, lasts %.2f s" % [
+		name, ", ".join(told), worst * 1000, drawn * 1000, hangs * 1000, lean, _most(slid) * 1000, steps, folded / hip, turned, strays * 1000, held_off * 1000, flick, _clock
 	])
 	_check("%s: never bites" % name, began >= 0.0)
 	_check("%s: the grip starts before the teeth touch" % name, not early)

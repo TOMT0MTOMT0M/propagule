@@ -866,7 +866,8 @@ func _feed_pose(delta: float) -> void:
 	_feeding.advance(delta, rig.mouth_at, gap, braced, center, motor.heading, away)
 	rig.mouth_target = Vector3.INF if whole else _feeding.mouth_target
 	rig.mouth_weight = 0.0 if whole else _feeding.mouth_weight
-	rig.mouth_brace = _feeding.brace and not whole
+	# Une couronne mène sa bouche elle-même, sans cible : dès le premier regard, son corps cesse de se balancer.
+	rig.mouth_brace = _feeding.active() if whole else _feeding.brace
 	if whole:
 		# Un regard de côté emporterait toute la couronne.
 		rig.look_target = _feed_at if _feeding.aims() else Vector3.INF
