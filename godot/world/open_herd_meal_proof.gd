@@ -17,6 +17,8 @@ const RAISED := 1.5
 const JUMP := 0.25
 ## Une prise d'essai : tant d'à-coups, de tant de secondes, comme la règle (`hunt/grip.rs`, `TUG`).
 const TUGS := 3
+## Arrêtée à tant de la place que veut son geste (m), comme par une voisine ou par la morte.
+const SHORT := 0.03
 const TUG := 0.9
 
 
@@ -126,6 +128,7 @@ func _dine(k: int) -> void:
 	_dining.plate["grips"] = false
 	await _bites(eater, dead, title + ", again")
 	await _disturb(eater, dead, title)
+	await _stopped(eater, dead, title)
 	await _far_off(eater, dead, title)
 	await _unseen(eater, killed, title)
 	_orders.erase(id)
@@ -224,6 +227,43 @@ func _disturb(eater: OpenHerds.Beast, _dead: Creature, title: String) -> void:
 	_check("%s: disturbed, nothing more answered" % title, _dining.answers.size() == had)
 	_orders[eater.told["id"]]["posture"] = OpenHerds.HerdTable.FEED
 	_dining.plate = plate
+	_dining.finish(false)
+
+
+## Un corps l'arrête à `SHORT` de sa place : elle mange d'où elle est, ou à côté, sans raté. Sans
+## `HerdMeal._get_by`, elle y piétine jusqu'à renoncer (`miss`).
+func _stopped(eater: OpenHerds.Beast, dead: Creature, title: String) -> void:
+	await _pause(3.0)
+	await _sit(eater, dead, MOUTHFUL + 0.1)
+	var body := eater.body
+	var missed: Array[StringName] = []
+	var hear := func(step: StringName, _at: Vector3) -> void:
+		if step == &"miss":
+			missed.append(step)
+	body.fed.connect(hear)
+	_dining.plate["asks"] = true
+	_dining.plate["grips"] = false
+	var had := _dining.answers.size()
+	var held := 0
+	for i in int(PATIENCE_AT_TABLE / FRAME):
+		_turn()
+		if _dining.answers.size() > had:
+			break
+		# Ce que fait la règle des corps : ce qui dépasse le contact est rendu.
+		var off := body.motor.position - body._feed_place
+		if body._feeding != null and body._feeding.placing() and off.length() < SHORT:
+			var way := off.normalized() if off.length() > 0.001 else -body.motor.forward()
+			body.motor.position = body._feed_place + way * SHORT
+			body.body.shift_to(body.motor.position)
+			held += 1
+		if i % 10 == 0:
+			await process_frame
+	body.fed.disconnect(hear)
+	print("  stopped short of her place for %d frames" % held)
+	_check("%s: a body did stop her" % title, held > 0)
+	var ate: bool = _dining.answers.size() > had and _dining.answers[-1][1]
+	_check("%s: stopped, she bites all the same" % title, ate)
+	_check("%s: stopped, she never misses, %d times" % [title, missed.size()], missed.is_empty())
 	_dining.finish(false)
 
 

@@ -26,9 +26,9 @@ const FeastMeadow := preload("res://world/open_herd_feast_meadow.gd")
 const WORLD := "res://world/open_world.tscn"
 const RECORD := "user://essai-festin.sav.monde"
 const SITE := "two_water_lake"
-## Le corps d'essai, de taille ordinaire, et la toundra de `scripts/vue-monde.sh` (m).
+## Le corps d'essai, de taille ordinaire, et une prairie où un pré se trouve (m).
 const HERO := 4
-const MEADOW := Vector2(48408.0, 27096.0)
+const MEADOW := Vector2(41472.0, 25500.0)
 const DAY := 0.4
 ## Régimes (`core_sim::fauna::Diet`) qui mangent de la chair, du préféré au dernier ; tempéraments.
 const FLESH_EATERS: Array[int] = [3, 4, 2]
