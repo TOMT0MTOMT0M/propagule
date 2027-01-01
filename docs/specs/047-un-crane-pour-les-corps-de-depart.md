@@ -46,7 +46,7 @@ Lu dans le code par `dir-jeu` (`39973f32`), et vu sur une image de l'éditeur po
 
 ## Hors périmètre
 
-Les yeux payés sans effet dans le monde ouvert, où aucune règle ne lit la vue : à `dir-jeu`. Oreilles, crêtes et reliefs (étape 3). Organes hérités, `more_eyes`, robe violette, voiles, queue, pattes du chapelet (étape 4) ; seule exception, la taille des antennes et du leurre, qui suit la longueur de la tête, est bornée dès ce lot. Bête du film. Interface (`dir-jeu`, étape 6). Équilibrage.
+Les yeux payés sans effet dans le monde ouvert, où aucune règle ne lit la vue : à `dir-jeu`. Oreilles, crêtes et reliefs (étape 3). Organes hérités, `more_eyes` (sauf l'œil en plus de l'Éventail, fait pour son pédoncule : il part avec lui, dans ce lot) [P], robe violette, voiles, queue, pattes du chapelet (étape 4) ; seule exception, la taille des antennes et du leurre, qui suit la longueur de la tête, est bornée dès ce lot. Bête du film. Interface (`dir-jeu`, étape 6). Équilibrage.
 
 ## Qui et où
 
