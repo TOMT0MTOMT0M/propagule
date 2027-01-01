@@ -6,7 +6,6 @@ Un corps tiré meurt, tombe et gît. Règles : [spec 034](../specs/034-corps-mor
 
 - **Pose couchée** (`crates/creature_mesh/src/rig/fallen.rs`, `lay`) : du tronc vers les bouts. Le tronc descend sur deux appuis, puis chaque os tombe autour de son articulation jusqu'au sol, à un os déjà posé ou à sa butée. Ni moteur physique, ni hasard : les mêmes entrées donnent la même pose. La grille de sol a un pas d'un nombre entier de 1 024es de mètre : loin de l'origine, le même corps se pose de même (avant, un corps sur 160 se posait à 2 ou 3 cm près).
 - **Trois lits** : sur le flanc (pattes sous le tronc), sur le ventre (corps large et bas), refermé (arthropode, **provisoire** jusqu'au lot R11).
-- **Corps ramassé** (`squat` : ce que la patte doit contourner, rayon du tronc et écart de la hanche, dépasse 0,75 de sa longueur ; tatou, petit cochon ; jamais une bête ailée) : à un quart de tour il tiendrait sur sa tranche, pattes du dessus pendues contre le ventre, et paraîtrait accroupi. Il verse à 115, 123 ou 135° et garde la bascule où son tronc pèse le plus bas. Si aucune ne tient, il se couche comme les autres.
 - **Sur le ventre**, l'arc du dos d'une échine de plus de trois os se perd (`SAG`), et une cuisse trop raide pour que son tibia touche le sol se garde plus haute.
 - **Mât d'yeux** (`BodyPlan::mast`) : il pend comme un cou au lieu de rester dressé sur le dos.
 - **Ailes** : la toile suit ses rayons couchés (`DEAD_FAN`) et reste derrière le dos d'un corps sur le flanc ; le repère de l'aile (`Fold::frame`) tourne pour cela pendant la chute.
@@ -32,7 +31,6 @@ cargo test --release -p creature_mesh --lib rig::fallen_tests -- --nocapture
 |---|---|---|
 | `HIP`, `KNEE`, `NECK`, `HEAD`, `TAIL`… | `fallen.rs` | butée de chaque articulation depuis le repos [estimé] + 15° |
 | `GIVE`, `MOST_GIVE` | `fallen.rs` | ce que la chair s'écrase au sol |
-| `SQUAT`, `SQUAT_ROLLS` | `fallen.rs` | à partir de quand un corps est ramassé, et ses bascules (rad) |
 | `SAG` | `fallen.rs` | part de l'arc du dos que perd une échine morte |
 | `DEAD_FAN` | `carcass.rs` | repli de l'éventail ; au-delà de 0,2, l'étoffe range l'aile en lame dressée |
 | `SHORTEST`, `LONGEST`, `spans` | `fall.rs` | durée de la chute, moment de chaque partie |
