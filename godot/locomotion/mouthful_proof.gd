@@ -173,7 +173,11 @@ func _meal(title: String, number: int) -> void:
 	print("MOUTHFUL: %s, %.0f kg, hip %.2f m, mouth %.2f m up, slit %.0f mm, skin %.2f m up, crowned %s" % [
 		name, eater.motor.mass, hip, eater.rig.mouth_at.y, eater._skin.mouth_shape().z * 1000, at.y, eater.is_crowned()
 	])
-	eater.fed.connect(func(step: StringName, _at: Vector3) -> void: _steps.append([step, _clock]))
+	eater.fed.connect(func(step: StringName, where: Vector3) -> void:
+		_steps.append([step, _clock])
+		if step == &"miss":
+			_tell_miss(eater, where)
+	)
 	var meal := Mouthful.new()
 	meal.setup(eater, EATER)
 	var rule := Rule.new()
@@ -189,7 +193,9 @@ func _meal(title: String, number: int) -> void:
 		var second: Vector3 = dead.carcass().place_shown(rule.bites[1])["point"]
 		var apart := first.distance_to(second) * 1000.0
 		_check("%s: the next bite lands %.0f mm away" % [name, apart], apart > BESIDE * rule.size.x)
-	_check(name + ": a bitten body lives again", not dead.move_to(Vector2(9, 9), 0.0) and dead.is_settled())
+	# Un corps que personne n'a entamé a le droit de resservir.
+	if not rule.bites.is_empty():
+		_check(name + ": a bitten body lives again", not dead.move_to(Vector2(9, 9), 0.0) and dead.is_settled())
 	eater.queue_free()
 	dead.queue_free()
 	await process_frame
@@ -330,6 +336,17 @@ func _mouthful(name: String, meal: Mouthful, rule: Rule, eater: Creature, dead: 
 	else:
 		_check("%s: head flicks at %.1f m/s" % [name, flick], flick < FLICK)
 		_check("%s: swallows what it dropped" % name, not _seen(&"swallow"))
+
+
+## Un raté : ce qui l'a fait renoncer. `place` : le corps n'a pas gagné sa place ; `contact` : la bouche n'arrive pas.
+func _tell_miss(eater: Creature, where: Vector3) -> void:
+	var hip := eater.plan.hip_height
+	var off := where - eater.rig.mouth_at
+	var shift := eater._feed_shift(where)
+	print("MOUTHFUL: miss at %.2f | gave up on %s, %.0f mm short | teeth %.0f mm off the skin (%.0f mm up) | body still %.0f mm from its place, lent %.3f hip, flow %.2f m/s, head turns %.2f, turning %s, led %s" % [
+		_clock, eater._feeding.lost_at, eater._feeding.lost_by * 1000, off.length() * 1000, off.y * 1000, shift.length() * 1000,
+		eater._feed_lent.length() / hip, eater._feed_flow.length(), _head_turn(eater), eater._feed_turning, eater._feed_left != Vector2.ZERO
+	])
 
 
 func _seen(what: StringName) -> bool:
