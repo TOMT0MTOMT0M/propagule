@@ -39,14 +39,26 @@ La vitesse est lue en nombre de Froude : même allure à toutes les tailles. Le 
 Pour un corps à une ou deux paires de pattes dressées sous lui (`Gait.fit`). Les pattes étalées, articulées et les trois paires et plus gardent leur loi d'avant.
 
 1. **Foulée voulue** : la plus longue de deux lois, `2,3·h·Fr^0,3` et `vitesse ÷ 4,19·M^-0,15`. La seconde donne la cadence d'un animal de cette masse au passage du trot au galop ; au-delà la cadence ne monte presque plus, c'est la foulée qui s'allonge.
-2. **Chemin que la patte balaie** pendant l'appui (`Span`) : patte presque tendue, canon redressé, plus le glissement de l'omoplate, pour la hanche la plus basse admise (`LOWEST`). La paire la plus courte décide.
+2. **Chemin que la patte balaie** pendant l'appui (`Span`) : patte presque tendue, canon redressé, plus le glissement de l'omoplate, pour la hanche la plus basse admise : le plancher de la règle 4. La paire la plus courte décide.
 3. **Appui** : si la foulée voulue dépasse ce chemin, l'appui se raccourcit et le corps vole, jamais sous `BRIEFEST` ; au grand trot, une part seulement (`BRISK`). La foulée est rognée seulement après.
-4. **Hauteur** : la plus haute qui laisse faire ce chemin, entre `LOWEST` et `HIGHEST`. Une patte en colonne (très gros animal, tatou) reste tendue au pas, mais descend s'il le faut pour garder `COLUMN_PATH` du chemin de la loi : sinon elle trottine. En marche, l'appui se centre sous la hanche, qui a donc moins à descendre.
+4. **Hauteur** : la plus haute qui laisse faire ce chemin, entre `LOWEST` et `HIGHEST`. Un corps **redressé** (`stands_tall`, décision 325 : sept bâtis de la faune, quatre pattes dressées) a sa loi : au pas et au trot (Froude sous 1), il ne descend pas sous `WALKING` : c'est la foulée qui raccourcit. Il cède, jusqu'à `LOWEST`, seulement pour que sa cadence reste sous `UNHURRIED` fois celle du passage au galop. De Froude 1 à 2 le plancher rejoint `LOWEST`, celui du galop. À l'arrêt il n'y a pas de foulée à faire : la hanche ne descend pas pour elle, même en pente. Ses pattes avant se lèvent moins au trot. À deux pattes, ou à six, rien ne change, même si on le demande, même à l'arrêt. Pour tous, une patte en colonne (très gros animal, tatou) reste tendue au pas, mais descend s'il le faut pour garder `COLUMN_PATH` du chemin de la loi : sinon elle trottine. En marche, l'appui se centre sous la hanche, qui a donc moins à descendre.
 5. **Pente** : `Gait.grade`, lue sur les pieds, sans signe. Une moitié de l'appui est en contrebas : la portée se calcule sur le sol incliné (`farthest`), et la hanche descend d'autant. Le tronc se tient au-dessus du sol **sous la hanche**, pas sous le pied posé loin devant (`floor_under`), et il avance avec la pente au lieu de traîner derrière. Un pied en l'air suit la pente, et ce qui le déplace le remonte d'autant.
 
 ### Cuisse prise dans le flanc
 
 Le haut de la cuisse d'un mammifère est dans la peau du tronc : au-delà d'un certain angle, le genou sort du flanc en boule. `_tucked` (`rig.gd`) et `tucked` (`legs.rs`) bornent en douceur l'angle du fémur vers l'avant, dans le plan du tronc : 55° ou 20° de plus qu'au repos, le plus grand des deux, et 15° de plus au galop. Pied posé, l'appui ne bouge pas et c'est le canon qui se couche ; pied levé, il suit. Au poser, une patte tendue au bout de ses os ne laisse pas la cuisse descendre plus : le pied glisserait. Elle peut alors dépasser sa borne. La règle vaut pour toute patte dressée, genou devant ; pas pour une patte étalée, articulée ou un coude.
+
+### Genou et jarret arrière liés
+
+Chez une bête (`links_hocks` de `creature.gd`, décision 351), le jarret ne se choisit pas : il plie toujours de la même part que le genou, celle du corps debout (`reciprocal` dans `legs.rs`, `_reciprocal` dans `rig.gd`). Pour un écart donné de la hanche au pied, il n'y a donc qu'une forme de patte, la même en l'air et au sol. Avant, la borne de la cuisse couchait le canon en l'air pour garder le pied en place, le jarret passait à l'envers, et la patte se remettait à l'endroit d'un coup à la pose. La règle vaut à l'arrêt, à toutes les allures et bouche au sol, pour les pattes arrière dressées qui ont un métapode ; pas en glissade, à la nage ni en plané, ni pour une patte articulée ou étalée. **Le joueur ne l'a pas encore** : ses corps à pattes arrière dressées ont le même défaut.
+
+### Un pied qui part trop tôt, une image trop longue
+
+Rien dans la marche ne doit compter en images.
+
+- Une patte presque tendue quitte le sol un peu avant l'heure. Chez une bête redressée, on le prévoit `TAUT_AHEAD` secondes à l'avance (1/120), et non deux images : à 30 images par seconde le pied partait deux fois plus tôt qu'à 60.
+- Parti avant l'heure, il se pose à l'heure de l'appui suivant (`stretch` de `Foot`). Au bout d'un pas ordinaire, il retombait dans le temps du lever, qui le relevait : l'appui était sauté.
+- Au-delà de `LONGEST` (1/55 s), une bête joue l'image en deux demi-pas, le corps à mi-chemin dans le premier.
 
 ### Pied en l'air, lancé
 
@@ -58,6 +70,9 @@ Un pied part de l'arrêt et y revient. Avec une foulée longue, il dépassait be
 | Foulée selon Froude | 2,3·h·Fr^0,3 | [biomécanique](../references/biomecanique.md), l. 45, citée [C] : coefficient non vérifié à la source |
 | `HIGHEST` | 0,97 | estimé : les angles de repos de la fiche [anatomie des mammifères](../references/anatomie-mammiferes.md), § 2, l. 56, sont pris à mi-appui en marche lente |
 | `LOWEST` | 0,86 | estimé |
+| `WALKING` | 0,927 | estimé, sur les images de S03 (décision 325) |
+| `UNHURRIED` | 0,85 | estimé (décision 325) |
+| Levée d'un pied, devant comme derrière | 0,11 hanche, et 0,07 de plus à Froude 1 ; 0,15 au petit trot | choisi par Tom pour les pattes avant, sur le film de S03 (01/01/2027) ; aucune mesure trouvée |
 | `BRIEFEST` | 0,17 et 0,24 (bipède) | estimé |
 | `BRISK`, `COLUMN_PATH` | 0,4 et 0,92 | estimés |
 | `THIGH_MOST` | 55° | estimé, d'après 52 à 54° chez un chat au pas (extrait, à confirmer) |
@@ -116,10 +131,99 @@ Banc hors écran, sol plat. Hanche : part de la hauteur debout. Cadence en foul�
 
 Contrôle large : les 104 espèces des graines 1 et 2, quatre allures, à plat, en montée et en descente de 20 %. À 1 mm près, aucun pied posé ne glisse plus qu'avant, aucune articulation des doigts n'est plus enfoncée, aucun os n'est plus étiré. Médianes : cuisse au plus haut 103° → 69° au pas, 106° → 84° en fuite ; cadence en fuite 1,64 → 1,00 fois la loi. Au pas, aucune cadence ne monte.
 
+**Qui marche redressé** : `stands_tall` de `creature.gd`, faux par défaut, à poser avant `setup` ; `Rig::stand_tall` en Rust, que le pont reçoit de lui.
+
+| Corps | Loi |
+|---|---|
+| Bêtes du monde ouvert (`open_herds.gd`), bête vivante du bestiaire (`show_species` de `sheet_stage.gd`) | celle de leur bâti : la clé `stands_tall` de leur fiche |
+| Joueur, autres joueurs (`open_friends.gd`), corps de l'éditeur et du passage, joueur vu au bestiaire, bêtes de la rive | celle d'avant, au bit près (voir « Ce qui garde la marche du joueur ») |
+| Espèce de la faune incarnée par le menu de débogage | celle d'avant : elle est alors le joueur |
+| Mort | aucune : il ne marche plus |
+
+Pour l'ouvrir au joueur, aux autres joueurs et à l'éditeur : mettre `stands_tall` à vrai dans `creature.gd`. Le bestiaire pose le sien (`_tall` de `sheet_stage.gd`) : l'y changer aussi.
+
+**Quel bâti** : une seule liste, `UPRIGHT` (`fauna/breeds.rs`), lue par `fauna::stands_tall`. Un bâti neuf garde la loi d'avant, et un essai oblige à le ranger. C'est un choix d'allure, à juger sur image, pas une loi de la nature : un tatou, lui, marche plutôt droit.
+
+**Ce qui garde la marche du joueur au bit près** : `gait/before.rs` recopie la loi d'allure d'avant, et elle seule. Il ne couvre ni la levée du pied (`feet.rs`), ni `gait.gd`. La pose entière du joueur se compare à part, avant et après, et `pose_bridge_proof.gd` compare le pont à `rig.gd`.
+
+**Si la clé se perdait**, la bête garderait la loi d'avant sans rien dire. L'essai du pont compare donc sa valeur à `fauna::stands_tall`, et la ligne `HERDS: species …` du monde ouvert l'affiche : `stands_tall true`, `false`, ou `absent`. `species.json`, que lit la planche (`species_shot.gd`), la porte aussi.
+
+| Bâtis | Loi | Pourquoi |
+|---|---|---|
+| `courser`, `camelid`, `browser`, `sloper`, `grazer`, `duiker`, `bruin` | redressée | |
+| `stalker` | d'avant | le félin marche pattes pliées |
+| `otter`, `weasel` | d'avant | nos fiches les donnent plus pliés que le chat ; la fouine redressée prendrait 2,5 à 3,0 foulées par seconde sur 14 % (calculé) |
+| `badger`, `burrower`, `delver`, `tatou` | d'avant | choix pour les fouisseurs, pas une règle : le tatou marche plutôt droit |
+| `bulwark`, `wallower`, `tortoise` | d'avant | pattes en colonne, qui ont leur loi |
+| `hulk`, `prowler`, `hound` | d'avant | ils presseraient le pas de plus de 10 % à plat, au petit trot, sur leur pire corps : 11,6, 10,3 et 15,1 % (mesuré). Dix pour cent est une règle, pas une moyenne |
+| `springer` | d'avant | 10,2 % au trot du jeu sur son pire corps (mesuré) |
+| `rooter` | d'avant | par choix : sa mesure, 6,8 %, ne l'impose pas |
+| `hellbender`, `monitor`, `newt`, deux pattes, arthropodes | sans objet | la loi redressée ne les atteint pas |
+
+**Cadence à plat**, en foulées par seconde, loi d'avant puis redressée. Mesuré le 1/01/2027 : moyenne des corps tirés, le plus léger compris ; « pire corps » aux trois allures de trot, 0,48, 0,50 (celle du jeu) et 0,53 de Froude. `an_upright_breed_does_not_hurry_on_the_flat` y refuse plus de 10 %. En broutant (Froude 0,095), rien ne change.
+
+| Bâti redressé | Corps | Pas (Froude 0,2) | Petit trot (Froude 0,50) | Pire corps au petit trot |
+|---|---|---|---|---|
+| `courser` | 13 | 1,34 puis 1,34 | 1,61 puis 1,69 | +9,0 % |
+| `camelid` | 16 | 1,31 puis 1,31 | 1,58 puis 1,64 | +6,1 % |
+| `browser` | 16 | 1,34 puis 1,34 | 1,61 puis 1,68 | +8,1 % |
+| `sloper` | 16 | 1,30 puis 1,30 | 1,56 puis 1,67 | +8,9 % |
+| `grazer` | 16 | 1,33 puis 1,33 | 1,60 puis 1,62 | +5,6 % |
+| `duiker` | 16 | 1,51 puis 1,51 | 1,82 puis 1,93 | +7,5 % |
+| `bruin` | 16 | 1,67 puis 1,67 | 2,00 puis 2,00 | +0,4 % | 
+
+Et ceux qu'on a laissés à la loi d'avant, s'ils se redressaient :
+
+| Bâti | Corps | Pas | Petit trot | Pire corps au petit trot |
+|---|---|---|---|---|
+| `hulk` | 13 | 1,32 puis 1,34 | 1,59 puis 1,68 | +13,8 % |
+| `prowler` | 19 | 1,52 puis 1,52 | 1,83 puis 1,95 | +9,6 % |
+| `hound` | 16 | 1,52 puis 1,53 | 1,83 puis 2,03 | +14,5 % |
+| `springer` | 16 | 1,78 puis 1,80 | 2,14 puis 2,21 | +10,2 % |
+| `rooter` | 16 | 1,60 puis 1,62 | 1,92 puis 1,94 | +6,8 % | 
+
+**La borne de 10 % ne vaut qu'à plat.** En pente, la foulée raccourcit et la cadence monte bien plus : sur 14 %, 18 à 22 % au pas et 2 à 15 % au petit trot chez `camelid`, `courser`, `sloper` et `grazer` (mesuré) ; 22 % pour S31, 808 kg, à 2,7 m/s en monde ouvert (1,06 puis 1,29 foulée par seconde, filmé). Le repère en pente est un autre : la cadence du passage au galop, `4,19·M^-0,15`, soit 1,53 pour S31. `a_walking_beast_does_not_crouch` demande de rester dessous, et rien de plus serré.
+
+**Limite** : la pente se lit dans le sens de la marche. Une bête qui broute et tourne sur un versant voit donc sa hanche monter et descendre, de 4 % de sa hauteur, contre 8 avec la loi d'avant (mesuré sur un `courser` et un `sloper`, moins de 2 cm contre 3,4). `a_grazing_beast_does_not_bob_on_a_slope` imprime ce mouvement avant et après (`GRAZE:`).
+
+**Au pas et au trot en pente, corps redressé** (décision 325, 01/01/2027). Calculé avec les formules du code, pas essayé : hanche en part de la hauteur debout ; puis foulées par seconde.
+
+| Corps | Vitesse | À plat | Pente de 7 % | Pente de 14 % |
+|---|---|---|---|---|
+| S03, 86 kg | 0,80 m/s | 0,97 → 0,97 ; 1,02 → 1,02 | 0,95 → 0,95 ; 1,02 → 1,02 | 0,92 → 0,93 ; 1,02 → 1,07 |
+| S03, 86 kg | 1,90 m/s | 0,91 → 0,93 ; 1,45 → 1,49 | 0,88 → 0,93 ; 1,45 → 1,70 | 0,86 → 0,91 ; 1,47 → 1,76 |
+
+**Bassin au plus bas sur 14 %, au petit trot (Froude 0,53)**, en part de la hauteur debout. Mesuré sur le plus léger des corps tirés de chaque bâti, le pire des deux sens :
+
+| Bâti | Loi d'avant | Redressé |
+|---|---|---|
+| `camelid` | 0,838 | 0,864 |
+| `courser` | 0,838 | 0,886 |
+| `sloper` | 0,832 | 0,865 |
+| `grazer` | 0,833 | 0,857 |
+| `browser` | 0,834 | 0,876 |
+| `duiker` | 0,839 | 0,870 |
+| `bruin` | 0,836 | 0,836 |
+
+`a_walking_beast_does_not_crouch` juge `camelid`, `courser`, `sloper` et `grazer` : au moins 0,91 en broutant et au pas, 0,855 au petit trot. La loi d'avant y tombe au pas et au petit trot, dans les deux sens de la pente ; en broutant, elle peut passer : là, rien ne garde le gain. Les trois autres bâtis sont imprimés (`ALSO:`), pas jugés.
+
+- **Le gain est petit au petit trot en pente**, 2 à 5 points : le bassin cède pour que la cadence reste tranquille. Chez `sloper`, le genou neuf (décision 326) en mange 3 : avec l'ancien, il serait à 0,891 (mesuré sur un corps voisin).
+- **`bruin` n'y gagne rien** : sa cadence d'avant est déjà au plafond de la loi.
+- **Vu en jeu** : S31 au petit trot en montée, avant et après, filmée par `dir-monde` (`out/essaim/dir-monde/betes-milieu/avant-apres/`) : genou à mi-appui de 79 à 105°, bassin de 0,890 à 0,933, pieds sans glissement.
+
+**Vitesses et sauts des bêtes à sabots** : ce que le genou de la décision 326 leur coûte y est chiffré. Lus sur les corps, pas encore joués.
+
 Limites connues :
 
 - **Cadence en fuite au-dessus de la loi de plus de 15 %** : 30 espèces sur 104 (102 avant). Leurs pattes sont trop courtes pour leur vitesse de pointe : corps 45 (+27 %, accepté), tatous, tortues (+74 %), belettes, blaireau, loutres. Monitors et tritons ont les pattes étalées et gardent leur loi (plus de deux fois la cadence).
 - Au poser, patte presque tendue, la cuisse dépasse encore sa borne : l'abaisser plus ferait manquer l'appui (au pire 12° au pas, 17° au trot, 29° en fuite sur les corps du test, genou sous la hanche).
+- **Genou à l'appui** chez les pattes à sabot : le gabarit `HOOF_HIND` est passé de 101 à 115° (décision 326). Genou le plus fermé, pied posé, à plat, sur `camelid`, `courser`, `sloper` et `grazer` : 101 à 104° en broutant, 92 à 99° au pas, 85 à 91° au petit trot. `a_walking_beast_does_not_crouch` lit chaque patte arrière et demande au moins 97, 90 et 84° : l'ancien genou y tombe partout. Au plus, 109, 103 et 100° : au-delà, la patte marcherait raide. Le bison (`HEAVY_HOOF_HIND`) n'a pas été revu.
+- **Le genou à l'appui ne dépend plus du nombre d'images** : pied posé, au moins 86° au petit trot de 30 à 120 images par seconde, sur le plat (`a_slow_game_does_not_crush_the_knee`) ; 84° en jeu pour S03, à 30 comme à 60 images, sur un sol de 0 à 15 %. En l'air il se plie bien plus, jusqu'à 63°, et c'est voulu. Coût des deux demi-pas : non chronométré ; d'un seul pas à 30 images, il tombait à 70° chez `browser` et 77° chez `sloper`.
+- **Vitesse du genou et du jarret arrière** (`a_beast_never_snaps_its_hind_legs`) : 35° en 1/30 s au plus, du pas au petit trot. Les petits corps vont plus vite, jusqu'à 57° chez `tatou` : ils y sont nommés, avec leur valeur. C'est de la vitesse, pas un saut : à 240 images par seconde, aucun mouvement ne tient pour plus de la moitié dans une seule image. Une bosse en ajoute : S19, 21° au jarret sur un seul pas, la pente passant de +5 à -5 % en une demi-seconde, et 16° au plus sur les autres (filmé). À la course, rien ne borne cette vitesse (jusqu'à 83° sur la faune du monde 1).
+- **Bouche au sol en marchant**, le tronc peut encore tomber de 30 cm en une image (`mouth.rs`), et les pattes avec lui : trois espèces sur 52, hors de cette règle.
+- **À la prise de charge, le genou se ferme encore à 75°** (71 avant ; S31 au petit trot en montée, filmé). Laissé tel quel. Si Tom le voit : d'abord la hauteur (`WALKING`, puis `UNHURRIED`), qui ouvre le genou partout mais presse le pas ; sinon l'inclinaison du canon à la pose (`ankle` de `legs.rs` et son double dans `rig.gd`), car le jarret y est presque sous la hanche quand le sabot est devant. Cause probable, pas mesurée.
+- **Patte avant levée de S31** : au petit trot, le bras monte presque à l'horizontale, comme un cheval de parade. C'était déjà là avant la marche redressée (vu sur le même film, avant et après). Pas corrigé.
+- **Jugé pour l'entrée (01/01/2027, soir)** : S03 au petit trot filmée dans le monde ouvert sur `09abb229`, pied avant à 12 cm, aucun jarret à l'envers (une quarantaine d'images sur 105 avant). S31 en montée bonne aussi, mais sa prise est moins sûre : un commit a changé dans la copie pendant le film. Pas refilmé depuis l'entrée des têtes et du lac : les vieux trajets ne se rejouent plus (les troupeaux tirés ont changé, et l'outil de film suit encore l'ancienne règle).
 - **Trois paires de pattes et plus : inchangées**, donc non corrigées. Un petit corps tiré à six pattes (3 kg) marche hanche à 60 % de sa hauteur, genou au-dessus de la hanche.
 - Un renflement reste au genou du corps 45, au pas.
 - Dalle et chapelet : mêmes mesures qu'avant, à plat et en pente. Leurs poses avaient été comparées au bit près sur la première version, pas sur celle-ci.
@@ -192,7 +296,7 @@ Détails : [bancs](creatures-bancs-et-planches.md).
 |---|---|
 | `TAUT_FROM`, `TAUT`, `FOLD_FROM`, `FOLD`, `LANDING_S`, `AIRBORNE_HIPS`, `HEAD_YAW` | en tête de `rig.gd` |
 | Facteur d'appui, retard entre pattes, seuils de Froude, foulée | `gait.gd`, `advance` |
-| Hauteur de marche, appui le plus bref | `HIGHEST`, `LOWEST`, `BRIEFEST` de `gait.gd` et `gait.rs` |
+| Hauteur de marche, appui le plus bref | `HIGHEST`, `WALKING`, `UNHURRIED`, `LOWEST`, `BRIEFEST` de `gait.gd` et `gait.rs` |
 | Angle de la cuisse, canon couché | `THIGH_*`, `HOCK_LAID` de `rig.gd` et `legs.rs` |
 | Souplesse musculaire | `joint_drive.gd` (cinématique ; point de remplacement pour un modèle musculaire) |
 | Vitesses, saut, souffle | Rust : `tuning.rs`, `walker.rs` |

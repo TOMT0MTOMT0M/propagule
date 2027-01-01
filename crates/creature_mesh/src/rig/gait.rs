@@ -6,13 +6,23 @@
 use super::math::{clamp, ease, lerp, smoothstep, wrap, wrap_unit};
 use std::f64::consts::PI;
 
+#[cfg(test)]
+pub(super) mod before;
+
 pub const GRAVITY: f64 = 9.81;
 
 /// Hauteur des hanches en marche, en part de la hauteur debout. Nos angles au repos sont ceux d'un
 /// mi-appui en marche lente (`anatomie-mammiferes`, § 2) : une bête qui marche ne s'accroupit pas.
-/// Le plus bas ne sert qu'à gagner de la portée, lancée. Les deux valeurs sont estimées.
+/// Le plus bas ne sert qu'à gagner de la portée, lancée. Les trois valeurs sont estimées.
 const HIGHEST: f64 = 0.97;
 const LOWEST: f64 = 0.86;
+/// Plancher d'un quadrupède au pas et au trot : en pente, la foulée raccourcit (décision 325).
+const WALKING: f64 = 0.927;
+/// Il cède pour que la cadence reste sous cette part de celle du passage au galop : au-delà, la bête
+/// trottinerait. Estimé.
+const UNHURRIED: f64 = 0.85;
+/// Nombre de Froude sous lequel un corps est à l'arrêt : aucune foulée à faire, rien à céder.
+const STILL: f64 = 0.001;
 /// Cadence au passage du trot au galop : 4,19 M^-0,15 par seconde (Heglund et Taylor 1988, dans
 /// `science-du-vivant`). Au galop elle ne monte presque plus : c'est la foulée qui s'allonge.
 const PASSAGE: [f64; 2] = [4.19, -0.15];
@@ -54,12 +64,24 @@ impl Span {
     }
 
     /// Hauteur la plus basse admise, en part de celle debout. Une colonne reste tendue, mais descend
-    /// s'il le faut pour garder presque tout le chemin que veut la loi, `path`.
-    fn floor(self, froude: f64, grade: f64, centred: f64, path: f64) -> f64 {
+    /// s'il le faut pour garder presque tout le chemin que veut la loi, `path`. `tall`, pour un corps
+    /// redressé : la hauteur où une patte qui marche reste, et le chemin d'une cadence tranquille, pour
+    /// lequel seul elle descend.
+    fn floor(
+        self,
+        froude: f64,
+        grade: f64,
+        centred: f64,
+        path: f64,
+        tall: Option<(f64, f64)>,
+    ) -> f64 {
         let slack = self.column * (1.0 - smoothstep(0.25, 0.9, froude));
         let slack = slack * (1.0 - smoothstep(0.0, 0.2, grade));
         let enough = self.low(COLUMN_PATH * path, grade, centred);
-        lerp(LOWEST, HIGHEST, slack).min(enough.max(LOWEST))
+        let column = lerp(LOWEST, HIGHEST, slack).min(enough.max(LOWEST));
+        tall.map_or(column, |(stand, calm)| {
+            column.max(stand.min(self.low(calm, grade, centred)))
+        })
     }
 
     /// Hauteur, en part de celle debout, qui laisse faire ce chemin.
@@ -119,6 +141,9 @@ pub struct Gait {
     pub centred: f64,
     /// Aucun : pattes étalées ou trois paires et plus, qui gardent leur loi.
     fit: Option<Fit>,
+    /// Marche redressée demandée (décision 325). Faux : la loi d'avant, celle du joueur, au bit près. Ne se lit
+    /// que par [`Self::is_upright`].
+    pub(super) tall: bool,
 }
 
 impl Gait {
@@ -143,6 +168,7 @@ impl Gait {
             grade: 0.0,
             centred: 0.0,
             fit: None,
+            tall: false,
         }
     }
 
@@ -156,6 +182,21 @@ impl Gait {
             self.low = HIGHEST;
         }
         self
+    }
+
+    /// Marche redressée, pour de bon : quatre pattes dressées seulement. Un bipède, une patte étalée ou trois
+    /// paires gardent la loi d'avant, à l'arrêt compris.
+    pub(super) fn is_upright(&self) -> bool {
+        self.tall && self.pairs == 2 && self.fit.is_some()
+    }
+
+    /// Part de ses règles qui vaut à cette allure : tout au pas et au trot, rien lancé (Froude 2).
+    pub(super) fn upright(&self) -> f64 {
+        if self.is_upright() {
+            1.0 - smoothstep(1.0, 2.0, self.froude)
+        } else {
+            0.0
+        }
     }
 
     pub(super) fn is_fitted(&self) -> bool {
@@ -226,7 +267,13 @@ impl Gait {
             .map_or(law, |fit| law.max(speed / Self::passage(fit.mass)));
         self.centred = lerp(self.centred, smoothstep(0.005, 0.08, froude), blend);
         let (grade, centred, path) = (self.grade, self.centred, law * duty);
-        let floor = |span: Span| span.floor(froude, grade, centred, path);
+        // Lancé (Froude 2), rien ne change : `stand` vaut `LOWEST` tout juste, sous tout autre plancher.
+        let tall = self.fit.filter(|_| self.is_upright()).map(|fit| {
+            let stand = lerp(LOWEST, WALKING, 1.0 - smoothstep(1.0, 2.0, froude));
+            let calm = speed * duty / (UNHURRIED * Self::passage(fit.mass));
+            (stand, calm)
+        });
+        let floor = |span: Span| span.floor(froude, grade, centred, path, tall);
         let most = self.fit.map(|fit| {
             let [rear, front] = fit
                 .spans
@@ -263,7 +310,10 @@ impl Gait {
         // Bornée par ce que la patte atteint.
         if let (Some(most), Some(fit)) = (most, self.fit) {
             self.stride = wish.min(most / self.duty);
-            let travel = self.stride * self.duty;
+            let mut travel = self.stride * self.duty;
+            if self.is_upright() {
+                travel *= smoothstep(0.0, STILL, froude);
+            }
             let low = fit
                 .spans
                 .map(|span| span.low(travel, self.grade, self.centred));

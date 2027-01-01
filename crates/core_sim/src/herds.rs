@@ -104,7 +104,11 @@ pub struct Player {
     pub noise_mm: i32,
     pub wounded: bool,
     pub sheltered: bool,
+    /// À la nage, ou dans plus de `HUNTER_DEPTH` d'eau : hors d'atteinte de toutes, sauf des plus fortes.
     pub in_water: bool,
+    /// L'eau où il est, en millimètres ; nulle en vol. Une bête courte sur pattes ne l'y suit pas plus loin
+    /// que `way::rush_mm`.
+    pub water_mm: i32,
     pub night: bool,
     pub young: bool,
     /// La bête qu'il vient d'attaquer.
@@ -124,6 +128,7 @@ impl Default for Player {
             wounded: false,
             sheltered: false,
             in_water: false,
+            water_mm: 0,
             night: false,
             young: false,
             struck: None,
@@ -224,6 +229,15 @@ struct Kind {
     gap: i32,
     trust: i32,
     build: Option<Build>,
+}
+
+impl Kind {
+    /// Le joueur est dans une eau où cette bête ne vient pas le frapper : elle ne l'attaque pas, et il ne peut
+    /// pas la mordre (spec 026, règles 11, 20 et 25). Rien n'arrête les plus fortes.
+    fn is_out_of_reach(&self, player: &Player) -> bool {
+        let deep = |build: Build| player.water_mm > way::rush_mm(build.leg);
+        self.gap <= 1 && (player.in_water || self.build.is_some_and(deep))
+    }
 }
 
 /// Les groupes autour du joueur.
@@ -380,6 +394,13 @@ impl Herds {
             herd.served(id, Some(grip_no));
         }
         Some(grip_no)
+    }
+
+    /// Dans l'eau où il est, ce joueur et une bête de cette espèce peuvent-ils s'atteindre ? Sinon, elle ne
+    /// l'attaque pas, et sa morsure sur elle manque. Faux pour une espèce inconnue ; le gîte n'est pas compté.
+    pub fn can_reach(&self, species: u32, player: &Player) -> bool {
+        let kind = self.kinds.get(species as usize);
+        kind.is_some_and(|kind| !kind.is_out_of_reach(player))
     }
 
     /// Les prises sur une carcasse finies à ce pas, refus compris ; le pas suivant les remplace. Seul
@@ -684,7 +705,13 @@ impl Herds {
         let jaws: Vec<Shape> = (bodies.iter().filter(bitten_from))
             .map(Body::shape)
             .collect();
-        let bites = self.hunt.snap(delta, self.day, &jaws, &near);
+        // Ni une bête qui ne peut pas le suivre dans l'eau où il est.
+        let kinds = &self.kinds;
+        let may = |by: u32, on: &Quarry| {
+            let out = |player: &Player| kinds[on.species as usize].is_out_of_reach(player);
+            !player_of(players, by).is_some_and(out)
+        };
+        let bites = (self.hunt).snap_where(delta, self.day, &jaws, &near, may);
         // Les prises en cours : une fois par pas, et nulle part ailleurs.
         self.hunt.pull(delta, &self.shapes);
         self.ends = self.hunt.take_ends();

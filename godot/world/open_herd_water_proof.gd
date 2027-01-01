@@ -85,8 +85,6 @@ var _mark := Vector2.ZERO
 var _still := 0.0
 var _stuck := 0.0
 var _deepest := 0.0
-## Comme `OpenLife._stood_in`.
-var _stood_in := 0.0
 ## La vie le croit en l'air (`_leaps`).
 var _lifted := false
 
@@ -259,12 +257,11 @@ func _tell_life() -> void:
 	var able := _hero.motor
 	var aloft: bool = _lifted or able.air == Creature.Motor.Air.FLIGHT
 	var deep := _scene.depth_at(able.position)
-	_stood_in = OpenLife.water_kept(deep, _stood_in, aloft, able.flying)
 	var senses := {
 		"player": _herds._to_world(able.position),
 		"speed": able.speed,
 		"airborne": aloft,
-		"depth": _stood_in,
+		"depth": deep,
 		"swimming": able.swimming,
 		"under": able.under,
 	}
@@ -372,9 +369,6 @@ func _leaps() -> void:
 	_lifted = false
 	var words := "told aloft from there, it stays out of reach, %d frames of %d" % [told, aloft]
 	_check(words, told == aloft)
-	var flown := OpenLife.water_kept(2.0, 2.0, true, true)
-	var over := OpenLife.water_kept(2.0, 0.0, true, false)
-	_check("water flown or leapt over is none", flown == 0.0 and over == 0.0)
 
 
 ## Attendue au bord d'un lac, la terre barrée d'arbres, une bête n'apparaît pas dans l'eau. Les
@@ -488,8 +482,8 @@ func _hunted(species: int, refuge: Vector2) -> Dictionary:
 	return out
 
 
-## Le joueur a de l'eau au genou : trop pour la patte d'une petite chasseuse, pas assez pour un
-## refuge. Elle le guette ou longe la rive, sans courir sur place ni entrer plus loin que sa patte.
+## Le joueur a de l'eau au genou, pas assez pour un refuge devant une grande. Elle y entre si elle y a
+## pied ; trop courte sur pattes, elle renonce. Jamais de course sur place, ni plus loin que sa patte.
 func _prowls(species: int) -> void:
 	_still = 0.0
 	_stuck = 0.0
@@ -511,6 +505,9 @@ func _prowls(species: int) -> void:
 	)
 	var stays: bool = chase.began and chase.there and _stuck < 3.0
 	_check("a hunter at the edge: %s, %s" % [words, chase], stays and _deepest <= leg)
+	var follows: bool = _herds._sim.call("can_reach", species)
+	words = "she hunts on only if she can follow there: %s" % follows
+	_check(words, chase.began and (follows or not chase.after))
 
 
 ## Ce que fait la chasseuse à cette image : l'eau où elle entre, et le temps qu'elle court sans

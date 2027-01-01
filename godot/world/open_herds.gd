@@ -1,4 +1,4 @@
-extends Node3D
+extends "res://world/herd_floor.gd"
 ## Les bêtes du monde ouvert, à l'écran. Les règles (`HerdSim`, en Rust) disent lesquelles vivent
 ## autour du joueur et ce que chacune veut : un cap, une allure de 0 à 1, une posture, un regard.
 ## Ici, le corps suit cette intention par son `Walker`, sur le sol vu, et rend sa place réelle.
@@ -11,6 +11,9 @@ extends Node3D
 
 ## Un coup vient d'atteindre le joueur, une fois par coup. Ce qu'il coûte est à la règle.
 signal struck(species: int, id: int)
+## Une morsure du joueur vient de finir, une fois chacune, avant que les corps bougent. `outcome` :
+## 0 manquée, 1 glisse, 2 blesse, 3 tue, 4 la bête se débat ; `id` : -1 si rien n'est touché.
+signal bitten(outcome: int, species: int, id: int)
 
 ## Ce que rend `recalled` : rien à relire, relu, abîmé, d'un jeu plus récent, ou relu sauf `worn`.
 enum { NOTHING, READ, DAMAGED, NEWER, WORN }
@@ -19,12 +22,12 @@ enum { UNKNOWN, DRAWN, KEPT, REPLACED, OUT_OF_REACH }
 
 const Creature := preload("res://locomotion/creature.gd")
 const HerdStance := preload("res://world/herd_stance.gd")
+const HerdTable := preload("res://world/herd_table.gd")
 const LivingSkin := preload("res://creature/scripts/living_skin.gd")
 const Looks := preload("res://creature/scripts/skin_presets.gd")
 const OpenBodies := preload("res://world/open_bodies.gd")
-const OpenGround := preload("res://world/open_ground.gd")
 const OpenLakes := preload("res://world/open_lakes.gd")
-const OpenLand := preload("res://world/open_land.gd")
+const OpenLyingBodies := preload("res://world/open_lying_bodies.gd")
 const OpenTrunks := preload("res://world/open_trunks.gd")
 const Rebase := preload("res://world/rebase.gd")
 const HerdVoices := preload("res://audio/voice/herd_voices.gd")
@@ -40,6 +43,15 @@ const FARTHEST := 600.0
 const LEAP := 30.0
 ## Secondes entre deux demandes d'espèces.
 const ASK_EVERY := 1.0
+## Numéro du joueur pour la règle (`core_sim::herds::PLAYER`).
+const PLAYER := 0xFFFFFFFF
+## Issues d'une morsure que le corps mordu montre : blessée, et elle se débat (`bitten`).
+const WINCES: Array[int] = [2, 4]
+## Ce que l'image lit d'une carcasse ; le reste va tel quel à qui le demande (`carcass`). Ni place
+## ni cap : la fiche les a.
+const LAID: Array[String] = ["day", "side", "seed"]
+## Une morte se pose avant une vivante qui n'est pas plus près qu'elle de tant (m).
+const BEFORE := 5.0
 const STEP_MM := int(OpenGround.STEP) * 1000
 ## Posture que rend `HerdSim.step`.
 const GRAZE := 0
@@ -49,11 +61,6 @@ const RUSHING: Array[int] = [3, 5, 6]
 const PRESSING: Array[int] = [5, 6]
 ## Une prise d'herbe, puis la suivante un peu plus loin : bouchées avant de changer de touffe.
 const MOUTHFULS := 2
-## Le sol qui porte s'arrête à une centaine de mètres du joueur : au-delà, on pose une dalle de plus
-## sous chaque bête, avec cette marge autour d'elle (m).
-const MARGIN := 3.0
-const TILE := OpenGround.TILE
-const PER_ANCHOR: int = OpenGround.PER_STEP[OpenGround.FINE] * OpenGround.SPLIT
 ## Après la pose d'une bête, repos de tant de fois ce qu'elle a coûté : une ailée prend 130 ms, et
 ## un groupe entier posé d'affilée gelait l'image une seconde.
 const REST := 4.0
@@ -94,6 +101,14 @@ class Beast:
 	var stance: HerdStance
 	## Sa dernière fiche (`HerdSim.step`).
 	var told := {}
+	## Elle tombe ou gît : plus rien ne la mène, et son corps ne resservira pas à une vivante.
+	var dead := false
+	## Le jour de cette mort : revenue, puis tuée encore, elle a le même numéro et un autre corps.
+	var day := 0
+	## Morte que le pont n'a pas su coucher : son corps se tiendrait debout, on ne le montre pas.
+	var shapeless := false
+	## Le pont a refusé de la coucher sous les yeux du joueur : on ne le lui redemande pas.
+	var refused := false
 
 	func swallow(step: StringName, _at: Vector3) -> void:
 		eaten += int(step == &"swallow" or step == &"miss")
@@ -121,6 +136,8 @@ var steps: HerdSteps
 var lakes: OpenLakes
 ## Une image de règles que personne ne voit (`open_night.gd`) : ni son, ni bête nouvelle.
 var hushed := false
+## Le bruit des coups et des chutes (`bite_sound.gd`), pris au monde ; nul : muet.
+var bites: Node
 ## L'eau que les bêtes remuent (`landscape/water_stir.gd`), posée avant `open` ; nul : sans ondes.
 var stir: Node3D
 ## Les arbres et les bois couchés, qui arrêtent une bête comme le joueur ; nul : elle les traverse.
@@ -128,15 +145,11 @@ var trunks: OpenTrunks
 ## L'allure choisie pour cette vie (0 calme, 1 vive, 2 rude), posée avant `open`.
 var temper := 1
 
-var _land: OpenLand
 var _hero: Creature
 var _sim: RefCounted
 ## Numéro d'espèce -> `Kind`, et numéro de bête -> `Beast`.
 var _kinds := {}
 var _beasts := {}
-## Dalles de collision posées ici : numéro de dalle dans le monde -> corps ; et celles à reprendre.
-var _slabs := {}
-var _spare: Array[StaticBody3D] = []
 var _since_ask := ASK_EVERY
 ## L'image de la dernière recherche d'une place parmi les bois : une seule par image, toutes bêtes
 ## confondues.
@@ -148,8 +161,22 @@ var _set_frame := -2
 var _hero_was := Vector2.INF
 ## Le joueur est couché à la halte (`open_life.gd`, `now.camping`).
 var _hero_lies := false
+## Les carcasses que tient la règle, telles qu'elle les dit (`HerdSim.carcasses`), par numéro de
+## bête : à lire, jamais à changer.
+var _dead := {}
+## Le compteur de la règle quand `_dead` a été lu (`HerdSim.flesh_count`) ; -1 : à lire.
+var _dead_count := -1
+## Celles qui mangent une carcasse (spec 054, D2).
+var _table := HerdTable.new()
 var _voices: HerdVoices
-var _bodies: OpenBodies
+var _bodies: OpenLyingBodies
+
+
+func _ready() -> void:
+	# Le monde a ses sons avant ses bêtes ; un banc n'en a pas.
+	var sound: Variant = get_parent().get("_sound")
+	if sound != null:
+		bites = sound.get("bites")
 
 
 ## `country` : le pays de la partie (`CountrySim`), déjà ouvert, où la règle lit la graine, le jour
@@ -167,7 +194,8 @@ func open(
 ) -> void:
 	_land = land
 	_hero = hero
-	_bodies = OpenBodies.new(land)
+	_bodies = OpenLyingBodies.new(land)
+	_forget_dead()
 	_voices = HerdVoices.new()
 	add_child(_voices)
 	_voices.setup(world_seed)
@@ -189,6 +217,9 @@ func open(
 	if not _sim.call("open", land.ground.source, country, site, recipe, is_peaceful(), known):
 		push_warning("HERDS: no fauna for this world")
 		_sim = null
+	elif _sim.has_method("set_deadly") and _sim.has_method("carcasses"):
+		# Sans carcasses à lire, une bête tuée n'aurait ni flanc ni jour.
+		_sim.call("set_deadly", true)
 
 
 ## Ce monde a des bêtes : ni `--no-herds`, ni un pont sans elles.
@@ -292,11 +323,15 @@ func follow(delta: float) -> void:
 				continue
 			kind.ready = true
 			_sim.call("embody", species)
+			# Sa chair et sa gueule : sans elles, ses mortes ne se mangent pas et elle n'en mange pas.
+			if _sim.has_method("set_body"):
+				if not _sim.call("set_body", species, kind.first.body):
+					push_warning("HERDS: species %d leaves nothing to eat" % species)
 			_voices.species(species, kind.entry)
 			print("HERDS: species %d ready" % species)
 	for id: int in _beasts:
 		var beast: Beast = _beasts[id]
-		if beast.placed:
+		if beast.placed and not beast.dead and not _is_down(beast.told):
 			var motor := beast.body.motor
 			_sim.call("moved", id, _to_world(motor.position), motor.heading, motor.speed)
 	# Couchée dehors, elle ne fait pas plus de bruit que tapie.
@@ -309,8 +344,62 @@ func follow(delta: float) -> void:
 	worst = maxi(worst, spent)
 	if witness.is_valid():
 		witness.call(orders)
+	_tell_bites()
 	_obey(orders, delta)
 	_speak(orders, delta)
+
+
+# --- Mordre (spec 026) ---
+
+
+## La gueule du joueur est prête. À lire avant de finir son répit (`WildSim.provoke`).
+func can_bite() -> bool:
+	return _sim != null and _sim.has_method("can_bite") and _sim.call("can_bite")
+
+
+## Le joueur mord. Vrai si sa gueule s'ouvre ; l'issue vient par `bitten`.
+func bite() -> bool:
+	return can_bite() and _sim.call("bite")
+
+
+## La bête vivante devant la gueule du joueur, la plus proche à `within` mètres au plus de son
+## museau ; -1 : aucune. Pour l'invite et le geste seulement : la règle tranche au contact.
+func nearest_ahead(within: float) -> int:
+	if _bodies == null or off:
+		return -1
+	var alive := {}
+	for id: int in _beasts:
+		var beast: Beast = _beasts[id]
+		if beast.placed and not beast.unseen and not _is_down(beast.told):
+			alive[id] = beast
+	return _bodies.ahead_of(_hero, alive, within)
+
+
+## La carcasse de cette bête telle que la règle la dit, à ne pas modifier ; vide sans elle.
+func carcass(id: int) -> Dictionary:
+	return _dead.get(id, {})
+
+
+## Son corps, qui tombe ou gît (`Creature.feeding_point`) ; nul si aucun ne se voit.
+func lying_body(id: int) -> Creature:
+	var beast: Beast = _beasts.get(id)
+	return beast.body if beast != null and beast.dead and not beast.unseen else null
+
+
+## Les morsures finies à ce pas. Les lire les retire au pont : tout ce qui les attend part d'ici.
+func _tell_bites() -> void:
+	if not _sim.has_method("bites"):
+		return
+	for one: Dictionary in _sim.call("bites"):
+		# Sans auteur, elle n'est à personne : surtout pas au joueur.
+		var by: int = one.get("by", -1)
+		_voices.bitten(by, one["on"], one["outcome"])
+		if by == PLAYER:
+			var hurt: Beast = _beasts.get(one["on"])
+			var shown := hurt != null and hurt.placed and not hurt.unseen
+			if shown and not _is_down(hurt.told) and one["outcome"] in WINCES:
+				HerdStance.flinch(hurt.body, _hero.motor.position)
+			bitten.emit(one["outcome"], one["species"], one["on"])
 
 
 ## Les voix des bêtes posées, entendues de la caméra (`docs/son/voix-des-troupeaux.md`).
@@ -342,10 +431,7 @@ func recentre(by: Vector2i) -> void:
 	_hero_was -= Vector2(shift.x, shift.z)
 	_voices.moved(shift)
 	steps.moved(shift)
-	for slab: StaticBody3D in _slabs.values():
-		slab.position -= shift
-		# La collision doit suivre avant le premier rayon de cette image.
-		slab.force_update_transform()
+	_shift_slabs(shift)
 	for id: int in _beasts.keys():
 		var beast: Beast = _beasts[id]
 		if not beast.placed:
@@ -373,6 +459,7 @@ func clear() -> void:
 	if _sim != null:
 		_sim.call("arrive")
 	_lay_slabs([])
+	_forget_dead()
 	for id: int in _beasts.keys():
 		_drop(id)
 
@@ -387,6 +474,7 @@ func _exit_tree() -> void:
 
 func _drop(id: int) -> void:
 	steps.forget(id)
+	_table.forget(id)
 	var body: Creature = _beasts[id].body
 	if stir != null:
 		stir.remove_body(body)
@@ -397,80 +485,6 @@ func _drop(id: int) -> void:
 	else:
 		body.free()
 	_beasts.erase(id)
-
-
-# --- Le sol sous les bêtes lointaines ---
-
-
-## Pose les dalles qui manquent sous ces places, une par image, et reprend celles qui ne portent
-## plus personne. Les hauteurs sont celles du sol déjà là, donc celles des règles.
-func _lay_slabs(places: Array[Vector2]) -> void:
-	var needed := {}
-	for at in places:
-		for index in _tiles_of(at):
-			if not _land.ground.bears(_middle_of(index)):
-				needed[index] = true
-	for index: Vector2i in _slabs.keys():
-		if not needed.has(index):
-			_spare.append(_slabs[index])
-			_slabs[index].position.y = -2.0e4
-			_slabs.erase(index)
-	for index: Vector2i in needed:
-		if not _slabs.has(index) and _lay_slab(index):
-			return
-
-
-func _lay_slab(index: Vector2i) -> bool:
-	var parent := Vector2i((Vector2(index) / OpenGround.SPLIT).floor())
-	var chunk: Dictionary = _land.ground.chunks[OpenGround.FINE].get(parent, {})
-	if not chunk.has("heights"):
-		return false
-	var slab: StaticBody3D = _spare.pop_back() if not _spare.is_empty() else _new_slab()
-	var first := (index - parent * OpenGround.SPLIT) * (OpenGround.SLAB_POINTS - 1)
-	var field: HeightMapShape3D = (slab.get_child(0) as CollisionShape3D).shape
-	field.map_data = _land.ground.source.call("slab", chunk["heights"], first.x, first.y)
-	var middle := _middle_of(index)
-	slab.position = Vector3(middle.x, 0.0, middle.y)
-	slab.force_update_transform()
-	_slabs[index] = slab
-	return true
-
-
-## Comme celles de `open_ground.gd`.
-func _new_slab() -> StaticBody3D:
-	var slab := StaticBody3D.new()
-	var holder := CollisionShape3D.new()
-	var field := HeightMapShape3D.new()
-	field.map_width = OpenGround.SLAB_POINTS
-	field.map_depth = OpenGround.SLAB_POINTS
-	holder.shape = field
-	slab.add_child(holder)
-	slab.scale = Vector3.ONE * OpenGround.PITCH[OpenGround.FINE]
-	add_child(slab)
-	return slab
-
-
-## Dalles que touche une bête à cette place.
-func _tiles_of(at: Vector2) -> Array[Vector2i]:
-	var found: Array[Vector2i] = []
-	for side: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
-		var index: Vector2i = (
-			Vector2i(((at + side * MARGIN) / TILE).floor()) + _land.ground.anchor * PER_ANCHOR
-		)
-		if not index in found:
-			found.append(index)
-	return found
-
-
-func _middle_of(index: Vector2i) -> Vector2:
-	return (Vector2(index - _land.ground.anchor * PER_ANCHOR) + Vector2.ONE * 0.5) * TILE
-
-
-func _bears(at: Vector2) -> bool:
-	for index in _tiles_of(at):
-		if not _slabs.has(index) and not _land.ground.bears(_middle_of(index)):
-			return false
-	return true
 
 
 # --- Naître ---
@@ -534,7 +548,7 @@ func _grow_kind(species: int) -> void:
 	kind.first = _grow(kind)
 	print(
 		(
-			"HERDS: species %d, %s, seed %d, %s, %s, %d legs, %.0f kg, %s, in %.1f ms"
+			"HERDS: species %d, %s, seed %d, %s, %s, %d legs, %.0f kg, %s, stands_tall %s, in %.1f ms"
 			% [
 				species,
 				ORIGINS[origin],
@@ -544,6 +558,8 @@ func _grow_kind(species: int) -> void:
 				kind.entry["legs"],
 				kind.entry["mass_g"] / 1000.0,
 				kind.entry["cover"],
+				# `absent` : la fiche a perdu sa marche, et la bête garderait la loi d'avant sans rien dire.
+				kind.entry.get("stands_tall", "absent"),
 				(Time.get_ticks_usec() - from) / 1000.0
 			]
 		)
@@ -553,6 +569,9 @@ func _grow_kind(species: int) -> void:
 func _grow(kind: Kind) -> Creature:
 	var body := Creature.new()
 	body.species_seed = kind.entry["seed"]
+	# La règle le dit, par le bâti ; un pont d'avant ne le dit pas.
+	body.stands_tall = kind.entry.get("stands_tall", false)
+	body.links_hocks = true
 	body.grow(kind.entry["recipe"], kind.look)
 	return body
 
@@ -579,23 +598,31 @@ func _place(body: Creature, at: Vector2, heading: float) -> void:
 func _may_appear(body: Creature, at: Vector2, frame: OpenBodies.Frame = null) -> bool:
 	if not _bears(at) or not _bodies.is_free(_hero, body, at, frame):
 		return false
-	if at_once > 0.0:
-		return true
+	return at_once > 0.0 or not _is_watched(body, at)
+
+
+## Le joueur verrait ce corps apparaître, ou disparaître, à cette place.
+func _is_watched(body: Creature, at: Vector2) -> bool:
 	var eye := get_viewport().get_camera_3d()
 	var middle := Vector3(at.x, _land.ground.height(at.x, at.y) + body.plan.hip_height, at.y)
 	if eye.global_position.distance_to(middle) > UNNOTICED:
-		return true
+		return false
 	var reach := 3.0 * body.plan.hip_height + 1.0
-	return eye.get_frustum().any(func(side: Plane) -> bool: return side.distance_to(middle) > reach)
+	return not eye.get_frustum().any(
+		func(side: Plane) -> bool: return side.distance_to(middle) > reach
+	)
 
 
 ## Où faire apparaître cette bête attendue en `at`, tout près et hors de tout bois. `INF`
-## si elle ne peut pas se montrer maintenant.
+## si elle ne peut pas se montrer maintenant. Une morte est là où la règle l'a mise, même contre un
+## bois, et se montre dès que son corps est prêt, même sous les yeux du joueur ou sous ses pieds.
 func _place_to_appear(beast: Beast, at: Vector2, heading: float) -> Vector2:
 	var body := beast.body
 	beast.wooded = false
 	if beast.frame == null:
 		beast.frame = OpenBodies.measure(body)
+	if _is_down(beast.told):
+		return at if _bears(at) else Vector2.INF
 	if not _may_appear(body, at, beast.frame):
 		return Vector2.INF
 	if trunks == null:
@@ -620,19 +647,39 @@ func _obey(orders: Array[Dictionary], delta: float) -> void:
 	var asleep := _beasts.duplicate()
 	var places: Array[Vector2] = []
 	var waiting: Array[Dictionary] = []
+	_read_dead(orders)
 	for order in orders:
 		var id: int = order["id"]
 		asleep.erase(id)
 		var beast: Beast = _beasts.get(id)
+		if beast != null and beast.placed and not _suits(beast, order):
+			if beast.dead or not _fell(beast, order):
+				if _holds(beast, order):
+					beast.told = order
+					_stand(beast, delta)
+					# Le sol où elle doit tomber, s'il manquait.
+					places.append_array([beast.body.motor.position, _to_local(order["at"])])
+					continue
+				# Un corps neuf : elle est revenue, ou personne ne l'a vue mourir.
+				_drop(id)
+				beast = null
 		if beast != null and beast.placed:
 			beast.told = order
-			_drive(beast, order, delta)
-			places.append(beast.body.motor.position)
+			if beast.dead:
+				_rest_on(beast, delta)
+			else:
+				_drive(beast, order, delta)
+			if beast.unseen and not beast.dead:
+				_table.follow_unseen(_sim, order, delta)
+			# Une fois couchée, elle n'a plus besoin du sol qui porte.
+			if not beast.dead or not beast.body.is_settled():
+				places.append(beast.body.motor.position)
 			continue
 		if beast != null:
 			beast.told = order
 		waiting.append(order)
 		places.append(_to_local(order["at"]))
+		_table.follow_unseen(_sim, order, delta)
 	for id: int in asleep:
 		_drop(id)
 	if not waiting.is_empty() and not hushed:
@@ -650,6 +697,7 @@ func _bring(waiting: Array[Dictionary]) -> void:
 		var at := _to_local(order["at"])
 		var seen := eye.is_position_in_frustum(Vector3(at.x, _land.ground.height(at.x, at.y), at.y))
 		rank[order["id"]] = at.distance_to(hero) + (0.0 if seen else FARTHEST)
+		rank[order["id"]] -= BEFORE if _is_down(order) else 0.0
 	waiting.sort_custom(
 		func(a: Dictionary, b: Dictionary) -> bool: return rank[a["id"]] < rank[b["id"]]
 	)
@@ -687,11 +735,15 @@ func _settle(beast: Beast, order: Dictionary, at: Vector2) -> void:
 	var from := Time.get_ticks_usec()
 	beast.placed = true
 	_place(beast.body, at, order["heading"])
-	steps.watch(order["id"], beast.body)
-	if stir != null:
-		stir.add_body(beast.body)
-	beast.stance.fit(beast.body)
-	beast.body.fed.connect(beast.swallow)
+	if _is_down(order):
+		beast.body.lie_dead(order.get("side", 1), order["seed"])
+		_give_up(beast, order)
+	else:
+		steps.watch(order["id"], beast.body)
+		if stir != null:
+			stir.add_body(beast.body)
+		beast.stance.fit(beast.body)
+		beast.body.fed.connect(beast.swallow)
 	beast.downy = _kinds[order["species"]].entry["cover"] == "down"
 	var took := (Time.get_ticks_usec() - from) / 1.0e6
 	_rest = took * 1.0e6
@@ -749,6 +801,7 @@ func _drive(beast: Beast, order: Dictionary, delta: float) -> void:
 	body.water_level = level if deep > WET else -INF
 	body.bed_level = bed
 	beast.stance.take(body, order["posture"], _hero, delta)
+	_table.follow(_sim, order, body, _laid_on, delta)
 	body.set_night(night)
 	if trunks != null:
 		var posture: int = order["posture"]
@@ -758,6 +811,12 @@ func _drive(beast: Beast, order: Dictionary, delta: float) -> void:
 		trunks.lead(body, delta, posture in RUSHING, prey)
 	body.advance(delta)
 	beast.stance.show(body)
+
+
+## Le corps couché de cette mort-là, s'il se voit.
+func _laid_on(id: int, day: int) -> Creature:
+	var body := lying_body(id)
+	return body if body != null and _beasts[id].day == day else null
 
 
 ## Un pas de bête cachée ; elle ne s'approche pas du joueur pour l'attaquer.
@@ -810,6 +869,120 @@ func _graze(beast: Beast, hungry: bool) -> void:
 		var near := Vector3(spot.x, _land.ground.height(spot.x, spot.y), spot.y)
 		beast.tuft = body.feed_spot(near)
 	body.feed(&"tendre", beast.tuft)
+
+
+# --- Mourir (spec 034) ---
+
+
+static func _is_down(order: Dictionary) -> bool:
+	return order.get("posture", GRAZE) == HerdStance.DOWN
+
+
+## Son corps est celui que dit la fiche : vivant, ou mort de cette mort-là.
+func _suits(beast: Beast, order: Dictionary) -> bool:
+	if not _is_down(order):
+		return not beast.dead
+	return beast.dead and beast.day == order.get("day", 0)
+
+
+## Met dans la fiche de chaque morte ce que sa carcasse en dit. Sans carcasse connue, la fiche
+## suffit : la règle y met déjà la place et le cap ; elle se couche sur le flanc droit.
+func _read_dead(orders: Array[Dictionary]) -> void:
+	var down := orders.filter(_is_down)
+	if down.is_empty():
+		_forget_dead()
+		return
+	# Un pont d'avant cette règle ne les rend pas ; sans compteur, on les relit à chaque image.
+	if _sim.has_method("carcasses"):
+		var count: int = _sim.call("flesh_count") if _sim.has_method("flesh_count") else -1
+		if count < 0 or count != _dead_count:
+			_dead_count = count
+			_dead.clear()
+			for one: Dictionary in _sim.call("carcasses"):
+				_dead[one["id"]] = one
+	for order: Dictionary in down:
+		var one: Dictionary = _dead.get(order["id"], {})
+		for key in LAID:
+			if one.has(key):
+				order[key] = one[key]
+
+
+func _forget_dead() -> void:
+	_dead.clear()
+	_dead_count = -1
+
+
+## Morte, mais pas encore couchée : tant que le joueur la verrait disparaître, elle reste là.
+func _holds(beast: Beast, order: Dictionary) -> bool:
+	if beast.dead or beast.unseen or not _is_down(order):
+		return false
+	return _is_watched(beast.body, beast.body.motor.position)
+
+
+## Une image d'une bête tenue là : debout, sans ordre ni regard.
+func _stand(beast: Beast, delta: float) -> void:
+	var body := beast.body
+	body.wish = Vector2.ZERO
+	body.wish_speed = 0.0
+	body.rig.look_target = Vector3.INF
+	if _bears(body.motor.position):
+		body.advance(delta)
+
+
+## Tuée sous nos yeux : elle tombe, de la pose qu'elle a, et finit à la place de sa carcasse. Faux
+## si rien ne s'en voit, si le sol n'y porte pas ou si le pont refuse ce corps.
+func _fell(beast: Beast, order: Dictionary) -> bool:
+	var at := _to_local(order["at"])
+	if beast.unseen or beast.refused or not _bears(at):
+		return false
+	var body := beast.body
+	var glide := body.motor.speed
+	# Le cap de la carcasse : elle se retrouvera comme elle est tombée.
+	body.motor.heading = order["heading"]
+	var rest := Vector3(at.x, _land.ground.height(at.x, at.y), at.y)
+	body.die(order.get("side", 1), rest, order["seed"])
+	if body.lying_frame().is_empty():
+		beast.refused = true
+		push_warning("HERDS: the bridge cannot lay beast %d down" % order["id"])
+		return false
+	# Ses os ont leurs places du monde : ne change que le point d'où on les compte.
+	body.motor.position = at
+	_give_up(beast, order)
+	if bites != null and not hushed:
+		var ground: String = steps._surface.call(rest)
+		var after := HerdStance.lands_in(body)
+		bites.call("fall", order["id"], body.motor.mass, ground, glide, rest, after)
+	return true
+
+
+## Plus d'ordre ni de regard, et plus de trace, d'onde ni de bois à chercher pour ce corps.
+func _give_up(beast: Beast, order: Dictionary) -> void:
+	var body := beast.body
+	beast.dead = true
+	beast.day = order.get("day", 0)
+	var laid := body.lying_frame()
+	beast.shapeless = laid.is_empty()
+	beast.frame = OpenLyingBodies.lay(laid, beast.frame)
+	beast.pushed = false
+	steps.forget(order["id"])
+	_table.forget(order["id"])
+	body.wish = Vector2.ZERO
+	body.wish_speed = 0.0
+	body.rig.look_target = Vector3.INF
+	# Morte en glissant, elle marquerait le sol tant qu'elle est là.
+	_land.trail.remove_body(body)
+	if stir != null:
+		stir.remove_body(body)
+	if trunks != null:
+		trunks.forget(body)
+
+
+## Une image d'une morte : sa chute, puis presque rien (`Creature.advance`).
+func _rest_on(beast: Beast, delta: float) -> void:
+	beast.downy = beast.downy and not LivingSkin.down_ready()
+	beast.unseen = beast.downy or beast.shapeless
+	beast.body.visible = not beast.unseen
+	beast.body.advance(delta)
 
 
 # --- Places : le monde en millimètres entiers, l'écran en mètres depuis l'origine ---

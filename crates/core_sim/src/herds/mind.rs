@@ -9,7 +9,7 @@ use crate::fauna::{react, Diet, Reaction, Scene, Temperament};
 use crate::hunt::{is_level, Hunt, Shape};
 use crate::shore::{Pressure, Temper};
 use crate::{Rng, Vec2, TICK_HZ};
-use std::f32::consts::PI;
+use std::f32::consts::{FRAC_PI_2, PI};
 
 pub mod feast;
 
@@ -72,6 +72,9 @@ mod tuning {
     pub const HELP: f32 = 15.0;
     /// Devant un joueur à l'abri, une menace dure tant, puis le groupe rentre chez lui.
     pub const SIEGE: f32 = 12.0;
+    /// L'eau ne met le joueur à l'abri de qui court déjà après lui qu'après tant de secondes de suite : un
+    /// trou ou une vague n'arrête rien.
+    pub const DIP: f32 = 0.5;
     /// Jeu laissé entre deux corps qui se touchent.
     pub const TOUCH: f32 = 0.3;
     /// Un cap où l'on n'avance pas s'évite, à tant de radians près, le temps de faire tant de
@@ -80,6 +83,12 @@ mod tuning {
     pub const SHUN_OVER: f32 = 20.0;
     pub const SHUN_FOR: (f32, f32) = (3.0, 12.0);
     pub const TRIES: u32 = 4;
+    /// Au large : en tant de secondes, n'avoir pas gagné tant de mètres vers son but, c'est buter sur une
+    /// paroi. On la longe sur tant de mètres, deux fois plus à chaque essai manqué, jusqu'à tant.
+    pub const SWUM_IN: f32 = 4.0;
+    pub const SWUM_LEAST: f32 = 0.6;
+    pub const TACK: f32 = 20.0;
+    pub const TACK_MOST: f32 = 160.0;
     /// Un but dont on ne s'approche plus, de tant de mètres au moins, s'abandonne : après tant de
     /// secondes pour un petit pas ; pour aller plus loin, le temps d'un détour de tant de mètres à
     /// son allure, et jamais moins que devant un obstacle (`TRIES` fois plus). La même place ne se
@@ -265,6 +274,7 @@ struct Mind {
     /// Son dernier cap mène à un sol qui la porte.
     firm: bool,
     check: f32,
+    swim: Swim,
     /// Caps où quelque chose d'invisible l'a arrêtée, et temps qui reste à les éviter.
     shunned: Vec<(f32, f32)>,
     tries: u32,
@@ -304,6 +314,20 @@ struct Mind {
     /// Le joueur est là où elle ne peut pas le charger, et le temps passé à l'y menacer.
     refuge: bool,
     besieged: f32,
+    /// Depuis combien de secondes de suite il est dans une eau où elle ne vient pas.
+    dipped: f32,
+}
+
+/// Le détour d'une bête au large, le long d'une paroi ([`Mind::swim_home`]).
+#[derive(Clone, Copy, Default)]
+struct Swim {
+    /// Longueur du détour en cours ou du dernier, en mètres ; son signe dit le côté. Nul : aucun.
+    tack: f32,
+    /// Le cap de ce détour et d'où il part, tant qu'il dure.
+    along: Option<(f32, V2)>,
+    /// Où elle était au dernier bilan, et le temps passé depuis.
+    mark: V2,
+    since: f32,
 }
 
 pub struct Herd {
@@ -411,6 +435,7 @@ impl Mind {
             lost: false,
             firm: true,
             check: 0.0,
+            swim: Swim::default(),
             shunned: Vec::new(),
             tries: 0,
             aim: None,
@@ -438,6 +463,7 @@ impl Mind {
             above: false,
             refuge: false,
             besieged: 0.0,
+            dipped: 0.0,
             rng,
         }
     }
@@ -475,6 +501,12 @@ impl Mind {
         self.struck > 0.0 && self.struck_by == id
     }
 
+    /// L'eau le met-elle à l'abri d'elle ? Lancée après lui, pas avant [`DIP`].
+    fn is_held_by_water(&self, kind: &Kind, id: u32, player: &Player) -> bool {
+        let runs = self.pressing > 0.0 && self.foe_id == id;
+        kind.is_out_of_reach(player) && !(runs && self.dipped < DIP)
+    }
+
     /// Ce qu'elle ferait face à ce joueur, seul.
     fn meet(
         &self,
@@ -499,7 +531,7 @@ impl Mind {
                 heard: distance_mm <= player.noise_mm,
                 wounded: player.wounded,
                 sheltered: player.sheltered,
-                in_water: player.in_water,
+                in_water: self.is_held_by_water(kind, id, player),
                 night: player.night,
                 crouching: player.crouched(),
                 chasing: self.pressing > 0.0 && self.foe_id == id,
@@ -598,6 +630,47 @@ impl Mind {
         self.vain < patience
     }
 
+    /// Le cap d'une bête au large, d'où elle ne voit aucune terre : vers `home`. Une paroi l'arrête : elle la
+    /// longe, puis réessaie. Toujours du même côté, et deux fois plus loin à chaque essai : revenir droit
+    /// vers les siens la ramènerait sans fin au même endroit. Un cul-de-sac la fait changer de côté.
+    fn swim_home(&mut self, home: V2, delta: f32) -> V2 {
+        let to = unit(sub(home, self.at));
+        let mut swim = self.swim;
+        if swim.since <= 0.0 {
+            swim.mark = self.at;
+        }
+        swim.since += delta;
+        let way = swim.along.map_or(to, |(course, _)| toward(course));
+        let far = |(_, from): (f32, V2)| length(sub(self.at, from)) >= swim.tack.abs();
+        let past = swim.along.is_some_and(far);
+        if !past && swim.since < SWUM_IN {
+            self.swim = swim;
+            return way;
+        }
+        let stuck = dot(sub(self.at, swim.mark), way) < SWUM_LEAST;
+        if past {
+            swim.along = None;
+        } else if stuck {
+            let tack = if swim.tack == 0.0 {
+                // Du côté où elle a déjà commencé à la contourner.
+                TACK.copysign(self.side)
+            } else if swim.along.is_none() {
+                2.0 * swim.tack
+            } else {
+                -2.0 * swim.tack
+            };
+            swim.tack = tack.clamp(-TACK_MOST, TACK_MOST);
+            let along = heading_of(to) + FRAC_PI_2.copysign(tack);
+            swim.along = Some((along, self.at));
+        }
+        if past || stuck {
+            self.think = 0.0;
+        }
+        swim.since = 0.0;
+        self.swim = swim;
+        swim.along.map_or(to, |(course, _)| toward(course))
+    }
+
     /// Elle a renoncé à cette place, et n'a pas assez bougé depuis pour l'aborder autrement.
     fn forsook(&self, place: V2) -> bool {
         (self.forsaken).is_some_and(|(at, from)| at == place && length(sub(self.at, from)) < AFRESH)
@@ -638,6 +711,13 @@ impl Mind {
         let wanted = heading_of(if length(way) > 0.05 { way } else { wish });
         self.think -= delta;
         let look = 1.5 + self.leg_room(eyes.leg, speed);
+        // Qui court après quelqu'un n'a pas besoin de place au-delà : l'eau profonde derrière lui ne la
+        // détourne pas.
+        let need = if eyes.rushes {
+            (length(wish) - 1.0).clamp(0.5, look)
+        } else {
+            look
+        };
         if self.think <= 0.0 {
             self.think = if speed > 2.0 { 0.2 } else { 0.35 };
             let mut best = f32::MAX;
@@ -648,7 +728,7 @@ impl Mind {
                     break;
                 }
                 let run = eyes.run(self.at, toward(wanted + off), look);
-                let blocked = 1.0 - (run.free / look).min(1.0);
+                let blocked = 1.0 - (run.free / need).min(1.0);
                 let same = if off * self.side > 0.0 { 0.3 } else { 0.0 };
                 let shunned = self.shuns(wanted + off);
                 let wall = if shunned { 3.0 } else { 0.0 };
@@ -793,6 +873,7 @@ impl Herd {
                     terrain,
                     origin: group.at,
                     leg: build.leg,
+                    rushes: false,
                 };
                 room_for(&sown, build.clearance(), &mut eyes)
             }
@@ -1046,7 +1127,11 @@ impl Herd {
             mind.rest = (mind.rest - delta).max(0.0);
             mind.struck = (mind.struck - delta).max(0.0);
             let mut nearest = f32::MAX;
+            let mut dipped = 0.0;
             for (id, at, player, _) in &seen {
+                if *id == mind.foe_id && kind.is_out_of_reach(player) {
+                    dipped = mind.dipped + delta;
+                }
                 if player.struck == Some(mind.id) {
                     mind.provoke(*id, kind.gap);
                 }
@@ -1058,6 +1143,7 @@ impl Herd {
                     self.noise = player.noise_mm as f32 / 1_000.0;
                 }
             }
+            mind.dipped = dipped;
             mind.hurt = hunt.is_wounded(mind.id, self.species);
             mind.cowed = mind.hurt && kind.gap <= 0;
             if mind.hurt && kind.gap <= 0 {
@@ -1102,7 +1188,7 @@ impl Herd {
             mind.zeal = zeal;
             mind.foe_radius = player.radius_mm as f32 / 1_000.0;
             // Les mêmes refuges que `react`. En sortir redonne droit à une annonce entière.
-            let refuge = player.sheltered || (player.in_water && kind.gap <= 1);
+            let refuge = player.sheltered || mind.is_held_by_water(kind, id, player);
             if mind.refuge && !refuge {
                 mind.warned = 0.0;
             }
@@ -1160,6 +1246,7 @@ impl Herd {
             terrain,
             origin: self.origin,
             leg: build.leg,
+            rushes: false,
         };
         self.clock += delta;
         // Deux autres pressent déjà : la blessée n'attend pas son tour sous nos dents, elle fuit.
@@ -1753,6 +1840,10 @@ impl<T: Terrain> Turn<'_, '_, T> {
 
     /// Va à `goal`, et s'y arrête. Celle qui ne s'en approche plus y renonce, sauf `stubborn`.
     fn walk_to(&mut self, m: &mut Mind, goal: V2, stubborn: bool) {
+        if m.swim.tack != 0.0 && !self.leave_bad_ground(m, goal) {
+            // Au large, elle finit d'abord de contourner la paroi qui l'a arrêtée.
+            return;
+        }
         let to = sub(goal, m.at);
         let far = length(to);
         // Broutant, elle marche tête basse ; pour aller plus loin, elle la relève.
@@ -1785,7 +1876,7 @@ impl<T: Terrain> Turn<'_, '_, T> {
 
     /// Vrai si la bête est bien où elle est. Sinon (poussée dans l'eau, sur un versant trop raide),
     /// elle gagne le sol sûr le plus proche. Au large, d'où elle n'en voit aucun, elle nage vers la
-    /// place de son groupe.
+    /// place de son groupe ([`Mind::swim_home`]).
     fn leave_bad_ground(&mut self, m: &mut Mind, home: V2) -> bool {
         m.check -= self.delta;
         if m.check <= 0.0 {
@@ -1798,14 +1889,19 @@ impl<T: Terrain> Turn<'_, '_, T> {
         }
         if m.lost {
             let speed = 1.5 * self.build.stroll();
-            let way = if m.firm || !self.eyes.deep(m.at) {
+            // Sous l'eau elle aussi, la place du groupe ne mène à aucune terre : elle garde son cap.
+            let adrift = !m.firm && self.eyes.deep(m.at) && !self.eyes.deep(home);
+            let way = if !adrift {
+                m.swim.since = 0.0;
                 toward(m.course)
             } else {
-                sub(home, m.at)
+                m.swim_home(home, self.delta)
             };
             m.go(way, speed, self.around, self.eyes, self.delta);
             m.posture = Posture::Walk;
             m.gaze = Gaze::Ahead;
+        } else {
+            m.swim = Swim::default();
         }
         !m.lost
     }
@@ -1878,7 +1974,7 @@ fn press<T: Terrain>(m: &mut Mind, kind: &Kind, allowed: &[u32], on: &mut Turn<T
         Posture::Charge
     };
     let near = m.far < on.build.radius + m.foe_radius + TOUCH;
-    if near && !m.above {
+    if near && !m.above && m.dipped <= 0.0 {
         // Le coup porte, même si elle n'avait pas à courir.
         m.stand(posture);
         m.course = heading_of(to);
@@ -1895,7 +1991,7 @@ fn press<T: Terrain>(m: &mut Mind, kind: &Kind, allowed: &[u32], on: &mut Turn<T
         return;
     }
     if near {
-        // Juste au-dessous de lui : elle l'attend.
+        // Juste au-dessous de lui, ou devant l'eau où il vient d'entrer : elle l'attend.
         m.stand(posture);
         m.course = heading_of(to);
         m.gaze = Gaze::Player(m.foe);
@@ -1904,5 +2000,7 @@ fn press<T: Terrain>(m: &mut Mind, kind: &Kind, allowed: &[u32], on: &mut Turn<T
     m.posture = posture;
     m.gaze = Gaze::Player(m.foe);
     let speed = pace * on.build.sprint;
+    on.eyes.rushes = true;
     m.go(to, speed, on.around, on.eyes, on.delta);
+    on.eyes.rushes = false;
 }

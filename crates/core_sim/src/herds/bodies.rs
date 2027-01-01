@@ -171,6 +171,7 @@ impl Body {
             terrain,
             origin: self.at,
             leg: self.leg,
+            rushes: false,
         };
         let here = ground_mm(&mut eyes, [0.0; 2]);
         let highest = here.saturating_add(CLIMB);
@@ -464,6 +465,7 @@ impl Bodies {
                 terrain,
                 origin,
                 leg,
+                rushes: false,
             };
             if !eyes.bad(add(m.at, m.step, 1.0)) {
                 continue;
@@ -599,6 +601,7 @@ impl Bodies {
             terrain,
             origin,
             leg: body.leg,
+            rushes: false,
         };
         for normal in near().filter(|n| dot(*n, way) < -0.1) {
             if body.housed || walls().chain(ahead()).any(|w| closes(normal, w, way)) {
