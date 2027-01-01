@@ -6,8 +6,9 @@ extends SceneTree
 ##   godot --path godot --script res://world/open_lake_chase_proof.gd -- --out=<dossier>
 ##
 ## Au lac : mordu au bord, lâché dès qu'il nage, et pas de va-et-vient quand il ressort. À la
-## vasque : lâché s'il y nage, chassé s'il y a pied. Puis une image d'une bête qui nage dans le
-## lac. Rend `LAKE CHASE: PASS` ou `LAKE CHASE: FAIL …`. La vie d'essai est `RECORD`.
+## vasque : lâché s'il y nage ou si la chasseuse y perdrait pied, chassé sinon. Puis une image d'une
+## bête qui nage dans le lac. Rend `LAKE CHASE: PASS` ou `LAKE CHASE: FAIL …`. La vie d'essai est
+## `RECORD`.
 
 const OpenHerds := preload("res://world/open_herds.gd")
 const OpenLakes := preload("res://world/open_lakes.gd")
@@ -22,10 +23,12 @@ const HUNT := 6
 ## L'événement de la vie : une morsure.
 const BITTEN := 5
 ## Une chasseuse d'écart 0 n'ose que la nuit.
-const NIGHT := 23.0
+const NIGHT := 2.3
 const PATIENCE := 200.0
 ## Le temps laissé à la chasseuse pour partir, puis pour mordre ; et au joueur pour rejoindre l'eau.
 const STARTS := 40.0
+## La nuit, une chasseuse ne voit qu'à 17,5 m, et n'entend qu'à 4 m un joueur immobile.
+const APART := 12.0
 const BITES := 25.0
 const REACHES := 15.0
 ## Ce que l'on regarde une fois à l'eau, puis une fois ressorti (s).
@@ -114,7 +117,8 @@ func _into_a_pool() -> void:
 	await _until(func() -> bool: return _swims() or _place().distance_to(middle) < 0.4, REACHES)
 	_let_go()
 	var seen := await _watch(WATCHED)
-	var refuge := _swims() or _deep() > 0.55
+	# Hors d'atteinte : il nage, ou l'eau y est trop haute pour la patte de celle-ci.
+	var refuge: bool = not _world._herds._sim.call("can_reach", _species)
 	var words := (
 		"in a pool, %.2f m deep, %s: %s"
 		% [_deep(), "swimming" if _swims() else "on its feet", seen]
@@ -126,7 +130,7 @@ func _into_a_pool() -> void:
 
 ## Une bête du monde, à la nage dans le lac, de profil, le jour.
 func _picture(bank: WaterBanks.Bank) -> void:
-	_world._life._sim.call("force_hour", 10.0)
+	_world._life._sim.call("force_hour", 0.4)
 	await _travel(bank.dry, -bank.inland)
 	await _wait(3.0)
 	var beast: OpenHerds.Beast = null
@@ -160,8 +164,10 @@ func _is_hunted(bank: WaterBanks.Bank) -> bool:
 	return _check("a hunter starts", _chaser >= 0)
 
 
+## Le carré peut déjà porter un groupe éveillé : ses corps, d'une autre espèce, sont rendus d'abord.
 func _call_up(bank: WaterBanks.Bank) -> void:
-	var at := Vector2i((bank.dry + bank.inland * 18.0) * 1000.0)
+	_world._herds.clear()
+	var at := Vector2i((bank.dry + bank.inland * APART) * 1000.0)
 	_check("the group is called up", _world._herds._sim.call("summon", _species, at, 1))
 	_world._herds.at_once = 60.0
 

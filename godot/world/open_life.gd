@@ -251,8 +251,6 @@ var _dead_since := -1.0
 var _news := ""
 var _rising := false
 var _settled_at := SETTLING
-## L'eau dite à la règle à la dernière image (m), voir `water_kept`.
-var _stood_in := 0.0
 
 
 ## `home` : le lieu de naissance (mm) ; `kept` : la vie sauvée, en base64, ou vide.
@@ -553,10 +551,11 @@ func follow(delta: float) -> void:
 
 
 ## L'état du joueur que les bêtes retiennent, tel que la vie le rend (`WildSim.tick`) : à l'abri,
-## blessé, dans l'eau. Sans vie ouverte, rien n'est dit : il compte pour dehors, entier et au sec.
+## blessé, hors d'atteinte dans l'eau, et l'eau où il est. Sans vie ouverte, rien n'est dit : il compte
+## pour dehors, entier et au sec.
 static func tell_herds(sim: RefCounted, state: Dictionary) -> void:
 	var hurt: bool = state["wounded"] or state["limping"]
-	sim.call("set_prey", state["safe"], hurt, state["in_water"])
+	sim.call("set_prey", state["safe"], hurt, state["in_water"], state["water_mm"])
 
 
 ## L'origine a bougé.
@@ -590,8 +589,6 @@ func _senses() -> Dictionary:
 	if witness.is_valid():
 		witness.call(able.position, shade)
 	_read_beasts()
-	var aloft := able.air == Creature.Motor.Air.FLIGHT
-	_stood_in = water_kept(deep, _stood_in, aloft, able.flying)
 	return {
 		"player": _world.place_mm(),
 		"speed": able.speed,
@@ -599,7 +596,7 @@ func _senses() -> Dictionary:
 		"airborne": able.air == Creature.Motor.Air.FLIGHT,
 		"flying": able.flying,
 		"crouching": Input.is_action_pressed("creature_crouch"),
-		"depth": _stood_in,
+		"depth": deep,
 		"swimming": able.swimming,
 		"under": able.under,
 		"spring": _knows_spring(),
@@ -614,15 +611,6 @@ func _senses() -> Dictionary:
 		"chased": chased,
 		"threatened": threatened,
 	}
-
-
-## L'eau où est le corps pour la règle (m). En vol, l'eau survolée ne mouille ni ne cache. Un bond,
-## lui, garde l'eau d'où il part, sans en gagner : on ne quitte pas un refuge en sautant sur place,
-## et sauter une mare depuis le sec ne mouille pas.
-static func water_kept(deep: float, was: float, aloft: bool, flying: bool) -> float:
-	if not aloft:
-		return deep
-	return 0.0 if flying else minf(deep, was)
 
 
 ## Ce que les bêtes montrées veulent au joueur, d'après leur dernière fiche (`Beast.told`). Coupées
