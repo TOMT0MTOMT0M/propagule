@@ -4,6 +4,7 @@ extends RefCounted
 ## (`docs/systemes/collisions-des-corps.md`).
 
 const Creature := preload("res://locomotion/creature.gd")
+const Plan := preload("res://locomotion/body_plan.gd")
 const OpenGround := preload("res://world/open_ground.gd")
 const Rule := preload("res://shore/obstacle_rule.gd")
 
@@ -119,11 +120,7 @@ static func measure(body: Creature) -> Frame:
 		front = maxf(front, bone.tail.z + bone.radius_tail)
 		rear = minf(rear, bone.tail.z - bone.radius_tail)
 		frame.girth = maxf(frame.girth, absf(bone.tail.x) + bone.radius_tail)
-	var skull := plan.bones[plan.head]
-	if minf(skull.head.y - skull.radius_head, skull.tail.y - skull.radius_tail) < top:
-		front = maxf(
-			front, maxf(skull.head.z + skull.radius_head, skull.tail.z + skull.radius_tail)
-		)
+	front = maxf(front, head_front(plan, top))
 	var hip: float = plan.hip_height
 	# Une recette peut n'avoir aucune patte : alors la hanche est à zéro.
 	if hip > THIN:
@@ -136,6 +133,15 @@ static func measure(body: Creature) -> Frame:
 	frame.mass = able["mass"]
 	frame.leg = maxf(able["leg_length"], THIN)
 	return frame
+
+
+## L'avant de la tête : son museau, pas le bout de son os. Rien si elle est toute au-dessus de `top`.
+static func head_front(plan: Plan, top: float) -> float:
+	var skull := plan.bones[plan.head]
+	var nose := plan.muzzle
+	if minf(skull.head.y - skull.radius_head, nose.y - skull.radius_tail) >= top:
+		return -INF
+	return maxf(skull.head.z + skull.radius_head, nose.z + skull.radius_tail)
 
 
 ## Les os que le tronc porte sans jamais les bouger : lobes de carapace, flancs, épaules, épines. Ni

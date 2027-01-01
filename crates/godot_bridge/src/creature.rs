@@ -429,7 +429,9 @@ impl CreatureBody {
     }
 
     /// Un tableau par champ, dans l'ordre des os : un parent précède ses enfants. `petal` : l'os s'écarte
-    /// de la bouche pour mordre ; `shelled`, pour le corps entier : pattes articulées, en éventail.
+    /// de la bouche pour mordre ; `shelled`, pour le corps entier : pattes articulées, en éventail ; `muzzle` : où
+    /// finirait l'os de tête si sa chair finissait avec lui (le bout de cet os, ou plus loin sur un long museau) ;
+    /// `skull` : le corps porte un vrai crâne.
     #[func]
     fn bones(&self) -> VarDictionary {
         let bones = self.skeleton.iter().flat_map(|s| &s.bones);
@@ -457,6 +459,7 @@ impl CreatureBody {
             radius_head.push(b.radius_head);
             radius_tail.push(b.radius_tail);
         }
+        let muzzle = self.skeleton.as_ref().and_then(Skeleton::muzzle);
         vdict! {
             "parent" => &parent,
             "side" => &side,
@@ -464,6 +467,8 @@ impl CreatureBody {
             "fused" => &fused,
             "petal" => &petal,
             "shelled" => self.skeleton.as_ref().is_some_and(|s| s.shelled),
+            "muzzle" => self.place(muzzle.unwrap_or_default()),
+            "skull" => self.skeleton.as_ref().is_some_and(Skeleton::has_skull),
             "head" => &head,
             "tail" => &tail,
             "radius_head" => &radius_head,

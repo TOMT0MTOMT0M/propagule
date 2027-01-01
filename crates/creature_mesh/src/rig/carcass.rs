@@ -173,7 +173,12 @@ impl Carcass {
             let bone = &plan.bones[i];
             let turned = self.laid.turned[i];
             let head = self.laid.pose[i].origin - self.rest.at;
-            let tail = head + turned * (bone.tail - bone.head);
+            let end = if i == plan.head {
+                plan.muzzle
+            } else {
+                bone.tail
+            };
+            let tail = head + turned * (end - bone.head);
             for (p, radius) in [(head, bone.radius_head), (tail, bone.radius_tail)] {
                 let radius = radius as f32;
                 front = front.max(p.dot(ahead) + radius);
