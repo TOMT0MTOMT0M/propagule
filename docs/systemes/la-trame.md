@@ -112,7 +112,7 @@ Code : `trame_breath.gd` (quand), `trame_stage.gd` (le nœud [`BodyBuild`](creat
 
 ### Lancer la scène d'essai
 
-`godot --path godot res://editor/trame_proof.tscn` se joue. Après `--` : `--case=open|side|front|one|mouth|refuse|wait|input|perf|time|lines|setup|build|hold|frame|choices|stranger|gape` (`frame` : chronos et images des os et de la chair ; `choices` : toutes les touches des quatre temps ; `build` et `hold` écrivent des images dans `--out=<dossier>` ; `--nointro` saute la construction), `--budget=70` (étoffe forcée), `--site=<clé>`, `--pad`. `refuse` demande `--budget=85` pour que le refus ait lieu. Captures : `bash scripts/shot.sh editor/trame_proof.tscn <png> 7 2500`, avec `SHOT_ARGS="--case=..."`. La peau pousse dans un fil : il faut plus de 1 000 images.
+`godot --path godot res://editor/trame_proof.tscn` se joue. Après `--` : `--case=open|side|front|one|mouth|refuse|wait|input|perf|time|lines|setup|build|hold|frame|choices|stranger|gape` (`frame` : chronos et images des os et de la chair ; `choices` : toutes les touches des quatre temps ; `build` et `hold` écrivent des images dans `--out=<dossier>` ; `--nointro` saute la construction : au temps du squelette, l'écran garde alors les os seuls), `--budget=70` (étoffe forcée), `--site=<clé>`, `--pad`. `refuse` demande `--budget=85` pour que le refus ait lieu. Captures : `bash scripts/shot.sh editor/trame_proof.tscn <png> 7 2500`, avec `SHOT_ARGS="--case=..."`. La peau pousse dans un fil : il faut plus de 1 000 images. Une attente de plus de 45 s échoue : ligne `TRAME: FAIL`, ce qu'elle attendait, code 1.
 
 ### Attente, mémoire des corps et cadrage
 

@@ -9,10 +9,15 @@ extends Node
 ## `--nointro`, `--out=<dossier>`, `--budget=<n>`, `--site=<clé>`,
 ## `--pad` (indications de manette). Sans `--case`, l'écran se joue.
 
+## Ne vient jamais : ce qui l'attend s'arrête là.
+signal stopped
+
 const Trame := preload("res://editor/trame.gd")
 const CellRecipe := preload("res://editor/recipe.gd")
 const Steps := preload("res://editor/trame_steps.gd")
 const Words := preload("res://editor/trame_words.gd")
+## Au-delà, ce qu'on attend ne viendra plus (ms, à l'horloge) : la preuve échoue et dit quoi.
+const WAIT_MS := 45000
 
 var _screen := Trame.new()
 var _case := ""
@@ -58,8 +63,7 @@ func _ready() -> void:
 	if _case == "time":
 		var stage: Node = _screen.get("_stage")
 		# La construction d'ouverture, ou sinon le premier corps posé (l'ébauche).
-		while stage.player == null and not stage.shows_build():
-			await get_tree().process_frame
+		await _until("a first image", func() -> bool: return stage.player or stage.shows_build())
 		print("TIME: premiere image du corps %d ms" % (Time.get_ticks_msec() - opened))
 		await _settled()
 		print("TIME: ouverture %d ms" % (Time.get_ticks_msec() - opened))
@@ -157,8 +161,8 @@ func _play() -> void:
 func _film(opened: int) -> void:
 	var stage: Node = _screen.get("_stage")
 	DirAccess.make_dir_recursive_absolute(_out)
-	while not (stage.building != null and stage.building.visible):
-		await get_tree().process_frame
+	var built := func() -> bool: return stage.building != null and stage.building.visible
+	await _until("the opening build", built)
 	print("FILM: first body image after %d ms" % (Time.get_ticks_msec() - opened))
 	if _case == "build":
 		var begun := Time.get_ticks_msec()
@@ -183,15 +187,13 @@ func _film(opened: int) -> void:
 	var start := Time.get_ticks_msec()
 	await _seconds(1.5)
 	await _snap("tenu")
-	while not done[0]:
-		await get_tree().process_frame
+	await _until("the composed body", func() -> bool: return done[0])
 	print("FILM: composed after %d ms" % (Time.get_ticks_msec() - start))
 
 
 func _shoot_step(step: int) -> void:
 	_screen.go_to(step)
-	while _screen.get("_breath").opening:
-		await get_tree().process_frame
+	await _still()
 	await _settled()
 	await _seconds(1.0)
 	await _snap("temps_%d" % (step + 1))
@@ -232,8 +234,7 @@ func _coats() -> void:
 	DirAccess.make_dir_recursive_absolute(_out)
 	for step in [Steps.FLESH, Steps.FACE, Steps.COAT]:
 		_screen.go_to(step)
-		while _screen.get("_breath").opening:
-			await get_tree().process_frame
+		await _still()
 		await _settled()
 	var panel: Node = _screen.get("_coat")
 	_screen.set("_spun", true)
@@ -255,8 +256,7 @@ func _coats() -> void:
 ## vivant et la plus longue image.
 func _new_flesh() -> void:
 	_screen.go_to(Steps.FLESH)
-	while _screen.get("_breath").opening:
-		await get_tree().process_frame
+	await _still()
 	await _settled()
 	for wanted: Dictionary in [{"brawn": 1}, {"flesh": 1}, {"brawn": 3}]:
 		await _seconds(14.0)
@@ -341,8 +341,7 @@ func _frame_choices() -> void:
 		await _snap(shape[0])
 	_screen.revert()
 	_screen.go_to(Steps.FLESH)
-	while _screen.get("_breath").opening:
-		await get_tree().process_frame
+	await _still()
 	await _settled()
 	await _seconds(1.0)
 	await _snap("chair_heritee")
@@ -360,8 +359,7 @@ func _frame_choices() -> void:
 	await _seconds(1.0)
 	_screen.try_choices({"size": 3, "legs": 3})
 	_screen.go_to(Steps.FLESH)
-	while _screen.get("_breath").opening:
-		await get_tree().process_frame
+	await _still()
 	await _settled()
 	await _seconds(1.0)
 	chip.grab_focus()
@@ -389,8 +387,9 @@ func _timed_bones(wanted: Dictionary) -> void:
 	var start := Time.get_ticks_usec()
 	_screen.try_choices(wanted)
 	var called := Time.get_ticks_usec() - start
-	while stage.get("_quick") != null and stage.get("_quick").is_sliding():
-		await get_tree().process_frame
+	var slid := func() -> bool:
+		return not stage.get("_quick") or not stage.get("_quick").is_sliding()
+	await _until("the sliding bones", slid)
 	var there := Time.get_ticks_usec() - start
 	var last := Time.get_ticks_usec()
 	var longest := 0
@@ -604,8 +603,7 @@ func _setup_parts() -> void:
 	for turn in 3:
 		var made: Node3D = Creature.new()
 		made.grow(_screen.get("_body")["recipe"], stage.call("_coat"))
-		while not made.is_grown():
-			await get_tree().process_frame
+		await _until("a grown skin", made.is_grown)
 		stage.add_child(made)
 		var mark := [Time.get_ticks_usec()]
 		var said: Array[String] = []
@@ -712,7 +710,10 @@ func _wheeled() -> void:
 			var last := Time.get_ticks_usec()
 			await get_tree().process_frame
 			longest = maxi(longest, Time.get_ticks_usec() - last)
+	var begun := Time.get_ticks_msec()
 	while not _screen.get("_stage").is_settled():
+		if _overdue(begun, "the body after the wheel"):
+			await stopped
 		var last := Time.get_ticks_usec()
 		await get_tree().process_frame
 		longest = maxi(longest, Time.get_ticks_usec() - last)
@@ -734,6 +735,8 @@ func _timed(title: String, wanted: Dictionary) -> void:
 	var frames := 0
 	var sketched := 0
 	while not stage.is_settled():
+		if _overdue(start / 1000, title):
+			await stopped
 		await get_tree().process_frame
 		if sketched == 0 and stage.shows_build() and not _screen.get("_breath").opening:
 			sketched = (Time.get_ticks_usec() - start) / 1000
@@ -963,5 +966,35 @@ func _settled() -> void:
 	var stage: Node = _screen.get("_stage")
 	if DisplayServer.get_name() == "headless":
 		return
-	while not stage.is_settled():
+	# Les os seuls, sans construction en marche (`--nointro`) : l'écran retient le corps.
+	var breath: RefCounted = _screen.get("_breath")
+	var there := func() -> bool:
+		return stage.is_settled() or (stage.hold_pose and not breath.opening)
+	await _until("the body", there)
+
+
+## Attend la fin de la construction en marche.
+func _still() -> void:
+	await _until("the end of the build", func() -> bool: return not _screen.get("_breath").opening)
+
+
+## Attend que `ready` rende vrai. Passé `WAIT_MS`, la preuve échoue et ne reprend pas.
+func _until(what: String, ready: Callable) -> void:
+	var begun := Time.get_ticks_msec()
+	while not ready.call():
+		if _overdue(begun, what):
+			await stopped
 		await get_tree().process_frame
+
+
+## Vrai quand l'attente commencée à `begun` (ms) a trop duré : le dit, et quitte avec le code 1.
+func _overdue(begun: int, what: String) -> bool:
+	if Time.get_ticks_msec() - begun < WAIT_MS:
+		return false
+	var stage: Node = _screen.get("_stage")
+	var building: bool = _screen.get("_breath").opening
+	var state := [_screen.step, building, stage.hold_pose, stage.player != null]
+	print("TRAME: FAIL, %s: waited %d s for %s" % [_case, WAIT_MS / 1000, what])
+	print("TRAME: step, building, held, body: %s" % [state])
+	get_tree().quit(1)
+	return true
