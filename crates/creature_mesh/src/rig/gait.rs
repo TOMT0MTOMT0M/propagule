@@ -17,7 +17,7 @@ pub const GRAVITY: f64 = 9.81;
 const HIGHEST: f64 = 0.97;
 const LOWEST: f64 = 0.86;
 /// Plancher d'un quadrupède au pas et au trot : en pente, la foulée raccourcit (décision 325).
-const WALKING: f64 = 0.93;
+const WALKING: f64 = 0.927;
 /// Il cède pour que la cadence reste sous cette part de celle du passage au galop : au-delà, la bête
 /// trottinerait. Estimé.
 const UNHURRIED: f64 = 0.85;
@@ -188,6 +188,15 @@ impl Gait {
     /// paires gardent la loi d'avant, à l'arrêt compris.
     pub(super) fn is_upright(&self) -> bool {
         self.tall && self.pairs == 2 && self.fit.is_some()
+    }
+
+    /// Part de ses règles qui vaut à cette allure : tout au pas et au trot, rien lancé (Froude 2).
+    pub(super) fn upright(&self) -> f64 {
+        if self.is_upright() {
+            1.0 - smoothstep(1.0, 2.0, self.froude)
+        } else {
+            0.0
+        }
     }
 
     pub(super) fn is_fitted(&self) -> bool {

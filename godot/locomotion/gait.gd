@@ -14,7 +14,7 @@ const GRAVITY := 9.81
 const HIGHEST := 0.97
 const LOWEST := 0.86
 ## Plancher d'un quadrupède au pas et au trot : en pente, la foulée raccourcit (décision 325).
-const WALKING := 0.93
+const WALKING := 0.927
 ## Il cède pour que la cadence reste sous cette part de celle du passage au galop : au-delà, la bête
 ## trottinerait. Estimé.
 const UNHURRIED := 0.85
@@ -141,6 +141,11 @@ func fitted() -> bool:
 ## gardent la loi d'avant, à l'arrêt compris.
 func upright() -> bool:
 	return tall and pairs == 2 and fitted()
+
+
+## Part de ses règles qui vaut à cette allure : tout au pas et au trot, rien lancé (Froude 2).
+func upright_share() -> float:
+	return 1.0 - smoothstep(1.0, 2.0, froude) if upright() else 0.0
 
 
 ## Place de reste devant la hanche à la pose, au-delà d'un appui centré.

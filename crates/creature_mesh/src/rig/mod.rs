@@ -48,7 +48,7 @@ pub use wings::{Fold, Wings};
 pub use world::{Ability, Air, Glance, Ground, Motion, Whim};
 
 use fast_surface_nets::glam::{Mat3, Vec2, Vec3};
-use math::{clamp, climb, ease, lerp, move_toward};
+use math::{clamp, climb, ease, lerp, mix, move_toward};
 use std::fmt;
 use std::sync::Arc;
 
@@ -148,6 +148,9 @@ const STILL: Sway = Sway {
     speed: Vec3::ZERO,
 };
 
+/// Plus longue image jouée d'un seul pas pour une bête, en secondes ; au-delà, deux pas.
+const LONGEST: f64 = 1.0 / 55.0;
+
 /// Le corps d'une créature à l'écran. Purement visuel : rien d'ici n'est synchronisé.
 #[derive(Clone, Debug)]
 pub struct Rig {
@@ -235,6 +238,10 @@ pub struct Rig {
     lean: f64,
     sway: Vec<Sway>,
     slide: slide::Slide,
+    /// Jarret lié au genou ([`Self::link_hocks`]).
+    hocks: bool,
+    /// Place du corps (x, hauteur, z) et hauteur du sol à l'image d'avant.
+    came: Option<(Vec3, f64)>,
 }
 
 impl Rig {
@@ -344,6 +351,8 @@ impl Rig {
             lean: 0.0,
             sway: vec![STILL; bones],
             slide: slide::Slide::default(),
+            hocks: false,
+            came: None,
             plan,
             able,
             flesh,
@@ -357,14 +366,22 @@ impl Rig {
         self.gait.tall = tall;
     }
 
+    /// Genou et jarret arrière plient ensemble (décision 344) : toute bête de la faune, pas encore le joueur. Faux à la
+    /// création. Survit à [`Self::reset`].
+    pub fn link_hocks(&mut self, on: bool) {
+        self.hocks = on;
+    }
+
     /// Repose le corps à cette place, immobile et sans mémoire (`setup`, `move_to`). La cible de la
     /// bouche reste.
     pub fn reset(&mut self, motion: &Motion, ground: &mut Ground) {
         let (flesh, reach, tall) = (self.flesh.clone(), self.reach, self.gait.tall);
+        let hocks = self.hocks;
         let crown = std::mem::take(&mut self.crown);
         *self = Self::fresh(Arc::clone(&self.plan), self.able, flesh);
         self.reach = reach;
         self.gait.tall = tall;
+        self.hocks = hocks;
         self.crown = crown;
         self.stand(motion, ground);
     }
@@ -435,6 +452,36 @@ impl Rig {
         if !(delta > 0.0 && delta.is_finite()) {
             return &self.pose;
         }
+        let now = Vec3::new(motion.position[0], motion.height as f32, motion.position[1]);
+        if let (true, true, Some((at, floor))) = (self.hocks, delta > LONGEST, self.came) {
+            // Une image longue se joue en deux : le genou arrière s'écrasait à la pose, faute d'un pas entre deux.
+            let half = 0.5 * delta;
+            let mid = mix(at, now, 0.5);
+            let halfway = Motion {
+                position: [mid.x, mid.z],
+                height: f64::from(mid.y),
+                floor_height: lerp(floor, motion.floor_height, 0.5),
+                heading: motion.heading - motion.turn_rate * half,
+                ..*motion
+            };
+            self.tick(&halfway, half, look, ground, whim);
+            self.tick(motion, half, look, ground, whim);
+        } else {
+            self.tick(motion, delta, look, ground, whim);
+        }
+        self.came = Some((now, motion.floor_height));
+        &self.pose
+    }
+
+    /// Un pas de temps, d'un seul tenant.
+    fn tick(
+        &mut self,
+        motion: &Motion,
+        delta: f64,
+        look: Option<[f32; 3]>,
+        ground: &mut Ground,
+        whim: &mut dyn Whim,
+    ) {
         if !self.landed && Self::find_ground(motion, ground).is_some() {
             self.recover(motion, ground);
         }
@@ -499,7 +546,6 @@ impl Rig {
         if !self.is_sound(plan) {
             self.recover(motion, ground);
         }
-        &self.pose
     }
 
     /// L'origine du monde change : toutes les places gardées bougent de `by`, aucune vitesse ni
@@ -572,6 +618,8 @@ impl Rig {
             lean: _,
             sway,
             slide,
+            hocks: _,
+            came,
         } = self;
         for frame in pose.iter_mut().chain(&mut idle.0) {
             frame.origin += by;
@@ -592,6 +640,10 @@ impl Rig {
         wings.shift(by);
         reach.shift(by);
         slide.shift(by);
+        if let Some((at, floor)) = came {
+            *at += by;
+            *floor += f64::from(by.y);
+        }
     }
 
     /// Aucune valeur non finie dans ce qui passe d'une image à l'autre.

@@ -172,6 +172,7 @@ func _raise(number: int, herd: bool, ours: bool, at: Vector2) -> Node3D:
 		await _alive()
 	root.add_child(body)
 	body.stands_tall = herd
+	body.links_hocks = herd
 	body.setup(at, PI * 0.5)
 	if herd:
 		_stance.new(false).fit(body)

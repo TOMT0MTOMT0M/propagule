@@ -502,6 +502,7 @@ func _grow(kind: Kind) -> Creature:
 	body.species_seed = kind.entry["seed"]
 	# La règle le dit, par le bâti ; un pont d'avant ne le dit pas.
 	body.stands_tall = kind.entry.get("stands_tall", false)
+	body.links_hocks = true
 	body.grow(kind.entry["recipe"], kind.look)
 	return body
 

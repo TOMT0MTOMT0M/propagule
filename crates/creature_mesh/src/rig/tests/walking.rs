@@ -53,7 +53,7 @@ fn lightest(breed: &str) -> Recipe {
 }
 
 /// Une bête de chacun de ces bâtis, la plus légère.
-fn one_of(names: &[&'static str]) -> Vec<(&'static str, Recipe)> {
+pub(super) fn one_of(names: &[&'static str]) -> Vec<(&'static str, Recipe)> {
     let first = |name: &&'static str| (*name, lightest(name));
     names.iter().map(first).collect()
 }

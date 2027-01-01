@@ -137,6 +137,7 @@ func _run_herd(take: String, entry: Dictionary, spec: Array) -> Dictionary:
 		var body := Creature.new()
 		body.species_seed = String(entry["seed"]).to_int()
 		body.stands_tall = entry["stands_tall"]
+		body.links_hocks = true
 		if not body.grow(String(entry["recipe"]).hex_decode(), Looks.walker(0)):
 			printerr("herd_steps_proof: recipe refused")
 			quit(1)
