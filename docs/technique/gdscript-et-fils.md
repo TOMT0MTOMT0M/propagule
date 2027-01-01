@@ -62,6 +62,12 @@ Un seul cas fait preuve : `arbres`. Le cas `sous-bois` (jeunes arbres, troncs co
 
 Les lanceurs communs (`headless-check`, `world-check`, `tour`, `vue`, `vue-monde`, `leger-lance.py`, `perf-open`) laissent Windows écrire son rapport et ajoutent une ligne à `out/studio/arrets.log`. `python scripts/lit-rapport.py` lit le dernier et reconnaît ce défaut-ci.
 
+## Quand un jeu ne se ferme pas
+
+Godot 4.8 peut rester endormi à la sortie, sans rien calculer, s'il reste des tâches de basse priorité dans sa réserve de fils : surtout des pipelines de rendu à préparer, donc avec une réserve de shaders neuve (premier lancement, nouveau pilote). Défaut connu : [godot#126038](https://github.com/godotengine/godot/issues/126038), correctif [#126674](https://github.com/godotengine/godot/pull/126674) pas encore fusionné au 01/01/2027.
+
+`godot/game/exit_drain.gd`, chargé au démarrage, attend que cette file soit servie avant de laisser le moteur partir (63 ms mesurées une fois). À retirer quand la version figée de Godot contiendra le correctif. Essayé : le banc de la Trame en fenêtre, réserve neuve. Pas essayé : quitter le monde ouvert avec une réserve neuve.
+
 ## Écarté en chemin
 
 `setlocale` dans la compilation des shaders (33 920 compilations à 16 fils), lecture d'une même table constante par plusieurs fils (24 essais), dossier partagé entre deux jeux, erreurs matérielles au journal de Windows.
