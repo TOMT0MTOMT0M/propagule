@@ -2,6 +2,7 @@
 
 use creature_core::tissue::{Veil, VeilKind};
 use creature_core::{Direction, Recipe, SegmentKind};
+use creature_mesh::anatomy::pieces;
 use creature_mesh::fauna::{hunter_body, HunterKind};
 use creature_mesh::glam::Vec3;
 use creature_mesh::outline::{outline, Outline, Veils};
@@ -155,9 +156,12 @@ fn assert_sound(shape: &Outline, told: &str) {
     );
 }
 
-/// Hauteur et longueur des capsules du squelette, ailes exclues.
+/// Hauteur et longueur des capsules du squelette, ailes exclues. La tête compte telle que [`creature_mesh::heads`] la
+/// construit : un crâne, un museau ou un bec dépasse son os, c'est voulu.
 fn frame(recipe: &Recipe) -> [f32; 2] {
-    let bones = Skeleton::of(recipe).bones;
+    let skeleton = Skeleton::of(recipe);
+    let skull = built_head(&skeleton);
+    let bones = skeleton.bones;
     let limb = |i: usize| bones[i].kind == SegmentKind::Limb;
     let root = |mut i: usize| {
         while let Some(p) = bones[i].parent.filter(|p| limb(*p)) {
@@ -188,7 +192,36 @@ fn frame(recipe: &Recipe) -> [f32; 2] {
             }
         }
     }
+    for (p, [up, along]) in skull {
+        for (k, (v, r)) in [(p.y, up), (p.z, along)].into_iter().enumerate() {
+            low[k] = low[k].min(v - r);
+            high[k] = high[k].max(v + r);
+        }
+    }
     [high[0] - low[0], high[1] - low[1]]
+}
+
+/// Les sphères des formes pleines de la tête : centre, puis rayon vers le haut et vers l'avant.
+fn built_head(skeleton: &Skeleton) -> Vec<(Vec3, [f32; 2])> {
+    const STEPS: usize = 12;
+    let bones = &skeleton.bones;
+    let axis = (0..bones.len()).filter(|i| bones[*i].kind == SegmentKind::Axis);
+    let tip = axis.max_by(|a, b| bones[*a].tail.z.total_cmp(&bones[*b].tail.z));
+    let (Some(_), Some(tip)) = (skeleton.head, tip) else {
+        return Vec::new();
+    };
+    let pieces = pieces(skeleton, 0.0);
+    let own = pieces.iter().map(|(shape, _)| shape);
+    own.filter(|s| !s.carve && s.bone == tip)
+        .flat_map(|s| {
+            (0..=STEPS).map(|k| {
+                let t = k as f32 / STEPS as f32;
+                let (centre, r) = s.spine(t);
+                let tall = s.sections[0].height * (1.0 - t) + s.sections[1].height * t;
+                (centre, [r * tall, r])
+            })
+        })
+        .collect()
 }
 
 /// Le plus gros rayon de l'axe là où la chair peut le dépasser : à son point le plus haut, ou sous le plus haut
