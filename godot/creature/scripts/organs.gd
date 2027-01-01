@@ -36,6 +36,10 @@ var _sails: Array[ShaderMaterial] = []
 ## Crins : ils se couchent avec la vitesse.
 var _manes: Array[ShaderMaterial] = []
 var _sacs: Array[Dictionary] = []
+## Pour une carcasse entamée : chaque maille de brins, et par suite de points [sommet de peau qui les porte, premier
+## point] ; puis les pièces posées sur un os, et leur place au repos.
+var _sown: Array[Array] = []
+var _pinned: Array[Array] = []
 var _eyes: Array[Dictionary] = []
 ## La peau du corps, dont le capuchon se ferme sur chaque œil, et ce qu'on lui en a dit.
 var _hide: ShaderMaterial
@@ -275,6 +279,10 @@ func material(name: String, values: Dictionary, sail := false) -> void:
 		"b": PackedInt32Array(),
 		"w": PackedFloat32Array(),
 		"i": PackedInt32Array(),
+		# Par suite de points portés par le même sommet : ce sommet, le premier point. Et la pousse d'une membrane.
+		"at": PackedInt32Array(),
+		"push": PackedVector3Array(),
+		"web": sail,
 		# Plus grand écart d'un sommet à son ancrage, plus grande longueur souple (voir `finish`).
 		"out": 0.0,
 		"soft": 0.0
@@ -614,6 +622,13 @@ func _vertex(
 	m.soft = maxf(m.soft, uv.y * uv.y * absf(uv2.x))
 	m.t.append_array([out.x, out.y, out.z, 1.0])
 	m.c.append_array([clump.x, clump.y, clump.z, kind])
+	var runs: PackedInt32Array = m.at
+	if runs.is_empty() or runs[runs.size() - 2] != at:
+		runs.append(at)
+		runs.append(m.v.size())
+		m.at = runs
+	m.push.append(way.normalized() * uv2.x * uv.y)
+	m.web = m.web or kind == WEB
 	m.v.append(place)
 	m.n.append(way)
 	m.uv.append(uv)
@@ -650,7 +665,37 @@ func finish() -> void:
 		_skeleton.add_child(node)
 		node.skin = _binds
 		node.skeleton = node.get_path_to(_skeleton)
+		m.at.append_array([-1, m.v.size()])
+		_sown.append([mesh, m.at, m.push if m.web else PackedVector3Array(), {}, m.material])
 	_mesh.clear()
+
+
+## Retire ce dont la racine est dans une plaie (`wounds.gd`, spec 054, règle 21) : un brin se replie sur elle, une pièce
+## posée se cache. Sans retour : un corps entamé ne ressert pas à une autre bête.
+func prune(wounds: RefCounted) -> void:
+	for one: Array in _sown:
+		var mesh: ArrayMesh = one[0]
+		var runs: PackedInt32Array = one[1]
+		var push: PackedVector3Array = one[2]
+		var gone: Dictionary = one[3]
+		var risen: Variant = (one[4] as ShaderMaterial).get_shader_parameter("raise")
+		# Une membrane pousse depuis son pied dans le shader : son sommet recule d'autant.
+		var back := lerpf(0.3, 1.0, 1.0 if risen == null else float(risen))
+		for r in range(0, runs.size() - 2, 2):
+			var at := runs[r]
+			if gone.has(r) or wounds.depth_at(_points[at]) <= 0.0:
+				continue
+			gone[r] = true
+			var root := _points[at] - _normals[at] * 0.004
+			# Tous les points d'un brin au même endroit : il n'a plus de surface.
+			var flat := PackedVector3Array()
+			for k in range(runs[r + 1], runs[r + 3]):
+				flat.append(root if push.is_empty() else root - push[k] * back)
+			mesh.surface_update_vertex_region(0, runs[r + 1] * 12, flat.to_byte_array())
+	for one: Array in _pinned:
+		var node: Node3D = one[0]
+		if is_instance_valid(node) and wounds.depth_at(one[1]) > 0.0:
+			node.visible = false
 
 
 ## La boîte de la maille `m` : celle de la peau, plus la pousse et ce que `appendage.gdshader` peut
@@ -681,6 +726,7 @@ func pin(node: Node3D, bone: int, place: Transform3D) -> void:
 		place = _on_face(node, place)
 	node.transform = _skeleton.get_bone_global_rest(bone).affine_inverse() * place
 	holder.add_child(node)
+	_pinned.append([node, place.origin])
 
 
 ## Des yeux tous réunis sur un os dressé qui n'est pas la tête : un mât. Il reçoit un visage, et

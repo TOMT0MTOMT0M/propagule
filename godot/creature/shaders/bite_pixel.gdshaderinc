@@ -2,9 +2,14 @@
 // Couleur et normale partent de `whole`, la peau au repos d'avant les bouchées : les sommets ne portent que la forme.
 // Du bord vers le fond : derme, gras et aponévrose, puis muscle en faisceaux. Chair froide : ni jet, ni coulure.
 	// La peau vide : sèche, ternie, sombre dans les creux.
-	float dried = smoothstep(0.004, 0.050, lean_here);
+	float dried = max(smoothstep(0.004, 0.050, lean_here), 0.5 * bite_spent);
 	ALBEDO *= mix(vec3(1.0), vec3(0.74, 0.66, 0.58), dried);
 	ROUGHNESS = mix(ROUGHNESS, 0.85, dried * 0.5);
+	vec2 marks = bite_marks(whole);
+	if (marks.x + marks.y > 0.0) {
+		ALBEDO = mix(ALBEDO * (1.0 - 0.28 * marks.y), blood_dry * 0.35, marks.x * 0.9);
+		ROUGHNESS = mix(ROUGHNESS, 0.45, marks.x);
+	}
 	int bite_held;
 	float bite_gone, bite_torn;
 	vec2 bite_q;

@@ -15,6 +15,12 @@ uniform vec4 bite_turn[24]; // quaternion, du repos à la pose
 uniform vec4 bite_grain[24]; // sens des fibres (l'os), arête moyenne du maillage
 uniform vec4 bite_sag[24]; // galbe de la peau au repos : chute sous le plan en travers, en long, croisée ; libre
 
+uniform float bite_spent = 0.0; // part de la chair de toute la carcasse qui est partie
+// Une prise qui n'a pas encore cédé (règle 19) : la peau monte en cloche vers la gueule.
+uniform vec4 tug_at = vec4(0.0); // centre au repos ; rayon de la cloche, 0 : aucune prise
+uniform vec3 tug_on = vec3(0.0); // le même, sur le corps posé
+uniform vec3 tug_by = vec3(0.0); // où il est tiré, corps posé
+
 // La maigreur (spec 054, « ce qui part se voit ») : la peau se rabat vers l'os, par os, mêlée par les poids.
 uniform vec4 lean_head[80]; // début de l'os au repos ; maigreur, de 0 à 1
 uniform vec4 lean_tail[80]; // fin de l'os ; part du rayon qui reste quand toute la chair est partie
@@ -53,6 +59,20 @@ float lean_sink(vec3 p, ivec4 held_by, vec4 pull_by, out vec3 dip) {
 		sink += part * (1.0 - keep) * far;
 	}
 	return sink;
+}
+
+// Ce que la prise soulève en `p` ; `posed` : sa place posée, `n` sa normale ; `slope` : à retirer de la normale.
+vec3 bite_pull(vec3 p, vec3 posed, vec3 n, out vec3 slope) {
+	slope = vec3(0.0);
+	vec3 off = p - tug_at.xyz;
+	float r_sq = tug_at.w * tug_at.w;
+	float x = dot(off, off);
+	if (x >= r_sq) {
+		return vec3(0.0);
+	}
+	float k = 1.0 - x / r_sq;
+	slope = (posed - tug_on) * (-4.0 * k / r_sq) * dot(tug_by, n);
+	return tug_by * k * k;
 }
 
 vec3 bite_posed(int i, vec3 v) {
@@ -130,6 +150,9 @@ float bite_edge(vec3 p, out int which, out float gone, out vec2 flat_q, out floa
 		return best;
 	}
 	for (int i = 0; i < bite_count; i++) {
+		if (bite_at[i].w <= 0.0) {
+			continue; // une marque de dents n'ouvre rien : voir `bite_marks`
+		}
 		float l = bite_ahead[i].w, w = bite_wide[i].x, tear = bite_wide[i].z;
 		vec3 away = bite_out[i].xyz, ahead = bite_ahead[i].xyz;
 		vec3 off = p - bite_at[i].xyz;
@@ -214,6 +237,41 @@ vec3 bite_floor(int i, vec2 q) {
 	lean = clamp(lean / STEP, vec2(-2.5), vec2(2.5));
 	vec3 away = bite_out[i].xyz, ahead = bite_ahead[i].xyz;
 	return normalize(away + cross(away, ahead) * lean.x + ahead * lean.y);
+}
+
+// Les marques de dents (creux nul) : deux rangées de points le long de l'arcade, et la peau froissée entre elles.
+// `x` : le trou d'une dent, `y` : la peau meurtrie ; de 0 à 1. Au pixel seulement.
+vec2 bite_marks(vec3 p) {
+	vec2 found = vec2(0.0);
+	if (bite_count == 0 || distance(p, bite_hull.xyz) > bite_hull.w) {
+		return found;
+	}
+	for (int i = 0; i < bite_count; i++) {
+		float l = bite_ahead[i].w, w = bite_wide[i].x;
+		vec3 away = bite_out[i].xyz, ahead = bite_ahead[i].xyz;
+		vec3 off = p - bite_at[i].xyz;
+		float ball = (l + w) * 1.2;
+		if (bite_at[i].w > 0.0 || dot(off, off) > ball * ball) {
+			continue;
+		}
+		vec2 q = vec2(dot(off, cross(away, ahead)), dot(off, ahead));
+		if (abs(dot(off, away) + bite_fall(i, q)) > min(l, w) * 0.6 + 0.02) {
+			continue;
+		}
+		float deep, far;
+		float edge = bite_shape(i, q, deep, far);
+		// Une dent tous les quarts de la demi-largeur ; un bec n'en a pas, il pince.
+		float gap = w * 0.27;
+		float size = clamp(w * 0.055, 0.0012, 0.0045);
+		float walk = (abs(q.x) > w * 0.75 ? q.y : q.x) / gap;
+		float each = hash3(ivec3(int(floor(walk)), i, int(bite_out[i].w * 7.0))).x;
+		vec2 tooth = vec2((fract(walk) - 0.5) * gap, edge - size * (2.0 + 2.5 * each));
+		tooth.y *= 0.6;
+		float hole = (1.0 - smoothstep(size * 0.55, size * 1.1, length(tooth))) * step(0.25, each) * step(-0.35 * l, q.y);
+		float bruise = smoothstep(-size * 3.0, size * 2.0, edge) * (0.55 + 0.9 * noise_d(p / (size * 6.0) + 13.0).x);
+		found = max(found, vec2(hole, clamp(bruise, 0.0, 1.0)));
+	}
+	return found;
 }
 
 // Le poil mouillé et sombre autour de la plaie, de 0 à 1.

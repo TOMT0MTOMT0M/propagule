@@ -407,6 +407,9 @@ void vertex() {
 		VERTEX -= bite_posed(bite_held, bite_out[bite_held].xyz) * max(bite_sunk - lean_here, 0.0);
 	}
 	NORMAL = normalize(NORMAL + dip);
+	vec3 pull_slope;
+	VERTEX += bite_pull(CUSTOM0.xyz, VERTEX, NORMAL, pull_slope);
+	NORMAL = normalize(NORMAL - pull_slope);
 #endif
 	depth_under = water_y - (MODEL_MATRIX * vec4(VERTEX, 1.0)).y;
 	vec4 spoke = ray_at[own];

@@ -1,0 +1,435 @@
+extends Node
+## La plaie d'une carcasse entamée (spec 054) : de la liste de bouchées de la règle à ce que lisent la peau et le duvet
+## (`shaders/bite.gdshaderinc`). N'existe que sur une carcasse qu'on a mordue ou qu'on mord : une bête vivante n'en a
+## pas. Tout est en mètres ; les creux sont au repos, l'étirement et les rotations dans le repère du squelette.
+##
+## Un nœud sous la peau, et non un objet tenu par `creature.gd` : `world/rebase.gd` ne le parcourt pas, rien n'y est une
+## place du monde.
+##
+## Emploi : `docs/systemes/creatures-mort.md`, « La plaie ».
+
+const WoundBones := preload("res://creature/scripts/wound_bones.gd")
+const FLAP := preload("res://creature/shaders/flap.gdshader")
+
+## Cases de la liste, et os du shader de peau.
+const MOST := 24
+const BONES := 80
+## Secondes qu'un creux met à rejoindre sa nouvelle forme, et la peau à se rabattre de toute sa maigreur.
+const GLIDE := 0.5
+const SHRINK := 1.5
+## Étirement de la peau, au plus, en demi-largeurs d'empreinte (règle 19), et rayon de la cloche, en plus grandes moitiés.
+const STRETCH := 1.0
+const BELL := 2.2
+
+## Part du rayon de la chair qui reste quand tout est parti [P, planche 3].
+const KEEP_TRUNK := 0.88
+const KEEP_LOIN := 0.78
+const KEEP_NECK := 0.62
+const KEEP_TAIL := 0.60
+const KEEP_HEAD := 0.95
+const KEEP_HIP := 0.78
+const KEEP_LIMB := 0.56
+const KEEP_FOOT := 0.88
+const KEEP_REST := 0.95
+
+const ROWS: Array[StringName] = [
+	&"bite_at", &"bite_out", &"bite_ahead", &"bite_wide", &"bite_grain", &"bite_sag"
+]
+
+
+## Un creux, sur la peau au repos. Jamais modifié une fois fait : un fil peut le lire.
+class Hole:
+	var at := Vector3.ZERO
+	var away := Vector3.UP
+	var ahead := Vector3.FORWARD
+	## Demi-largeur et demi-longueur de l'empreinte, lanière au-delà, creux ; 0 : une marque de dents.
+	var wide := 0.05
+	var long := 0.05
+	var tear := 0.0
+	var deep := 0.0
+	## Chute de la peau sous le plan : en travers, en long, croisée.
+	var sag := Vector3.ZERO
+	var fibre := Vector3.FORWARD
+	var edge := 0.02
+	var mouth := 4
+	var layer := 1
+
+	## Le creux sous le point `p` de la peau au repos, 0 hors de la plaie. `bite_shape` du shader, sans le bruit.
+	func depth(p: Vector3) -> float:
+		var off := p - at
+		var q := Vector2(off.dot(away.cross(ahead)), off.dot(ahead))
+		return hollow(q)
+
+	## De combien `p` est sous la peau saine, à cet endroit.
+	func under(p: Vector3) -> float:
+		var off := p - at
+		var x := off.dot(away.cross(ahead))
+		var y := off.dot(ahead)
+		return -off.dot(away) - sag.x * x * x - sag.y * y * y - sag.z * x * y
+
+	## `q` : en travers, puis vers l'avant de la gueule. À garder d'accord avec le shader et avec `volume.py`.
+	func hollow(q: Vector2) -> float:
+		if deep <= 0.0:
+			return 0.0
+		var u := clampf(q.y / long, -1.0, 1.0)
+		var torn := clampf((-long - q.y) / tear, 0.0, 1.0) if tear > 0.0 else 0.0
+		var pulled := clampf(tear / (0.5 * long), 0.0, 1.0)
+		var half := wide
+		var fall := 1.0
+		match mouth:
+			0:
+				half = wide * sqrt(maxf(1.0 - pow((u + 1.0) * 0.5, 2.4), 0.0))
+			1:
+				half = wide * (1.0 - 0.14 * (u + 1.0)) * sqrt(maxf(1.0 - pow(maxf(u, 0.0), 6.0), 0.0))
+			2:
+				half = wide * (1.0 - 0.06 * (u + 1.0))
+				fall = 0.62
+			3:
+				half = wide * (1.0 - u) * 0.5
+				fall = 0.55 + 0.45 * smoothstep(-1.0, 0.5, u)
+			_:
+				half = wide * sqrt(maxf(1.0 - (u * u if u > 0.0 or tear <= 0.0 else 0.0), 0.0))
+		half *= lerpf(1.0, 0.42, pow(torn, 1.5)) * sqrt(maxf(1.0 - pow(torn, 7.0), 0.0))
+		if mouth > 0 and mouth < 4:
+			var heel := clampf((-u - 0.25) / 0.75, 0.0, 1.0)
+			half *= lerpf(sqrt(maxf(1.0 - heel * heel * heel, 0.0)), 1.0, pulled)
+		var tip := long - q.y
+		var rear := tear + long + q.y
+		if mouth == 0:
+			rear -= (1.0 - pulled) * 0.45 * long * maxf(1.0 - q.x * q.x / (wide * wide), 0.0)
+		if absf(q.x) >= half or tip <= 0.0 or rear <= 0.0:
+			return 0.0
+		var across := absf(q.x) / half
+		var down := deep * fall * pow(1.0 - across * across, 0.42 if layer == 2 else 0.55)
+		down *= sqrt(clampf(tip / (0.38 * long), 0.0, 1.0))
+		var own := sqrt(clampf((long + q.y) / (0.75 * long), 0.0, 1.0))
+		if tear > 0.0:
+			var run := clampf((0.1 * long - q.y) / (1.1 * long + tear), 0.0, 1.0)
+			own = maxf(own, lerpf(1.0, 0.10, pow(run, 0.8)) * sqrt(clampf(rear / (0.15 * tear), 0.0, 1.0)))
+		return down * own
+
+
+var holes: Array[Hole] = []
+
+var _skin: Node
+var _plan: RefCounted
+var _skeleton: Skeleton3D
+var _wearers: Array[ShaderMaterial] = []
+var _bones: WoundBones
+var _seed := 0.0
+## Ce que le shader lit, et où il va.
+var _shown := {}
+var _wanted := {}
+var _count := 0
+var _lean := PackedFloat32Array()
+var _lean_to := PackedFloat32Array()
+var _keep := PackedFloat32Array()
+var _ways := PackedVector3Array()
+var _ribs := PackedFloat32Array()
+var _spent := 0.0
+var _spent_to := 0.0
+## Secondes de glissement qui restent.
+var _gliding := 0.0
+var _tugged := false
+
+
+## `skin` : la peau portée (`living_skin.gd`). `mesh` : `feet_mesh` de `creature.gd`, la peau avant `web_from`.
+## `number` : celui de la carcasse ; le bord déchiré en dépend, et de la case, jamais du moment.
+func setup(skin: Node, plan: RefCounted, skeleton: Skeleton3D, mesh: Dictionary, number: int) -> void:
+	_skin = skin
+	skin.add_child(self)
+	_plan = plan
+	_skeleton = skeleton
+	_seed = float(posmod(number, 17)) * 1.3
+	for key in ROWS:
+		_shown[key] = _blank()
+		_wanted[key] = _blank()
+	_lean.resize(BONES)
+	_lean_to.resize(BONES)
+	_read_plan()
+	_wearers = skin.open_wounds()
+	_bones = WoundBones.new()
+	_bones.setup(plan, skeleton, mesh, skin.sockets(), skin.mouth_shape())
+	_write_lean_frame()
+	_write()
+
+
+## La liste entière de la règle, dans l'ordre de ses cases. Un creux : `at`, `away`, `ahead`, `wide`, `long` (demi-
+## mesures), `tear`, `deep`, `sag`, `fibre`, `edge`, `mouth`, `layer`. `lean_pm` : par os ; `left_pm` : ce qui reste.
+## `at_once` : une carcasse retrouvée, déjà maigre ; sinon la peau se rabat sous nos yeux.
+func mark(
+	list: Array[Dictionary], lean_pm: PackedInt32Array, left_pm := 1000, at_once := false
+) -> void:
+	var fresh: Array[Hole] = []
+	for i in mini(list.size(), MOST):
+		fresh.append(_hole(list[i]))
+	var moved := false
+	for i in fresh.size():
+		var hole := fresh[i]
+		var row := _rows(hole, _seed + i * 3.7)
+		# Une case qui ne fait que grandir glisse ; une bouchée neuve paraît d'un coup, sous la gueule.
+		var grown := i < holes.size() and _same(holes[i], hole)
+		for key in ROWS:
+			_put(_wanted, key, i, row[key])
+			if not grown:
+				_put(_shown, key, i, row[key])
+		moved = moved or grown
+	holes = fresh
+	_count = holes.size()
+	if moved:
+		_gliding = GLIDE
+	for i in mini(lean_pm.size(), BONES):
+		_lean_to[i] = clampf(lean_pm[i] / 1000.0, 0.0, 1.0)
+	_spent_to = 1.0 - clampf(left_pm / 1000.0, 0.0, 1.0)
+	if at_once:
+		_lean = _lean_to.duplicate()
+		_spent = _spent_to
+		_write_lean()
+	_write()
+	_bones.bare(holes)
+	_skin.prune(self)
+	set_process(true)
+
+
+## Les rotations du repos à la pose, une par creux ; à rappeler quand le corps bouge.
+func carry(turns: Array[Quaternion]) -> void:
+	var packed := _blank()
+	for i in mini(turns.size(), MOST):
+		packed[i] = Vector4(turns[i].x, turns[i].y, turns[i].z, turns[i].w)
+	_say(&"bite_turn", packed)
+	_write_lean_frame()
+
+
+## Une prise tire la peau sans l'avoir ouverte. `at` : son centre au repos ; `on` : le même, posé ; `by` : où il est
+## tiré, posé ; `wide`, `long` : les demi-mesures de l'empreinte. `by` nul : la peau est revenue.
+func tug(at: Vector3, on: Vector3, by: Vector3, wide: float, long: float) -> void:
+	var held := by.length_squared() > 1e-8
+	if not held and not _tugged:
+		return
+	_tugged = held
+	var ball := maxf(wide, long) * BELL if held else 0.0
+	_say(&"tug_at", Vector4(at.x, at.y, at.z, ball))
+	_say(&"tug_on", on)
+	_say(&"tug_by", by.limit_length(wide * STRETCH))
+
+
+## Tourne tant que quelque chose change, puis s'arrête.
+func _process(delta: float) -> void:
+	_bones.poll()
+	var busy := false
+	if _gliding > 0.0:
+		var part := minf(delta / _gliding, 1.0)
+		_gliding = maxf(_gliding - delta, 0.0)
+		for key in ROWS:
+			var from: PackedVector4Array = _shown[key]
+			var to: PackedVector4Array = _wanted[key]
+			for i in _count:
+				from[i] = from[i].lerp(to[i], part)
+			_shown[key] = from
+		busy = true
+	var step := delta / SHRINK
+	var thinner := false
+	for i in BONES:
+		if _lean[i] != _lean_to[i]:
+			_lean[i] = move_toward(_lean[i], _lean_to[i], step)
+			thinner = true
+	if _spent != _spent_to:
+		_spent = move_toward(_spent, _spent_to, step)
+		thinner = true
+	if thinner:
+		_write_lean()
+	if busy:
+		_write()
+	if not busy and not thinner and not _bones.is_busy():
+		set_process(false)
+
+
+## Le creux en ce point de la peau au repos ; 0 : elle est entière.
+func depth_at(p: Vector3) -> float:
+	var most := 0.0
+	for hole in holes:
+		var reach := hole.long + hole.tear + hole.wide
+		if hole.deep > 0.0 and p.distance_squared_to(hole.at) < reach * reach:
+			if absf(hole.under(p)) < minf(hole.long, hole.wide) * 0.6 + 0.02:
+				most = maxf(most, hole.depth(p))
+	return most
+
+
+## La matière du lambeau de cette bouchée (`locomotion/mouthful.gd`) : la chair de la plaie, le cuir de cette bête.
+## `span` : largeur et longueur, en mètres.
+func flap(span: Vector2) -> ShaderMaterial:
+	var made := ShaderMaterial.new()
+	made.shader = FLAP
+	made.set_shader_parameter("span", span)
+	var tint: Variant = _wearers[0].get_shader_parameter("color_base") if not _wearers.is_empty() else null
+	if tint != null:
+		made.set_shader_parameter("hide_tint", tint)
+	return made
+
+
+## Derrière le rideau du chargement (`world/herd_warmth.gd`, règle 24) : ce corps porte les variantes entamées, un os et
+## un lambeau, pour que la carte graphique les ait déjà vus à la première prise. Il ne sert à rien d'autre ensuite.
+static func rehearse(skin: Node3D) -> void:
+	for material: ShaderMaterial in skin.open_wounds():
+		material.set_shader_parameter("bite_count", 0)
+	# Aux mêmes formats que les vrais : un os n'a pas de tangentes, un lambeau en a.
+	for shader: Shader in [WoundBones.SHADER, FLAP]:
+		var arrays := BoxMesh.new().get_mesh_arrays()
+		if shader == WoundBones.SHADER:
+			arrays[Mesh.ARRAY_TANGENT] = null
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		var speck := MeshInstance3D.new()
+		speck.mesh = mesh
+		speck.scale = Vector3.ONE * 0.05
+		var paint := ShaderMaterial.new()
+		paint.shader = shader
+		speck.material_override = paint
+		skin.add_child(speck)
+
+
+## Rend la peau entière : une prise qui n'a rien laissé. Les organes partis, eux, ne reviennent pas.
+func close() -> void:
+	_bones.close()
+	_skin.close_wounds()
+	_wearers.clear()
+	queue_free()
+
+
+func _hole(from: Dictionary) -> Hole:
+	var made := Hole.new()
+	made.at = from["at"]
+	made.away = from["away"]
+	made.ahead = from["ahead"]
+	made.wide = maxf(from["wide"], 0.002)
+	made.long = maxf(from["long"], 0.002)
+	made.tear = from["tear"]
+	made.deep = from["deep"]
+	made.sag = from["sag"]
+	made.fibre = from["fibre"]
+	made.edge = from["edge"]
+	made.mouth = from["mouth"]
+	made.layer = from["layer"]
+	return made
+
+
+## Le même creux, plus grand ? Une marque qui s'ouvre ou une case rendue à une autre bouchée : non.
+func _same(was: Hole, now: Hole) -> bool:
+	return (
+		was.mouth == now.mouth
+		and was.deep > 0.0
+		and now.deep > 0.0
+		and was.at.distance_to(now.at) < maxf(was.long, was.wide)
+	)
+
+
+func _rows(hole: Hole, grain: float) -> Dictionary:
+	return {
+		&"bite_at": _with(hole.at, hole.deep),
+		&"bite_out": _with(hole.away, grain),
+		&"bite_ahead": _with(hole.ahead, hole.long),
+		&"bite_wide": Vector4(hole.wide, hole.layer, hole.tear, hole.mouth),
+		&"bite_grain": _with(hole.fibre, hole.edge),
+		&"bite_sag": _with(hole.sag, 0.0),
+	}
+
+
+func _put(rows: Dictionary, key: StringName, i: int, value: Vector4) -> void:
+	var held: PackedVector4Array = rows[key]
+	held[i] = value
+	rows[key] = held
+
+
+func _with(v: Vector3, w: float) -> Vector4:
+	return Vector4(v.x, v.y, v.z, w)
+
+
+func _blank() -> PackedVector4Array:
+	var out := PackedVector4Array()
+	out.resize(MOST)
+	return out
+
+
+func _say(key: StringName, value: Variant) -> void:
+	for material in _wearers:
+		material.set_shader_parameter(key, value)
+
+
+func _write() -> void:
+	for key in ROWS:
+		_say(key, (_shown[key] as PackedVector4Array).duplicate())
+	_say(&"bite_count", _count)
+	_say(&"bite_hull", _hull())
+
+
+## La boule qui tient toutes les bouchées, leur lanière et leur auréole.
+func _hull() -> Vector4:
+	if holes.is_empty():
+		return Vector4.ZERO
+	var box := AABB(holes[0].at, Vector3.ZERO)
+	var reach := 0.0
+	for hole in holes:
+		box = box.expand(hole.at).expand(hole.at - hole.ahead * hole.tear)
+		reach = maxf(reach, hole.long + hole.wide * 1.6)
+	return _with(box.get_center(), box.size.length() * 0.5 + reach)
+
+
+## Ce que le corps donne une fois pour toutes : part du rayon qui reste, et côtes le long de chaque os du tronc.
+func _read_plan() -> void:
+	_keep.resize(BONES)
+	_keep.fill(KEEP_REST)
+	_ribs.resize(BONES)
+	_ways.resize(BONES)
+	for i: int in _plan.trunk:
+		_set_keep(i, KEEP_TRUNK)
+		if i < BONES:
+			var bone: RefCounted = _plan.bones[i]
+			# Le compte des vertèbres de `bone_view.gd` : une côte par vertèbre.
+			_ribs[i] = clampi(roundi(bone.length() / ((bone.radius_head + bone.radius_tail) * 0.17)), 2, 7)
+	if not _plan.trunk.is_empty():
+		_set_keep(_plan.trunk[0], KEEP_LOIN)
+	for i: int in _plan.neck:
+		_set_keep(i, KEEP_NECK)
+	for i: int in _plan.tail:
+		_set_keep(i, KEEP_TAIL)
+	_set_keep(_plan.head, KEEP_HEAD)
+	for leg: RefCounted in _plan.legs:
+		_set_keep(leg.root, KEEP_HIP)
+		_set_keep(leg.upper, KEEP_LIMB)
+		_set_keep(leg.lower, KEEP_LIMB)
+		_set_keep(leg.metapod, KEEP_FOOT)
+
+
+func _set_keep(bone: int, share: float) -> void:
+	if bone >= 0 and bone < BONES:
+		_keep[bone] = share
+
+
+## Le sens de chaque os, posé, puis tout ce qui dépend de la maigreur.
+func _write_lean_frame() -> void:
+	for i in mini(_plan.bones.size(), BONES):
+		var bone: RefCounted = _plan.bones[i]
+		var rest: Transform3D = bone.rest
+		var posed: Basis = _skeleton.get_bone_global_pose(i).basis * rest.basis.inverse()
+		_ways[i] = (posed * bone.direction()).normalized()
+	_write_lean()
+
+
+func _write_lean() -> void:
+	var head := PackedVector4Array()
+	var tail := PackedVector4Array()
+	var way := PackedVector4Array()
+	for i in BONES:
+		if i >= _plan.bones.size():
+			head.append(Vector4.ZERO)
+			tail.append(Vector4(0, 0, 0, 1))
+			way.append(Vector4.ZERO)
+			continue
+		var bone: RefCounted = _plan.bones[i]
+		head.append(_with(bone.head, _lean[i]))
+		tail.append(_with(bone.tail, _keep[i]))
+		way.append(_with(_ways[i], _ribs[i]))
+	_say(&"lean_head", head)
+	_say(&"lean_tail", tail)
+	_say(&"lean_way", way)
+	_say(&"bite_spent", _spent)

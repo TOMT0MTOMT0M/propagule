@@ -22,11 +22,11 @@ var _creature: GDScript = load("res://locomotion/creature.gd")
 var _looks: GDScript = load("res://creature/scripts/skin_presets.gd")
 var _skin_script: GDScript = load("res://creature/scripts/living_skin.gd")
 var _bone_view: GDScript = load("res://creature/build/bone_view.gd")
+var _wounds: GDScript = load("res://creature/scripts/wounds.gd")
 var _options := {}
 var _species := {}
 var _bad: Array[String] = []
 var _camera: Camera3D
-var _down: Shader
 var _facts := {}
 var _sun: DirectionalLight3D
 var _lean := 0.0
@@ -187,51 +187,18 @@ func _mouth(one: Dictionary) -> void:
 	print("LIPS S%02d from tip to corner, mm: %s" % [one["number"], ", ".join(told)])
 
 
-## Les côtes de `bone_view` sont au milieu de la chair, pour la pousse. Ici on les ouvre jusqu'à `RIB_UNDER` de la peau.
-## Dans le jeu, c'est à la table de chair et à `bone_view` de s'accorder sur leur place.
-const RIB_UNDER := 0.84
-
-
-func _spread_ribs(view: RefCounted, plan: RefCounted, skin: Dictionary) -> void:
-	for piece: RefCounted in view.pieces:
-		if not piece.key.contains("rib"):
-			continue
-		var bone: RefCounted = plan.bones[piece.bone]
-		var at: Transform3D = bone.rest * Transform3D(piece.basis, piece.origin)
-		var axis: Vector3 = bone.direction()
-		var widest := Vector3.ZERO
-		for p: Vector3 in piece.mesh.get_faces():
-			var q := at * p
-			if absf(q.x) > absf(widest.x):
-				widest = q
-		var hit := _leave(widest - Vector3(widest.x, 0, 0), Vector3(signf(widest.x), 0, 0), skin)
-		if hit.is_empty():
-			continue
-		# Chaque côte à sa façon : plus ou moins ouverte, penchée et courbe. Égales, elles font une échelle.
-		var dice := RandomNumberGenerator.new()
-		dice.seed = hash(piece.key)
-		var open: float = hit[0] * (RIB_UNDER + dice.randf_range(-0.045, 0.02)) / absf(widest.x)
-		var middle: Vector3 = bone.head + axis * (widest - bone.head).dot(axis)
-		var lean := dice.randf_range(-0.16, 0.10)
-		var bow := dice.randf_range(0.5, 1.1)
-		var stout := dice.randf_range(1.0, 1.5)
-		var arrays: Array = piece.mesh.surface_get_arrays(0)
-		var bent: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-		for i in bent.size():
-			var q := at * bent[i] - middle
-			q = Vector3(q.x * open, q.y * lerpf(1.0, open, 0.8), q.z * stout)
-			q.z += q.y * lean - bow * q.y * q.y
-			bent[i] = middle + q
-		arrays[Mesh.ARRAY_VERTEX] = bent
-		var tool := SurfaceTool.new()
-		tool.create_from_arrays(arrays)
-		tool.generate_normals()
-		var free_at: Transform3D = bone.rest.affine_inverse()
-		piece.mesh = tool.commit()
-		piece.node.mesh = piece.mesh
-		piece.node.transform = free_at
-		piece.basis = free_at.basis
-		piece.origin = free_at.origin
+## Les côtes dessinées sont celles que la table de chair connaît (`rig/flesh_table.rs`) : les deux nombres se comparent.
+func _same_ribs() -> void:
+	var path := ProjectSettings.globalize_path("res://").path_join("../crates/creature_mesh/src/rig/flesh_table.rs")
+	if not FileAccess.file_exists(path):
+		print("RIBS: no flesh table here, nothing to compare")
+		return
+	var text := FileAccess.get_file_as_string(path)
+	for name: String in ["RIB_UNDER", "RIB_ROOT"]:
+		var found := RegEx.create_from_string("const %s: f32 = ([0-9.]+)" % name).search(text)
+		var ours: float = _bone_view.get_script_constant_map()[name]
+		if found == null or not is_equal_approx(float(found.get_string(1)), ours):
+			_bad.append("%s is %.2f here, %s in flesh_table.rs" % [name, ours, found.get_string(1) if found else "absent"])
 
 
 # --- La place d'une bouchée ---
@@ -343,8 +310,6 @@ func _place(one: Dictionary, bones: PackedVector3Array, bite: Dictionary) -> Dic
 	var most := minf(hit[0] * 0.8, gap + shaft * 1.1)
 	if plan.trunk.has(int(bite["bone"])) and gap > hit[0] * 0.3:
 		most = minf(most, hit[0] * 0.2) # le ventre, sans côtes : sa paroi, jamais la cavité
-	elif plan.neck.has(int(bite["bone"])):
-		most = minf(most, hit[0] * 0.5)
 	most = minf(most, long * 2.4) # une petite bouche ne fore pas
 	var placed := {
 		"at": at, "away": away, "ahead": ahead, "wide": wide, "long": long, "deep": minf(deep, most), "tear": 0.0, "asked_deep": deep,
@@ -503,11 +468,8 @@ func _scene(scene: Dictionary) -> void:
 		_bad.append("S%02d does not lie" % one["number"])
 		return
 	var view: RefCounted = _bone_view.new()
-	view.shape(body.plan, one["skin"]["eyes"], one["skin"]["mouth"])
-	view.attach(body._skeleton)
-	view.grow(2.0)
-	view._material.shader = load("res://creature/shaders/bone_bitten.gdshader")
-	_spread_ribs(view, body.plan, one["skin"])
+	view.shape(body.plan, one["skin"]["eyes"], one["skin"]["mouth"], body.feet_mesh.merged({"web_from": one["skin"]["vertices"].size()}))
+	_same_ribs()
 	var bones := _bones_at_rest(view, body.plan)
 	# Plusieurs jeux de bouchées sur le même corps, vus du même endroit.
 	for part: Dictionary in scene.get("sets", [scene]):
@@ -521,7 +483,7 @@ func _scene(scene: Dictionary) -> void:
 			var merged := scene.duplicate()
 			merged.merge(part, true)
 			_lean = merged.get("lean", 0) / 1000.0
-			await _shoot(merged, one, view, bites)
+			await _shoot(merged, one, bites)
 	body.queue_free()
 	await process_frame
 
@@ -550,163 +512,44 @@ func _told(bite: Dictionary) -> Dictionary:
 	return out
 
 
-## Pose ou retire les bouchées. Sans bouchée, la peau est celle du jeu.
-func _wear(one: Dictionary, view: RefCounted, bites: Array) -> void:
-	var skin: Node = one["body"]._skin
-	var bitten := not bites.is_empty()
-	var shown := _bared(one, view, bites)
-	for piece: RefCounted in view.pieces:
-		piece.node.visible = bitten and shown.has(piece)
-	skin._material.shader = load("res://creature/shaders/skin_bitten.gdshader") if bitten else load("res://creature/shaders/skin.gdshader")
-	var wearers: Array[ShaderMaterial] = [skin._material]
-	if skin._fluff != null:
-		skin._fluff.shader = _down_bitten() if bitten else load("res://creature/shaders/down.gdshader")
-		wearers.append(skin._fluff)
-	if not bitten:
+## Pose ou retire les bouchées, par le chemin du jeu (`wounds.gd`). Sans bouchée, la peau est celle du jeu.
+func _wear(one: Dictionary, bites: Array[Dictionary]) -> void:
+	if one.has("wounds"):
+		one["wounds"].close()
+		one.erase("wounds")
+	if bites.is_empty():
 		return
-	var rows := {"bite_at": [], "bite_out": [], "bite_ahead": [], "bite_wide": [], "bite_turn": [], "bite_grain": [], "bite_sag": []}
-	var box := AABB(bites[0]["at"], Vector3.ZERO)
-	var reach := 0.0
-	for bite: Dictionary in bites:
-		var at: Vector3 = bite["at"]
-		rows["bite_at"].append(Vector4(at.x, at.y, at.z, bite["deep"]))
-		rows["bite_out"].append(Vector4(bite["away"].x, bite["away"].y, bite["away"].z, bite["seed"]))
-		rows["bite_ahead"].append(Vector4(bite["ahead"].x, bite["ahead"].y, bite["ahead"].z, bite["long"]))
-		rows["bite_wide"].append(Vector4(bite["wide"], bite["layer"], bite["tear"], bite["mouth"]))
-		rows["bite_sag"].append(Vector4(bite["sag"].x, bite["sag"].y, bite["sag"].z, 0.0))
-		rows["bite_turn"].append(bite["turn"][0])
-		rows["bite_grain"].append(Vector4(bite["grain"].x, bite["grain"].y, bite["grain"].z, bite["edge_mm"] / 1000.0))
-		box = box.expand(at)
-		box = box.expand(at - bite["ahead"] * bite["tear"])
-		reach = maxf(reach, bite["long"] + bite["wide"] * 1.6)
-	var middle := box.get_center()
-	var thin := _thin(one)
-	for material in wearers:
-		for key: String in thin:
-			material.set_shader_parameter(key, thin[key])
-		for key: String in rows:
-			var packed := PackedVector4Array(rows[key])
-			packed.resize(MOST)
-			material.set_shader_parameter(key, packed)
-		material.set_shader_parameter("bite_count", bites.size())
-		material.set_shader_parameter("bite_hull", Vector4(middle.x, middle.y, middle.z, box.size.length() * 0.5 + reach))
+	var body: Node3D = one["body"]
+	var wounds: Node = _wounds.new()
+	wounds.setup(body._skin, body.plan, body._skeleton, body.feet_mesh, int(one["number"]))
+	one["wounds"] = wounds
+	var list: Array[Dictionary] = []
+	var turns: Array[Quaternion] = []
+	for bite in bites:
+		var made := bite.duplicate()
+		made["fibre"] = bite["grain"]
+		made["edge"] = bite["edge_mm"] / 1000.0
+		list.append(made)
+		var q: Vector4 = bite["turn"][0]
+		turns.append(Quaternion(q.x, q.y, q.z, q.w))
+	var lean := PackedInt32Array()
+	lean.resize(80)
+	lean.fill(roundi(_lean * 1000.0))
+	wounds.mark(list, lean, roundi(1000.0 * (1.0 - _lean)))
+	wounds.carry(turns)
+	# Les os viennent d'un fil, la maigreur d'une seconde et demie.
+	while wounds.is_processing():
+		await process_frame
 
 
-## Le creux en `q`, sans bruit : `bite_shape` du shader, pour le choix des os. À garder d'accord avec lui.
-func _depth(bite: Dictionary, q: Vector2) -> float:
-	var l: float = bite["long"]
-	var w: float = bite["wide"]
-	var tear: float = bite["tear"]
-	var u := clampf(q.y / l, -1.0, 1.0)
-	var torn := clampf((-l - q.y) / tear, 0.0, 1.0) if tear > 0.0 else 0.0
-	var half := w
-	var fall := 1.0
-	match int(bite["mouth"]):
-		0: half = w * sqrt(maxf(1.0 - pow((u + 1.0) * 0.5, 2.4), 0.0))
-		1: half = w * (1.0 - 0.14 * (u + 1.0))
-		2: fall = 0.62
-		3: half = w * (1.0 - u) * 0.5
-		4: half = w * sqrt(maxf(1.0 - u * u, 0.0))
-	half *= lerpf(1.0, 0.42, pow(torn, 1.5))
-	var rear := tear + l + q.y
-	if absf(q.x) >= half or q.y >= l or rear <= 0.0:
-		return 0.0
-	var deep: float = bite["deep"] * fall * pow(1.0 - pow(q.x / half, 2.0), 0.42 if bite["layer"] == 2 else 0.55)
-	deep *= sqrt(clampf((l - q.y) / (0.38 * l), 0.0, 1.0))
-	var own := sqrt(clampf((l + q.y) / (0.75 * l), 0.0, 1.0))
-	if tear > 0.0:
-		own = maxf(own, lerpf(1.0, 0.10, pow(clampf((0.1 * l - q.y) / (1.1 * l + tear), 0.0, 1.0), 0.8)))
-	return deep * own
-
-
-## Les os que les creux mettent à nu : sur quatre centimètres au moins, et des côtes par deux au moins. Un seul bout qui
-## perce la chair se lit comme un éclat.
-func _bared(one: Dictionary, view: RefCounted, bites: Array) -> Dictionary:
-	var plan: RefCounted = one["body"].plan
-	var shown := {}
-	for bite: Dictionary in bites:
-		var ribs := []
-		for piece: RefCounted in view.pieces:
-			if shown.has(piece):
-				continue
-			var at: Transform3D = plan.bones[piece.bone].rest * Transform3D(piece.basis, piece.origin)
-			var box := AABB()
-			var some := false
-			for p: Vector3 in piece.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
-				var off: Vector3 = at * p - bite["at"]
-				var q := Vector2(off.dot(bite["away"].cross(bite["ahead"])), off.dot(bite["ahead"]))
-				var sag: Vector3 = bite["sag"]
-				var under: float = -off.dot(bite["away"]) - sag.x * q.x * q.x - sag.y * q.y * q.y - sag.z * q.x * q.y
-				if under > -0.05 and under < _depth(bite, q) - 0.001:
-					box = box.expand(off) if some else AABB(off, Vector3.ZERO)
-					some = true
-			if some and box.size.length() > minf(0.04, bite["long"]):
-				if piece.key.contains("rib"):
-					ribs.append(piece)
-				else:
-					shown[piece] = true
-		if ribs.size() >= 2:
-			for piece: RefCounted in ribs:
-				shown[piece] = true
-	return shown
-
-
-## La maigreur par os, telle que la règle la donnera, et ce qui reste du rayon quand la chair est partie.
-func _thin(one: Dictionary) -> Dictionary:
-	var plan: RefCounted = one["body"].plan
-	var skeleton: Skeleton3D = one["body"]._skeleton
-	var keep := {}
-	for i: int in plan.trunk:
-		keep[i] = 0.88
-	keep[plan.trunk[0]] = 0.78 # les lombes et le creux du flanc
-	for i: int in plan.neck:
-		keep[i] = 0.62
-	for i: int in plan.tail:
-		keep[i] = 0.60
-	keep[plan.head] = 0.95
-	for leg: RefCounted in plan.legs:
-		keep[leg.root] = 0.78
-		keep[leg.upper] = 0.56
-		keep[leg.lower] = 0.56
-		keep[leg.metapod] = 0.88
-	var head := PackedVector4Array()
-	var tail := PackedVector4Array()
-	var way := PackedVector4Array()
-	for i in 80:
-		if i >= plan.bones.size():
-			head.append(Vector4.ZERO)
-			tail.append(Vector4.ONE)
-			way.append(Vector4.ZERO)
-			continue
-		var b: RefCounted = plan.bones[i]
-		head.append(Vector4(b.head.x, b.head.y, b.head.z, _lean))
-		tail.append(Vector4(b.tail.x, b.tail.y, b.tail.z, keep.get(i, 0.95)))
-		var posed: Basis = (skeleton.get_bone_global_pose(i) * b.rest.affine_inverse()).basis
-		var to: Vector3 = (posed * b.direction()).normalized()
-		# Le compte des vertèbres de `bone_view.gd`.
-		var count := clampi(roundi(b.length() / ((b.radius_head + b.radius_tail) * 0.17)), 2, 7)
-		way.append(Vector4(to.x, to.y, to.z, float(count) if plan.trunk.has(i) else 0.0))
-	return {"lean_head": head, "lean_tail": tail, "lean_way": way}
-
-
-## Le duvet du jeu, avec les bouchées. Pour le banc seulement : le jeu aura son fichier, comme `skin_bitten`.
-func _down_bitten() -> Shader:
-	if _down == null:
-		_down = Shader.new()
-		_down.code = (load("res://creature/shaders/down.gdshader") as Shader).code.replace(
-			"shader_type spatial;", "shader_type spatial;\n#define SKIN_BITTEN"
-		).replace('"organic.', '"res://creature/shaders/organic.').replace('"bite.', '"res://creature/shaders/bite.')
-	return _down
-
-
-func _shoot(scene: Dictionary, one: Dictionary, view: RefCounted, bites: Array[Dictionary]) -> void:
+func _shoot(scene: Dictionary, one: Dictionary, bites: Array[Dictionary]) -> void:
 	var body: Node3D = one["body"]
 	var skeleton: Skeleton3D = body._skeleton
 	var tag := "S%02d%s" % [one["number"], scene.get("tag", "")]
 	_sun.rotation_degrees.y = scene.get("sun", 35.0)
 	while not _skin_script.down_ready():
 		await process_frame
-	_wear(one, view, bites)
+	await _wear(one, bites)
 	var frame: Dictionary = body.lying_frame()
 	var span: float = maxf(frame.get("front", 1.0) + frame.get("back", 1.0), 1.0)
 	var trunk: PackedInt32Array = body.plan.trunk
@@ -742,9 +585,9 @@ func _shoot(scene: Dictionary, one: Dictionary, view: RefCounted, bites: Array[D
 		await _snap("%s-%s-pres" % [tag, bite["name"]], aim, way, near, 32.0)
 		if not views.has("sans"):
 			continue
-		_wear(one, view, [])
+		await _wear(one, [])
 		await _snap("%s-%s-sans" % [tag, bite["name"]], at, way, near, 32.0)
-		_wear(one, view, bites)
+		await _wear(one, bites)
 
 
 func _world_way(one: Dictionary, bite: Dictionary) -> Vector3:

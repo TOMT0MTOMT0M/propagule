@@ -66,3 +66,31 @@ Preuve : `godot --headless --path godot --script res://locomotion/carcass_proof.
 - **Corps à longues pattes (`sample(5)`)** : son mât d'yeux pend maintenant vers le sol, mais le tronc reste versé à 64° seulement, porté par les cuisses. À 87°, il descend de 6 cm et le mât touche le sol, mais une cuisse entre de 2 cm dans le sol et `lay_on` écarte cette pose.
 - Une tortue morte peut passer pour une bête affalée : seules la gueule et les paupières la distinguent.
 - Le banc et les tests ne prouvent ni l'étoffe des ailes au vent ou l'une sur l'autre, ni le duvet, ni les paupières, ni le jeu lui-même.
+
+## La plaie
+
+Une carcasse mordue le montre ([spec 054](../specs/054-la-carcasse-entamee.md), morceau F ; 01/01/2027). **Écrit, pas encore vu en jeu** : seul le banc l'emploie ; `creature.gd` l'appellera avec le morceau E.
+
+- **La peau s'enfonce, elle n'est pas trouée** : les sommets descendent dans le shader, la chair se peint au pixel. Ni `discard`, ni maillage refait, puisque le maillage est partagé par toute l'espèce.
+- **Une bête vivante ne paie rien** : les variantes `skin_bitten.gdshader` et `down_bitten.gdshader` (le corps commun sous `#define SKIN_BITTEN`) ne se posent qu'à la première prise.
+- **Un creux** : l'empreinte de la bouche, puis la lanière derrière elle, qui ne remonte jamais le fond de l'empreinte. Même formule dans `bite_shape` (`bite.gdshaderinc`) et dans `Hole.hollow` (`wounds.gd`) : les changer ensemble, ainsi que les facteurs de volume de la règle.
+- **Creux nul** : une marque de dents, au pixel seulement.
+- **Maigreur** : la peau se rabat vers l'os, par os, mêlée par les poids ; jamais dans un creux, déjà à l'os.
+- **Os** : ceux de `bone_view.gd`, côtes ouvertes à `RIB_UNDER` (0,84 de l'axe à la peau, `RIB_ROOT` 0,62 près de l'échine), comme `rig/flesh_table.rs`. Calculés dans un fil ; seuls ceux qu'un creux découvre sont posés.
+- **Brins, crêtes, poches** : ce dont la racine est partie se replie ou se cache. Sans retour : un corps entamé se jette, il ne ressert pas.
+- **Au sol** (`wound_spill.gd`) : cinq fragments sombres, une tache de 70 cm au plus. Aucun jet.
+
+| Appel de `wounds.gd` | Quand |
+|---|---|
+| `setup(skin, plan, skeleton, feet_mesh, numéro)` | à la première prise ; s'accroche seul sous la peau |
+| `tug(at, on, by, wide, long)` | à chaque image d'une prise ; `by` nul quand la peau est revenue |
+| `mark(list, lean_pm, left_pm, at_once)` | quand le compteur de la règle bouge ; `at_once` pour une carcasse retrouvée |
+| `carry(turns)` | quand le corps bouge, et une fois après `mark` |
+| `flap(span)` | la matière du lambeau |
+| `close()` | une prise qui n'a rien laissé |
+
+Réglages : `KEEP_*` (chair qui reste par partie), `GLIDE`, `SHRINK`, `STRETCH` dans `wounds.gd` ; couleurs de la chair dans `skin_bitten.gdshader`.
+
+Limites : une bouche plus petite que la maille n'a pas de relief ; l'ombre portée est celle de la maille ; les voiles ne s'entament pas.
+
+Banc : `locomotion/carcass_bites_bench.gd`, verdict `BITES: PASS` (`-- --bodies=<recettes> --plan=<json> --shots=<dossier>`).
