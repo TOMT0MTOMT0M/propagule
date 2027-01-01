@@ -63,7 +63,7 @@ La bouche porte moins loin devant l'épaule qu'avant (de 25 à 48 % de moins). P
 | `diet` | aucun, brouteur, mêle-tout |
 | `mouth` | place, ou « d'office » |
 | `eyes` | place de la **seconde** paire, ou « d'office » |
-| `mouth_size` | 60 à 160 % de l'hérité |
+| `mouth_size` | 60 à 160 % de l'hérité, et jamais plus que ce que la tête montre (`HeadType::gape_pm`, décision 330 ; 140 % pour l'Éventail) |
 | `eyes_size` | 80 à 130 % de l'œil normal du crâne |
 | `eye_pairs` | 1 ou 2 |
 | `head` | type de tête (`HeadType`) du régime choisi, ou l'hérité |

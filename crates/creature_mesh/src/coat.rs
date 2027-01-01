@@ -71,6 +71,9 @@ pub struct Dressed {
     pub eyes: Vec<Eye>,
     /// Z du museau, hauteur de la fente, longueur, pente.
     pub mouth: [f32; 4],
+    /// Ce que la fente entière descend en son milieu, en part de sa longueur ; puis la part d'elle qui est ouverte :
+    /// 1 jusqu'à la commissure.
+    pub smile: [f32; 2],
     /// Position (gauche) et rayon.
     pub nostril: [f32; 4],
     /// Niveaux de détail, du plus fin au plus grossier. Vide tant que [`Dressed::levelled`] n'est
@@ -130,11 +133,13 @@ impl Grown {
         let Self { mut mesh, coat } = self;
         mesh.parts = parts;
         let head = head_bone(&mesh.skeleton.bones);
+        let (slit, smile) = mouth(&mesh, head);
         let mut dressed = Dressed {
             coat,
             head,
             eyes: eyes(&mesh, head),
-            mouth: mouth(&mesh, head),
+            mouth: slit,
+            smile,
             nostril: nostril(&mesh, head),
             levels: Vec::new(),
             mesh,
@@ -594,6 +599,7 @@ fn landed(mesh: &CreatureMesh, places: &[Place]) -> Vec<Landing> {
         weights: Vec::new(),
         indices: Vec::new(),
         horn: 0..0,
+        gape_mm: None,
         skeleton: mesh.skeleton.clone(),
         layout: mesh.layout.clone(),
         grid: Grid::covering((lo, hi), mesh.grid.step),
@@ -805,7 +811,8 @@ fn eyes(mesh: &CreatureMesh, head: usize) -> Vec<Eye> {
     globes(globe(head, axis, up, hit, normal, radius), true)
 }
 
-fn mouth(mesh: &CreatureMesh, head: usize) -> [f32; 4] {
+fn mouth(mesh: &CreatureMesh, head: usize) -> ([f32; 4], [f32; 2]) {
+    const STRAIGHT: [f32; 2] = [0.0, 1.0];
     let placed = parts(mesh, PartKind::Mouth)
         .next()
         .and_then(|p| Some((p, seat(mesh, p)?)));
@@ -828,7 +835,7 @@ fn mouth(mesh: &CreatureMesh, head: usize) -> [f32; 4] {
     {
         if let Some(skin) = landed(mesh, &[part.place]).pop().and_then(|l| l.outer) {
             let long = f32::from(part.size) * 0.001 * axis.z.max(0.3);
-            return [skin.position.z, skin.position.y, long, slope];
+            return ([skin.position.z, skin.position.y, long, slope], STRAIGHT);
         }
     }
     // Une tête de mammifère a sa ligne de bouche ; la recette n'en règle que la longueur.
@@ -837,31 +844,29 @@ fn mouth(mesh: &CreatureMesh, head: usize) -> [f32; 4] {
     let skull = crate::anatomy::head(&mesh.skeleton).filter(|_| front);
     if let Some([lip, corner]) = skull.map(|skull| skull.mouth()) {
         let run = (lip.z - corner.z).max(1e-4);
-        let long = placed.map_or(run, |(part, _)| {
-            (f32::from(part.size) * 0.001 * axis.z.max(0.3)).min(run)
+        let long = placed.map_or(run, |(part, _)| match mesh.gape_mm {
+            // Un type écrit : la part que comptent les sens est la part dessinée.
+            Some(full) => run * (f32::from(part.size) / f32::from(full.max(1))).min(1.0),
+            None => (f32::from(part.size) * 0.001 * axis.z.max(0.3)).min(run),
         });
-        return [lip.z, lip.y, long, (corner.y - lip.y) / run];
+        let sag = mesh.skeleton.head.map_or(0.0, |face| face.smile());
+        let slit = [lip.z, lip.y, long, (corner.y - lip.y) / run];
+        return (slit, [sag, long / run]);
     }
     let Some((part, seat)) = placed else {
         let lip = bone.tail - up * (0.22 * bone.radius_tail);
-        return [
-            snout,
-            lip.y - slope * (snout - lip.z),
-            0.62 * bone.length() * axis.z.max(0.3),
-            slope,
-        ];
+        let long = 0.62 * bone.length() * axis.z.max(0.3);
+        let slit = [snout, lip.y - slope * (snout - lip.z), long, slope];
+        return (slit, STRAIGHT);
     };
     // En reculant, la fente passe du bout du museau au dessous de la tête.
     let under = (seat.ahead * 1000.0 / LOW_MOUTH_PM as f32).min(1.0);
     let way = if part.place.angle == UNDER { -up } else { up };
     let lip = seat.from + way * ((0.22 + 0.6 * under) * seat.radius);
     let front = snout - seat.ahead * bone.length() * axis.z.max(0.3);
-    [
-        front,
-        lip.y - slope * (front - lip.z),
-        f32::from(part.size) * 0.001 * axis.z.max(0.3),
-        slope,
-    ]
+    let long = f32::from(part.size) * 0.001 * axis.z.max(0.3);
+    let slit = [front, lip.y - slope * (front - lip.z), long, slope];
+    (slit, STRAIGHT)
 }
 
 fn nostril(mesh: &CreatureMesh, head: usize) -> [f32; 4] {

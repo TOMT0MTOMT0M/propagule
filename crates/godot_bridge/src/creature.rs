@@ -941,7 +941,7 @@ impl CreatureBody {
         let trunked = face.is_some_and(|f| has_trunk(&f));
         vdict! {
             "sculpted" => face.is_some(),
-            "smile" => face.map_or(0.0, |f| f.smile()),
+            "smile" => Vector2::new(skin.smile[0], skin.smile[1]),
             "lid_open" => Vector3::new(corner, top, low),
             "beaked" => beaked,
             "trunked" => trunked,

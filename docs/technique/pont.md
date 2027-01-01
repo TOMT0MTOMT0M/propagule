@@ -449,9 +449,11 @@ Une clé inconnue, ou `eyes` avec une seule paire, est **refusée et dite au jou
 |---|---|---|
 | `choice_bytes(choices) -> PackedByteArray` | 32 octets ; `choice_bytes({})` ne change rien | type faux ou hors bornes : vide |
 | `choices(bytes) -> Dictionary` | l'inverse | vide |
-| `compose(cell, choices: PackedByteArray) -> Dictionary` | `recipe`, `capabilities`, `diet`, `head`, `parts`, `ranks` | vide |
+| `compose(cell, choices: PackedByteArray) -> Dictionary` | `recipe`, `capabilities`, `diet`, `head`, `mouth_most`, `parts`, `ranks` | vide |
 | `lines(recipe) -> Array` | lignes où glissent bouche et yeux ; `segment` compté sur cette recette | vide |
 | `lines_ranked(recipe, ranks: PackedByteArray) -> Array` | les mêmes, `segment` compté comme dans une place : à préférer dès qu'une queue est choisie. **Pas encore dans la DLL** | vide |
+
+`mouth_most` : le plus grand `mouth_size` qui se voie sur cette tête, en % de la bouche héritée (60 à 160 ; 160 sans crâne, ou bouche posée hors de lui). `compose` accepte davantage et ramène la bouche à ce plafond.
 
 `parts`, par pièce : `kind` (1 bouche, 2 yeux, 3 narines, 4 oreilles), `place`, `size` (m), `mirrored`, `written` (faux : place d'office), `positions` (une ou deux).
 

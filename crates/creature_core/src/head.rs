@@ -6,7 +6,7 @@
 use crate::body::Body;
 use crate::fixed::mass_pow_032;
 use crate::layout::Layout;
-use crate::part::{Diet, PartKind};
+use crate::part::{Diet, Part, PartKind};
 use crate::recipe::Recipe;
 use crate::tissue::gene_enum;
 
@@ -99,6 +99,48 @@ impl HeadType {
             skull_pm,
         }
     }
+}
+
+impl HeadType {
+    /// La bouche dont la fente atteint la commissure, en millièmes de l'os de tête : la plus grande que ce crâne
+    /// montre, donc la plus grande qui compte (décision 330). Une roussette l'atteint à 140 % de la bouche de
+    /// l'Éventail ; les autres, en proportion de leur fente mesurée (`heads/measures.rs` : `mouth` fois `reach`).
+    /// Un essai de `creature_mesh` tient les deux tables ensemble.
+    pub fn gape_pm(self) -> u32 {
+        match self {
+            Self::Hare | Self::Marmot => 622,
+            Self::Gerbil => 522,
+            Self::Draught => 857,
+            Self::Courser => 946,
+            Self::Ram => 686,
+            Self::Moose => 1_078,
+            Self::Gazelle | Self::Ox => 665,
+            Self::Cat => 643,
+            Self::Bear => 1_303,
+            Self::Hyena => 875,
+            Self::Badger => 812,
+            Self::Wolf => 1_170,
+            Self::Hound => 1_529,
+            Self::Fox => 770,
+            Self::Monitor => 1_201,
+        }
+    }
+}
+
+/// La plus grande bouche que ce crâne montre, en mm. `None` sans type écrit.
+pub fn gape_mm(recipe: &Recipe) -> Option<u16> {
+    let gene = recipe.head()?;
+    let layout = Layout::of(recipe);
+    let long = layout.segments()[layout.head()].length.max(0) as u64;
+    Some((long * u64::from(gene.kind.gape_pm()) / 1_000) as u16)
+}
+
+/// Ce qui borne cette bouche, en mm : `None` sans type écrit, ou pour une bouche posée ailleurs que sur le crâne.
+pub fn full_mouth_mm(recipe: &Recipe, mouth: &Part) -> Option<u16> {
+    let gape = gape_mm(recipe)?;
+    let layout = Layout::of(recipe);
+    let skull = layout.segments()[layout.head()].source;
+    (usize::from(mouth.place.segment) == skull).then_some(gape)
 }
 
 /// La paire d'yeux qui va dans les orbites : la plus grande de l'os de tête, la première à égalité.

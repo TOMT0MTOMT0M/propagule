@@ -115,7 +115,7 @@ uniform vec3 lid_up_now[8]; // les deux mêmes, tels que l'os les porte
 uniform vec3 lid_out_now[8];
 uniform vec4 mouth = vec4(0.0); // z du museau, y de la fente, longueur, pente
 uniform float sculpted = 0.0; // 1 : une tête de la faune, dont la fente et les lèvres sont dans le maillage
-uniform float smile = 0.0; // ce que la fente descend en son milieu, en longueurs de bouche ; 0 : droite
+uniform vec2 smile = vec2(0.0, 1.0); // ce que la fente entière descend en son milieu, en part de sa longueur (0 : droite) ; part ouverte
 uniform float lip_ahead = 0.55; // de combien la fente peinte dépasse la lèvre, en longueurs de bouche ; 0 : trompe ou bec
 uniform vec4 muzzle = vec4(0.0); // truffe d'une tête à poil : place, rayon (0 : aucune)
 uniform vec4 nostril = vec4(0.0); // position (|x|, y, z), rayon

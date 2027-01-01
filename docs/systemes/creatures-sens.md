@@ -18,7 +18,7 @@ Code : `crates/creature_core/src/senses.rs` (`Senses::measure`, `look`, `gaze`, 
 | `eye_height_mm` | œil le plus haut au-dessus du sol, au repos | place de l'œil |
 | `night_pm` | portée de nuit, en millièmes de celle de jour | diamètre du plus grand œil à la puissance 2/3, plafonné à 1000 |
 | `mouth_reach_mm` | jusqu'où la bouche va devant l'appui avant | longueur de l'épaule à la bouche, cou penché vers le sol |
-| `bite_pm` | masse d'une bouchée, en millièmes de la masse du corps | longueur de fente au carré, fois la largeur que la tête permet |
+| `bite_pm` | masse d'une bouchée, en millièmes de la masse du corps | longueur de fente au carré, fois la largeur que la tête permet ; sous un type de tête écrit, la fente s'arrête à la commissure (`full_mouth_mm`) |
 | `head_down` | faux si la bouche est sous la tête | bouche à 128 (dessous) et pas trop au bout |
 | `diet` | régime écrit dans la recette, ou rien | recette |
 

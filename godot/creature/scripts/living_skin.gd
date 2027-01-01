@@ -189,7 +189,7 @@ func dress(
 	_material.set_shader_parameter("nostril", painted)
 	var sculpted: bool = data.get("sculpted", false)
 	_material.set_shader_parameter("sculpted", float(sculpted))
-	_material.set_shader_parameter("smile", float(data.get("smile", 0.0)))
+	_material.set_shader_parameter("smile", data.get("smile", Vector2(0.0, 1.0)))
 	if data.has("lid_open"):
 		_material.set_shader_parameter("lid_open", data["lid_open"])
 	if data.get("beaked", false) or data.get("trunked", false):

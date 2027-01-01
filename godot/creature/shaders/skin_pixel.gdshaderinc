@@ -465,7 +465,7 @@
 		float run = clamp(back / mouth.z, 0.0, 1.0);
 		// Une tête sculptée a sa fente, droite : on ne fait que la foncer, sans l'onde qui lui donnait
 		// la moue, et rien devant la lèvre, où pend une trompe ou un bec.
-		float line = mouth.y + mouth.w * back + mouth.z * (0.06 * sin(run * 4.5) * (1.0 - sculpted) + 0.012 * mid.x - smile * 4.0 * run * (1.0 - run));
+		float line = mouth.y + mouth.w * back + mouth.z * (0.06 * sin(run * 4.5) * (1.0 - sculpted) + 0.012 * mid.x - smile.x * 4.0 * run * (1.0 - run * smile.y));
 		float w = mouth.z * 0.022;
 		float d = (rest.y - line) / w;
 		float open = 1.0 - smoothstep(0.86, 1.0, back / mouth.z);

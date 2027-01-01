@@ -9,8 +9,8 @@ use creature_mesh::supports::off_balance;
 use creature_mesh::tail::retailed;
 use creature_mesh::trame::CHOICES_BYTES;
 use creature_mesh::{
-    build, compose, compose_kept, dress, face, families, Brawn, Carriage, Flesh, HeadKind, Leather,
-    Legs, Pattern, Quality, Shape, Size, Supports, Tail, TrameChoices,
+    build, compose, compose_kept, dress, face, families, mouth_most, Brawn, Carriage, Flesh,
+    HeadKind, Leather, Legs, Pattern, Quality, Shape, Size, Supports, Tail, TrameChoices,
 };
 
 fn cells() -> impl Iterator<Item = CellRecipe> {
@@ -976,5 +976,86 @@ fn arms_never_reach_the_ground_over_generations() {
                 body = next.recipe.clone();
             }
         }
+    }
+}
+
+/// Décision 330 : ce que le crâne ne montre pas ne compte pas. La fente et la bouche comptée grandissent ensemble
+/// jusqu'au plafond de la tête, et s'y arrêtent ensemble.
+#[test]
+fn a_mouth_counts_as_far_as_the_skull_shows_it() {
+    let cell = presets::player();
+    let heir = families::heir(&cell).unwrap().1;
+    let mouth = |of: &Recipe| {
+        let found = of.parts().iter().find(|p| p.kind == PartKind::Mouth);
+        found.unwrap().size
+    };
+    let of = |mouth_size, head: Option<HeadType>| {
+        let choices = TrameChoices {
+            mouth_size,
+            diet: head.map(HeadType::diet),
+            head,
+            ..Default::default()
+        };
+        compose(&cell, &choices).unwrap()
+    };
+    assert_eq!(mouth_most(&heir, &of(100, None)), 140);
+    for size in [60, 80, 100, 120, 140] {
+        // Sous le plafond, rien n'est retiré de la taille choisie.
+        let wanted = u32::from(mouth(&heir)) * u32::from(size) / 100;
+        assert!(u32::from(mouth(&of(size, None))).abs_diff(wanted) <= 1);
+    }
+    // Un corps gardé à 160 % est ramené au plafond, à toutes les tailles de corps, et l'écran dit ce plafond.
+    for size in notches(Size::ALL) {
+        let at = |mouth_size| {
+            let shape = Shape {
+                size,
+                ..Shape::default()
+            };
+            let choices = TrameChoices {
+                shape,
+                mouth_size,
+                ..Default::default()
+            };
+            compose(&cell, &choices).unwrap()
+        };
+        let most = mouth_most(&heir, &at(100));
+        assert!(most.abs_diff(140) <= 1, "{size:?}: {most}");
+        assert!(mouth(&at(160)).abs_diff(mouth(&at(most))) <= 2, "{size:?}");
+    }
+
+    let pattern = Pattern {
+        feed: 0.037,
+        kill: 0.0605,
+        axis: 1.0,
+        steps: 1,
+        seed: 3,
+    };
+    let slit = |size| {
+        let grown = build(&of(size, None), Quality::Preview).unwrap();
+        let dressed = dress(grown, &pattern);
+        (dressed.mouth[2], dressed.smile[1])
+    };
+    let [small, own, full, past] = [60, 100, 140, 160].map(slit);
+    assert!(
+        small.0 < own.0 && own.0 < full.0,
+        "{small:?} {own:?} {full:?}"
+    );
+    assert!((own.1 - 0.71).abs() < 0.02, "{own:?}");
+    assert!(full.1 > 0.98 && past.1 <= 1.0, "{full:?} {past:?}");
+
+    let bite = |body: &Recipe| Capabilities::of(body).senses.bite_pm;
+    assert!(bite(&of(60, None)) < bite(&of(100, None)));
+    assert!(bite(&of(100, None)) < bite(&of(140, None)));
+    // Une recette plus grande que son plafond, venue d'ailleurs, mord comme lui.
+    let full = of(160, None);
+    let mut parts = full.parts().to_vec();
+    (parts.iter_mut().filter(|p| p.kind == PartKind::Mouth)).for_each(|p| p.size = p.size * 3 / 2);
+    let wider = Recipe::with_parts(full.segments().to_vec(), parts, full.diet());
+    let wider = wider.unwrap().with_head(full.head());
+    assert_eq!(bite(&wider), bite(&full));
+    for kind in HeadType::ALL {
+        let most = mouth_most(&heir, &of(100, Some(*kind)));
+        assert!((60..=160).contains(&most), "{kind:?} {most}");
+        println!("{kind:?}: {most}");
     }
 }

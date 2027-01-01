@@ -16,7 +16,8 @@ use creature_core::{
     Recipe,
 };
 use creature_mesh::{
-    compose_kept, Brawn, Carriage, Flesh, Leather, Legs, Shape, Size, Skeleton, Tail, TrameChoices,
+    compose_kept, families, mouth_most, Brawn, Carriage, Flesh, Leather, Legs, Shape, Size,
+    Skeleton, Tail, TrameChoices,
 };
 use godot::prelude::*;
 
@@ -32,6 +33,16 @@ fn composed(cell: &[u8], choices: &[u8]) -> Option<(Recipe, Vec<u8>)> {
     let (body, ranks) = compose_kept(&cell, &TrameChoices::decode(choices)?).ok()?;
     let ranks = ranks.into_iter().map(|rank| rank.unwrap_or(NO_RANK));
     Some((body, ranks.collect()))
+}
+
+/// La plus grande bouche que ce corps montre, en % de celle de son hérité.
+fn most_mouth(cell: &[u8], body: &Recipe) -> i64 {
+    let heir = cell::decode(cell).ok();
+    let heir = heir.and_then(|cell| families::heir(&cell).ok());
+    heir.map_or(creature_mesh::trame::MOUTH_SIZE_PC.1, |(_, heir)| {
+        mouth_most(&heir, body)
+    })
+    .into()
 }
 
 /// Les choix en entiers de GDScript, avant vérification.
@@ -440,7 +451,8 @@ impl TrameSim {
     /// Le corps de cette cellule avec ces choix (32 octets, voir `choice_bytes`). Rend `recipe`
     /// (octets, pour `CreatureBody.load`), `capabilities` (comme `CreatureBody.capabilities()`,
     /// `senses` compris), `diet` (0 aucun, 1 brouteur, 2 mêle-tout), `head` (code du type de tête, 1 à
-    /// 17 ; 0 : pas de crâne) et `parts`. Par pièce, portée
+    /// 17 ; 0 : pas de crâne), `mouth_most` (la plus grande `mouth_size` qui se
+    /// voie, en % : au-delà, le corps n'en garde rien) et `parts`. Par pièce, portée
     /// par le corps : `kind` (1 bouche, 2 yeux, 3 narines, 4 oreilles), `place`, `size` (m),
     /// `mirrored`, `written` (faux : place d'office, pas dans la recette), `positions` (une, ou
     /// deux si elle est symétrique), `orbit` (la paire d'un crâne : elle ne se place pas). Vide, et une
@@ -465,6 +477,7 @@ impl TrameSim {
             "capabilities" => &capabilities_dictionary(&Capabilities::of(&recipe)),
             "diet" => diet_code(recipe.diet()),
             "head" => recipe.head().map_or(0, |h| i64::from(h.kind.code())),
+            "mouth_most" => most_mouth(cell.as_slice(), &recipe),
             "parts" => &parts_of(&recipe, &ranks),
             "ranks" => &PackedByteArray::from(ranks.as_slice()),
         }

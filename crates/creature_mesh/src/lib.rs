@@ -54,4 +54,4 @@ pub use skeleton::{Bone, Skeleton};
 pub use skin::{SkinWeights, INFLUENCES};
 pub use supports::Supports;
 pub use tail::{Carriage, Tail};
-pub use trame::{compose, compose_kept, TrameChoices};
+pub use trame::{compose, compose_kept, mouth_most, TrameChoices};

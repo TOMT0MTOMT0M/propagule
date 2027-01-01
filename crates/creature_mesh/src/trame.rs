@@ -12,7 +12,7 @@ use crate::shape::{axis_of, shaped, Brawn, Flesh, Leather, Legs, Shape, Size};
 use crate::supports::{already, balanced, Stance, Supports};
 use crate::tail::{kept, retailed, Carriage, Tail};
 use creature_core::cell::CellRecipe;
-use creature_core::head::{main_eye, normal_eye_mm, HeadGene, HeadType};
+use creature_core::head::{full_mouth_mm, main_eye, normal_eye_mm, HeadGene, HeadType};
 use creature_core::part::{worn, Spot, PART_SIZE_RANGE, UNDER};
 use creature_core::trame::seat;
 use creature_core::tuning::IMPLIED_EYE_ANGLE;
@@ -259,6 +259,23 @@ fn finished(
     Ok((body, ranks))
 }
 
+/// La plus grande bouche que `body` montre, en % de celle de son hérité `heir`, dans [`MOUTH_SIZE_PC`] : au-delà,
+/// [`compose`] n'en garde rien. Le haut du réglage pour un corps sans crâne, ou pour une bouche posée hors de lui.
+pub fn mouth_most(heir: &Recipe, body: &Recipe) -> u8 {
+    let (least, most) = MOUTH_SIZE_PC;
+    let mouth = |of: &Recipe| {
+        let found = of.parts().iter().find(|p| p.kind == PartKind::Mouth);
+        found.copied()
+    };
+    let share = || {
+        full_mouth_mm(body, &mouth(body)?)?;
+        let own = mouth(heir)?;
+        let full = full_mouth_mm(&heir.clone().with_head(body.head()), &own)?;
+        Some(u32::from(full) * 100 / u32::from(own.size))
+    };
+    share().map_or(most, |pc| pc.clamp(least.into(), most.into()) as u8)
+}
+
 /// Le corps façonné, avec sa bouche, ses yeux et son régime, et la queue héritée.
 fn faced(heir: &Recipe, stance: &Stance, choices: &TrameChoices) -> Result<Recipe, RecipeError> {
     let body = &stance.body;
@@ -296,10 +313,17 @@ fn faced(heir: &Recipe, stance: &Stance, choices: &TrameChoices) -> Result<Recip
         (u32::from(size) * u32::from(pc.clamp(low, high)) / 100) as u16
     };
     let mut parts: Vec<Part> = of(PartKind::Mouth)
-        .map(|mouth| Part {
-            place: mouth_place.unwrap_or(mouth.place),
-            size: scaled(mouth.size, choices.mouth_size, MOUTH_SIZE_PC),
-            ..mouth
+        .map(|mouth| {
+            let wanted = Part {
+                place: mouth_place.unwrap_or(mouth.place),
+                size: scaled(mouth.size, choices.mouth_size, MOUTH_SIZE_PC),
+                ..mouth
+            };
+            let most = full_mouth_mm(&crowned, &wanted).unwrap_or(wanted.size);
+            Part {
+                size: wanted.size.min(most),
+                ..wanted
+            }
         })
         .collect();
     let sized = |eye: &Part| scaled(eye.size, choices.eyes_size, EYES_SIZE_PC);

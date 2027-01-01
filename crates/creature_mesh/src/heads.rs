@@ -1715,6 +1715,24 @@ mod tests {
         }
     }
 
+    /// Décision 330 : un seul plafond de bouche par type, rapporté à la fente mesurée.
+    #[test]
+    fn the_written_gapes_follow_the_measured_mouths() {
+        let body = families::fan_wing().unwrap();
+        let bones = Skeleton::of(&body).bones;
+        let slit = |kind| {
+            let gene = HeadGene { kind, nuance: 0 };
+            let spec = Face::written(&body, gene, &bones).unwrap().spec();
+            (spec.mouth[1][0] - spec.mouth[0][0]) * spec.reach
+        };
+        for kind in HeadType::ALL {
+            let share = slit(*kind) / slit(HeadType::Fox);
+            let wanted = HeadType::Fox.gape_pm() as f32 * share;
+            let gap = (kind.gape_pm() as f32 - wanted).abs();
+            assert!(gap <= 0.01 * wanted, "{kind:?}: not {wanted}");
+        }
+    }
+
     /// Spec 047, règle 9 : l'œil du maillage a le diamètre que la recette écrit, et que les sens lisent.
     #[test]
     fn the_eye_paid_for_is_the_eye_seen() {
