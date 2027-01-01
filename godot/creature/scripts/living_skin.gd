@@ -799,15 +799,24 @@ static func _held_of(kit: Dictionary, data: Dictionary, marks: Dictionary) -> Di
 
 ## Tout ce que `dress` calcule sur la peau seule. Ni scène ni mémoire commune : peut tourner dans un
 ## fil. `grid` : ses sommets par case ; `spots` : ce que porte la peau autour de chaque œil ;
-## `meshes` : le maillage, et `held` : ce que porte chaque os, par empreinte (vides sans `with_mesh`).
+## `sheets` : les tableaux du maillage, et `held` : ce que porte chaque os, par empreinte (vides sans
+## `with_mesh`). `meshes` reste vide : `_store` y monte `sheets` sur le fil principal, le seul à
+## parler au rendu.
 static func prepare(data: Dictionary, look: Dictionary, with_mesh := true) -> Dictionary:
-	var kit := {"grid": Organs.sort_points(data["vertices"]), "spots": {}, "meshes": {}, "held": {}}
+	var kit := {
+		"grid": Organs.sort_points(data["vertices"]),
+		"spots": {},
+		"sheets": {},
+		"meshes": {},
+		"held": {},
+	}
 	for eye: Dictionary in data["eyes"]:
 		var radius: float = float(eye["radius"]) * float(look.get("eye_scale", 1.0))
 		_spot(kit, data, eye["center"], radius * 2.2)
 	if with_mesh:
 		var marks := _marks(data)
-		_mesh_of(kit, data, marks)
+		var sheets: Dictionary = kit["sheets"]
+		sheets[_key_of(marks, REST_OF_SKIN)] = _sheet(data)
 		_held_of(kit, data, marks)
 	return kit
 
@@ -860,9 +869,19 @@ static func _prepared(ticket: Dictionary, kit: Dictionary) -> void:
 	ticket["ready"] = true
 
 
-## Range un lot préparé ailleurs ; si cette peau en a déjà un, il est complété.
+## Range un lot préparé ailleurs, et monte ses maillages ; si cette peau a déjà un lot, il est
+## complété. Sur le fil principal seul ; rien à la fermeture.
 static func _store(key: Array, kit: Dictionary) -> void:
+	if _closing:
+		return
 	var known: Dictionary = _kits.get(key, {})
+	var done: Dictionary = known.get("meshes", {})
+	var sheets: Dictionary = kit["sheets"]
+	for mark: Array in sheets:
+		if not done.has(mark):
+			kit["meshes"][mark] = _surface(sheets[mark])
+	# Les tableaux sont dans le maillage : les garder doublerait la mémoire.
+	sheets.clear()
 	if not known.is_empty():
 		for part: String in ["spots", "meshes", "held"]:
 			(known[part] as Dictionary).merge(kit[part])
@@ -908,7 +927,7 @@ static func _mesh_of(kit: Dictionary, data: Dictionary, marks: Dictionary) -> Ar
 	var key := _key_of(marks, REST_OF_SKIN)
 	var meshes: Dictionary = kit["meshes"]
 	if not meshes.has(key):
-		meshes[key] = _surface(data)
+		meshes[key] = _surface(_sheet(data))
 	return meshes[key]
 
 
@@ -945,7 +964,8 @@ static func _shader_bones(bones: PackedInt32Array, weights: PackedFloat32Array) 
 	return {"held": held, "pull": pull}
 
 
-static func _surface(data: Dictionary) -> ArrayMesh:
+## Ce que `_surface` demande : [tableaux, niveaux de détail]. Peut tourner dans un fil.
+static func _sheet(data: Dictionary) -> Array:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = data["vertices"]
@@ -961,6 +981,13 @@ static func _surface(data: Dictionary) -> ArrayMesh:
 	arrays[Mesh.ARRAY_BONES] = data["bones"]
 	arrays[Mesh.ARRAY_WEIGHTS] = data["weights"]
 	arrays[Mesh.ARRAY_INDEX] = data["indices"]
+	return [arrays, data.get("lods", {})]
+
+
+## Le maillage de peau de ces tableaux. Sur le fil principal seul : il parle au rendu (`Fur.woven`).
+static func _surface(sheet: Array) -> ArrayMesh:
+	var arrays: Array = sheet[0]
+	var lods: Dictionary = sheet[1]
 	var format := (
 		(Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
 		| (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)
@@ -968,9 +995,7 @@ static func _surface(data: Dictionary) -> ArrayMesh:
 		| (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM3_SHIFT)
 	)
 	var surface := ArrayMesh.new()
-	surface.add_surface_from_arrays(
-		Mesh.PRIMITIVE_TRIANGLES, arrays, [], data.get("lods", {}), format
-	)
+	surface.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], lods, format)
 	return surface
 
 
@@ -1141,8 +1166,8 @@ func _eyeball(
 
 
 ## Le semis du duvet de cette peau, partagé par tous les corps qui ont la même : `mesh`, vide tant
-## qu'il n'est pas fini. Le premier se sème et s'emballe dans un fil à part : les corps restent nus
-## une à deux secondes, puis `skin` le porte s'il est assez près.
+## qu'il n'est pas fini. Le premier se sème dans un fil à part : les corps restent nus une à deux
+## secondes, puis `skin` le porte s'il est assez près.
 static func _plant(
 	skin: Node, data: Dictionary, map: Dictionary, longest: float, marks: Dictionary
 ) -> Dictionary:
@@ -1168,19 +1193,20 @@ static func _plant(
 	seen["eyes"] = (data["eyes"] as Array).duplicate(true)
 	job["task"] = WorkerThreadPool.add_task(
 		func() -> void:
-			var fluff := Fur.sow(seen, map, longest)
+			var tufts := Fur.sow(seen, map, longest)
 			if not _closing:
-				_planted.call_deferred(job, fluff)
+				_planted.call_deferred(job, tufts)
 	)
 	_sowing[job["task"]] = true
 	return job
 
 
-static func _planted(job: Dictionary, fluff: ArrayMesh) -> void:
-	if not _sowing.erase(job["task"]):
+## Le semis est fini : son maillage se monte ici, sur le fil principal. Rien à la fermeture.
+static func _planted(job: Dictionary, tufts: Array) -> void:
+	if _closing or not _sowing.erase(job["task"]):
 		return
 	WorkerThreadPool.wait_for_task_completion(job["task"])
-	job["mesh"] = fluff
+	job["mesh"] = Fur.woven(tufts)
 	for held: WeakRef in job["bare"]:
 		var skin: Object = held.get_ref()
 		if skin != null:
@@ -1195,6 +1221,8 @@ static func _watch_exit() -> void:
 
 
 ## À la fermeture : attend les fils en cours, semis coupés court, tant que ce script existe encore.
+## Aucun de ces fils ne doit demander quoi que ce soit au rendu : le fil principal, arrêté ici, ne
+## lui répondrait plus.
 static func _close() -> void:
 	_closing = true
 	Fur.close()
