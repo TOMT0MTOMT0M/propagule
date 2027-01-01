@@ -12,7 +12,7 @@ use creature_mesh::looks::{deal, worn_by, Lands, Life};
 use creature_mesh::markings::Marks;
 use creature_mesh::robe::Robe;
 use creature_mesh::species::{species, Climate, Habitat, Reference, Species};
-use creature_mesh::{build, families, grow_marked, Dressed, Pattern, Quality, Stop};
+use creature_mesh::{build, grow_marked, Dressed, Pattern, Quality, Stop};
 use std::error::Error;
 
 const CELL: [usize; 2] = [600, 400];
@@ -23,7 +23,7 @@ const SAND: [u8; 3] = [176, 178, 172];
 fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    let player = Reference::of(&families::fan_wing()?);
+    let player = Reference::ORDINARY;
     let drawn = |seed: u64| {
         let habitat = Habitat::from_code((seed % 13) as u8)?;
         let climate = Climate::draw(habitat, &mut SplitMix64::new(seed));

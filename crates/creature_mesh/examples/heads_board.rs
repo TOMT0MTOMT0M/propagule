@@ -11,8 +11,7 @@ use creature_mesh::glam::Vec3;
 use creature_mesh::heads::{Face, Form};
 use creature_mesh::species::{species_of, Climate, Habitat, Reference};
 use creature_mesh::{
-    build, build_with_head, dress, families, mammals, CreatureMesh, Dressed, HeadKind, Pattern,
-    Quality,
+    build, build_with_head, dress, mammals, CreatureMesh, Dressed, HeadKind, Pattern, Quality,
 };
 use std::error::Error;
 use std::path::Path;
@@ -100,7 +99,7 @@ fn beasts(source: &str, only: &[String]) -> Result<Vec<Beast>, Box<dyn Error>> {
             }
         }
     } else {
-        let player = Reference::of(&families::fan_wing()?);
+        let player = Reference::ORDINARY;
         for number in only {
             let seed = number.parse()?;
             let climate = Climate::draw(Habitat::Savanna, &mut SplitMix64::new(seed));

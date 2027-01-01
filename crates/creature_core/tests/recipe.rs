@@ -1,9 +1,10 @@
 use creature_core::codec::{FORMAT_VERSION, MAX_ENCODED_BYTES};
+use creature_core::head::{most_eye_mm, normal_eye_mm};
 use creature_core::recipe::{MAX_BONES, MAX_SEGMENTS};
 use creature_core::{
-    decode, encode, random_recipe, Capabilities, DecodeError, Diet, Direction, Layout, Part,
-    PartKind, Place, Profile, Recipe, RecipeError, Segment, SegmentKind, Side, SplitMix64, Stats,
-    Tissue,
+    decode, encode, random_recipe, Capabilities, DecodeError, Diet, Direction, HeadGene, HeadType,
+    Layout, Part, PartKind, Place, Profile, Recipe, RecipeError, Segment, SegmentKind, Side,
+    SplitMix64, Stats, Tissue,
 };
 
 fn segment(parent: Option<u8>, kind: SegmentKind, direction: [i32; 3]) -> Segment {
@@ -194,6 +195,162 @@ fn parts_are_canonical_and_checked() {
     assert_eq!(make(vec![mouth, mouth]), Err(RecipeError::SeveralMouths));
 }
 
+/// Format 4 : la tête écrite revient à l'identique, avec ses pièces et son régime ; sans elle, les octets restent ceux
+/// du format 3. Coupée n'importe où, elle est refusée.
+#[test]
+fn a_written_head_takes_the_newer_format() {
+    let kinds = HeadType::ALL.iter().cycle();
+    for (i, (bare, kind)) in corpus().zip(kinds).enumerate() {
+        let mut parts = vec![
+            part(PartKind::Mouth, 0, (200, 128), 30 + i as u16),
+            part(PartKind::Eye, 0, (i as u8, 1 + i as u8 % 120), 2),
+            part(PartKind::Ear, 0, (90, 0), 12),
+        ];
+        parts.truncate(i % 4);
+        let diet = [None, Some(Diet::Grazer), Some(Diet::Omnivore)][i % 3];
+        let recipe = Recipe::with_parts(bare.segments().to_vec(), parts, diet).unwrap();
+        let plain = encode(&recipe);
+        assert_eq!(plain[4], 3);
+        let gene = HeadGene {
+            kind: *kind,
+            nuance: i as u8,
+        };
+        let crowned = recipe.clone().with_head(Some(gene));
+        let bytes = encode(&crowned);
+        assert!(bytes[4] == FORMAT_VERSION && bytes.len() <= MAX_ENCODED_BYTES);
+        assert_eq!(decode(&bytes), Ok(crowned.clone()));
+        for end in 0..bytes.len() {
+            assert!(decode(&bytes[..end]).is_err(), "cut at {end}");
+        }
+        assert_ne!(crowned, recipe);
+        // Le corps, ses pièces et son régime ne savent rien de la tête.
+        let again = crowned.remade(recipe.segments().to_vec(), recipe.parts().to_vec());
+        assert_eq!(again, Ok(crowned.clone()));
+        assert_eq!(crowned.with_head(None), recipe);
+    }
+}
+
+#[test]
+fn a_format_4_has_one_writing_and_no_unknown() {
+    let parts = vec![part(PartKind::Eye, 0, (100, 48), 30)];
+    let recipe = Recipe::with_parts(quadruped(), parts, Some(Diet::Grazer)).unwrap();
+    let gene = HeadGene {
+        kind: HeadType::Fox,
+        nuance: 7,
+    };
+    let recipe = recipe.with_head(Some(gene));
+    let good = encode(&recipe);
+    assert_eq!(decode(&good), Ok(recipe));
+    // Régime, type, nuance, nombre de pièces, puis une pièce de douze octets.
+    let trailer = 6 + 3 * 37;
+    assert_eq!(good.len(), trailer + 4 + 12);
+    assert_eq!(good[trailer..trailer + 4], [1, 16, 7, 1]);
+    let patched = |changes: &[(usize, u8)]| {
+        let mut b = good.clone();
+        for (at, value) in changes {
+            b[trailer + at] = *value;
+        }
+        decode(&b)
+    };
+    assert_eq!(patched(&[(1, 18)]), Err(DecodeError::UnknownTrailer));
+    // Sans type : une nuance pour rien, puis un format plus grand qu'il ne faut.
+    assert_eq!(patched(&[(1, 0)]), Err(DecodeError::NotCanonical));
+    assert_eq!(patched(&[(1, 0), (2, 0)]), Err(DecodeError::NotCanonical));
+    for reserved in 11..16 {
+        assert_eq!(patched(&[(reserved, 1)]), Err(DecodeError::UnknownTrailer));
+    }
+    assert!(matches!(
+        patched(&[(3, 2)]),
+        Err(DecodeError::LengthMismatch { .. })
+    ));
+}
+
+/// La recette d'un ami n'écrit pas un œil plus gros que son crâne n'en porte, et un corps remanié ne le garde pas.
+#[test]
+fn an_eye_never_outgrows_its_skull() {
+    for kind in HeadType::ALL {
+        let gene = HeadGene {
+            kind: *kind,
+            nuance: 0,
+        };
+        let of = |size| {
+            // Le troisième est sur un autre os que le crâne, la queue : il a le même plafond.
+            let mut body = quadruped();
+            body.push(segment(Some(0), SegmentKind::Axis, [0, 0, -1]));
+            let eyes = [(0, (100, 48)), (0, (40, 20)), (3, (128, 48))]
+                .map(|(bone, at)| part(PartKind::Eye, bone, at, size));
+            let plain = Recipe::with_parts(body, eyes.to_vec(), None).unwrap();
+            plain.with_head(Some(gene))
+        };
+        let most = most_eye_mm(&of(2)).unwrap();
+        assert!(of(most).parts().iter().all(|p| p.size == most));
+        let huge = of(3_000);
+        assert_eq!(huge, of(most));
+        // Les mêmes octets, un œil porté à 3 000 mm.
+        let mut bytes = encode(&huge);
+        assert_eq!(decode(&bytes), Ok(huge));
+        let at = bytes.windows(2).rposition(|w| w == most.to_le_bytes());
+        bytes[at.unwrap()..][..2].copy_from_slice(&3_000u16.to_le_bytes());
+        assert_eq!(decode(&bytes), Err(DecodeError::NotCanonical));
+        // L'œil de l'Éventail à 130 % (169 % du normal) passe entier, même sur la tête la plus courte, où l'œil
+        // normal remplit déjà l'orbite.
+        for long in [60, 150, 400] {
+            let mut body = quadruped();
+            body[0].length = long;
+            let of = |size| {
+                let eye = part(PartKind::Eye, 0, (100, 48), size);
+                let plain = Recipe::with_parts(body.clone(), vec![eye], None).unwrap();
+                plain.with_head(Some(gene))
+            };
+            let wanted = normal_eye_mm(&of(2)).unwrap() * 130 / 100 * 130 / 100;
+            assert_eq!(of(wanted).parts()[0].size, wanted, "{kind:?} {long}");
+        }
+        // Deux yeux à la même place, l'un trop gros : rangés par taille avant d'être ramenés, ils le sont encore après.
+        let twins = |a, b| {
+            let eyes = [a, b].map(|size| part(PartKind::Eye, 0, (100, 48), size));
+            let plain = Recipe::with_parts(quadruped(), eyes.to_vec(), None).unwrap();
+            plain.with_head(Some(gene))
+        };
+        let (small, large) = (most - 1, 512 + most - 2);
+        let ranked = twins(small, large);
+        assert_eq!(ranked, twins(most, small));
+        assert_eq!(decode(&encode(&ranked)), Ok(ranked));
+    }
+}
+
+/// L'œil normal grandit avec la tête, reste sous ce que le crâne loge, et ne bouge pas d'une version à l'autre.
+#[test]
+fn a_normal_eye_follows_its_head() {
+    let of = |kind, long| {
+        let mut body = quadruped();
+        body[0].length = long;
+        let gene = HeadGene { kind, nuance: 0 };
+        let body = Recipe::new(body).unwrap().with_head(Some(gene));
+        normal_eye_mm(&body).unwrap()
+    };
+    for kind in HeadType::ALL {
+        let sizes = [60, 150, 400, 900].map(|long| of(*kind, long));
+        assert!(sizes.is_sorted() && sizes[0] <= 12, "{kind:?}: {sizes:?}");
+    }
+    let pinned = [HeadType::Fox, HeadType::Bear, HeadType::Gerbil].map(|kind| of(kind, 400));
+    assert_eq!(pinned, [46, 46, 52]);
+    assert_eq!(normal_eye_mm(&Recipe::new(quadruped()).unwrap()), None);
+}
+
+/// Le régime ne change pas la tête héritée, sauf celle de la gazelle qui chasse.
+#[test]
+fn a_starting_head_outlives_its_diet() {
+    for kind in HeadType::ALL {
+        for diet in [None, Some(Diet::Grazer), Some(Diet::Omnivore)] {
+            let hunts = *kind == HeadType::Gazelle && diet == Some(Diet::Omnivore);
+            let wanted = if hunts { HeadType::Hound } else { *kind };
+            assert_eq!(kind.inherited(diet), wanted, "{kind:?} {diet:?}");
+        }
+    }
+    let grazers = (HeadType::ALL.iter()).filter(|k| k.diet() == Diet::Grazer);
+    assert_eq!(grazers.count(), 9);
+}
+
 #[test]
 fn bad_tissue_is_refused() {
     let good = encode(&Recipe::new(vec![segment(None, SegmentKind::Axis, [0, 1, 2])]).unwrap());
@@ -376,7 +533,9 @@ fn hostile_bytes_never_panic() {
             }
         } else {
             // Recette valide abîmée en quelques octets.
-            let mut b = encode(&random_recipe(i, Profile::Extreme));
+            let head =
+                HeadType::from_code((i / 2 % 18) as u8).map(|kind| HeadGene { kind, nuance: 9 });
+            let mut b = encode(&random_recipe(i, Profile::Extreme).with_head(head));
             for _ in 0..rng.range(1, 3) {
                 let at = rng.range(0, b.len() as i32 - 1) as usize;
                 b[at] = rng.next_u64() as u8;

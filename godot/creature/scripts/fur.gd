@@ -4,7 +4,8 @@ extends RefCounted
 ## semées dans un fil par `living_skin.gd` et portées par les os.
 ##
 ##   Fur.worn(look)                                     la peau d'un corps à poil
-##   Fur.sow(data, Fur.regions(plan), longest)          le maillage des touffes
+##   Fur.sow(data, Fur.regions(plan), longest)          les tableaux des touffes, dans un fil
+##   Fur.woven(tableaux)                                leur maillage, sur le fil principal
 ##   Fur.tint(material, look, data)                     la robe, reprise de la peau
 ##   Fur.comb(material, map, longest)                   le sens du poil, pour la peau
 ##
@@ -117,6 +118,25 @@ const PELT := {
 	"sheen": 0.0,
 	"scatter": 0.0,
 	"translucency": 0.0,
+}
+
+## Tout ce que le semis lit d'un corps, et sa valeur sur un corps qui ne la donne pas (`null` : elle
+## est due). `living_skin.gd` transmet et compare cette liste entière : une clé lue par `sow`
+## s'ajoute ici et nulle part ailleurs, et `sow` ne la lit que par `data["clé"]`.
+## `creature/build/fur_keys_check.gd` le vérifie.
+const SOWN := {
+	"vertices": null,
+	"normals": null,
+	"indices": null,
+	"coat": null,
+	"life": null,
+	"muscle": null,
+	"bones": null,
+	"weights": null,
+	"eyes": null,
+	"mouth": null,
+	"smile": Vector2(0.0, 1.0),
+	"nostril": null,
 }
 
 static var _tufts: Texture2D
@@ -259,6 +279,7 @@ static func tint(material: ShaderMaterial, look: Dictionary, data: Dictionary) -
 		if not (skin["color_base"] as Color).is_equal_approx(skin["flush_for"]):
 			material.set_shader_parameter("flush_zone", 0.0)
 	material.set_shader_parameter("mouth", data["mouth"])
+	material.set_shader_parameter("smile", data.get("smile", SOWN["smile"]))
 	material.set_shader_parameter("tufts", _tuft_image())
 	material.set_shader_parameter("grizzle", look.get("grizzle", 0.0))
 
@@ -333,9 +354,9 @@ static func _tuft_image() -> Texture2D:
 ## Sème les touffes ; `longest` : le poil le plus long, en mètres. Chacune est plantée dans son
 ## triangle
 ## (point, normale et attributs interpolés) et pondérée comme le sommet le plus proche. Peut tourner
-## dans un fil : ne lit que ses arguments.
-static func sow(data: Dictionary, map: Dictionary, longest: float) -> ArrayMesh:
-	var fluff := ArrayMesh.new()
+## dans un fil : ne lit que ses arguments, et ne demande rien au rendu. Rend les tableaux du
+## maillage (`woven`), vide si rien ne pousse.
+static func sow(data: Dictionary, map: Dictionary, longest: float) -> Array:
 	var points: PackedVector3Array = data["vertices"]
 	var normals: PackedVector3Array = data["normals"]
 	var coat: PackedFloat32Array = data["coat"]
@@ -346,11 +367,12 @@ static func sow(data: Dictionary, map: Dictionary, longest: float) -> ArrayMesh:
 	var triangles: PackedInt32Array = data["indices"]
 	var eyes: Array = data["eyes"]
 	var mouth: Vector4 = data["mouth"]
+	var smile: Vector2 = data["smile"]
 	var nostril: Vector4 = data["nostril"]
 	var reach := _reach(data, map)
 	var table := _table(points, triangles, reach, longest)
 	if closing or table.is_empty() or table[-1] <= 0.0:
-		return fluff
+		return []
 	var wanted := table[-1]
 	var most := MOST / ((STEPS_SHORT if longest < STUBBLE else STEPS) * 2 + 2)
 	var count := mini(ceili(wanted), most)
@@ -395,7 +417,7 @@ static func sow(data: Dictionary, map: Dictionary, longest: float) -> ArrayMesh:
 		if part * longest < SHORTEST:
 			continue
 		var root := points[ia] * share.x + points[ib] * share.y + points[ic] * share.z
-		if not _is_open(root, eyes, mouth, nostril):
+		if not _is_open(root, eyes, mouth, smile, nostril):
 			continue
 		var out := (
 			(normals[ia] * share.x + normals[ib] * share.y + normals[ic] * share.z).normalized()
@@ -481,7 +503,7 @@ static func sow(data: Dictionary, map: Dictionary, longest: float) -> ArrayMesh:
 				var i := first + k * 2
 				indices.append_array([i, i + 1, i + 2, i + 1, i + 3, i + 2])
 	if closing or place.is_empty():
-		return fluff
+		return []
 
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
@@ -496,6 +518,16 @@ static func sow(data: Dictionary, map: Dictionary, longest: float) -> ArrayMesh:
 	arrays[Mesh.ARRAY_BONES] = bones
 	arrays[Mesh.ARRAY_WEIGHTS] = weights
 	arrays[Mesh.ARRAY_INDEX] = indices
+	return arrays
+
+
+## Le maillage des touffes rendues par `sow`, sans surface si rien n'a poussé. Sur le fil principal
+## seul : il parle au rendu, et un fil qui l'attend pendant que `LivingSkin._close` attend ce fil
+## figerait la fermeture.
+static func woven(arrays: Array) -> ArrayMesh:
+	var fluff := ArrayMesh.new()
+	if arrays.is_empty():
+		return fluff
 	var format := (
 		(Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
 		| (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)
@@ -595,7 +627,9 @@ static func _sweep(
 
 
 ## Faux sur les paupières, les lèvres et les narines : la peau y reste nue.
-static func _is_open(root: Vector3, eyes: Array, mouth: Vector4, nostril: Vector4) -> bool:
+static func _is_open(
+	root: Vector3, eyes: Array, mouth: Vector4, smile: Vector2, nostril: Vector4
+) -> bool:
 	for eye: Dictionary in eyes:
 		# Devant l'œil, une touffe couchée vers l'arrière passerait dessus ; derrière, elle borde la
 		# paupière.
@@ -606,7 +640,10 @@ static func _is_open(root: Vector3, eyes: Array, mouth: Vector4, nostril: Vector
 			return false
 	if mouth.z > 0.0:
 		var back := mouth.x - root.z
-		if back < mouth.z and absf(root.y - mouth.y - mouth.w * back) < mouth.z * 0.09:
+		# `slit_height` de `skin_body.gdshaderinc` : la même fente courbe que la peau.
+		var run := clampf(back / mouth.z, 0.0, 1.0)
+		var sag := mouth.z * smile.x * 4.0 * run * (1.0 - run * smile.y)
+		if back < mouth.z and absf(root.y - mouth.y - mouth.w * back + sag) < mouth.z * 0.09:
 			return false
 	if nostril.w > 0.0:
 		var near := Vector3(absf(root.x), root.y, root.z)

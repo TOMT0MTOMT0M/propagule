@@ -1,6 +1,6 @@
-# La recette du corps (format 3)
+# La recette du corps (format 4)
 
-État au 22/12/2026 : code et tests écrits (`099b909`, `dbb2725`), pont fait. Aucun écran du jeu ne s'en sert encore. Entrée : [creatures.md](creatures.md).
+État au 01/01/2027 : en jeu. Le format 4 écrit le type de tête ([ADR 0009](../adr/0009-tete-et-formes-de-pieces-dans-la-recette.md)) ; seul l'Éventail en a un. Entrée : [creatures.md](creatures.md).
 
 ## Ce que c'est
 
@@ -25,9 +25,14 @@ Tout est en entiers. On transporte la recette, jamais le maillage.
 
 ## Format binaire
 
-En-tête `PPGL`, version, nombre de segments. Puis 37 octets par segment. Puis régime (1 octet), nombre de pièces (1 octet), 7 octets par pièce.
+En-tête `PPGL`, version, nombre de segments. Puis 37 octets par segment. Puis la fin, selon la version :
 
-- Les formats 1 et 2 se lisent toujours. On n'écrit que le 3.
+| | Fin | Par pièce |
+|---|---|---|
+| Format 3 : aucun type de tête | régime, nombre de pièces (2 octets) | 7 octets |
+| Format 4 : un type de tête écrit | régime, type, nuance, nombre de pièces (4 octets) | 12 octets, dont 5 réservés, à zéro |
+
+- Les formats 1 à 3 se lisent toujours. Une recette s'écrit en 3, ou en 4 si elle porte un type de tête. 2 570 octets au plus.
 - Il n'existe qu'une écriture valide par recette : toute autre est refusée.
 - `decode` accepte une entrée non fiable et ne panique pas.
 
@@ -37,15 +42,16 @@ Une place est `{segment, attach, angle}` : segment d'axe ; 0 à 255 le long du s
 
 - Genres : `Mouth`, `Eye`. `Nostril` et `Ear` sont réservés : lus et écrits, sans effet.
 - La bouche est unique, sur la ligne médiane. Une paire d'yeux s'écrit par son œil gauche.
+- Sous un type de tête, aucun œil, sur le crâne ou ailleurs, ne dépasse `creature_core::head::most_eye_mm` (180 % du plus gros œil normal que ce crâne loge) : `Recipe::with_head` l'y ramène, et `decode` refuse donc une recette qui en écrit un plus gros.
 - Une recette sans bouche ou sans yeux reçoit ceux de `implied` : la place d'avant le format 3.
 
 ## Les corps de départ (lot R4, non jugé)
 
-Quatre plans dans `crates/creature_mesh/src/families.rs`, choisis par la cellule (`heir`). Les trois chasseurs fixes en reprennent trois. Aucun n'a de museau ; chacun écrit sa bouche et ses yeux dans la recette.
+Quatre plans dans `crates/creature_mesh/src/families.rs`, choisis par la cellule (`heir`). Les trois chasseurs fixes en reprennent trois. Seul l'Éventail a un crâne et un museau (spec 047) ; chacun écrit sa bouche et ses yeux dans la recette.
 
 | Plan | Chasseur fixe | Avant | Yeux | Bouche |
 |---|---|---|---|---|
-| Éventail | Aplomb | pédoncules, sans tête marquée | 2 sur pédoncules, 1 médian | dessous |
+| Éventail | Aplomb | un cou et un crâne de renard | 2, dans leurs orbites | au bout du museau, dessous |
 | Dalle | Affût | étoile de 10 rayons | 5 sur le dos | au milieu des rayons |
 | Échasses | Coureuse | mât au milieu du dos | 3 sur le mât | au bout du tronc, vers le sol |
 | Chapelet | aucun | bouclier en croissant | 5 en arc | dessous |
@@ -61,15 +67,21 @@ La bouche porte moins loin devant l'épaule qu'avant (de 25 à 48 % de moins). P
 | Champ de `TrameChoices` | Valeurs |
 |---|---|
 | `diet` | aucun, brouteur, mêle-tout |
-| `mouth`, `eyes` | place, ou « d'office » |
-| `mouth_size` | 60 à 160 % de l'hérité |
-| `eyes_size` | 60 à 200 % |
+| `mouth` | place, ou « d'office » |
+| `eyes` | place de la **seconde** paire, ou « d'office » |
+| `mouth_size` | 60 à 160 % de l'hérité, et jamais plus que ce que la tête montre (`HeadType::gape_pm`, décision 330 ; 140 % pour l'Éventail) |
+| `eyes_size` | 80 à 130 % de l'œil hérité, ramené au crâne choisi |
 | `eye_pairs` | 1 ou 2 |
+| `head` | type de tête (`HeadType`) du régime choisi, ou l'hérité |
 | `shape` | squelette et chair, ci-dessous |
 | `tail`, `carriage` | queue et port, ci-dessous |
 | `supports` | deux ou quatre pattes, ci-dessous |
 
-Les choix tiennent en 32 octets (13 réservés pour la suite). Une place hors des zones de pose est refusée (`RecipeError::OffTrame`). Une taille hors bornes est ramenée. La taille vaut pour tous les yeux hérités. **Choisir la place des yeux remplace tous les yeux hérités par une seule paire** (pédoncules et mât restent, sans yeux). La seconde paire fait 60 % de la première paire écrite et se place à l'opposé. Des choix par défaut rendent le corps hérité, octet pour octet.
+Les choix tiennent en 32 octets (12 réservés pour la suite). Une place hors des zones de pose est refusée (`RecipeError::OffTrame`). Une taille hors bornes est ramenée. Des choix par défaut rendent le corps hérité, octet pour octet. Des choix écrits avant le crâne (version 1) se relisent : yeux ramenés entre 80 et 130 %, places laissées de côté, car le cou a décalé les rangs des os.
+
+**Les yeux d'un crâne** (spec 047). La première paire est dans les orbites et ne se place pas. Sa taille normale suit la loi de la faune (`creature_core::head::normal_eye_mm` : masse, type, longueur de l'os) ; la recette écrit le diamètre, et le maillage comme les sens lisent ce nombre. L'Éventail hérite de 130 % de cet œil normal ; le réglage part de là. La joue et la pommette suivent l'œil jusqu'à 135 % de l'œil normal (`CHEEK_EYE`, `creature_mesh/src/heads.rs`) : au-delà elles feraient une bosse sous un crâne étroit. Le creux de l'orbite suit l'œil entier. La seconde paire fait 60 % de la première et se pose où l'on veut, hors de l'orbite et de ses abords (`trame::seat`, `ORBIT_ROOM_PC`) : l'œil principal l'y recouvrirait. Du centre de l'orbite à elle, il faut 165 % de l'œil normal de cette tête, et 220 % vers le museau, où la peau rentre loin sous la capsule de l'os (mesuré sur les 17 têtes : les globes ne se touchent plus). Cette règle ne sert qu'à composer : une recette déjà écrite se relit telle quelle, où que soit sa seconde paire. `trame_lines` et `trame_spots` n'y proposent rien. Les corps sans crâne gardent la règle d'avant : choisir une place remplace tous les yeux hérités par une seule paire.
+
+**La tête héritée** est celle du corps de départ, quel que soit le régime (`HeadType::inherited`) : l'éventail a une tête de renard. Seule exception : une gazelle qui chasse prend celle d'un lévrier. Un type choisi doit être du régime choisi, sinon `RecipeError::BadHead`. Le type et la nuance (tirée de la cellule) sont écrits dans la recette (format 4, ADR 0009) : ni les yeux, ni la taille, ni la corpulence ne changent le profil, et un petit a la tête de sa mère (`Recipe::remade`).
 
 ### Façonner le squelette et la chair (`shape`)
 
@@ -83,11 +95,11 @@ Code : `crates/creature_mesh/src/shape.rs` (`Shape`, `shaped`). Valeurs provisoi
 | 14 | `flesh` | 1 sèche, 2 moyenne, 3 ronde | rayon du tronc : 75, 100, 135 ; la tête garde le sien |
 | 15 | `leather` | 1 nu, 2 épais, 3 plaques | cuirasse de 0, 2 ou 4 mm sur le tronc, la queue et le haut des pattes, multipliée par la taille du corps, arrondie en dessous |
 
-- Un code inconnu est refusé (`decode`). La version reste 1 : une sauvegarde d'avant se lit et donne le même corps.
+- Un code inconnu est refusé (`decode`). La version des choix est 2 depuis le crâne ; les choix de version 1 se lisent (plus haut).
 - Aucune des 1 024 combinaisons n'est refusée, ni fragile, sur les quatre familles ; même nombre d'appuis, pointe > croisière > marche.
 - Les pieds finissent tous sur le même sol. Un corps bas (dalle, chapelet) raccourcit moins ses pattes : la garde au sol reste d'au moins un sixième de sa hauteur (`CLEARANCE_SHARE`).
 - Au-delà de 1 500 kPa sur les os d'appui (`BONE_LOAD_KPA`), ces os épaississent dans la chair.
-- L'ordre des segments ne change pas : une place d'œil ou de bouche choisie avant ou après reste valable. `compose` l'accepte sur les lignes du corps façonné ou du corps hérité.
+- L'ordre des segments ne change pas : une place d'œil ou de bouche choisie avant ou après reste valable. `compose` l'accepte sur les lignes du corps façonné ou du corps hérité. Deux exceptions : les choix écrits avant le crâne (version 1), et une place d'œil que l'orbite d'une autre tête recouvre.
 - Ailes, rayons et pédoncules hérités suivent la taille, rien d'autre.
 
 ### Choisir la queue (`tail`, `carriage`)
@@ -143,11 +155,11 @@ L'avancée du regard affiché est celle des sens (`senses::advance`, `senses::ga
 
 **Bouche.** Sur le cou et le tronc, la fente passe par le point de peau montré. Sur la tête, elle reste où l'ancienne règle la met : à 32 mm du point montré en médiane, 124 mm au pire (corps cuit). L'y ramener déplacerait la bouche de tous les corps existants, qui s'écrit pareil : à décider, avec le shader de la fente.
 
-Limites : la seconde paire d'yeux reste sur l'os de la première, sans repasser par `seat`.
+Limites : sur un corps sans crâne, la seconde paire d'yeux reste sur l'os de la première, sans repasser par `seat`. Sous un crâne, sa place d'office y passe.
 
 ## Lignes de trame
 
-Quatre courbes où glisser une pièce : dorsale, haut du crâne, flanc (yeux), ventrale (bouche, du cou au museau). Elles sont toujours sur l'os de tête, même quand les yeux hérités sont ailleurs (dalle, échasses). Les lignes des yeux avancent sur l'arrondi du bout (`EYES_ON_CAP_PC`, `creature_core/src/trame.rs`). Elles suivent les capsules de la pose de repos, pas la peau. Le pont les rend en mètres (`TrameSim.lines`).
+Quatre courbes où glisser une pièce : dorsale, haut du crâne, flanc (yeux), ventrale (bouche, du cou au museau). Sur un crâne, l'orbite coupe une ligne d'yeux en deux : plusieurs lignes peuvent alors être du même genre. Elles sont toujours sur l'os de tête, même quand les yeux hérités sont ailleurs (dalle, échasses). Les lignes des yeux avancent sur l'arrondi du bout (`EYES_ON_CAP_PC`, `creature_core/src/trame.rs`). Elles suivent les capsules de la pose de repos, pas la peau. Le pont les rend en mètres (`TrameSim.lines`).
 
 ## Essayer
 

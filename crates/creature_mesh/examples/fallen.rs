@@ -68,7 +68,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 const SHELLED: [&str; 5] = ["spider", "scolopendra", "scorpion", "mantis", "scarab"];
 
 fn own() -> Reference {
-    Reference::of(&families::fan_wing().expect("fixed plan"))
+    Reference::ORDINARY
 }
 
 fn worlds() -> impl Iterator<Item = Species> {

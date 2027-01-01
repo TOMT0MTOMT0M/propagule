@@ -41,6 +41,11 @@ func add(control: Control) -> Control:
 	return control
 
 
+## La hauteur de la carte : celle de ce qu'elle porte (`size` reste nulle).
+func tall() -> float:
+	return _frame.size.y
+
+
 func _process(_delta: float) -> void:
 	_frame.reset_size()
 	if place.is_valid():
