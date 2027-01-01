@@ -25,7 +25,8 @@
 | La nuit loin du gîte (spec 050) | `80619617`, `0bd60bae` | `565132aa`, 16 h 54 |
 | La première bête sans à-coup (`perf/chauffe`) | `cfa88920` | `565132aa`, 16 h 54 |
 | Sons de la carcasse, **pas encore appelés par le jeu** | `bccc232c`, `879d6387` | `565132aa`, 16 h 54 |
-| 048, lac, herbe, carcasse (D1, C, D2, F1), poitrail, tête de l'Éventail, oreilles, marche | pas entrés | |
+| Les bêtes contournent les troncs (spec 048) | `5256fadc`, `64cdb9ae` (tête `9a36527f`) | pas encore |
+| Lac, herbe, carcasse (D1, C, D2, F1), poitrail, tête de l'Éventail, oreilles, marche | pas entrés | |
 
 **Rondes du 01/01, chiffres à garder pour la suite (décision 342)** : 10 h 14 et 11 h 55 réussies avec 0,6 et 1,0 `cargo` de front en moyenne ; 15 h 45 ratée avec 2,6 (4 au plus) : essais Rust 1 987 s, preuves de sauvegarde au-delà de 600 s, plus une vraie erreur de type. 16 h 23 ratée : un essai neuf n'attendait que 60 s (10 minutes depuis). 16 h 54 réussie en 29 minutes, dont 24 d'essais Rust (1 413 s ; 11 minutes pour les têtes de `creature_mesh`, 8 pour `core_sim`, au relevé de 16 h 17). Depuis `fb08f27c`, un seul autre `cargo` pendant une ronde.
 
