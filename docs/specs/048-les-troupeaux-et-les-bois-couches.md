@@ -1,6 +1,6 @@
 # 048. Les troupeaux et les bois couchés
 
-État : **acceptée** par `dir-creatures` (1/01/2027), rien d'écrit. `open_herds.gd` est à ce lot ; `perf/chauffe` y change l'ouverture et `_grow_kind`, pas `_drive`. Décision 319, point 3.
+État : **acceptée** par `dir-creatures` (1/01/2027), **écrite** le même jour (`open_trunks.gd` : `lead`, `clear_place` ; `open_herds.gd`), puis reprise après relecture : règle 1 (rien ne se monte), preuve 1 (un bois à la taille de chaque bête), preuves 7 à 9, coût. Les résultats sont dans `docs/systemes/collisions-du-decor.md`, « Les bêtes des troupeaux » ; le coût officiel (5) reste à mesurer par `dir-technique`. `open_herds.gd` est à ce lot ; `perf/chauffe` y change l'ouverture et `_grow_kind`, pas `_drive`. Décision 319, point 3.
 
 ## Le défaut
 
@@ -14,25 +14,46 @@ Une bête de troupeau marche à travers les troncs couchés, les souches et les 
 
 ## Règles
 
-1. Une bête posée et visible à moins de 24 m du joueur passe par la même règle que lui : un bois trop haut pour elle l'arrête et elle le longe ; un bois assez bas se franchit. Aucune liste d'espèces : son propre gabarit décide (`walk_of` le mesure sur son corps), de 3 à 400 kg, jamais celui du joueur.
+1. Une bête posée et visible près du joueur est tenue par les bois. Tout bois plus haut que 0,6 fois sa hanche l'arrête, griffes comprises, et elle le longe ; en dessous, elle l'enjambe, et un bois entamé reste franchi jusqu'à ce qu'elle en sorte. Elle ne monte sur aucun bois, contrairement au joueur : sans surface sous ses pattes, monter serait passer au travers. Aucune liste d'espèces : son propre gabarit décide (`walk_of` le mesure sur son corps), de la plus légère à la plus lourde espèce de la faune (1 302 kg aujourd'hui), jamais celui du joueur. Portée : 20 à 24 m du joueur, car la table compte 24 m depuis l'endroit où il l'a relue, tous les 4 m au plus.
 2. Les arbres debout suivent la même règle.
-3. Une bête ne reste pas coincée, au calme, en charge ou en fuite : elle contourne ou saute, elle ne court jamais sur place contre un tronc.
+3. Une bête ne reste pas coincée, au calme, en charge ou en fuite : elle contourne, elle ne court jamais sur place contre un tronc. Devant un long tronc, en fuite ou en chasse, elle perd au plus 1,5 s en plus du détour et ne change pas de côté [provisoire]. Ce détour d'avance ne vaut que pour un tronc qui la sépare de sa proie : proie devant le tronc, adossée ou dessus, elle vient droit sur elle. Retenue 0,7 s en tout sans se rapprocher du bout visé, elle laisse ce bout pour cette course et vise aussitôt l'autre ; les deux laissés, elle rend son cap à la règle des troupeaux pendant 2 s au moins [provisoire].
 4. Une bête n'apparaît jamais dans un tronc ni dans un arbre : `_may_appear` vérifie la place. Pas encore visible, elle avance sans règle (`motor.advance` seul) ; sa place est donc corrigée avant qu'elle se montre.
 5. Le joueur ne voit aucun changement pour son propre corps.
+6. Une bête lancée entame chaque coin d'un long tronc 0,35 s de course d'avance (`SWING`, `open_trunks.gd`) [provisoire]. Raison : un corps lourd tourne large. À 0,15 s, l'espèce de 1 302 kg dépassait le bout, freinait de 5 à 1,4 m/s et perdait 1,72 s en chasse de biais, au-delà de la règle 3 ; à 0,35 s, 1,35 s sans toucher ; à 0,5 s, elle commence à frôler le tronc.
+7. Contre un bois, une bête garde 6 % de sa demi-largeur en plus de son gabarit (`SWAY`) [provisoire] : 2 cm pour la plus lourde, 6 mm pour une petite. Raison : son tronc se balance quand elle marche, et la peau entrait de 4 à 16 mm dans un tronc longé au pas.
 
 ## Hors périmètre
 
-- Au-delà de 24 m : la bête traverse encore. À étendre seulement si cela se voit sur les images.
-- Chercher un chemin à l'avance, et voir l'obstacle avant de le toucher.
+- Au-delà de 20 à 24 m du joueur : la bête traverse encore les bois. Cela se voit : en course, les images de l'espèce 31 (809 kg) la montrent entre 11 et 44 m du joueur. C'est le lot 2, plus bas.
+- Chercher un chemin à l'avance. Une exception : une bête qui fuit, charge ou chasse voit un long tronc qui l'arrêterait là où elle passe, à un peu plus d'une seconde de course, choisit le bout qui allonge le moins sa course et s'y tient jusqu'à l'avoir passé (preuve 7).
 - Poser les pattes d'une bête sur le dessus d'un tronc : ces surfaces ne portent que le joueur (`rest`). Un bois bas se franchit donc pattes dans le bois, comme aujourd'hui.
+
+## À reprendre pour la spec 038
+
+Le détour d'avance (règles 3 et 6) change le cap d'une bête, et il se décide côté Godot : c'est la seule partie du lot qui choisit un chemin au lieu de tenir un corps hors d'un bois. En solo cela ne change rien. Dans une partie entre amis, deux affichages pourraient choisir deux bouts différents : celui qui héberge devra décider, ou la règle passer en Rust avec les bois autour d'elle.
+
+## Lot 2, à écrire après celui-ci
+
+Ce que le premier lot laisse voir : une bête qui s'éloigne à plus de 20 à 24 m entre dans les troncs ; si le joueur la rejoint à ce moment, elle en ressort en glissant, à 2,5 m/s. Agrandir la table du joueur coûterait trop d'un coup : une relecture passerait de 0,30 ms (mesuré) à 0,7 ms pour 45 m et 1,1 ms pour 60 m (estimé).
+
+- **Les bois autour de la bête.** Plus loin que la table du joueur, chaque bête posée, visible et en marche lit les bois dans 8 m environ autour d'elle et garde sa propre liste. Elle relit après 5 à 6 m de marche, jamais selon l'horloge ; une ou deux bêtes relisent par image, pas plus [provisoire]. Mêmes troncs, mêmes rayons et mêmes numéros que dans la table : passer d'une liste à l'autre ne change pas la réponse. Aucun tri par taille : la règle 1 ignore déjà ce qu'elle enjambe.
+- **Le détour d'avance** (preuve 7) lit cette liste lui aussi, assez loin devant ; sans cela, une bête lointaine glisserait le long d'un long tronc.
+- **L'eau des lacs.** `open_herds.gd` ne lit que la mer (`OpenLand.depth_at`, `water_level`), à deux endroits : dans `follow`, le joueur est dit mouillé ou non à la règle des troupeaux ; dans `_drive`, la bête reçoit la hauteur de l'eau. Un joueur dans un lac est donc dit au sec, et une bête y marche sur le fond. Le joueur, lui, prend le plus haut des deux niveaux (`open_world.gd`, `_lakes.level_at`) : même lecture pour les bêtes.
+- **Preuves.** Le script de la preuve 10 compte déjà à part les traversées au-delà de 24 m : c'est l'avant ; l'après doit en compter zéro. Le même trajet à 15, 30 et 45 m du joueur ; une bête qui passe la limite dans les deux sens, sans saut ; une bête et un joueur dans un lac ; coût total sous 1 ms par image à 24 bêtes.
 
 ## Preuves de fin
 
 Dans le monde ouvert, en forêt (`44544,21000`), graine 1 :
 
-1. Sans fenêtre : une petite et une grande bête, menées droit sur un tronc couché, une souche et un arbre, au pas et en fuite. Aucun point du corps n'entre de plus de 5 cm dans un bois qui doit l'arrêter ; chacune est de l'autre côté ou a renoncé en moins de 20 s. **Le même essai sans la correction doit échouer.**
-2. Les preuves existantes passent toujours : `open_fallen_wood_proof.gd` (quatre parties) et `open_bodies_proof.gd`.
+1. Sans fenêtre : la plus légère, une moyenne et la plus lourde des espèces du jeu, lues dans la faune et non écrites dans la preuve, plus la plus légère face à un petit joueur, menées droit sur un tronc couché, une souche et un arbre qui les arrêtent, puis sur un tronc qu'elles enjambent, au pas et en fuite. Si le sous-bois n'a pas de bois à la taille d'une bête, la preuve en pose un ; sinon elle échoue. Aucun point du tronc du corps n'entre de plus de 5 cm dans un bois qui doit l'arrêter ; ce qui passe sous le dessus d'un bois enjambé est mesuré et dit ; chacune est de l'autre côté ou a renoncé en moins de 20 s. **Le même essai sans la correction doit échouer.**
+2. Les preuves existantes passent toujours : `open_fallen_wood_proof.gd` (quatre parties). `open_bodies_proof.gd` rend les mêmes lignes qu'avant la 048 : elle échouait déjà, sur trois points étrangers à ce lot.
 3. Apparition : sur cent bêtes réveillées en forêt, aucune ne se montre dans un solide.
 4. Un film en jeu, en « ultra », d'un troupeau entier qui fuit puis charge dans un bois : aucune bête collée à un tronc ni qui court sur place.
-5. Coût avec 24 bêtes éveillées en forêt, mesuré par `dir-technique` avant l'entrée : au plus 1 ms par image au milieu [provisoire].
+5. Coût avec 24 bêtes éveillées en forêt, mesuré par `dir-technique` avant l'entrée : au plus 1 ms par image au milieu [provisoire], image entière et non la règle seule.
 6. Une image en jeu : une bête qui longe un tronc.
+7. Un long tronc (10 m) entre une bête lancée et son but, de face près du milieu, de face près d'un bout, de biais, en fuite et en chasse : le temps perdu en plus du détour, par rapport au même trajet à nu, et le nombre de changements de côté (règle 3). Puis une proie à 3 m devant le tronc, adossée, dessus, ou revenue devant en cours de route : aucun détour.
+8. Une bête séparée des siennes par ce tronc les rejoint : partie de 1,5 fois la distance où la règle des troupeaux rappelle une bête, elle revient en deçà et du bon côté, sans entrer dans le tronc. Des craintives, le joueur immobile à 18 m. Les sociables sont mesurées aussi, sans verdict : où elles finissent, et de quel côté. Les troupeaux n'ont pas de petits : un groupe est d'une seule espèce, à un seul gabarit ; il n'y a donc pas de corps plus petit à éprouver dans une harde.
+9. De vraies charges, décidées par la règle des troupeaux, avec un arbre ou un tronc mis en travers : la bête le touche, ou contourne d'avance le tronc, et n'y entre pas. Deux espèces qui attaquent, la plus lourde et la plus légère. Règle coupée, la preuve doit tomber parce qu'une charge de chacune traverse le bois.
+10. Un cas vu en jeu : avant la règle, des bêtes de l'espèce 31 (809 kg) ont traversé un tronc debout à `44582,20808` (au pas, 4 cm) et à `44582,20801` (en fuite, 14 cm), groupe 81996, graine 1. Au même endroit, mené de la même façon, en fenêtre et deux fois : aucune image où le milieu d'une bête à portée de la règle est dans un tronc, et le groupe est bien passé à moins de 3 m d'un de ces lieux.
+11. De vraies fuites vers un long tronc dont le bout le plus proche est fermé par un arbre, puis par un second tronc en L, la plus légère et la plus lourde des craintives : elle passe, ou part ailleurs, sans aller et venir plus de 3 s dans 1,5 m, et n'entre pas dans le bois. Le même essai sans le détour d'avance est mesuré à côté.
+12. Un tronc bas pris en descente, de face puis à 40°, au pas et en fuite, par la plus légère, la moyenne et la plus lourde : à une demi-hanche de leurs pieds là où elles le touchent, au-dessus de leur limite à mi-passage. Elles le passent sans que lui ni un de ses morceaux voisins ne les arrête, et sans reculer.
