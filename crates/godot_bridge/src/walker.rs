@@ -772,55 +772,67 @@ mod tests {
     const STEP: f32 = 1.0 / 60.0;
 
     /// Sans la règle de pente, `advance` rend ce qu'il rendait avant elle, au bit près : l'empreinte
-    /// vient du code d'avant (commit `a263623`), sur virages, bosses, aplombs, sauts, vol et eau.
+    /// vient du code d'avant (commit `a263623`), sur virages, bosses, aplombs, sauts, vol et eau. Relevée le 01/01/2027,
+    /// ce fichier intact : l'éventail a pris son crâne (spec 047), et ses capacités ont bougé de 4 % au plus.
     #[test]
     fn without_the_slope_rule_nothing_changed() {
-        let mut hash = 0xcbf2_9ce4_8422_2325_u64;
-        let recipes = samples::all().unwrap().into_iter().chain([
-            families::fan_wing().unwrap(),
-            families::stilts().unwrap(),
-            families::slab().unwrap(),
-        ]);
-        for recipe in recipes {
-            let mut w = Walker::new(Limits::of(&Capabilities::of(&recipe)));
-            for i in 0..60 * 60 {
-                let t = i as f32 * STEP;
-                let wish = if i % 700 < 90 {
-                    [0.0; 2]
-                } else {
-                    [(t * 0.4).sin(), (t * 0.23).cos()]
-                };
-                let floor = w.position[0] * 0.9 + if i % 900 < 450 { 0.0 } else { -3.0 };
-                w.water = (i % 2400 > 1800).then_some([floor + 4.0, floor]);
-                if w.water.is_none() {
-                    w.depth = 0.0;
-                }
-                w.order = Order {
-                    climb: (t * 0.3).sin(),
-                    flap: i % 1200 > 700,
-                    brake: i % 500 > 450,
-                };
-                if i % 240 == 200 {
-                    w.jump();
-                }
-                w.advance(wish, 1.0 + 9.0 * (t * 0.1).sin().abs(), floor, STEP);
-                let now = [
-                    w.position[0],
-                    w.position[1],
-                    w.heading,
-                    w.speed,
-                    w.acceleration,
-                    w.height,
-                    w.breath,
-                    w.stumble,
-                    w.impact,
-                ];
-                for v in now {
-                    hash = (hash ^ u64::from(v.to_bits())).wrapping_mul(0x100_0000_01b3);
+        // Les corps tirés, l'éventail, les échasses, la dalle : une empreinte chacun.
+        let groups = [
+            samples::all().unwrap().to_vec(),
+            vec![families::fan_wing().unwrap()],
+            vec![families::stilts().unwrap()],
+            vec![families::slab().unwrap()],
+        ];
+        let hashes = groups.map(|group| {
+            let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+            for recipe in group {
+                let mut w = Walker::new(Limits::of(&Capabilities::of(&recipe)));
+                for i in 0..60 * 60 {
+                    let t = i as f32 * STEP;
+                    let wish = if i % 700 < 90 {
+                        [0.0; 2]
+                    } else {
+                        [(t * 0.4).sin(), (t * 0.23).cos()]
+                    };
+                    let floor = w.position[0] * 0.9 + if i % 900 < 450 { 0.0 } else { -3.0 };
+                    w.water = (i % 2400 > 1800).then_some([floor + 4.0, floor]);
+                    if w.water.is_none() {
+                        w.depth = 0.0;
+                    }
+                    w.order = Order {
+                        climb: (t * 0.3).sin(),
+                        flap: i % 1200 > 700,
+                        brake: i % 500 > 450,
+                    };
+                    if i % 240 == 200 {
+                        w.jump();
+                    }
+                    w.advance(wish, 1.0 + 9.0 * (t * 0.1).sin().abs(), floor, STEP);
+                    let now = [
+                        w.position[0],
+                        w.position[1],
+                        w.heading,
+                        w.speed,
+                        w.acceleration,
+                        w.height,
+                        w.breath,
+                        w.stumble,
+                        w.impact,
+                    ];
+                    for v in now {
+                        hash = (hash ^ u64::from(v.to_bits())).wrapping_mul(0x100_0000_01b3);
+                    }
                 }
             }
-        }
-        assert_eq!(hash, 0xddab_4ebd_a5b4_5990, "{hash:#x}");
+            hash
+        });
+        let pinned = [
+            0x98c9_f5b1_f16e_a0bf,
+            0xa24f_3a48_a5a4_8baf,
+            0x2b36_e094_74e0_bbab,
+            0x3865_46e8_3256_0b66,
+        ];
+        assert_eq!(hashes, pinned, "{hashes:#x?}");
     }
 
     /// La règle de pente sur le vrai corps : 45° arrête, 12° de descente porte, le plat ne change

@@ -291,7 +291,7 @@ func _look(row: Dictionary, size: float) -> Dictionary:
 	var look := Looks.walker(row["sample"])
 	for key: String in Looks.SIZES:
 		if look["skin"].has(key):
-			look["skin"][key] *= _menu.world.SKIN_SIZE * size
+			look["skin"][key] *= CreatureBody.heir_size(_menu.world.FAMILY) * size
 	return look
 
 

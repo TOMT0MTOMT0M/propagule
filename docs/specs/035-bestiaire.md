@@ -91,7 +91,7 @@ Il se remplit en jouant. Il n'y a rien à cocher, aucun menu à remplir, aucune 
 | Plan : stature, bâti, trait franc, tronc, avant, port, queue, voiles | `Species` | 8 |
 | Masse : la vraie, jamais déduite de `traits.size` (un arthropode s'en écarte beaucoup) | `Species.mass_g` | 8 |
 | Faits, quatre au plus : code, valeur, signe | `Species.facts` | 25 |
-| Longueur, puis recette | `Species.recipe` | 2 + 947 typique, 2 488 au plus |
+| Longueur, puis recette | `Species.recipe` | 2 + 947 typique, 2 570 au plus |
 
 22. **Taille : 147 octets plus la recette, soit 1,1 Ko typique et 2,6 Ko au plus.** [K]
 23. **Pourquoi le joueur de référence.** Les faits sont des pourcentages « face au joueur » [C]. Lus dans une autre partie sans lui, ils ne veulent rien dire.

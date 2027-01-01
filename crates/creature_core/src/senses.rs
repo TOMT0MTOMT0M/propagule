@@ -77,7 +77,9 @@ impl Senses {
         if let Some((mouth, spot)) = mouth.and_then(|m| Some((m, Spot::of(layout, m.place)?))) {
             senses.mouth_reach_mm = reach(layout, feet, mouth.place, &spot, ground);
             // La bouchée : longueur de fente au carré, sur la largeur que la tête permet.
-            let size = u64::from(mouth.size);
+            // Ce que le crâne ne montre pas ne mord pas.
+            let most = crate::head::full_mouth_mm(recipe, mouth).unwrap_or(mouth.size);
+            let size = u64::from(mouth.size.min(most));
             let volume = size * size * size.min(2 * spot.radius as u64);
             let bite_mg = volume * BITE_FILL_PM / 1_000;
             senses.bite_pm = bite_mg / mass_g.max(1);

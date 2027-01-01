@@ -8,8 +8,8 @@ use creature_core::codec::MAX_ENCODED_BYTES;
 use creature_core::part::MAX_PARTS;
 use creature_core::recipe::MAX_SEGMENTS;
 use creature_core::{
-    cell, random_recipe, Diet, Direction, Part, PartKind, Place, Recipe, Segment, SegmentKind,
-    Tissue,
+    cell, random_recipe, Diet, Direction, HeadGene, HeadType, Part, PartKind, Place, Recipe,
+    Segment, SegmentKind, Tissue,
 };
 use protocol::party::{
     BodyPlace, Departure, GuestMessage, HostMessage, Outbox, PartyBody, PartyMember, PartyRefusal,
@@ -87,7 +87,13 @@ fn heaviest_body() -> PartyBody {
         size: 30,
         mirrored: true,
     };
-    let recipe = Recipe::with_parts(segments, vec![eye; MAX_PARTS], Some(Diet::Grazer)).unwrap();
+    let fox = HeadGene {
+        kind: HeadType::Fox,
+        nuance: 1,
+    };
+    let recipe = Recipe::with_parts(segments, vec![eye; MAX_PARTS], Some(Diet::Grazer))
+        .unwrap()
+        .with_head(Some(fox));
     let recipe = creature_core::encode(&recipe);
     assert_eq!(recipe.len(), MAX_ENCODED_BYTES);
     PartyBody { recipe, ..body(1) }

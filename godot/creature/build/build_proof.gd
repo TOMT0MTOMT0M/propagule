@@ -185,7 +185,7 @@ func _specimen(i: int) -> Array:
 			var cell := PackedByteArray()
 			var family := CreatureBody.heir_family(cell)
 			recipe = CreatureBody.heir(cell)
-			look = _look(3 + family, [1.0, 0.44, 0.42, 0.62][family])
+			look = _look(3 + family, CreatureBody.heir_size(family))
 			look["heritage"] = {"beater": 1.0, "retort": 1.0, "garner": 1.0, "ember": 1.0}
 	return [recipe, look]
 
@@ -408,7 +408,7 @@ func _composed(cell: PackedByteArray, shape: Dictionary) -> Dictionary:
 
 
 func _heir_look(family: int) -> Dictionary:
-	var look := _look(3 + family, [1.0, 0.44, 0.42, 0.62][family])
+	var look := _look(3 + family, CreatureBody.heir_size(family))
 	look["heritage"] = {"beater": 1.0, "retort": 1.0, "garner": 1.0, "ember": 1.0}
 	return look
 

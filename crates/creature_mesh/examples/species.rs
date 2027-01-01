@@ -29,7 +29,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let player = families::fan_wing()?;
-    let own = Reference::of(&player);
+    let own = Reference::ORDINARY;
     match args[..] {
         ["monde", worlds] => survey(worlds.parse()?, COUNT, &own),
         ["monde", worlds, count] => survey(worlds.parse()?, count.parse()?, &own),

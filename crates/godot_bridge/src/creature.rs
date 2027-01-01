@@ -332,6 +332,19 @@ impl CreatureBody {
         families::heir(&cell).map_or(0, |(family, _)| family as i64)
     }
 
+    /// Taille de ce plan de corps chez une héritière (1,0 : le modèle), pour l'échelle des motifs de sa
+    /// peau. 1,0 et une erreur au journal pour un plan inconnu.
+    #[func]
+    fn heir_size(family: i64) -> f64 {
+        let size = usize::try_from(family)
+            .ok()
+            .and_then(|i| families::HEIR_SIZES.get(i));
+        if size.is_none() {
+            godot_error!("CreatureBody.heir_size: no body family {family}");
+        }
+        size.map_or(1.0, |pm| f64::from(*pm) / 1_000.0)
+    }
+
     /// La chasseuse de la première nuit.
     #[func]
     fn hunter() -> PackedByteArray {
@@ -927,10 +940,13 @@ impl CreatureBody {
         };
         // Une tête modelée par la faune : sa bouche est dans le maillage.
         let face = self.recipe.as_ref().and_then(creature_mesh::face);
+        let [corner, top, low] = creature_mesh::coat::lid_open(&skin.eyes);
         let beaked = face.is_some_and(|f| f.kind == creature_mesh::HeadKind::Beak);
         let trunked = face.is_some_and(|f| has_trunk(&f));
         vdict! {
             "sculpted" => face.is_some(),
+            "smile" => Vector2::new(skin.smile[0], skin.smile[1]),
+            "lid_open" => Vector3::new(corner, top, low),
             "beaked" => beaked,
             "trunked" => trunked,
             "vertices" => &vertices,

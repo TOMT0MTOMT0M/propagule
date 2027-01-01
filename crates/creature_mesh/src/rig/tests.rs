@@ -660,7 +660,7 @@ const JOINTED: [&str; 7] = [
 /// Une bête de chaque bâti nommé, au niveau où ils vivent tous.
 fn beasts(names: &[&'static str]) -> Vec<(&'static str, Recipe)> {
     use crate::species::{species_of, Climate, Habitat, Reference};
-    let own = Reference::of(&families::fan_wing().unwrap());
+    let own = Reference::ORDINARY;
     let mut found: Vec<(&str, Recipe)> = Vec::new();
     for name in names {
         let made = (0..100).find_map(|seed| {
@@ -684,12 +684,13 @@ fn a_body_without_a_skull_ends_with_its_bone() {
         assert_eq!(plan.muzzle, plan.bones[plan.head].tail);
     };
     // Sans régime, une recette n'essaie même pas de porter une tête.
-    for recipe in samples() {
+    for recipe in samples().into_iter().filter(|r| r.head().is_none()) {
         same(&recipe, &Skeleton::of(&recipe));
     }
     let mut tried = 0;
     for diet in [Diet::Grazer, Diet::Omnivore] {
-        for bare in families::all().unwrap() {
+        // L'éventail sans son type en a encore les proportions : `Face::read` lui trouve une tête.
+        for bare in (families::all().unwrap().into_iter()).filter(|r| r.head().is_none()) {
             let (segments, parts) = (bare.segments().to_vec(), bare.parts().to_vec());
             let recipe = Recipe::with_parts(segments, parts, Some(diet)).unwrap();
             let skeleton = Skeleton::of(&recipe);
@@ -697,13 +698,13 @@ fn a_body_without_a_skull_ends_with_its_bone() {
             same(&recipe, &skeleton);
         }
     }
-    assert!(tried >= 6, "only {tried} bodies of 8 tried a head");
+    assert!(tried >= 4, "only {tried} bodies of 6 tried a head");
 }
 
 /// La première bête de ce bâti à tête ordinaire : ni trompe, ni étoile, ni avant trop trapu pour un vrai type.
 fn plain_headed(name: &str) -> Recipe {
     use crate::species::{species_of, Climate, Habitat, Reference};
-    let own = Reference::of(&families::fan_wing().unwrap());
+    let own = Reference::ORDINARY;
     let found = (0..200).find_map(|seed| {
         let climate = Climate::draw(Habitat::Savanna, &mut SplitMix64::new(seed));
         let recipe = species_of(name, seed, None, climate, 0, &own)?.recipe;
