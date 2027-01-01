@@ -18,6 +18,20 @@ Chantier de la décision 88 (Tom, 22/12/2026) : toutes les directions optimisent
 - **Arrêts nets, cause inconnue** : trois jeux sur 196 journaux du monde ouvert depuis le 28/12 se sont fermés sans un mot, tous le 31/12 au soir (20 h 01 `midi-4both`, 20 h 28 `tdra-3off`, 22 h 11 dans l'arbre du tri de l'herbe), pendant le chargement ou l'arrivée. Le troisième a rendu le code 139, erreur de segmentation, **sans le lot « ombre du feuillage »** : le jeu de base est suspect. Le silence venait de Git Bash, qui coupe les rapports de Windows pour tout ce qu'il lance ; `scripts/lance-rapport.py` les rétablit et `python scripts/lit-rapport.py` dit le module et l'adresse. Rejouer le passage.
 - L'arbre mesuré est `out/perf/tree`, préparé par `PERF_PREPARE=1 bash scripts/perf-ab.sh prep <commit> <commit>`. Il prend la DLL du jeu : un lot qui touche au Rust demande la sienne.
 
+## Corps neufs des bêtes, 01/01/2027, 7 h 50 (`a2884538`)
+
+Forêt en marche, « ultra », machine seule, trois passages CLEAN.
+
+| | Moyenne | Images lentes (p99) |
+|---|---|---|
+| Témoin `56c3551e` (48,9 le même matin) | 48,97 ms | 64,0 ms |
+| Corps, robes et têtes neufs | 46,87 et 47,20 ms | 61,0 et 61,6 ms |
+
+- **Pas de régression.** L'écart de 2 ms en moins n'est pas un gain prouvé : les espèces tirées ne sont plus les mêmes.
+- La première bête posée prend encore 116 ms (153 au témoin) : c'est l'affaire de `perf/chauffe`.
+- Espèce tachetée 37 présente : aucune image plus longue que 64 ms. Le temps d'attente de sa peau n'est pas mesuré.
+- Reste pour l'après-midi : 24 bêtes éveillées, « élevé » et « ultra » ; prairie de l'espèce 36.
+
 ## Protocole de la rive (historique depuis la décision 291)
 
 - Machine de référence : RTX 3060 Ti, 1920×1080, synchronisation verticale coupée. **Aucune autre fenêtre Godot** (ni jeu, ni banc, ni éditeur) : une seule fenêtre ouverte ailleurs double les temps. La carte doit être sous 12 % d'occupation avant le départ.
