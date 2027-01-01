@@ -116,7 +116,8 @@ class Grid:
 	## Tuiles qui n'ont pas encore appris le dernier réglage, et s'il touche leur liste (la densité) ou les ombres seules.
 	var due := 0
 	var thin := false
-	var stretch := 1.0
+	## Du brin arrondi au brin ordinaire (m) : ce que son shader lit en ce moment.
+	var band := Vector2.ZERO
 	## Places jamais posées d'une grille en construction, la plus proche à la fin.
 	var todo := PackedInt64Array()
 	var rounded := {}
@@ -215,7 +216,7 @@ var _ground: Node3D
 var _told := ""
 ## Celles qui se construisent, par famille ; nulle : rien à remplacer.
 var _rises: Array[Grid] = []
-## Ce que chaque famille doit devenir : {on, side, edge, span, ring, stretch, reach, band, shown, fulls}.
+## Ce que chaque famille doit devenir : {on, side, edge, span, ring, reach, band, shown, fulls}.
 var _wants: Array[Dictionary] = []
 ## Celles qu'il reste à commencer.
 var _lacking: Array[int] = []
@@ -1125,7 +1126,7 @@ func _want(bed: Dictionary) -> Dictionary:
 	return {
 		"on": bed.live > 0.0 and (_cover._shadows or bed.shade != _cover.Shade.ONLY),
 		"side": (half + spare) * 2 + 1, "edge": half * float(bed.size), "span": fade.w, "ring": Vector2(fade.x * 0.89, fade.w * 1.14),
-		"stretch": bed.stretch, "reach": fade, "band": _cover._near_band(bed), "shown": shown, "fulls": fulls
+		"reach": fade, "band": _cover._near_band(bed), "shown": shown, "fulls": fulls
 	}
 
 
@@ -1221,7 +1222,6 @@ func _aim(grid: Grid, want: Dictionary) -> void:
 		grid.edge = want.edge
 		grid.short = grid.paths.size()
 		_sight(grid)
-	grid.stretch = want.stretch
 
 
 func _raise(index: int, want: Dictionary) -> Grid:
@@ -1258,7 +1258,6 @@ func _raise(index: int, want: Dictionary) -> Grid:
 	grid.ring = want.ring
 	grid.span = want.span
 	grid.edge = want.edge
-	grid.stretch = want.stretch
 	grid.paths.resize(ceili(float(count) / SLICE))
 	grid.eyes.resize(grid.paths.size())
 	grid.eyes.fill(_eye)
@@ -1372,7 +1371,7 @@ func _commit() -> void:
 		grid.ring = want.ring
 		grid.span = want.span
 		grid.edge = want.edge
-		grid.stretch = want.stretch
+		grid.band = want.band
 		grid.material.set_shader_parameter("reach", want.reach)
 		grid.material.set_shader_parameter("near_grass", want.band)
 		grid.holder.visible = true
@@ -1442,8 +1441,7 @@ func _round_near() -> void:
 		var now := {}
 		if grid.ring.x <= 0.0:
 			var part := grid.size / SPLIT
-			var wide: float = _cover.ROUNDED[grid.bed.name].y
-			var reach: float = _cover.ROUND.y * wide * grid.stretch + _cover.ROUND_SLACK
+			var reach: float = grid.band.y + _cover.ROUND_SLACK + _cover.round_more
 			var low := Vector2i(((_eye - Vector2.ONE * reach) / grid.size).floor())
 			var high := Vector2i(((_eye + Vector2.ONE * reach) / grid.size).floor())
 			for y in range(low.y, high.y + 1):
