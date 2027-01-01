@@ -734,6 +734,16 @@ static func _ceiling(hue: float) -> float:
 	return 0.52 if hue > 0.53 and hue < 0.75 else 0.68
 
 
+## Ce qu'une espèce prend au corps de départ, et rien d'autre : une clé neuve d'Éventail (sa paupière de tourelle)
+## passait à toute la faune.
+const OF_START: Array[String] = ["voice", "veil"]
+## Tout ce que l'apparence d'une espèce peut porter ; contrôlé par `robe_check.gd`.
+const OF_SPECIES: Array[String] = [
+	"title", "voice", "veil", "skin", "eye", "eye_scale", "pattern", "mast_face", "bands_drawn",
+	"down", "down_length", "down_root", "down_tip", "grizzle"
+]
+
+
 ## Apparence d'une espèce (une entrée de `species.json`) : `cover` choisit la famille de matière,
 ## les entiers de `hide` (`grain_pm`, `depth_pm`, `gloss_pm`, `density_pm`, 0 à 1000) en règlent le
 ## grain, le relief, le luisant et la densité ; la robe et l'iris viennent aussi de `hide`.
@@ -752,11 +762,11 @@ static func species(species: Dictionary, size: float) -> Dictionary:
 	if cover == "down" and species.has("fur"):
 		# La fourrure du milieu (0 à 3) prime sur le tirage de la robe.
 		density = clampf(float(species["fur"]) / 3.0, 0.0, 1.0)
-	var look := walker(WALKERS.size())
+	var start := walker(WALKERS.size())
+	var look := {}
+	for key in OF_START:
+		look[key] = start[key]
 	look["title"] = "Espèce %d" % int(species.get("number", 0))
-	look.erase("organs")
-	look.erase("more_eyes")
-	look.erase("down_root")
 	look["down"] = 0
 	look["eye"] = _iris(hide)
 	look["eye_scale"] = 1.1
