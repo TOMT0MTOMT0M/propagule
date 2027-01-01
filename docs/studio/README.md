@@ -120,6 +120,8 @@ Il n'attend ni Tom, ni relecture, ni ronde : Tom essaie dans la version jouable,
 
 **La version jouable est posée après chaque entrée** par la session d'essai (`bash scripts/pose-jouable.sh`) : pont construit si du Rust a changé, lecture par Godot, ouverture du monde, gel de `out/jouable`. Dix minutes, pas une ronde.
 
+**Une entrée, une pose, puis la suivante.** La session annonce son entrée à la session d'essai avant de fusionner et attend « la place est libre » : sinon deux entrées se posent ensemble et on ne sait plus laquelle est fautive.
+
 **La pose est le contrôle de l'ensemble.** Si elle échoue après une entrée (le projet ne se lit plus, le monde ne s'ouvre plus), la session du jet corrige dans le quart d'heure ou retire son entrée (`git revert`) ; aucune autre entrée ne passe entre-temps. La version de Tom ne change que si les contrôles de la pose réussissent. **Revenir à une version d'avant** : `bash scripts/pose-jouable.sh <commit>` ; la session d'essai garde de quoi le faire, et copie le dossier de sauvegarde de Tom avant de poser un jet qui touche aux sauvegardes.
 
 **Le pont du jour** : après chaque entrée qui change du Rust, la session d'essai écrit au journal du chantier où est la DLL construite. Une copie de jet en GDScript la prend là, sans rien compiler.
