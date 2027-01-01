@@ -206,6 +206,9 @@ func open(
 	if not _sim.call("open", land.ground.source, country, site, recipe, is_peaceful(), known):
 		push_warning("HERDS: no fauna for this world")
 		_sim = null
+	elif _sim.has_method("set_deadly") and _sim.has_method("carcasses"):
+		# Sans carcasses à lire, une bête tuée n'aurait ni flanc ni jour.
+		_sim.call("set_deadly", true)
 
 
 ## Ce monde a des bêtes : ni `--no-herds`, ni un pont sans elles.
