@@ -55,6 +55,7 @@ Tout est branché dans `open_life.gd`, qui n'a que des appels. Godot ne décide 
 - **La gueule s'arrête sur la bête** : le but de la tête est le point du tronc, du cou ou de la tête de la proie le plus proche du museau, à sa vraie hauteur, relu à chaque image jusqu'au claquement. L'élan du corps baisse avec la distance. Plus loin que `REACH`, ou sans proie, le geste est celui d'avant. Un corps à couronne sans cou ne vise pas : seul son élan se règle sur la distance. L'écart de côté se compte de la base du cou : au repos la tête regarde de côté, et une tête sans cou emmène la bouche loin de l'axe. Les dents fermées, la tête se retire tout droit avant de reprendre sa pose.
 - **La caméra du repas** : dès que la tête descend, l'œil tourne autour du joueur vers un trois quarts avant, plus bas et plus proche, et y reste d'une bouchée à l'autre. Le côté se choisit une fois, parmi huit : sans tronc, sans talus, sans la morte devant la plaie. Le recul suit les deux corps. Touche relâchée ou manche poussé : elle revient. **Tourner la caméra la rend au joueur**, du côté que l'image montre, jusqu'au prochain repas. L'œil n'entre jamais dans le tronc ni la tête des deux corps.
 - **La caméra devant une proie** : tant qu'une bête est devant la gueule (la condition de l'invite, qu'elle soit encore montrée ou non), l'œil monte et se recentre : les deux corps entiers, par-dessus le dos du joueur, le regard entre eux. Elle suit la bête abattue pendant sa chute, puis la morte tant que « Manger » est offert et que le manche est lâché ; le repas part de cette vue et y revient. Le cap, la visée et la vitesse de la caméra restent ceux du joueur : seule l'image penche, et sa main la penche en plus. S'il a pris la caméra pendant le repas, elle ne revient pas devant cette morte. Le coup de caméra de la morsure s'y ajoute.
+- **Un corps sans cou** (la Dalle) ne se penche pas : tant qu'il mange, touche tenue, son museau avance sur cette morte, et le poitrail reste dehors ([collisions-des-corps.md](collisions-des-corps.md), règle 11). `open_flesh.gd` le dit à chaque image par `HerdSim.lean_over`.
 - **Là où la bête ne peut pas venir chercher le joueur** (dans l'eau), ni « Mordre » ni cette vue : `HerdSim.can_reach(species)`, si le pont l'a. La touche, elle, mord toujours.
 - **« Manger » s'efface pendant le repas**, touche tenue : elle couvrait la plaie. L'action reste offerte pour le reste du jeu (`offered`), seule l'image change.
 - **Hors de ces moments**, la vue ordinaire (`shore_camera.gd`) n'est pas touchée : `open_bite_view.gd` rend la main avant de l'écrire.
@@ -116,6 +117,7 @@ Défauts vus, à reprendre :
 
 **Jamais essayé** :
 
+- le museau d'un corps sans cou sur sa morte, et son retrait quand la touche se relâche (écrit au tour 3 : la Dalle mordait et tuait, mais ne mangeait jamais) ;
 - cette vue sous bois, en côte, ou devant une bête bien plus grande que soi ;
 - la caméra du repas en pente ou sous bois, et sa reprise à la souris et au manche ;
 - l'herbe couchée entre deux corps debout, sous une carcasse de plusieurs mètres, et au bout d'un long repas ;

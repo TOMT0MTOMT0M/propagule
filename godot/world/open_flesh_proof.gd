@@ -48,6 +48,11 @@ class Jaws:
 	## Une carcasse à portée ; aucune place où mordre.
 	var here := true
 	var closed := false
+	## La morte que le joueur mange, telle que la règle des corps l'a apprise.
+	var leant := -1
+
+	func lean_over(id: int, _by: float) -> void:
+		leant = id
 
 	func set_player_body(_body: CreatureBody) -> bool:
 		return true
@@ -498,6 +503,7 @@ func _eats() -> void:
 	_check("the view has the place", _field._camera.bite_view._place.is_finite())
 	_check("the grass lies under the dead and before the jaws", _is_trodden())
 	_check("« Manger » is hidden while it eats", _life._flesh.is_eating())
+	_check("the rule of bodies knows whom it eats", _jaws.leant == DEAD)
 	var again := await _until(func() -> bool: return _jaws.bites.size() > 1, SOON_HELD)
 	_check("the key still held, a second bite", again)
 	# Assez de temps pour la mâcher.
@@ -537,6 +543,7 @@ func _lets_go() -> void:
 	_check("released: the grip ends in the frame", _jaws.grips().is_empty())
 	_check("and the view goes back", not _field._camera.bite_view._place.is_finite())
 	_check("« Manger » is back", not _life._flesh.is_eating())
+	_check("the snout may no longer pass over the dead", _jaws.leant < 0)
 	_check("and is heard once", _count(&"let_go") == 1 and not _life._flesh.is_on())
 	var free := await _until(func() -> bool: return not _body.is_feeding(), FREED)
 	_check("the head comes back up", free and _count(&"let_go") == 1)
