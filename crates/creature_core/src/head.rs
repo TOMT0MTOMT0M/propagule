@@ -48,7 +48,8 @@ pub struct Orbit {
     pub globe_pc: u32,
     /// Diamètre le plus petit, en millièmes de l'os de tête.
     pub least_pm: u32,
-    /// Rayon du crâne, en millièmes de celui de la nuque.
+    /// Rayon du crâne, en millièmes de celui de la nuque. Une valeur plus petite peut faire refuser une
+    /// recette déjà sauvegardée : voir `MOST_EYE_PC`.
     pub skull_pm: u32,
     /// Où le globe se pose : depuis la nuque, en millièmes de l'os de tête, et autour de lui, comme
     /// [`Place::angle`](crate::Place).
@@ -168,6 +169,10 @@ pub fn main_eye(recipe: &Recipe) -> Option<usize> {
 const MOST_PM: (u64, u64) = (190, 800);
 /// Le plus gros œil qu'une recette à crâne écrive, sur lui ou ailleurs, en % du plus gros globe normal. Il laisse
 /// passer l'œil de l'Éventail (130 % du sien) agrandi à 130 %, arrondis compris. À régler.
+///
+/// Attention : baisser ce nombre, `MOST_PM` ou un `skull_pm` peut faire refuser une recette déjà sauvegardée.
+/// `Recipe::with_head` y ramènerait un œil écrit plus gros, les octets ne seraient plus les mêmes, et `decode`
+/// rendrait `NotCanonical` (`codec.rs`). Après une sortie, il faut une version de format neuve.
 const MOST_EYE_PC: u64 = 180;
 
 /// L'os de tête, et le plus gros globe normal qu'il loge, en µm.

@@ -21,6 +21,8 @@ const Words := preload("res://editor/trame_words.gd")
 const Rules := preload("res://editor/trame_rules.gd")
 ## Au-delà, ce qu'on attend ne viendra plus (ms, à l'horloge) : la preuve échoue et dit quoi.
 const WAIT_MS := 300000
+## Une étoffe où de grands yeux, une grande bouche et l'autre régime ne tiennent pas ensemble.
+const TIGHT := 100
 
 var _screen := Trame.new()
 var _case := ""
@@ -966,6 +968,7 @@ func _head() -> void:
 	_keep_head(wrong)
 	await _step_heads(wrong)
 	await _lesser_skull(wrong)
+	await _tight_cloth(wrong)
 	await _no_skull(wrong)
 	await _settled()
 	print("HEAD: %s" % ("PASS" if wrong.is_empty() else "FAIL " + ", ".join(wrong)))
@@ -1229,6 +1232,70 @@ func _lesser_skull(wrong: Array[String]) -> void:
 	await _frames(2)
 
 
+## Une étoffe serrée : un bouton de régime dit ce que l'appui fait payer, et aucune tête n'est
+## refusée ; la bouche s'arrête à ce que l'étoffe permet, et la grande revient avec la place.
+func _tight_cloth(wrong: Array[String]) -> void:
+	var tight := _another(Trame.new(), PackedByteArray(), TIGHT)
+	for wanted: Dictionary in [{"eyes_size": 130}, {"mouth_size": 140}]:
+		if not tight.try_choices(wanted):
+			wrong.append("the tight body refuses %s" % wanted)
+	# Tout porté, l'autre régime est trop cher, et le bouton le disait.
+	_press_diet(tight, 2, false, wrong)
+	tight.try_choices({"head": 1})
+	_press_diet(tight, 2, true, wrong)
+	if not Words.LOST["cloth"] in tight.get("_said"):
+		wrong.append("a mouth cut by the cloth: said « %s »" % tight.get("_said"))
+	_expect_widest(tight, wrong)
+	_press_diet(tight, 1, true, wrong)
+	_press_diet(tight, 2, true, wrong)
+	tight.select_gesture(Trame.HEAD)
+	for way: int in [1, -1]:
+		for i in Rules.HEADS[2].size() + 1:
+			var due := Rules.next_head(tight.choices, way)
+			tight.call("_take_step", way)
+			if int(tight.choices["head"]) != due:
+				wrong.append("tight cloth: head %d is out of reach" % due)
+			_expect_widest(tight, wrong)
+		if int(tight.choices["head"]) != 0:
+			wrong.append("tight cloth: the heads do not come round")
+	# Des yeux plus petits font de la place : la bouche réglée revient au pas de tête suivant.
+	tight.try_choices({"eyes_size": 100})
+	tight.try_choices({"head": 11})
+	if int(tight.choices["mouth_size"]) != 140:
+		wrong.append("with room again, the mouth stays at %d" % tight.choices["mouth_size"])
+	tight.queue_free()
+	await _frames(2)
+
+
+## Appuie sur un régime : le prix écrit avant est celui payé, ou celui qui le fait refuser.
+func _press_diet(screen: Trame, diet: int, taken: bool, wrong: Array[String]) -> void:
+	var rules: Rules = screen.get("_rules")
+	var button: Button = screen.get("_face").get("_diets")[diet - 1]
+	var words := button.text.replace("\n", " ")
+	var told := words.get_slice("étoffe ", 1).to_int() if "étoffe " in words else 0
+	var before := rules.price(screen.choices)
+	button.pressed.emit()
+	var paid := rules.price(screen.choices) - before
+	if (int(screen.choices["diet"]) == diet) != taken:
+		wrong.append("diet %d: taken is not %s" % [diet, taken])
+	elif taken and told != maxi(paid, 0):
+		wrong.append("« %s » pays %d" % [words, paid])
+	elif not taken and told <= TIGHT - before:
+		wrong.append("« %s » is refused with %d left" % [words, TIGHT - before])
+
+
+## La bouche portée, sur les 140 % réglés, est la plus grande que la tête et l'étoffe permettent.
+func _expect_widest(screen: Trame, wrong: Array[String]) -> void:
+	var rules: Rules = screen.get("_rules")
+	var size := int(screen.choices["mouth_size"])
+	var most := mini(maxi(Rules.mouth_most(screen.get("_body")), 100), 140)
+	var wider: Dictionary = screen.choices.merged({"mouth_size": size + 1}, true)
+	if rules.price(screen.choices) > TIGHT:
+		wrong.append("tight cloth: %s is over the budget" % screen.choices)
+	if size > most or (size < most and rules.price(wider) <= TIGHT):
+		wrong.append("tight cloth: a mouth of %d under %d" % [size, most])
+
+
 ## Un corps hérité sans crâne : trois onglets, et aucune tête ne passe.
 func _no_skull(wrong: Array[String]) -> void:
 	var plain := _another(Trame.new(), _cell_of(1))
@@ -1250,11 +1317,12 @@ func _tab_shown(screen: Trame) -> bool:
 	return (screen.get("_face").tabs[Trame.HEAD] as Button).visible
 
 
-## Un second écran, au temps du visage, avec l'étoffe la plus grande.
-func _another(screen: Trame, cell: PackedByteArray) -> Trame:
+## Un second écran, au temps du visage, avec l'étoffe la plus grande, ou `budget`.
+func _another(screen: Trame, cell: PackedByteArray, budget := -1) -> Trame:
 	screen.intro = false
 	add_child(screen)
-	screen.open({"tier": 8, "reserves": 100, "surplus": true, "cell": cell}, "")
+	var life := {"tier": 8, "reserves": 100, "surplus": true, "cell": cell, "budget": budget}
+	screen.open(life, "")
 	screen.go_to(Steps.FACE)
 	return screen
 

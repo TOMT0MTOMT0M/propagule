@@ -449,8 +449,8 @@ func _affords(asked: int) -> bool:
 
 
 ## Une bouche rendue par une tête ou un régime s'arrête à ce que l'étoffe permet (`next` est
-## changé), jamais sous celle qui est portée : changer de tête ne se refuse donc jamais pour un prix.
-## Vrai si elle a cédé.
+## changé), jamais sous celle qui est portée : changer de tête ne se refuse donc jamais pour un
+## prix. Vrai si elle a cédé.
 func _ease(next: Dictionary) -> bool:
 	var full := int(next["mouth_size"])
 	var least := mini(full, int(choices["mouth_size"]))
