@@ -185,6 +185,27 @@ fn build_on(
     quality: Quality,
     stop: &Stop,
 ) -> Result<CreatureMesh, MeshError> {
+    let recipe = (Layout::of(recipe), recipe.parts().to_vec());
+    skin_on(skeleton, recipe, quality, stop)
+}
+
+/// L'ébauche de ce corps, sans ses pièces ; `None` si c'en est déjà une. Ce qui se sème sur elle tombe au même
+/// endroit à toutes les finesses.
+pub(crate) fn rough(mesh: &CreatureMesh, stop: &Stop) -> Result<Option<CreatureMesh>, MeshError> {
+    let own = fit_grid(&mesh.skeleton, Quality::Preview).2.step;
+    if own == mesh.grid.step {
+        return Ok(None);
+    }
+    let bare = (mesh.layout.clone(), Vec::new());
+    skin_on(mesh.skeleton.clone(), bare, Quality::Preview, stop).map(Some)
+}
+
+fn skin_on(
+    skeleton: Skeleton,
+    (layout, parts): (Layout, Vec<Part>),
+    quality: Quality,
+    stop: &Stop,
+) -> Result<CreatureMesh, MeshError> {
     stop.check()?;
     let (pieces, mut field, grid) = fit_grid(&skeleton, quality);
     let mut buffer = surface(&field, &grid, stop)?;
@@ -251,9 +272,9 @@ fn build_on(
         indices,
         horn,
         skeleton,
-        layout: Layout::of(recipe),
+        layout,
         grid,
-        parts: recipe.parts().to_vec(),
+        parts,
     })
 }
 

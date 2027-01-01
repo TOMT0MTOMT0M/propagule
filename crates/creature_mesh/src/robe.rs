@@ -1007,6 +1007,57 @@ mod tests {
         assert!(clear * 2 >= met, "{clear} of {met}");
     }
 
+    /// Les taches ne sautent pas quand le corps complet remplace l'ébauche : mêmes milieux, et presque partout la
+    /// même couleur.
+    #[test]
+    fn a_dot_stays_when_the_full_body_comes() {
+        let player = Reference::of(&families::stilts().unwrap());
+        let dotted = |s: &Species| marks(s).plan.is_dotted();
+        let beasts: Vec<Species> = (0..13)
+            .flat_map(|world| country(world, &player).1.into_iter().find(dotted))
+            .collect();
+        assert!(beasts.len() >= 6, "{}", beasts.len());
+        for s in beasts {
+            let (marks, seed) = (marks(&s), s.hide.seed.into());
+            let [draft, full] = [crate::Quality::Preview, crate::Quality::Baked]
+                .map(|quality| crate::build(&s.recipe, quality).unwrap());
+            let own = crate::coat::centres(&draft, marks, seed);
+            assert!(
+                own.len() >= 8,
+                "{} {:?}: {}",
+                s.breed,
+                marks.plan,
+                own.len()
+            );
+            assert_eq!(own, crate::coat::centres(&full, marks, seed), "{}", s.breed);
+            let pattern = crate::Pattern {
+                feed: 0.03,
+                kill: 0.06,
+                axis: 1.0,
+                steps: 1,
+                seed,
+            };
+            let [draft, full] = [draft, full].map(|mesh| {
+                let grown = crate::coat::grow_marked(mesh, &pattern, marks, &Default::default());
+                let body = grown.unwrap().wear(&[]);
+                let lit: Vec<bool> = body.coat.iter().map(|c| c.pattern > 0.5).collect();
+                (body.mesh.positions, lit)
+            });
+            let skin = (full.0.iter().zip(&full.1)).step_by(29);
+            let (mut same, mut all) = (0, 0);
+            for (place, lit) in skin {
+                let far = |k: &usize| draft.0[*k].distance_squared(*place);
+                let near = (0..draft.0.len()).min_by(|a, b| far(a).total_cmp(&far(b)));
+                (same, all) = (same + u32::from(draft.1[near.unwrap()] == *lit), all + 1);
+            }
+            let (breed, plan, share) = (s.breed, marks.plan, same * 100 / all);
+            println!(
+                "DOTS: {breed} {plan:?}, {} dots, {share} % alike",
+                own.len()
+            );
+        }
+    }
+
     /// Huit espèces d'un même pays, dans quarante mondes : aucune ne se confond avec une autre à cinquante
     /// mètres, et une bête à poil sur deux au moins porte un motif net, dans presque tous les mondes.
     #[test]

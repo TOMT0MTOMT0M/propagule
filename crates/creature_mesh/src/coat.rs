@@ -7,8 +7,8 @@
 use crate::field::{smoothstep, Grid, WORKERS};
 use crate::heads::{Face, Head};
 use crate::lod::Level;
-use crate::markings::{self, Marks, Plan};
-use crate::mesher::{CreatureMesh, Stop};
+use crate::markings::{self, Marks, Plan, Sown};
+use crate::mesher::{rough, CreatureMesh, Stop};
 use crate::refine::Neighbours;
 use crate::skeleton::{Bone, Skeleton};
 use crate::skin::{SkinWeights, INFLUENCES};
@@ -179,6 +179,48 @@ fn smooth(near: &Neighbours, values: &mut Vec<f32>, passes: usize) {
     }
 }
 
+/// 0 au ventre, 1 sur le dos.
+fn dorsal_of(mesh: &CreatureMesh, near: &Neighbours) -> Vec<f32> {
+    let mut dorsal: Vec<f32> = mesh.normals.iter().map(|n| n.y).collect();
+    smooth(near, &mut dorsal, 40);
+    dorsal
+        .iter_mut()
+        .for_each(|d| *d = (*d * 0.62 + 0.5).clamp(0.0, 1.0));
+    dorsal
+}
+
+/// Les taches d'un corps, semées sur son ébauche quelle que soit la finesse de `mesh` : sinon chaque maillage
+/// aurait les siennes, et elles sauteraient quand le corps complet remplace l'ébauche. `None` : motif sans taches.
+fn sown(
+    mesh: &CreatureMesh,
+    dorsal: &[f32],
+    (marks, seed): (Marks, u64),
+    stop: &Stop,
+) -> Option<Sown> {
+    if !marks.plan.is_dotted() {
+        return None;
+    }
+    let head = head_bone(&mesh.skeleton.bones);
+    // Une erreur ici est un arrêt demandé : ce qui suit ne servira pas.
+    match rough(mesh, stop).ok()? {
+        None => Some(markings::sow(mesh, dorsal, (marks, seed), head)),
+        Some(draft) => {
+            let near = Neighbours::of(&draft.indices, draft.positions.len());
+            let dorsal = dorsal_of(&draft, &near);
+            Some(markings::sow(&draft, &dorsal, (marks, seed), head))
+        }
+    }
+}
+
+/// Le milieu de chaque tache.
+#[cfg(test)]
+pub(crate) fn centres(mesh: &CreatureMesh, marks: Marks, seed: u64) -> Vec<Vec3> {
+    let near = Neighbours::of(&mesh.indices, mesh.positions.len());
+    let dorsal = dorsal_of(mesh, &near);
+    let sown = sown(mesh, &dorsal, (marks, seed), &Stop::default());
+    sown.map_or_else(Vec::new, |sown| sown.centres().collect())
+}
+
 fn attributes(
     mesh: &CreatureMesh,
     near: &Neighbours,
@@ -189,15 +231,6 @@ fn attributes(
     let count = mesh.positions.len();
     let (lo, hi) = extent(&mesh.positions);
     let size = hi.z - lo.z;
-
-    let dorsal = || {
-        let mut dorsal: Vec<f32> = mesh.normals.iter().map(|n| n.y).collect();
-        smooth(near, &mut dorsal, 40);
-        dorsal
-            .iter_mut()
-            .for_each(|d| *d = (*d * 0.62 + 0.5).clamp(0.0, 1.0));
-        dorsal
-    };
 
     // Épaisseur locale : rayon des os qui portent le sommet, là où il se trouve sur eux.
     let along = |bone: &Bone, p: Vec3| {
@@ -241,12 +274,16 @@ fn attributes(
     // Aucun des trois ne lit les autres.
     let (dorsal, thin, curve) = std::thread::scope(|scope| {
         let (thin, curve) = (scope.spawn(thin), scope.spawn(curve));
-        (dorsal(), joined(thin), joined(curve))
+        (dorsal_of(mesh, near), joined(thin), joined(curve))
     });
 
     let motif = match marks.plan {
         Plan::Raw => gray_scott(mesh, near, &dorsal, pattern, (WORKERS, stop)),
-        _ => markings::paint(mesh, &dorsal, marks, pattern.seed, head_bone(bones), stop),
+        _ => {
+            let sown = sown(mesh, &dorsal, (marks, pattern.seed), stop);
+            let head = head_bone(bones);
+            markings::paint(mesh, &dorsal, (marks, pattern.seed), head, sown, stop)
+        }
     };
     let girth = bones
         .iter()
