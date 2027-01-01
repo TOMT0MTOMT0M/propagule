@@ -40,4 +40,5 @@ Chaque session donne, dans l'heure qui suit l'ouverture, un verdict par lot ouve
 
 Une ligne par étape franchie, la plus récente en haut : `heure · session · jet · étape · commit · ce que Tom peut essayer · ce qui n'est pas essayé`.
 
+- 19 h 35 · règle, pont, geste · règle de la bouchée (A) · **entrée** · `b85b6f09` · rien à essayer seule : le jeu l'appelle avec le pont (B) · essais de `core_sim` verts ; ceux de `creature_core` (la table, un fichier neuf) n'ont pas tourné, refusés parce que Tom joue : à lancer dès qu'il a fini
 - 19 h 25 · producteur · chantier ouvert, cinq sessions renommées, charte neuve `b58cbdef` · rien de neuf à essayer encore · première entrée attendue : la 048 corrigée
