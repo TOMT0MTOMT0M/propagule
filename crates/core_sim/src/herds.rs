@@ -19,6 +19,7 @@ pub use bodies::{is_player, Bodies, Body, Stride, PLAYER};
 pub use sow::{squares_around, Group, Sowing, HERDS_VERSION, MOST, SIDE_MM};
 
 use crate::fauna::{gap_at, may_press, Diet, Fauna, Temperament};
+use crate::hunt::grip::End;
 use crate::hunt::{Bite, Carcass, Hunt, Outcome, Quarry, Shape, Sight};
 use crate::planet::WIDTH_MM;
 use crate::shore::{plenty, Temper};
@@ -240,6 +241,8 @@ pub struct Herds {
     shapes: Vec<Shape>,
     crowd: Crowd,
     bites: Vec<Bite>,
+    /// Les prises finies à ce pas, refus compris.
+    ends: Vec<End>,
     /// Les groupes dont un joueur a blessé ou tué une bête, et le jour : jusqu'à l'aube, ils ne
     /// viennent plus voir personne. Le sommeil du groupe n'y change rien.
     soured: BTreeMap<u32, u32>,
@@ -280,6 +283,7 @@ impl Herds {
             shapes: Vec::new(),
             crowd: Crowd::default(),
             bites: Vec::new(),
+            ends: Vec::new(),
             soured: BTreeMap::new(),
             spent: 0,
         }
@@ -317,6 +321,12 @@ impl Herds {
     /// Les morsures finies depuis le dernier appel, manquées comprises ; les 64 dernières au plus.
     pub fn bites(&mut self) -> Vec<Bite> {
         std::mem::take(&mut self.bites)
+    }
+
+    /// Les prises sur une carcasse finies à ce pas, refus compris ; le pas suivant les remplace. Seul
+    /// [`Herds::step`] vide [`Hunt::take_ends`] : tous les autres lisent ici.
+    pub fn ends(&self) -> &[End] {
+        &self.ends
     }
 
     /// Plaies et carcasses.
@@ -444,6 +454,7 @@ impl Herds {
     /// Un pas. Les bêtes éveillées, par numéro croissant ; une absente s'est endormie.
     pub fn step(&mut self, delta: f32, players: &[Player], terrain: &mut impl Terrain) -> &[Beast] {
         self.beasts.clear();
+        self.ends.clear();
         if players.is_empty() {
             return &self.beasts;
         }
@@ -534,6 +545,9 @@ impl Herds {
             .map(Body::shape)
             .collect();
         let bites = self.hunt.snap(delta, self.day, &jaws, &near);
+        // Les prises en cours : une fois par pas, et nulle part ailleurs.
+        self.hunt.pull(delta, &self.shapes);
+        self.ends = self.hunt.take_ends();
         for bite in &bites {
             let Some(on) = bite.on else {
                 continue;
