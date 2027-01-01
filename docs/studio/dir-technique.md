@@ -11,6 +11,13 @@ Reprise sur ordre de Tom, **pour l'optimisation seulement** ; arrêt complet qua
 - **Après « paquet 1 réuni »** : ronde, monde ouvert et banc des troupeaux en « ultra » et en « élevé » (chiffres demandés par `dir-creatures` dans la file), puis le lot `1-profils`.
 - **Pas couvert** : la nuit, la pluie, un lac dans la vue ; 6 à 7 ms par image entre les scripts et le rendu, non attribuées.
 
+### Lots finis et rangés (01/01/2027, décision 314 : un seul lot à la fois pour tout le studio)
+
+- **Lot commun n° 1, mené ici : la fin des arrêts nets.** Fini quand `bash scripts/verif-fils.sh` rend PASS et que la correction est dans la version jouable. Départ : 415 calculs (`scripts/fils-releve.txt`) ; il passe alors en strict dans `verify.sh`. [Page](../technique/gdscript-et-fils.md).
+- **Rangé : `1-profils`** (compilation du jeu et des tests). Rien n'est changé dans `Cargo.toml`. Ce qu'on sait : une DLL neuve se compile en 191 s aujourd'hui, 360 s avec `codegen-units = 1`, 363 s avec `lto = "thin"` en plus ; après un changement de `core_sim`, 40, 165 et 219 s. Le gain en jeu n'est **pas connu** : les temps relevés variaient de 1 à 3 sur une machine chargée. Pour reprendre : `out/essaim/dir-technique/range/profils.sh temps`, machine au calme ; les programmes des trois variantes sont gardés dans `out/essaim/producteur/perf-2812/1-profils/releves/` ; d'abord corriger les arguments de `rig_replay`, qui rend le code 1. La partie A (`opt-level` des tests) n'est pas commencée.
+- **Rangé : temps de processeur sans voisin, plaine et prairie à midi.** Les chiffres marqués provisoires dans [perf.md](perf.md) le restent. Pour reprendre : `out/essaim/dir-technique/range/calme.sh`, environ 25 minutes de machine seule.
+- **Passent au lot n° 2 (l'herbe, mené par `dir-monde`)** : la mesure de l'herbe en marche, puis herbe et ombre ensemble.
+
 ## État au 27/12/2026, 10 h : journée close
 
 Fait foi avant tout ce qui suit. Note de reprise complète : `out/essaim/dir-technique/REPRISE.md`.
