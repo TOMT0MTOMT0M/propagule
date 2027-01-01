@@ -154,7 +154,9 @@ func _frame(gesture := Callable(), flying := false) -> void:
 	_herds.call("part", FRAME, places, shapes)
 	var senses := {"player": _at, "acting": true, "airborne": flying, "flying": flying}
 	_state = _wild.call("tick", senses, FRAME)
-	_herds.call("set_prey", _state["safe"], _state["wounded"], _state["in_water"])
+	_herds.call(
+		"set_prey", _state["safe"], _state["wounded"], _state["in_water"], _state["water_mm"]
+	)
 	if gesture.is_valid():
 		gesture.call()
 	if _prey >= 0:

@@ -263,6 +263,56 @@ fn no_blow_lands_in_the_den_in_the_air_or_in_water_from_who_avoids_it() {
     }
 }
 
+/// Un bond garde l'eau d'où il part, même au-dessus de la rive ou d'un creux ; un vol n'en a aucune, et
+/// refermer ses voiles au-dessus d'un lac n'en rend pas.
+#[test]
+fn a_leap_keeps_the_water_it_left_and_a_flight_has_none() {
+    let stands = |depth| Senses { depth, ..at(AWAY) };
+    let leaps = |depth| Senses {
+        airborne: true,
+        ..stands(depth)
+    };
+    let flies = |depth| Senses {
+        flying: true,
+        ..leaps(depth)
+    };
+    for (what, turns, told) in [
+        ("sur place", vec![stands(600), leaps(600)], true),
+        (
+            "vers la rive",
+            vec![stands(600), leaps(300), leaps(0)],
+            true,
+        ),
+        (
+            "retombé au sec",
+            vec![stands(600), leaps(0), stands(0)],
+            false,
+        ),
+        ("par-dessus une mare", vec![stands(0), leaps(2_000)], false),
+        (
+            "les pieds dans l'eau",
+            vec![stands(300), leaps(0), leaps(900)],
+            false,
+        ),
+        ("en vol", vec![stands(600), flies(2_000)], false),
+        (
+            "voiles refermées",
+            vec![stands(600), flies(2_000), leaps(2_000)],
+            false,
+        ),
+    ] {
+        let mut wild = Solo::new(config());
+        for s in &turns {
+            wild.step(s);
+        }
+        let last = turns.last().expect("one turn at least");
+        assert_eq!(wild.prey(last, 1).in_water, told, "{what}");
+        // Et l'on ne mord pas d'un bond là où l'on ne mordait pas debout.
+        let bites = !told && !last.flying;
+        assert_eq!(wild.may_bite(last), bites, "{what}");
+    }
+}
+
 /// Règle 9 : deux bêtes au contact blessent un corps intact, lui laissent deux secondes, puis tuent.
 #[test]
 fn two_beasts_at_once_leave_two_seconds_to_go() {
@@ -502,7 +552,8 @@ fn the_beasts_are_told_what_they_can_perceive() {
             swimming,
             ..at(AWAY)
         };
-        assert_eq!(wild.prey(&s, 1).in_water, told, "{depth} {swimming}");
+        let prey = wild.prey(&s, 1);
+        assert_eq!((prey.in_water, prey.water_mm), (told, depth), "{swimming}");
     }
     wild.force_clock(NIGHT);
     hit(&mut wild, &run, 0);

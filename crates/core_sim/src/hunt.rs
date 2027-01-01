@@ -240,6 +240,19 @@ impl Hunt {
     /// écart. Le joueur n'y compte pas : il se blesse par `Wild::strike`. L'ordre des deux est libre.
     #[must_use]
     pub fn snap(&mut self, delta: f32, day: u32, jaws: &[Shape], near: &[Quarry]) -> Vec<Bite> {
+        self.snap_where(delta, day, jaws, near, |_, _| true)
+    }
+
+    /// [`Hunt::snap`], où la gueule `by` ne se referme que sur les bêtes que `may` lui laisse.
+    #[must_use]
+    pub fn snap_where(
+        &mut self,
+        delta: f32,
+        day: u32,
+        jaws: &[Shape],
+        near: &[Quarry],
+        may: impl Fn(u32, &Quarry) -> bool,
+    ) -> Vec<Bite> {
         let step = micros(delta);
         let (gone, before) = (&self.gone, &self.before);
         let mut shut: Vec<(u32, u32, Option<u32>)> = Vec::new();
@@ -263,7 +276,7 @@ impl Hunt {
                     };
                     let alive = near.iter().filter(|q| {
                         let id = q.shape.id;
-                        !is_player(id) && !is_missing(gone, id, q.species)
+                        !is_player(id) && !is_missing(gone, id, q.species) && may(*by, q)
                     });
                     let on = nearest(&there(mouth), alive.map(|q| there(&q.shape)))?;
                     Some((at, on))

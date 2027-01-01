@@ -25,7 +25,7 @@ Mots de Tom : « si le joueur ou une créature sauvage mange un corps mort on vo
 - **Juste après la morsure qui tue**, tenir la touche de manger suffit : la tête descend dès que la gueule est libre, sans réappuyer.
 - **Mordre en mangeant** lâche la carcasse et mord.
 - **Au gîte, en vol, en nageant, couché, mort** : la touche ne fait rien.
-- **Dans l'eau, on ne mord pas sans risque** : là où une bête ne peut pas venir me frapper, je ne peux pas la mordre non plus. Aujourd'hui, entre 45 et 55 cm d'eau, on le peut encore : la règle le corrige (« Morsure · les bêtes »), le geste suit `may_bite` et n'ajoute aucun seuil à lui.
+- **Dans l'eau, on ne mord pas sans risque** : là où une bête ne peut pas venir me frapper, je ne peux pas la mordre non plus. La règle le tient, bête par bête ([troupeaux.md](troupeaux.md), « Le joueur dans l'eau ») : une courte sur pattes ne me suit que jusqu'à une demi-patte d'eau, et de plus profond ma morsure sur elle manque. Le geste suit `may_bite`, et l'invite demande aussi `HerdSim.can_reach(espèce)` ; aucun seuil à lui.
 
 ### Ce qu'on ne fait pas
 
