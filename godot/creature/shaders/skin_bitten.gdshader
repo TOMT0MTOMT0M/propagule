@@ -6,8 +6,8 @@ render_mode sss_mode_skin, cull_back;
 #include "skin_body.gdshaderinc"
 
 group_uniforms wound;
-uniform vec3 meat_red : source_color = vec3(0.38, 0.115, 0.090);
-uniform vec3 meat_dark : source_color = vec3(0.265, 0.050, 0.042);
+uniform vec3 meat_red : source_color = vec3(0.415, 0.145, 0.115);
+uniform vec3 meat_dark : source_color = vec3(0.265, 0.060, 0.049);
 uniform vec3 fascia : source_color = vec3(0.58, 0.45, 0.41);
 uniform vec3 suet : source_color = vec3(0.62, 0.51, 0.42);
 uniform vec3 dermis : source_color = vec3(0.50, 0.35, 0.31);

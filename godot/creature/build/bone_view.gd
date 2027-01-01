@@ -484,13 +484,13 @@ func _ribs(
 			var dice := RandomNumberGenerator.new()
 			dice.seed = pieces.size() * 7919 + i
 			under += dice.randf_range(-0.045, 0.02)
-			lean = dice.randf_range(-0.16, 0.10)
+			lean = dice.randf_range(-0.22, 0.12)
 			bow = dice.randf_range(0.5, 1.1)
 			# Une vraie côte est une lame : large le long du corps, mince vers la peau, couchée vers l'arrière et le bas.
-			wide = thick * dice.randf_range(0.24, 0.36)
+			wide = thick * dice.randf_range(0.17, 0.40)
 			flat = 0.38
 			sweep = dice.randf_range(0.42, 0.62)
-			centre += dir * thick * dice.randf_range(-0.13, 0.13)
+			centre += dir * thick * dice.randf_range(-0.24, 0.24)
 			# La tête de la côte, contre la vertèbre.
 			path.append(centre + side * flank * r * 0.06 + up * r * 0.42 - at)
 			radii.append(wide * 0.7)

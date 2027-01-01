@@ -11,15 +11,15 @@
 		ROUGHNESS = mix(ROUGHNESS, 0.45, marks.x);
 	}
 	int bite_held;
-	float bite_gone, bite_torn;
+	float bite_gone, bite_torn, bite_bed;
 	vec2 bite_q;
-	float bite_in = bite_edge(whole, bite_held, bite_gone, bite_q, bite_torn);
+	float bite_in = bite_edge(whole, normalize(whole_n), bite_held, bite_gone, bite_q, bite_torn, bite_bed);
 	if (bite_held >= 0) {
 		// La paroi : un triangle que ses sommets ont descendu, avant que le bord peint ne l'atteigne. C'est de la chair
 		// tranchée ; laissée en peau étirée, elle fait des éclats noirs.
 		bool wall = bite_in <= 0.0 && bite_sunk > 0.006;
 		if (bite_in <= 0.0 && !wall) {
-			float wet = bite_halo(whole, bite_held, bite_in);
+			float wet = bite_halo(whole, normalize(whole_n), bite_held, bite_in);
 			ALBEDO = mix(ALBEDO, ALBEDO * vec3(0.30, 0.17, 0.15) + blood_dry * 0.10, wet * 0.9);
 			ROUGHNESS = mix(ROUGHNESS, 0.55, wet * 0.6);
 		} else {
@@ -39,9 +39,12 @@
 			vec4 thread_b = noise_d(c / 0.0020 + f * t_f / 0.030 + 5.0) * (1.0 - smoothstep(0.35, 0.9, bite_px / 0.0020));
 			vec4 patchy = noise_d(p / 0.045 + 21.0);
 			float shreds = noise_d(whole / 0.011 + 31.0).x;
-			float sink_k = smoothstep(0.008, 0.060, sunk_here);
+			float down_to = wall ? 0.30 : bite_gone / max(bite_at[bite_held].w, 0.001);
+			// Sous les dents, le fond est sombre, même dans un creux de trois centimètres : c'est ce qui dit le creux de loin.
+			float sink_k = max(smoothstep(0.008, 0.060, sunk_here), 0.85 * smoothstep(0.45, 1.0, down_to) * smoothstep(0.004, 0.018, sunk_here));
 
 			vec3 meat = mix(meat_red, meat_dark, clamp(0.15 + 0.50 * sink_k + belly_of.x * 0.9, 0.0, 1.0));
+			meat *= 1.0 - 0.38 * smoothstep(0.45, 1.0, down_to) * (wall ? 0.0 : 1.0);
 			meat *= max(1.0 + bundle.x * 0.70 + thread_b.x * 0.50, 0.62);
 			// Entre deux muscles, une cloison pâle ; par places, l'aponévrose reste collée, en voile. Là où la lanière n'a
 			// pris que la peau, elle couvre presque tout.
@@ -72,19 +75,23 @@
 			meat = mix(meat, meat * 0.72, pool_b);
 			// À l'os : une membrane sèche, du brun dans les creux, l'os par places ; un liseré de viande séchée au bord. Pour
 			// le joueur, rouge veut dire qu'il reste à manger.
-			float picked = step(1.5, bite_wide[bite_held].y);
-			float down_to = wall ? 0.30 : bite_gone / max(bite_at[bite_held].w, 0.001);
-			float bare = picked * smoothstep(0.14, 0.40, down_to + 0.22 * patchy.x + 0.14 * bundle.x);
+			float picked = smoothstep(-0.010, 0.030, bite_bed);
+			float least_b = min(bite_ahead[bite_held].w, bite_wide[bite_held].x);
+			// La viande reste accrochée à la paroi en langues inégales, jamais en liseré.
+			float inward = wall ? picked * 0.1 - 0.1 : bite_bed / least_b * 1.3 + 0.05;
+			float bare = smoothstep(0.16, 0.38, inward + 0.62 * patchy.x + 0.30 * belly_of.x + 0.14 * bundle.x) * picked;
 			// Sans fibres : rayée le long de l'os, cette membrane se lisait comme de l'écorce.
 			vec4 crust = noise_d(p / 0.021 + 61.0);
 			float dregs = smoothstep(0.02, 0.34, patchy.y * 0.8 + crust.x * 0.6);
 			vec3 dry = mix(dry_film, dry_dark, clamp(0.42 + 0.9 * patchy.x + 0.8 * crust.x, 0.0, 1.0));
 			dry = mix(dry, blood_dry * 0.75, dregs * 0.35);
 			dry *= 1.0 + 0.22 * shreds;
+			// Des fibres restées collées à l'os : rares, en brins, dans le sens du muscle.
+			float stuck = smoothstep(0.06, 0.24, bundle.x + 0.45 * thread_b.x + 0.15 * patchy.x);
+			dry = mix(dry, mix(blood_dry, meat_dark, 0.5) * 0.9, stuck * 0.5);
 			meat = mix(meat * mix(vec3(1.0), vec3(0.62, 0.66, 0.68), picked), dry, bare);
 			pool_b *= 1.0 - bare;
 			// Le pied des parois voit peu de ciel.
-			float least_b = min(bite_ahead[bite_held].w, bite_wide[bite_held].x);
 			float nook = (1.0 - smoothstep(0.0, least_b * 0.45, bite_in)) * smoothstep(0.010, 0.040, sunk_here);
 			meat *= 1.0 - 0.25 * nook;
 			// Le creux que la maille n'a pas pu suivre se lit en sombre.
@@ -94,7 +101,7 @@
 
 			vec3 rough_n = bundle.yzw * 0.17 + thread_b.yzw * 0.13 + belly_of.yzw * 0.14;
 			rough_n += cross(away, bite_ahead[bite_held].xyz) * drag.y * 0.22 * pulled;
-			rough_n = mix(rough_n, crust.yzw * 0.16, bare * 0.85);
+			rough_n = mix(rough_n, crust.yzw * 0.20 + bundle.yzw * 0.10, bare * 0.85);
 			rough_n -= floor_n * dot(rough_n, floor_n);
 			vec3 n_wound = bite_posed(bite_held, normalize(floor_n - rough_n));
 			n_wound = normalize(mat3(VIEW_MATRIX) * mat3(MODEL_MATRIX) * n_wound);

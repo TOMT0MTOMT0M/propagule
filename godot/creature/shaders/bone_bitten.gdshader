@@ -3,7 +3,7 @@ shader_type spatial;
 
 #include "organic.gdshaderinc"
 
-uniform vec3 ivory : source_color = vec3(0.62, 0.54, 0.44);
+uniform vec3 ivory : source_color = vec3(0.56, 0.455, 0.35);
 uniform vec3 film_tone : source_color = vec3(0.27, 0.105, 0.078);
 
 varying vec3 local;
@@ -18,9 +18,9 @@ void fragment() {
 	vec4 pore = noise_d(local / 0.0022 + 9.0);
 	// À demi pris dans la chair : le film remonte par les flancs de l'os et laisse le dessus à nu.
 	float flank = 1.0 - clamp(dot(normalize(NORMAL), VIEW), 0.0, 1.0);
-	float film = smoothstep(-0.24, 0.20, broad.x + 0.45 * streak.x + (flank - 0.35) * 0.55);
-	vec3 col = ivory * (1.0 + 0.25 * streak.x + 0.20 * pore.x);
-	col = mix(col, film_tone * (1.0 + 0.5 * streak.x), film * 0.62);
+	float film = smoothstep(-0.20, 0.26, broad.x + 0.45 * streak.x + (flank - 0.35) * 0.55);
+	vec3 col = ivory * (1.0 + 0.40 * streak.x + 0.20 * pore.x + 0.45 * noise_d(local / 0.055 + 31.0).x);
+	col = mix(col, film_tone * (1.0 + 0.5 * streak.x), film * 0.80);
 	NORMAL = bump(VERTEX, normalize(NORMAL), local, streak.yzw * 0.10 + pore.yzw * 0.05, 1.0);
 	ALBEDO = col;
 	ROUGHNESS = mix(0.55, 0.34, film);

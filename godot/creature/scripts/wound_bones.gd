@@ -176,7 +176,7 @@ static func bared(shapes: Array[Shape], holes: Array) -> PackedInt32Array:
 	var found := {}
 	for hole: Object in holes:
 		var deep: float = hole.deep
-		if deep <= 0.0:
+		if deep <= 0.0 or hole.layer < 2: # il y reste de la viande : aucun éclat blanc n'y pointe
 			continue
 		var at: Vector3 = hole.at
 		var long: float = hole.long

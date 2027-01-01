@@ -9,6 +9,7 @@
 #ifdef SKIN_BITTEN
 #include "bite.gdshaderinc"
 varying vec3 whole; // la peau d'avant les bouchées, au repos
+varying vec3 whole_n; // sa normale, corps posé
 varying float bite_sunk; // de combien ce point est descendu dans une plaie
 varying float lean_here; // de combien il a maigri
 #endif
@@ -381,11 +382,13 @@ void vertex() {
 	}
 #ifdef SKIN_BITTEN
 	whole = CUSTOM0.xyz;
+	whole_n = NORMAL;
+	vec3 bite_move = vec3(0.0);
 	int bite_held;
 	float bite_gone;
 	vec2 bite_q;
-	float bite_torn;
-	float bite_in = bite_edge(whole, bite_held, bite_gone, bite_q, bite_torn);
+	float bite_torn, bite_bed;
+	float bite_in = bite_edge(whole, NORMAL, bite_held, bite_gone, bite_q, bite_torn, bite_bed);
 	bite_sunk = 0.0;
 	if (bite_held >= 0) {
 		// Une bouche plus petite que la maille n'a presque aucun sommet : son dessin vient du pixel, le relief s'efface.
@@ -394,7 +397,7 @@ void vertex() {
 		if (length(glide) < 0.60 * bite_grain[bite_held].w) {
 			// Un sommet tout près du bord glisse dessus : la paroi part de la déchirure, pas d'une arête plus loin.
 			whole += glide;
-			VERTEX += bite_posed(bite_held, glide);
+			bite_move = bite_posed(bite_held, glide);
 		} else if (bite_in > 0.0) {
 			bite_sunk = bite_gone * mix(0.25, 1.0, fits);
 		}
@@ -404,8 +407,10 @@ void vertex() {
 	VERTEX -= NORMAL * lean_here;
 	if (bite_sunk > 0.0) {
 		// Le fond d'un creux ne maigrit pas : il est déjà à l'os.
-		VERTEX -= bite_posed(bite_held, bite_out[bite_held].xyz) * max(bite_sunk - lean_here, 0.0);
+		bite_move -= bite_posed(bite_held, bite_out[bite_held].xyz) * max(bite_sunk - lean_here, 0.0);
 	}
+	// Une plaie ne pousse jamais la peau au-delà de la peau saine.
+	VERTEX += bite_move - whole_n * max(dot(bite_move, whole_n), 0.0);
 	NORMAL = normalize(NORMAL + dip);
 	vec3 pull_slope;
 	VERTEX += bite_pull(CUSTOM0.xyz, VERTEX, NORMAL, pull_slope);

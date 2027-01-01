@@ -32,6 +32,10 @@ var _sun: DirectionalLight3D
 var _lean := 0.0
 
 
+## Ce que la tête du mangeur accepte de tourner pour que la lanière tienne, en radians [P].
+const YIELD := 0.698
+
+
 func _initialize() -> void:
 	_run.call_deferred()
 
@@ -97,11 +101,13 @@ func _whole(value: Variant) -> Variant:
 
 
 ## Le corps, habillé comme dans `open_herds.gd`, et la peau au repos lue avant que `setup` ne la prenne.
-func _raise(number: int) -> Dictionary:
+func _raise(number: int, heritage := 0.0) -> Dictionary:
 	var entry: Dictionary = _whole(_species[number])
 	var recipe := FileAccess.get_file_as_bytes(_options["bodies"].path_join(entry["recipe"]))
 	var look: Dictionary = _looks.species(entry, PLAYER_SIZE * pow(float(entry["mass_g"]) / entry["player_g"], 1.0 / 3.0))
 	look["pattern"]["levels"] = true
+	if heritage > 0.0: # une crête sur l'échine et des antennes, pour voir ce qui est coupé
+		look["heritage"] = {"beater": heritage, "retort": 1.0, "garner": 1.0, "ember": 1.0}
 	var body: Node3D = _creature.new()
 	if not body.grow(recipe, look):
 		_bad.append("S%02d refused" % number)
@@ -313,17 +319,21 @@ func _place(one: Dictionary, bones: PackedVector3Array, bite: Dictionary) -> Dic
 	elif plan.trunk.has(int(bite["bone"])) and gap > hit[0] * 0.3:
 		most = minf(most, hit[0] * 0.2) # le ventre, sans côtes : sa paroi, jamais la cavité
 	most = minf(most, long * 2.4) # une petite bouche ne fore pas
+	if bite.has("part_pm"): # un creux de chair seule : tant de millièmes du chemin jusqu'à l'os
+		deep = most * bite["part_pm"] / 1000.0
 	var placed := {
 		"at": at, "away": away, "ahead": ahead, "wide": wide, "long": long, "deep": minf(deep, most), "tear": 0.0, "asked_deep": deep,
 		"thick": hit[0], "gap": gap, "bone": int(bite["bone"]), "name": bite["name"], "seed": float(bite.get("seed", 1)) * 3.7,
-		"layer": 2 if deep >= most * 0.98 else 1, "slid": along - asked, "view": bite.get("view", ""), "grain": bone.direction(),
+		"layer": int(bite.get("layer", 2 if deep >= most * 0.98 else 1)), "slid": along - asked, "view": bite.get("view", ""), "grain": bone.direction(),
 	}
 	placed["turn"] = _posed(one, hit[2], hit[3], at)
-	placed.merge(_grain(skin, placed))
 	placed["tear"] = bite.get("tear_mm", 0) / 1000.0
+	if bite.has("share"):
+		placed["tear"] = minf(placed["tear"], minf(long * 4.0, wide * 10.0) - long * 2.0)
 	placed["asked_tear"] = placed["tear"]
 	placed["mouth"] = int(bite.get("mouth", 4))
-	placed["tear"] = _hold(skin, placed)
+	_yield(skin, placed, bone.direction())
+	placed.merge(_grain(skin, placed))
 	placed["sag"] = _sag(skin, placed)
 	if placed["asked_tear"] > 0.0:
 		print("TEAR S%02d %s asked %.0f mm, held %.0f" % [one["number"], bite["name"], placed["asked_tear"] * 1000, placed["tear"] * 1000])
@@ -334,6 +344,33 @@ func _place(one: Dictionary, bones: PackedVector3Array, bite: Dictionary) -> Dic
 		placed["edge_mm"], placed["levels"]
 	])
 	return placed
+
+
+## La peau cède dans le sens où elle tient : la gueule tourne vers le long de l'os, du plus petit angle qui laisse la
+## lanière entière, 40° au plus, parce que la tête du mangeur la suit. Au-delà, elle est plus courte.
+func _yield(skin: Dictionary, bite: Dictionary, axis: Vector3) -> void:
+	if bite["tear"] <= 0.0:
+		return
+	var away: Vector3 = bite["away"]
+	var from: Vector3 = bite["ahead"]
+	var along := (axis - away * axis.dot(away)).normalized()
+	var total := from.signed_angle_to(along if from.dot(along) >= 0.0 else -along, away)
+	total = clampf(total, -YIELD, YIELD)
+	var best := -1.0
+	var kept := from
+	var turned := 0.0
+	for k in 5:
+		bite["ahead"] = from.rotated(away, total * k / 4.0)
+		var held := _hold(skin, bite)
+		if held > best + 0.001:
+			best = held
+			kept = bite["ahead"]
+			turned = total * k / 4.0
+		if held >= bite["tear"]:
+			break
+	bite["ahead"] = kept
+	print("TEAR turned %.0f degrees, holds %.0f of %.0f mm" % [rad_to_deg(turned), best * 1000, bite["tear"] * 1000])
+	bite["tear"] = best
 
 
 ## Jusqu'où la peau porte la lanière : elle s'arrête où le relief se dérobe ou remonte sur un autre membre.
@@ -360,7 +397,6 @@ func _hold(skin: Dictionary, bite: Dictionary) -> float:
 		trail.append(high)
 		var climb: float = (high - trail[maxi(trail.size() - 7, 0)]) / 0.12
 		if -y > bite["long"] and (near > 0.0025 or turned < 0.5 or climb > 0.72):
-			print("TEAR stops at %.0f mm: near %.0f, turned %.2f, climb %.2f" % [-y * 1000, sqrt(near) * 1000, turned, climb])
 			return maxf(-y - bite["long"] - 0.03, 0.0)
 		last = high
 	return bite["tear"]
@@ -453,7 +489,7 @@ func _grain(skin: Dictionary, bite: Dictionary) -> Dictionary:
 
 
 func _scene(scene: Dictionary) -> void:
-	var one := await _raise(int(scene["species"]))
+	var one := await _raise(int(scene["species"]), scene.get("heritage", 0.0))
 	if one.is_empty():
 		return
 	var body: Node3D = one["body"]
@@ -542,6 +578,14 @@ func _wear(one: Dictionary, bites: Array[Dictionary]) -> void:
 	# Les os viennent d'un fil, la maigreur d'une seconde et demie.
 	while wounds.is_processing():
 		await process_frame
+	var organs: RefCounted = body._skin.get("_organs")
+	if organs != null:
+		var cut := 0
+		var all := 0
+		for sown: Array in organs._sown:
+			cut += sown[3].size()
+			all += (sown[1].size() - 2) / 2
+		print("ORGANS S%02d: %d strands cut of %d" % [one["number"], cut, all])
 
 
 func _shoot(scene: Dictionary, one: Dictionary, bites: Array[Dictionary]) -> void:
@@ -583,12 +627,12 @@ func _shoot(scene: Dictionary, one: Dictionary, bites: Array[Dictionary]) -> voi
 		var along: Vector3 = skeleton.global_basis * (Quaternion(q.x, q.y, q.z, q.w) * bite["ahead"])
 		var aim: Vector3 = at - along * (scene.get("shift_mm", 0) / 1000.0)
 		if views.has("2m"):
-			await _snap("%s-%s-2m" % [tag, bite["name"]], at, way, 2.0, 32.0)
+			await _snap("%s-%s-2m" % [tag, bite["name"]], at, way, scene.get("far_mm", 2000) / 1000.0, 32.0)
 		await _snap("%s-%s-pres" % [tag, bite["name"]], aim, way, near, 32.0)
 		if not views.has("sans"):
 			continue
 		await _wear(one, [])
-		await _snap("%s-%s-sans" % [tag, bite["name"]], at, way, near, 32.0)
+		await _snap("%s-%s-sans" % [tag, bite["name"]], aim, way, near, 32.0)
 		await _wear(one, bites)
 
 

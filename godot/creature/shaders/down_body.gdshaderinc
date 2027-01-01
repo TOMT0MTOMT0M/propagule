@@ -164,9 +164,9 @@ void vertex() {
 	int bite_held;
 	float bite_gone;
 	vec2 bite_q;
-	float bite_torn;
-	float bite_in = bite_edge(root, bite_held, bite_gone, bite_q, bite_torn);
-	float gory = bite_halo(root, bite_held, bite_in);
+	float bite_torn, bite_bed;
+	float bite_in = bite_edge(root, hide, bite_held, bite_gone, bite_q, bite_torn, bite_bed);
+	float gory = bite_halo(root, hide, bite_held, bite_in);
 	// En mèches : chaque touffe est prise ou ne l'est pas.
 	gory = gory > 0.0 ? smoothstep(0.30, 0.55, gory + (fract(shade * 613.7) - 0.5) * 0.8) : 0.0;
 	// Le duvet suit la peau qui maigrit, et se couche dessus.

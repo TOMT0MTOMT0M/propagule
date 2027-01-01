@@ -7,8 +7,8 @@ render_mode cull_disabled;
 
 uniform vec2 span = vec2(0.10, 0.25); // largeur et longueur, en mètres : le grain ne s'étire pas
 uniform vec3 hide_tint : source_color = vec3(0.30, 0.24, 0.18);
-uniform vec3 meat_red : source_color = vec3(0.38, 0.115, 0.090);
-uniform vec3 meat_dark : source_color = vec3(0.265, 0.050, 0.042);
+uniform vec3 meat_red : source_color = vec3(0.415, 0.145, 0.115);
+uniform vec3 meat_dark : source_color = vec3(0.265, 0.060, 0.049);
 uniform vec3 fascia : source_color = vec3(0.58, 0.45, 0.41);
 
 void fragment() {

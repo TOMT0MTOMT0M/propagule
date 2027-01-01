@@ -13,8 +13,9 @@ uniform vec4 bite_ahead[24]; // où pointe la gueule, à plat sur la peau ; demi
 uniform vec4 bite_wide[24]; // demi-largeur, couche atteinte, lanière au-delà de l'empreinte, forme de la bouche
 uniform vec4 bite_turn[24]; // quaternion, du repos à la pose
 uniform vec4 bite_grain[24]; // sens des fibres (l'os), arête moyenne du maillage
-uniform vec4 bite_sag[24]; // galbe de la peau au repos : chute sous le plan en travers, en long, croisée ; libre
+uniform vec4 bite_sag[24]; // galbe de la peau au repos : chute sous le plan en travers, en long, croisée ; de la peau à l'axe
 
+uniform float bite_stain = 0.0; // jusqu'où le poil est souillé, en mètres, selon la plus grande bouche (`docs/references/carcasse-mangee.md`)
 uniform float bite_spent = 0.0; // part de la chair de toute la carcasse qui est partie
 // Une prise qui n'a pas encore cédé (règle 19) : la peau monte en cloche vers la gueule.
 uniform vec4 tug_at = vec4(0.0); // centre au repos ; rayon de la cloche, 0 : aucune prise
@@ -144,9 +145,15 @@ float bite_shape(int i, vec2 q, out float deep, out float torn) {
 }
 
 // La place de `p` par rapport à la plaie, en mètres : positive dedans, négative dehors. `gone` : la matière partie
-// au-dessus de ce point de la peau ; `flat_q` : sa place à plat ; `torn` : voir `bite_shape`.
-float bite_edge(vec3 p, out int which, out float gone, out vec2 flat_q, out float torn) {
-	float best = -1.0;
+// au-dessus de ce point de la peau ; `flat_q` : sa place à plat ; `torn` : voir `bite_shape`. `n` : la normale de la
+// peau saine, corps posé. Une peau qui regarde ailleurs que la bouchée, passé l'échine, n'y prend pas part.
+// Les creux voisins n'en font qu'un : le bord est celui de leur réunion adoucie, le fond est le plus profond d'entre eux.
+// `which` : celui dont le fond affleure ici, ou le plus proche ; `bed` : la même distance au bord, pour la réunion des
+// seuls creux arrivés à l'os. Négative, il reste de la viande.
+float bite_edge(vec3 p, vec3 n, out int which, out float gone, out vec2 flat_q, out float torn, out float bed) {
+	float best = -1.0; // le bord de la réunion
+	float alone = -1.0; // le meilleur bord d'un creux seul
+	bed = -1.0;
 	which = -1;
 	gone = 0.0;
 	flat_q = vec2(0.0);
@@ -163,7 +170,7 @@ float bite_edge(vec3 p, out int which, out float gone, out vec2 flat_q, out floa
 		vec3 off = p - bite_at[i].xyz;
 		// La boule de l'empreinte et de sa lanière.
 		vec3 mid_off = off + ahead * tear * 0.5;
-		float ball = l + tear * 0.5 + w * 1.6;
+		float ball = l + tear * 0.5 + w * 1.6 + bite_stain * 1.5;
 		if (dot(mid_off, mid_off) > ball * ball) {
 			continue;
 		}
@@ -176,6 +183,10 @@ float bite_edge(vec3 p, out int which, out float gone, out vec2 flat_q, out floa
 		if (rise > least * 0.6 + 0.02 + slack) {
 			continue;
 		}
+		float face = dot(bite_posed(i, away), n);
+		if (face < -0.45) {
+			continue;
+		}
 		float seed = bite_out[i].w;
 		vec4 broad = noise_d(p / (least * 1.30) + seed);
 		vec4 mid = noise_d(p / (least * 0.42) + seed * 1.7);
@@ -184,19 +195,22 @@ float bite_edge(vec3 p, out int which, out float gone, out vec2 flat_q, out floa
 		q.x += broad.z * least * 0.10 * smoothstep(0.0, 1.5 * l, -l - q.y);
 		float deep, far;
 		float edge = bite_shape(i, q, deep, far);
+		// Ni plus étroit ni plus creux en moyenne : par pans, la paroi s'évase ou tombe droit. Régulière, elle fait une
+		// coquille de noix.
+		deep *= 1.0 + clamp(broad.y * 0.9, -0.62, 0.62) * (1.0 - smoothstep(0.05, 0.60, edge / least));
 		// Le bord : de longs pans nets, et par places de grands lambeaux. Réguliers, ils font une dentelle.
-		float tatter = smoothstep(0.04, 0.24, broad.x);
+		float tatter = mix(0.45, 1.0, smoothstep(-0.06, 0.18, broad.x));
 		// À la prise, les dents tranchent : la forme de la bouche y reste nette. Elle se déchire en filant derrière.
 		float loose = mix(0.25, 1.0, smoothstep(0.3 * l, -0.9 * l, q.y));
 		// Le bout de la lanière cède en lambeaux.
 		loose += 1.1 * smoothstep(0.55, 0.95, far);
 		// Loin du bord, rien : ni îlot de chair sur la peau, ni îlot de peau dans la plaie.
-		float close_to = 1.0 - smoothstep(0.06, 0.22, abs(edge) / least);
+		float close_to = 1.0 - smoothstep(0.08, 0.28, abs(edge) / least);
 		// Un bec tranche net.
 		float kind = bite_wide[i].w;
-		loose *= close_to * (kind > 2.5 && kind < 3.5 ? 0.35 : 1.0);
-		float ragged = (0.15 * broad.w + (0.50 * mid.x + 0.16 * fine) * tatter) * loose + 0.03 * fine * close_to;
-		edge += least * (ragged > 0.0 ? ragged * 0.55 : ragged);
+		loose *= close_to * (kind > 2.5 && kind < 3.5 ? 0.35 : kind > 1.5 && kind < 2.5 ? 1.5 : 1.0);
+		float ragged = (0.15 * broad.w + (0.60 * mid.x + 0.16 * fine) * tatter) * loose + 0.03 * fine * close_to;
+		edge += least * (ragged > 0.0 ? ragged * 0.90 : ragged);
 		// Les dents, le long de l'arcade : rondes et écartées, serrées et droites pour des incisives, aucune pour un trou.
 		float walk = kind < 0.5 ? atan(q.x / w, max(q.y / l + 1.0, 0.0) * 0.5) * 5.5 : q.x / w * (kind < 1.5 ? 4.0 : 9.4);
 		float teeth = kind > 2.5 ? 0.0 : abs(cos(walk + broad.y * 0.6)) - 0.6;
@@ -204,14 +218,38 @@ float bite_edge(vec3 p, out int which, out float gone, out vec2 flat_q, out floa
 		// La peau seule est partie, là où la déchirure dépasse la gueule.
 		deep = max(deep * (0.92 + 0.35 * mid.x), 0.0) + 0.0035 * smoothstep(0.0, 0.004, edge);
 		float cut = deep + min(rise + slack, 0.0) * 0.6;
-		edge = min(edge, cut);
-		if (edge > best) {
-			best = edge;
+		// Près de l'échine ou du ventre, la chair est mince sous la gueule : le fond ne ressort jamais de l'autre côté.
+		cut = min(cut, 0.95 * bite_sag[i].w * face);
+		edge = min(min(edge, cut), least * 1.1 * (face - 0.08));
+		// Loin dehors, l'éloignement d'un fuseau : celui de la bouche saute au bout de la lanière, et la souillure du poil
+		// y ferait un carré.
+		if (edge < 0.0) {
+			float spine_y = clamp(q.y, -l - tear + w * 0.4, max(l - w, -l));
+			float taper = w * mix(1.0, 0.45, clamp((-l - q.y) / max(tear, 0.001), 0.0, 1.0));
+			float round_off = min(taper - distance(q, vec2(0.0, spine_y)), -0.0005);
+			edge = mix(edge, round_off, smoothstep(0.0, least * 0.12, -edge));
+		}
+		// Ouvert, le plus profond l'emporte ; dehors, le plus proche.
+		float own = edge > 0.0 ? max(cut, 0.0) : 0.0;
+		if (which < 0 || (own > 0.0 ? own > gone : gone <= 0.0 && edge > alone)) {
 			which = i;
-			gone = cut;
+			gone = own;
 			flat_q = q;
 			torn = far;
 		}
+		alone = max(alone, edge);
+		// Deux plaies que sépare moins d'une demi-gueule se rejoignent : il n'y reste pas d'îlot de peau.
+		float blend = least * 1.1;
+		float close_by = max(blend - abs(best - edge), 0.0) / blend;
+		best = max(best, edge) + close_by * close_by * blend * 0.25;
+		if (bite_wide[i].y > 1.5) {
+			close_by = max(blend - abs(bed - edge), 0.0) / blend;
+			bed = max(bed, edge) + close_by * close_by * blend * 0.25;
+		}
+	}
+	// La crête entre deux creux s'abat : ce que la réunion a gagné sur chacun.
+	if (which >= 0 && best > 0.0) {
+		gone = max(gone, 0.0035 * smoothstep(0.0, 0.004, best)) + min((best - alone) * 0.8, 0.35 * bite_at[which].w);
 	}
 	return best;
 }
@@ -227,18 +265,23 @@ vec3 bite_slide(int i, vec2 q, float edge) {
 		return vec3(1.0);
 	}
 	rise = -rise / (length(rise) * steep) * edge;
-	return cross(bite_out[i].xyz, bite_ahead[i].xyz) * rise.x + bite_ahead[i].xyz * rise.y;
+	// Il suit le galbe : à plat, il sortirait du corps dès que la peau tourne.
+	float drop = bite_fall(i, q + rise) - bite_fall(i, q);
+	return cross(bite_out[i].xyz, bite_ahead[i].xyz) * rise.x + bite_ahead[i].xyz * rise.y - bite_out[i].xyz * drop;
 }
 
-// La normale du fond, au repos.
+// La normale du fond, au repos. Creusée pour l'œil : sur un flanc rond, trois centimètres de creux sous une large gueule
+// laissent un fond bombé, qui se lit comme une tranche posée sur la peau.
 vec3 bite_floor(int i, vec2 q) {
 	float mid, right, front, torn;
 	const float STEP = 0.003;
 	bite_shape(i, q, mid, torn);
 	bite_shape(i, q + vec2(STEP, 0.0), right, torn);
 	bite_shape(i, q + vec2(0.0, STEP), front, torn);
-	mid += bite_fall(i, q);
-	vec2 lean = vec2(right + bite_fall(i, q + vec2(STEP, 0.0)), front + bite_fall(i, q + vec2(0.0, STEP))) - mid;
+	const float ROUND = 0.35;
+	const float DISH = 1.6;
+	vec2 lean = (vec2(right, front) - mid) * DISH;
+	lean += (vec2(bite_fall(i, q + vec2(STEP, 0.0)), bite_fall(i, q + vec2(0.0, STEP))) - bite_fall(i, q)) * ROUND;
 	lean = clamp(lean / STEP, vec2(-2.5), vec2(2.5));
 	vec3 away = bite_out[i].xyz, ahead = bite_ahead[i].xyz;
 	return normalize(away + cross(away, ahead) * lean.x + ahead * lean.y);
@@ -280,12 +323,16 @@ vec2 bite_marks(vec3 p) {
 }
 
 // Le poil mouillé et sombre autour de la plaie, de 0 à 1.
-float bite_halo(vec3 p, int which, float edge) {
+float bite_halo(vec3 p, vec3 n, int which, float edge) {
 	if (which < 0) {
 		return 0.0;
 	}
-	float least = min(bite_ahead[which].w, bite_wide[which].x);
-	float soak_w = clamp(least * 0.60, 0.010, 0.045);
-	float ragged = noise_d(p / (soak_w * 1.1) + 17.0).x + 0.7 * noise_d(p / (soak_w * 0.32) + 5.0).x;
-	return smoothstep(-soak_w, -soak_w * 0.10, edge + ragged * soak_w * 0.95);
+	// Trempé contre la plaie ; souillé plus loin, et plus loin encore vers le sol.
+	float soak_w = clamp(bite_stain * 0.46, 0.006, 0.045);
+	float stain_w = bite_stain * mix(0.8, 1.5, smoothstep(0.5, -0.3, n.y));
+	float broad = noise_d(p / (soak_w * 1.1) + 17.0).x;
+	float ragged = broad + 0.7 * noise_d(p / (soak_w * 0.32) + 5.0).x;
+	float wet = smoothstep(-soak_w, -soak_w * 0.10, edge + ragged * soak_w * 0.95);
+	float stain = smoothstep(-stain_w, 0.0, edge + (broad * 0.5 + noise_d(p / (stain_w * 0.9) + 29.0).x) * stain_w * 0.9);
+	return max(wet, stain * 0.85);
 }

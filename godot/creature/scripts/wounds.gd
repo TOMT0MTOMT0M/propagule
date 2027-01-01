@@ -21,9 +21,15 @@ const SHRINK := 1.5
 const STRETCH := 1.0
 const BELL := 2.2
 
-## Ce que l'image montre de la maigreur de la règle : à 1000 pour mille, la moitié de ce que les os permettraient.
-## Au-delà, la peau passe sous les os [réglé sur la planche 3, 1/01/2027].
-const LEAN_SHOWN := 0.5
+## Ce que l'image montre de la maigreur de la règle, de 0 à 1. À 0, une carcasse très mangée garde l'aspect « entamée, os
+## visibles » : c'est la borne du lot F1. Le lot F2 (ventre affaissé, peau tendue entre les os) le remonte ; 0,5 est le
+## plus que les os supportent, au-delà la peau passe dessous [planche 3, 1/01/2027].
+const LEAN_SHOWN := 0.0
+
+## Jusqu'où le poil est souillé, en plus petites demi-mesures de la plus grande bouche, et en mètres au plus ; moitié plus
+## loin vers le sol.
+const STAIN := 1.3
+const STAIN_MOST := 0.10
 
 ## Arrivé à l'os, le creux descend un peu plus à l'image, pour que l'os en sorte à moitié : part du creux, et mètres au plus.
 const PROUD := 0.40
@@ -62,6 +68,8 @@ class Hole:
 	var edge := 0.02
 	var mouth := 4
 	var layer := 1
+	## De la peau à l'axe du corps, sous le centre : le fond ne ressort jamais de l'autre côté.
+	var thick := 10.0
 
 	## Le creux sous le point `p` de la peau au repos, 0 hors de la plaie. `bite_shape` du shader, sans le bruit.
 	func depth(p: Vector3) -> float:
@@ -164,7 +172,7 @@ func setup(skin: Node, plan: RefCounted, skeleton: Skeleton3D, mesh: Dictionary,
 
 
 ## La liste entière de la règle, dans l'ordre de ses cases. Un creux : `at`, `away`, `ahead`, `wide`, `long` (demi-
-## mesures), `tear`, `deep`, `sag`, `fibre`, `edge`, `mouth`, `layer`. `lean_pm` : par os ; `left_pm` : ce qui reste.
+## mesures), `tear`, `deep`, `sag`, `fibre`, `edge`, `mouth`, `layer`, `thick`. `lean_pm` : par os ; `left_pm` : ce qui reste.
 ## `at_once` : une carcasse retrouvée, déjà maigre ; sinon la peau se rabat sous nos yeux.
 func mark(
 	list: Array[Dictionary], lean_pm: PackedInt32Array, left_pm := 1000, at_once := false
@@ -318,6 +326,7 @@ func _hole(from: Dictionary) -> Hole:
 	made.edge = from["edge"]
 	made.mouth = from["mouth"]
 	made.layer = from["layer"]
+	made.thick = from.get("thick", 10.0)
 	made.deep = from["deep"]
 	if made.layer == 2:
 		made.deep += minf(made.deep * PROUD, PROUD_MOST)
@@ -341,7 +350,7 @@ func _rows(hole: Hole, grain: float) -> Dictionary:
 		&"bite_ahead": _with(hole.ahead, hole.long),
 		&"bite_wide": Vector4(hole.wide, hole.layer, hole.tear, hole.mouth),
 		&"bite_grain": _with(hole.fibre, hole.edge),
-		&"bite_sag": _with(hole.sag, 0.0),
+		&"bite_sag": _with(hole.sag, hole.thick),
 	}
 
 
@@ -370,6 +379,10 @@ func _write() -> void:
 	for key in ROWS:
 		_say(key, (_shown[key] as PackedVector4Array).duplicate())
 	_say(&"bite_count", _count)
+	var mouth := 0.0
+	for hole in holes:
+		mouth = maxf(mouth, minf(hole.long, hole.wide))
+	_say(&"bite_stain", clampf(mouth * STAIN, 0.008, STAIN_MOST))
 	_say(&"bite_hull", _hull())
 
 
@@ -381,7 +394,7 @@ func _hull() -> Vector4:
 	var reach := 0.0
 	for hole in holes:
 		box = box.expand(hole.at).expand(hole.at - hole.ahead * hole.tear)
-		reach = maxf(reach, hole.long + hole.wide * 1.6)
+		reach = maxf(reach, hole.long + hole.wide * 1.6 + 0.15)
 	return _with(box.get_center(), box.size.length() * 0.5 + reach)
 
 
