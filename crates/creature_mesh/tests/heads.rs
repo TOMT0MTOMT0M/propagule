@@ -337,7 +337,7 @@ fn the_head_follows_the_plan() {
     );
 }
 
-/// Mondes regardés, et combien peuvent répéter une famille plus de sept fois : un sur quatre. Mesuré : 57 sur
+/// Mondes regardés, et combien peuvent répéter une famille plus de sept fois : un sur quatre. Mesuré : 51 sur
 /// 240 ; sur 24 mondes, le compte allait de 4 à 7 pour le même tirage. Ce compte borné remplace les mondes 2312 et
 /// 7841, deux cas isolés regardés à part : ils ne disaient rien de la fréquence.
 const WORLDS: u64 = 240;

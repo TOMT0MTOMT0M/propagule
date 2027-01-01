@@ -1057,6 +1057,8 @@ fn given_traits_make_the_same_body_in_its_level() {
 }
 
 /// Spec 045, règle 4 : la hauteur vient du bâti. Un faible échassier dépasse le joueur, un fort reste bas.
+/// Mesuré sur cent mondes : 121 faibles sur 675 (17,9 %), 147 forts sur 656 (22,4 %). Les bornes sont trois écarts
+/// types dessous.
 #[test]
 fn a_level_does_not_set_the_height() {
     let own = player();
@@ -1065,14 +1067,15 @@ fn a_level_does_not_set_the_height() {
     let weak = all().filter(|s| s.level < 0).filter(taller).count();
     let low = all().filter(|s| s.level > 0 && !taller(s)).count();
     let of = |level: i32| all().filter(|s| s.level == level).count();
-    println!(
-        "LEVELS: {weak} weak ones of {} taller, {low} strong ones of {} lower",
-        of(-1),
-        of(1)
+    let (weaks, strongs) = (of(-1), of(1));
+    println!("LEVELS: {weak} weak ones of {weaks} taller, {low} strong ones of {strongs} lower");
+    assert!(
+        weak * 100 >= weaks * 13,
+        "{weak} of {weaks} weak ones taller"
     );
     assert!(
-        weak > 0 && low > 0,
-        "{weak} weak ones taller, {low} strong ones lower"
+        low * 100 >= strongs * 17,
+        "{low} of {strongs} strong ones lower"
     );
 }
 
