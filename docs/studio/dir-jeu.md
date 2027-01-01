@@ -2,6 +2,12 @@
 
 Périmètre d'écriture : `godot/game/**`, `godot/ui/**`, `godot/editor/**`, `godot/shore/**`, `crates/core_sim/**`, `crates/eco_sim/**`, `docs/specs/**`, `docs/propositions/**`. Charte : [README.md](README.md). Plan : [session.md](session.md). Lignes ouvertes : [reste-a-faire.md](reste-a-faire.md). Historique : [archives/dir-jeu-2212.md](archives/dir-jeu-2212.md).
 
+## Les deux chantiers du 1/01 (décision 319)
+
+- **Strate du monde ouvert** (spec 049, décision 320) : un jour intact, une nuit au gîte, une fuite, une autre berge comptent et s'annoncent. Tests Rust, `OPEN STRATE: PASS`, `SAVE SAFETY: PASS`, images en « élevé » ; `dir-son` et le `juge` : oui. **Demande une DLL neuve (ronde).** Pas joué : une vraie fuite, un vrai lac.
+- **Nuit loin du gîte** (spec 050, décision 321) : règle en cours (N1), écran ensuite (N2).
+- **Vu en passant, pas ouvert** : les yeux de La Trame se paient sans effet au monde ouvert ; les « + 15 % de réserves au départ » n'y sont pas donnés ; la couche « Lieux » de la Strate n'y compte pas, donc 100 % est hors d'atteinte ; une annonce en attente se perd si l'on revient au menu (la récompense, elle, est gardée).
+
 ## Défauts corrigés le 31/12 (deux relectures du producteur)
 
 Notes : `out/essaim/producteur/fond-3112/8-bugs-scripts.md` et `9-sauvegardes.md`. Un commit par défaut, chacun avec un contrôle sans fenêtre qui échoue sans lui. **Rien n'a été regardé en jeu** : vrai Alt+Tab, vraie manette, vrai clavier français, vrai passage en plein écran, aspect des cartes et de l'aide du globe restent à voir.

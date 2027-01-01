@@ -101,11 +101,11 @@ Règle : [spec 049](../specs/049-strate-du-monde-ouvert.md). `WildSim` dit quatr
 
 - **Dit à la règle** (`open_life.gd`, `_read_beasts`) : `chased`, une bête charge ou chasse ; `threatened`, une bête menace, charge ou chasse. Lu dans la dernière fiche des bêtes posées et visibles ; faux si le menu de debug les retire ou les fige. La fiche a une image de retard : la vie passe avant les bêtes.
 - **Écrit aussitôt** : relire le profil, compter, vérifier, écrire. Deux jeux ouverts ajoutent leurs fuites. Seule une partie tenue par un joueur écrit `strate.cfg` ; un pilote, une preuve et `--debug` comptent en mémoire, sauf `--strate-profil=<chemin>`.
-- **La goutte** (`ui/strate/announce.gd`) attend le calme (`is_calm`) : ni menace, ni plaie, ni noyade, ni sommeil, ni mort, ni voile, ni menu, ni voyage. Un danger l'efface ; vue moins de 2 s (`READ`), elle reviendra. 15 s entre deux (`SPACING`).
+- **La goutte** (`ui/strate/announce.gd`) attend le calme (`is_calm`) : ni menace, ni plaie, ni noyade, ni sommeil, ni mort, ni voile, ni menu, ni voyage. Un danger l'efface ; vue moins de 2 s (`READ`), elle reviendra. 15 s entre deux (`SPACING`). Elle reste 6 s et dit l'exploit (`how`), puis le gain (`reward`) ; la même carte sert à la cellule. Elle tient hors des 60 % centraux de l'écran.
 - **Ce qui manque** : « Boue de fuyarde : encore 2 fuites », une fois, quand aucune phrase ne s'affiche ni n'attend (`say_last`). Une phrase de survie la remplace.
 - **Un pont d'avant** ne dit pas ces faits : rien ne se compte, rien n'échoue.
-- **Preuve**, sans fenêtre : `godot --headless --path godot --script res://world/open_strate_proof.gd`, avec un dossier `APPDATA` d'essai, `OPEN STRATE: PASS`. `-- --screen` saute le vrai `WildSim`, et le verdict le dit. `--life=<dossier>` attend les faits 22 et 23 à l'aube qu'il dort.
-- **Pas prouvé** : la traversée d'un vrai lac à la nage, la fuite devant une vraie bête, la goutte vue sur le monde.
+- **Preuve**, sans fenêtre : `godot --headless --path godot --script res://world/open_strate_proof.gd`, avec un dossier `APPDATA` d'essai, `OPEN STRATE: PASS`. `-- --screen` saute le vrai `WildSim`, et le verdict le dit. `--life=<dossier>`, en fenêtre, attend les faits 22 et 23 à l'aube qu'il dort, vérifie que le monde a bien posé sa Strate, et dépose `carte-jour.png` et `aube.png`.
+- **Pas prouvé** : la traversée d'un vrai lac à la nage, la fuite devant une vraie bête, la carte élargie dans la cellule.
 
 ### Une vie par lignée
 

@@ -31,8 +31,9 @@ var _queue: Array[Dictionary] = []
 var _shown := {}
 var _shown_for := 0.0
 var _wait := 0.0
-## Ce qui manque encore, à dire après les phrases de la vie.
+## Ce qui manque encore, à dire après les phrases de la vie, et à quel dépôt.
 var _hint := ""
+var _hint_of := ""
 
 
 func _init(world: Node3D, life: OpenLife) -> void:
@@ -56,7 +57,8 @@ func _ready() -> void:
 
 ## Où s'écrit le profil ; vide : en mémoire. La partie du debug est à part, sa Strate aussi.
 static func path_of(options: Dictionary, played: bool) -> String:
-	return options.get("strate-profil", BOOK if played and not options.has("debug") else "")
+	var essay: bool = options.has("debug") or options.has("strate-echelle")
+	return options.get("strate-profil", BOOK if played and not essay else "")
 
 
 ## Rien ne menace, rien ne couvre l'écran, et le joueur est éveillé.
@@ -103,13 +105,15 @@ func _on_happened(event: Dictionary) -> void:
 
 func _on_unlocked(deposit: Dictionary) -> void:
 	print("STRATE: unlocked %s" % deposit["id"])
-	_hint = ""
+	if _hint_of == deposit["id"]:
+		_hint = ""
 	_queue.append(deposit)
 
 
 func _on_advanced(deposit: Dictionary, left: int) -> void:
 	if left <= NEAR:
 		_hint = "%s : %s" % [deposit["name"], Catalog.left_words(deposit, left)]
+		_hint_of = deposit["id"]
 
 
 ## Ce qu'un fichier tenu ailleurs a retenu en mémoire s'écrit en partant.

@@ -1,6 +1,6 @@
 # 049. Ce que le monde ouvert dépose dans la Strate
 
-État : **acceptée** par `dir-jeu` (1/01/2027), rien d'écrit. Décisions 319 (point 1) et 320. Jalon : phase créature (5). **[P]** : chiffre provisoire, à régler en jouant.
+État : **acceptée** par `dir-jeu` (1/01/2027), écrite ; une vraie fuite et un vrai lac restent à jouer. Décisions 319 (point 1) et 320. Jalon : phase créature (5). **[P]** : chiffre provisoire, à régler en jouant.
 
 ## But
 
@@ -35,7 +35,7 @@ Identifiants gardés (`vigil`, `runner`, `riverside`) : un dépôt déjà obtenu
 7. Le compte s'écrit dans le profil commun (`strate.cfg`) aussitôt, par `Tracker` et `Profile` : relire, compter, vérifier, écrire, dans cet ordre, car un autre jeu a pu compter entre-temps. Seule une partie tenue par un joueur écrit : un pilote, un tour, une preuve ou `--debug` garde son profil en mémoire, sauf `--strate-profil=<chemin>`.
 8. Un dépôt s'annonce par la goutte de la Strate (`announce.gd`) : jamais sous un voile, en pause, endormi, blessé, en noyade ou poursuivi. Il attend, et s'efface si un danger vient ; vu moins de 2 s, il reviendra. 15 s entre deux, comme dans la cellule.
 9. Il manque une ou deux fuites : une phrase de la vie le dit (« Boue de fuyarde : encore 2 fuites »), seulement si aucune autre n'est affichée ni en attente.
-10. Textes : « Un jour et une nuit sans être mordue » (Anneaux de veille, et la trouvaille) ; « Échapper 3 fois à une bête qui te charge » ; « Gagner une autre berge à la nage » ; trouvaille du gîte : indice « Là où l'on s'endort. », puis « Une nuit dormie jusqu'à l'aube ». Aucun mot de rive ni de rivière ne reste dans ces lignes.
+10. Textes : « Un jour et une nuit sans être mordue » (Anneaux de veille, et la trouvaille) ; « Échapper 3 fois à une bête qui te charge » ; « Rejoindre une autre berge à la nage » ; trouvaille du gîte : indice « Là où l'on s'endort. », puis « Une nuit dormie jusqu'à l'aube ». Aucun mot de rive ni de rivière ne reste dans ces lignes.
 
 ## Hors périmètre
 

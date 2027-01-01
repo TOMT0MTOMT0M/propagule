@@ -22,6 +22,7 @@ const WOKE := 23
 const ESCAPED := 24
 const CROSSED := 25
 const DAWN := 10
+const BITTEN := 5
 const MUD := "Boue de fuyarde"
 const TICK := 1.0 / 30.0
 ## Attente la plus longue de la carte du monde (ms).
@@ -180,6 +181,7 @@ func _books() -> void:
 	_check("a player writes the common profile", path.call({}, true) == "user://strate.cfg")
 	_check("a pilot writes nowhere", path.call({}, false) == "")
 	_check("the debug menu neither", path.call({"debug": ""}, true) == "")
+	_check("lowered needs write nowhere", path.call({"strate-echelle": "0.3"}, true) == "")
 	_check("a profile asked for", path.call({"strate-profil": BOOK}, false) == BOOK)
 
 
@@ -403,11 +405,28 @@ func _night(world: Stage, sim: RefCounted, strate: OpenStrate, den: Vector2i) ->
 			break
 	_play(world, sim, {"player": den, "spring": true}, 1.0)
 	_counted(strate, "a night slept at the den", {"clean_night": 1, "den": 1})
+	# Mordue de jour, puis endormie jusqu'à l'aube : la nuit au gîte compte, le jour intact non.
+	# Au gîte, aucune bête ne la touche : c'est dehors.
+	var outside := {"player": den + Vector2i(60000, 0), "spring": true}
+	sim.call("force_hour", 0.5)
+	_play(world, sim, outside, 1.0)
+	sim.call("strike", 1, 0)
+	var day := _play(world, sim, outside, 20.0)
+	_check("a beast bites %s" % [day], day.has(BITTEN))
+	sim.call("force_hour", 2.0)
+	for i in 600:
+		if _play(world, sim, asleep, 1.0).has(DAWN):
+			break
+	_play(world, sim, {"player": den, "spring": true}, 1.0)
+	_counted(strate, "a bitten day, a night slept", {"den": 2})
 
 
 ## Chaque fois, la bête menace encore une seconde après sa charge : une seule fuite.
 func _flights(world: Stage, sim: RefCounted, strate: OpenStrate, at: Vector2i) -> void:
 	var still := {"player": at, "spring": true}
+	_play(world, sim, still.merged({"threatened": true}), 2.0)
+	_play(world, sim, still, 3.0)
+	_counted(strate, "a threat alone is no flight", {})
 	for turn in 3:
 		_play(world, sim, still.merged({"chased": true, "threatened": true}), 1.5)
 		_play(world, sim, still.merged({"threatened": true}), 2.5)

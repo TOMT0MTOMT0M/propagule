@@ -62,6 +62,7 @@ func _play() -> void:
 	else:
 		await _eat(world)
 		await _drink(world)
+		await _by_day()
 		await _sleep(world)
 		_reread()
 		await _fall(world)
@@ -358,7 +359,7 @@ func _hurried() -> void:
 	var each := float(_all) / images
 	print("LIFE: asleep, %.1f rule images an image, %.0f ms an image" % [each, real / images])
 	_check("the night leaps, still asleep", each > 1.5 and _life.is_resting())
-	_check("a phrase keeps its time", _life._told == READ)
+	_check("a phrase keeps its time ('%s')" % _life._told, _life._told == READ)
 	# Sans budget : toutes les images de règles y passent, même sur une machine chargée.
 	var budget: int = night.get("budget")
 	night.set("budget", 1_000_000)
@@ -417,8 +418,9 @@ func _sleep(world: Node3D) -> void:
 	await _picture("nuit")
 	print("LIFE: hour %.2f, heat %.2f" % [_life.hour(), _life.now["heat"]])
 	await _hurried()
-	_life._sim.call("force_hour", 2.97)
-	for i in 60:
+	# Il reste plus d'une minute de nuit à l'heure du pays : ce qu'il faut pour qu'elle compte.
+	_life._sim.call("force_hour", 2.6)
+	for i in 240:
 		if _life.heard.has(10):
 			break
 		await _wait(0.5)
@@ -429,6 +431,13 @@ func _sleep(world: Node3D) -> void:
 	await _picture("aube")
 
 
+## L'annonce de la Strate en plein jour, sur fond clair, pour la juger à l'image : le fait est soufflé.
+func _by_day() -> void:
+	_life.happened.emit({"type": 25, "detail": 0, "by": -1})
+	await _wait(3.0)
+	await _picture("carte-jour")
+
+
 ## Ce que la Strate compte à cette aube (spec 049) : un jour intact, une nuit au gîte.
 func _deeds() -> void:
 	if not ClassDB.class_has_integer_constant("WildSim", "UNMARKED"):
@@ -436,6 +445,14 @@ func _deeds() -> void:
 		return
 	_check("an unmarked day (bitten %d times)" % _life.heard.get(5, 0), _life.heard.has(22))
 	_check("a night slept at the den", _life.heard.has(23))
+	# Le nœud que le monde a posé lui-même : sans lui, rien ne compterait en jeu.
+	var found := _life._world.get_children().filter(
+		func(child: Node) -> bool: return child.get("tracker") != null
+	)
+	_check("the world has its Strate", found.size() == 1)
+	if found.size() == 1:
+		var kept: RefCounted = found[0].tracker.profile
+		_check("and it counted", kept.count("clean_night") == 1 and kept.count("den") == 1)
 
 
 func _reread() -> void:

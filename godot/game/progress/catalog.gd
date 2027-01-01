@@ -80,7 +80,7 @@ const DEPOSITS: Array[Dictionary] = [
 		"need": 1,
 		"per_game": false,
 		"slot": "motif",
-		"reward": "Anneaux de membrane et titre « Lignée Veilleuse »",
+		"reward": "Titre « Lignée Veilleuse » et des anneaux pour ta cellule",
 		"title": "Lignée Veilleuse",
 		"left": "nuit",
 	},
@@ -99,7 +99,7 @@ const DEPOSITS: Array[Dictionary] = [
 	{
 		"id": "riverside",
 		"name": "Limon d'en face",
-		"how": "Gagner une autre berge à la nage",
+		"how": "Rejoindre une autre berge à la nage",
 		"counter": "crossed",
 		"need": 1,
 		"per_game": false,
