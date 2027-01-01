@@ -188,7 +188,7 @@ Une mesure à la fois, au calme, par `dir-technique`. Un lot se mesure contre so
 | Quand | Ce qui tient l'image | Durée | Suite |
 |---|---|---|---|
 | Première bête posée (dans les 30 passages de la nuit) | `OpenHerds._settle`, la toute première fois | 126 à 186 ms par image, machine seule | `perf/chauffe` (`dir-creatures`) |
-| Une bête apparaît en train de brouter | `Creature.feed_spot` cherche avant que le pont ne soit branché sur le corps (`Rig._hire`, au premier `advance`) : calcul GDScript, des dizaines de fois plus lent | le plus souvent 1 à 14 ms ; pires **44 ms (67 essais, toundra)** et **67 ms (55 essais, plaine)** | spec 051 : une image d'attente ; essai dans ma copie : pire 43 → 2,8 ms et 57 → 0,9 ms |
+| Une bête apparaît en train de brouter | `Creature.feed_spot` cherche avant que le pont ne soit branché sur le corps (`Rig._hire`, au premier `advance`) : calcul GDScript, des dizaines de fois plus lent | le plus souvent 1 à 14 ms ; pires **44 ms (67 essais, toundra)** et **67 ms (55 essais, plaine)** | **corrigé**, spec 051 : une image d'attente ; pire 43 → 3,0 ms (toundra) et 57 → 0,6 ms (plaine) |
 | Première bête de chaque espèce suivante | `_settle` | 10 à 50 ms, les ailées le plus | `perf/chauffe` n'en couvre que la toute première |
 | Isolées, une fois sur plusieurs passages : 157 ms à 100 m, 180 ms à 172 m (forêt), 328 ms à 26 m (plaine) | **inconnu** : pas revues sous la sonde | | à reprendre |
 

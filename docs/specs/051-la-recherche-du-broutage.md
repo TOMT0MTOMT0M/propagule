@@ -1,6 +1,6 @@
 # 051 — La recherche du broutage ne tient plus l'image
 
-Direction : `dir-technique`. Écrite puis corrigée le 01/01/2027, avant le code du jeu. Ordre du producteur : le code attend l'entrée des bêtes (`dir-creatures`), puis la spec 048 (`dir-monde`), qui touchent les mêmes fichiers.
+Direction : `dir-technique`. Écrite, corrigée et codée le 01/01/2027.
 
 ## But
 
@@ -21,14 +21,18 @@ Une bête qui apparaît en train de brouter ne fige plus l'image. Le joueur ne v
 
 La touffe choisie peut différer de quelques millimètres de celle d'avant, puisque les deux calculs arrondissent autrement ; elle est tirée au hasard (`randf_range`) dans tous les cas.
 
-## Essai déjà fait, dans une copie de mesure
+## Fait le 01/01/2027, prouvé avant la ronde
 
-Toundra et plaine, 110 m en marche, un passage avant et un après. Patch : `out/essaim/dir-technique/herbe-0101/broutage-essai.patch`.
-
-| | Recherches en GDScript | Pire recherche | Somme des recherches |
+| | Recherches hors du Rust | Pire recherche | Somme des recherches |
 |---|---|---|---|
-| Toundra | 20 sur 42 → **0 sur 39** | 43,0 → **2,8 ms** | 172 → 13 ms |
-| Plaine | 18 sur 26 → **0 sur 29** | 57,0 → **0,9 ms** | 109 → 6 ms |
+| Toundra, 110 m | 20 sur 42 → **0 sur 38** | 43,0 → **3,0 ms** | 172 → 16 ms |
+| Plaine, 110 m | 18 sur 26 → **0 sur 27** | 57,0 → **0,6 ms** | 109 → 4 ms |
+
+- Un passage avant, un après, machine non réservée.
+- **Le geste** : huit espèces posées en broutant, relevé des yeux à chaque image. Même mouvement, une image plus tard ; écart de 0,2 cm au plus après l'image 10. `juge` : ACCEPTÉ, 9/10 ; quatre espèces vues de près, quatre jugées sur les relevés.
+- **Règle 2** : `--rig=gdscript`, 35 recherches, les bêtes broutent.
+- Outils : `sonde.sh`, `film.sh` et `_broute_film.*`, dans `out/essaim/dir-technique/herbe-0101/`.
+- Reste : la sonde refaite sur l'état réuni avec les têtes neuves, puis la ronde.
 
 ## Hors périmètre
 
@@ -36,7 +40,7 @@ La pose d'une bête neuve (`perf/chauffe`), le repas du joueur, la spec 048, le 
 
 ## Fichiers
 
-`godot/world/open_herds.gd` (`_graze`), `godot/locomotion/rig.gd` (une lecture publique de `_hiring`).
+`godot/world/open_herds.gd` (`_graze`), `godot/locomotion/rig.gd` (`is_unhired`).
 
 ## Preuves de fin
 

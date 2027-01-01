@@ -497,6 +497,12 @@ func setup(body: Plan, motor: Motor, world: PhysicsDirectSpaceState3D) -> void:
 	_hiring = wants_rust()
 
 
+## Vrai tant que le corps n'a pas calculé sa première image : on ne sait pas encore si le pont le prend,
+## et `foresee` passerait par le calcul d'ici, des dizaines de fois plus lent.
+func is_unhired() -> bool:
+	return _hiring
+
+
 ## Confie la pose au pont, si le corps s'y prête. Décidé après la première image calculée ici :
 ## c'est elle qui dit si la rive a dû rapiécer des os oubliés (`orphan_drive.gd`). Restent ici :
 ## un corps dont le mouvement ne vient pas de `CreatureBody` (chasseur que la règle place
