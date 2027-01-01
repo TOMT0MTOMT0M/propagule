@@ -2,6 +2,23 @@
 
 Session `dir-creatures`. Périmètre : `godot/locomotion/**`, `godot/creature/**`, `godot/flight/**`, `crates/creature_core/**`, `crates/creature_mesh/**`. Tenu à jour à chaque lot ; une session coupée repart d'ici.
 
+## Pause du 1/01, 18 h, à la demande de Tom : où chaque lot s'arrête
+
+**Rien ne repart avant le message de reprise du Producteur.** Aucun de ces lots n'est entré dans le jeu. Tout est commité dans sa copie, jamais sur la branche de travail. Détail et consignes : `out/essaim/dir-creatures/allure/L1b-NOTES.md`, à la fin. Ce tableau passe avant celui d'en dessous.
+
+| Lot | Dernier numéro | Où il s'arrête | Première chose à la reprise |
+|---|---|---|---|
+| **Tête de l'Éventail** (spec 047), avec l'onglet de `dir-jeu` | `a9439ca7` sur `allure/crane`, DLL `allure/crane/dll/a9439ca7.dll` | oui sous conditions de `dir-son`. `creature_mesh` et clippy verts ; les cinq autres crates, `FURKEYS`, `FILS` et `HEADLESS-CHECK` pas rejoués ; deux images dues. En fenêtre, `gape` reste figé à la sortie : cause supposée, pas prouvée (le semis du duvet et `_close` s'attendent), peut-être déjà dans le jeu | `allure/crane/REPRISE.md` : le petit banc de blocage, le correctif à part, puis `final.sh` ; ensuite `dir-jeu` (`trame/fusion`) fait photos et juge |
+| **Carcasse entamée** (spec 054), plaies | `f94af366` sur `carcasse/e0` | plaie et gestes acceptés au banc par le `juge`. La carcasse vidée (F2) n'est pas finie : éteinte, limite écrite dans `creatures-mort.md` | `allure/carcasse/entree.sh` sur ce numéro exact (`BITES`, `FILS`, monde ouvert), copie autorisée par `dir-technique` ; puis `dir-son`, départ `75721404` |
+| Carcasse, le geste qui mord, tire et avale (E5) | `567b1813` sur `carcasse/e0` | écrit, **jamais lancé**. Se branche après l'entrée de la règle et du pont de `dir-jeu`, sans attendre la marche | `allure/l4a/e5.sh a --meals=15:31`, puis `slab:7` et `46:40` |
+| Petits corps ronds couchés, et coude en broutant | `69074694` et `36117f4d` sur `carcasse/e0` | pose : 9 corps, 0 défaut sur le vrai code, 149 corps sur 160 inchangés, chute de justesse (0,098 pour 0,10), 6,7 ms une fois à la mort, sans la peau. Broutage : **jamais compilé dans sa forme finale**. Pas une image | `allure/carcasse/mesure-pose/` : coût sur la peau et fautes avant et après ; puis essais sur les fichiers commités, clippy, DLL, images |
+| **Poitrail** (spec 045, règle 28) | `c9b41d78` sur `allure/poitrail` ; dernier essayé `aee4da49` | refusé par `dir-son` à 17 h 15 : la carène file sous le cou des bêtes à cou bas. Correction écrite, **jamais compilée**. Crânes : rouge sur la chair du matin (11 ratés), aucun verdict sur la chair finale. Échasses, +8,1 % de triangles, accepté | ôter `allure/l6/passage/PAUSE`, puis `bash carene.sh figee carene1` dans `allure/l6/` |
+| **Marche** (décisions 325 et 326) | `dbe6ce8f` sur `allure/marche`, puis `7a735e90` sur `allure/marche-suite` ; dernier prouvé et filmé `9a0a80fa` | pattes arrière réglées en jeu sur six prises. **Choix de Tom, 1/01 : pied avant à 12 cm au trot, comme avant** ; remis, **jamais compilé**. Poignet à 124° et non 136 : l'ancien chiffre suivait un appui raté. S31 trop pressée en montée, plafonnée à 15 % au-dessus d'Alexander, pas prouvé. S37 en descente pas reprise. Entre après les plaies | prouver `dbe6ce8f` seul, DLL propre, puis `dir-monde` filme S03 et S31 au trot |
+| **Oreilles** | `64c1823c` sur `allure/oreilles-pose` | essais verts et planche acceptée, oui de `dir-son` ; **jamais vues en jeu** | réunir l'Éventail définitif, suite entière, images en fenêtre |
+| **Ours** | `b880e924` sur `allure/ours-oreilles` | deux essais rouges (creux du front, cinq ours sans un repère) ; œil à 7 % **jamais compilé** | `allure/l4a/variantes.sh`, puis `ours.sh essais` et la planche |
+
+Ordre d'entrée : Éventail et onglet, poitrail dès qu'il est bon, plaies, oreilles, ours, marche. `dir-technique` demande avant chaque entrée le oui de `dir-son` sur le numéro définitif.
+
 ## Allure des bêtes (depuis le 31/12, décisions 293, 294, 296) : priorité du moment
 
 [Spec 045](../specs/045-allure-des-betes.md). Dossier : `out/essaim/dir-creatures/allure/`.
