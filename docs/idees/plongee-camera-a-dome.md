@@ -169,7 +169,7 @@ La preuve d'aujourd'hui (`under_water_proof.gd`) contrôle la bascule d'un coup 
 4. Accepte-t-on que le corps mette une demi-seconde de plus à descendre, pour que l'œil et la tête passent l'eau ensemble ?
 5. Boire ou nager la tête au ras de l'eau : toujours en troisième personne (proposé ici) ?
 
-## 8. Réponses de Tom (01/01/2027, vers 14 h 10)
+## 8. Réponses de Tom (01/01/2027, vers 13 h 45)
 
 1. **Aux yeux tout le temps, sous l'eau.** « Ça gardera un côté un peu effrayant, vu qu'on aura des créatures marines. » Pas de touche pour reprendre la vue de derrière.
 2. **Le champ reste baissé pendant toute la plongée.**
