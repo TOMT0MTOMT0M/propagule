@@ -33,9 +33,13 @@
 | Lot | Numéro définitif | OUI de `dir-son`, sur quel numéro | Preuves sur la base du moment | Coût | DLL |
 |---|---|---|---|---|---|
 | Correction de la 048 | attendu avant 18 h 30, sinon retrait | | | à remesurer, 1 ms au plus | sans objet |
-| Tête de l'Éventail | attendu | | | sans objet | à poser |
+| Tête de l'Éventail, avec l'onglet de `dir-jeu` | attendu, sans doute après 18 h 30 | oui sous conditions ; il en faut un sur le numéro final | | sans objet | à poser |
 | Lac | attendu, pas avant 18 h | | | dire s'il touche la règle des troncs | à poser |
 | Poitrail | en correction (chair sous le cou) | | | triangles des 52 bêtes | à poser |
+
+**Après l'entrée de la tête** : `godot/creature/build/fur_keys_check.gd` (`FURKEYS: PASS`, sans fenêtre) s'ajoute aux preuves de `headless-check.sh`, avec dix minutes de délai (demande de `dir-son`).
+
+**À suivre, peut-être déjà dans le jeu** : un processus figé à la sortie, en fenêtre, vu par `dir-creatures` ; deux pistes, l'attente sans limite de `living_skin.gd`, `_close`, ou le cache de pipelines. Elle tranche.
 
 **Aucune ronde avant la correction de la 048** : relue après son entrée, elle laisse une bête cachée à moins de 80 m avancer et mordre sans être vue, et une bête arrêtée contre un tronc ne fait plus face au joueur. `dir-monde` corrige ; coût à remesurer (limite 1 ms, elle est à 0,99). Si la correction manque quand les autres lots sont prêts, la 048 sort avant la dernière ronde.
 
