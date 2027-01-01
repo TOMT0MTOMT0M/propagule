@@ -84,9 +84,9 @@ Lecture : la hauteur imposée par le niveau (`Stature::height`) raccourcit ou é
 25. **L'iris est brun, ambre, jaune ou noir**, la pupille assez grande pour que le blanc ne se voie pas. Une teinte vive est l'écart rare d'une bête sans poil. Une paupière fermée est un pli de peau, pas une fente de vis.
 26. **La cuisse sort du corps et s'amincit sans marche** jusqu'au genou ; aucun sillon entre tronc et croupe. **Un pied d'oiseau a des doigts.**
 27. **Un corps du joueur porte un organe voyant au plus** en grand ; les autres se réduisent ou se rangent là où un animal réel les porte. Ce que la cellule a donné reste, et reste choisi dans La Trame.
-28. **Le poitrail tient au tronc et à la patte.** Vu en marche le 1/01 : il pendait en coussin devant le corps, et l'épaule s'étirait quand la patte partait.
+28. **Le poitrail tient au tronc et à la patte.** Vu en marche le 1/01 : il pendait en coussin devant le corps, et l'épaule s'étirait quand la patte partait. Mesuré le même jour sur la bête haute : la boule est faite par le bout avant de l'omoplate et la base du cou, avec un vide dessous ; le tronc n'y est pour rien, et le muscle du poitrail pour peu.
     - **Forme** : il part du sternum, jamais de l'encolure, et rejoint le devant du bras ; creux au milieu, sans lèvre dessous. Il dépasse l'avant du tronc de 3 % de la profondeur de poitrine au plus [P] : c'est un choix, pas une mesure (le `courser` d'avant dépassait déjà).
-    - **Mouvement** : patte levée, au pas comme en course, la peau ne fait ni pli par-dessus la patte, ni lanière de l'épaule au coude.
+    - **Mouvement** : patte levée, au pas comme en course, la peau ne fait ni pli par-dessus la patte, ni lanière de l'épaule au coude. La pointe de l'épaule peut rester l'endroit le plus en avant, mais elle se fond dans le bras, sans vide dessous.
     - **Joueur** : ses corps suivent la même règle ; sa nage ne change pas sans accord.
 
 Tout est en entiers, sur le PRNG figé. `SPECIES_VERSION` monte à chaque lot qui change un corps. Une partie commencée garde ses espèces (184, 198) ; aucune migration.
@@ -101,7 +101,7 @@ Mains, queues et dents qui attrapent (297). Variantes radioactives. Arthropodes 
 |---|---|---|---|---|
 | L1 bâti, masse, refus | 1 à 8 | `creature_mesh` : `fauna.rs`, `fauna/breeds.rs`, `fauna/frame.rs`, `species.rs`, un fichier neuf pour le contrôle | `procgen-dev` | maintenant |
 | L1b cuisses, croupe, pieds d'oiseau | 26 | `fauna/frame.rs`, `feet.rs`, chair de la patte | `procgen-dev` | après L1 |
-| L1c poitrail, épaule, cuisse en mouvement | 26, 28 | `masses.rs`, `anatomy.rs`, `skin.rs`, `rig/tests/posed.rs` | l'agent de L6 | écrit le 1/01, relu, à corriger ; rien de compilé |
+| L1c poitrail, épaule, cuisse en mouvement | 26, 28 | `masses.rs`, `anatomy.rs`, `skin.rs`, `rig/tests/posed.rs` | l'agent de L6 | écrit, mesuré le 1/01 : le vide se comble, la boule reste ; trois essais rouges, omoplate à reprendre |
 | L2 un seul écart | 9 à 11 | les mêmes | `procgen-dev` | après L1b |
 | L3 corps du joueur | 19 à 21, 27 | `families.rs`, `heads.rs`, `trame.rs` | `procgen-dev` | avec L4 |
 | L4a forme des têtes | 16 | `heads.rs` | `procgen-dev` | maintenant, à côté de L1 |
@@ -120,7 +120,7 @@ Branchement : `standing_species`, que le monde ouvert appelle déjà. L1, L2 et 
 | 1 à 11 | `cargo test -p creature_mesh`, avec un essai par règle ; relevé `allure` refait sur les mêmes 40 mondes : 100 % des corps dans la règle 6, chasseurs sur sabots à 3 % au plus, règle 8 tenue, temps de tirage comparé |
 | 12 à 15 | un essai par couture (calibre, ceinture, deux parents) ; planche de chaque combinaison |
 | 16 à 21 | essais des repères du crâne ; ancienne recette relue à l'octet près ; `headless-check.sh --start=trame` |
-| 26, 28 | essai sur la peau posée, debout, au pas et en course : la chair d'avant (`34482608`) doit le faire tomber sur la bête haute ; même prise avant et après dans le monde ouvert (`allure/temoins-avant/`), et une espèce claire à long cou ; `motor.draft` de l'Éventail et des Échasses |
+| 26, 28 | relevé sur la peau posée, debout, au pas, au trot et en course, avant et après, **sans verdict** : aucune borne ne sépare la bête haute d'avant des corps sains ; la peau abîmée exprès (pli, lanière, coussin) doit s'y voir ; **c'est l'image qui tranche**, même prise avant et après dans le monde ouvert (`allure/temoins-avant/`), et une espèce claire à long cou ; `motor.draft` de l'Éventail et des Échasses |
 | 22, 23 | essai : la même faune dans deux ordres de voyage ; relevé des doublons par province |
 | Allure | **planche « après »** aux graines et au point de vue de la planche « avant » (monde ouvert, 1080p, « élevé »), jugée avec la grille de la note 1 § 5 : 14 sur 20 au moins, aucun zéro aux critères 1, 4, 5 et 7. Puis envoyée à Tom, avec un avis franc |
 | Relecture | trois `reviewer` de front pour chaque lot du générateur |
