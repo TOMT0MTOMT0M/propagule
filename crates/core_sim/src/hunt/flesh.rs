@@ -4,7 +4,7 @@
 //! Arithmétique seule, en entiers : ni horloge, ni corps vivant. La prise est dans [`super::grip`].
 //! Distances lues sur la peau au repos, dans le repère de [`creature_core::carrion`].
 
-use creature_core::carrion::{flank, BoneFlesh, FleshTable, Mouth, MouthShape, Spot};
+use creature_core::carrion::{self, flank, BoneFlesh, FleshTable, Mouth, MouthShape, Spot, Strip};
 use creature_core::carrion::{PLACES, SECTORS};
 use std::sync::Arc;
 
@@ -98,6 +98,8 @@ pub struct Mouthful {
     pub grip_no: u32,
     /// Chair de la table à cette place, corps intact.
     flesh_mm: u16,
+    /// Jusqu'où va sa lanière : ce que sa première prise pouvait tirer, et ce que la peau porte dans ce sens.
+    most_tear_mm: u16,
 }
 
 impl Mouthful {
@@ -394,53 +396,6 @@ fn spot_at(bone: &BoneFlesh, along_pm: i16, turn_pm: u16) -> &Spot {
     &bone.spots[place.unwrap_or(0)][sector as usize % SECTORS]
 }
 
-/// Ce point est-il sur de la peau, hors du sol ? Cherché entre les points de la table, sur les os dont un
-/// point est le plus proche.
-fn is_on_free_skin(table: &FleshTable, at: [i16; 3], side: usize) -> bool {
-    /// Os regardés de près, et nombre de fois où l'on réduit le pas de moitié.
-    const BONES: usize = 4;
-    const HALVES: u32 = 5;
-    let mut close: Vec<(i64, usize, usize, usize)> = Vec::new();
-    for (rank, bone) in table.bones.iter().enumerate() {
-        let spots = spots_of(bone).filter(|(.., spot)| spot.has_skin);
-        let best = spots.map(|(p, s, spot)| (square(between(spot.at_mm, at)), rank, p, s));
-        close.extend(best.min());
-    }
-    close.sort_unstable();
-    let found = close.into_iter().take(BONES).map(|(far, rank, p, s)| {
-        let bone = &table.bones[rank];
-        let mut best = (far, bone.along_of(p), turn_of(s));
-        let cell = (i32::from(bone.along_pm[1]) - i32::from(bone.along_pm[0])) / PLACES as i32;
-        for half in 1..=HALVES {
-            let (_, along, turn) = best;
-            for (da, dt) in AROUND {
-                let along = i32::from(along) + da * (cell >> half);
-                let along = along.clamp(bone.along_pm[0].into(), bone.along_pm[1].into()) as i16;
-                let turn = (i32::from(turn) + dt * (125 >> half)).rem_euclid(1_000) as u16;
-                if let Some(near) = bone.near(along, turn) {
-                    best = best.min((square(between(near.at_mm, at)), along, turn));
-                }
-            }
-        }
-        (best, rank)
-    });
-    found.min().is_some_and(|((far, along, turn), rank)| {
-        let bone = &table.bones[rank];
-        far <= slack(bone, along, turn) && !spot_at(bone, along, turn).grounded[side]
-    })
-}
-
-const AROUND: [(i32, i32); 8] = [
-    (-1, -1),
-    (-1, 0),
-    (-1, 1),
-    (0, -1),
-    (0, 1),
-    (1, -1),
-    (1, 0),
-    (1, 1),
-];
-
 /// Les 40 points d'un os, dans l'ordre : place, secteur.
 fn spots_of(bone: &BoneFlesh) -> impl Iterator<Item = (usize, usize, &Spot)> {
     let rows = bone.spots.iter().enumerate();
@@ -693,31 +648,92 @@ impl Flesh {
         Some(Place { way, ..place })
     }
 
-    /// Les bornes de ce creux, mordu par une mâchoire et une longueur de gueule.
-    fn bounds(&self, bite: &Mouthful, jaw: u16, long: u16) -> Option<Bounds> {
-        let (table, bone) = (self.table()?, self.bone(bite.place.bone)?);
-        let room = Room::of(bone, &bite.place);
-        let jaw = i64::from(jaw.max(bite.wide_mm));
-        let long = i64::from(long.max(bite.long_mm));
-        let print = i64::from(bite.long_mm);
-        let most = strip_mm(bite, bite.mouth, [jaw, long]);
-        let at = bite.place.at_mm.map(i64::from);
-        let way = bite.place.way.map(i64::from);
-        let end = |far: i64| std::array::from_fn(|i| (at[i] - way[i] * far / 127) as i16);
-        // Par quarts, tant que son bout tient sur de la peau qui ne touche pas le sol.
-        let quarters = (1..=4).map(|q| most * q / 4);
-        let tear = quarters
-            .take_while(|tear| is_on_free_skin(table, end(print / 2 + tear), self.side))
-            .last();
+    /// L'empreinte que pose cette gueule ici, bornée par l'os (règle 5), au creux que donne l'ouverture, sans
+    /// lanière ni numéro de prise. **Le seul endroit qui la mesure** : la prise la dit, la bouchée neuve et la
+    /// marque la laissent, les grammes la pèsent.
+    pub(super) fn print(&self, place: &Place, mouth: &Mouth) -> Option<Mouthful> {
+        let room = Room::of(self.bone(place.bone)?, place);
+        let [wide, long] = room.print(mouth);
+        Some(Mouthful {
+            place: *place,
+            wide_mm: wide as u16,
+            long_mm: long as u16,
+            tear_mm: 0,
+            deep_mm: room.flesh_mm.min(mouth.gape_mm.into()) as u16,
+            mouth: mouth.shape,
+            layer: Layer::Skin,
+            grip_no: 0,
+            flesh_mm: room.flesh_mm as u16,
+            most_tear_mm: 0,
+        })
+    }
+
+    /// Le sens où la tête tire de cette empreinte neuve une lanière de `tear_mm`, et ce que la peau en porte.
+    /// Une à deux millisecondes : jamais pendant la recherche d'une place. Rien sans lanière voulue.
+    fn strip(&self, print: &Mouthful, tear_mm: u16) -> Option<Strip> {
+        let table = self.table().filter(|_| tear_mm > 0)?;
+        let grip = carrion::Grip {
+            bone: print.place.bone.into(),
+            at_mm: print.place.at_mm,
+            way: print.place.way,
+            long_mm: print.long_mm,
+            tear_mm,
+        };
+        Some(table.strip(grip, if self.side == 0 { -1 } else { 1 }))
+    }
+
+    /// Cette place, une fois choisie : sur de la peau neuve, la tête cède vers l'os, de 40° au plus, pour que sa
+    /// lanière tienne sur le corps. Dans un creux ouvert, la gueule garde son sens, et le creux le sien. Le sens
+    /// rendu est à plat comme celui de [`Flesh::checked`], qui n'y change donc plus rien.
+    pub(super) fn yielded(&self, place: Place, mouth: &Mouth) -> Place {
+        if self.under(place.at_mm, |_| false).is_some() {
+            return place;
+        }
+        let print = self.print(&place, mouth);
+        let strip = print.and_then(|print| self.strip(&print, wanted_mm(&print, mouth)));
+        let (Some(strip), Some(bone)) = (strip, self.bone(place.bone)) else {
+            return place;
+        };
+        let way = strip.way.map(i64::from);
+        let way = flat(bone, place.along_pm, place.turn_pm, place.at_mm, way);
+        Place { way, ..place }
+    }
+
+    /// La lanière que la peau porte dans le sens de cette empreinte neuve, sans plus tourner : la tête a déjà
+    /// cédé, et elle tire. La table, elle, peut vouloir tourner encore, et ne dit alors pas ce que porte ce
+    /// sens-ci : on lui en demande moins, par moitiés, et l'on garde la plus longue qu'elle laisse droite.
+    fn torn_mm(&self, print: &Mouthful, mouth: &Mouth) -> u16 {
+        /// À un huitième près.
+        const HALVES: u32 = 3;
+        let Some(first) = self.strip(print, wanted_mm(print, mouth)) else {
+            return 0;
+        };
+        if first.way == print.place.way {
+            return first.tear_mm;
+        }
+        let (mut low, mut high) = (0, first.tear_mm);
+        for _ in 0..HALVES {
+            let half = low + (high - low) / 2;
+            match self.strip(print, half) {
+                Some(strip) if strip.way == print.place.way => low = strip.tear_mm.max(low),
+                _ => high = half,
+            }
+        }
+        low
+    }
+
+    /// Les bornes de ce creux, mordu par une mâchoire de `jaw`. Sa lanière garde celle de sa première prise.
+    fn bounds(&self, bite: &Mouthful, jaw: u16) -> Option<Bounds> {
+        let room = Room::of(self.bone(bite.place.bone)?, &bite.place);
         Some(Bounds {
             deep: room.flesh_mm,
-            tear: tear.unwrap_or(0),
-            wide: room.widest(jaw),
+            tear: bite.most_tear_mm.into(),
+            wide: room.widest(jaw.max(bite.wide_mm).into()),
         })
     }
 
     fn is_full(&self, bite: &Mouthful, mouth: &Mouth) -> bool {
-        self.bounds(bite, mouth.jaw_mm, mouth.mouth_mm)
+        self.bounds(bite, mouth.jaw_mm)
             .is_none_or(|to| to.are_met(bite))
     }
 
@@ -761,13 +777,10 @@ impl Flesh {
         (skin + u8::from(slight)).min(MOST_TUGS)
     }
 
-    /// Le facteur de cette bouche à cette place, corps intact, en millièmes.
-    pub(super) fn factor_pm(&self, place: &Place, mouth: &Mouth, mass_g: u64) -> u64 {
-        let Some(bone) = self.bone(place.bone) else {
-            return FACTOR_PM[0];
-        };
-        let print = print_of(&Room::of(bone, place), place, mouth, 0);
-        factor_pm(print.mm3(), mass_g)
+    /// De la peau quelque part : une gueule y trouve toujours une place.
+    pub(super) fn has_skin(&self) -> bool {
+        let bones = self.table().into_iter().flat_map(|table| &table.bones);
+        bones.flat_map(spots_of).any(|(.., spot)| spot.has_skin)
     }
 
     /// La place que la gueule peut prendre, la plus proche de celle-ci (annexe, § 3, point 1).
@@ -898,7 +911,7 @@ impl Flesh {
         let rank = match under {
             Some(rank) => {
                 let mut bite = self.mouthfuls[rank];
-                let to = self.bounds(&bite, mouth.jaw_mm, mouth.mouth_mm)?;
+                let to = self.bounds(&bite, mouth.jaw_mm)?;
                 grow(&mut bite, mm3, &to, AGAIN);
                 if bite != self.mouthfuls[rank] {
                     bite.grip_no = grip_no;
@@ -925,16 +938,17 @@ impl Flesh {
 
     /// Une bouchée neuve ; rien s'il n'y a pas de chair sous la peau.
     fn fresh(&self, place: &Place, mouth: &Mouth, mm3: u64, grip_no: u32) -> Option<Mouthful> {
-        let room = Room::of(self.bone(place.bone)?, place);
-        let mut bite = print_of(&room, place, mouth, grip_no);
+        let mut bite = self.print(place, mouth)?;
         if bite.deep_mm == 0 || mm3 == 0 {
             return None;
         }
+        bite.grip_no = grip_no;
+        bite.most_tear_mm = self.torn_mm(&bite, mouth);
         if bite.mm3() > mm3 {
             let whole = u64::from(bite.deep_mm);
             bite.deep_mm = (whole * mm3 / bite.mm3()).max(1) as u16;
         } else {
-            let to = self.bounds(&bite, mouth.jaw_mm, mouth.mouth_mm)?;
+            let to = self.bounds(&bite, mouth.jaw_mm)?;
             let add = mm3 - bite.mm3();
             grow(&mut bite, add, &to, FRESH);
         }
@@ -983,7 +997,7 @@ impl Flesh {
         } else {
             (one, two)
         };
-        if let Some(to) = self.bounds(&heavy, light.wide_mm, light.long_mm) {
+        if let Some(to) = self.bounds(&heavy, light.wide_mm) {
             grow(&mut heavy, light.mm3(), &to, AGAIN);
         }
         heavy.grip_no = one.grip_no.max(two.grip_no);
@@ -996,10 +1010,12 @@ impl Flesh {
         if self.mouthfuls.len() >= MOST_MOUTHFULS {
             return None;
         }
-        let room = Room::of(self.bone(place.bone)?, place);
-        let mut bite = print_of(&room, place, mouth, grip_no);
-        bite.deep_mm = 0;
-        self.mouthfuls.push(bite);
+        let print = self.print(place, mouth)?;
+        self.mouthfuls.push(Mouthful {
+            deep_mm: 0,
+            grip_no,
+            ..print
+        });
         Some((self.mouthfuls.len() - 1) as u8)
     }
 }
@@ -1015,20 +1031,10 @@ fn strip_mm(bite: &Mouthful, shape: MouthShape, [jaw, long]: [i64; 2]) -> i64 {
     (whole - long.min(bite.long_mm.into())).max(0)
 }
 
-/// L'empreinte seule, au creux que donne l'ouverture.
-fn print_of(room: &Room, place: &Place, mouth: &Mouth, grip_no: u32) -> Mouthful {
-    let [wide, long] = room.print(mouth);
-    Mouthful {
-        place: *place,
-        wide_mm: wide as u16,
-        long_mm: long as u16,
-        tear_mm: 0,
-        deep_mm: room.flesh_mm.min(mouth.gape_mm.into()) as u16,
-        mouth: mouth.shape,
-        layer: Layer::Skin,
-        grip_no,
-        flesh_mm: room.flesh_mm as u16,
-    }
+/// Celle que cette gueule voudrait tirer de sa propre empreinte, neuve, avant que la peau la borne.
+fn wanted_mm(print: &Mouthful, mouth: &Mouth) -> u16 {
+    let own = [mouth.jaw_mm, mouth.mouth_mm].map(i64::from);
+    strip_mm(print, mouth.shape, own).min(u16::MAX.into()) as u16
 }
 
 /// Le facteur d'une empreinte de ce volume, pour un mangeur de cette masse, en millièmes : rapporté à la
@@ -1103,6 +1109,7 @@ mod tests {
             layer: Layer::Flesh,
             grip_no: 1,
             flesh_mm: 76,
+            most_tear_mm: 0,
         }
     }
 

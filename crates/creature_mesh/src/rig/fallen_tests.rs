@@ -546,3 +546,82 @@ fn a_new_origin_carries_the_carcass() {
         }
     }
 }
+
+/// Un petit corps rond à pattes courtes est mort, pas accroupi : le dos n'est plus en l'air, la tête repose, les
+/// pattes du dessous sont au sol et celles du dessus tombent en travers.
+#[test]
+fn a_squat_body_rolls_off_its_edge() {
+    let own = Reference::ORDINARY;
+    let mut seen = 0;
+    let mut wrong = Vec::new();
+    for (breed, seed) in ["tatou", "wallower", "burrower"]
+        .iter()
+        .flat_map(|b| (0..12).map(move |s| (*b, s)))
+    {
+        let climate = Climate::draw(Habitat::Savanna, &mut SplitMix64::new(seed));
+        let Some(species) = species_of(breed, seed, None, climate, 0, &own) else {
+            continue;
+        };
+        let plan = BodyPlan::read(&species.recipe, &Skeleton::of(&species.recipe)).unwrap();
+        // Ce que la patte doit contourner, et ce qu'elle mesure. Un peu au-dessus du seuil de `fallen.rs`.
+        let long = |leg: &super::Leg| -> f64 {
+            let free = leg.bones.iter().skip_while(|i| **i != leg.upper);
+            free.map(|i| plan.bones[*i].length).sum()
+        };
+        let round = plan.legs.iter().any(|leg| {
+            let trunk = &plan.bones[leg.trunk];
+            let aside = f64::from(plan.bones[leg.upper].head.x.abs());
+            trunk.radius_head.max(trunk.radius_tail) + aside > 0.80 * long(leg)
+        });
+        if !round || Bed::of(&plan) != Bed::Flank {
+            continue;
+        }
+        seen += 1;
+        let flesh = Flesh::bare(&plan);
+        for (slope, heading) in [(0.0, 0.0), (15.0, 1.57), (15.0, -1.57)] {
+            for side in [-1.0, 1.0] {
+                let rest = Rest {
+                    at: Vec3::ZERO,
+                    heading,
+                    side,
+                    seed,
+                };
+                let hill = hill(slope);
+                let laid = hill.lay(&plan, &flesh, &rest);
+                let up = Vec3::new(0.0, 1.0, hill.tan).normalize();
+                let gap = |i: usize, t: f32| {
+                    let bone = &plan.bones[i];
+                    let at = laid.pose[i].origin + laid.turned[i] * (bone.tail - bone.head) * t;
+                    (at.y - hill.height(at)) * up.y - (flesh[i].thick + flesh[i].taper * t)
+                };
+                let mut say = |what: String| {
+                    wrong.push(format!("{breed} {seed} slope {slope} side {side}: {what}"));
+                };
+                let back = angle_between(laid.turned[plan.trunk[0]].y_axis, up).to_degrees();
+                if back < 105.0 {
+                    say(format!("its back is up, {back:.0} degrees"));
+                }
+                let skull = flesh[plan.head];
+                let thick = 2.0 * skull.thick.max(skull.thick + skull.taper);
+                let (nape, nose) = (gap(plan.head, 0.0), gap(plan.head, 1.0));
+                if nape.max(nose) > thick {
+                    say(format!(
+                        "its head hangs, nape {nape:.2} m, nose {nose:.2} m"
+                    ));
+                }
+                for leg in plan.legs.iter().filter(|leg| leg.side * side < 0.0) {
+                    let foot = f64::from(gap(leg.paw, 1.0)) / long(leg);
+                    if foot > 0.15 {
+                        say(format!("a lower foot is {foot:.2} leg up"));
+                    }
+                }
+                if laid.loose > 0 {
+                    say(format!("{} limbs hang", laid.loose));
+                }
+            }
+        }
+    }
+    println!("FALLEN: {seen} squat bodies, {} faults", wrong.len());
+    assert!(seen >= 6, "only {seen} squat bodies");
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}

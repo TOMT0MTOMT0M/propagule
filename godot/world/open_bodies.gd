@@ -192,7 +192,7 @@ func part(
 	most_crossing = 0
 	most_crossed = -1.0
 	let_go(hero)
-	if guests.is_empty() or delta <= 0.0:
+	if delta <= 0.0:
 		return
 	_places.clear()
 	_shapes.clear()
@@ -206,8 +206,9 @@ func part(
 			beside = _wall_by(guest, delta)
 		guest.slide = _tell(id, guest.body, guest.frame, FIXED if still else 0, beside, delta)
 	_hero_slide = _tell(HERO, hero, _frame_of(hero), signs, wall, delta)
+	# Seul aussi, le joueur se dit : c'est sur ce corps que la règle lit sa morsure et sa prise.
 	var told: PackedFloat32Array = sim.call("part", delta, _places, _shapes)
-	if told.is_empty():
+	if told.is_empty() or guests.is_empty():
 		return
 	var k := 0
 	for id: int in guests:

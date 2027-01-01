@@ -127,7 +127,6 @@ Aucun n'est dans le jeu. Tout est commité sur sa branche, rien n'est supprimé.
 |---|---|---|---|
 | 1 | **Poitrail, épaule et cuisse** (spec 045, règle 28) | `allure/poitrail`, `c9b41d78` (dernier essayé : `aee4da49`) | la carène passait sous le cou des bêtes à cou bas ; correction écrite, jamais compilée. L'essai des crânes était rouge le matin du 1er sur l'ancienne chair (11 ratés), jamais rejoué sur la nouvelle. Jamais vu en jeu. Première commande : `l6/carene.sh figee carene1` |
 | 1 | **Oreilles** | `allure/oreilles-pose`, `64c1823c` | essais et planche bons le 1er janvier, jamais vues en jeu. À réunir avec la tête de l'Éventail, qui touche cinq des mêmes fichiers (`heads.rs`, `creature.rs` du pont, `living_skin.gd`, `down.gdshader`, `creature.gd`), puis les trois contrôles |
-| 1 | **Petits corps ronds couchés** : le ventre ne reste plus en l'air | `carcasse/e0`, `69074694` | 9 corps sans défaut, 149 sur 160 inchangés, avant commit ; à rejouer sur le commit, puis images (1-51, tatou 9, la chute). Le plus près d'entrer |
 | 2 | **Coude en broutant** | `carcasse/e0`, `36117f4d` | forme finale jamais compilée ; aucune image. Trois corps du joueur à longues pattes mangent encore coude fermé (26 à 39°) |
 | 2 | **Tête des ours** | `allure/ours-oreilles`, `b880e924`, posé sur les oreilles | deux essais rouges (creux du front 0,081 à 0,097 pour 0,080 ; cinq ours sans un repère) ; œil à 7 % jamais compilé |
 | 2 | **Marche, suite** : pas de S31 en montée, patte avant qui se repose à l'arrêt | `allure/marche-suite`, `7a735e90` | jamais compilé ; S37 en descente pas commencée. La marche elle-même est dans `jet/marche` |
@@ -200,6 +199,7 @@ Multijoueur entre amis (décisions 211 à 213). Les cinq directions n'y prennent
 | 2 | **[PRÉALABLE]** Socle : lien, hôte et invités en processus séparés, rencontre (M1 à M3) | 🟧 | essais Rust lancés à 2 h 10 ; `NET-AMIS` de bout en bout, relecture, commit avec la spec 038 | |
 | 2 | Le corps d'un ami dans le monde ouvert (M4) | ⬜ | premier pas visible ; une visite n'écrit rien | M1 à M3 |
 | 2 | Écran « Héberger, Rejoindre » (M5) | ⬜ | tout | M4 |
+| 2 | Manger une carcasse à plusieurs | ⬜ | le pont (`godot_bridge/src/herds/feast.rs`, `Feast`) ne garde que la prise d'un joueur, l'hôte | M4 |
 | 2 | Transport Steam, salon entre amis (M7) | ⬜ | derrière l'option `steam`, éteinte par défaut | P18 |
 | 3 | Bêtes, coups et sauvegarde partagés | ⬜ | une spec et un ADR ; 58 appels directs à sortir | P3, P4, E7-1b |
 | 2 | Second temps du débranchement de la rive | ⬜ | déménager ce que le monde ouvert lui emprunte, puis supprimer | choix 10 de Tom |
