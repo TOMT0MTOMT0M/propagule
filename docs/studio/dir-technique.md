@@ -28,11 +28,11 @@
 | Les bêtes contournent les troncs (spec 048) | `5256fadc`, `64cdb9ae` (tête `9a36527f`) | **à corriger avant toute ronde** (voir dessous) |
 | Lac, herbe, carcasse (D1, C, D2, F1), poitrail, tête de l'Éventail, oreilles, marche | pas entrés | |
 
-**PAUSE demandée par Tom le 01/01 à 17 h 57, jusqu'à son mot.** Aucune ronde, aucune entrée. À 17 h 59 : plus aucun Godot, `cargo` ni `rustc`, files vides, drapeau `out/studio/TOM-JOUE` posé.
+**PAUSE demandée par Tom le 01/01 à 17 h 57, jusqu'à son mot.** Aucune ronde, aucune entrée. À 17 h 59 : plus aucun Godot, `cargo` ni `rustc`, files vides. Le drapeau `TOM-JOUE` est retiré depuis pour la seule carte du producteur (exception de Tom) : **ce n'est pas la reprise**, elle viendra d'un message du producteur, en toutes lettres.
 
 - **Version jouable** : `565132aa`, inchangée. La DLL de l'arbre principal est la même (`07f2d76bb09d`), et aucun Rust n'a bougé depuis.
 - **Entré depuis, côté jeu** : la 048 seule (`5256fadc`, `64cdb9ae`), avec ses deux défauts connus. Le reste n'est que documents.
-- **Première chose à la reprise** : une fois le drapeau retiré et le PC au calme, mesurer la 048 tour à tour : `bash out/essaim/dir-technique/bois-0101/paires.sh /t/propagule /t/propagule/out/essaim/dir-monde/troupeaux-bois/eau/tree` (six minutes). À 1 ms ou moins, `dir-monde` entre `7fdcb3dc` ; au-dessus, elle retire la 048 et la rallège (`048b/allege/1-longueur.patch`, écrit, pas posé).
+- **Première chose à la reprise** : après ce message de reprise, le PC au calme, mesurer la 048 tour à tour : `bash out/essaim/dir-technique/bois-0101/paires.sh /t/propagule /t/propagule/out/essaim/dir-monde/troupeaux-bois/eau/tree` (six minutes). À 1 ms ou moins, `dir-monde` entre `7fdcb3dc` ; au-dessus, elle retire la 048 et la rallège (`048b/allege/1-longueur.patch`, écrit, pas posé).
 - **Ce qu'on sait déjà de ce coût, mesuré sur un PC occupé** : `7fdcb3dc` +1,17 ms au milieu de douze blocs, puis +1,03 sur quatre ; l'ancienne version, juste avant, +1,47 sur quatre. Rien ne montre que la correction coûte plus cher, rien ne prouve qu'elle tient la limite.
 - **Ordre ensuite** : 048 corrigée ou retirée ; puis, le premier prêt d'abord, plaies de la carcasse (verdict à prendre sur `f94af366`, dans une copie de `godot/` seul, accordée), tête de l'Éventail avec l'onglet de `dir-jeu`, lac, poitrail ; oreilles après la tête ; la marche en dernier. Une ronde dès que la 048 est réglée et qu'un autre lot est entré, puis la dernière, qui pose la version à essayer.
 
