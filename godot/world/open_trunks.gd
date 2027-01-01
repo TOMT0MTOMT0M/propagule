@@ -89,6 +89,8 @@ var from_list := 0
 var from_woods := 0
 ## Recherches d'un long tronc (`_plan`). Pour la mesure.
 var planned := 0
+## Recherches d'une place libre (`clear_place`). Pour la preuve.
+var sought := 0
 ## Le gîte (`place`, `mouth`), s'il y en a un.
 var den: Node3D
 
@@ -171,11 +173,15 @@ func lead(body: Creature, delta: float, rushing := false, prey := Vector2.INF) -
 		_go_round(body, delta, prey)
 	elif _rounds.has(body):
 		_rounds.erase(body)
+	var wish := body.wish
 	var skips := _is_free(body, delta)
 	spent += Time.get_ticks_usec() - began
 	if not skips:
 		# Les petits pas du repas et d'une poussée (`Creature._feed_walk`) repartent de cette place.
 		motor.position = guide(body, delta, true).start
+		if body.wish_speed <= 0.0:
+			# À l'arrêt, son cap dit qui elle regarde, pas où elle va : elle ne longe rien.
+			body.wish = wish
 	_beside_of = null
 	_for_beast = false
 
@@ -233,6 +239,8 @@ func _go_round(body: Creature, delta: float, prey: Vector2) -> void:
 		if not _take_end(turn, at, goal, walk.girth + CLEAR):
 			turn.wait = AFRESH
 			return
+		# Le côté pris contre le bois était celui du bout qu'elle laisse.
+		walk.hand_left = 0.0
 		mark = turn.near
 	body.wish = at.direction_to(mark)
 
@@ -309,7 +317,10 @@ func _plan(turn: Round, walk: Walk, body: Creature, prey: Vector2) -> void:
 	turn.axis = first.axis
 	turn.ends = ends
 	turn.thick = first.half.y
-	_take_end(turn, at, prey if prey.is_finite() else at + way * (far + 3.0), walk.girth + CLEAR)
+	if _take_end(
+		turn, at, prey if prey.is_finite() else at + way * (far + 3.0), walk.girth + CLEAR
+	):
+		walk.hand_left = 0.0
 
 
 ## Vise le bout de ce tronc qui allonge le moins sa course, hors ceux qu'elle a laissés ; faux s'il
@@ -404,6 +415,7 @@ func _look_around(walk: Walk, body: Creature, at: Vector2) -> void:
 ## couché, même bas. Lue dans les bois eux-mêmes : elle peut apparaître loin de ceux qui sont rangés
 ## ici. `INF` : aucune à moins de `SEEK`.
 func clear_place(body: Creature, at: Vector2, heading: float) -> Vector2:
+	sought += 1
 	var walk := walk_of(body)
 	var ahead := Vector2(sin(heading), cos(heading))
 	var reach := SEEK + maxf(walk.snout, -walk.rump) + walk.girth + 2.0

@@ -115,6 +115,23 @@ Première vague de la proposition : lignes marquées V1. Deux files au plus, les
 | 3 | Aurore, étoiles filantes, orages dans le monde ouvert | ⬜ | existent sur la rive | P13 |
 | 3 | Départ du film (M5), génération (M6) | 🟧 | jamais lancés ; à reporter sur la branche | P2 pour M6 |
 | 3 | Tri de l'herbe (spec 029) | 🟧 | sept mesures dues | P17 |
+| 1 | **Carrés d'herbe qui sautent en marchant** (`jet/herbe-carres`, `05d5aaca`) | 🟧 | **verdict du 1/01 : entre tel quel**, dès que la machine est libre : lecture par Godot et ouverture du monde à passer sur la branche du jour. Images de prairie regardées, plus un carré visible. Jamais vus : neige, joncs et roseaux ; +4,4 % de triangles en « élevé », environ 6 % en « moyen » | la place de Tom |
+| 2 | Troupeaux et bois, suite (spec 048, lot 2) : au-delà de 20 à 24 m du joueur, les bêtes traversent encore les troncs ; de près, les pattes y entrent encore (15 à 30 cm) | ⬜ | rien d'écrit ; pistes dans la spec 048 | la morsure finie |
+| 2 | Films avant/après de la marche | 🟧 | outils et trajets gardés (`out/essaim/dir-monde/betes-milieu/avant-apres/`) ; S03 et S31 au trot à refaire avec le pied avant à 12 cm | `jet/marche` (créatures) |
+
+## Créatures : rangés à l'ouverture du chantier de la morsure (1/01/2027)
+
+Aucun n'est dans le jeu. Tout est commité sur sa branche, rien n'est supprimé. Dossier : `out/essaim/dir-creatures/allure/`.
+
+| Valeur | Lot | Branche et commit | Ce qui manque |
+|---|---|---|---|
+| 1 | **Poitrail, épaule et cuisse** (spec 045, règle 28) | `allure/poitrail`, `c9b41d78` (dernier essayé : `aee4da49`) | la carène passait sous le cou des bêtes à cou bas ; correction écrite, jamais compilée. L'essai des crânes était rouge le matin du 1er sur l'ancienne chair (11 ratés), jamais rejoué sur la nouvelle. Jamais vu en jeu. Première commande : `l6/carene.sh figee carene1` |
+| 1 | **Oreilles** | `allure/oreilles-pose`, `64c1823c` | essais et planche bons le 1er janvier, jamais vues en jeu. À réunir avec la tête de l'Éventail, qui touche cinq des mêmes fichiers (`heads.rs`, `creature.rs` du pont, `living_skin.gd`, `down.gdshader`, `creature.gd`), puis les trois contrôles |
+| 1 | **Petits corps ronds couchés** : le ventre ne reste plus en l'air | `carcasse/e0`, `69074694` | 9 corps sans défaut, 149 sur 160 inchangés, avant commit ; à rejouer sur le commit, puis images (1-51, tatou 9, la chute). Le plus près d'entrer |
+| 2 | **Coude en broutant** | `carcasse/e0`, `36117f4d` | forme finale jamais compilée ; aucune image. Trois corps du joueur à longues pattes mangent encore coude fermé (26 à 39°) |
+| 2 | **Tête des ours** | `allure/ours-oreilles`, `b880e924`, posé sur les oreilles | deux essais rouges (creux du front 0,081 à 0,097 pour 0,080 ; cinq ours sans un repère) ; œil à 7 % jamais compilé |
+| 2 | **Marche, suite** : pas de S31 en montée, patte avant qui se repose à l'arrêt | `allure/marche-suite`, `7a735e90` | jamais compilé ; S37 en descente pas commencée. La marche elle-même est dans `jet/marche` |
+| 2 | **Carcasse vidée** (F2) | dans les plaies, éteinte (`LEAN_SHOWN` 0) | un intérieur au ventre, la peau au sol qui s'affaisse ; détail dans [creatures-mort.md](../systemes/creatures-mort.md) |
 
 ## `dir-creatures`
 

@@ -1,5 +1,7 @@
 # Tableau de la direction son (`dir-son`)
 
+> **Fermé le 1/01/2027 (décision 349).** Ce tableau garde l'état du 1er janvier et ne s'écrit plus : le chantier en cours est dans [chantier.md](chantier.md), les lots rangés dans [reste-a-faire.md](reste-a-faire.md).
+
 Périmètre d'écriture : `godot/audio/**`, `docs/son/**` et ce fichier. Une session coupée repart d'ici.
 
 **Personne n'entend.** Ni la direction ni ses agents ne peuvent écouter. « Vérifié » veut dire analysé (crête, RMS, écrêtage, clics, spectrogramme), jamais « ça sonne bien ». Le jugement à l'oreille est celui de Tom, sur des extraits MP3 de 10 à 30 s dans `out/studio/son/`.

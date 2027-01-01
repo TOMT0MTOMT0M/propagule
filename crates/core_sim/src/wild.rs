@@ -28,7 +28,8 @@ use crate::herds::{self, apart};
 use crate::planet::{DEPTH_MM, WIDTH_MM};
 use crate::shore::{plenty, Pressure, Target, Temper, DEN_REACH, HUNTER_DEPTH};
 use crate::vitals::{
-    Around, Body, Cause, Event, Gait, Source, Vitals, FULL, RESPITE, REST_PACE, SECOND, WETTING,
+    Around, Body, Cause, Event, Gait, Source, Vitals, FLESH, FULL, RESPITE, REST_PACE, SECOND,
+    WETTING,
 };
 use crate::Vec2;
 use deeds::{Deeds, LEAP};
@@ -73,7 +74,8 @@ pub enum Water {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Meal {
     /// Sorte, comme sur la rive : 0 baies, 1 pousses (elles soignent), 2 champignons, 3 œufs,
-    /// 4 charogne ; au-delà, une plante sans autre effet.
+    /// 4 charogne ; [`FLESH`], une carcasse, qui ne nourrit que par [`Wild::feed_flesh`] ; au-delà, une
+    /// plante sans autre effet.
     pub kind: u8,
     /// Faim et soif rendues par tiers de repas, avant ce que le régime en tire.
     pub food: i32,
@@ -461,6 +463,37 @@ impl Wild {
         self.blows.push(blow);
     }
 
+    /// Peut-il mordre d'ici (spec 026, règle 20) ? Ni au gîte, ni dans l'eau, ni porté par ses voiles, ni
+    /// endormi, ni mort. Le répit ne l'empêche pas, un simple bond non plus ; mais un bond au gîte y reste.
+    pub fn may_bite(&self, s: &Senses) -> bool {
+        let home = self.dens(s).any(|den| within(s.player, den, DEN_REACH));
+        let away = s.flying || s.under || in_water(s) || home;
+        !(self.dead() || self.resting || self.camping() || away)
+    }
+
+    /// Il va mordre : son répit finit là. À appeler avant la morsure, puis relire [`Wild::prey`] dans la même
+    /// image et le donner aux bêtes : elles le voient alors hors de l'abri. Faux s'il ne peut pas mordre, et
+    /// le répit reste.
+    #[must_use]
+    pub fn provoke(&mut self, s: &Senses) -> bool {
+        let may = self.may_bite(s);
+        if may {
+            self.respite = 0;
+        }
+        may
+    }
+
+    /// Sa prise sur une carcasse vient de céder (`hunt::Fate::Gave::meal_ppm`) : il est nourri aussitôt. Un
+    /// appel par prise. Faux s'il est mort ou si son régime ne prend pas la chair.
+    pub fn feed_flesh(&mut self, meal_ppm: u32) -> bool {
+        let eats = !self.dead() && self.vitals.body.digests(FLESH);
+        if eats {
+            self.vitals.savour(meal_ppm);
+            self.relay(None);
+        }
+        eats
+    }
+
     /// Un pas, après celui du pays ([`Country::step`]), qui a rendu `turn`. Rend la plante que cette vie
     /// vient de vider. Mort, on entend encore le pays, et rien d'autre ne bouge : voir [`Wild::retry`].
     fn step(&mut self, s: &Senses, country: &mut Country, turn: Option<Turn>) -> Option<u32> {
@@ -620,8 +653,16 @@ impl Wild {
                 self.events.push(WildEvent::Salted);
             }
         }
-        let bite = self.vitals.chew(s.acting && target == Target::Eat);
-        let meal = self.meal_near(s, country).filter(|_| bite);
+        let eats = s.acting && target == Target::Eat;
+        let meal = self.meal_near(s, country);
+        let bite = if eats && meal.is_some_and(|meal| meal.kind == FLESH) {
+            // La carcasse a son horloge : c'est la prise qui nourrit ([`Wild::feed_flesh`]).
+            self.vitals.gnaw();
+            false
+        } else {
+            self.vitals.chew(eats)
+        };
+        let meal = meal.filter(|_| bite);
         if let Some(meal) = meal {
             let value = (meal.food, meal.water);
             self.vitals.swallow(meal.kind, value, 100);

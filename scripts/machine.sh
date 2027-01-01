@@ -14,7 +14,8 @@ set -u
 # Passages cargo de front : quatre, moins un par grande fenêtre ouverte (décisions 170 et 171), réglé dans scripts/rust-token.sh.
 RAM_MIN="${MACHINE_RAM_MIN:-8}"           # Go libres pour lancer une compilation ou une fenêtre (décision 153)
 DISK_MIN="${MACHINE_DISK_MIN:-80}"        # Go libres sur le disque qui porte out/ (le SSD, décisions 144 et 159)
-COPY_DISK_MIN=90                         # Go libres pour ouvrir une copie (1 à 5 Go chacune) : 10 de marge avant l'arrêt des compilations
+COPY_DISK_MIN=90                         # Go libres pour ouvrir une copie qui compile (1 à 5 Go) : 10 de marge avant l'arrêt des compilations
+COPY_LIGHT_MIN=82                        # Go libres pour une copie de jet sans compilation (0,5 Go au plus ; décision 349)
 COPY_RAM_MIN=12                          # Go de mémoire libre pour ouvrir une copie ou un agent
 COPY_MAX=5                               # copies par direction
 VIDEO_MIN="${WINDOW_PHOTO_NEED:-3000}"    # Mo libres pour ouvrir une fenêtre (même seuil que window-token.sh)
@@ -66,8 +67,9 @@ elif [ "$windows" -ge "$most" ] || { [ "$full" = 1 ] && [ "$windows" -gt 0 ]; };
 elif [ -n "$soft" ] && [ "$cargo" -gt 0 ]; then echo "IMAGE: ATTENTE (mode doux : un passage Rust tourne)"
 elif ! promise_allow "$main/out/studio" "$PROMISE_WINDOW"; then echo "IMAGE: NON ($_why)"
 else echo "IMAGE: OUI"; fi
-# Copies de travail par direction : « monde 14, son 11 ».
-copies="$(git -C "$main" worktree list --porcelain 2>/dev/null | sed -n 's#^worktree .*/out/essaim/dir-\([a-z]*\)/.*#\1#p' | sort | uniq -c | sort -rn | awk '{printf "%s%s %s", (NR>1?", ":""), $2, $1}')"
-if [ -n "$room" ] && [ "$room" -lt "$COPY_DISK_MIN" ]; then echo "COPIE: NON (moins de $COPY_DISK_MIN Go libres ; ouvertes : ${copies:-aucune})"
+# Copies de travail par direction, ou par chantier depuis la décision 349 : « dir-monde 4, morsure 3 ».
+copies="$(git -C "$main" worktree list --porcelain 2>/dev/null | sed -n 's#^worktree .*/out/essaim/\([^/]*\)/.*#\1#p' | sort | uniq -c | sort -rn | awk '{printf "%s%s %s", (NR>1?", ":""), $2, $1}')"
+if [ -n "$room" ] && [ "$room" -lt "$COPY_LIGHT_MIN" ]; then echo "COPIE: NON (moins de $COPY_LIGHT_MIN Go libres ; ouvertes : ${copies:-aucune})"
 elif [ -n "${ram:-}" ] && [ "$ram" -lt "$COPY_RAM_MIN" ]; then echo "COPIE: NON (moins de $COPY_RAM_MIN Go de mémoire libre ; ouvertes : ${copies:-aucune})"
-else echo "COPIE: OUI, sous $COPY_MAX par direction (ouvertes : ${copies:-aucune})"; fi
+elif [ -n "$room" ] && [ "$room" -lt "$COPY_DISK_MIN" ]; then echo "COPIE: OUI sans compilation, NON pour du Rust (moins de $COPY_DISK_MIN Go libres ; ouvertes : ${copies:-aucune})"
+else echo "COPIE: OUI, sous $COPY_MAX par direction ou chantier (ouvertes : ${copies:-aucune})"; fi

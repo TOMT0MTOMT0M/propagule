@@ -85,6 +85,8 @@ class Beast:
 	var downy := false
 	## Pas de nouvelle recherche de place libre avant cette heure (ms).
 	var barred := 0
+	## Seul un bois l'empêche de se montrer là où elle est : ni le regard du joueur, ni un corps.
+	var wooded := false
 	## La touffe visée ; `INF` : elle ne broute pas. Bouchées prises là.
 	var tuft := Vector3.INF
 	var eaten := 0
@@ -133,6 +135,9 @@ var _beasts := {}
 var _slabs := {}
 var _spare: Array[StaticBody3D] = []
 var _since_ask := ASK_EVERY
+## L'image de la dernière recherche d'une place parmi les bois : une seule par image, toutes bêtes
+## confondues.
+var _sought_at := -1
 ## Coût de la dernière pose (µs), son heure et son image : la suivante attend (`_is_rested`).
 var _rest := 0.0
 var _set_at := 0
@@ -586,14 +591,18 @@ func _may_appear(body: Creature, at: Vector2, frame: OpenBodies.Frame = null) ->
 ## si elle ne peut pas se montrer maintenant.
 func _place_to_appear(beast: Beast, at: Vector2, heading: float) -> Vector2:
 	var body := beast.body
-	if Time.get_ticks_msec() < beast.barred:
-		return Vector2.INF
+	beast.wooded = false
 	if beast.frame == null:
 		beast.frame = OpenBodies.measure(body)
 	if not _may_appear(body, at, beast.frame):
 		return Vector2.INF
 	if trunks == null:
 		return at
+	beast.wooded = true
+	var image := Engine.get_process_frames()
+	if image == _sought_at or Time.get_ticks_msec() < beast.barred:
+		return Vector2.INF
+	_sought_at = image
 	var spot := trunks.clear_place(body, at, heading)
 	if spot == at or (spot.is_finite() and _may_appear(body, spot, beast.frame)):
 		return spot
@@ -701,29 +710,33 @@ func _drive(beast: Beast, order: Dictionary, delta: float) -> void:
 	body.wish = Vector2(sin(heading), cos(heading))
 	body.wish_speed = pace * body.motor.top_speed
 	var at := body.motor.position
-	if order["strikes"]:
-		beast.stance.strike()
-		HerdStance.flinch(_hero, at)
-		struck.emit(order["species"], order["id"])
+	var hidden := beast.unseen
 	beast.downy = beast.downy and not LivingSkin.down_ready()
 	if beast.downy or not _bears(at):
 		# Le mouvement seul, et rien à l'écran.
 		beast.unseen = true
 		body.visible = false
-		body.motor.advance(body.wish, body.wish_speed, delta)
+		_walk_unseen(body, order, delta)
 		return
-	if beast.unseen:
+	if hidden:
 		# Elle a marché sans règle : elle a pu entrer dans un bois.
 		var spot := _place_to_appear(beast, at, body.motor.heading)
 		if not spot.is_finite():
-			# Pas de place ici, ou sous les yeux du joueur : elle va se montrer plus loin.
-			body.motor.advance(body.wish, body.wish_speed, delta)
+			# Sous les yeux du joueur ou contre un corps, elle attend ; dans un bois, elle va se
+			# montrer plus loin.
+			if beast.wooded:
+				_walk_unseen(body, order, delta)
 			return
 		at = spot
 		beast.unseen = false
 		body.visible = true
 		body.move_to(at, body.motor.heading)
 		beast.stance.fit(body)
+	# Un coup ne part que d'une bête que le joueur a pu voir venir.
+	if order["strikes"] and not hidden:
+		beast.stance.strike()
+		HerdStance.flinch(_hero, at)
+		struck.emit(order["species"], order["id"])
 	var gaze: Variant = order.get("gaze")
 	body.rig.look_target = _face_of(gaze) if gaze != null else Vector3.INF
 	_graze(beast, order["posture"] == GRAZE and pace == 0.0)
@@ -741,6 +754,12 @@ func _drive(beast: Beast, order: Dictionary, delta: float) -> void:
 		trunks.lead(body, delta, posture in RUSHING, prey)
 	body.advance(delta)
 	beast.stance.show(body)
+
+
+## Un pas de bête cachée ; elle ne s'approche pas du joueur pour l'attaquer.
+func _walk_unseen(body: Creature, order: Dictionary, delta: float) -> void:
+	var fast := 0.0 if order["posture"] in PRESSING else body.wish_speed
+	body.motor.advance(body.wish, fast, delta)
 
 
 ## À hauteur des yeux du joueur, seul être qu'une bête regarde pour l'instant.
