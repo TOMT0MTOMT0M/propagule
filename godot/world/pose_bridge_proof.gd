@@ -10,6 +10,9 @@ extends SceneTree
 ## - au bord où le monde se recentre, chaque calcul contre lui-même, l'un recentré comme dans le jeu
 ##   (`Rebase.carry`), l'autre jamais : à `STILL` près. Le décalage à l'envers doit se remarquer.
 ##
+## Et en pente, montée puis descente, le pont contre `rig.gd` encore : la marche redressée
+## (décision 325) s'y éloigne le plus de celle du plat.
+##
 ## Les deux calculs ne se comparent pas loin de zéro : à 760 m, un nombre f32 avance par pas de
 ## 0,06 mm, et les seuils de la pose (lever d'un pied, butées de la queue) grossissent cet arrondi.
 ## Déplacé de 752 m, chacun s'écarte de lui-même jusqu'à 136 mm.
@@ -62,6 +65,11 @@ const ALIKE := 0.003
 const STILL := 0.002
 ## Le décalage à l'envers doit se voir d'au moins autant (m).
 const GROSS := 0.5
+## Corps comparés en pente : ceux qui se redressent, et le joueur témoin. Pentes (m par m), et la fin
+## des actes joués.
+const SLOPED := [[0, true], [1, true], [2, true], [3, true], [4, true], [4, false]]
+const SLOPES := [0.14, -0.14]
+const SLOPE_TIME := 10.0
 ## Hauteurs de sol (m) où un corps naît, se déplace, voit son sol arriver ou se remet : la première
 ## sert de mesure aux autres. Au-delà de 100 m du premier rayon, il était enfoui.
 const HEIGHTS := [7.0, 0.0, 139.0, 141.0, 300.0, -70.0]
@@ -123,10 +131,13 @@ func _run() -> void:
 			"body %s exists" % one, CAST.any(func(row: Array) -> bool: return str(row[0]) == one)
 		)
 	_beat = Time.get_ticks_msec()
-	_due = 2 * asked.size() + 3
+	var tilted: Array = SLOPED.filter(func(one: Array) -> bool: return one in asked)
+	_due = 2 * asked.size() + tilted.size() + 3
 	for one: Array in asked:
 		await _alike(one[0], one[1])
 		await _shifted(one[0], one[1])
+	for one: Array in tilted:
+		await _sloped(one[0], one[1])
 	await _backwards()
 	await _let_go()
 	await _heights()
@@ -269,6 +280,53 @@ func _alike(number: int, herd: bool) -> void:
 	for body in cast:
 		body.free()
 	_done += 1
+
+
+## Le pont et `rig.gd` sur un plan incliné, debout, au pas, lancé puis arrêté, droit dans la pente.
+func _sloped(number: int, herd: bool) -> void:
+	for slope: float in SLOPES:
+		var title := "%s, slope %.2f" % [_title(number, herd), slope]
+		await _tilt(slope)
+		var cast: Array[Node3D] = [
+			await _raise(number, herd, false, NEAR), await _raise(number, herd, true, NEAR)
+		]
+		var falls := [0, 0]
+		for k in 2:
+			cast[k].rig.footfall.connect(
+				func(_a: Vector3, _n: Vector3, _y: float, _r: float) -> void: falls[k] += 1
+			)
+		var gazing := _gazing(cast[0].plan)
+		var worst := {}
+		var steepest := 0.0
+		for k in int(SLOPE_TIME / FRAME):
+			var act := _act_at(k * FRAME)
+			for body in cast:
+				_order(body, act, 0.0)
+				body.advance(FRAME)
+			worst[act] = maxf(worst.get(act, 0.0), _apart(cast[0], cast[1], Vector3.ZERO, gazing))
+			steepest = maxf(steepest, cast[1].rig.gait.grade)
+			if k % 30 == 0:
+				await _alive()
+		var told := ""
+		for act: String in worst:
+			told += " %s %.2f" % [act, worst[act] * 1000.0]
+			_check("%s, %s" % [title, act], worst[act] <= ALIKE)
+		print("POSE-BRIDGE: %s: against rig.gd, worst mm:%s, footfalls %s" % [title, told, falls])
+		_check("%s: the bridge poses it" % title, cast[0].rig.rust != null)
+		_check("%s: rig.gd poses its twin" % title, cast[1].rig.rust == null)
+		_check("%s: the slope is felt" % title, steepest > 0.1)
+		_check("%s: as many footfalls" % title, falls[0] == falls[1] and falls[0] > 0)
+		for body in cast:
+			body.free()
+	await _tilt(0.0)
+	_done += 1
+
+
+## Le sol monte de `slope` par mètre vers +X, où les corps marchent.
+func _tilt(slope: float) -> void:
+	var plane: WorldBoundaryShape3D = _slab.get_child(0).shape
+	plane.plane = Plane(Vector3(-slope, 1.0, 0.0).normalized(), 0.0)
+	await _settle_ground()
 
 
 ## Chaque calcul recentré contre lui-même, jamais recentré.

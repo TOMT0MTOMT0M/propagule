@@ -5,7 +5,7 @@
 
 use core_sim::fauna::MOST_SPECIES;
 use creature_core::{decode, encode};
-use creature_mesh::fauna::{self, HunterKind, Motif, SpeciesTraits};
+use creature_mesh::fauna::{self, stands_tall, HunterKind, Motif, SpeciesTraits};
 use creature_mesh::outline::{self, Veils};
 use creature_mesh::robe::Robe;
 use creature_mesh::species::{
@@ -225,6 +225,7 @@ fn first_standing(seed: u64, make: impl Fn(u64) -> Option<Species>) -> Option<Sp
 enum Told {
     Whole(i64),
     Name(&'static str),
+    Yes(bool),
     Color([u8; 3]),
     Bytes(Vec<u8>),
     Group(Vec<(&'static str, Told)>),
@@ -273,6 +274,7 @@ fn told(s: &Species) -> Vec<(&'static str, Told)> {
         ("legs", whole(s.legs)),
         ("veils", whole(s.veils)),
         ("stature", Told::Name(s.stature.name())),
+        ("stands_tall", Told::Yes(stands_tall(s.breed))),
         ("cover", Told::Name(s.cover.name())),
         ("mass_g", Told::Whole(s.mass_g as i64)),
         ("recipe", Told::Bytes(encode(&s.recipe))),
@@ -290,6 +292,7 @@ fn dictionary(fields: Vec<(&'static str, Told)>) -> VarDictionary {
         match value {
             Told::Whole(v) => out.set(key, v),
             Told::Name(v) => out.set(key, v),
+            Told::Yes(v) => out.set(key, v),
             Told::Color(v) => out.set(key, &v.map(i64::from).into_iter().collect::<Array<i64>>()),
             Told::Bytes(v) => out.set(key, &PackedByteArray::from(v.as_slice())),
             Told::Group(v) => out.set(key, &dictionary(v)),
@@ -463,7 +466,16 @@ mod tests {
                 let fields = told(&s);
                 let keys: Vec<_> = fields.iter().map(|(key, _)| *key).collect();
                 for key in [
-                    "number", "seed", "level", "habitat", "fat", "fur", "limbs", "cover", "mass_g",
+                    "number",
+                    "seed",
+                    "level",
+                    "habitat",
+                    "fat",
+                    "fur",
+                    "limbs",
+                    "cover",
+                    "mass_g",
+                    "stands_tall",
                 ] {
                     assert!(keys.contains(&key), "{key}");
                 }

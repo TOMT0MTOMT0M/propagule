@@ -546,7 +546,7 @@ impl Rig {
         let arc = (PI * t.powf(0.86)).sin().powi(2);
         let froude = self.gait.froude;
         let mut lift = plan.hip_height * lerp(0.11, 0.18, clamp(froude, 0.0, 1.0));
-        if self.gait.tall && self.gait.is_fitted() && leg.girdle > 0 {
+        if self.gait.is_upright() && leg.girdle > 0 {
             // Au pas et au trot, une patte avant ne se lève pas comme à la course.
             lift = plan.hip_height * lerp(0.11, 0.18, smoothstep(0.6, 1.2, froude));
         }

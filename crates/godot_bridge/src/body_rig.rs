@@ -97,7 +97,8 @@ impl BodyRig {
         }
     }
 
-    /// Marche redressée (décision 325), entre `setup` et `reset` : `stands_tall` de `creature.gd`.
+    /// Marche redressée (décision 325), entre `setup` et `reset` : `stands_tall` de `creature.gd`. Sans effet hors de
+    /// quatre pattes dressées.
     #[func]
     fn stand_tall(&mut self, tall: bool) {
         if let Some(puppet) = &mut self.puppet {

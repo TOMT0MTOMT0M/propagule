@@ -1,16 +1,21 @@
 //! Une bête qui marche ne se tapit pas (décision 325) : bassin, épaule, genou à l'appui, assiette et cadence,
 //! à plat, en montée et en descente. Le joueur, lui, garde la loi d'avant : `gait/before.rs`. `--nocapture` imprime la mesure entière.
 //!
-//! Écartés de la mesure : ce qui marche vraiment plié (félin, tatou, fouisseur) et les colonnes, qui ont leur loi.
+//! Gardent la loi d'avant, d'après leur bâti ([`stands_tall`]) : ce qui marche vraiment plié (félin, tatou, fouisseur), les
+//! colonnes, qui ont leur loi, et les trois bâtis qui trottineraient à plat.
 
 use super::*;
+use crate::fauna::{breed_named, stands_tall};
+use crate::rig::gait::before::{self, apart};
+use crate::species::{species_of, Climate, Habitat, Reference};
 
 /// Brouter, marche tranquille, petit trot : 0,8, 1,2 et 1,9 m/s pour la bête du monde ouvert, de 86 kg.
 const PACES: [f64; 3] = [0.095, 0.2, 0.53];
 /// La pente où elle a été filmée, et la même en descente.
 const SLOPES: [f32; 3] = [0.0, -0.14, 0.14];
 /// Bassin au plus bas, en part de la hauteur debout. Le plancher d'avant, 0,86, tombe en pente ; le nôtre
-/// cède jusque vers 0,91 au trot pour garder sa cadence, et le balancement du corps en prend un peu.
+/// cède jusque vers 0,91 au trot pour garder sa cadence, et le balancement du corps en prend un peu. Un point de
+/// marge seulement, sur un calcul : à revoir sur la mesure.
 const LEAST_HIP: f64 = 0.885;
 /// Un pied avant, au plus haut, au petit trot à plat, en hauteurs de hanche : 0,15 avant la décision.
 const MOST_LIFT: f64 = 0.135;
@@ -20,6 +25,32 @@ const MOST_LIFT: f64 = 0.135;
 const LEAST_KNEE: [f64; 3] = [98.0, 92.0, 88.0];
 /// Au-delà, la patte marcherait raide : debout, le genou est à 115°.
 const MOST_KNEE: [f64; 3] = [114.0, 109.0, 106.0];
+
+/// Les corps de ce bâti, petits puis gros, face à un joueur léger puis à un lourd ; `each` au plus par niveau. Hors de la
+/// plage de ses animaux, un bâti nommé se bâtit quand même : ceux-là ne comptent pas.
+fn kin(breed: &str, each: usize) -> Vec<Recipe> {
+    let (least, most) = breed_named(breed).unwrap().life.mass_g;
+    let mut found = Vec::new();
+    for player in [families::fan_wing(), families::slab()] {
+        let player = Reference::of(&player.unwrap());
+        for level in -1..=1 {
+            let made = (0..30).filter_map(|seed| {
+                let climate = Climate::draw(Habitat::Maquis, &mut SplitMix64::new(seed));
+                species_of(breed, seed, None, climate, level, &player)
+            });
+            let made = made.filter(|species| (least..=most).contains(&species.mass_g));
+            found.extend(made.take(each).map(|species| species.recipe));
+        }
+    }
+    assert!(!found.is_empty(), "{breed}: no body");
+    found
+}
+
+/// Une bête de chacun de ces bâtis, la plus légère.
+fn one_of(names: &[&'static str]) -> Vec<(&'static str, Recipe)> {
+    let first = |name: &&'static str| (*name, kin(name, 1).swap_remove(0));
+    names.iter().map(first).collect()
+}
 
 /// Ce qu'on lit d'une allure établie, en moyennes sur cinq secondes.
 #[derive(Debug, Default)]
@@ -86,7 +117,7 @@ fn walk(recipe: &Recipe, froude: f64, slope: f32, tall: bool) -> (Walk, f64) {
 /// trottine pas. À l'allure où elle broute, à plat, la loi d'avant est gardée.
 #[test]
 fn a_walking_beast_does_not_crouch() {
-    for (name, recipe) in beasts(&["camelid", "courser", "sloper"]) {
+    for (name, recipe) in one_of(&["camelid", "courser", "sloper"]) {
         let natural = Gait::passage(Ability::of(&Capabilities::of(&recipe)).mass);
         for (k, froude) in PACES.into_iter().enumerate() {
             for slope in SLOPES {
@@ -127,7 +158,7 @@ fn a_walking_beast_does_not_crouch() {
 /// quand on la repose ailleurs.
 #[test]
 fn a_halted_beast_stands_on_a_slope() {
-    for (name, recipe) in beasts(&["camelid", "courser"]) {
+    for (name, recipe) in one_of(&["camelid", "courser"]) {
         for slope in [-0.14, 0.14] {
             let halted = |tall: bool| {
                 let (mut rig, mut motion) = settled(&recipe);
@@ -148,5 +179,128 @@ fn a_halted_beast_stands_on_a_slope() {
             assert!(grade > 0.1, "{case}");
             assert!(low > 0.96 && before < 0.95, "{case}");
         }
+    }
+}
+
+/// Part de cadence qu'une bête redressée prend au plus à plat : au-delà, elle trottinerait (décision 325).
+const MOST_HURRY: f64 = 1.10;
+
+/// Redressée, à plat, aucune bête ne presse le pas de plus d'un dixième.
+/// Cadence établie de chaque bâti à quatre pattes, sur plusieurs corps ; ceux qui gardent la loi d'avant sont
+/// imprimés aussi, comme s'ils se redressaient.
+#[test]
+fn an_upright_breed_does_not_hurry_on_the_flat() {
+    const BREEDS: [&str; 22] = [
+        "courser", "camelid", "browser", "sloper", "grazer", "duiker", "hulk", "prowler", "bruin",
+        "otter", "weasel", "hound", "springer", "rooter", "stalker", "badger", "burrower",
+        "delver", "tatou", "bulwark", "wallower", "tortoise",
+    ];
+    let mut slow = Vec::new();
+    for breed in BREEDS {
+        let mut most = [0.0_f64; 3];
+        for recipe in kin(breed, 3) {
+            let gait = *rig_of(&recipe).unwrap().gait();
+            let told = PACES.map(|froude| {
+                [false, true].map(|tall| {
+                    let mut gait = gait;
+                    gait.tall = tall;
+                    for _ in 0..600 {
+                        gait.advance(gait.speed_at(froude), STEP);
+                    }
+                    gait.frequency
+                })
+            });
+            for (most, [before, now]) in most.iter_mut().zip(told) {
+                *most = most.max(now / before);
+            }
+            let mass = Ability::of(&Capabilities::of(&recipe)).mass;
+            let hip = gait.hip_height;
+            println!("CADENCE: {breed}, {mass:.1} kg, hip {hip:.2}: {told:.2?}");
+        }
+        let upright = stands_tall(breed);
+        println!("CADENCE: {breed}, upright {upright}, at most x{most:.3?}");
+        if upright && most.iter().any(|m| *m > MOST_HURRY) {
+            slow.push((breed, most));
+        }
+    }
+    assert!(slow.is_empty(), "hurried on the flat: {slow:.3?}");
+}
+
+/// Demandée à deux pattes ou à six, la marche redressée ne change rien, pas même à l'arrêt ; à quatre, plus rien
+/// dès que la bête est lancée (Froude 2).
+#[test]
+fn standing_tall_changes_four_legged_walks_only() {
+    let all = (&before::PACES[..], &before::GRADES[..]);
+    let risen = |recipe: &Recipe| {
+        let mut rig = rig_of(recipe).unwrap();
+        rig.stand_tall(true);
+        *rig.gait()
+    };
+    for (name, recipe) in one_of(&["ratite", "strider", "loper", "ant", "scarab"]) {
+        let gait = risen(&recipe);
+        assert_ne!(gait.pairs, 2, "{name}");
+        assert_eq!(apart(gait, all.0, all.1), 0, "{name}");
+        if gait.pairs == 1 {
+            // Le témoin : les mêmes pattes, à deux paires, changeraient.
+            assert!(gait.is_fitted(), "{name}");
+            let mut four = gait;
+            four.pairs = 2;
+            assert!(
+                apart(four, all.0, all.1) > 0,
+                "{name}: nothing to hold back"
+            );
+        }
+    }
+    for (name, recipe) in one_of(&["camelid", "courser", "sloper", "hulk"]) {
+        let gait = risen(&recipe);
+        assert!(apart(gait, &[0.53], &[0.14]) > 0, "{name}");
+        assert_eq!(apart(gait, &[2.0, 2.5, 4.0, 9.0], all.1), 0, "{name}");
+        // Partie du pas, elle rejoint l'ancienne loi.
+        let low = [false, true].map(|tall| {
+            let mut gait = gait;
+            (gait.tall, gait.grade) = (tall, 0.14);
+            for froude in [0.2, 2.5] {
+                for _ in 0..900 {
+                    gait.advance(gait.speed_at(froude), STEP);
+                }
+            }
+            gait.low
+        });
+        assert!((low[0] - low[1]).abs() < 1e-6, "{name}: {low:?}");
+    }
+}
+
+/// Une bête qui broute en pente, tourne sur place et s'arrête : ce que son bassin monte et descend. En montée la
+/// hanche de marche est plus basse qu'à l'arrêt et en travers. Mesure à lire, avec un garde-fou large.
+#[test]
+fn a_grazing_beast_does_not_bob_on_a_slope() {
+    for (name, recipe) in one_of(&["camelid", "courser", "sloper"]) {
+        let [before, now] = [false, true].map(|tall| {
+            let (mut rig, mut motion) = settled(&recipe);
+            rig.stand_tall(tall);
+            let (mut least, mut most, mut rush) = (f64::INFINITY, 0.0_f64, 0.0_f64);
+            let mut was = rig.gait.low;
+            for turn in 0..8 {
+                // Deux secondes de pas en tournant, deux d'arrêt.
+                for (froude, rate) in [(0.095, 0.6), (0.0, 0.0)] {
+                    motion.speed = rig.gait.speed_at(froude);
+                    motion.turn_rate = rate;
+                    go(&mut rig, &mut motion, -0.14, 120, |rig| {
+                        if turn > 0 {
+                            (least, most) = (least.min(rig.gait.low), most.max(rig.gait.low));
+                            rush = rush.max((rig.gait.low - was).abs() / STEP);
+                        }
+                        was = rig.gait.low;
+                    });
+                }
+            }
+            let hip = 100.0 * rig.gait.hip_height;
+            [hip * (most - least), hip * rush]
+        });
+        println!("GRAZE: {name}: hip moves {before:.1?} to {now:.1?} (cm, cm/s)");
+        assert!(
+            now[0] < 0.06 * 100.0 * rig_of(&recipe).unwrap().gait().hip_height,
+            "{name}: {now:?}"
+        );
     }
 }

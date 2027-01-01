@@ -175,7 +175,7 @@ rust.write(skeleton, position)
 | Méthode | Rend |
 |---|---|
 | `setup(body: CreatureBody, thick: PackedFloat32Array, taper: PackedFloat32Array) -> bool` | `false` si le corps est refusé. Capsules : une valeur par os, ou deux tableaux vides (rayons de la recette) |
-| `stand_tall(tall: bool) -> void` | marche redressée, celle de la faune (décision 325) ; faux sans cet appel. Entre `setup` et `reset`, qui la garde |
+| `stand_tall(tall: bool) -> void` | marche redressée (décision 325), sur quatre pattes dressées seulement ; faux sans cet appel. Pour une bête, son bâti décide : clé `stands_tall` de sa fiche. Entre `setup` et `reset`, qui la garde |
 | `reset(space: PhysicsDirectSpaceState3D) -> void` | repose le corps là où `place_at` l'a mis |
 | `advance(delta: float, look: Vector3, space: PhysicsDirectSpaceState3D) -> Array[Transform3D]` | pose monde, un repère par os. `look` à `Vector3.INF` : pas de cible |
 | `frame(delta, look, space, rest, bone, target, weight, brace, step, led) -> PackedFloat32Array` | **l'appel de chaque image du jeu** : `lead` (si `led` n'est pas vide), `reach`, `stance` et `advance` d'un coup. Voir « Une image, un appel » |
@@ -338,7 +338,7 @@ Le pont pose le joueur (`open_world.gd`) et les bêtes (`open_herds.gd`). Avant,
 godot --headless --path godot --script res://world/pose_bridge_proof.gd     # tous ; -- --only=0,3 pour deux corps
 ```
 
-Sept corps d'essai portés comme le joueur, cinq comme une bête ; arrêt, pas, course en courbe, freinage, saut et vol, repos, menace, nage, flottaison. Aucune pose n'est enregistrée : les deux calculs se comparent dans le même état du code. Un numéro inconnu, un acte ou un essai qui ne va pas au bout (erreur de script comprise) refusent.
+Sept corps d'essai portés comme le joueur, cinq comme une bête ; arrêt, pas, course en courbe, freinage, saut et vol, repos, menace, nage, flottaison. Les cinq bêtes et un corps du joueur sont comparés aussi en montée et en descente de 14 %. Aucune pose n'est enregistrée : les deux calculs se comparent dans le même état du code. Un numéro inconnu, un acte ou un essai qui ne va pas au bout (erreur de script comprise) refusent.
 
 | Ce qui est comparé, à chaque image, au pire de chaque acte | Admis | Relevé du 27/12 |
 |---|---|---|

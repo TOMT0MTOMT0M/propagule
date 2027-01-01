@@ -351,7 +351,8 @@ impl Rig {
     }
 
     /// Marche redressée au pas et au trot (décision 325). Faux à la création : c'est l'appelant qui dit
-    /// qui la prend, `stands_tall` de `creature.gd` dans le jeu. Survit à [`Self::reset`].
+    /// qui la prend, `stands_tall` de `creature.gd` dans le jeu, et pour une bête son bâti
+    /// ([`crate::fauna::stands_tall`]). Sans effet hors de quatre pattes dressées. Survit à [`Self::reset`].
     pub fn stand_tall(&mut self, tall: bool) {
         self.gait.tall = tall;
     }

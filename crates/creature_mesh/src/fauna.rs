@@ -2638,6 +2638,11 @@ pub fn breed_lives_in(name: &str, habitat: crate::habitat::Habitat) -> Option<bo
     breeds::named(name).map(|breed| breed.life.never & (1 << habitat as u16) == 0)
 }
 
+/// Une bête de ce bâti marche-t-elle redressée (décision 325) ? Faux pour un nom inconnu.
+pub fn stands_tall(breed: &str) -> bool {
+    breeds::stands_tall(breed)
+}
+
 /// Combien de bâtis ouverts ont une masse de cette bande, en grammes ; sous [`LEAST_BREEDS`], le tirage y ajoute
 /// les plus proches. Pour les relevés.
 pub fn breeds_within(band_g: (u64, u64)) -> usize {

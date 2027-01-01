@@ -7,7 +7,7 @@ use super::math::{clamp, ease, lerp, smoothstep, wrap, wrap_unit};
 use std::f64::consts::PI;
 
 #[cfg(test)]
-mod before;
+pub(super) mod before;
 
 pub const GRAVITY: f64 = 9.81;
 
@@ -141,7 +141,8 @@ pub struct Gait {
     pub centred: f64,
     /// Aucun : pattes étalées ou trois paires et plus, qui gardent leur loi.
     fit: Option<Fit>,
-    /// Marche redressée (décision 325) : la faune. Faux : la loi d'avant, celle du joueur, au bit près.
+    /// Marche redressée demandée (décision 325). Faux : la loi d'avant, celle du joueur, au bit près. Ne se lit
+    /// que par [`Self::is_upright`].
     pub(super) tall: bool,
 }
 
@@ -181,6 +182,12 @@ impl Gait {
             self.low = HIGHEST;
         }
         self
+    }
+
+    /// Marche redressée, pour de bon : quatre pattes dressées seulement. Un bipède, une patte étalée ou trois
+    /// paires gardent la loi d'avant, à l'arrêt compris.
+    pub(super) fn is_upright(&self) -> bool {
+        self.tall && self.pairs == 2 && self.fit.is_some()
     }
 
     pub(super) fn is_fitted(&self) -> bool {
@@ -251,9 +258,9 @@ impl Gait {
             .map_or(law, |fit| law.max(speed / Self::passage(fit.mass)));
         self.centred = lerp(self.centred, smoothstep(0.005, 0.08, froude), blend);
         let (grade, centred, path) = (self.grade, self.centred, law * duty);
-        // Deux pattes, ou lancé : rien ne change, le plancher est `LOWEST`.
-        let tall = self.fit.filter(|_| self.tall && self.pairs > 1).map(|fit| {
-            let stand = lerp(WALKING, LOWEST, smoothstep(1.0, 2.0, froude));
+        // Lancé (Froude 2), rien ne change : `stand` vaut `LOWEST` tout juste, sous tout autre plancher.
+        let tall = self.fit.filter(|_| self.is_upright()).map(|fit| {
+            let stand = lerp(LOWEST, WALKING, 1.0 - smoothstep(1.0, 2.0, froude));
             let calm = speed * duty / (UNHURRIED * Self::passage(fit.mass));
             (stand, calm)
         });
@@ -295,7 +302,7 @@ impl Gait {
         if let (Some(most), Some(fit)) = (most, self.fit) {
             self.stride = wish.min(most / self.duty);
             let mut travel = self.stride * self.duty;
-            if self.tall {
+            if self.is_upright() {
                 travel *= smoothstep(0.0, STILL, froude);
             }
             let low = fit

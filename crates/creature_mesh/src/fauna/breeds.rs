@@ -2302,6 +2302,20 @@ pub(super) const BREEDS: &[Breed] = &[
     },
 ];
 
+/// Bâtis qui marchent redressés (décision 325) : le seul endroit qui le dise. Les autres gardent la loi d'avant.
+/// Plient vraiment la patte : le félin `stalker`, les fouisseurs `badger`, `burrower`, `delver` et `tatou`. Ont
+/// leur loi, celle des colonnes : `bulwark`, `wallower`, `tortoise`. Trottineraient à plat, d'après le calcul, et
+/// attendent la mesure : `hound`, `springer`, `rooter`.
+const UPRIGHT: [&str; 11] = [
+    "courser", "camelid", "browser", "sloper", "grazer", "duiker", "hulk", "prowler", "bruin",
+    "otter", "weasel",
+];
+
+/// Marche-t-il redressé ? Faux pour un nom inconnu.
+pub(super) fn stands_tall(name: &str) -> bool {
+    UPRIGHT.contains(&name)
+}
+
 /// Le bâti de ce nom, admis au tirage ou non.
 pub(super) fn named(name: &str) -> Option<&'static Breed> {
     BREEDS.iter().find(|b| b.name == name)
@@ -2539,6 +2553,22 @@ mod tests {
             ["courser", "hound", "stalker", "prowler"]
         );
         assert_eq!(names(HunterKind::Sky), ["glider", "soarer", "pelican"]);
+    }
+
+    /// Décision 325 : tout bâti du tirage à quatre pattes est d'un côté ou de l'autre, et on l'a choisi.
+    #[test]
+    fn every_four_legged_breed_has_its_walk() {
+        let bent = [
+            "stalker", "badger", "burrower", "delver", "tatou", "bulwark", "wallower", "tortoise",
+            "hound", "springer", "rooter",
+        ];
+        // Pattes étalées ou presque : la marche redressée ne les atteint pas.
+        let low = ["hellbender", "monitor", "newt"];
+        for breed in BREEDS.iter().filter(|b| b.drawn && b.legs.len() == 2) {
+            let crouched = bent.contains(&breed.name) || low.contains(&breed.name);
+            assert!(stands_tall(breed.name) != crouched, "{}", breed.name);
+        }
+        assert!(UPRIGHT.iter().all(|name| named(name).is_some()));
     }
 
     /// Décision 326 : debout, le genou d'un sabot léger est ouvert comme celui d'une antilope, ni plié ni raide.

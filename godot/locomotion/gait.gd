@@ -106,7 +106,8 @@ var mass := 1.0
 var grade := 0.0
 ## De 0 à 1 : l'appui se centre sous la hanche dès que le corps avance.
 var centred := 0.0
-## Marche redressée (décision 325) : la faune. Faux : la loi d'avant, celle du joueur, au bit près.
+## Marche redressée demandée (décision 325). Faux : la loi d'avant, celle du joueur, au bit près. Ne se lit que par
+## `upright`.
 var tall := false
 
 var _lag := 0.25
@@ -134,6 +135,12 @@ func fit(kilograms: float, pair_spans: Array[Span]) -> void:
 
 func fitted() -> bool:
 	return not spans.is_empty()
+
+
+## Marche redressée, pour de bon : quatre pattes dressées seulement. Un bipède, une patte étalée ou trois paires
+## gardent la loi d'avant, à l'arrêt compris.
+func upright() -> bool:
+	return tall and pairs == 2 and fitted()
 
 
 ## Place de reste devant la hanche à la pose, au-delà d'un appui centré.
@@ -194,11 +201,11 @@ func advance(speed: float, delta: float) -> void:
 		var wanted := law * goal_duty
 		var rear := spans[0].floor_at(froude, grade, centred, wanted)
 		var front := spans[1].floor_at(froude, grade, centred, wanted)
-		# Deux pattes, ou lancé : rien ne change, le plancher est `LOWEST`.
-		if tall and pairs > 1:
+		# Lancé (Froude 2), rien ne change : `stand` vaut `LOWEST` tout juste, sous tout autre plancher.
+		if upright():
 			# Une patte qui marche reste à `stand`, et ne descend que pour faire le chemin d'une
 			# cadence tranquille, `calm`.
-			var stand := lerpf(WALKING, LOWEST, smoothstep(1.0, 2.0, froude))
+			var stand := lerpf(LOWEST, WALKING, 1.0 - smoothstep(1.0, 2.0, froude))
 			var calm := speed * goal_duty / (UNHURRIED * passage(mass))
 			rear = maxf(rear, minf(stand, spans[0].lowest(calm, grade, centred)))
 			front = maxf(front, minf(stand, spans[1].lowest(calm, grade, centred)))
@@ -227,7 +234,7 @@ func advance(speed: float, delta: float) -> void:
 	if fitted():
 		stride = minf(wish, most / duty)
 		var path := stride * duty
-		if tall:
+		if upright():
 			path *= smoothstep(0.0, STILL, froude)
 		var height := minf(spans[0].lowest(path, grade, centred), spans[1].lowest(path, grade, centred))
 		low = lerpf(low, clampf(height, bottom, HIGHEST), blend)

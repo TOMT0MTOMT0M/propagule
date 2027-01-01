@@ -24,7 +24,7 @@ Les espèces du monde et les chasseurs de la rive se tirent sur des **bâtis** :
 - La patte s'allonge ou se raccourcit d'une pièce, angles gardés, pour toucher le sol (`Builder::settled`).
 - `Frame::vary` change ensemble croupe, ventre, poitrail, encolure, tête, queue et pieds ; `Frame::shape` donne la conformation du tronc (tonneau, coffre profond, dos voûté).
 - La tête est un crâne et un museau dont les proportions suivent le régime (`head_of`) : `wedge` brouteur, `snout` chien, `short` félin, `gnaw` rongeur, `broad` large, `taper` effilé. La chair de la tête se dessine ailleurs (`anatomy.rs`).
-- Ajouter un bâti : une entrée dans `BREEDS`, sa stature, et une planche regardée.
+- Ajouter un bâti : une entrée dans `BREEDS`, sa stature, sa marche (dans `UPRIGHT` s'il se tient redressé, décision 325), et une planche regardée.
 
 Photos lues, sans rien télécharger ni copier (pages `https://en.wikipedia.org/wiki/…`) :
 

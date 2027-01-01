@@ -1,6 +1,8 @@
 //! L'allure du joueur n'a pas bougé d'un bit avec la décision 325, qui ne redresse que la faune.
-//! `advance_before` est la loi du commit `4cd4071b`, recopiée telle quelle : ne pas la corriger. Le jour où la marche
-//! redressée s'ouvre au joueur, ce fichier se supprime.
+//! Ses constantes, `Span` et `advance` du commit `4cd4071b`, recopiés tels quels : ne pas les corriger. Une constante
+//! changée dans `gait.rs` seul fait donc tomber l'essai. Restent communs, et se contrôlent ailleurs (pose entière) : `math`,
+//! la lecture du squelette, `phase` et ce qu'en fait `feet.rs`. Le jour où la marche redressée s'ouvre au joueur, ce
+//! fichier se supprime.
 
 use super::*;
 use crate::rig::{Ability, BodyPlan, Flesh, Rig};
@@ -8,16 +10,57 @@ use crate::{families, samples, Skeleton};
 use creature_core::Capabilities;
 use std::sync::Arc;
 
+const GRAVITY: f64 = 9.81;
+const HIGHEST: f64 = 0.97;
+const LOWEST: f64 = 0.86;
+const PASSAGE: [f64; 2] = [4.19, -0.15];
+const BRIEFEST: [f64; 2] = [0.17, 0.24];
+const BRISK: f64 = 0.4;
+const COLUMN_PATH: f64 = 0.92;
+
+fn farthest_before(square: f64, height: f64, grade: f64) -> f64 {
+    let whole = 1.0 + grade * grade;
+    ((square * whole - height * height).max(0.0).sqrt() - grade * height) / whole
+}
+
 impl Span {
+    fn half_before(self, low: f64, grade: f64) -> f64 {
+        let square = self.reach.powi(2) - self.spread.powi(2);
+        farthest_before(square, self.height * low, grade).max(0.1 * self.reach)
+    }
+
+    fn travel_before(self, low: f64, grade: f64, centred: f64) -> f64 {
+        let half = self.half_before(low, grade) - self.ahead.abs() * (1.0 - centred) + self.slide;
+        2.0 * half.max(0.1 * self.reach)
+    }
+
+    fn low_before(self, travel: f64, grade: f64, centred: f64) -> f64 {
+        let half = travel * 0.5 + self.ahead.abs() * (1.0 - centred) - self.slide;
+        let half = half.max(0.0);
+        let square = self.reach.powi(2) - self.spread.powi(2) - half.powi(2);
+        (square.max(0.0).sqrt() - grade * half) / self.height
+    }
+
     fn floor_before(self, froude: f64, grade: f64, centred: f64, path: f64) -> f64 {
         let slack = self.column * (1.0 - smoothstep(0.25, 0.9, froude));
         let slack = slack * (1.0 - smoothstep(0.0, 0.2, grade));
-        let enough = self.low(COLUMN_PATH * path, grade, centred);
+        let enough = self.low_before(COLUMN_PATH * path, grade, centred);
         lerp(LOWEST, HIGHEST, slack).min(enough.max(LOWEST))
     }
 }
 
 impl Gait {
+    fn passage_before(mass: f64) -> f64 {
+        PASSAGE[0] * mass.max(0.001).powf(PASSAGE[1])
+    }
+
+    fn room_before(&self, pair: usize) -> f64 {
+        self.fit.map_or(f64::INFINITY, |fit| {
+            let travel = fit.spans[pair.min(1)].travel_before(self.low, self.grade, self.centred);
+            (travel - self.stride * self.duty).max(0.0) * 0.5
+        })
+    }
+
     fn advance_before(&mut self, speed: f64, delta: f64) {
         let pairs = self.pairs as f64;
         let froude = speed * speed / (GRAVITY * self.hip_height);
@@ -41,14 +84,14 @@ impl Gait {
         let law = 2.3 * self.hip_height * froude.max(0.01).powf(0.3);
         let wish = self
             .fit
-            .map_or(law, |fit| law.max(speed / Self::passage(fit.mass)));
+            .map_or(law, |fit| law.max(speed / Self::passage_before(fit.mass)));
         self.centred = lerp(self.centred, smoothstep(0.005, 0.08, froude), blend);
         let (grade, centred, path) = (self.grade, self.centred, law * duty);
         let floor = |span: Span| span.floor_before(froude, grade, centred, path);
         let most = self.fit.map(|fit| {
             let [rear, front] = fit
                 .spans
-                .map(|span| span.travel(floor(span), grade, centred));
+                .map(|span| span.travel_before(floor(span), grade, centred));
             rear.min(front)
         });
         if let Some(most) = most {
@@ -84,7 +127,7 @@ impl Gait {
             let travel = self.stride * self.duty;
             let low = fit
                 .spans
-                .map(|span| span.low(travel, self.grade, self.centred));
+                .map(|span| span.low_before(travel, self.grade, self.centred));
             let floor = floor(fit.spans[0]).min(floor(fit.spans[1]));
             let low = clamp(low[0].min(low[1]), floor, HIGHEST);
             self.low = lerp(self.low, low, blend);
@@ -103,23 +146,34 @@ impl Gait {
 }
 
 /// Des Froude de l'arrêt au galop, par à-coups : chaque valeur lissée passe par tous ses régimes.
-const PACES: [f64; 10] = [0.0, 0.05, 0.095, 0.2, 0.53, 0.9, 1.6, 4.0, 0.3, 0.0];
-const GRADES: [f64; 4] = [0.0, 0.07, 0.14, 0.28];
+pub(in crate::rig) const PACES: [f64; 10] = [0.0, 0.05, 0.095, 0.2, 0.53, 0.9, 1.6, 4.0, 0.3, 0.0];
+pub(in crate::rig) const GRADES: [f64; 4] = [0.0, 0.07, 0.14, 0.28];
 
-/// Les deux lois côte à côte, et combien d'images les séparent.
-fn apart(mut now: Gait) -> usize {
+/// Les deux lois côte à côte, une seconde par allure sur chaque pente, et combien d'images les séparent.
+pub(in crate::rig) fn apart(mut now: Gait, paces: &[f64], grades: &[f64]) -> usize {
     let mut before = now;
+    if before.fit.is_some() {
+        before.low = HIGHEST;
+    }
     let mut apart = 0;
-    for grade in GRADES {
-        for froude in PACES {
+    for &grade in grades {
+        for &froude in paces {
             let speed = now.speed_at(froude);
             for _ in 0..60 {
                 (now.grade, before.grade) = (grade, grade);
                 now.advance(speed, 1.0 / 60.0);
                 before.advance_before(speed, 1.0 / 60.0);
                 // `{:?}` écrit un flottant sans perte : même texte, mêmes bits, champ par champ.
-                let same = Gait { tall: false, ..now };
-                apart += usize::from(format!("{same:?}") != format!("{before:?}"));
+                let own = (Gait { tall: false, ..now }, [0, 1].map(|k| now.room(k)));
+                let theirs = (before, [0, 1].map(|k| before.room_before(k)));
+                let theirs = (
+                    Gait {
+                        tall: false,
+                        ..theirs.0
+                    },
+                    theirs.1,
+                );
+                apart += usize::from(format!("{own:?}") != format!("{theirs:?}"));
             }
         }
     }
@@ -139,9 +193,9 @@ fn the_player_walks_as_before_to_the_bit() {
         let mut rig = Rig::new(Arc::new(plan), able, capsules).unwrap();
         let gait = *rig.gait();
         assert!(!gait.tall, "body {k}: nobody stands tall unasked");
-        assert_eq!(apart(gait), 0, "body {k}");
+        assert_eq!(apart(gait, &PACES, &GRADES), 0, "body {k}");
         rig.stand_tall(true);
-        risen += usize::from(apart(*rig.gait()) > 0);
+        risen += usize::from(apart(*rig.gait(), &PACES, &GRADES) > 0);
     }
     assert!(risen > 0, "the new law never shows");
 }

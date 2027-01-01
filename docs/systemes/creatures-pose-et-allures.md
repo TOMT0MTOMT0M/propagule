@@ -39,9 +39,9 @@ La vitesse est lue en nombre de Froude : même allure à toutes les tailles. Le 
 Pour un corps à une ou deux paires de pattes dressées sous lui (`Gait.fit`). Les pattes étalées, articulées et les trois paires et plus gardent leur loi d'avant.
 
 1. **Foulée voulue** : la plus longue de deux lois, `2,3·h·Fr^0,3` et `vitesse ÷ 4,19·M^-0,15`. La seconde donne la cadence d'un animal de cette masse au passage du trot au galop ; au-delà la cadence ne monte presque plus, c'est la foulée qui s'allonge.
-2. **Chemin que la patte balaie** pendant l'appui (`Span`) : patte presque tendue, canon redressé, plus le glissement de l'omoplate, pour la hanche la plus basse admise (`LOWEST`). La paire la plus courte décide.
+2. **Chemin que la patte balaie** pendant l'appui (`Span`) : patte presque tendue, canon redressé, plus le glissement de l'omoplate, pour la hanche la plus basse admise : le plancher de la règle 4. La paire la plus courte décide.
 3. **Appui** : si la foulée voulue dépasse ce chemin, l'appui se raccourcit et le corps vole, jamais sous `BRIEFEST` ; au grand trot, une part seulement (`BRISK`). La foulée est rognée seulement après.
-4. **Hauteur** : la plus haute qui laisse faire ce chemin, entre `LOWEST` et `HIGHEST`. Un corps **redressé** (`stands_tall`, la faune seule, décision 325) a sa loi : au pas et au trot (Froude sous 1), un quadrupède ne descend pas sous `WALKING` : c'est la foulée qui raccourcit. Il cède, jusqu'à `LOWEST`, seulement pour que sa cadence reste sous `UNHURRIED` fois celle du passage au galop. De Froude 1 à 2 le plancher rejoint `LOWEST`, celui du galop. Un bipède garde `LOWEST` à toute allure. À l'arrêt il n'y a pas de foulée à faire : la hanche ne descend pas pour elle, même en pente. Ses pattes avant se lèvent moins au trot. Pour tous, une patte en colonne (très gros animal, tatou) reste tendue au pas, mais descend s'il le faut pour garder `COLUMN_PATH` du chemin de la loi : sinon elle trottine. En marche, l'appui se centre sous la hanche, qui a donc moins à descendre.
+4. **Hauteur** : la plus haute qui laisse faire ce chemin, entre `LOWEST` et `HIGHEST`. Un corps **redressé** (`stands_tall`, décision 325 : onze bâtis de la faune, quatre pattes dressées) a sa loi : au pas et au trot (Froude sous 1), il ne descend pas sous `WALKING` : c'est la foulée qui raccourcit. Il cède, jusqu'à `LOWEST`, seulement pour que sa cadence reste sous `UNHURRIED` fois celle du passage au galop. De Froude 1 à 2 le plancher rejoint `LOWEST`, celui du galop. À l'arrêt il n'y a pas de foulée à faire : la hanche ne descend pas pour elle, même en pente. Ses pattes avant se lèvent moins au trot. À deux pattes, ou à six, rien ne change, même si on le demande, même à l'arrêt. Pour tous, une patte en colonne (très gros animal, tatou) reste tendue au pas, mais descend s'il le faut pour garder `COLUMN_PATH` du chemin de la loi : sinon elle trottine. En marche, l'appui se centre sous la hanche, qui a donc moins à descendre.
 5. **Pente** : `Gait.grade`, lue sur les pieds, sans signe. Une moitié de l'appui est en contrebas : la portée se calcule sur le sol incliné (`farthest`), et la hanche descend d'autant. Le tronc se tient au-dessus du sol **sous la hanche**, pas sous le pied posé loin devant (`floor_under`), et il avance avec la pente au lieu de traîner derrière. Un pied en l'air suit la pente, et ce qui le déplace le remonte d'autant.
 
 ### Cuisse prise dans le flanc
@@ -123,12 +123,42 @@ Contrôle large : les 104 espèces des graines 1 et 2, quatre allures, à plat, 
 
 | Corps | Loi |
 |---|---|
-| Bêtes du monde ouvert (`open_herds.gd`), bête vivante du bestiaire (`sheet_stage.gd`) | redressée |
-| Joueur, autres joueurs (`open_friends.gd`), corps de l'éditeur et du passage, bêtes de la rive | celle d'avant, au bit près (`gait/before.rs`) |
+| Bêtes du monde ouvert (`open_herds.gd`), bête vivante du bestiaire (`show_species` de `sheet_stage.gd`) | celle de leur bâti : la clé `stands_tall` de leur fiche |
+| Joueur, autres joueurs (`open_friends.gd`), corps de l'éditeur et du passage, joueur vu au bestiaire, bêtes de la rive | celle d'avant, au bit près (`gait/before.rs`) |
 | Espèce de la faune incarnée par le menu de débogage | celle d'avant : elle est alors le joueur |
 | Mort | aucune : il ne marche plus |
 
 Pour l'ouvrir au joueur et à tous : mettre `stands_tall` à vrai dans `creature.gd`, et rien d'autre.
+
+**Quel bâti** : une seule liste, `UPRIGHT` (`fauna/breeds.rs`), lue par `fauna::stands_tall`. Un bâti neuf garde la loi d'avant, et un essai oblige à le ranger.
+
+| Bâtis | Loi | Pourquoi |
+|---|---|---|
+| `courser`, `camelid`, `browser`, `sloper`, `grazer`, `duiker`, `hulk`, `prowler`, `bruin`, `otter`, `weasel` | redressée | |
+| `stalker`, `badger`, `burrower`, `delver`, `tatou` | d'avant | le félin et les fouisseurs marchent pattes pliées |
+| `bulwark`, `wallower`, `tortoise` | d'avant | pattes en colonne, qui ont leur loi |
+| `hound`, `springer`, `rooter` | d'avant, à trancher sur la mesure | plus de 10 % de cadence en plus au trot, à plat : tous les `hound`, et les corps extrêmes des deux autres |
+| `hellbender`, `monitor`, `newt`, deux pattes, arthropodes | sans objet | la loi redressée ne les atteint pas |
+
+**Cadence à plat des bâtis redressés**, en foulées par seconde, avant puis après. Calculé à la masse moyenne du bâti, pas mesuré ; `an_upright_breed_does_not_hurry_on_the_flat` mesure, et refuse plus de 10 %. En broutant (Froude 0,095), rien ne change.
+
+| Bâti | Pas (Froude 0,2) | Trot (Froude 0,53) | Pire corps au trot |
+|---|---|---|---|
+| `courser` | 1,34 puis 1,34 | 1,62 puis 1,68 | +6 % |
+| `camelid` | 1,10 puis 1,10 | 1,34 puis 1,38 | +5 % |
+| `browser` | 1,20 puis 1,20 | 1,46 puis 1,48 | +4 % |
+| `sloper` | 1,02 puis 1,02 | 1,24 puis 1,30 | +7 % |
+| `grazer` | 1,18 puis 1,18 | 1,44 puis 1,44 | +2 % |
+| `duiker` | 1,59 puis 1,59 | 1,93 puis 2,05 | +9 % |
+| `hulk` | 1,07 puis 1,07 | 1,30 puis 1,36 | +7 % |
+| `prowler` | 1,42 puis 1,42 | 1,72 puis 1,76 | +5 % |
+| `bruin` | 1,40 puis 1,40 | 1,70 puis 1,70 | +8 % |
+| `otter` | sans changement | sans changement | 0 |
+| `weasel` | 2,51 puis 2,57 | sans changement | 0 |
+
+Au pas sur 14 %, un bâti redressé prend 17 à 25 % de cadence par la marche seule : c'est la foulée qui raccourcit.
+
+**Limite** : la pente se lit dans le sens de la marche. Une bête qui broute et tourne sur un versant voit donc sa hanche monter et descendre, d'environ 3 cm (calculé). `a_grazing_beast_does_not_bob_on_a_slope` imprime ce mouvement avant et après (`GRAZE:`).
 
 **Au pas et au trot en pente, corps redressé** (décision 325, 01/01/2027). Calculé avec les formules du code, pas essayé : hanche en part de la hauteur debout ; puis foulées par seconde.
 
