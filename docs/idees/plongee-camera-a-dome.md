@@ -168,3 +168,13 @@ La preuve d'aujourd'hui (`under_water_proof.gd`) contrôle la bascule d'un coup 
 3. Voit-on un bout de son museau ?
 4. Accepte-t-on que le corps mette une demi-seconde de plus à descendre, pour que l'œil et la tête passent l'eau ensemble ?
 5. Boire ou nager la tête au ras de l'eau : toujours en troisième personne (proposé ici) ?
+
+## 8. Réponses de Tom (01/01/2027, vers 14 h 10)
+
+1. **Aux yeux tout le temps, sous l'eau.** « Ça gardera un côté un peu effrayant, vu qu'on aura des créatures marines. » Pas de touche pour reprendre la vue de derrière.
+2. **Le champ reste baissé pendant toute la plongée.**
+3. **On ne voit pas son museau.**
+4. **Le corps peut mettre une demi-seconde de plus à descendre, si c'est logique** : à justifier par le geste (la tête bascule, puis le corps suit), pas par un simple délai.
+5. **Boire ou nager la tête au ras de l'eau reste en troisième personne.**
+
+Conséquence pour la spec à venir : la vue aux yeux sous l'eau est un choix d'ambiance (la peur de ce qui vient de derrière et d'en dessous), pas seulement une transition. Le confort (mal de mer, longs cous, yeux sur mât) est donc une règle de la première version, pas une retouche.
