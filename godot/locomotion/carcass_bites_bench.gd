@@ -29,6 +29,7 @@ var _camera: Camera3D
 var _down: Shader
 var _facts := {}
 var _sun: DirectionalLight3D
+var _lean := 0.0
 
 
 func _initialize() -> void:
@@ -335,6 +336,10 @@ func _place(one: Dictionary, bones: PackedVector3Array, bite: Dictionary) -> Dic
 	var deep: float = bite["deep_mm"] / 1000.0
 	# La règle 5 : jamais au-delà de l'os, à demi pris dans la chair.
 	var most := minf(hit[0] * 0.8, gap + shaft * 1.1)
+	if plan.trunk.has(int(bite["bone"])) and gap > hit[0] * 0.3:
+		most = minf(most, hit[0] * 0.2) # le ventre, sans côtes : sa paroi, jamais la cavité
+	elif plan.neck.has(int(bite["bone"])):
+		most = minf(most, hit[0] * 0.5)
 	var placed := {
 		"at": at, "away": away, "ahead": ahead, "wide": wide, "long": long, "deep": minf(deep, most), "tear": 0.0, "asked_deep": deep,
 		"thick": hit[0], "gap": gap, "bone": int(bite["bone"]), "name": bite["name"], "seed": float(bite.get("seed", 1)) * 3.7,
@@ -509,6 +514,7 @@ func _scene(scene: Dictionary) -> void:
 		if _options.has("shots") and _camera != null and not bites.is_empty():
 			var merged := scene.duplicate()
 			merged.merge(part, true)
+			_lean = merged.get("lean", 0) / 1000.0
 			await _shoot(merged, one, view, bites)
 	body.queue_free()
 	await process_frame
@@ -567,13 +573,54 @@ func _wear(one: Dictionary, view: RefCounted, bites: Array) -> void:
 		box = box.expand(at - bite["ahead"] * bite["tear"])
 		reach = maxf(reach, bite["long"] + bite["wide"] * 1.6)
 	var middle := box.get_center()
+	var thin := _thin(one)
 	for material in wearers:
+		for key: String in thin:
+			material.set_shader_parameter(key, thin[key])
 		for key: String in rows:
 			var packed := PackedVector4Array(rows[key])
 			packed.resize(MOST)
 			material.set_shader_parameter(key, packed)
 		material.set_shader_parameter("bite_count", bites.size())
 		material.set_shader_parameter("bite_hull", Vector4(middle.x, middle.y, middle.z, box.size.length() * 0.5 + reach))
+
+
+## La maigreur par os, telle que la règle la donnera, et ce qui reste du rayon quand la chair est partie.
+func _thin(one: Dictionary) -> Dictionary:
+	var plan: RefCounted = one["body"].plan
+	var skeleton: Skeleton3D = one["body"]._skeleton
+	var keep := {}
+	for i: int in plan.trunk:
+		keep[i] = 0.88
+	keep[plan.trunk[0]] = 0.78 # les lombes et le creux du flanc
+	for i: int in plan.neck:
+		keep[i] = 0.62
+	for i: int in plan.tail:
+		keep[i] = 0.60
+	keep[plan.head] = 0.95
+	for leg: RefCounted in plan.legs:
+		keep[leg.root] = 0.78
+		keep[leg.upper] = 0.56
+		keep[leg.lower] = 0.56
+		keep[leg.metapod] = 0.88
+	var head := PackedVector4Array()
+	var tail := PackedVector4Array()
+	var way := PackedVector4Array()
+	for i in 80:
+		if i >= plan.bones.size():
+			head.append(Vector4.ZERO)
+			tail.append(Vector4.ONE)
+			way.append(Vector4.ZERO)
+			continue
+		var b: RefCounted = plan.bones[i]
+		head.append(Vector4(b.head.x, b.head.y, b.head.z, _lean))
+		tail.append(Vector4(b.tail.x, b.tail.y, b.tail.z, keep.get(i, 0.95)))
+		var posed: Basis = (skeleton.get_bone_global_pose(i) * b.rest.affine_inverse()).basis
+		var to: Vector3 = (posed * b.direction()).normalized()
+		# Le compte des vertèbres de `bone_view.gd`.
+		var count := clampi(roundi(b.length() / ((b.radius_head + b.radius_tail) * 0.17)), 2, 7)
+		way.append(Vector4(to.x, to.y, to.z, float(count) if plan.trunk.has(i) else 0.0))
+	return {"lean_head": head, "lean_tail": tail, "lean_way": way}
 
 
 ## Le duvet du jeu, avec les bouchées. Pour le banc seulement : le jeu aura son fichier, comme `skin_bitten`.

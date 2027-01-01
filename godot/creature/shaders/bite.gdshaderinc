@@ -15,6 +15,46 @@ uniform vec4 bite_turn[24]; // quaternion, du repos à la pose
 uniform vec4 bite_grain[24]; // sens des fibres (l'os), arête moyenne du maillage
 uniform vec4 bite_sag[24]; // galbe de la peau au repos : chute sous le plan en travers, en long, croisée ; libre
 
+// La maigreur (spec 054, « ce qui part se voit ») : la peau se rabat vers l'os, par os, mêlée par les poids.
+uniform vec4 lean_head[80]; // début de l'os au repos ; maigreur, de 0 à 1
+uniform vec4 lean_tail[80]; // fin de l'os ; part du rayon qui reste quand toute la chair est partie
+uniform vec4 lean_way[80]; // sens de l'os posé ; côtes le long de l'os, 0 : aucune
+
+// De combien la peau descend en `p`. `dip` : la pente entre deux côtes, à ajouter à la normale.
+float lean_sink(vec3 p, ivec4 held_by, vec4 pull_by, out vec3 dip) {
+	float sink = 0.0;
+	dip = vec3(0.0);
+	for (int k = 0; k < 4; k++) {
+		int b = held_by[k];
+		float part = pull_by[k] * lean_head[b].w;
+		if (part <= 0.0) {
+			continue;
+		}
+		vec3 to = lean_tail[b].xyz - lean_head[b].xyz;
+		vec3 off = p - lean_head[b].xyz;
+		float span_sq = max(dot(to, to), 1e-8);
+		float t = dot(off, to) / span_sq;
+		off -= to * clamp(t, 0.0, 1.0);
+		float far = length(off);
+		float keep = lean_tail[b].w;
+		float ribs = lean_way[b].w;
+		if (ribs > 0.0) {
+			// Le tronc : la cage tient le flanc, l'échine fait une crête, le creux est à côté d'elle ; le ventre s'effondre.
+			float up = off.y / max(far, 1e-4);
+			keep -= 0.10 * smoothstep(0.35, 0.65, up) * (1.0 - smoothstep(0.80, 0.97, up));
+			keep = mix(keep, 0.97, smoothstep(0.82, 0.98, up));
+			keep = mix(keep, 0.60, smoothstep(0.45, 0.90, -up));
+			float wave = 6.2832 * t * ribs;
+			float step_by = sqrt(span_sq) / ribs;
+			float cage = (1.0 - smoothstep(0.5, 0.8, abs(up))) * part * step_by;
+			sink += cage * 0.10 * (0.5 + 0.5 * cos(wave));
+			dip -= lean_way[b].xyz * (cage * 0.05 * sin(wave) * 6.2832 / step_by);
+		}
+		sink += part * (1.0 - keep) * far;
+	}
+	return sink;
+}
+
 vec3 bite_posed(int i, vec3 v) {
 	vec4 q = bite_turn[i];
 	return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v);

@@ -1,6 +1,10 @@
 // La plaie, peinte au pixel par-dessus la peau finie : à inclure à la fin de `fragment`, après `skin_pixel`.
 // Couleur et normale partent de `whole`, la peau au repos d'avant les bouchées : les sommets ne portent que la forme.
 // Du bord vers le fond : derme, gras et aponévrose, puis muscle en faisceaux. Chair froide : ni jet, ni coulure.
+	// La peau vide : sèche, ternie, sombre dans les creux.
+	float dried = smoothstep(0.004, 0.050, lean_here);
+	ALBEDO *= mix(vec3(1.0), vec3(0.74, 0.66, 0.58), dried);
+	ROUGHNESS = mix(ROUGHNESS, 0.85, dried * 0.5);
 	int bite_held;
 	float bite_gone, bite_torn;
 	vec2 bite_q;
@@ -32,7 +36,7 @@
 			float shreds = noise_d(whole / 0.011 + 31.0).x;
 			float sink_k = smoothstep(0.008, 0.060, sunk_here);
 
-			vec3 meat = mix(meat_red, meat_dark, clamp(0.15 + 0.60 * sink_k + belly_of.x * 0.9, 0.0, 1.0));
+			vec3 meat = mix(meat_red, meat_dark, clamp(0.15 + 0.50 * sink_k + belly_of.x * 0.9, 0.0, 1.0));
 			meat *= 1.0 + bundle.x * 0.70 + thread_b.x * 0.50;
 			// Entre deux muscles, une cloison pâle ; par places, l'aponévrose reste collée, en voile. Là où la lanière n'a
 			// pris que la peau, elle couvre presque tout.
@@ -62,7 +66,7 @@
 			// Le pied des parois voit peu de ciel.
 			float least_b = min(bite_ahead[bite_held].w, bite_wide[bite_held].x);
 			float nook = (1.0 - smoothstep(0.0, least_b * 0.45, bite_in)) * smoothstep(0.010, 0.040, sunk_here);
-			meat *= 1.0 - 0.45 * nook;
+			meat *= 1.0 - 0.28 * nook;
 
 			vec3 rough_n = bundle.yzw * 0.17 + thread_b.yzw * 0.13 + belly_of.yzw * 0.14;
 			rough_n += cross(away, bite_ahead[bite_held].xyz) * drag.y * 0.22 * pulled;
@@ -73,10 +77,11 @@
 			ALBEDO = clamp(meat, vec3(0.003), vec3(0.9));
 			NORMAL = n_wound;
 			ROUGHNESS = mix(0.60 + 0.12 * patchy.x, 0.40, pool_b) + skin_cut * 0.15;
-			SPECULAR = 0.32;
-			CLEARCOAT = 0.02 + 0.12 * pool_b;
+			// À l'ombre, le reflet du ciel bleuit la viande : il s'éteint au fond.
+			SPECULAR = 0.32 * (1.0 - 0.75 * sink_k);
+			CLEARCOAT = (0.02 + 0.12 * pool_b) * (1.0 - sink_k);
 			CLEARCOAT_ROUGHNESS = 0.32;
-			AO = 1.0 - 0.20 * sink_k - 0.25 * nook;
+			AO = 1.0 - 0.10 * nook;
 			AO_LIGHT_AFFECT = 0.0;
 			SSS_STRENGTH = 0.20;
 			BACKLIGHT = vec3(0.0);

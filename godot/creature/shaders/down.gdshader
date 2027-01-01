@@ -169,6 +169,10 @@ void vertex() {
 	float bite_torn;
 	float bite_in = bite_edge(root, bite_held, bite_gone, bite_q, bite_torn);
 	float gory = bite_halo(root, bite_held, bite_in);
+	// Le duvet suit la peau qui maigrit, et se couche dessus.
+	vec3 dip;
+	float lean_by = lean_sink(root, ivec4(held, held.x), vec4(pull, 0.0), dip);
+	VERTEX -= hide * lean_by + axis * 0.25 * len * up * smoothstep(0.0, 0.03, lean_by);
 	VERTEX -= (axis * 0.35 + hide * 0.10 * up) * len * up * gory;
 	damp_here = max(damp_here, gory * 0.8);
 #endif
