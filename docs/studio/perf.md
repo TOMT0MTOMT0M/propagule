@@ -193,7 +193,7 @@ Une mesure à la fois, au calme, par `dir-technique`. Un lot se mesure contre so
 
 - Le gain tient sur tout le trajet, par tranche de 30 m : de 17 à 25 ms. Le palier vu par `dir-monde` (46 puis 70 ms) ne revient pas : c'étaient les voisins.
 - Les deux images isolées (156,8 ms sans tri à 100 m, 180,4 ms avec tri à 172 m) n'arrivent qu'une fois sur trois, à des endroits différents. Cause inconnue.
-- Aucun trou dans le sol, aucune tuile en retard. Le pilote avance d'environ 0,26 m par image au plus : sous 25 images/s, il marche moins vite que demandé. Les deux jeux font donc le même chemin en autant d'images, pas dans le même temps.
+- Aucun trou dans le sol, aucune tuile en retard. **Sous 25 images/s, le monde ouvert tourne au ralenti** : `open_world.gd` borne chaque pas à 1/25 s, pour la stabilité. Dans cette forêt, le corps avance à 3,7 m/s au lieu de 6,6 sans le tri, à 5,4 avec. Les deux jeux font donc le même chemin en autant d'images, pas dans le même temps ; le ralenti disparaît sous 40 ms par image.
 - **Pas couvert ici** : plaine et toundra en marche, « élevé ». L'image du tri s'écarte encore du témoin en plaine (`dir-monde`, en recherche) ; si la correction change le coût, à remesurer.
 
 **Ombre du feuillage, livrée** (`ccbae507`, forêt, « ultra », 01/01 de 00 h 50 à 01 h 06 ; `liv-*`). Un témoin `--leaf-shade=off` avant et après, tous les passages propres.
