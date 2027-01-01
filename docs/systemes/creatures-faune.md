@@ -158,7 +158,7 @@ Quatre fichiers : `crates/creature_mesh/src/looks.rs` donne à chaque espèce sa
 
 Limites : `deal` ne regarde que les provinces partagées, pas les voisines ; la fiche ne dit pas « charognard » : seul le jeu le sait, par le régime de `core_sim` ; aucun milieu de montagne n'existe, l'altitude ne pèse donc pas ; une espèce déjà gardée dans une partie prend un nouveau motif avec ses anciennes couleurs ; robes jamais regardées de nuit, mouillées ni sous la pluie.
 
-Essais rouges, laissés tels quels jusqu'à la réunion avec L1 (la règle de ressemblance refuse d'autres bêtes, le tirage donne donc d'autres corps ; tous passaient avant, sauf l'empreinte) : `species_are_frozen` (empreinte, à fixer avec L1), `a_hundred_bodies_lie_down` (5 corps refusés, 4 admis), `each_world_shows_several_families` (monde 2312 : 8 têtes hautes, 7 admises), `every_beast_has_a_sound_outline_at_its_own_size` (gerboise 3/20, 5,7 % trop haute), `two_worlds_share_almost_nothing` (20 jumeaux, 19 admis). Aucun seuil n'a été relâché.
+Réunion avec L1 (01/01) : l'écart entre deux robes (`hide_gap`) compte le **motif vu de loin** (`FAR_GAP`, 20), et non plus le motif de la graine, que le jeu ne peint plus. Sans cela, deux poils de motifs opposés passaient pour jumeaux.
 
 Voir sans Godot ni fenêtre : `cargo run --release -p creature_mesh --example robes -- <image.ppm> <graine> <combien>`, ou `… -- <image.ppm> motifs <graine>` pour tous les motifs sur un même corps, ou `… -- <image.ppm> pays <monde>` : huit espèces d'un même pays, pour quatre pays, chacune avec sa vignette à cinquante mètres.
 

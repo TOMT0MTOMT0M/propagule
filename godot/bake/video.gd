@@ -5,7 +5,8 @@ class_name VideoSettings
 ## Les effets du paysage (ombres, GI, herbe, reflets...) sont rangés ici sous leur nom et
 ## appliqués par la scène qui les possède : elle lit `value("<clé>", <valeur du préréglage>)`.
 
-const PATH := "user://settings.cfg"
+const Prefs := preload("res://ui/prefs.gd")
+const PATH := Prefs.SETTINGS
 const SECTION := "video"
 ## Préréglages de détail, dans l'ordre de `PROFILES` du paysage.
 const PRESETS: Array[String] = ["bas", "moyen", "eleve", "ultra"]
@@ -35,9 +36,10 @@ static func changed() -> Signal:
 
 static func value(key: String, fallback: Variant = null) -> Variant:
 	_load()
-	if _values.has(key):
-		return _values[key]
-	return DEFAULTS.get(key, fallback)
+	var usual: Variant = DEFAULTS.get(key, fallback)
+	if not _values.has(key):
+		return usual
+	return _values[key] if usual == null else Prefs.fit(_values[key], usual)
 
 
 ## Vrai si le joueur a réglé cette clé lui-même (elle prime alors sur le préréglage).
@@ -51,7 +53,7 @@ static func put(key: String, wanted: Variant, write := true) -> void:
 	_load()
 	_values[key] = wanted
 	if write:
-		_save()
+		Prefs.put(PATH, SECTION, key, wanted)
 	apply()
 	changed().emit(key)
 
@@ -60,7 +62,12 @@ static func put(key: String, wanted: Variant, write := true) -> void:
 static func forget(key: String) -> void:
 	_load()
 	_values.erase(key)
-	_save()
+	Prefs.change(
+		PATH,
+		func(file: ConfigFile) -> void:
+			if file.has_section_key(SECTION, key):
+				file.erase_section_key(SECTION, key)
+	)
 	changed().emit(key)
 
 
@@ -71,7 +78,14 @@ static func choose_preset(preset: String) -> void:
 		if not DEFAULTS.has(key):
 			_values.erase(key)
 	_values["preset"] = preset
-	_save()
+	Prefs.change(
+		PATH,
+		func(file: ConfigFile) -> void:
+			file.set_value(SECTION, "preset", preset)
+			for key: String in file.get_section_keys(SECTION):
+				if not DEFAULTS.has(key):
+					file.erase_section_key(SECTION, key)
+	)
 	changed().emit("")
 
 
@@ -110,18 +124,11 @@ static func _load() -> void:
 	if _loaded:
 		return
 	_loaded = true
-	var file := ConfigFile.new()
-	if file.load(PATH) != OK or not file.has_section(SECTION):
+	var file := Prefs.read(PATH)
+	if not file.has_section(SECTION):
 		return
 	for key: String in file.get_section_keys(SECTION):
-		_values[key] = file.get_value(SECTION, key)
-
-
-static func _save() -> void:
-	var file := ConfigFile.new()
-	file.load(PATH)
-	if file.has_section(SECTION):
-		file.erase_section(SECTION)
-	for key: String in _values:
-		file.set_value(SECTION, key, _values[key])
-	file.save(PATH)
+		var found: Variant = file.get_value(SECTION, key)
+		# D'un autre genre que prévu : comme s'il n'était pas là.
+		if not DEFAULTS.has(key) or Prefs.fits(found, DEFAULTS[key]):
+			_values[key] = found

@@ -5,12 +5,15 @@ extends RefCounted
 const ResultCard := preload("res://game/result_card.gd")
 const HELD := "Un autre programme tient le fichier de cette partie."
 const BUSY := HELD + " Rien n'est perdu : réessaie bientôt."
+const SLOW := "Il met trop longtemps à répondre."
 ## Pourquoi le monde ouvert a rendu la place au menu (`open_world.gd`, `refusal`).
 const REFUSALS := {
 	&"busy": BUSY,
-	&"spoiled": "Cette vie ne se lit plus. Ses fichiers sont gardés.",
+	&"spoiled": "Cette vie est abîmée : tu ne peux plus la reprendre. Rien n'est effacé.",
 	&"blind": "La carte graphique de cette machine ne sait pas le dessiner. Ta partie est intacte.",
+	&"late": SLOW + " Ta dernière sauvegarde est intacte : tu peux réessayer.",
 }
+const CLOSED := "Le monde ouvert reste fermé"
 const HOME := [&"home", "Menu principal", &"back"]
 ## Au menu, sous le nom d'une lignée.
 const SPOILED := "Cette vie ne se lit plus"
@@ -19,24 +22,25 @@ const OLDER := "Ta dernière sauvegarde est abîmée : tu reprends celle d'avant
 const OLDER_WORLD := "Monde ouvert : ta dernière sauvegarde est abîmée, tu reprends celle d'avant."
 
 
-## La vie d'une lignée ne se lit plus. `before` : ce qu'elle a encore, sa cellule ou sa rive.
+## La vie d'une lignée ne se lit plus. `before` : ce qu'elle a encore, sa cellule ou sa rive. Le
+## menu a la main : y repartir met la vie abîmée de côté.
 static func spoiled_life(before: Dictionary) -> ResultCard:
-	var words := "La vie de ta lignée dans le monde ouvert ne se lit plus. Ses fichiers sont gardés."
+	var words := "La vie de ta lignée dans le monde ouvert est abîmée : tu ne peux plus la reprendre."
 	var ways := [HOME]
 	match before.get("age", ""):
 		"cell":
-			words += " Sa cellule, elle, se lit encore."
-			ways = [[&"before", "Reprendre la cellule", &"resume"], HOME]
+			words += " Tu peux repartir de sa cellule, d'avant le monde ouvert."
+			ways = [HOME, [&"before", "Reprendre la cellule", &"resume"]]
 		"shore":
-			words += " Sa vie sur la rive, elle, se lit encore."
-			ways = [[&"before", "Repartir de la rive", &"resume"], HOME]
-	return ResultCard.new("Vie abîmée", words, [], ways)
+			words += " Tu peux repartir de sa vie sur la rive, d'avant le monde ouvert."
+			ways = [HOME, [&"before", "Repartir de la rive", &"resume"]]
+	return ResultCard.new("Vie abîmée", words + " Rien n'est effacé.", [], ways)
 
 
 ## La vie sans lignée ne se lit plus.
 static func spoiled_world() -> ResultCard:
-	var words := "Cette vie dans le monde ouvert ne se lit plus. Ses fichiers sont gardés."
-	words += " « Monde ouvert », au menu, en commence une autre."
+	var words := "Ta vie dans le monde ouvert est abîmée : tu ne peux plus la reprendre."
+	words += " Rien n'est effacé. « Monde ouvert », au menu, en commence une autre."
 	return ResultCard.new("Vie abîmée", words, [], [HOME])
 
 
@@ -55,4 +59,13 @@ static func replaced(day: int) -> ResultCard:
 
 ## Le monde ouvert ne s'est pas ouvert.
 static func refused(why: StringName) -> ResultCard:
-	return ResultCard.new("Le monde ouvert reste fermé", REFUSALS[why], [], [HOME])
+	return ResultCard.new(CLOSED, REFUSALS[why], [], [HOME])
+
+
+## La même chose sans menu où revenir (`MONDE-OUVERT.cmd`) : la carte, puis on quitte.
+static func refused_alone(tree: SceneTree, why: StringName) -> void:
+	var ui: CanvasLayer = load("res://game/game_ui.gd").new()
+	tree.root.add_child(ui)
+	var card := ResultCard.new(CLOSED, REFUSALS[why], [], [[&"quit", "Quitter", &"quit"]])
+	card.chosen.connect(func(_id: StringName) -> void: tree.quit())
+	ui.present(card)

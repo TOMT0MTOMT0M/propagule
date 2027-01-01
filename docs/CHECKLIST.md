@@ -438,7 +438,7 @@ Phase fermée par Tom le 25 décembre : plus de retouche. Les lignes ouvertes re
 | ✅ | La mort coûte ce qui n'est pas transmis (déc. 3 et 20) | `lineage_tier` |
 | ✅ | Première mort offerte | `Shore::spare` (`shore.rs`), testé |
 | 🟧 | Courbe des vingt premières minutes | réglée (`shore/curve.rs`), pas jouée à la main (tri 27/12 : attend que Tom joue (P16)) |
-| 🟧 | Allures Calme, Vive, Rude | dans le monde ouvert elle règle le corps, pas les bêtes : la règle existe (décision 240, `5fefceb`), mais le pont ouvre toujours les troupeaux en « Vive » (`godot_bridge/src/herds.rs`, `TEMPER`) |
+| 🟧 | Allures Calme, Vive, Rude | dans le monde ouvert elle règle le corps et les bêtes (décision 240 ; `HerdSim.set_temper`, 01/01) ; pas encore jugée en jeu |
 | 🟧 | Accessibilité | taille du texte, contraste, secousses, éclairs, touches, sensibilités, inversions, zones mortes (`ui/comfort_menu.gd`, `ui/bindings_menu.gd`, `ui/controls_menu.gd`) ; pas de vitesse du monde ; manette non essayée (tri 27/12 : à lancer, dir-jeu, signes avant une charge) |
 | 🟧 | Arbre de lignée et bilan de fin | bilan de fin de la cellule (`game.gd` `_show_report`) ; page de lignée branchée (`7250e4d`, `ab9e335`, spec 039) : premier et dernier corps, jours, lieu ; `juge` 7/10 ; pas d'arbre |
 | ✅ | Rivales (bots) et classement (déc. 23) | trois lignées et classement au bilan (`_ranking`) |

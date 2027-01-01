@@ -221,7 +221,7 @@ func _tables() -> void:
 				if v.y < 0.0:
 					reach = maxf(reach, Vector2(v.x, v.z).length_squared())
 			pool.feet[row] = Vector2(sqrt(reach) * 1.12, _trunk[row] * SINK)
-			for role in 3:
+			for role: int in stock.roles[row].size():
 				var wood: ShaderMaterial = stock.roles[row][role][0]
 				var id: String = stock.species[stock.rows[row].species].id
 				wood.set_shader_parameter("foot_sink", _trunk[row] * SINK)
@@ -283,9 +283,11 @@ func follow(eye: Vector3) -> void:
 			stats.place = maxi(stats.place, Time.get_ticks_usec() - start)
 		if not whole:
 			break
-	# One heavy thing per frame: a block, or the trees around the eye.
+	# One heavy thing per frame: a block, or the trees around the eye, unless these fall behind.
+	var near := flat - Vector2(pool.position.x, pool.position.z)
+	if not busy or whole or pool.is_behind(near):
+		pool.update(near, whole)
 	if not busy or whole:
-		pool.update(flat - Vector2(pool.position.x, pool.position.z), whole)
 		if understory != null:
 			understory.follow(flat, whole)
 	if not whole:

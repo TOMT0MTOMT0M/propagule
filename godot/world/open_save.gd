@@ -9,6 +9,13 @@ const OF_FILE: Array[String] = ["age", "version", "id"]
 ## La place d'une vie, et ce qui s'oublie d'une partie d'une autre version.
 const PLACE: Array[String] = ["x_mm", "y_mm", "heading"]
 const LIVED: Array[String] = ["x_mm", "y_mm", "heading", "life", "day", "country", "others"]
+## Largeur est-ouest et profondeur nord-sud du monde (mm) : `WIDTH_MM` et `DEPTH_MM` de `core_sim`.
+const TURN_MM := 64_512_000
+const DEPTH_MM := 32_256_000
+## Aucun mur n'arrête le corps au pôle, et le sol du bord s'y prolonge : un pas de plus.
+const PAST_POLE_MM := 1_536_000
+## x croît sans fin vers l'est, sur 32 bits (`place_mm`) : encore un tour avant de déborder.
+const FAR_EAST_MM := 0x7FFFFFFF - TURN_MM
 
 ## Le pays de cette partie (`CountrySim`) : l'heure, le jour, les plantes mangées. Les bêtes et la
 ## vie le lisent de Rust à Rust ; nul sans pont.
@@ -71,6 +78,19 @@ static func moved(found: Dictionary, from: int) -> Dictionary:
 			life.erase(key)
 		life["moved"] = maxi(from, 1)
 	return found
+
+
+## Cette place est-elle dans le monde ? Trois nombres finis ; x tient sur 32 bits, y va d'un pôle à
+## l'autre, le cap est un angle.
+static func is_somewhere(life: Dictionary) -> bool:
+	for key in PLACE:
+		var told: Variant = life.get(key)
+		if not (told is float or told is int) or not is_finite(told):
+			return false
+	var south := float(life["y_mm"])
+	if south < -PAST_POLE_MM or south > DEPTH_MM + PAST_POLE_MM:
+		return false
+	return absf(float(life["x_mm"])) <= FAR_EAST_MM and absf(float(life["heading"])) <= TAU
 
 
 ## Ouvre le pays de `saved` (vide : un monde neuf), avant ses bêtes et ses vies. Faux si le pays

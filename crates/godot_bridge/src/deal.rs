@@ -199,7 +199,9 @@ fn seed_out(seed: u64) -> i64 {
     seed as i64
 }
 
-fn temper_of(temper: i64) -> Temper {
+/// L'allure que le joueur a choisie, lue ici pour tout le pont : 0 calme, 1 vive, 2 rude. Tout autre
+/// nombre est Vive.
+pub(crate) fn temper_of(temper: i64) -> Temper {
     match temper {
         0 => Temper::Calm,
         2 => Temper::Harsh,
@@ -234,6 +236,18 @@ mod tests {
             assert_eq!(draw().seed, seed);
             assert_eq!(draw().fingerprint(), draw().fingerprint());
         }
+    }
+
+    #[test]
+    fn an_unknown_temper_is_brisk() {
+        assert_eq!(
+            [0, 1, 2].map(temper_of),
+            [Temper::Calm, Temper::Brisk, Temper::Harsh]
+        );
+        for wild in [-1, 3, 256, 1 << 32, i64::MIN, i64::MAX] {
+            assert_eq!(temper_of(wild), Temper::default());
+        }
+        assert_eq!(Temper::default(), Temper::Brisk);
     }
 
     #[test]

@@ -115,23 +115,11 @@ func advance(
 		else:
 			_feel_ground(cloth, space)
 	var start := Time.get_ticks_usec()
-	if cloths.any(func(cloth: Cloth) -> bool: return cloth.on_rust()):
-		# Le pont ne répond qu'au fil principal : une aile après l'autre, l'arrière d'abord.
-		for i in range(cloths.size() - 1, -1, -1):
-			cloths[i].solve(delta)
-	else:
-		_solve_apart(delta)
+	# Une aile après l'autre, l'arrière d'abord : le pont ne répond qu'au fil principal, et le repli en
+	# GDScript n'est pas sûr sur deux fils (`docs/technique/gdscript-et-fils.md`).
+	for i in range(cloths.size() - 1, -1, -1):
+		cloths[i].solve(delta)
 	cost = (Time.get_ticks_usec() - start) * 0.001
-
-
-## Un côté du corps par tâche, de l'arrière vers l'avant : l'aile du dessous d'abord.
-func _solve_apart(delta: float) -> void:
-	var step := func(side: int) -> void:
-		for i in range(cloths.size() - 1, -1, -1):
-			if (cloths[i].fold.wing.side > 0) == (side == 1):
-				cloths[i].solve(delta)
-	var task := WorkerThreadPool.add_group_task(step, 2, -1, true)
-	WorkerThreadPool.wait_for_group_task_completion(task)
 
 
 ## Le sol sous le pli et sous le bout de chaque rayon.

@@ -16,7 +16,6 @@ use core_sim::planet::height::Ground;
 use core_sim::planet::lakes::Lakes;
 use core_sim::planet::sky::{Birth, Moment};
 use core_sim::planet::{fresh_level_mm, WorldMap, WIDTH_MM};
-use core_sim::shore::Temper;
 use core_sim::vitals::{Body, FULL};
 use core_sim::wild::forage::{self, Plant};
 use core_sim::wild::water::{basin_within, Seek, Springs, FILM_MM};
@@ -26,6 +25,7 @@ use godot::prelude::*;
 
 use crate::country::{clock_at, hour_of, CountrySim, Land};
 use crate::creature::senses_in;
+use crate::deal::temper_of;
 use crate::one_world::slot;
 use crate::weather::{self, later};
 use crate::world_ground::WorldGround;
@@ -431,11 +431,7 @@ impl WildSim {
         let senses = place.get("senses").unwrap_or_default();
         let config = WildConfig {
             home: millimetres(home.try_to::<Vector2i>().unwrap_or_default()),
-            temper: match whole("temper", 1) {
-                0 => Temper::Calm,
-                2 => Temper::Harsh,
-                _ => Temper::Brisk,
-            },
+            temper: temper_of(whole("temper", 1)),
             mercy: flag("mercy", true),
             body: Body {
                 walk: length("walk"),

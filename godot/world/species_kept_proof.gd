@@ -106,6 +106,7 @@ func _play_blind() -> void:
 		_heroes[kind] = hero
 	for path: String in [LIFE, PLAIN]:
 		await _live_twice(path)
+	_tempers()
 	await _spider()
 	_spoil()
 	_wear_out()
@@ -138,21 +139,48 @@ func _read(path: String) -> Dictionary:
 	return _world.lineage_life(path) if path == LIFE else _world.kept(path)
 
 
-## Ouvre la partie de ce fichier. `hero` : le corps du joueur aujourd'hui.
-func _begin(path: String, hero := HERO, herds := true, file: RefCounted = null) -> Node3D:
+## Ouvre la partie de ce fichier. `hero` : le corps du joueur aujourd'hui ; `build` : ce que la Trame
+## lui a donné, allure comprise.
+func _begin(
+	path: String, hero := HERO, herds := true, file: RefCounted = null, build := {}
+) -> Node3D:
 	var world: Node3D = _world.new()
 	world._save = path
 	world._file = file if file != null else _file(path)
 	world._seed = SEED
 	world._open_country(_read(path))
 	if herds:
-		var born := CreatureBody.sample(hero)
-		world._herds.open(
-			_land, _heroes[hero], world.country, SEED, SITE, born, world._kept.species
-		)
+		world._site = SITE
+		world.land = _land
+		world.player.free()
+		world.player = _heroes[hero]
+		world.build = build
+		world._open_herds(CreatureBody.sample(hero))
 		_check("a fauna", world._herds._sim != null)
-		world._heed_species()
 	return world
+
+
+## L'allure de la vie (`build`) arrive aux règles des bêtes par la vraie ouverture ; sans lignée, sans
+## la clé ou hors de 0 à 2, c'est Vive. Le bloc des espèces n'en dépend pas : une partie se rouvre
+## à une autre allure avec les mêmes bêtes.
+func _tempers() -> void:
+	var block := ""
+	for told: Array in [
+		[{}, 1],
+		[{"senses": {}}, 1],
+		[{"temper": 0}, 0],
+		[{"temper": 1}, 1],
+		[{"temper": 2}, 2],
+		[{"temper": 7}, 1],
+		[{"temper": -1}, 1],
+	]:
+		var world := _begin(LIFE, HERO, true, null, told[0])
+		var got: int = world._herds._sim.call("temper")
+		print("TEMPER: %s opens the herds at %d" % [told[0], got])
+		_check("temper %s" % [told[0]], got == told[1])
+		_check("temper %s: read again" % [told[0]], world._herds.recalled() == _herds.READ)
+		block = world._herds.kept() if block.is_empty() else block
+		_check("temper %s: the same block" % [told[0]], world._herds.kept() == block)
 
 
 func _grow(world: Node3D, numbers: Array) -> void:

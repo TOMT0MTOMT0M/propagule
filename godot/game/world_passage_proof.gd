@@ -20,12 +20,50 @@ const GAME := "res://scenes/game.tscn"
 const LifeCards := preload("res://game/life_cards.gd")
 const Bindings := preload("res://ui/bindings.gd")
 const World := preload("res://game/game_world.gd")
+const OpenLand := preload("res://world/open_land.gd")
 ## Le monde ouvert met longtemps à venir (s).
 const LONG := 260.0
 
 var _options := {}
 var _out := ""
 var _missed: Array[String] = []
+
+
+## Un sol dont la carte n'arrive jamais, comme si son fil était mort.
+class DeadSource:
+	extends RefCounted
+
+	func is_ready() -> bool:
+		return false
+
+
+class DeadLand:
+	extends OpenLand
+
+	func _init() -> void:
+		ground = OpenGround.new()
+		ground.source = DeadSource.new()
+
+	func _ready() -> void:
+		add_child(ground)
+
+	func _process(_delta: float) -> void:
+		pass
+
+	func _exit_tree() -> void:
+		pass
+
+
+## Le vrai monde, sa vraie attente, sur ce sol-là.
+class DeadWorld:
+	extends OpenWorld
+
+	func _ready() -> void:
+		options = launch
+		launch = {}
+		land = DeadLand.new()
+		add_child(land)
+		await _wake({})
 
 
 func _initialize() -> void:
@@ -83,6 +121,7 @@ func _bare() -> void:
 		"older": _older_copy,
 		"unkept": _unkept_cell,
 		"closed": _closed_world,
+		"late": _late_world,
 		"replaced": _replaced_world,
 		"globe": _back_from_the_globe,
 	}
@@ -290,6 +329,8 @@ func _spoiled_life() -> void:
 	await _wait(0.3)
 	_check("a card, and no water", game._ui.screen == &"result" and game._world == null)
 	_check("it is told", _shows(game._ui.root(), "Vie abîmée"))
+	var on := root.gui_get_focus_owner()
+	_check("the way that costs nothing is held", on != null and _words(on).begins_with("Menu"))
 	_check("nothing has moved", _all() == before)
 	await _shot("vie-abimee")
 	await _choose("Menu principal")
@@ -365,11 +406,7 @@ func _unkept_cell() -> void:
 	print("PASSAGE: expecting errors: GAME: the game could not be saved")
 	game._temper = 2
 	await _press(KEY_ESCAPE)
-	_check("the usual pause", not menu.lost and game._ui.screen == &"pause")
-	await _choose("Menu principal")
-	await _wait(0.5)
-	_check("held back, in the pause", game._world != null and game._ui.screen == &"pause")
-	_check("which says why", _shows(menu, game.LOST))
+	_check("the pause keeps, and says it could not", _shows(menu, game.LOST) and menu.lost)
 	var there := _buttons()
 	for words: String in ["Réessayer de garder", "Menu principal, sans garder"]:
 		_check("« %s » is there" % words, there.has(words))
@@ -389,6 +426,16 @@ func _unkept_cell() -> void:
 	_check("a good retry says so, and stays", _shows(menu, menu.KEPT) and game._world != null)
 	_check("it is written", SaveFile.new(DARTER).read()["temper"] == 2)
 	_check("the usual buttons again", not menu.lost and _buttons().has("Menu principal"))
+	_block(DARTER, true)
+	game._temper = 1
+	await _choose("Menu principal")
+	await _wait(0.5)
+	_check("held back, in the pause", game._world != null and game._ui.screen == &"pause")
+	_check("which says why", _shows(menu, game.LOST))
+	_block(DARTER, false)
+	game._temper = 2
+	await _choose("Réessayer de garder")
+	await _wait(0.5)
 	await _press(KEY_ESCAPE)
 	_block(DARTER, true)
 	game._store()
@@ -423,7 +470,7 @@ func _closed_world() -> void:
 	await _home()
 	print("PASSAGE: expecting errors: OPEN WORLD: no life to read, this machine cannot draw")
 	OpenDoor.step_through(self, DARTER)
-	await _refusal_told("a damaged life", "Cette vie ne se lit plus. Ses fichiers sont gardés.")
+	await _refusal_told("a damaged life", "Cette vie est abîmée : tu ne peux plus la reprendre. Rien n'est effacé.")
 	if DisplayServer.get_name() != "headless":
 		return
 	var blind: String = LifeCards.REFUSALS[&"blind"]
@@ -440,6 +487,72 @@ func _closed_world() -> void:
 	await process_frame
 	await _menu()
 	_check("told once", current_scene._ui.screen == &"home")
+
+
+## Le monde ne répond plus : passé la limite, le menu revient et le dit, sans rien écrire. Sans menu
+## (`--world=open`), la carte vient seule, et le jeu ne rouvre pas ce monde.
+func _late_world() -> void:
+	var late: String = LifeCards.REFUSALS.get(&"late", "?")
+	print("PASSAGE: expecting errors: OPEN WORLD: still closed")
+	_clean()
+	_write(_life(), DARTER)
+	var before := _all()
+	await _home()
+	await _choose("Continuer")
+	await _until(func() -> bool: return current_scene is OpenWorld)
+	# Tout de suite : sans carte graphique, le vrai monde rend la place un instant plus tard.
+	_run_out(current_scene, 0.0)
+	await _refusal_told("through the door", late)
+	await _wait(1.0)
+	_check("the curtain is gone", not root.get_children().any(_is_door))
+	_check("its life is untouched", _all() == before)
+	OpenWorld.launch = {"menu": "", "fresh": ""}
+	var world := _dead_world()
+	await _wait(1.0)
+	_check("it waits before the limit", current_scene == world and not world.is_open)
+	_run_out(world)
+	await _refusal_told("ground that never comes", late)
+	_check("nothing is written", _all() == before)
+	world = _dead_world()
+	_run_out(world)
+	var id := world.get_instance_id()
+	await _until(func() -> bool: return not is_instance_id_valid(id), 10.0)
+	await _wait(1.0)
+	_check("without a menu: the world is gone", not is_instance_id_valid(id))
+	_check("and does not come back", current_scene == null)
+	_check("the card says why", _shows_anywhere(late))
+	var there := _buttons()
+	_check("one way out, among %s" % [there], there == ["Quitter"])
+	var on := root.gui_get_focus_owner()
+	_check("which has the hand", on is Button and _words(on) == "Quitter")
+	for child in root.get_children():
+		if child is CanvasLayer:
+			child.queue_free()
+
+
+func _dead_world() -> OpenWorld:
+	if current_scene != null:
+		current_scene.free()
+	var world := DeadWorld.new()
+	root.add_child(world)
+	current_scene = world
+	return world
+
+
+## La limite, sans l'attendre : il n'en reste que `left` secondes.
+func _run_out(world: Node, left := 0.5) -> void:
+	var script: GDScript = OpenWorld
+	world.set("_shut_for", float(script.get_script_constant_map().get("PATIENCE", 0.0)) - left)
+
+
+func _is_door(node: Node) -> bool:
+	return node is OpenDoor and not node.is_queued_for_deletion()
+
+
+func _shows_anywhere(words: String) -> bool:
+	return root.find_children("*", "Label", true, false).any(
+		func(label: Label) -> bool: return label.is_visible_in_tree() and label.text == words
+	)
 
 
 ## « Monde ouvert » quand une vie y attend : rien ne la remplace sans un avis.
@@ -664,10 +777,10 @@ func _wait(seconds: float) -> void:
 	await create_timer(seconds).timeout
 
 
-func _until(done: Callable) -> void:
+func _until(done: Callable, most := LONG) -> void:
 	var since := Time.get_ticks_msec()
 	while not done.call():
-		if Time.get_ticks_msec() - since > LONG * 1000.0:
+		if Time.get_ticks_msec() - since > most * 1000.0:
 			_check("in time", false)
 			return
 		await process_frame

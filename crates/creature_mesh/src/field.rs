@@ -577,7 +577,15 @@ impl Field {
 
     /// Garde assez de vide entre deux pattes pour qu'une grille de ce pas les voie séparées.
     pub fn apart(mut self, step: f32) -> Self {
+        // Deux pattes fines et proches : un vide de deux pas en trancherait une, un pas et demi les
+        // sépare encore. Sans cela, elles resteraient soudées.
+        self.apart = 1.5 * step;
+        let narrow = self.crossings().is_empty();
         self.apart = 2.0 * step;
+        if narrow && !self.crossings().is_empty() {
+            self.apart = 1.5 * step;
+            return self;
+        }
         // Lever un vide peut en découvrir un autre dessous.
         for _ in 0..4 {
             let found = self.crossings();

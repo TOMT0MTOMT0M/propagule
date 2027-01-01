@@ -37,6 +37,8 @@
 
 **Images de référence** : `out/essaim/dir-son/couronnes/img/final/{taiga,temperate,maquis}-{5m,50m}-eleve.png` ; cause du blanchiment : `img/diag.jpg` (en haut à droite, sans reflet).
 
+L'ombre de ces arbres a sa propre matière : [ombre-des-arbres](ombre-des-arbres.md).
+
 **Coût.** Quelques opérations par pixel, non mesurées (décision 119). Triangles : 14 000 et 1 400 au plus par arbre, 2 200 et 300 par arbuste, tenus (`tools/check_budgets.gd`). Trois couches de texture de plus : environ 32 Mo de mémoire vidéo (calculé, non mesuré).
 
 **À faire ailleurs.** `foliage.gdshader` sert aussi aux arbres de la rive, qui ont sans doute le même défaut : y mettre un uniforme « part de ciel vu » (1 par défaut) rendrait le bloc `LEAF` inutile.

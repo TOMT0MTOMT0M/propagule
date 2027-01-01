@@ -216,6 +216,6 @@ La plupart des références ont été relues ligne à ligne dans le code. Puis d
 
 Lu dans le code, rien relancé. Les tableaux ci-dessus restent le relevé du 26/12 : leurs numéros de ligne ont bougé.
 
-- **Fait** : le corps de La Trame, sa robe, ses sens, sa faim et l'allure pour la vie (`open_world.gd`, `open_life.gd`) ; une vie par lignée (`game/open_door.gd`) ; vol et plongée (`open_moves.gd`) ; pause et options (`open_pause.gd`) ; musique, pluie et ciel de nuit.
-- **Pas fait** : la couvée ([portees.md](portees.md)) ; l'allure choisie pour les troupeaux (`TEMPER` reste fixe, `godot_bridge/src/herds.rs`).
+- **Fait** : le corps de La Trame, sa robe, ses sens, sa faim et l'allure, pour la vie et pour les troupeaux (`open_world.gd`, `open_life.gd`, `open_herds.gd`) ; une vie par lignée (`game/open_door.gd`) ; vol et plongée (`open_moves.gd`) ; pause et options (`open_pause.gd`) ; musique, pluie et ciel de nuit.
+- **Pas fait** : la couvée ([portees.md](portees.md)).
 - **La rive reste nécessaire** : le monde ouvert hérite encore de ses scripts (`open_camera.gd`, `open_table.gd`, `open_trunks.gd`) et prend `KeyHud` dans `shore_stage.gd`.

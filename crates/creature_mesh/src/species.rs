@@ -425,10 +425,10 @@ impl Species {
         Body::of(&self.recipe).leg_length_mm * 1_000 / side.max(1)
     }
 
-    /// Écart entre deux robes : fond, motif, matière.
+    /// Écart entre deux robes : fond, motif vu de loin, matière.
     pub fn hide_gap(&self, other: &Self) -> u32 {
         tint_gap(self.hide.base, other.hide.base)
-            + 6 * u32::from(self.hide.motif != other.hide.motif)
+            + FAR_GAP * u32::from(self.far() != other.far())
             + 6 * u32::from(self.cover != other.cover)
     }
 
@@ -475,6 +475,9 @@ impl Species {
     }
 }
 
+/// Poids du motif de loin dans [`Species::hide_gap`] : autant que l'avant du corps, ou presque.
+const FAR_GAP: u32 = 20;
+
 /// Poids de la queue et du trait franc dans [`gap`] : de loin, ils font la moitié de la silhouette.
 const TAIL_GAP: u32 = 14;
 
@@ -517,8 +520,11 @@ impl Glimpse {
         let differs = |yes: bool, weight: u32| if yes { weight } else { 0 };
         // Une robe qu'on ne sait pas encore peut être aussi loin que possible.
         let hide = match self.seen {
-            Some(seen) => tint_gap(seen.base, k.hide.base) + 12,
-            None => MOST_TINT_GAP + 12,
+            Some(seen) => {
+                let far = differs(seen.far != k.far(), FAR_GAP);
+                tint_gap(seen.base, k.hide.base) + far + 6
+            }
+            None => MOST_TINT_GAP + FAR_GAP + 6,
         };
         let lost = |seen: Seen| !apart(seen, k.seen());
         let (legs, posture, tail) = match self.rest {

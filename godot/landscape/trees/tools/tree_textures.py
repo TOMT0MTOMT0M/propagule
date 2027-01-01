@@ -5,7 +5,7 @@ Bark: 512x1024, tiling, one tile = 0.8 m around by 1.6 m high. _c: colour + heig
 roughness. Leaf sprigs: 1024x1024, stem at the bottom middle. _c: colour + cut-out, _d: normal xy,
 roughness, light through (same layout as landscape/textures/leaf_*). beech, oak, ilex, pine, juniper: four
 cells of 512, two sprigs for the near rank above, two whole boughs for the simple rank below, leaves
-at their real size in both.
+at their real size in both. After any leaf: python leaf_outlines.py, the shadows are cut from its alpha.
 """
 import sys
 from pathlib import Path
@@ -747,3 +747,5 @@ if __name__ == "__main__":
         if (key.split("_")[0] in what or key in what) and callable(value):
             value()
             print(key)
+    if any(key.split("_")[0] == "leaf" for key in what):
+        print("leaves changed: now run leaf_outlines.py, or the game reports an error (tree_shades.gd)")

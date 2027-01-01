@@ -153,6 +153,15 @@ func has_climate() -> bool:
 	return _stage > 2
 
 
+## Aucun calcul en cours : fermer n'attendra pas.
+func is_idle() -> bool:
+	var tasks := _tasks.duplicate()
+	if _wide_task >= 0:
+		tasks.append(_wide_task)
+	var ended := func(task: int) -> bool: return WorkerThreadPool.is_task_completed(task)
+	return (map == null or map.call("is_ready")) and tasks.all(ended)
+
+
 func _wait_tasks() -> void:
 	for task in _tasks:
 		WorkerThreadPool.wait_for_task_completion(task)

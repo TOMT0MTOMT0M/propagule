@@ -206,6 +206,8 @@ func set_quality(index: int) -> void:
 	super(index)
 	# La variante n'a pas de fichier : `_tile_hex` ne la reconnaît pas.
 	ground.near_material.set_shader_parameter("hex_tiling", _hex)
+	if woods != null:
+		woods.stock.tell_shade_map(_profile.shadow, _sun.directional_shadow_mode)
 
 
 ## À appeler une fois construit, comme sur la rive ; la collision vient du sol lui-même.

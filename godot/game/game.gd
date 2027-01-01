@@ -33,13 +33,13 @@ const Sites := preload("res://globe/sites.gd")
 const SoundDirector := preload("res://audio/sound_director.gd")
 const TramePassage := preload("res://game/trame_passage.gd")
 const Video := preload("res://bake/video.gd")
+const WindowWatch := preload("res://game/window_watch.gd")
 const World := preload("res://game/game_world.gd")
 const GLOBE := "res://scenes/globe_proof.tscn"
 const OPENING := "res://scenes/opening_proof.tscn"
 const WORLD := "res://scenes/game_world.tscn"
 const SHORE := "res://shore/shore_stage.gd"
 const Shine := preload("res://shore/shore_shine.gd")
-const MEMORY := "user://memory.cfg"
 ## Dès la deuxième partie, on ne revoit que la fin de l'ouverture (décision 29).
 const SHORT_OPENING_AT := 46.0
 ## L'Étiage a fini son fondu : l'eau qu'il couvre ne se voit plus.
@@ -62,6 +62,7 @@ const UNSAVED := LOST + " Ouvre la pause pour réessayer."
 ## Devant une carte ou un passage, où la pause ne s'ouvre pas : le second essai part.
 const UNSAVED_HERE := LOST + " Au prochain essai, tu pars sans elle."
 const UNSAVED_MS := 7000
+const NO_PLANET := "La planète n'a pas pu se former. Rien n'a changé : tu peux réessayer."
 const AFTER_SHORE := [
 	"Ta lignée quitte la rive et entre dans le monde ouvert.", "Sa rive reste au menu."
 ]
@@ -78,6 +79,8 @@ var _site: StringName = &""
 ## Le globe mène au monde ouvert, et non à la cellule.
 var _to_open := false
 var _stage: Node
+## On revient du globe sans planète : le menu le dit, une fois.
+var _planet_missed := false
 var _world: World
 ## Le monde de la créature, `shore_stage.gd`.
 var _shore: Node
@@ -90,6 +93,8 @@ var _fresh := false
 var _warned := false
 ## Tant que ces mots-là sont à l'écran, ni le guide ni la rive ne passent dessus (ms).
 var _unsaved_until := 0
+## L'écran d'avant celui-ci : la pause n'écrit qu'en venant du jeu, pas en revenant des options.
+var _screen_was: StringName = &"none"
 ## Le joueur vient de se servir de la manette : l'invite du Kyste la nomme.
 var _by_pad := false
 ## Allure de la lignée ouverte (règle `Temper` : 0 calme, 1 vive, 2 rude), gardée avec la partie.
@@ -157,6 +162,7 @@ func _ready() -> void:
 	_hang_curtain()
 	add_child(_loading)
 	add_child(Comfort.new(self))
+	add_child(WindowWatch.new(self))
 	_site = StringName(_options.get("site", ""))
 	match _options.get("start", "menu"):
 		"play":
@@ -176,7 +182,7 @@ func _ready() -> void:
 			var slots := [""] + Lineages.ALL.map(func(e: Dictionary) -> String: return e["id"])
 			# Les pilotes et les parties d'essai gardent le menu.
 			var tour := _options.has("autoplay") or _options.has("save")
-			if not tour and FirstRun.is_first(MEMORY, slots.map(_slot_path)):
+			if not tour and FirstRun.is_first(slots.map(_slot_path)):
 				_open_first_run()
 			else:
 				_open_home()
@@ -238,6 +244,8 @@ func _may_leave(anyway := false) -> bool:
 		_ui._notice.show()
 		_ui.root().move_child(_ui._notice, -1)
 	else:
+		# L'écriture vient de rater : ouvrir la pause n'en tente pas une seconde.
+		_screen_was = &"pause"
 		_ui.open(&"pause")
 	return false
 
@@ -276,7 +284,7 @@ func _open_water() -> void:
 func _open_first_run() -> void:
 	var id: String = Lineages.ALL[0]["id"]
 	_open_slot(id)
-	FirstRun.remember(MEMORY, id)
+	FirstRun.remember(id)
 	_site = StringName(Sites.ALL[0]["id"])
 	print("GAME: first run, straight into the opening")
 	_shoot("00-premiere-ouverture", 6.0)
@@ -320,8 +328,24 @@ func _open_home() -> void:
 ## Le menu, avec où en est la lignée ouverte. `saved` : sa partie.
 func _show_home(saved: Dictionary) -> void:
 	_ui.home().offer(_describe(saved), OpenDoor.is_waiting(), _shore_words())
-	_ui.tell(_older_words())
+	# Une perte de jeu s'annonce en rouge, comme une partie non gardée.
+	_ui.tell(_home_words(), not _older_words().is_empty())
 	_ui.open(&"home")
+
+
+## Ce que le joueur doit savoir avant de choisir, une ligne par fait.
+func _home_words() -> String:
+	var told := PackedStringArray()
+	# Une carte va passer devant : ce qui ne se dit qu'une fois attend le menu d'après.
+	if OpenDoor.OpenWorld.refusal.is_empty():
+		told = FirstRun.Prefs.take_news()
+	var older := _older_words()
+	if not older.is_empty():
+		told.insert(0, older)
+	if _planet_missed:
+		_planet_missed = false
+		told.append(NO_PLANET)
+	return "\n".join(told)
 
 
 ## La copie d'avant va s'ouvrir à la place de la dernière sauvegarde : le joueur le sait d'avance.
@@ -359,9 +383,7 @@ func _open_slot(id: String) -> void:
 
 ## La dernière lignée jouée.
 func _open_last() -> void:
-	var memory := ConfigFile.new()
-	memory.load(MEMORY)
-	_open_slot(str(memory.get_value("lineage", "last", "")))
+	_open_slot(FirstRun.last())
 
 
 ## Où en est une lignée : sa vie dans le monde ouvert, sinon sa partie ; vide sans l'une ni l'autre.
@@ -456,7 +478,7 @@ func _go_old_shore() -> void:
 		return
 	_changing = true
 	_open_slot(ashore[0])
-	FirstRun.remember(MEMORY, _lineage)
+	FirstRun.remember(_lineage)
 	var saved := _save.read()
 	if saved.get("age", "") != "shore":
 		var life := OpenDoor.life(_save.path)
@@ -553,7 +575,7 @@ func _on_lineage(id: String, resume: bool) -> void:
 		return
 	_open_slot(id)
 	if resume:
-		FirstRun.remember(MEMORY, id)
+		FirstRun.remember(id)
 		_resume()
 		return
 	_changing = true
@@ -681,10 +703,15 @@ func _choose_site() -> void:
 			_stage.cancelled.connect(_leave_globe)
 			add_child(_stage)
 	)
-	# La planète se calcule en une dizaine de secondes : le voile attend qu'elle soit là.
-	if _stage.has_method("is_planet_ready") and not _stage.is_planet_ready():
+	# La planète se calcule en une dizaine de secondes : le voile attend qu'elle soit là. Le globe
+	# borne cette attente (`PATIENCE`) ; sans planète, retour au menu.
+	if not _stage.is_planet_ready():
 		await _stage.planet_ready
 	veil.lift()
+	if not _stage.has_planet():
+		_planet_missed = true
+		await _back_from_globe()
+		return
 	# Pendant qu'on choisit, on lit déjà la suite.
 	_loading.prefetch(OPENING)
 	_loading.prefetch(WORLD)
@@ -725,7 +752,7 @@ func _on_site_chosen(id: StringName) -> void:
 		return
 	if not _lineage.is_empty():
 		# Pas avant : on pouvait renoncer, et « Continuer » reste à la dernière lignée jouée.
-		FirstRun.remember(MEMORY, _lineage)
+		FirstRun.remember(_lineage)
 	await _draw_curtain(1.0, 0.6)
 	_stage.queue_free()
 	_stage = null
@@ -741,15 +768,22 @@ func _leave_globe() -> void:
 	if _changing:
 		return
 	_changing = true
+	await _back_from_globe()
+	_changing = false
+
+
+func _back_from_globe() -> void:
 	_to_open = false
 	_fresh = false
 	await _draw_curtain(1.0, 0.4)
-	_stage.queue_free()
+	if _stage.has_planet():
+		_stage.queue_free()
+	else:
+		_stage.let_go()
 	_stage = null
 	await get_tree().process_frame
 	_open_last()
 	await _open_home()
-	_changing = false
 
 
 func _open_story() -> void:
@@ -764,7 +798,7 @@ func _open_story() -> void:
 func _build_story() -> void:
 	_stage = load(OPENING).instantiate()
 	_stage.cell_scene = WORLD
-	if _knows_opening():
+	if FirstRun.knows_opening():
 		_stage.time = SHORT_OPENING_AT
 	_stage.finished.connect(_on_opening_finished, CONNECT_DEFERRED)
 	add_child(_stage)
@@ -772,7 +806,7 @@ func _build_story() -> void:
 
 ## La cellule de la goutte est déjà la partie : on la sort telle quelle, sans coupure.
 func _on_opening_finished() -> void:
-	_remember_opening()
+	FirstRun.remember_opening()
 	var world: World = _stage._cell
 	world.get_parent().remove_child(world)
 	_stage.queue_free()
@@ -927,8 +961,18 @@ static func _whole(items: Array) -> Array:
 # --- Sauvegarde et fin de la phase cellule ---
 
 
-## Écrit la partie en cours. Appelé aux moments sûrs : transmission, bilan, menu, sortie. Faux si
-## elle n'a pas pu l'être : le joueur le lit, et la pause propose de réessayer tant que c'est vrai.
+## La pause s'ouvre depuis le jeu : la partie s'écrit, comme dans le monde ouvert. Pas entre une
+## division et le choix de son ébauche : relue, la lignée aurait le palier sans l'organite. La
+## partie d'avant reste, et ce choix écrira.
+func _keep_at_pause() -> void:
+	if _world != null and _world.me.get("drafts_open", 0) > 0:
+		return
+	_ui.pause_menu().settle()
+	_store()
+
+
+## Écrit la partie en cours : transmission, pause, bilan, menu, sortie. Faux si elle n'a pas
+## pu l'être : le joueur le lit, et la pause propose de réessayer tant que c'est vrai.
 func _store() -> bool:
 	var data := {}
 	if _world != null:
@@ -965,6 +1009,8 @@ func _store() -> bool:
 	else:
 		push_error("GAME: the game could not be saved")
 		_ui.pause_menu().tell(LOST)
+		if _ui.screen == &"pause":
+			return false
 		_ui.tell(UNSAVED, true)
 		_unsaved_until = Time.get_ticks_msec() + UNSAVED_MS
 		var wait := get_tree().create_timer(UNSAVED_MS / 1000.0)
@@ -975,6 +1021,13 @@ func _store() -> bool:
 ## Le temps de l'avis est passé, sauf si un autre l'a remplacé ou si la partie est quittée.
 func _hush_unsaved(until: int) -> void:
 	if until == _unsaved_until:
+		_ui.tell("")
+
+
+## La pause dit elle-même ce qui n'est pas gardé : l'écran de jeu n'a plus à le dire.
+func _drop_unsaved() -> void:
+	if Time.get_ticks_msec() < _unsaved_until:
+		_unsaved_until = 0
 		_ui.tell("")
 
 
@@ -1142,7 +1195,7 @@ func _build_shore(state: Dictionary) -> void:
 	_curtain.color = Color(0.0, 0.0, 0.0, 0.0)
 	state["site"] = _site
 	state["temper"] = _temper
-	FirstRun.welcome(MEMORY, _lineage, state, _options)
+	FirstRun.welcome(_lineage, state, _options)
 	_progress.count("place.%s" % _site)
 	_shore = load(SHORE).new()
 	_shore.state = state
@@ -1289,6 +1342,11 @@ func _on_screen_changed(screen: StringName) -> void:
 		_guide.process_mode = mode
 	if _shore != null:
 		_shore.set_paused(stopped)
+	if screen == &"pause":
+		_drop_unsaved()
+		if _screen_was in [&"hud", &"shore"]:
+			_keep_at_pause()
+	_screen_was = screen
 
 
 func _start_sound() -> void:
@@ -1314,18 +1372,6 @@ func _draw_curtain(to: float, duration: float) -> void:
 	var tween := create_tween()
 	tween.tween_property(_curtain, "color:a", to, duration)
 	await tween.finished
-
-
-func _knows_opening() -> bool:
-	var memory := ConfigFile.new()
-	return memory.load(MEMORY) == OK and memory.get_value("opening", "seen", false)
-
-
-func _remember_opening() -> void:
-	var memory := ConfigFile.new()
-	memory.load(MEMORY)
-	memory.set_value("opening", "seen", true)
-	memory.save(MEMORY)
 
 
 # --- Contrôle : captures et durée ---

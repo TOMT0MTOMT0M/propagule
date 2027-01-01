@@ -58,6 +58,7 @@ func _init(
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 40)
 	grid.add_theme_constant_override("v_separation", 4)
+	grid.visible = not rows.is_empty() # sans ligne, son écart creusait le bas de la carte
 	lines.add_child(grid)
 	for row: Array in rows:
 		for i in 2:

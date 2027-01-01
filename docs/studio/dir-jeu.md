@@ -20,9 +20,18 @@ Notes : `out/essaim/producteur/fond-3112/8-bugs-scripts.md` et `9-sauvegardes.md
 | `da7da4b`, `0a72ab1` | changer une touche créait des doublons, entre l'eau et la terre et à la manette |
 | `e869707` | un plein écran raté restait enregistré si l'on fermait le jeu |
 | `f74e32f` | le guide et le Kyste nommaient des touches fixes |
+| `00bf7410` | mettre la cellule en pause ne gardait rien (312) |
+| `875e8cdf` | l'eau continuait pendant l'Alt+Tab (312) |
+| `65af3adb` | des réglages abîmés disparaissaient sans un mot (311) |
+| `1dce15fe` | une planète qui ne venait pas laissait le globe vide, sans fin (310) |
+| `8781e570` | attentes sans fin à l'ouverture du monde ouvert (310) |
+| `71a78c8b` | une place absurde ouvrait le monde dans le vide (310) |
+| `f90fce40` | Calme, Vive et Rude ne changeaient rien aux bêtes (313) ; trois relecteurs, commit oui ; **demande une DLL neuve (ronde)** |
 
 - **Constat faux** : à la manette, X ne fait pas l'effort. Le « bouton 2 » de `burst` est le clic droit de la souris.
-- **À décider ou à écrire en Rust, pas fait** : la pluie et le soleil lus par la règle dans l'image (9) ; seuils de règle en GDScript (17) ; attentes sans limite et places absurdes (11, B2) ; pause de la cellule à l'Alt+Tab et zoom à la manette (16) ; version plus récente (G1) ; blocs internes illisibles dits au journal seulement (G2, moitié) ; la cellule n'écrit rien à la pause (G3) ; `settings.cfg` abîmé (G4) ; reprendre une copie depuis le menu (G5). Écriture sur disque, seconde copie, verrou et profil : `dir-son`, spec 046.
+- **Reste à faire** : la pluie et le soleil lus par la règle dans l'image (9) et les seuils de règle en GDScript (17), à passer en Rust ; rendre une copie de sauvegarde depuis le menu (G5) ; une moitié de G2 ; le zoom à la manette (16) ; dire qu'une partie vient d'une version plus récente (G1), après la spec 046 de `dir-son`.
+- **Limites connues** : quitter entre une division et le choix de la pièce perd cette pièce (règle Rust) ; si un fil de calcul ne répond plus, le jeu attend encore ce fil à la fermeture ; après une mémoire de menu perdue, « Continuer » ouvre la première lignée des cartes ; un gîte absurde dans le bloc `life` n'est pas refusé.
+- **Images** des cartes et des phrases (« élevé ») : `out/essaim/dir-jeu/cartes/images`.
 - **Petits défauts vus** : une partie de cellule illisible fait paraître sa lignée libre ; les cartes n'écoutent ni Échap ni B ; le son de danger reste figé pendant le Kyste ou la pause ; un doublon de touches déjà enregistré reste jusqu'à « Rétablir par défaut » ; La Trame et le globe ne lisent que la manette 0 ; quitter pendant que l'ouverture se précharge a bloqué le moteur une fois, sans écran.
 
 ## Campagne d'optimisation du 31/12 (décisions 285 à 288, 291)

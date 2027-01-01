@@ -118,9 +118,9 @@ Une mesure à la fois, au calme, par `dir-technique`. Un lot se mesure contre so
 | Point de départ du monde ouvert, « ultra » : plaine, prairie, forêt (moyenne, 99e centile, pire image, avec témoin) | producteur, `dir-monde` | avant le premier lot d'herbe | **fait**, ci-dessous |
 | Place du parent de l'herbe réécrite chaque image (`8d2ac3f`) | `dir-jeu` (trouvé), `dir-monde` (corrigé) | plaine, « ultra » et « élevé » | **mesuré, 19 h 39 à 19 h 50 : gardé**, voir « Lots mesurés » |
 | Tri de l'herbe (spec 029) | `dir-monde` | plaine, forêt, toundra, « ultra » | à l'arrêt **fait** : −5,7, −24,0 et −12,0 ms ; en marche à faire après la correction des à-coups |
-| Ombre du feuillage, version à livrer | `dir-monde` | forêt à midi et à 14° | 14° **fait** : `full` −10,1 ms ; midi à faire |
+| Ombre du feuillage | `dir-monde` | forêt à midi et à 14° | **livrée** (`ccbae507`) et mesurée : −10,5 ms à 14°, −4,2 ms à midi |
 | Temps de processeur sans voisin : `8d2ac3f`, scripts des trois lieux ; plaine et prairie à midi | `dir-technique` | après les images de `dir-creatures` | prêt |
-| Paquet 1 : ronde, toundra, plaine, forêt et banc des troupeaux | producteur | après « paquet 1 réuni » | **fait** : ronde PASS, pose −1,3 ms, image inchangée ; première ailée +60 ms à corriger |
+| Paquet 1 : ronde, toundra, plaine, forêt et banc des troupeaux | producteur | après « paquet 1 réuni » | **fait** : ronde PASS, pose −1,3 ms, image inchangée ; première ailée +60 ms, corrigée par `4439211` et mesurée |
 | Lot « robe » : shaders de peau, de duvet et d'œil | `dir-creatures` | banc des troupeaux et forêt, avant la fusion | attendu |
 | Banc des troupeaux, `--cuts`, « élevé » et « ultra » : bêtes éveillées, figées, absentes ; toutes les lignes `BENCH herds pose` ; première ailée de chaque espèce (`HERDS: beast … placed`) ; délai jusqu'à la huitième espèce prête | `dir-creatures` | dans le même passage que le paquet 1 | attendu |
 
@@ -183,6 +183,13 @@ Une mesure à la fois, au calme, par `dir-technique`. Un lot se mesure contre so
 - Même à ce plafond, « ultra » reste loin des 16,7 ms : il faudra d'autres postes, dont l'ombre des bois (21 ms en forêt) et la prépasse.
 - Pas mesuré en marche : des à-coups à la pose sont en correction. Aucune erreur, aucun arrêt net.
 
+**Ombre du feuillage, livrée** (`ccbae507`, forêt, « ultra », 01/01 de 00 h 50 à 01 h 06 ; `liv-*`). Un témoin `--leaf-shade=off` avant et après, tous les passages propres.
+
+| ms par image (99e centile) | Témoins | **Avec** | Gain | Passe des ombres |
+|---|---|---|---|---|
+| Soleil à 14° | 79,8 et 80,4 (81,4 ; 81,7) | **69,5** (71,0) | **10,5** | 22,1 → 13,4 |
+| Midi du jeu (`--ribbon-hour=0.5`, environ 28°) | 68,1 et 68,0 (69,2 ; 69,2) | **63,8** (65,2) | **4,2** | 11,9 → 7,7 |
+
 **Ombre du feuillage, version à livrer** (`dir-monde`, `ultra/ombre-v3/tree`, forêt, « ultra », soleil à 14°, 31/12 de 22 h 20 à 22 h 43 ; `o3-*`). Témoins et `tight` : quatre passages ; `edge` et `full` : deux.
 
 | `--leaf-shade=` | Ombre | Image | 99e centile |
@@ -222,6 +229,7 @@ Une mesure à la fois, au calme, par `dir-technique`. Un lot se mesure contre so
 
 - **Aucun effet sur les images par seconde.** Dans la vraie toundra aussi, l'herbe domine : 29,8 ms pour la passe de mouvement, 13,6 de prépasse, 3,2 d'ombres.
 - **Une régression : la première bête ailée de chaque espèce se pose plus lentement**, en une seule image. Espèce 9 : 159, 159, 171, 139 ms avant, **219 et 236 après**. Espèce 31 : 45, 35, 46, 48 avant, **95 et 115 après**. Cause probable, lue et non chronométrée : `veil_sheet.gd`, `_room`, relit chaque sommet de l'aile en GDScript (`LivingSkin.held_by`) à la première pose. Les suivantes ne changent pas. À corriger par `dir-creatures`, avec son lot « l'aile prête avant la naissance ».
+- **Corrigée** (`4439211`, `dir-creatures`), mesurée le 01/01 à 00 h 41 dans la même forêt, DLL de `a4dcb55`, deux passages, « ultra » : espèce 9, **172 et 167 ms** ; espèce 31, **49 et 53 ms**. C'est le niveau d'avant le paquet, dans le haut de ses valeurs. Les bêtes suivantes : 10 à 14 ms. Reste un à-coup de 124 à 172 ms à la toute première bête du monde, ailée ou non (toundra : 141 et 124) : une préparation unique, à faire au chargement.
 
 #### En course, « ultra » (plaine, 330 m, 19 h 17)
 
