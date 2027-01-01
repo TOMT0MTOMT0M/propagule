@@ -460,7 +460,8 @@ pub(crate) fn sow(
     for (key, i) in order {
         let s = &sites[i];
         let near = |d: &Dot| {
-            let least = 0.5 * (s.gap + d.gap) * 0.92;
+            // Réglé pour autant de taches que semées sur le corps complet.
+            let least = 0.5 * (s.gap + d.gap) * 0.89;
             s.place.distance_squared(d.place) < least * least
         };
         if dots.len() >= MOST_DOTS {

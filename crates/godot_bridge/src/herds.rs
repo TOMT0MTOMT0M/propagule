@@ -19,9 +19,9 @@ use core_sim::shore::{Gait, Pressure, Temper};
 use core_sim::Vec2;
 use creature_core::{decode, Capabilities};
 use creature_mesh::fauna::{Silhouette, SpeciesTraits};
-use creature_mesh::looks::{deal, Lands, Life, Look};
+use creature_mesh::looks::{deal, worn_by, Lands, Life, Look};
 use creature_mesh::sheet::{Book, Draw, Found, SheetError};
-use creature_mesh::species::{is_shielded, Climate, Habitat, Reference, Species};
+use creature_mesh::species::{breed_from, Climate, Habitat, Reference, Species};
 use godot::prelude::*;
 
 use crate::country::{CountrySim, Land};
@@ -224,9 +224,9 @@ fn lives(fauna: &Fauna, biomes: &[u8; PROVINCES], player: &Reference) -> Vec<Lif
         Life {
             seed: s.body_seed,
             traits: draw.as_ref().map(|d| d.traits).unwrap_or_default(),
-            shielded: draw.as_ref().is_some_and(|d| {
-                is_shielded(d.seed, &d.traits, d.climate.habitat, d.level, player)
-            }),
+            fars: worn_by(draw.as_ref().map_or("", |d| {
+                breed_from(d.seed, &d.traits, d.climate.habitat, d.level, player)
+            })),
             habitat: draw.map_or(Habitat::Grassland, |d| d.climate.habitat),
             lands: lands(biomes, s),
             scavenges: s.diet == Diet::Scavenger,

@@ -99,6 +99,16 @@ impl Lands {
     }
 }
 
+/// Les motifs de loin que porte un bâti de ce nom. Une cuirasse a déjà son dessin : le tatou est uni, la tortue
+/// unie ou sous un filet ; tout autre motif couperait leurs écussons au hasard.
+pub fn worn_by(breed: &str) -> &'static [Far] {
+    match breed {
+        "tatou" => &[Far::Plain],
+        "tortoise" => &[Far::Plain, Far::Dotted],
+        _ => &[Far::Plain, Far::Banded, Far::Dotted, Far::Mantled],
+    }
+}
+
 /// Ce qu'on sait d'une espèce avant son corps, et qui pèse sur sa robe.
 #[derive(Clone, Copy, Debug)]
 pub struct Life {
@@ -109,8 +119,8 @@ pub struct Life {
     pub lands: Lands,
     /// Elle vit de charogne : les traits ne le disent pas, seul le régime de `core_sim` le sait.
     pub scavenges: bool,
-    /// Bâti à boucliers, comme le tatou : sa cuirasse est unie dans la nature, et un motif ne s'y verrait pas.
-    pub shielded: bool,
+    /// Ce que son bâti peut porter ([`worn_by`]).
+    pub fars: &'static [Far],
 }
 
 /// Bornes des régimes de `core_sim` : brouteur et petite proie en dessous, puis omnivore, puis chasseur.
@@ -224,7 +234,7 @@ fn wishes(life: &Life) -> Vec<Look> {
     let tiers = ranked(life.seed, 0x544F_4E45, &tiers_of(life.lands));
     let look = |far: &usize, tier: &usize| Look((far * 3 + tier) as u8);
     fars.iter()
-        .filter(|far| !life.shielded || **far == Far::Plain as usize)
+        .filter(|far| life.fars.iter().any(|own| *own as usize == **far))
         .flat_map(|far| tiers.iter().map(move |tier| look(far, tier)))
         .collect()
 }
@@ -258,11 +268,11 @@ pub struct Dealt {
 /// le sont. Au-delà, elle prend la case la moins portée autour d'elle, et la paire est comptée. `lives` toujours
 /// dans le même ordre : même monde, mêmes robes.
 ///
-/// Une bête à boucliers n'a que trois cases, les unies : elle choisit avant les autres.
+/// Un bâti qui porte moins de motifs choisit avant les autres.
 pub fn deal(lives: &[Life], meet: impl Fn(usize, usize) -> bool) -> Dealt {
     let (mut looks, mut doubles) = (vec![None::<Look>; lives.len()], 0);
     let mut turns: Vec<usize> = (0..lives.len()).collect();
-    turns.sort_by_key(|at| !lives[*at].shielded);
+    turns.sort_by_key(|at| lives[*at].fars.len());
     for at in turns {
         let life = &lives[at];
         let mut worn = [0_u32; Look::COUNT as usize];
@@ -315,17 +325,17 @@ mod tests {
             habitat,
             lands: Lands::of(habitat),
             scavenges: false,
-            shielded: false,
+            fars: worn_by(""),
         }
     }
 
     /// Un tatou reste uni où qu'il soit dans la liste, et personne ne lui prend ses trois cases.
     #[test]
-    fn a_shielded_beast_is_always_plain() {
+    fn an_armadillo_is_always_plain() {
         for own in countries() {
             for at in 0..own.len() {
                 let mut lives = own.clone();
-                lives[at].shielded = true;
+                lives[at].fars = worn_by("tatou");
                 let dealt = deal(&lives, |_, _| true);
                 assert_eq!(dealt.looks[at].far(), Far::Plain);
                 assert_eq!(dealt.doubles, 0);

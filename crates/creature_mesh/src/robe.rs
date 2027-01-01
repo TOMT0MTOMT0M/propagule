@@ -401,6 +401,8 @@ fn shares(s: &Species, matter: Matter, look: Look) -> Shares {
     );
     match (look.far(), matter) {
         (Far::Plain, _) => &[(Plan::Plain, 1)],
+        // Le filet suit les joints d'assez près ; de grandes plaques se battaient avec les écussons.
+        (Far::Dotted, _) if s.breed == "tortoise" => &[(Plan::Net, 1)],
         // Le tapir de Malaisie, et lui seul : `deal` n'en laisse qu'un par monde.
         (Far::Banded, Matter::Pelt | Matter::Bare)
             if heavy && look == BELTED && may_be_belted(&s.traits, habitat) =>
@@ -902,7 +904,7 @@ mod tests {
         let lands = |s: &Species| {
             let other = Habitat::LAND[(s.seed >> 8) as usize % Habitat::LAND.len()];
             let home = Lands::of(habitat);
-            if s.seed % 3 == 0 {
+            if s.seed.is_multiple_of(3) {
                 home
             } else {
                 home.with(other)
@@ -913,8 +915,8 @@ mod tests {
             traits: s.traits,
             habitat,
             lands: lands(s),
-            scavenges: s.traits.flesh >= 17 && s.seed % 6 == 0,
-            shielded: s.stature == Stature::Armoured,
+            scavenges: s.traits.flesh >= 17 && s.seed.is_multiple_of(6),
+            fars: crate::looks::worn_by(s.breed),
         };
         let dealt = deal(&group.iter().map(life).collect::<Vec<_>>(), |_, _| true);
         assert_eq!(dealt.doubles, 0);
@@ -925,9 +927,19 @@ mod tests {
         (habitat, group)
     }
 
-    /// Le corps d'aperçu d'une espèce, et la part de sa peau que pèse `weigh` (côtés d'un triangle) sous la marque.
-    fn marked_pm(s: &Species, weigh: impl Fn(Vec3) -> f32) -> i32 {
-        let mesh = crate::build(&s.recipe, crate::Quality::Preview).unwrap();
+    /// Les taches ont la taille du corps complet, celui qu'on rencontre : l'ébauche n'a que deux ou trois arêtes par
+    /// petite tache, et en perd le bord. Le reste s'y mesure aussi bien, pour bien moins cher.
+    fn body_of(plan: Plan) -> crate::Quality {
+        if plan.is_dotted() {
+            crate::Quality::Baked
+        } else {
+            crate::Quality::Preview
+        }
+    }
+
+    /// Part de la peau d'une espèce que pèse `weigh` (côtés d'un triangle) sous la marque.
+    fn marked_pm(s: &Species, quality: crate::Quality, weigh: impl Fn(Vec3) -> f32) -> i32 {
+        let mesh = crate::build(&s.recipe, quality).unwrap();
         let pattern = crate::Pattern {
             feed: 0.03,
             kill: 0.06,
@@ -961,7 +973,8 @@ mod tests {
             let (habitat, group) = country(world, &player);
             let of = |s: &Species| {
                 let plan = marks(s).plan;
-                let share = (plan != Plan::Plain).then(|| marked_pm(s, |way| way.x.abs()));
+                let side = |way: Vec3| way.x.abs();
+                let share = (plan != Plan::Plain).then(|| marked_pm(s, body_of(plan), side));
                 (
                     habitat,
                     plan,
@@ -1139,7 +1152,7 @@ mod tests {
             if !pale || own.len() >= 8 {
                 continue;
             }
-            own.push(marked_pm(&s, Vec3::length) / 10);
+            own.push(marked_pm(&s, body_of(marks.plan), Vec3::length) / 10);
         }
         println!("PALE: {found:?} % of the skin");
         for (plan, shares) in &found {

@@ -23,7 +23,7 @@ use crate::fauna::{
     SpeciesTraits, Stature, Tail, Trunk, Weight, MOST_SIZE,
 };
 pub use crate::habitat::{Climate, Habitat};
-use crate::looks::{Far, Lands, Life, Look};
+use crate::looks::{worn_by, Far, Lands, Life, Look};
 use crate::robe::{self, Matter};
 use creature_core::capabilities::Flight;
 use creature_core::{Body, Capabilities, PartKind, Recipe, Segment, SegmentKind, SplitMix64};
@@ -735,16 +735,16 @@ pub fn species_from(
     born(None, seed, traits, climate, level, player, |_| false)
 }
 
-/// Cette graine donne-t-elle un bâti à boucliers, celui du tatou ? Le même tirage que [`species_from`], sans corps.
-pub fn is_shielded(
+/// Le nom du bâti que cette graine donne : le même tirage que [`species_from`], sans corps.
+pub fn breed_from(
     seed: u64,
     traits: &SpeciesTraits,
     habitat: Habitat,
     level: i32,
     player: &Reference,
-) -> bool {
-    let niche = Niche::of(traits, habitat, band(player, level.clamp(-1, 1)));
-    breed_of(None, seed, &niche).is_some_and(|breed| breed.stature == Stature::Armoured)
+) -> &'static str {
+    let band_g = band(player, level.clamp(-1, 1));
+    Niche::of(traits, habitat, band_g).breed(seed).name
 }
 
 /// Comme [`species_from`], pour un bâti nommé, même fermé au tirage : les bancs, les tests et les prises.
@@ -973,7 +973,7 @@ fn born(
         habitat: climate.habitat,
         lands,
         scavenges: false,
-        shielded: stature == Stature::Armoured,
+        fars: worn_by(breed.name),
     });
     let seen = |covers: &[Cover]| {
         let matter = Matter::of_kin(covers)?;

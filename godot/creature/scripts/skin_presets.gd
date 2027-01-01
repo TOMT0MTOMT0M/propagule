@@ -588,7 +588,7 @@ const COVERS := {
 		"scatter": 0.15,
 		"translucency": 0.15,
 		"dust": 0.16,
-		# Uni dans la nature : `deal` ne lui donne que des robes unies (`looks.rs`, `shielded`).
+		# Uni dans la nature : `deal` ne lui donne que des robes unies (`worn_by`, `looks.rs`).
 		"mark_amount": 0.10,
 		"mark_soft": 0.20,
 		"edge_amount": 0.0,
@@ -609,7 +609,7 @@ const COVERS := {
 		"scatter": 0.15,
 		"translucency": 0.15,
 		"dust": 0.14,
-		# Une tortue d'Hermann est jaune à plaques noires : à 18 %, la robe ne se voyait pas.
+		# Unie, ou sous un filet qui doit se lire (`worn_by`, `looks.rs`).
 		"mark_amount": 0.65,
 		"mark_soft": 0.16,
 		"edge_amount": 0.0,

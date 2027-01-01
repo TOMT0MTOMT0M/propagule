@@ -76,6 +76,9 @@ La géométrie de la peau, le motif et les creux sont calculés en Rust (`creatu
   `lid_shell` passait à toute la faune, qui refermait l'œil avec l'ancienne coque. `robe_check.gd` refuse toute autre clé.
   Limites : la ligne peut se décaler au coin où la joue passe devant le capuchon ; sur le pédoncule d'Éventail, vu de
   côté, on voit le ciel entre le globe et la paupière du haut, car l'intérieur de la coque n'est pas dessiné.
+  Vu de près le 01/01 (planche `planche-yeux-03d0f201.jpg`, dossier `allure/l6` de la direction) et à reprendre ensemble
+  après les têtes : coin de paupière anguleux de S42, ouverture taillée à facettes de S39 et S27, éclats gris au bord
+  de l'œil de S09 (sans doute la coque qui perce sous la peau).
 - La fente peinte de la bouche s'arrête à la lèvre sur un bec ou une trompe (`lip_ahead` à 0, clés `beaked` et `trunked`).
 - Clignement irrégulier, plus rapide à l'alerte (`organs.gd`, `live`).
 - La chasseuse : fente verticale et éclat rouge-orangé (dans `_add_eyes`).
@@ -263,7 +266,7 @@ Défauts connus au 27/12 (quatre prises au studio, `R4-cuticule-4.jpg` ; pas vu 
 
 Vu au studio le 27/12 : deux tatous, deux tortues, de profil, de dos et au pas ; pas encore en jeu. Reste : la rangée du bord de la tortue s'interrompt sur les cuisses, son cou et ses pattes sont trop longs pour une tortue (à reprendre au lot des bâtis), le tatou garde la teinte tirée, parfois verte, et l'un des deux (graine 3) a des pointes à la croupe (à reprendre au lot des bâtis).
 
-Rugosité 0,60 à 0,70 ; motif de la robe à 65 % sur la tortue depuis le 01/01 (18 % avant, invisible ; pas encore regardé en image). Le tatou est uni, comme le vrai : `deal` ne lui donne que l'une des trois robes unies, et le sert avant les autres bêtes du pays. Coût non mesuré : quatre calculs du dessin par pixel, sur ces deux bâtis seulement, et un seul au loin.
+Rugosité 0,60 à 0,70 ; le tatou est toujours uni, la tortue unie ou sous un filet, à 65 % (`worn_by`, `looks.rs`) ; `deal` sert ces deux bâtis avant les autres bêtes du pays. Essayé et retiré le 01/01 : de grandes plaques sur la tortue, qui coupaient les écussons au hasard. Vu en image (planche `planche-cuirasses-2.jpg`, même dossier `allure/l6`) : le filet va bien à la tortue sombre ; sur la claire il se lit peu, et la moyenne tourne au rose au soleil (fond brun rouge), à reprendre. Suite possible : un motif aligné sur les écussons, comme le cœur noir de ceux d'Hermann. Coût non mesuré : quatre calculs du dessin par pixel, sur ces deux bâtis seulement, et un seul au loin.
 
 **Au loin**, un dessin plus fin que le pixel scintillerait en marche : écailles, bandes, anneaux de queue et bord de coque se fondent dans leur valeur moyenne. Les bandes du tatou, plus larges, deviennent une onde douce ; les joints de la tortue s'élargissent au pixel et pâlissent d'autant. Pas encore regardé en image.
 
