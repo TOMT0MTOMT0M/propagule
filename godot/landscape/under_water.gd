@@ -58,6 +58,15 @@ uniform vec3 rim = vec3(0.02, 0.05, 0.03);
 uniform vec3 tilt = vec3(0.0, 1.0, 0.0);
 uniform vec2 spread = vec2(1.0, 0.6);
 uniform vec2 lift = vec2(0.74, 1.28);
+// À 1, l'œil passe la surface (`open_dive.gd`) : rien que sur les pixels mouillés. La ligne d'eau est celle de
+// `dive_veil.gd` et de `dive_glass.gdshader`, à garder pareille : hauteur de l'œil, rayon de la vitre, houle, clapot (m).
+uniform float parted = 0.0;
+uniform vec4 glass = vec4(0.0, 0.2, 0.0, 0.0);
+uniform float phase = 0.0;
+float glass_wave(float x) {
+	return glass.z * (0.5 * sin(5.0 * x + phase) + 0.3 * sin(11.0 * x - 1.7 * phase + 1.3) + 0.2 * sin(19.0 * x + 2.6 * phase + 4.1))
+			+ glass.w * sin(3.0 * x + 3.0 * phase);
+}
 void fragment() {
 	vec2 uv = SCREEN_UV;
 	uv += vec2(sin(uv.y * 19.0 + TIME * 1.7) + sin(uv.y * 43.0 - TIME * 2.3) * 0.4,
@@ -66,7 +75,12 @@ void fragment() {
 	vec3 seen = textureLod(screen, uv, edge * 1.6).rgb;
 	vec3 ray = normalize(vec3((SCREEN_UV * 2.0 - 1.0) * vec2(1.0, -1.0) * spread, -1.0));
 	seen *= tone * mix(lift.x, lift.y, smoothstep(-0.55, 0.55, dot(ray, tilt)));
-	COLOR = vec4(mix(seen, rim, edge * 0.45), 1.0);
+	float wet = 1.0;
+	if (parted > 0.5) {
+		float soft = 0.004 * glass.y;
+		wet = 1.0 - smoothstep(-soft, soft, glass.x + glass.y * dot(ray, tilt) - glass_wave(ray.x));
+	}
+	COLOR = vec4(mix(seen, rim, edge * 0.45), wet);
 }
 """
 
@@ -74,6 +88,14 @@ void fragment() {
 var enabled := not "--under-water=off" in OS.get_cmdline_user_args()
 ## L'œil est sous l'eau.
 var under := false
+## Posé par `open_dive.gd` avant `follow`, tant que la ligne d'eau est à l'écran : l'air et le soleil restent
+## ceux du dehors, et c'est sa passe (`dive_veil.gd`) qui voile les pixels mouillés. Faux : tout comme sans elle.
+var split := false
+## Niveau de l'eau qu'il suit alors : celui de la place de l'œil peut manquer, au bord.
+var split_level := 0.0
+## Le voile de la dernière image : sa couleur (linéaire, lumière comprise) et la part de la vue perdue par mètre.
+var veil_light := Vector3.ZERO
+var veil_density := 0.0
 
 ## Niveau de l'eau à une place vue de dessus, `-INF` là où il n'y en a pas ; et laquelle (`Water`).
 var _level: Callable
@@ -95,6 +117,8 @@ var _theirs := {}
 var _ours := {}
 var _veil := Color.BLACK
 var _density := 0.0
+## `_veil` et `_density` suivent déjà une eau : la prochaine vient en fondu.
+var _known := false
 ## Images qui restent à la brume pour se remplir, et la part d'avant qu'elle gardait.
 var _refilling := 0
 var _blended := 0.9
@@ -168,37 +192,60 @@ func follow(camera: Camera3D, body: Vector3, delta: float, night: float) -> void
 	var eye := camera.global_position
 	var flat := Vector2(eye.x, eye.z)
 	var level: float = _level.call(flat) if enabled else -INF
-	if eye.y >= level:
+	var shared := split and enabled
+	if shared:
+		level = split_level
+	elif eye.y >= level:
 		clear()
 		return
-	var fresh := not under
-	if fresh:
+	if eye.y < level and not under:
 		_enter()
+	elif eye.y >= level and under:
+		_give_sheets()
+	if shared:
+		_give_air()
+	elif _ours.is_empty():
+		_refilled()
+	_layer.visible = true
+	_lens.set_shader_parameter("parted", 1.0 if shared else 0.0)
 	var kind: int = _kind.call(flat)
-	var share := 1.0 if fresh else 1.0 - exp(-delta * BLEND)
+	var share := 1.0 - exp(-delta * BLEND) if _known else 1.0
+	_known = true
 	var most := BODY_KEPT / maxf(eye.distance_to(body), 0.5)
 	_veil = _veil.lerp(VEIL[kind], share)
 	# Jamais plus dense que permis, même le temps d'un fondu.
 	_density = minf(lerpf(_density, DENSITY[kind], share), most)
-	var sunk := maxf(exp(-SINK * (level - eye.y)), DEEPEST)
+	var sunk := maxf(exp(-SINK * maxf(level - eye.y, 0.0)), DEEPEST)
 	var energy := GLOW * lerpf(sunk, maxf(sunk, NIGHT_DEEPEST), night) * lerpf(1.0, NIGHT_VEIL, night)
 	# L'âge et la hauteur de la lune (`weather/open_sky.gd`) ; sans ciel de nuit, elle est pleine.
 	var told: Variant = _land._dome.get_shader_parameter("moon_light") if "_dome" in _land else null
 	var moon := 1.0 if told == null else float(told)
 	energy *= lerpf(1.0, lerpf(MOONLESS, 1.0, moon), night)
 	var veil := _veil.lerp(MOONLIT, MOON_SHARE * night * moon)
-	_put(_air, &"fog_light_color", veil)
-	_put(_air, &"fog_light_energy", energy)
-	_put(_air, &"fog_density", _density)
-	_put(_air, &"fog_aerial_perspective", 0.0)
-	_put(_air, &"fog_sky_affect", 1.0)
-	_put(_air, &"volumetric_fog_enabled", false)
-	_put(_sun, &"light_energy", float(_heard(_sun, &"light_energy")) * lerpf(sunk, maxf(sunk, MOON_DEEPEST), night))
-	_put(_sun, &"light_specular", float(_heard(_sun, &"light_specular")) * GLOSS)
+	if not shared:
+		_put(_air, &"fog_light_color", veil)
+		_put(_air, &"fog_light_energy", energy)
+		_put(_air, &"fog_density", _density)
+		_put(_air, &"fog_aerial_perspective", 0.0)
+		_put(_air, &"fog_sky_affect", 1.0)
+		_put(_air, &"volumetric_fog_enabled", false)
+		_put(_sun, &"light_energy", float(_heard(_sun, &"light_energy")) * lerpf(sunk, maxf(sunk, MOON_DEEPEST), night))
+		_put(_sun, &"light_specular", float(_heard(_sun, &"light_specular")) * GLOSS)
 	_paint(camera, veil, energy, night)
 	var water := veil.srgb_to_linear() * energy
+	veil_light = Vector3(water.r, water.g, water.b)
+	veil_density = _density
 	var low: bool = _land._profile.get("name", "") == "bas"
-	_motes.fill(eye, level, kind, Vector3(water.r, water.g, water.b), night, low, delta)
+	_motes.fill(eye, level, kind, veil_light, night, low, delta)
+
+
+## La vitre bombée de la plongée (`open_dive.gd`) : `glass`, hauteur de l'œil sur l'eau, rayon, houle et clapot
+## (m) ; `phase` de la houle. Rayon nul : aucune nappe n'est percée.
+func set_glass(glass: Vector4, phase: float) -> void:
+	for sheet in _sheets:
+		sheet.set_shader_parameter("glass_reach", glass.y)
+	_lens.set_shader_parameter("glass", glass)
+	_lens.set_shader_parameter("phase", phase)
 
 
 ## Le corps que l'œil suit, pour son double dans le miroir et sa ligne d'eau : milieu et rayon, puis le
@@ -212,12 +259,21 @@ func show_body(ball: Vector4, panel: Vector3) -> void:
 ## Rend l'air, le soleil et les nappes à ce que les autres en ont fait. À appeler aussi quand la vue saute
 ## ailleurs : voyage, mort.
 func clear() -> void:
-	if not under:
+	_known = false
+	if not under and not _layer.visible:
 		return
-	under = false
-	set_process(false)
 	_layer.visible = false
 	_motes.visible = false
+	_give_air()
+	_give_sheets()
+	# La brume qu'on vient de rallumer a encore des images à compter.
+	set_process(_refilling > 0)
+
+
+## L'air et le soleil, à ce que les autres en ont fait.
+func _give_air() -> void:
+	if _ours.is_empty():
+		return
 	for key: StringName in _ours:
 		var what: Object = _sun if key in [&"light_energy", &"light_specular"] else _air
 		what.set(key, _heard(what, key))
@@ -230,15 +286,20 @@ func clear() -> void:
 		set_process(true)
 	_theirs.clear()
 	_ours.clear()
+
+
+## Les nappes vues d'en haut.
+func _give_sheets() -> void:
+	if not under:
+		return
+	under = false
 	for i in _sheets.size():
 		_sheets[i].shader = _above[i]
 
 
 func _enter() -> void:
-	_refilled()
 	under = true
 	set_process(true)
-	_layer.visible = true
 	_above.clear()
 	for i in _sheets.size():
 		_above.append(_sheets[i].shader)
@@ -277,12 +338,13 @@ func _refilled() -> void:
 ## Seulement sous l'eau, après `grade.gd` : ni halo de soleil, ni reflet d'objectif, et des bords allégés,
 ## la lentille les assombrit déjà. Il réécrit tout cela à chaque image : rien à rendre.
 func _process(_delta: float) -> void:
-	if not under:
+	# Pendant le partage, l'air est celui du dehors : il garde son halo, et la brume rallumée se remplit.
+	if not under or split:
 		if _refilling > 1:
 			_refilling -= 1
 		else:
 			_refilled()
-			set_process(false)
+			set_process(under)
 		return
 	_air.fog_sun_scatter = 0.0
 	_grade._paint.set_shader_parameter("flare", 0.0)
