@@ -67,8 +67,11 @@ func _shoot() -> void:
 		return
 	var flat: Dictionary = places["flat"]
 	var way := Vector2.from_angle(flat["course"])
+	# `--at=x,y` : ailleurs, en mètres du monde ; la prairie de `vue-monde.sh` par défaut.
+	var spot: PackedFloat64Array = str(_options.get("at", "41472,25500")).split_floats(",")
+	var at: Vector2 = Vector2(spot[0], spot[1]) if spot.size() == 2 else flat["at"]
 	var species := _prey(herds._sim, world.player.motor.mass)
-	var found := await _pose(world, flat["at"], way, species, 1, 6.0)
+	var found := await _pose(world, at, way, species, 1, 6.0)
 	if not _able_to("a prey", found.size() == 1, "none came (species %d)" % species):
 		return
 	var beast := found[0]
@@ -165,12 +168,21 @@ func _on_bitten(outcome: int, _species: int, id: int) -> void:
 ## Le temps passe sans image, jusqu'à la faim : on verra le ventre remonter.
 func _starve(world: Node3D) -> void:
 	var life: Node3D = world._life
+	var hour := float(_options.get("hour", "0.6"))
 	for i in 6000:
-		if life.now["hunger"] < HUNGRY or life.now["over"]:
+		# Il fait toujours jour, et l'on s'arrête avant d'avoir froid ou soif.
+		if i % 20 == 0:
+			life._sim.call("force_hour", hour)
+		if life.now["hunger"] < HUNGRY or minf(life.now["heat"], life.now["thirst"]) < 0.35:
 			break
 		life.now = life._sim.call("tick", life._senses(), 0.3)
 		life._sim.call("events")
-	print("BITE SHOTS: hunger %.2f" % life.now["hunger"])
+	print(
+		(
+			"BITE SHOTS: hunger %.2f, thirst %.2f, heat %.2f"
+			% [life.now["hunger"], life.now["thirst"], life.now["heat"]]
+		)
+	)
 
 
 # --- Le déroulé ---
@@ -272,6 +284,21 @@ func _reach(world: Node3D, body: Node3D, done: Callable) -> bool:
 		_aim(world, body)
 		await process_frame
 	_let_go()
+	if not done.call():
+		var me: RefCounted = world.player.motor
+		print(
+			(
+				"BITE SHOTS: stuck %.2f m from it, pace %.2f, wish %s, lying %s, busy %s"
+				% [
+					me.position.distance_to(body.motor.position),
+					me.speed,
+					world.player.wish,
+					world._life.is_lying(),
+					not world._life.acting(),
+				]
+			)
+		)
+		await _shot("x-bloque")
 	return done.call()
 
 
