@@ -269,7 +269,7 @@ Défauts connus au 27/12 (quatre prises au studio, `R4-cuticule-4.jpg` ; pas vu 
 | `naked` | nuque, hauteur où la patte s'écaille, longueur d'un anneau de queue |
 | `bare_row` | ventre nu du tatou : écart de deux rangées de verrues, en mètres ; 0 : rien (tortue, toutes les autres) |
 
-**Ventre du tatou** (01/01/2027, **vu en jeu** de jour, sur une bête morte de 25 kg : teinte, plis et plages réussis ; verrues réduites et coque corrigée depuis, pas encore revues). Il était blanc et lisse pour deux raisons : la robe donne au dessous la teinte du dos éclaircie, à demi-saturation, donc un gris-bleu clair ; et la peau nue n'avait ni pli, ni verrue, les écailles s'y éteignant. Maintenant, vivant comme mort :
+**Ventre du tatou** (01/01/2027, **vu en jeu** de jour, sur une bête morte de 25 kg : teinte, plis, plages, verrues et bord de la coque réussis). Il était blanc et lisse pour deux raisons : la robe donne au dessous la teinte du dos éclaircie, à demi-saturation, donc un gris-bleu clair ; et la peau nue n'avait ni pli, ni verrue, les écailles s'y éteignant. Maintenant, vivant comme mort :
 
 - **Teinte** : `BARE_BELLY`, rosée et un peu jaune, où la robe n'entre que pour `BELLY_OF_COAT` (`skin_presets.gd`) ; des plages grisâtres et jaunâtres, plus foncée vers la coque et aux aines (`skin_pixel.gdshaderinc`, `bare_col`).
 - **Relief** (`bare_warts`, `skin_body.gdshaderinc`) : verrues en rangées travers mal tenues, de tailles et d'écarts inégaux, un tiers ou plus manquent ; plis mous en travers, plus serrés aux aines et aux aisselles ; un pli rompu au milieu. Essayé et retiré : trois poils pâles par verrue, qui se lisaient comme des griffures en pattes d'oie.

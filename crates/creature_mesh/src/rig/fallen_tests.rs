@@ -6,7 +6,8 @@ use super::{Ability, BodyPlan, Capsule, Carcass, Flesh, Fold, Frame, Glance, Mot
 use crate::species::{draw, species_of, Climate, Habitat, Reference, Species};
 use crate::{build, dress, families, samples, Pattern, Quality, Skeleton};
 use creature_core::{Capabilities, Recipe, SplitMix64};
-use fast_surface_nets::glam::{Vec2, Vec3};
+use fast_surface_nets::glam::{Affine3A, Vec2, Vec3};
+use std::collections::BTreeMap;
 use std::f64::consts::PI;
 use std::sync::Arc;
 
@@ -614,6 +615,74 @@ fn measured(plan: &BodyPlan, skin: &[(Vec3, usize)]) -> Vec<Capsule> {
         .collect()
 }
 
+/// La peau du tronc, refermée où en sortent pattes, cou et queue : chaque bord est tendu vers son milieu.
+struct Hull {
+    faces: Vec<[u32; 3]>,
+    /// Les arêtes de chaque bord, dans le sens qui le referme.
+    rims: Vec<Vec<[u32; 2]>>,
+}
+
+impl Hull {
+    fn of(indices: &[u32], kept: impl Fn(u32) -> bool) -> Self {
+        let faces = indices.as_chunks::<3>().0.iter().copied();
+        let faces: Vec<[u32; 3]> = faces.filter(|f| f.iter().all(|v| kept(*v))).collect();
+        // Une arête parcourue dans un seul sens est au bord.
+        let mut edges: BTreeMap<(u32, u32), i32> = BTreeMap::new();
+        for &[a, b, c] in &faces {
+            for (from, to) in [(a, b), (b, c), (c, a)] {
+                let way = if from < to { 1 } else { -1 };
+                *edges.entry((from.min(to), from.max(to))).or_default() += way;
+            }
+        }
+        let mut rims: Vec<Vec<[u32; 2]>> = Vec::new();
+        for ((a, b), extra) in edges {
+            let edge = if extra > 0 { [b, a] } else { [a, b] };
+            for _ in 0..extra.abs() {
+                let meets = |rim: &Vec<[u32; 2]>| rim.iter().flatten().any(|v| edge.contains(v));
+                let (joined, apart): (Vec<_>, Vec<_>) = rims.into_iter().partition(meets);
+                let mut rim = joined.concat();
+                rim.push(edge);
+                rims = apart;
+                rims.push(rim);
+            }
+        }
+        Self { faces, rims }
+    }
+
+    /// Ce point est-il dans le tronc ? Une surface fermée fait un tour entier, 4π, autour de ce qu'elle contient, et
+    /// aucun autour du reste.
+    fn holds(&self, skin: &[Vec3], point: Vec3) -> bool {
+        let to = |v: u32| skin[v as usize] - point;
+        let mut seen = 0.0;
+        for &[a, b, c] in &self.faces {
+            seen += solid_angle(to(a), to(b), to(c));
+        }
+        for rim in &self.rims {
+            let middle = rim.iter().map(|edge| to(edge[0])).sum::<Vec3>() / rim.len() as f32;
+            for &[a, b] in rim {
+                seen += solid_angle(to(a), to(b), middle);
+            }
+        }
+        seen.abs() > 2.0 * PI
+    }
+
+    /// Distance de ce point au sommet le plus proche, en mètres.
+    fn nearest(&self, skin: &[Vec3], point: Vec3) -> f32 {
+        let points = self.faces.iter().flatten().map(|v| skin[*v as usize]);
+        points
+            .map(|p| p.distance(point))
+            .fold(f32::INFINITY, f32::min)
+    }
+}
+
+/// L'angle solide signé d'un triangle vu de l'origine (Van Oosterom et Strackee, 1983).
+fn solid_angle(a: Vec3, b: Vec3, c: Vec3) -> f64 {
+    let (a, b, c) = (a.as_dvec3(), b.as_dvec3(), c.as_dvec3());
+    let (to_a, to_b, to_c) = (a.length(), b.length(), c.length());
+    let flat = to_a * to_b * to_c + a.dot(b) * to_c + b.dot(c) * to_a + c.dot(a) * to_b;
+    2.0 * a.dot(b.cross(c)).atan2(flat)
+}
+
 /// Un corps ramassé verse sur le dos où qu'il meure, et ses pieds restent hors de la vraie peau de son tronc : pas des
 /// bosses sans pied sous le ventre. Peau et chair comme dans le jeu, sols plats, bosselés et en pente.
 #[test]
@@ -646,6 +715,23 @@ fn the_feet_of_a_squat_body_stay_out_of_its_trunk() {
         let touch = Touch::of(&plan, skin.iter().copied());
         let flesh = measured(&plan, &skin);
         let reach = 0.3 * super::fallen::span(&plan);
+        // Le tronc, omoplates et bassin compris : sans eux, la peau a un trou au flanc, et le sommet le plus proche d'un
+        // pied posé là est au bord du trou, sa normale tournée ailleurs. Un pied dehors se lisait dedans.
+        let of_trunk = |v: u32| {
+            let mut bone = skin[v as usize].1;
+            while let (true, Some(up)) = (plan.bones[bone].fused, plan.bones[bone].parent) {
+                bone = up;
+            }
+            plan.trunk.contains(&bone)
+        };
+        let hull = Hull::of(&mesh.indices, of_trunk);
+        // La mesure elle-même, debout : le milieu du tronc est dedans, les pieds dehors.
+        let standing: Vec<Vec3> = skin.iter().map(|(p, _)| *p).collect();
+        let core = &plan.bones[plan.trunk[plan.trunk.len() / 2]];
+        assert!(hull.holds(&standing, (core.head + core.tail) * 0.5));
+        for leg in &plan.legs {
+            assert!(!hull.holds(&standing, plan.bones[leg.paw].tail));
+        }
         let grounds = [
             (0.0, 0.0, 0.0),
             (0.0, 0.025, 0.7),
@@ -687,33 +773,33 @@ fn the_feet_of_a_squat_body_stay_out_of_its_trunk() {
             if degrees == 0.0 && bump == 0.0 && luck == seed && laid.loose > 0 {
                 say(format!("{} limbs hang", laid.loose));
             }
-            // La peau du tronc, posée, et sa normale.
-            let trunk: Vec<(Vec3, Vec3)> = (skin.iter().zip(&mesh.normals))
-                .filter(|((_, bone), _)| plan.trunk.contains(bone))
-                .map(|((p, bone), normal)| {
-                    let turned = laid.turned[*bone];
-                    let at = laid.pose[*bone].origin + turned * (*p - plan.bones[*bone].head);
-                    (at, turned * *normal)
+            // La peau posée comme à l'image : chaque sommet suit tous ses os.
+            let bones = plan.bones.iter().zip(laid.pose.iter().zip(&laid.turned));
+            let matrices: Vec<Affine3A> = bones
+                .map(|(bone, (frame, turned))| {
+                    let from = frame.origin + *turned * (lift - bone.head);
+                    Affine3A::from_mat3_translation(*turned, from)
                 })
                 .collect();
+            let posed = mesh.deform(&matrices);
+            // Et la mesure le voit encore dedans, une fois couché.
+            let core = plan.trunk[plan.trunk.len() / 2];
+            let half = (plan.bones[core].tail - plan.bones[core].head) * 0.5;
+            if !hull.holds(&posed, laid.pose[core].origin + laid.turned[core] * half) {
+                say("the middle of the trunk reads outside".to_owned());
+            }
             for leg in &plan.legs {
                 let bone = &plan.bones[leg.paw];
                 for t in [0.5, 1.0] {
                     let along = laid.turned[leg.paw] * (bone.tail - bone.head);
                     let foot = laid.pose[leg.paw].origin + along * t;
-                    let near = trunk.iter().min_by(|a, b| {
-                        let far = |place: Vec3| place.distance_squared(foot);
-                        far(a.0).total_cmp(&far(b.0))
-                    });
-                    let (at, normal) = near.expect("a trunk has skin");
-                    let out = (foot - *at).dot(*normal);
-                    if out <= 0.0 {
+                    if hull.holds(&posed, foot) {
                         let above = leg.side * side > 0.0;
                         let which = if above { "upper" } else { "lower" };
                         say(format!(
                             "{which} foot {} is {:.0} mm in, at {t}",
                             leg.paw,
-                            -1_000.0 * out
+                            1_000.0 * hull.nearest(&posed, foot)
                         ));
                     }
                 }
