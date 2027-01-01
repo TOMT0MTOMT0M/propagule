@@ -40,6 +40,7 @@ Chaque session donne, dans l'heure qui suit l'ouverture, un verdict par lot ouve
 
 Une ligne par étape franchie, la plus récente en haut : `heure · session · jet · étape · commit · ce que Tom peut essayer · ce qui n'est pas essayé`.
 
+- 19 h 45 · les bêtes · **pause** · rien de neuf entré · lac reposé sur la branche, pas essayé (`jet/morsure-lac`, `e3391d21`) : `core_sim`, pont dans la copie, puis les trois contrôles ; mangeuses v6 reposées dessus, pas compilées, v7 pas écrite (`jet/morsure-mangeuses`, `4a30dafa`) ; mort affichée pas encore reposée (`jet/morsure-mort`, `2f78096d`)
 - 19 h 40 · les bêtes · troupeaux et bois corrigés (048) · **entré** · `e8434241`, pas de Rust · près d'un bois serré, s'approcher d'un troupeau et se faire charger : plus de coup d'une bête qu'on ne voit pas, et une bête arrêtée contre un tronc te fait face · Godot lit tout, le monde s'ouvre (sur `f1075142`) ; **capture pas prise**, Tom jouait : preuve du branchement et film d'une bête contre un arbre à jouer dès qu'il a fini ; coût environ 1 ms, machine occupée, pas tranché
 - 19 h 35 · règle, pont, geste · règle de la bouchée (A) · **entrée** · `b85b6f09` · rien à essayer seule : le jeu l'appelle avec le pont (B) · essais de `core_sim` verts ; ceux de `creature_core` (la table, un fichier neuf) n'ont pas tourné, refusés parce que Tom joue : à lancer dès qu'il a fini
 - 19 h 25 · producteur · chantier ouvert, cinq sessions renommées, charte neuve `b58cbdef` · rien de neuf à essayer encore · première entrée attendue : la 048 corrigée
