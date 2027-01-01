@@ -2,7 +2,24 @@
 
 Périmètre d'écriture : `godot/landscape/**` (dont `cover.gd`), `godot/weather/**`, `godot/snow/**`, `godot/opening/**`, `godot/globe/**`, `godot/abyss/**`, `godot/props/**`, rendu de la cellule. Charte : [README.md](README.md). Historique : [archives/dir-monde-2212.md](archives/dir-monde-2212.md).
 
-## Campagne « ultra » (31/12/2026) : lire ceci d'abord
+## EN PAUSE à la demande de Tom (01/01/2027, 18 h) : lire ceci d'abord
+
+Rien ne se relance avant le message de reprise du producteur. Détail heure par heure : `out/essaim/dir-monde/ultra/SUIVI.md`. Chaque travail inachevé est un commit dans sa copie, retenu par une étiquette locale `monde-pause/…`. Les copies restent en place.
+
+**La branche de travail contient la 048 NON corrigée** : une bête encore cachée peut avancer et mordre sans être vue. **Aucune ronde ni version jouable avant d'avoir entré la correction `7fdcb3dc`, ou retiré le lot** (`git revert` de `faf084d0`, `64cdb9ae`, `5256fadc`).
+
+| Lot | Où il s'arrête | Première chose à la reprise |
+|---|---|---|
+| **1. Troupeaux et bois (048)** | Correction `7fdcb3dc` (étiquette `048-corrigee`) : neuf preuves vertes, **OUI de `dir-son`**, pas entrée. Coût non conclu : +1,17 ms sur une machine occupée, pour 1 permise | Mesure de `dir-technique`, au calme. À 1 ms ou moins, entrer, puis `world-check` et `headless-check`. Au-dessus, poser `troupeaux-bois/048b/allege/1-longueur.patch`, rejouer `same` d'abord, faire relire. Ensuite le second commit (`048b/commit2/`, `pose.sh`, ses deux scripts jamais joués), `down`, `apart`, l'image du cap à l'arrêt |
+| **2. Lac** | `e0f967e5` (étiquette `lac`), posé sur la 048 non corrigée. Essais `wild`, `herds`, `herds_bite`, `herds_senses` verts ; `fauna`, le pont et les preuves du jeu à jouer | Le reposer sur la 048 corrigée, prouver, dossier pour `dir-son` : **pas d'entrée sans son OUI**. Donner son numéro à `dir-jeu`, qui y réunit le pont de la carcasse |
+| **3. Herbe** | v6 (étiquette `herbe`) : `juge` **ENTRE**, 0 carré visible en prairie, +4,4 % de triangles en « élevé », environ 6 % en « moyen » | Ôter `STOP`, `finale.sh tout` : neige, joncs ; compter les roseaux ; GRASS-BEDS, `world-check` ; coût par `dir-technique` |
+| **4. Mort affichée (D1)** | v5 prouvée sans fenêtre, relue deux fois ; `deadly` à part ; repas à l'écran écrit, jamais joué (étiquette `mort`) | Après le lac : couper `herd_floor.gd`, rejouer, essais notés dans `carcasse/mort/note.md` (bête tuée contre un tronc ; une morte se montre même regardée), puis `dir-son` |
+| **5. Mangeuses (D2)** | v6 relue par trois relecteurs, aucun bloquant ; v7 (corrections) en écriture, pas compilée (étiquette `mangeuses`, `carcasse/mangeuses/REPRISE.md`) | Finir et compiler la v7, essais rouges puis verts, `meal`, `is_out`, `serve` au pont, puis `dir-son` |
+| **6. Images de la marche** | Arrière réglé dans six prises de `9a0a80fa` ; Tom veut la patte avant à 12 cm | Au commit de `dir-creatures` : S03 et S31 au trot, puis S31 ralentie |
+
+Ordre d'entrée convenu : 048 corrigée, lac, règle A, `over`, pont B de `dir-jeu`, D1, D2, repas à l'écran, et la mort allumée en dernier.
+
+## Campagne « ultra » (31/12/2026)
 
 Optimisation seulement, dans le monde ouvert seulement (décisions 285 à 288 et 291), sans rien perdre à l'image. Départ et détail des coûts : `docs/studio/perf.md`, « Monde ouvert, ultra ». Suivi : `out/essaim/dir-monde/ultra/SUIVI.md`.
 
