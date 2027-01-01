@@ -58,7 +58,12 @@ Lecture : la hauteur imposée par le niveau (`Stature::height`) raccourcit ou é
 15. **Le dragon vient en dernier**, comme bâti : quatre membres, l'aile est la patte avant, avant massif, 250 kg au plus en vol ([fiche](../references/grands-voiliers-et-dragons.md)). Il entre fermé au tirage (décision 209).
 
 **E. La tête**
-16. **Toute tête de vertébré est construite** : arcade, pommette, angle de mâchoire derrière l'œil, chanfrein d'une seule courbe, nuque, oreille derrière l'articulation de la mâchoire. L'œil suit la masse (14,7·M^0,16 mm).
+16. **Toute tête de vertébré est construite, et chaque type a ses propres reliefs**, pris dans la [fiche](../references/arcades-et-joues.md) (§ 1 à 3) : jamais la même arcade ni la même pommette pour tous.
+    - **Largeur aux pommettes sur longueur** : à 0,05 près de la fiche, mesurée sur le maillage. C'est ce qui sépare le mieux deux têtes de face.
+    - **Arcade** : visible sur neuf types ; un simple bord d'orbite chez cheval, gazelle, ours, hyène, gerbille ; rien chez blaireau, castor, tatou, échidné, marabout, oie.
+    - **Pommette** : aucune chez l'échidné, le varan et les oiseaux. **Coin de la bouche** : par type, derrière l'œil chez le varan.
+    - Angle de mâchoire derrière l'œil chez les mammifères, de 0,1 tête (cheval) à 0,57 (castor) ; chanfrein d'une courbe, une cassure au plus ; nuque ; oreille derrière l'articulation de la mâchoire.
+    - L'œil suit la masse (14,7·M^0,16 mm) chez les mammifères ordinaires, plus petit chez blaireau, ours, castor, tatou, échidné. Fanon au-dessus de 400 kg seulement.
 17. **La famille de tête vient du régime et du bâti**, jamais du seul pied : un chasseur n'a plus une tête d'antilope.
 18. **Oreilles chez les plans de mammifères**, longueur, largeur, attache et forme prises par type de tête dans la colonne « Retenu » de la [fiche](../references/oreilles.md) (§ 1) : de 0,15 de la tête (castor) à 0,55 (gazelle). Racine à environ 0,35 tête derrière l'œil, à son niveau ou un peu plus bas le long de l'axe nez-nuque ; au sommet chez le seul tatou. Aucun pavillon chez une bête qui vit sous terre, l'échidné, le varan (un trou visible) et les oiseaux (une fente chez le marabout). Poses de repos et effet du climat : à régler sur image. Cornes chez les seuls plans qui en portent. L'avant s'écrit dans la recette (ADR à faire).
 
@@ -91,6 +96,7 @@ Mains, queues et dents qui attrapent (297). Variantes radioactives. Arthropodes 
 | L2 un seul écart | 9 à 11 | les mêmes | `procgen-dev` | après L1b |
 | L3 corps du joueur | 19 à 21, 27 | `families.rs`, `heads.rs`, `trame.rs` | `procgen-dev` | avec L4 |
 | L4a forme des têtes | 16 | `heads.rs` | `procgen-dev` | maintenant, à côté de L1 |
+| L4c reliefs propres à chaque type : largeur, arcade, pommette, coin de bouche | 16 | `heads/measures.rs`, `heads.rs` | `procgen-dev` | après l'entrée de L4a |
 | L4b avant dans la recette, oreilles, cornes | 17, 18 | `creature_core` (format), `fauna.rs`, `species.rs` | `procgen-dev` | après L1 ; repart de `oreilles/en-cours.patch` |
 | L5 voisines et formes de mythe | 12 à 14, 22, 23 | `fauna/`, `species.rs`, puis `godot_bridge/src/herds.rs` | `procgen-dev` | tirage après L4 ; branchement après « paquet 1 réuni » |
 | L6 robe et œil | 24, 25 | `habitat.rs`, peau et œil dans `godot/creature` ; `species.rs` après L1 | `render-dev` | maintenant : c'est ce qui rapporte le plus selon le `juge` |
