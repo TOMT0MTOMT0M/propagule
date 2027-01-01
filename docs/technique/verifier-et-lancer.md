@@ -214,6 +214,7 @@ Le producteur pose le fichier `out/studio/TOM-JOUE` dans l'arbre principal, et l
 - Le jeton arrête le script au lieu de lui rendre un code, parce qu'un script maison qui oublierait de le lire ouvrirait sa fenêtre quand même. Un script maison pose `WINDOW_VERDICT=<nom>` avant l'appel pour signer sa ligne.
 - `verify-commit.sh` rend alors `VERIFY: FAIL (…, pas joué : Tom joue)`, code 75, sans mettre un commit en cause ; `ronde.sh` écrit la raison dans `rondes.log`.
 - `smoke.sh` et `headless-check.sh` n'ouvrent aucune fenêtre : le jeton ne les concerne pas. `machine.sh` dit la limite des passages sans affichage.
+- `bancs-monde.sh` (sans fenêtre, 45 s environ) rejoue deux règles du monde ouvert, l'une après l'autre : la gorgée du nageur (`open_drink_proof.gd`) et la Strate (`open_strate_proof.gd`, dossier du joueur vide). `verify.sh` le lance après `headless-check.sh`, donc à chaque ronde. Il veut le pont de l'arbre où il tourne. « screen only » compte comme un échec : la règle n'a pas été essayée.
 
 **Deux fenêtres pleines au plus, et deux petites à côté si la mémoire vidéo le permet, surveillées** (décision 171). Demander une place : `. scripts/window-token.sh`, puis
   - `window_token_take <qui> [garde en s]` : pleine et longue (ronde, parcours, film, banc). Une seule à la fois ;

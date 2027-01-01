@@ -33,6 +33,7 @@ const OpenNight := preload("res://world/open_night.gd")
 const OpenSave := preload("res://world/open_save.gd")
 const OpenMoves := preload("res://world/open_moves.gd")
 const OpenPause := preload("res://world/open_pause.gd")
+const OpenStrate := preload("res://world/open_strate.gd")
 const Rebase := preload("res://world/rebase.gd")
 const SaveFile := preload("res://game/save_file.gd")
 const RibbonPilot := preload("res://world/ribbon_pilot.gd")
@@ -426,6 +427,7 @@ func _wake(saved: Dictionary) -> void:
 		var same := int(saved.get("seed", _seed)) == _seed
 		_old_life = str(saved.get("life", "")) if same else ""
 		await _life.open(self, home, _old_life)
+		add_child(OpenStrate.new(self, _life))
 		if not options.has("no-music"):
 			add_child(Conductor.new(self, true))
 	_rain_now = options.has("rain-now")

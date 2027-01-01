@@ -60,12 +60,13 @@ _rust_held() {
 }
 # Écrit dans _marked et _raw les passages qui tournent avec et sans jeton, dans _rustc les compilateurs en cours.
 # RUST_TOKEN_RUNNING="m r c" : pour les essais.
+# « cargo fmt » ne compte pas : une seconde, aucune compilation.
 _rust_running() {
   _marked=0; _raw=0; _rustc=0
   if [ -n "${RUST_TOKEN_RUNNING:-}" ]; then read -r _marked _raw _rustc <<<"$RUST_TOKEN_RUNNING"; return; fi
   read -r _marked _raw _rustc <<<"$(timeout 30 powershell -NoProfile -Command '
     $all = @(Get-CimInstance Win32_Process | Where-Object { $_.Name -in "cargo.exe", "cargo-clippy.exe", "rustc.exe", "clippy-driver.exe", "link.exe" })
-    $c = @($all | Where-Object { $_.Name -eq "cargo.exe" })
+    $c = @($all | Where-Object { $_.Name -eq "cargo.exe" -and "$($_.CommandLine)" -notmatch "cargo\.exe\S*\s+fmt(\s|$)" })
     $m = @($c | Where-Object { $_.CommandLine -like "*propagule-place*" }).Count
     $r = $c.Count - $m - @($all | Where-Object { $_.Name -eq "cargo-clippy.exe" }).Count
     "$m $([math]::Max(0, $r)) $(@($all | Where-Object { $_.Name -in "rustc.exe", "clippy-driver.exe", "link.exe" }).Count)"' 2>/dev/null | tr -d '\r')"
@@ -84,6 +85,15 @@ rust_token_cap() {
     _wanted=1; [ "$open" -ge "$most" ] || open=$((open + 1))
   fi
   _cap=$((RUST_MAX - open)); [ "$_cap" -ge 1 ] || _cap=1
+  # Mode doux : ni à côté d'une fenêtre, petite comprise, ni devant une qui attend, sauf la ronde (RUST_FIRST) ou après 15 min.
+  if [ -e "$_rust_studio/MACHINE-DOUCE" ]; then
+    local now; printf -v now '%(%s)T' -1
+    if [ -n "$(find "$_rust_studio" -maxdepth 1 -type d -name 'window*.lock' -mmin -5 2>/dev/null)" ] ||
+      { [ "${RUST_FIRST:-0}" != 1 ] && [ $((now - ${_rust_asked:-$now})) -lt 900 ] &&
+        [ -n "$(find "$_rust_studio"/window.queue "$_rust_studio"/window.queue-photo "$_rust_studio"/window.queue-legere "$_rust_studio"/window.round "$_rust_studio"/window.wanted -type f -mmin -2 2>/dev/null)" ]; }; then
+      _cap=0; _wanted=1; return
+    fi
+  fi
   # Mesure au calme, ou alerte : un seul, et pas de place de plus (_wanted l'interdit).
   if [ -e "$_rust_studio/MACHINE-DOUCE" ] || [ -n "$(find "$_rust_studio"/window*.lock -maxdepth 1 -name seule 2>/dev/null)" ]; then
     _cap=1; _wanted=1
@@ -163,7 +173,7 @@ _rust_try() {
     _rust_running; [ "$_rustc" -eq 0 ] && { more=1; _cap=$((_cap + 1)); }
   fi
   if [ "$_held" -ge "$_cap" ]; then
-    _why="$_held places prises : $(cat "$_rust_studio"/rust-*.lock/owner 2>/dev/null | tr '\n' ';')"; return 1
+    _why="$([ "$_cap" = 0 ] && echo "mode doux, une fenêtre est ouverte ou attend ; ")$_held places prises : $(cat "$_rust_studio"/rust-*.lock/owner 2>/dev/null | tr '\n' ';')"; return 1
   fi
   [ "$more" = 1 ] || _rust_running # coûte une seconde ou deux : avant le verrou
   # Verrou d'un script mort pendant sa prise : repris tout de suite.

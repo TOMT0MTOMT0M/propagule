@@ -30,6 +30,8 @@ if [ -n "${PROPAGULE_GODOT:-T:/tools/godot/4.8/Godot_v4.8-stable_win64_console.e
     bash scripts/verif-fils.sh >"$threads" 2>&1 &
     pid=$!
     bash scripts/headless-check.sh; code=$?
+    # Après, pas à côté : un moteur sans affichage de plus coûte de la mémoire promise.
+    [ "$code" != 0 ] || { bash scripts/bancs-monde.sh; code=$?; }
     wait "$pid" || code=1
     cat "$threads"; rm -f "$threads"
     return "$code"

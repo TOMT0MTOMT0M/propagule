@@ -1,6 +1,8 @@
 # Tableau de `dir-technique`
 
-**Copie locale du dépôt** : `out/studio/depot/propagule.bundle` (autre disque, toutes les branches), refaite après chaque ronde réussie par `bash scripts/copie-depot.sh`. Dernière : 01/01 à 6 h 05, relue.
+**Copie locale du dépôt** : `out/studio/depot/propagule.bundle` (autre disque, toutes les branches), refaite après chaque ronde réussie par `bash scripts/copie-depot.sh`. Dernière : 01/01 à 10 h 14, relue.
+
+**Version jouable de Tom** : `f957e19c`, ronde du 01/01 à 10 h 14 (vérification et parcours réussis, 21 images regardées, aucune erreur au journal). Elle ajoute la Strate du monde ouvert et la gorgée du nageur (`7e659ca9`) aux bêtes neuves (`00657a36`) et au broutage (`06d9c718`). Le parcours ne montre aucune bête neuve ; elles ont été filmées le matin même sur `dcd3ecac` par `dir-monde` : huit espèces, aucune coincée, défauts transmis à `dir-creatures` (poitrail, marche accroupie, museau) et objet de la 048 (troncs traversés). Mémoire promise : 54,6 Go au plus, au parcours ; limite 56,9, stable. Version précédente : `dcd3ecac`, 9 h 04.
 
 ## Campagne d'optimisation (depuis le 31/12/2026, 18 h 25)
 

@@ -1,20 +1,25 @@
 extends Control
 ## La goutte d'annonce : une vésicule de verre qui naît au bord droit, hors des 60 % centraux,
-## contient le dessin de la chose gagnée, puis se retire. Aucun clic demandé.
+## contient le dessin de la chose gagnée, dit pourquoi et ce qu'elle donne, puis se retire. Aucun clic
+## demandé.
 
 const Membrane := preload("res://ui/membrane.gd")
 const GlassBody := preload("res://ui/glass_body.gd")
 const VesicleLabel := preload("res://ui/vesicle_label.gd")
 const Medal := preload("res://ui/strate/medal.gd")
-const WIDE := 330.0
-const HOLD := 5.0
-const MARGIN := 34.0
+## Hors des 60 % centraux, avec la marge : à 1920 px, la carte commence à 1536.
+const WIDE := 336.0
+const INSET := 12
+const HOLD := 6.0
+## Le verre déborde de sa colonne : avec cela, son bord tombe sous celui de l'horloge.
+const MARGIN := 45.0
 
 var _column := VBoxContainer.new()
 var _body := GlassBody.new()
 var _medal := Medal.new()
 var _head := VesicleLabel.new("", 20, 40.0, &"Detail")
 var _name := VesicleLabel.new("", 26, 52.0, &"Value")
+var _how := Label.new()
 var _reward := Label.new()
 var _tween: Tween
 var _busy := false
@@ -38,7 +43,9 @@ func _init() -> void:
 	_body.follow(drop)
 	var card := MarginContainer.new()
 	for side: String in ["left", "right", "top", "bottom"]:
-		card.add_theme_constant_override("margin_" + side, 18)
+		card.add_theme_constant_override(
+			"margin_" + side, 18 if side in ["top", "bottom"] else INSET
+		)
 	_column.add_child(card)
 	_body.follow(card, 44.0, 5.0)
 	var lines := VBoxContainer.new()
@@ -48,11 +55,18 @@ func _init() -> void:
 		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		label.custom_minimum_size = Vector2(0.0, 30.0)
 		lines.add_child(label)
-	_reward.theme_type_variation = &"Small"
-	_reward.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_reward.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_reward.custom_minimum_size.x = WIDE - 40.0
-	lines.add_child(_reward)
+	for label: Label in [_how, _reward]:
+		label.theme_type_variation = &"Small"
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.custom_minimum_size.x = WIDE - 2.0 * INSET
+		label.add_theme_font_size_override("font_size", 18)
+		lines.add_child(label)
+	# Le pourquoi, puis le gain : deux choses.
+	var gap := Control.new()
+	gap.custom_minimum_size.y = 8.0
+	lines.add_child(gap)
+	lines.move_child(gap, _how.get_index() + 1)
 	var ink := Membrane.make_material(Membrane.INK_SHADER)
 	_body.share_ink(ink)
 	Membrane.ink(_column, ink)
@@ -68,7 +82,10 @@ func say(deposit: Dictionary, room: Vector2) -> void:
 	_busy = true
 	_head.text = "Dépôt dans la Strate"
 	_name.text = deposit["name"]
-	_reward.text = deposit["reward"]
+	_how.text = deposit["how"]
+	var gain: String = deposit["reward"]
+	gain = gain.replace("« ", "«\u00a0").replace(" »", "\u00a0»")
+	_reward.text = "Gagné : " + gain[0].to_lower() + gain.substr(1)
 	_medal.show_deposit(deposit["id"], true)
 	show()
 	_column.reset_size()

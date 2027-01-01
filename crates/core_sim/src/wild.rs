@@ -12,6 +12,7 @@
 //!
 //! Toutes les valeurs sont provisoires, à régler en jouant.
 
+mod deeds;
 pub mod forage;
 mod save;
 pub mod water;
@@ -29,6 +30,7 @@ use crate::vitals::{
     SECOND, WETTING,
 };
 use crate::Vec2;
+use deeds::{Deeds, LEAP};
 
 /// Aucun mur n'arrête le corps au pôle : on a pu dormir un peu plus loin (mm). `PAST_POLE_MM`
 /// d'`open_save.gd`, qui juge de même la place du joueur.
@@ -136,6 +138,10 @@ pub struct Senses {
     pub spring: bool,
     /// L'entrée d'un gîte proche. Celui de naissance et le dernier où l'on a dormi sont déjà connus.
     pub den: Option<Vec2>,
+    /// Au moins une bête charge ou chasse, à ce pas.
+    pub chased: bool,
+    /// Au moins une bête menace, charge ou chasse : la rencontre n'est pas finie.
+    pub threatened: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -183,6 +189,14 @@ pub enum WildEvent {
     },
     Cured,
     Washed,
+    /// À l'aube : ni blessée par une bête, ni morte, depuis l'aube d'avant ou la naissance.
+    Unmarked,
+    /// À l'aube : elle la trouve endormie dans un gîte, après une minute de sommeil au moins cette nuit.
+    Woke,
+    /// Une bête chargeait ou chassait ; plus aucune ne menace, et rien n'a blessé.
+    Escaped,
+    /// On reprend pied loin de là où on l'avait perdu, à la nage.
+    Crossed,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -204,6 +218,7 @@ pub struct Wild {
     knows_salt: bool,
     /// L'espèce qui a tué.
     killer: Option<u32>,
+    deeds: Deeds,
     /// Coups reçus depuis le dernier pas.
     blows: Vec<Blow>,
     events: Vec<WildEvent>,
@@ -224,6 +239,7 @@ impl Wild {
             brine: 0,
             knows_salt: false,
             killer: None,
+            deeds: Deeds::default(),
             blows: Vec::new(),
             events: Vec::new(),
             config,
@@ -409,7 +425,23 @@ impl Wild {
         if self.dead() {
             return None;
         }
-        self.place = Some(s.player);
+        let last = self.place.replace(s.player);
+        if last.is_some_and(|last| !within(last, s.player, LEAP)) {
+            self.deeds.cut();
+        }
+        let emptied = self.live(s, country, blows);
+        // À chaque pas du pays, même endormi, et après les coups : qui est blessé n'a pas fui.
+        if self.dead() {
+            self.deeds.clear();
+        } else {
+            let told = self.deeds.step(s, last, self.resting);
+            self.events.extend(told.into_iter().flatten());
+        }
+        emptied
+    }
+
+    /// Ce que ce pas fait au corps.
+    fn live(&mut self, s: &Senses, country: &mut Country, blows: Vec<Blow>) -> Option<u32> {
         // Endormi, le corps vit au ralenti : ses besoins, ses maux et ses délais passent un pas sur huit,
         // à l'heure du pays. Se lever, lui, se peut à chaque pas.
         if self.sleeps() && s.fall == 0 && !country.clock().time().is_multiple_of(REST_PACE) {
@@ -457,6 +489,9 @@ impl Wild {
             Turn::Night => WildEvent::Night,
             Turn::Dawn { day } => WildEvent::Dawn { day },
         }));
+        if turn == Some(Turn::Dusk) {
+            self.deeds.dusk();
+        }
         if !matches!(turn, Some(Turn::Dawn { .. })) {
             return;
         }
@@ -466,6 +501,9 @@ impl Wild {
             self.den = den;
             self.events.push(WildEvent::Settled);
         }
+        let [unmarked, woke] = self.deeds.dawn(slept.is_some(), self.dead());
+        self.events.extend(unmarked.then_some(WildEvent::Unmarked));
+        self.events.extend(woke.then_some(WildEvent::Woke));
     }
 
     fn dead(&self) -> bool {
@@ -569,6 +607,7 @@ impl Wild {
             if blow.gap >= LAMING_GAP {
                 self.limp = LIMP;
             }
+            self.deeds.wounded(true);
             self.events.push(WildEvent::Bitten { by: blow });
         }
         self.relay(Some(blow.species));
@@ -582,13 +621,18 @@ impl Wild {
                 Event::Drank => WildEvent::Drank,
                 Event::Died { cause } => {
                     self.killer = by;
+                    self.deeds.died();
                     WildEvent::Died { cause, by }
                 }
                 Event::Spared { cause } => {
                     self.breathe();
+                    self.deeds.died();
                     WildEvent::Spared { cause, by }
                 }
-                Event::Fell => WildEvent::Fell,
+                Event::Fell => {
+                    self.deeds.wounded(false);
+                    WildEvent::Fell
+                }
                 Event::Scorched => WildEvent::Scorched,
                 Event::Foul => WildEvent::Foul,
                 Event::Sickened { from } => WildEvent::Sickened { from },
@@ -636,6 +680,7 @@ impl Wild {
         self.den = self.config.home;
         self.place = None;
         self.killer = None;
+        self.forget_unsaved();
         self.respite = self.respite.max(self.whole_respite());
         self.vitals.dry_off();
         (self.sheltered, self.resting) = (false, false);
@@ -658,12 +703,19 @@ impl Wild {
     }
 
     /// Remet les besoins à plein et soigne tout. Pour le monde ouvert de debug, jamais pour une partie.
-    /// Rien une fois mort : voir [`Wild::retry`].
+    /// Rien une fois mort : voir [`Wild::retry`]. Ce qu'on fait à l'abri de tout n'est ni une fuite ni une
+    /// traversée.
     pub fn refill(&mut self) {
         if !self.dead() {
             self.vitals.refill();
             (self.limp, self.brine) = (0, 0);
+            self.deeds.cut();
         }
+    }
+
+    /// La poursuite, la nage et le sommeil de la nuit repartent de zéro, comme à une relecture.
+    pub fn forget_unsaved(&mut self) {
+        self.deeds.clear();
     }
 }
 

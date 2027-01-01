@@ -158,6 +158,16 @@ Depuis le 31/12, la hauteur déjà lue sert aussi à la profondeur (`depth_over`
 - Les coups d'œil gardent leur fréquence et leur ampleur. Compté sur 200 000 tirages et trois graines : 30,75 à 30,79 par minute en GDScript, 30,75 à 30,83 en Rust ; cap moyen de 0,159 à 0,160 radian des deux côtés, hauteur moyenne de -0,020. Seuls les instants changent, car le générateur n'est pas le même.
 - Aucune règle et aucune sauvegarde ne lit ces instants : `HerdSim.moved` reçoit la place, le cap et la vitesse du moteur ; la sauvegarde garde la place, le cap et la vie. Une nuance : le point où une bête pose la bouche part de sa pose du moment, un coup d'œil peut donc le déplacer un peu, comme avant.
 
+## Ce que les bêtes du monde ouvert ne font pas encore
+
+Lu dans le code le 01/01/2027 (`00657a36`), pas essayé. Lots candidats, sans ordre décidé.
+
+- **Mordre et tuer.** En Rust : tout, avec ses tests (`core_sim/src/hunt.rs`, `Herds::bite`, `can_bite`, `bites`). Manque : le pont (`HerdSim` n'a aucune fonction pour mordre), la touche et le geste de la gueule. Spec 026, T2 et T4.
+- **Bête morte.** En Rust : la posture `Down`, la carcasse et sa viande, et la pose du corps couché (`creature_mesh/src/rig/carcass.rs`). Dans Godot, `Creature.die` ne sert qu'à deux preuves. Manque : l'appeler depuis les troupeaux, puis manger la bête et les charognardes. Spec 026, T5 à T7, après T4.
+- **Dormir, boire.** En Rust : rien pour les bêtes, ni posture ni conduite (« endormi » y veut dire « groupe non chargé » ; la soif et le gîte sont au joueur seul). À écrire de bout en bout, spec comprise.
+- **Nager.** En Rust : les capacités de nage d'un corps et sa pose dans l'eau. Les troupeaux évitent exprès l'eau plus profonde que 0,35 patte. Manque : une conduite qui traverse, et les espèces de l'eau (spec 018, règles 40 à 46, lot E9).
+- **Petits.** En Rust : une portée se dérive d'un corps (`creature_mesh/src/brood.rs`), pour la descendance du joueur. Un groupe de bêtes n'a qu'un corps adulte par espèce. Manque : des jeunes dans le semis, leur taille et leur conduite près de la mère.
+
 ## Limites
 
 - Deux corps ne se traversent plus ([collisions-des-corps.md](collisions-des-corps.md)) ; pattes, queues et voiles, si.
