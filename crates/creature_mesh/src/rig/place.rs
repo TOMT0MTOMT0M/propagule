@@ -108,6 +108,7 @@ pub(super) struct Touched {
 #[derive(Clone, Debug)]
 pub struct Hide {
     pub(super) points: Vec<Vec3>,
+    pub(super) normals: Vec<Vec3>,
     pub(super) weights: Vec<SkinWeights>,
     pub(super) faces: Vec<Face>,
 }
@@ -129,6 +130,7 @@ impl Hide {
         Self {
             faces: faces.collect(),
             points,
+            normals: mesh.normals.clone(),
             weights: mesh.weights.clone(),
         }
     }

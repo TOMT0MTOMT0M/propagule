@@ -2,7 +2,7 @@
 //! quelques bêtes, peau d'aperçu ; les 52 espèces passent par l'exemple `carrion`.
 
 use super::{
-    body_flesh, eater_mouth, BodyPlan, Capsule, Carcass, Flesh, Hide, Maw, Rest, Ring, Touch,
+    body_flesh, eater_mouth, BodyPlan, Capsule, Carcass, Flesh, Hide, Maw, Print, Rest, Ring, Touch,
 };
 use crate::species::{draw, Reference};
 use crate::{build, dress, families, Dressed, Pattern, Quality, Stop};
@@ -128,5 +128,59 @@ fn a_place_found_is_shown_back() {
                 assert!((way - 127.0).abs() < 1.5, "{way}");
             }
         }
+    }
+}
+
+/// Le repère d'un creux suit la peau, au flanc comme au bout d'un os, et se pose où elle est posée.
+#[test]
+fn a_hollow_follows_the_skin() {
+    for (n, (recipe, skin)) in bodies().iter().enumerate().step_by(2) {
+        let plan = BodyPlan::read(recipe, &skin.mesh.skeleton).unwrap();
+        let hide = Hide::of(&skin.mesh);
+        let table = body_flesh(recipe, skin, false, &Stop::default()).unwrap();
+        let dead = dead(recipe, skin, -1.0);
+        let posed = hide.posed(&plan, dead.pose());
+        for (bone, place, sector) in [(plan.trunk[0], 2, 2), (plan.head, 4, 0)] {
+            let spot = table.bones[bone].spots[place][sector];
+            if !spot.has_skin {
+                continue;
+            }
+            let print = Print {
+                bone,
+                at_mm: spot.at_mm,
+                way: [0, 127, 0],
+                wide_mm: 60,
+                long_mm: 60,
+                tear_mm: 60,
+            };
+            let hollow = hide.hollow(&plan, print).expect("a hollow");
+            assert!((hollow.away.length() - 1.0).abs() < 1e-3);
+            assert!(hollow.away.dot(hollow.ahead).abs() < 1e-3);
+            assert!(hollow.edge > 0.0 && hollow.sag.iter().all(|s| s.is_finite()));
+            let (turn, at) = hide.carried(&plan, dead.pose(), &hollow);
+            let (shown, normal) = hide.show(&posed, spot.at_mm).unwrap();
+            println!(
+                "body {n} bone {bone}: sag {:?}, edge {}",
+                hollow.sag, hollow.edge
+            );
+            assert!(at.distance(shown) < 1e-3, "body {n}: {at} {shown}");
+            assert!(
+                (turn * hollow.away).dot(normal) > 0.7,
+                "body {n}: turned wrong"
+            );
+        }
+        assert!(hide
+            .hollow(
+                &plan,
+                Print {
+                    bone: 0,
+                    at_mm: [0; 3],
+                    way: [0; 3],
+                    wide_mm: 0,
+                    long_mm: 60,
+                    tear_mm: 0,
+                }
+            )
+            .is_none());
     }
 }
