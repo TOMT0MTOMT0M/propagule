@@ -102,21 +102,34 @@ void vertex() {
 	} else {
 		vec3 local = (VERTEX - o) * size;
 #ifdef OPEN_WORLD
-		// Tout près, le maillage porte un brin arrondi (open_cover.gd). Il rejoint l'autre brin, au point près,
-		// avant la distance où l'on change de maillage : rien ne saute.
+		// Tout près, le maillage porte un brin arrondi (open_cover.gd). Il rejoint l'autre brin, rang pour rang
+		// (`Shapes.rounded`), avant la distance où l'on change de maillage : rien ne saute.
 		float open_far = distance(focus, vec3(o.x, high, o.z));
 		float open_fine = step(0.5, COLOR.g);
 		float open_flat = open_fine * smoothstep(near_grass.x, near_grass.y + 0.001, open_far);
-		local += mat3(MODEL_MATRIX) * CUSTOM0.xyz * (open_flat * size);
+		vec3 open_slide = mat3(MODEL_MATRIX) * CUSTOM0.xyz * open_flat;
+		local += open_slide * size;
+		VERTEX += open_slide; // `open_widen` en mesure la distance et la direction de l'œil
+		vec2 open_edge = UV2 * mix(1.0, mix(COLOR.a / 0.75, 1.0, open_flat), open_fine);
+		if (open_flat > 0.0) {
+			vec2 open_oct = vec2(floor(CUSTOM0.w / 4096.0), mod(CUSTOM0.w, 4096.0)) / 4095.0 * 2.0 - 1.0;
+			vec3 open_n = vec3(open_oct, 1.0 - abs(open_oct.x) - abs(open_oct.y));
+			open_n.xy += mix(vec2(1.0), vec2(-1.0), step(0.0, open_n.xy)) * max(-open_n.z, 0.0);
+			NORMAL = mix(NORMAL, mat3(MODEL_MATRIX) * normalize(open_n), open_flat);
+		}
 #endif
 		local.y *= mix(clamp(vigor, 0.28, 1.4), 1.0, reed) * tall_factor;
 #ifdef OPEN_WORLD
 		local.y *= mix(tuft.tall, 1.25, reed);
 		// Un brin étiré reste une lame : de près, il s'élargit avec sa hauteur.
 		float open_tall = mix(clamp(vigor, 0.28, 1.4) * tuft.tall, 1.25, reed) * tall_factor;
-		local += mat3(MODEL_MATRIX) * vec3(UV2.x, 0.0, UV2.y) * ((sqrt(clamp(open_tall, 1.0, 2.25)) - 1.0) * (open_fine - open_flat) * size);
+		local += mat3(MODEL_MATRIX) * vec3(open_edge.x, 0.0, open_edge.y) * ((sqrt(clamp(open_tall, 1.0, 2.25)) - 1.0) * (open_fine - open_flat) * size);
 #endif
 		float t = UV.y;
+#ifdef OPEN_WORLD
+		t = mix(t, COLOR.b * (255.0 / 60.0), open_flat); // en soixantièmes : voir `Shapes.rounded`
+		UV.y = t; // la rosée y place ses gouttes
+#endif
 		// Brins morts (un sur huit), dont quelques-uns couchés au sol.
 		float fate = fract(COLOR.r * 13.7 + rnd.w * 3.1);
 		dead = step(fate, 0.13) * (1.0 - reed);
@@ -143,9 +156,6 @@ void vertex() {
 		vec4 mark = trail_at(o.xz);
 		crush = mark.g;
 		vec2 push = wind_at(o.xz, rnd.z, TIME) * t * t * (1.0 - 0.8 * crush);
-#ifdef OPEN_WORLD
-		push *= 1.0 + CUSTOM0.w * open_flat / max(t * t, 1e-4);
-#endif
 		float tall = max(local.y, 0.0);
 		local.xz += push * tall * 1.6;
 #ifdef OPEN_WORLD
@@ -154,11 +164,9 @@ void vertex() {
 		tall = max(local.y, 0.0);
 		if (PROJECTION_MATRIX[3][3] < 0.5) {
 			float open_away = distance(CAMERA_POSITION_WORLD, VERTEX);
-			// À l'échange de maillage, le brin arrondi a aussi la largeur de l'autre : son bord droit (COLOR.a) et sa
-			// pointe, qui s'affine depuis son dernier rang (COLOR.b). De près, rien ne change.
-			vec3 open_side = mat3(MODEL_MATRIX) * vec3(UV2.x, 0.0, UV2.y) * mix(1.0, COLOR.a, open_flat);
+			vec3 open_side = mat3(MODEL_MATRIX) * vec3(open_edge.x, 0.0, open_edge.y);
 			local += open_widen(local, open_side, (CAMERA_POSITION_WORLD - VERTEX) / open_away,
-					open_away * 2.0 / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y) * mix(1.0, COLOR.b, open_flat)) * size;
+					open_away * 2.0 / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y)) * size;
 		}
 #else
 		// Jamais plus fin qu'un pixel interne.
