@@ -240,7 +240,7 @@ func _eats(world: Node3D, id: int) -> void:
 	_check("the view has kept the dead one", world._camera.bite_view._out > 0.5)
 	await _shot("4-invite-manger")
 	var hunger: float = life.now["hunger"]
-	world.player.fed.connect(func(step: StringName, _at: Vector3) -> void: print("BITE SHOTS:   ", step))
+	world.player.fed.connect(_say_step.bind(world.player))
 	_down("creature_act")
 	_follow_meal(world)
 	var view: RefCounted = world._camera.bite_view
@@ -303,6 +303,19 @@ func _stand_back(world: Node3D, dead: Node3D) -> void:
 	world._camera.snap()
 
 
+## Un raté dit de combien, en hauteurs de hanche, et où est la bouche par rapport à la place visée.
+func _say_step(step: StringName, at: Vector3, player: Node3D) -> void:
+	var line := "BITE SHOTS:   %s" % step
+	if step == &"miss" and player._feeding != null:
+		var hip: float = player.plan.hip_height
+		var mouth: Vector3 = player.rig.mouth_at
+		var off := (at - mouth) * Basis(Vector3.UP, player.motor.heading) / hip
+		var by: float = player._feeding.lost_by / hip
+		line += ": %s by %.3f hip (%.2f m), target from the mouth: " % [player._feeding.lost_at, by, hip]
+		line += "%.3f aside, %.3f up, %.3f ahead" % [off.x, off.y, off.z]
+	print(line)
+
+
 ## Une ligne par seconde de repas : où en sont la tête, la règle et le ventre.
 func _follow_meal(world: Node3D) -> void:
 	while _held.has("creature_act") and is_instance_valid(world):
@@ -326,7 +339,33 @@ func _follow_meal(world: Node3D) -> void:
 				]
 			)
 		)
+		_say_steps(world)
 		await _play_on(world, 1.0)
+
+
+## Le corps cherche sa place : ce qui lui reste, le pas qu'il tente, et ce qui le retient.
+func _say_steps(world: Node3D) -> void:
+	var player: Node3D = world.player
+	if player._feeding == null or not player._feeding.placing():
+		return
+	var bodies: RefCounted = world._herds._bodies
+	var hip: float = player.plan.hip_height
+	var left: Vector2 = (player._feed_place - player.motor.position) / hip
+	var frame: RefCounted = bodies._frame_of(player)
+	print(
+		(
+			"BITE SHOTS:     left %.3f hip, flow %.3f m/s, asks to be led %s, held back %.2f, deep %.3f m, crossing %d, front %.2f hip"
+			% [
+				left.length(),
+				player._feed_flow.length(),
+				player._feed_left != Vector2.ZERO,
+				bodies.against.length(),
+				bodies.depth,
+				bodies.crossing,
+				frame.front / hip,
+			]
+		)
+	)
 
 
 func _gripped(herds: Node3D) -> bool:
