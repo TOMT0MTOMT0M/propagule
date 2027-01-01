@@ -6,12 +6,14 @@ use core_sim::herds::{
     apart, is_player, squares_around, Beast, Bodies, Body, Build, Group, Herds, Load, Player,
     Posture, Terrain, PLAYER,
 };
-use core_sim::hunt::{Bite, Carcass, Outcome, Sight};
+use core_sim::hunt::{Bite, Carcass, Feeder, Outcome, Shape, Sight};
 use core_sim::planet::WIDTH_MM;
 use core_sim::shore::Temper;
 use core_sim::Vec2;
+use creature_core::carrion::{three_bones, Mouth, MouthShape};
 use std::collections::{BTreeMap, BTreeSet};
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
+use std::sync::Arc;
 
 use Temperament::{Fearful, Hunting, Sociable, Territorial};
 
@@ -1511,14 +1513,51 @@ fn only_a_harsh_game_lets_them_all_press() {
 fn a_carcass_feeds_a_fifth_more_or_less() {
     let bites = PACES.map(|temper| {
         let mut s = Stage::paced(temper, Fearful, 0, &[[0.0, 0.0]], flat, 8.0, 77);
-        let id = s.kill(0, 1.0).id;
-        let mouthful = s.herds.mouthful_g(60_000, 3);
+        let carcass = s.kill(0, 1.0);
+        let on = carcass.which();
         assert_eq!(s.herds.mouthful_g(0, 0), 1);
-        (0..100)
-            .filter(|_| s.herds.hunt_mut().eat(id, mouthful))
-            .count()
+        // Une gueule si grande qu'elle prend toujours deux bouchées à la fois.
+        let feeder = Feeder {
+            mouth: Mouth {
+                jaw_mm: 400,
+                mouth_mm: 400,
+                gape_mm: 400,
+                shape: MouthShape::Crescent,
+            },
+            mass_g: 60_000,
+            base_g: s.herds.mouthful_g(60_000, 3),
+            hip_mm: 9_000,
+            eats_flesh: true,
+        };
+        let table = Some(Arc::new(three_bones()));
+        // Une bête qui n'a pas mordu, un pas au sud d'elle, tournée vers elle.
+        let shape = Shape {
+            id: 5,
+            at: Vec2 {
+                y: carcass.at.y + 1_000,
+                ..carcass.at
+            },
+            heading: PI,
+            front: 0.6,
+            back: 0.6,
+            girth: 0.2,
+            radius: 0.6,
+            feet: 0.0,
+            lift: 0.0,
+            tall: 0.8,
+        };
+        let hunt = s.herds.hunt_mut();
+        assert!(hunt.set_species(0, feeder, table));
+        let eater = hunt.eater(&shape, 0).unwrap();
+        let mut bites = 0;
+        while let Ok(place) = hunt.any_place(&eater, on) {
+            hunt.grip(&eater, on, place);
+            assert!(hunt.grip_of(5).is_some(), "{:?}", hunt.end_of(5));
+            (0..60).for_each(|_| bites += hunt.pull(0.1, &[]).len());
+        }
+        bites
     });
-    assert_eq!(bites, [12, 10, 8]);
+    assert_eq!(bites, [6, 5, 4]);
 }
 
 /// À chaque allure, la même partie se rejoue à l'identique ; et les trois ne se ressemblent pas.

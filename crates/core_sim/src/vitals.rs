@@ -66,6 +66,8 @@ pub const EGGS: u8 = 3;
 pub const CARRION: u8 = 4;
 /// Chair d'une bête tuée : fraîche, elle ne rend pas malade.
 pub const FLESH: u8 = 6;
+/// Faim rendue par un repas entier de chair, un huitième de la masse du mangeur.
+const FLESH_MEAL: i32 = FULL * 39 / 100;
 
 pub const REACH: i32 = 1_500;
 /// De la place du corps (son centre, sur le sol) à l'épaule, d'où se mesure la portée de la
@@ -508,6 +510,18 @@ impl Vitals {
             self.chewing = 0;
         }
         full
+    }
+
+    /// Tient de la chair, sans qu'elle compte : seule la prise qui cède nourrit ([`Vitals::savour`]).
+    pub(crate) fn gnaw(&mut self) {
+        (self.eating, self.chewing) = (true, 0);
+    }
+
+    /// Une bouchée de carcasse, en millionièmes de repas : la faim rendue suit les grammes.
+    pub(crate) fn savour(&mut self, meal_ppm: u32) {
+        let fed = i64::from(FLESH_MEAL * FINE) * i64::from(meal_ppm.min(1_000_000)) / 1_000_000;
+        self.hunger = (self.hunger + fed as i32).min(FULL * FINE);
+        self.events.push(Event::Ate { kind: FLESH });
     }
 
     /// Faim et soif rendues, entières.
