@@ -2,7 +2,7 @@
 
 use crate::anatomy::{self, Piece};
 use crate::field::{Field, Grid};
-use crate::heads::HeadKind;
+use crate::heads::Face;
 use crate::horn;
 use crate::refine::{self, Neighbours};
 use crate::skeleton::Skeleton;
@@ -168,20 +168,41 @@ pub fn build_until(
     build_on(recipe, Skeleton::of(recipe), quality, stop)
 }
 
-/// La même créature avec une famille de tête imposée, pour le banc et les tests : en jeu, `Face::read` choisit.
+/// La même créature avec une famille ou un type de tête imposé, pour le banc et les tests : en jeu, `Face::read` choisit.
 pub fn build_with_head(
     recipe: &Recipe,
-    head: HeadKind,
+    head: impl Into<Face>,
     quality: Quality,
 ) -> Result<CreatureMesh, MeshError> {
     let mut skeleton = Skeleton::of(recipe);
-    skeleton.set_head(recipe, head);
+    skeleton.set_head(recipe, head.into());
     build_on(recipe, skeleton, quality, &Stop::default())
 }
 
 fn build_on(
     recipe: &Recipe,
     skeleton: Skeleton,
+    quality: Quality,
+    stop: &Stop,
+) -> Result<CreatureMesh, MeshError> {
+    let recipe = (Layout::of(recipe), recipe.parts().to_vec());
+    skin_on(skeleton, recipe, quality, stop)
+}
+
+/// L'ébauche de ce corps, sans ses pièces ; `None` si c'en est déjà une. Ce qui se sème sur elle tombe au même
+/// endroit à toutes les finesses.
+pub(crate) fn rough(mesh: &CreatureMesh, stop: &Stop) -> Result<Option<CreatureMesh>, MeshError> {
+    let own = fit_grid(&mesh.skeleton, Quality::Preview).2.step;
+    if own == mesh.grid.step {
+        return Ok(None);
+    }
+    let bare = (mesh.layout.clone(), Vec::new());
+    skin_on(mesh.skeleton.clone(), bare, Quality::Preview, stop).map(Some)
+}
+
+fn skin_on(
+    skeleton: Skeleton,
+    (layout, parts): (Layout, Vec<Part>),
     quality: Quality,
     stop: &Stop,
 ) -> Result<CreatureMesh, MeshError> {
@@ -251,9 +272,9 @@ fn build_on(
         indices,
         horn,
         skeleton,
-        layout: Layout::of(recipe),
+        layout,
         grid,
-        parts: recipe.parts().to_vec(),
+        parts,
     })
 }
 

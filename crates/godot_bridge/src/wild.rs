@@ -399,6 +399,18 @@ impl WildSim {
     const SALTED: i64 = 20;
     #[constant]
     const SETTLED: i64 = 21;
+    /// À l'aube : un jour et une nuit sans blessure de bête ni mort.
+    #[constant]
+    const UNMARKED: i64 = 22;
+    /// À l'aube : endormi dans un gîte, après une minute de sommeil au moins.
+    #[constant]
+    const WOKE: i64 = 23;
+    /// Chargé ou chassé, puis plus aucune menace, sans blessure.
+    #[constant]
+    const ESCAPED: i64 = 24;
+    /// Une autre berge, gagnée à la nage.
+    #[constant]
+    const CROSSED: i64 = 25;
 
     /// Ouvre une vie dans le monde de `ground`, dont la carte doit être prête, et dans `country`, déjà
     /// ouvert, qui tient l'heure, le jour et les plantes mangées. `place` : `home`
@@ -508,8 +520,10 @@ impl WildSim {
 
     /// Avance avec la place d'aujourd'hui : `player` (Vector2i, mm du monde), `speed` (m/s), `depth`,
     /// `fall` (m), `sun` (0 à 1), et les drapeaux `running`, `airborne`, `flying`, `crouching`,
-    /// `swimming`, `under` (en plongée), `spring` (on connaît de l'eau douce), `winded`, `acting`, `raining`, `cover`. La nourriture, l'eau et l'air du lieu sont
-    /// lus ici, sur la carte. Rend l'état (voir `state`), avec `target`, `gait`, `noise`, `water`
+    /// `swimming`, `under` (en plongée), `spring` (on connaît de l'eau douce), `winded`, `acting`,
+    /// `raining`, `cover`, `chased` (une bête au moins charge ou chasse, d'après sa posture) et
+    /// `threatened` (menace, charge ou chasse). La nourriture, l'eau et l'air du lieu sont lus ici, sur la
+    /// carte. Rend l'état (voir `state`), avec `target`, `gait`, `noise`, `water`
     /// (ce que la bouche atteint : 0 rien, 1 eau douce, 2 croupie, 3 salée) et `safe`
     /// (aucune bête ne le chasse).
     #[func]
@@ -550,6 +564,8 @@ impl WildSim {
             cover: flag("cover"),
             fall: self.fall,
             sun: thousandths("sun"),
+            chased: flag("chased") && !self.untouchable,
+            threatened: flag("threatened") && !self.untouchable,
             ..Senses::default()
         };
         life.look_around(known, &land.country, &mut s);
@@ -562,6 +578,7 @@ impl WildSim {
             }
             self.backlog -= 1.0;
             if self.untouchable {
+                // Oublie aussi la traversée en cours : elle ne compte pas dans ce mode.
                 life.wild.refill();
                 s.fall = 0;
             }
@@ -635,6 +652,10 @@ impl WildSim {
                 WildEvent::Sickened { from } => (Self::SICKENED, from as i64, None),
                 WildEvent::Cured => (Self::CURED, 0, None),
                 WildEvent::Washed => (Self::WASHED, 0, None),
+                WildEvent::Unmarked => (Self::UNMARKED, 0, None),
+                WildEvent::Woke => (Self::WOKE, 0, None),
+                WildEvent::Escaped => (Self::ESCAPED, 0, None),
+                WildEvent::Crossed => (Self::CROSSED, 0, None),
             };
             out.push(&vdict! {
                 "type" => code,
@@ -900,7 +921,8 @@ impl WildSim {
         back
     }
 
-    /// Debug : les besoins à plein et le corps soigné. Rien une fois mort.
+    /// Debug : les besoins à plein et le corps soigné ; la poursuite et la traversée en cours ne comptent
+    /// plus. Rien une fois mort.
     #[func]
     fn refill(&mut self) {
         if let Some(life) = &mut self.life {
@@ -908,8 +930,8 @@ impl WildSim {
         }
     }
 
-    /// Debug : plus aucun besoin ne baisse, aucun coup ni aucune chute ne compte, jusqu'au prochain
-    /// appel.
+    /// Debug : plus aucun besoin ne baisse, aucun coup ni aucune chute ne compte, ni fuite ni
+    /// traversée ne se gagne, jusqu'au prochain appel.
     #[func]
     fn set_untouchable(&mut self, on: bool) {
         self.untouchable = on;

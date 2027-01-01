@@ -46,8 +46,8 @@ fn hill(degrees: f32) -> Hill {
     }
 }
 
-/// Des corps du tirage, puis un cinquième d'arthropodes, qui en sont sortis (décision 202).
-fn bodies(count: usize) -> Vec<(BodyPlan, u64)> {
+/// Autant de corps du tirage, puis d'arthropodes, qui en sont sortis (décision 202).
+fn bodies(count: usize, few: usize) -> Vec<(BodyPlan, u64)> {
     let own = Reference::of(&families::fan_wing().unwrap());
     let read = |s: Species| {
         let plan = BodyPlan::read(&s.recipe, &Skeleton::of(&s.recipe)).ok()?;
@@ -59,10 +59,9 @@ fn bodies(count: usize) -> Vec<(BodyPlan, u64)> {
             species_of(breed, seed, None, climate, 0, &own)
         })
     });
-    let few = count / 5;
     let shelled: Vec<_> = shelled.flatten().filter_map(read).take(few).collect();
     let drawn = (1..).flat_map(|seed| draw(seed, 20, &own)).filter_map(read);
-    drawn.take(count - few).chain(shelled).collect()
+    drawn.take(count).chain(shelled).collect()
 }
 
 fn part(plan: &BodyPlan, i: usize) -> &'static str {
@@ -185,13 +184,75 @@ fn faults(plan: &BodyPlan, flesh: &[Capsule], laid: &Lying, hill: Hill) -> Vec<S
     all
 }
 
+/// Juste au-dessus de la pire tête relevée avant la règle du museau : 21,8 mm, un tatou (`docs/a-auditer.md`). Un plafond
+/// pour toutes : une tête qui passerait de 2 à 20 mm resterait verte ; les `HEAD` imprimés servent à comparer.
+const DEEPEST: f32 = 0.022;
+
+/// Un museau plus long que son os ne finit pas dans le sol : en jeu, un mort se pose sur sa peau ([`Touch`]), pas sur
+/// la capsule de ses os.
+#[test]
+fn a_long_muzzle_lies_on_the_ground() {
+    let own = Reference::of(&families::fan_wing().unwrap());
+    let mut seen = 0;
+    let mut worst = (f32::MAX, String::new());
+    for (breed, seed) in ["courser", "hound", "tatou"]
+        .iter()
+        .flat_map(|b| (0..12).map(move |s| (*b, s)))
+    {
+        let climate = Climate::draw(Habitat::Savanna, &mut SplitMix64::new(seed));
+        let Some(species) = species_of(breed, seed, None, climate, 0, &own) else {
+            continue;
+        };
+        let skeleton = Skeleton::of(&species.recipe);
+        let plan = BodyPlan::read(&species.recipe, &skeleton).unwrap();
+        let long = plan.muzzle != plan.bones[plan.head].tail;
+        seen += usize::from(long);
+        let lift = Vec3::Y * skeleton.ground_lift();
+        let mesh = build(&species.recipe, Quality::Preview).unwrap();
+        // Le museau seul : près de la nuque, la peau suit aussi le cou.
+        let skull = &plan.bones[plan.head];
+        let axis = skull.tail - skull.head;
+        let ahead = |p: Vec3| (p - skull.head).dot(axis) / axis.length_squared() > 0.3;
+        let skin: Vec<(Vec3, usize)> = (mesh.positions.iter().zip(&mesh.weights))
+            .map(|(p, w)| (*p + lift, usize::from(w.bones[0])))
+            .collect();
+        let touch = Touch::of(&plan, skin.iter().copied());
+        for side in [-1.0, 1.0] {
+            let rest = Rest {
+                at: Vec3::ZERO,
+                heading: 0.0,
+                side,
+                seed,
+            };
+            let flat = &mut |from: Vec3, _: Vec3| Some((Vec3::new(from.x, 0.0, from.z), Vec3::Y));
+            let laid = lay(&plan, &Flesh::bare(&plan), &touch, &rest, flat);
+            let head = plan.head;
+            let low = (skin.iter().filter(|(p, bone)| *bone == head && ahead(*p)))
+                .map(|(p, _)| laid.turned[head] * (*p - plan.bones[head].head))
+                .map(|off| (laid.pose[head].origin + off).y)
+                .fold(f32::MAX, f32::min);
+            println!("HEAD {breed} {seed} {side:+} {low:.5}");
+            if low < worst.0 {
+                worst = (low, format!("{breed} {seed} {side:+}, long {long}"));
+            }
+        }
+    }
+    assert!(seen >= 5, "only {seen} long muzzles");
+    assert!(worst.0 > -DEEPEST, "the head sinks: {worst:?}");
+}
+
+/// Bêtes du jeu et arthropodes couchés. Sur 80 bêtes seulement, le compte des refus allait de 4 à 7 d'un tirage à
+/// l'autre pour une même part.
+const LAID: (usize, usize) = (800, 20);
+
+/// Une bête sur vingt au plus se couche mal.
 #[test]
 fn a_hundred_bodies_lie_down() {
     let mut poses = 0;
     // Ceux du jeu, puis les arthropodes : leur pose est provisoire (lot R11), on compte sans juger.
     let mut refused = [0; 2];
     let mut seen = [0; 3];
-    for (n, (plan, seed)) in bodies(100).iter().enumerate() {
+    for (n, (plan, seed)) in bodies(LAID.0, LAID.1).iter().enumerate() {
         let flesh = Flesh::bare(plan);
         let mut bad = false;
         for (slope, heading) in [
@@ -223,10 +284,11 @@ fn a_hundred_bodies_lie_down() {
     }
     let [ours, shelled] = refused;
     println!(
-        "FALLEN: {ours} bodies refused of 80, {shelled} arthropods of 20, {poses} poses, {seen:?}"
+        "FALLEN: {ours} bodies refused of {}, {shelled} arthropods of {}, {poses} poses, {seen:?}",
+        LAID.0, LAID.1
     );
     assert!(seen.iter().all(|n| *n > 0), "{seen:?}");
-    assert!(ours <= 4, "{ours} bodies refused");
+    assert!(ours * 20 <= LAID.0, "{ours} bodies refused");
 }
 
 /// Ceux de `CreatureBody.sample`, dont les corps de départ du joueur, avec leur mât d'yeux.
@@ -276,7 +338,7 @@ fn the_bodies_of_the_editor_lie_down() {
 /// Règles 9 et 10 bis : même entrée, même pose ; ailleurs dans le monde, la même, décalée.
 #[test]
 fn the_same_carcass_lies_the_same_way() {
-    for (plan, seed) in bodies(20) {
+    for (plan, seed) in bodies(160, 4) {
         let flesh = Flesh::bare(&plan);
         let rest = Rest {
             at: Vec3::ZERO,
@@ -304,7 +366,7 @@ fn the_same_carcass_lies_the_same_way() {
 /// La graine de la simulation est un `u64` ; Godot la porte en `i64`, donc négative au-dessus de 2^63.
 #[test]
 fn a_seed_survives_the_trip_through_godot() {
-    for (plan, seed) in bodies(10) {
+    for (plan, seed) in bodies(8, 2) {
         let flesh = Flesh::bare(&plan);
         let lie = |seed: u64| {
             let rest = Rest {

@@ -45,6 +45,22 @@ impl Front {
         use Front::{Broad, Gnaw, Short, Snout, Taper, Wedge};
         matches!(self, Wedge | Snout | Short | Gnaw | Broad | Taper)
     }
+
+    /// Longueur de la fente, en % de l'os du crâne : celle du type à la plus longue bouche de cet avant
+    /// (`heads::measures`, `mouth` fois `reach`). Plus longue que la sienne, la peau l'arrête à la commissure.
+    pub(crate) fn gape(self) -> Option<i32> {
+        match self {
+            // L'élan.
+            Front::Wedge => Some(52),
+            Front::Gnaw => Some(30),
+            // L'ours.
+            Front::Short => Some(62),
+            // Le lévrier.
+            Front::Snout | Front::Broad => Some(73),
+            Front::Taper => Some(56),
+            _ => None,
+        }
+    }
 }
 
 /// Attache des pédoncules sur l'os de la tête.
@@ -185,6 +201,16 @@ impl Draft {
             },
             size: part_size(radius * wide / 100),
             mirrored: false,
+        }
+    }
+
+    /// La bouche d'un crâne, dessous : `share`, longueur de la fente en % de l'os. Sur le rayon, une grosse bête au
+    /// long museau n'aurait qu'une petite bouche au bout.
+    pub(crate) fn jaws(&self, segment: usize, attach: u8, share: i32) -> Part {
+        let long = i32::from(self.segments[segment].length);
+        Part {
+            size: part_size(long * share / 100),
+            ..self.mouth(segment, attach, 100)
         }
     }
 

@@ -9,6 +9,10 @@
 # Ordre d'arrivée, par direction. Rien sous 8 Go de mémoire libre ni pendant une mesure au calme ; REFUSED, code 75, si Tom joue.
 # La place tombe à la sortie du script, ou dès que son processus est mort. Journal : out/studio/leger.log.
 _leger_home="$(cd "$(dirname "${BASH_SOURCE[0]}")" && cd "$(git rev-parse --git-common-dir)/.." && pwd)/out/studio"
+if ! [ "${BASH_SOURCE[0]}" -ef "${_leger_home%/out/studio}/scripts/leger-token.sh" ] && [ -f "${_leger_home%/out/studio}/scripts/leger-token.sh" ]; then
+  . "${_leger_home%/out/studio}/scripts/leger-token.sh"; return 0 # une vieille copie de travail suit les règles du moment
+fi
+. "${_leger_home%/out/studio}/scripts/promise.sh"
 _leger_note() { printf '%(%F %T)T %s\n' -1 "$1" >> "$_leger_home/leger.log"; }
 _leger_ready() { # la voie est-elle libre ? sinon _why dit pourquoi
   local f k name value rest pid who dir free=0 held="" open=0 first="" second="" most=3
@@ -16,6 +20,14 @@ _leger_ready() { # la voie est-elle libre ? sinon _why dit pourquoi
   for f in "$_leger_home"/window*.lock/seule; do [ -e "$f" ] && { _why="mesure au calme"; return 1; }; done
   while read -r name value rest; do [ "$name" = MemFree: ] && { free=$value; break; }; done 2>/dev/null < /proc/meminfo
   [ "$free" -ge 8388608 ] || { _why="moins de 8 Go de mémoire libre"; return 1; }
+  # Mémoire promise : sa part, et celle d'une fenêtre qui attend (pas contre la ronde). Vingt minutes de refus de suite : il rend la main.
+  name="${_leger_asked:-0}"; [ "${RUST_FIRST:-0}" = 1 ] && name=0
+  if promise_allow "$_leger_home" "$PROMISE_LEGER" "" "$name"; then promise_calm
+  else
+    promise_busy "$_leger_home" && { promise_calm; return 1; }
+    promise_tired "${LEGER_MEMORY_WAIT:-1200}" || return 1
+    rm -f "${_leger_ticket:-}"; echo "${LEGER_VERDICT:-LEGER}: REFUSED ($_why, rien lancé)"; exit 75
+  fi
   for k in 1 2 3; do
     f="$_leger_home/leger-$k.lock"; pid=""; read -r pid 2>/dev/null < "$f/pid"
     if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then

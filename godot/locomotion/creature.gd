@@ -610,9 +610,9 @@ func _feed_pose(delta: float) -> void:
 	var away := _feed_seek() if _feeding.placing() else 0.0
 	if _feed_flow != Vector2.ZERO:
 		away = maxf(away, 0.001)
-	_feeding.advance(
-		delta, rig.mouth_at, rig.mouth_gap, rig.mouth_ready, center, motor.heading, away
-	)
+	# À la nage, aucune patte ne se pose : l'attendre retardait chaque gorgée de quatre secondes.
+	var braced := rig.mouth_ready or motor.swimming
+	_feeding.advance(delta, rig.mouth_at, rig.mouth_gap, braced, center, motor.heading, away)
 	rig.mouth_target = _feeding.mouth_target
 	rig.mouth_weight = _feeding.mouth_weight
 	rig.mouth_brace = _feeding.brace

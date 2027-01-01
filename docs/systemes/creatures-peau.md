@@ -52,12 +52,34 @@ La géométrie de la peau, le motif et les creux sont calculés en Rust (`creatu
 ## L'œil
 
 - Un globe et des paupières par œil, portés par l'os de l'œil, enfoncés dans la peau. Le bord de la paupière passe sous la
-  surface du globe : aucun jour entre les deux, même au bout d'un pédoncule. La hauteur de la paupière est une seule
+  surface du globe : aucun jour entre les deux, vu de face. La hauteur de la paupière est une seule
   fonction (`lid_rise` : ourlet arrondi, pli, arcade), lue par les sommets et par le relief de chaque pixel. Le dos du globe
   est rentré de 16 % : il ne dépasse plus dessous. Bord de paupière mouillé, larme contre la paupière du bas.
-- Sclère sombre, iris fibreux, pupille réglable (`pupil` : fente, barre, rond).
+- Sclère sombre, iris fibreux, pupille réglable (`pupil` : fente, barre, rond). La nuit elle s'ouvre, et une fente
+  ou une barre devient presque ronde : c'est ce que fait l'œil d'un chat.
+- **Cornée** : un seul point de soleil, net. Le ciel n'y laisse qu'un voile (`SKY_LEFT`), éteint vers le sol et sous la
+  paupière du haut, qui assombrit aussi le tiers haut de l'iris (`brow`) : tête, arcade et cils cachent presque tout le
+  ciel d'un œil réel. Miroir plein sur une grande pupille noire, c'était une bille chromée. Seul le bord même de la
+  paupière est mouillé (`skin_pixel.gdshaderinc`) : verni, le relief des écailles autour faisait du verre brisé.
 - Éclat de nuit (`shine`, `shine_tone`, `night`), visible selon l'angle.
-- La paupière porte le grain de la joue, avec une fente sombre quand elle est close.
+- **L'œil se ferme par la peau du corps** (`close_lids`, `skin_body.gdshaderinc`) : le capuchon que `coat.rs::eyelid` cuit
+  autour de chaque œil glisse jusqu'à une seule ligne courbe, creusée vers le bas, avec un pli léger au-dessus. C'est la
+  même peau que la joue, avec sa teinte, son poil et ses écailles : aucun disque. Globe et coque rentrent dessous à mesure
+  (`hooded`, `eye.gdshader`). Avant, la coque se fermait seule et croisait ce capuchon resté ouvert : deux surfaces de
+  deux matières, une tête de vis. Place, taille et sens viennent des yeux de la recette (`hoods`, `organs.gd`) ; seule
+  l'amande ouverte (`LID_OPEN`) recopie les constantes d'`eyelid` : les changer ensemble. Œil ouvert, rien n'est calculé
+  (`lids_move`). Un mort garde les paupières à 0,8 : `lids_move` y reste vrai, sinon la peau se rouvrirait d'un coup ;
+  une fois le corps posé, plus aucune pose n'est écrite, donc les paupières ne sont plus tournées. Un œil sans capuchon (visage de mât, yeux en plus, paupière qui se ferme de côté) garde l'ancienne coque.
+  Éventail aussi (`lid_shell`, `skin_presets.gd`) : son globe, agrandi 1,35 fois, couvre le bout du pédoncule et
+  dépassait de la peau fermée, qui s'y pliait en facettes ; sa coque se ferme seule, comme la tourelle d'un caméléon.
+  Une espèce ne prend au corps de départ que les clés d'`OF_START` (`skin_presets.gd`) : de `a2e89cad` à `d0265d56`,
+  `lid_shell` passait à toute la faune, qui refermait l'œil avec l'ancienne coque. `robe_check.gd` refuse toute autre clé.
+  Limites : la ligne peut se décaler au coin où la joue passe devant le capuchon ; sur le pédoncule d'Éventail, vu de
+  côté, on voit le ciel entre le globe et la paupière du haut, car l'intérieur de la coque n'est pas dessiné.
+  Vu de près le 01/01 (planche `planche-yeux-03d0f201.jpg`, dossier `allure/l6` de la direction) et à reprendre ensemble
+  après les têtes : coin de paupière anguleux de S42, ouverture taillée à facettes de S39 et S27, éclats gris au bord
+  de l'œil de S09 (sans doute la coque qui perce sous la peau).
+- La fente peinte de la bouche s'arrête à la lèvre sur un bec ou une trompe (`lip_ahead` à 0, clés `beaked` et `trunked`).
 - Clignement irrégulier, plus rapide à l'alerte (`organs.gd`, `live`).
 - La chasseuse : fente verticale et éclat rouge-orangé (dans `_add_eyes`).
 - Une orbite par œil dans la peau, 8 au plus (`MAX_ORBITS`, tableau `orbits`).
@@ -244,7 +266,7 @@ Défauts connus au 27/12 (quatre prises au studio, `R4-cuticule-4.jpg` ; pas vu 
 
 Vu au studio le 27/12 : deux tatous, deux tortues, de profil, de dos et au pas ; pas encore en jeu. Reste : la rangée du bord de la tortue s'interrompt sur les cuisses, son cou et ses pattes sont trop longs pour une tortue (à reprendre au lot des bâtis), le tatou garde la teinte tirée, parfois verte, et l'un des deux (graine 3) a des pointes à la croupe (à reprendre au lot des bâtis).
 
-Rugosité 0,60 à 0,70 ; motif de la robe à 10 % (tatou) et 18 % (tortue). Coût non mesuré : quatre calculs du dessin par pixel, sur ces deux bâtis seulement, et un seul au loin.
+Rugosité 0,60 à 0,70 ; le tatou est toujours uni, la tortue unie ou sous un filet, à 65 % (`worn_by`, `looks.rs`) ; `deal` sert ces deux bâtis avant les autres bêtes du pays. Essayé et retiré le 01/01 : de grandes plaques sur la tortue, qui coupaient les écussons au hasard. Vu en image (planche `planche-cuirasses-2.jpg`, même dossier `allure/l6`) : le filet va bien à la tortue sombre ; sur la claire il se lit peu, et la moyenne tourne au rose au soleil (fond brun rouge), à reprendre. Suite possible : un motif aligné sur les écussons, comme le cœur noir de ceux d'Hermann. Coût non mesuré : quatre calculs du dessin par pixel, sur ces deux bâtis seulement, et un seul au loin.
 
 **Au loin**, un dessin plus fin que le pixel scintillerait en marche : écailles, bandes, anneaux de queue et bord de coque se fondent dans leur valeur moyenne. Les bandes du tatou, plus larges, deviennent une onde douce ; les joints de la tortue s'élargissent au pixel et pâlissent d'autant. Pas encore regardé en image.
 
@@ -264,6 +286,11 @@ Coût : 5,6 à 8,8 ms de GPU sur la dernière série du banc (`--shots=wet`), se
 
 ## Limites et reste à faire
 
+- **Le motif d'une bête déjà rencontrée n'est pas dans sa fiche** : elle garde le corps, les deux teintes, la clarté et la
+  graine. Le plan du motif, son échelle, ses signes, la gorge et l'œil se recalculent à chaque ouverture avec les tables du
+  jour (`shares` et `marks`, `robe.rs`). **Toute** retouche de ces tables, pas seulement celle du 01/01, change donc la robe
+  des bêtes connues. À régler avant la sortie, avec le bestiaire : écrire le motif et l'œil dans la fiche, et donner à `deal`
+  les cases déjà prises.
 - La bande de `c9` : à trouver (toile ou appendice).
 - Ailes ouvertes mouillées, en vol : à capturer.
 - Chair à l'atterrissage : à montrer en film.

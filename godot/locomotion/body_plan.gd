@@ -81,6 +81,11 @@ var bones: Array[Bone] = []
 var trunk := PackedInt32Array()
 var neck := PackedInt32Array()
 var head := -1
+## Où finirait l'os de tête si sa chair finissait avec lui : le bout de cet os, ou plus loin sur un long
+## museau. Lu sur la chair par le pont ; son rayon est `radius_tail` de la tête.
+var muzzle := Vector3.ZERO
+## Le corps porte un vrai crâne.
+var skull := false
 ## Os porté et dressé qui réunit tous les yeux (le mât) : c'est lui qui regarde. -1 : la tête.
 var mast := -1
 var tail := PackedInt32Array()
@@ -105,8 +110,12 @@ var _reach := 0.0
 
 static func read(body: CreatureBody) -> RefCounted:
 	var plan := new()
-	plan._read_bones(body.bones())
+	var data := body.bones()
+	plan._read_bones(data)
 	plan._read_axis()
+	# Absent d'un pont plus ancien : le bout de l'os.
+	plan.muzzle = data.get("muzzle", plan.bones[plan.head].tail)
+	plan.skull = data.get("skull", false)
 	plan._read_limbs()
 	plan._read_carried()
 	return plan

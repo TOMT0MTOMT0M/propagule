@@ -22,6 +22,8 @@ const SALT := 3
 const FILM := 0.02
 ## Des corps d'essai, du trapu aux échasses, qui nagent tous dans trois mètres d'eau.
 const BODIES := [3, 4, 5, 6]
+## De l'appui à la première lampée d'un nageur, au plus (s).
+const SOON := 2.5
 ## Le seul qui flotte trop haut pour toucher l'eau.
 const STILTS := 5
 
@@ -370,6 +372,7 @@ func _float(number: int, deep: float) -> void:
 	var place := able.position
 	var sunk := 0.0
 	var gap := INF
+	var began := INF
 	for i in 480:
 		life._time += STEP
 		body.wish = Vector2.ZERO
@@ -379,6 +382,8 @@ func _float(number: int, deep: float) -> void:
 		sunk = maxf(sunk, height - able.height)
 		if body._feeding != null and body._feeding.mouth_weight > 0.5:
 			gap = minf(gap, body.rig.mouth_gap)
+		if began == INF and (steps.has(&"lap") or steps.has(&"swallow")):
+			began = i * STEP
 	var drinks := steps.has(&"lap") or steps.has(&"swallow")
 	print(
 		(
@@ -390,6 +395,7 @@ func _float(number: int, deep: float) -> void:
 		_check("%s: no vain gesture" % title, steps.is_empty())
 	else:
 		_check("%s: the gesture" % title, drinks)
+		_check("%s: it drinks after %.2f s" % [title, began], began < SOON)
 	_check("%s: it does not sink" % title, sunk < 0.02)
 	_check("%s: it does not slide" % title, able.position.distance_to(place) < 0.05)
 	_bury(life)

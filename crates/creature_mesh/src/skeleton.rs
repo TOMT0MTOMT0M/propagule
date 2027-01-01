@@ -1,6 +1,6 @@
 //! Squelette tiré de la recette : un os par segment placé, copies symétriques comprises.
 
-use crate::heads::{Face, HeadKind};
+use crate::heads::Face;
 use creature_core::tissue::{Claws, Foot, Joint};
 use creature_core::{Diet, Layout, Recipe, SegmentKind, Side};
 use fast_surface_nets::glam::{Affine3A, Quat, Vec3};
@@ -88,12 +88,13 @@ impl Skeleton {
         skeleton
     }
 
-    /// Impose une famille : la forme de l'os et la place de l'œil restent celles de la recette.
-    pub(crate) fn set_head(&mut self, recipe: &Recipe, kind: HeadKind) {
+    /// Impose une tête : la forme de l'os et la place de l'œil restent celles de la recette.
+    pub(crate) fn set_head(&mut self, recipe: &Recipe, worn: Face) {
         let read = Face::read(recipe, Diet::Grazer, &self.bones);
         self.head = Some(Face {
-            kind,
-            ..read.unwrap_or_else(|| Face::plain(kind))
+            eye: read.and_then(|f| f.eye),
+            globe: read.and_then(|f| f.globe),
+            ..worn
         });
     }
 
@@ -129,6 +130,33 @@ impl Skeleton {
             head: None,
             shelled: false,
         }
+    }
+
+    /// Le bout d'axe le plus en avant : la tête du plan de pose (`BodyPlan::head`).
+    pub fn front(&self) -> Option<usize> {
+        let axis = (0..self.bones.len()).filter(|i| self.bones[*i].kind == SegmentKind::Axis);
+        // À égalité, le premier, comme dans le plan.
+        axis.reduce(|best, i| {
+            if self.bones[i].tail.z > self.bones[best].tail.z {
+                i
+            } else {
+                best
+            }
+        })
+    }
+
+    /// Ce corps porte un vrai crâne : sa bouche se place sur la chair d'une tête, pas sur un os nu.
+    pub fn has_skull(&self) -> bool {
+        crate::anatomy::head(self).is_some()
+    }
+
+    /// Le vrai bout du museau, lu sur la chair (spec 047, règle 13) : où finirait l'os de tête pour que son bout
+    /// rond touche l'avant de la tête. Sans crâne, ou si la chair finit avec l'os : le bout de l'os, au bit près.
+    pub fn muzzle(&self) -> Option<Vec3> {
+        let i = self.front()?;
+        let tip = &self.bones[i];
+        let built = crate::anatomy::head(self).and_then(|head| head.front(i, tip));
+        Some(built.unwrap_or(tip.tail))
     }
 
     /// De combien monter le corps pour que ses pattes touchent `y = 0`, tel que le pose

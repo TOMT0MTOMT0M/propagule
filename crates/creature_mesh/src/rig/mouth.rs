@@ -661,19 +661,7 @@ impl Rig {
         let arm = self.reach.rest - bone.head;
         let size = f64::from(Vec2::new(arm.y, arm.z).length()).max(0.001);
         let slope = (-f64::from(arm.y)).atan2(f64::from(arm.z));
-        // Bouche au bout du museau : elle s'ouvre vers l'avant ; dessous : vers le bas.
-        let axis = bone.tail - bone.head;
-        let along = clamp(
-            f64::from(arm.dot(axis)) / f64::from(axis.length_squared()),
-            0.0,
-            1.0,
-        );
-        let out = arm - axis * along as f32;
-        let face = if length(out) > 0.02 * size {
-            (-f64::from(out.y)).atan2(f64::from(out.z).max(0.0))
-        } else {
-            slope
-        };
+        let face = opening(plan, i, arm).unwrap_or(slope);
         Tip {
             bone: i,
             arm,
@@ -809,6 +797,29 @@ impl Rig {
             self.place(plan, i, self.turned[i], at);
         }
     }
+}
+
+/// Vers où s'ouvre une bouche à `arm` de la base de l'os `i`, en radians sous l'horizontale : au bout du museau, vers
+/// l'avant ; dessous, vers le bas. Sous un crâne, le museau finit où finit sa chair, bout rond compris (spec 047,
+/// règle 13), même quand elle ne dépasse pas l'os : sinon deux becs du même type s'ouvriraient l'un vers l'avant, l'autre
+/// vers le bas. Sans crâne, il finit avec l'os. `None` : la bouche est sur l'os, c'est la pente qui le dit.
+///
+/// La lèvre d'un crâne est toujours sous l'axe du museau, mais parfois d'un centième de la tête seulement (tamanoir 0,012,
+/// émeu 0,016, lévrier 0,019 quand leur nez remonte le plus) : elle s'ouvre quand même vers le bas. Aucune ne passe
+/// au-dessus, donc aucune bouche ne s'ouvre vers le haut (`every_lip_hangs_below_the_muzzle`).
+pub(super) fn opening(plan: &BodyPlan, i: usize, arm: Vec3) -> Option<f64> {
+    let bone = &plan.bones[i];
+    let axis = bone.tail - bone.head;
+    let share = |p: Vec3| f64::from(p.dot(axis)) / f64::from(axis.length_squared());
+    let (most, least) = if i == plan.head && plan.skull {
+        let far = share(plan.muzzle - bone.head).max(1.0);
+        (far + bone.radius_tail / bone.length, 0.002)
+    } else {
+        (1.0, 0.02)
+    };
+    let out = arm - axis * clamp(share(arm), 0.0, most) as f32;
+    let size = f64::from(Vec2::new(arm.y, arm.z).length()).max(0.001);
+    (length(out) > least * size).then(|| (-f64::from(out.y)).atan2(f64::from(out.z).max(0.0)))
 }
 
 /// Les organes portés par la tête (ou l'os de la bouche) qui passent devant la bouche, et comment

@@ -9,11 +9,15 @@ extends Node3D
 ##
 ## `--life=<dossier>` : pilote de preuve (`open_life_proof.gd`).
 
+## Chaque événement de la règle, tel quel : la Strate les compte (`open_strate.gd`).
+signal happened(event: Dictionary)
+
 const Bindings := preload("res://ui/bindings.gd")
 const Chips := preload("res://game/chips.gd")
 const Creature := preload("res://locomotion/creature.gd")
 const Den := preload("res://shore/den.gd")
 const Fonts := preload("res://ui/fonts.gd")
+const HerdStance := preload("res://world/herd_stance.gd")
 const Mounds := preload("res://shore/shore_mounds.gd")
 const OpenDen := preload("res://world/open_den.gd")
 const OpenMark := preload("res://world/open_mark.gd")
@@ -170,6 +174,9 @@ var first_words := ""
 var sinking := false
 ## Le panneau de noyade est là, souffle qui revient compris : lui seul demande un geste.
 var peril := false
+## Au moins une bête menace, charge ou chasse ; la même sans la menace. Dit à la règle à chaque image.
+var threatened := false
+var chased := false
 
 var _mounds := Idle.new()
 var _contact := Idle.new()
@@ -427,6 +434,7 @@ func _senses() -> Dictionary:
 		shade = not _world.land.woods.obstacles(able.position, SHADE).is_empty()
 	if witness.is_valid():
 		witness.call(able.position, shade)
+	_read_beasts()
 	return {
 		"player": _world.place_mm(),
 		"speed": able.speed,
@@ -446,12 +454,32 @@ func _senses() -> Dictionary:
 		# L'eau amortit ; la terre, non.
 		"fall": fall if deep < 0.3 and _time >= _settled_at else 0.0,
 		"sun": (1.0 - clampf(cloud, 0.0, 1.0)) * (1.0 - _world._light.night),
+		"chased": chased,
+		"threatened": threatened,
 	}
+
+
+## Ce que les bêtes montrées veulent au joueur, d'après leur dernière fiche (`Beast.told`). Coupées ou
+## figées par le menu de debug, elles ne veulent rien.
+func _read_beasts() -> void:
+	threatened = false
+	chased = false
+	var herds: Node3D = _world.get("_herds")
+	if herds == null or herds._sim == null or herds.off or herds.frozen:
+		return
+	for beast: RefCounted in herds._beasts.values():
+		if not beast.placed or beast.unseen:
+			continue
+		var posture: int = beast.told.get("posture", 0)
+		var presses := posture in [HerdStance.CHARGE, HerdStance.HUNT]
+		chased = chased or presses
+		threatened = threatened or presses or posture == HerdStance.THREATEN
 
 
 func _hear(event: Dictionary) -> void:
 	var kind: int = event["type"]
 	heard[kind] = heard.get(kind, 0) + 1
+	happened.emit(event)
 	match kind:
 		0:
 			_table.ate()
@@ -994,6 +1022,15 @@ func _say_words(words: String) -> void:
 	if words.contains(_key()):
 		_key_words = words
 		_key_act = offered()
+
+
+## Une phrase qui ne presse pas : elle ne se dit que si aucune autre ne s'affiche ni n'attend. Faux
+## sinon, à redemander.
+func say_last(words: String) -> bool:
+	if peril or not _told.is_empty() or not _queue.is_empty():
+		return false
+	_queue.append(words)
+	return true
 
 
 ## Retire une phrase qui n'est plus vraie, en attente ou déjà affichée.

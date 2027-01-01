@@ -768,7 +768,8 @@ fn one_wakes_in_the_last_den_slept_in_not_the_last_one_seen() {
     // L'aube y passe, sans qu'on y ait dormi.
     wild.force_clock(DAWN - 30);
     let told = play(&mut wild, &visit, 60);
-    assert_eq!(told, [WildEvent::Sheltered, WildEvent::Dawn { day: 2 }]);
+    let dawn = WildEvent::Dawn { day: 2 };
+    assert_eq!(told, [WildEvent::Sheltered, dawn, WildEvent::Unmarked]);
     assert_eq!(wild.retry(), None);
     play(&mut wild, &crash, 1);
     assert_eq!(wild.retry(), Some(HOME));
@@ -1031,8 +1032,8 @@ fn anything(rng: &mut Rng) -> Senses {
     s
 }
 
-/// Règle 17 : relue, une vie est la même et continue pareil, morte comprise. Seul le sommeil ne se garde
-/// pas : qui dormait se lève d'abord.
+/// Règle 17 : relue, une vie est la même et continue pareil, morte comprise. Seuls le sommeil, une fuite et
+/// une nage en cours ne se gardent pas : qui dormait se lève d'abord, et ces comptes repartent de zéro.
 #[test]
 fn a_saved_life_comes_back_whole() {
     let (mut dead, mut lame, mut salted, mut ill) = (0, 0, 0, 0);
@@ -1058,6 +1059,7 @@ fn a_saved_life_comes_back_whole() {
                 let up = Senses { acting: false, ..s };
                 play(&mut wild, &up, 1);
             }
+            wild.forget_unsaved();
             let mut back = Solo::load(config.clone(), &wild.save()).expect("sound save");
             assert_eq!(back, wild);
             dead += u32::from(wild.death().is_some());
@@ -1236,9 +1238,13 @@ fn a_save_short_of_a_field_still_reads() {
     play(&mut wild, &at(AWAY), 500);
     let whole = words(&wild.life.save());
     assert_eq!(whole[0] & 0xFFFF_FFFF, WILD_VERSION);
-    // Rien que l'en-tête : une vie qui commence.
+    // Rien que l'en-tête : une vie qui commence, mais au jour marqué (spec 049, règle 1).
     let bare = load(&sealed(vec![whole[0]])).unwrap();
-    assert_eq!(bare, Solo::new(config()).life);
+    assert_ne!(bare, Solo::new(config()).life);
+    let unmarked = load(&sealed(vec![whole[0], MARKED, 0])).unwrap();
+    assert_eq!(unmarked, Solo::new(config()).life);
+    let marked = load(&sealed(vec![whole[0], MARKED, 1])).unwrap();
+    assert_eq!(bare, marked);
     // Un champ de moins à la fois, et un numéro que cette version ne connaît pas.
     for field in 0..(whole.len() - 1) / 2 {
         let mut less = whole.clone();
@@ -1322,4 +1328,599 @@ fn debug_refill_heals_everything_but_death() {
     assert!(frail.death().is_some());
     frail.refill();
     assert!(frail.death().is_some());
+}
+
+// Spec 049 : les quatre faits que la Strate compte.
+
+/// Le champ de la sauvegarde qui porte la marque du jour.
+const MARKED: i64 = 42;
+const NIGHT_SLEPT: u32 = 60 * TICK_HZ;
+const SWIM: u32 = 5 * TICK_HZ;
+const CALM: u32 = 2 * TICK_HZ;
+
+fn deeds(told: Vec<WildEvent>) -> Vec<WildEvent> {
+    use WildEvent::{Crossed, Escaped, Unmarked, Woke};
+    let counts = |e: &WildEvent| matches!(e, Unmarked | Woke | Escaped | Crossed);
+    told.into_iter().filter(counts).collect()
+}
+
+/// Passe à l'aube suivante, en un pas.
+fn dawn(wild: &mut Solo, s: &Senses) -> Vec<WildEvent> {
+    wild.drain_events();
+    wild.force_clock(DAWN - 1);
+    play(wild, s, 1)
+}
+
+fn bed(den: Vec2) -> Senses {
+    Senses {
+        acting: true,
+        den: Some(den),
+        ..at(den)
+    }
+}
+
+/// Règle 1 : une blessure de bête marque le jour jusqu'à l'aube, et lui seul. Un coup qui ne porte pas, ou
+/// une chute, non.
+#[test]
+fn a_day_is_unmarked_when_no_beast_wounded() {
+    let s = at(AWAY);
+    let mut wild = Solo::new(config());
+    assert_eq!(deeds(dawn(&mut wild, &s)), [WildEvent::Unmarked]);
+    hit(&mut wild, &s, 1);
+    wild.force_clock(NIGHT);
+    play(&mut wild, &at(HOME), DAWN - NIGHT - 1);
+    let told = play(&mut wild, &at(HOME), 1);
+    assert_eq!(told, [WildEvent::Dawn { day: 3 }]);
+    assert_eq!(deeds(dawn(&mut wild, &at(HOME))), [WildEvent::Unmarked]);
+
+    let jump = Senses {
+        airborne: true,
+        ..s
+    };
+    let wade = Senses { depth: 2_000, ..s };
+    for (parried, gap) in [(at(HOME), 2), (jump, 2), (wade, 1)] {
+        hit(&mut wild, &parried, gap);
+        assert_eq!(deeds(dawn(&mut wild, &s)), [WildEvent::Unmarked]);
+    }
+    let told = play(&mut wild, &Senses { fall: 2_500, ..s }, 1);
+    assert!(told.contains(&WildEvent::Fell), "{told:?}");
+    assert_eq!(deeds(dawn(&mut wild, &s)), [WildEvent::Unmarked]);
+
+    // Un coup au pas même de l'aube compte pour le jour qui commence.
+    play(&mut wild, &s, WOUND);
+    let strike = Blow { species: 7, gap: 1 };
+    wild.strike(strike);
+    let told = dawn(&mut wild, &s);
+    assert_eq!(deeds(told.clone()), [WildEvent::Unmarked]);
+    assert_eq!(told.last(), Some(&WildEvent::Bitten { by: strike }));
+    assert_eq!(deeds(dawn(&mut wild, &s)), []);
+
+    // Le répit d'une reprise pare aussi ; la mort d'avant, elle, compte.
+    kill(&mut wild, &s, 1);
+    wild.retry().unwrap();
+    assert_eq!(deeds(dawn(&mut wild, &s)), []);
+    assert!(wild.respite() > 1 && hit(&mut wild, &s, 2).is_empty());
+    assert_eq!(deeds(dawn(&mut wild, &s)), [WildEvent::Unmarked]);
+}
+
+/// Règle 1 : mourir de froid compte, que l'on se relève ou que la première mort soit rattrapée.
+#[test]
+fn a_death_marks_the_day_even_without_a_beast() {
+    for mercy in [false, true] {
+        let mut wild = Solo::new(WildConfig { mercy, ..config() });
+        wild.force_clock(NIGHT);
+        let (cause, by) = (Cause::Cold, None);
+        let ends = [
+            WildEvent::Died { cause, by },
+            WildEvent::Spared { cause, by },
+        ];
+        let mut left = DAWN - NIGHT - 1;
+        while !(play(&mut wild, &at(AWAY), 1).iter()).any(|e| ends.contains(e)) {
+            left -= 1;
+            assert!(left > 0, "no cold death");
+        }
+        assert_eq!(wild.retry().is_some(), !mercy);
+        assert_eq!(deeds(dawn(&mut wild, &at(AWAY))), [], "{mercy}");
+        assert_eq!(deeds(dawn(&mut wild, &at(AWAY))), [WildEvent::Unmarked]);
+    }
+}
+
+/// Règle 1 : quitter et reprendre n'efface pas la marque. Une vie écrite avant ce champ n'a pas un jour
+/// intact, et le suivant l'est.
+#[test]
+fn a_reload_keeps_the_mark_of_the_day() {
+    let s = at(AWAY);
+    let whole = Solo::new(config());
+    let mut bitten = whole.clone();
+    hit(&mut bitten, &s, 1);
+    let mut dead = whole.clone();
+    kill(&mut dead, &s, 1);
+    let kept = |wild: &Solo| Solo::load(config(), &wild.save()).unwrap();
+    let mut before = whole.clone();
+    let mut words = words(&whole.life.save());
+    let field = (1..words.len()).step_by(2).find(|k| words[*k] == MARKED);
+    let field = field.expect("the mark is written");
+    words.drain(field..field + 2);
+    before.life = load(&sealed(words)).expect("an older life reads");
+    for (name, mut wild, intact) in [
+        ("whole", kept(&whole), true),
+        ("bitten", kept(&bitten), false),
+        ("dead", kept(&dead), false),
+        ("older", before, false),
+    ] {
+        wild.retry();
+        let told = deeds(dawn(&mut wild, &s));
+        assert_eq!(told == [WildEvent::Unmarked], intact, "{name} {told:?}");
+        let next = deeds(dawn(&mut wild, &s));
+        assert_eq!(next, [WildEvent::Unmarked], "{name}");
+    }
+    let mut moved = kept(&bitten);
+    moved.resettle();
+    assert_eq!(deeds(dawn(&mut moved, &s)), []);
+}
+
+/// Règle 2 : l'aube trouve endormi dans un gîte, celui de la naissance ou un autre, même après une morsure,
+/// qui y a dormi une minute au moins cette nuit, en tout. Debout à l'aube, dehors, ou la nuit d'avant, non.
+#[test]
+fn a_night_slept_in_a_den_is_told_at_dawn() {
+    use WildEvent::{Settled, Unmarked, Woke};
+    let up = |den| Senses {
+        acting: false,
+        ..bed(den)
+    };
+    let outside = Senses {
+        den: None,
+        ..bed(AWAY)
+    };
+    let asleep = bed(HOME);
+    // Ce qu'on fait jusqu'à l'aube, et combien de temps.
+    for (name, night, expected) in [
+        ("home", vec![(asleep, NIGHT_SLEPT)], vec![Unmarked, Woke]),
+        ("short", vec![(asleep, NIGHT_SLEPT - 1)], vec![Unmarked]),
+        ("a second", vec![(asleep, TICK_HZ)], vec![Unmarked]),
+        (
+            "elsewhere",
+            vec![(bed(OTHER), NIGHT_SLEPT)],
+            vec![Settled, Unmarked, Woke],
+        ),
+        (
+            "in two parts",
+            vec![(asleep, 1_000), (up(HOME), 500), (asleep, 800)],
+            vec![Unmarked, Woke],
+        ),
+        (
+            "up at dawn",
+            vec![(asleep, NIGHT_SLEPT), (up(HOME), 1)],
+            vec![Unmarked],
+        ),
+        ("outside", vec![(outside, NIGHT_SLEPT)], vec![Unmarked]),
+    ] {
+        let mut wild = Solo::new(config());
+        let length: u32 = night.iter().map(|(_, ticks)| ticks).sum();
+        wild.force_clock(DAWN - 1 - length);
+        for (s, ticks) in &night {
+            play(&mut wild, s, *ticks);
+        }
+        let last = night.last().unwrap().0;
+        let told = play(&mut wild, &last, 1);
+        assert_eq!(told[0], WildEvent::Dawn { day: 2 }, "{name}");
+        assert_eq!(told[1..], expected, "{name}");
+    }
+    // Mordue le soir : la nuit dormie compte, le jour non.
+    let mut wild = Solo::new(config());
+    hit(&mut wild, &at(AWAY), 1);
+    wild.force_clock(DAWN - 1 - NIGHT_SLEPT);
+    play(&mut wild, &asleep, NIGHT_SLEPT);
+    assert_eq!(deeds(play(&mut wild, &asleep, 1)), [Woke]);
+    // Rien ne passe d'une nuit à l'autre, ni par une relecture.
+    wild.force_clock(DAWN - 2);
+    play(&mut wild, &asleep, 1);
+    assert_eq!(deeds(play(&mut wild, &asleep, 1)), [Unmarked]);
+    wild.force_clock(DAWN - 2 - NIGHT_SLEPT);
+    play(&mut wild, &asleep, NIGHT_SLEPT);
+    let mut back = Solo::load(config(), &wild.save()).unwrap();
+    for (wild, expected) in [
+        (&mut wild, vec![Unmarked, Woke]),
+        (&mut back, vec![Unmarked]),
+    ] {
+        play(wild, &asleep, 1);
+        assert_eq!(deeds(play(wild, &asleep, 1)), expected);
+    }
+}
+
+/// Ce que font les bêtes : rien, menacer, ou charger.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Press {
+    Calm,
+    Threat,
+    Charge,
+}
+
+/// Une rencontre, tant de pas à la fois.
+fn meet(wild: &mut Solo, s: &Senses, turns: &[(Press, u32)]) -> Vec<WildEvent> {
+    let mut told = Vec::new();
+    for (press, ticks) in turns {
+        let s = Senses {
+            chased: *press == Press::Charge,
+            threatened: *press != Press::Calm,
+            ..*s
+        };
+        told.extend(play(wild, &s, *ticks));
+    }
+    deeds(told)
+}
+
+/// Une seconde de charge, puis le calme.
+const FLIGHT: [(Press, u32); 2] = [(Press::Charge, TICK_HZ), (Press::Calm, CALM)];
+
+/// Règle 3 : une seconde de charge en tout, puis deux secondes sans menace, au pas près. Interrompue moins
+/// de deux secondes, ou par une menace, c'est la même rencontre.
+#[test]
+fn beasts_that_give_up_make_one_escape() {
+    use Press::{Calm, Charge, Threat};
+    let one = TICK_HZ;
+    for (turns, escapes) in [
+        (vec![(Charge, one), (Calm, CALM)], 1),
+        (vec![(Charge, one), (Calm, CALM - 1)], 0),
+        (vec![(Charge, one - 1), (Calm, CALM)], 0),
+        (vec![(Charge, one * 9 / 10), (Calm, CALM)], 0),
+        // Suspendue 1,9 s puis reprise.
+        (
+            vec![(Charge, one), (Calm, 57), (Charge, one), (Calm, CALM)],
+            1,
+        ),
+        (
+            vec![(Charge, 15), (Calm, CALM - 1), (Charge, 15), (Calm, CALM)],
+            1,
+        ),
+        // 0,9 s le matin, 0,1 s le soir.
+        (
+            vec![(Charge, 27), (Calm, CALM), (Charge, 3), (Calm, CALM)],
+            0,
+        ),
+        // Elle charge, menace, puis recharge.
+        (
+            vec![
+                (Charge, one),
+                (Threat, 10 * one),
+                (Charge, one),
+                (Calm, CALM),
+            ],
+            1,
+        ),
+        (vec![(Charge, one), (Threat, 10 * one)], 0),
+        (
+            vec![(Charge, one), (Calm, CALM - 1), (Threat, 1), (Calm, 59)],
+            0,
+        ),
+        (vec![(Threat, 10 * one), (Calm, 10 * CALM)], 0),
+        (
+            vec![(Charge, one), (Calm, CALM), (Charge, one), (Calm, 600)],
+            2,
+        ),
+    ] {
+        let mut wild = Solo::new(config());
+        let told = meet(&mut wild, &at(AWAY), &turns);
+        assert_eq!(told, vec![WildEvent::Escaped; escapes], "{turns:?}");
+    }
+    // Se mettre à l'abri, à l'eau ou en l'air, c'est fuir aussi, une fois la menace passée.
+    let fly = Senses {
+        airborne: true,
+        flying: true,
+        ..at(AWAY)
+    };
+    for (from, to) in [
+        (at(HOME), at(HOME)),
+        (at(AWAY), afloat(AWAY)),
+        (at(AWAY), fly),
+    ] {
+        let mut wild = Solo::new(config());
+        meet(&mut wild, &from, &FLIGHT[..1]);
+        assert_eq!(meet(&mut wild, &to, &[(Threat, CALM)]), []);
+        assert_eq!(meet(&mut wild, &to, &FLIGHT[1..]), [WildEvent::Escaped]);
+    }
+}
+
+/// Règle 3 : tout ce qui blesse, chute et mort rattrapée comprises, gâte la rencontre entière, même si elle
+/// continue ; un coup paré, non. La suivante compte.
+#[test]
+fn a_wound_spoils_the_escape() {
+    let s = at(AWAY);
+    let pressed = Senses {
+        chased: true,
+        threatened: true,
+        ..s
+    };
+    let parry = Senses {
+        airborne: true,
+        ..pressed
+    };
+    // Blessé au dernier pas du calme, la rencontre finit là, gâtée ; la charge d'après en est une autre.
+    for (during, calm_first, escapes) in [
+        (pressed, 0, 0),
+        (s, 0, 0),
+        (s, CALM - 2, 0),
+        (s, CALM - 1, 1),
+        (parry, 0, 1),
+    ] {
+        let mut wild = Solo::new(config());
+        let first = [(Press::Charge, TICK_HZ), (Press::Calm, calm_first)];
+        assert_eq!(meet(&mut wild, &s, &first), []);
+        assert_eq!(deeds(hit(&mut wild, &during, 1)), []);
+        let told = meet(&mut wild, &s, &FLIGHT);
+        assert_eq!(told.len(), escapes, "{during:?} {calm_first}");
+        assert_eq!(meet(&mut wild, &s, &FLIGHT), [WildEvent::Escaped]);
+    }
+    // Blessé dès le premier pas de la charge ; blessé avant elle.
+    for (start, escapes) in [(pressed, 0), (s, 1)] {
+        let mut wild = Solo::new(config());
+        hit(&mut wild, &start, 1);
+        assert_eq!(meet(&mut wild, &s, &FLIGHT).len(), escapes);
+    }
+    let mut lame = Solo::new(config());
+    meet(&mut lame, &s, &FLIGHT[..1]);
+    let drop = Senses { fall: 2_500, ..s };
+    assert_eq!(play(&mut lame, &drop, 1), [WildEvent::Fell]);
+    assert_eq!(meet(&mut lame, &s, &FLIGHT[1..]), []);
+    // Mort rattrapée, puis calme : d'une bête, ou d'une chute.
+    let crash = Senses { fall: 9_000, ..s };
+    for beast in [true, false] {
+        let mut spared = Solo::new(merciful());
+        if beast {
+            hit(&mut spared, &s, 1);
+            play(&mut spared, &s, STAGGER);
+        }
+        meet(&mut spared, &s, &FLIGHT[..1]);
+        let told = if beast {
+            hit(&mut spared, &pressed, 1)
+        } else {
+            play(&mut spared, &crash, 1)
+        };
+        assert!(matches!(told[..], [WildEvent::Spared { .. }]), "{told:?}");
+        assert_eq!(meet(&mut spared, &s, &FLIGHT), [], "{beast}");
+    }
+}
+
+fn off(mm: i32) -> Vec2 {
+    Vec2 {
+        x: AWAY.x + mm,
+        ..AWAY
+    }
+}
+
+fn afloat(player: Vec2) -> Senses {
+    Senses {
+        swimming: true,
+        depth: 2_000,
+        ..at(player)
+    }
+}
+
+/// Nage de l'un à l'autre en tant de pas, sans y reprendre pied.
+fn swim(wild: &mut Solo, from: Vec2, to: Vec2, ticks: u32) -> Vec<WildEvent> {
+    let part = |a: i32, b: i32, k: u32| a + (b - a) * k as i32 / ticks as i32;
+    let mut told = Vec::new();
+    for k in 1..=ticks {
+        let there = Vec2 {
+            x: part(from.x, to.x, k),
+            y: part(from.y, to.y, k),
+        };
+        told.extend(play(wild, &afloat(there), 1));
+    }
+    deeds(told)
+}
+
+/// Règle 4 : trente mètres à vol d'oiseau et cinq secondes de nage, au plus juste, de la place où l'on perd
+/// pied à celle où on le reprend. Par-dessus la couture du monde aussi.
+#[test]
+fn another_bank_is_thirty_metres_and_five_seconds_away() {
+    let seam = |x: i32| Vec2 { x, y: 90_000 };
+    for (from, to, ticks, crosses) in [
+        (off(0), off(30_000), SWIM, true),
+        (off(0), off(29_999), SWIM, false),
+        (off(0), off(29_000), SWIM, false),
+        (off(0), off(30_000), SWIM - 1, false),
+        (off(30_000), off(0), SWIM, true),
+        (seam(-10_000), seam(WIDTH_MM + 20_000), SWIM, true),
+        (seam(-10_000), seam(WIDTH_MM + 19_000), SWIM, false),
+    ] {
+        let mut wild = Solo::new(config());
+        play(&mut wild, &at(from), 1);
+        // On nage dans le tour du départ ; seule la berge est dite dans un autre.
+        let near = Vec2 {
+            x: from.x + herds::apart(from, to).x,
+            y: to.y,
+        };
+        assert_eq!(swim(&mut wild, from, near, ticks), []);
+        let told = deeds(play(&mut wild, &at(to), 30));
+        let expected = vec![WildEvent::Crossed; usize::from(crosses)];
+        assert_eq!(told, expected, "{from:?} {to:?} {ticks}");
+    }
+    // Le temps passé en l'air n'est pas de la nage.
+    let jump = Senses {
+        airborne: true,
+        ..at(off(30_000))
+    };
+    let mut wild = Solo::new(config());
+    play(&mut wild, &at(off(0)), 1);
+    swim(&mut wild, off(0), off(30_000), SWIM - 1);
+    play(&mut wild, &jump, 5);
+    assert_eq!(deeds(play(&mut wild, &at(off(30_000)), 1)), []);
+}
+
+/// Règle 4 : marcher dans l'eau, c'est avoir pied. Nager en rond puis gagner l'autre bord à pied ne compte
+/// pas ; un îlot ou un haut-fond coupe la traversée en deux ; marcher d'abord loin dans l'eau n'allonge rien.
+#[test]
+fn wading_is_no_crossing() {
+    let wade = |mm| Senses {
+        depth: 1_000,
+        ..at(off(mm))
+    };
+    let mut round = Solo::new(config());
+    play(&mut round, &at(off(0)), 1);
+    swim(&mut round, off(0), off(15_000), SWIM);
+    swim(&mut round, off(15_000), off(0), SWIM);
+    let mut told = Vec::new();
+    for mm in (0..=40_000).step_by(100) {
+        told.extend(play(&mut round, &wade(mm), 1));
+    }
+    assert_eq!(deeds(told), []);
+
+    let mut shoal = Solo::new(config());
+    play(&mut shoal, &at(off(0)), 1);
+    swim(&mut shoal, off(0), off(15_000), SWIM);
+    play(&mut shoal, &wade(15_000), 1);
+    swim(&mut shoal, off(15_000), off(30_000), SWIM);
+    assert_eq!(deeds(play(&mut shoal, &wade(30_000), 1)), []);
+
+    let mut far = Solo::new(config());
+    for mm in (0..=15_000).step_by(100) {
+        play(&mut far, &wade(mm), 1);
+    }
+    swim(&mut far, off(15_000), off(44_000), SWIM);
+    assert_eq!(deeds(play(&mut far, &wade(44_000), 1)), []);
+    // Reprendre pied les pattes dans l'eau suffit.
+    swim(&mut far, off(44_000), off(74_000), SWIM);
+    assert_eq!(
+        deeds(play(&mut far, &wade(74_000), 1)),
+        [WildEvent::Crossed]
+    );
+}
+
+type Twist = fn(&mut Solo);
+
+fn merciful() -> WildConfig {
+    WildConfig {
+        mercy: true,
+        ..config()
+    }
+}
+
+/// Règles 4 et 5 : voler, mourir, reprendre la partie, être reposé ailleurs, changer de planète ou s'aider du
+/// debug annule la traversée, jusqu'à ce que l'on reprenne pied. Sauter, plonger ou être blessé, non.
+#[test]
+fn a_crossing_is_swum_from_bank_to_bank() {
+    const BANK: i32 = 30_000;
+    let cases: [(&str, bool, Twist); 11] = [
+        ("nothing", true, |_| {}),
+        ("jumped", true, |wild| {
+            let jump = Senses {
+                airborne: true,
+                ..at(off(BANK))
+            };
+            play(wild, &jump, 5);
+        }),
+        ("dived", true, |wild| {
+            let under = Senses {
+                under: true,
+                swimming: false,
+                ..afloat(off(BANK))
+            };
+            play(wild, &under, 5);
+        }),
+        ("wounded", true, |wild| {
+            hit(wild, &afloat(off(BANK)), 2);
+            assert!(wild.vitals().wounded());
+        }),
+        ("20 m in a step", true, |wild| {
+            play(wild, &afloat(off(BANK + 20_000)), 1);
+        }),
+        ("set down elsewhere", false, |wild| {
+            play(wild, &afloat(off(BANK + 20_001)), 1);
+        }),
+        ("flew", false, |wild| {
+            let fly = Senses {
+                airborne: true,
+                flying: true,
+                ..at(off(BANK))
+            };
+            play(wild, &fly, 1);
+        }),
+        ("died, caught", false, |wild| {
+            kill(wild, &afloat(off(BANK)), 2);
+            assert!(wild.death().is_none() && !wild.vitals().mercy());
+        }),
+        ("reloaded", false, |wild| {
+            *wild = Solo::load(merciful(), &wild.save()).unwrap();
+        }),
+        ("on a new planet", false, |wild| wild.resettle()),
+        ("untouchable", false, |wild| wild.refill()),
+    ];
+    for (name, crosses, twist) in cases {
+        let mut wild = Solo::new(merciful());
+        play(&mut wild, &at(off(0)), 1);
+        swim(&mut wild, off(0), off(BANK), SWIM);
+        twist(&mut wild);
+        wild.drain_events();
+        let there = wild.place().unwrap_or(off(BANK));
+        let mut on = wild.clone();
+        let told = deeds(play(&mut wild, &at(there), 1));
+        assert_eq!(told == [WildEvent::Crossed], crosses, "{name} {told:?}");
+        // Nager encore autant sans avoir repris pied ne rattrape rien ; relue, une partie repart de zéro.
+        let far = Vec2 {
+            x: there.x + BANK + 1_000,
+            ..there
+        };
+        swim(&mut on, there, far, SWIM);
+        let told = deeds(play(&mut on, &at(far), 1));
+        let anew = ["reloaded", "on a new planet"].contains(&name);
+        let counts = crosses || anew;
+        assert_eq!(told == [WildEvent::Crossed], counts, "{name} {told:?}");
+    }
+}
+
+/// Règle 5 : une reprise, un voyage, une autre planète ou le debug ne font pas lâcher prise.
+#[test]
+fn a_chase_cut_short_by_the_game_is_no_escape() {
+    let cases: [(&str, bool, Twist); 6] = [
+        ("nothing", true, |_| {}),
+        ("killed", false, |wild| {
+            kill(wild, &at(AWAY), 2);
+            wild.retry().unwrap();
+        }),
+        ("reloaded", false, |wild| {
+            *wild = Solo::load(config(), &wild.save()).unwrap();
+        }),
+        ("set down elsewhere", false, |wild| {
+            play(wild, &at(OTHER), 1);
+        }),
+        ("on a new planet", false, |wild| wild.resettle()),
+        ("untouchable", false, |wild| wild.refill()),
+    ];
+    for (name, escapes, twist) in cases {
+        let mut wild = Solo::new(config());
+        meet(&mut wild, &at(AWAY), &FLIGHT[..1]);
+        twist(&mut wild);
+        let there = wild.place().unwrap_or(AWAY);
+        let told = deeds(play(&mut wild, &at(there), CALM));
+        assert_eq!(told == [WildEvent::Escaped], escapes, "{name} {told:?}");
+    }
+}
+
+/// Règle 6 : endormi, le corps vit un pas sur huit, mais une fuite dure autant ; et le premier pas de nage
+/// d'un dormeur compte, quelle que soit l'heure.
+#[test]
+fn sleep_changes_neither_the_lengths_nor_the_deeds() {
+    let far = Vec2 {
+        x: HOME.x + 30_000,
+        ..HOME
+    };
+    for phase in 0..8 {
+        for acting in [false, true] {
+            let den = Senses {
+                acting,
+                ..bed(HOME)
+            };
+            let mut wild = Solo::new(config());
+            wild.force_clock(DUSK + phase);
+            play(&mut wild, &den, 2);
+            let told = meet(&mut wild, &den, &[FLIGHT[0], (Press::Calm, CALM - 1)]);
+            assert_eq!(told, []);
+            assert_eq!(wild.resting(), acting);
+            assert_eq!(deeds(play(&mut wild, &den, 1)), [WildEvent::Escaped]);
+            assert_eq!(swim(&mut wild, HOME, far, SWIM), []);
+            let told = deeds(play(&mut wild, &at(far), 1));
+            assert_eq!(told, [WildEvent::Crossed], "{phase} {acting}");
+        }
+    }
 }

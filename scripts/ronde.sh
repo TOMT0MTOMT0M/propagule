@@ -26,7 +26,7 @@ SHA="$(git rev-parse --short HEAD)"
 # La ronde passe devant tout le studio : compilations et fenêtres.
 WINDOW_FIRST=1 RUST_FIRST=1 VERIFY_ALONE=1 bash scripts/verify-commit.sh "$SHA" > "$ROOT/out/studio/ronde-verif.log" 2>&1
 if ! grep -q '^VERIFY: PASS' "$ROOT/out/studio/ronde-verif.log" || grep -q '^VERIFY: FAIL' "$ROOT/out/studio/ronde-verif.log"; then
-  note "$SHA VERIFY FAIL : $(grep -E '^VERIFY: FAIL|^WORLD-CHECK: FAIL|^SHORE-CHECK: FAIL|^SMOKE: FAIL' "$ROOT/out/studio/ronde-verif.log" | head -2 | tr '\n' ' ')"
+  note "$SHA VERIFY FAIL : $(grep -E '^VERIFY: (FAIL|REFUSED|UNVERIFIED)|^WORLD-CHECK: FAIL|^SHORE-CHECK: FAIL|^SMOKE: FAIL' "$ROOT/out/studio/ronde-verif.log" | head -2 | tr '\n' ' ')"
   exit 1
 fi
 # Le parcours se joue dans un arbre à lui (out/ronde/tree) : out/verif/tree peut être repris à

@@ -128,20 +128,21 @@ Conventions : les chemins partent de `T:\propagule`. `SS` = `godot/shore/shore_s
 
 ### La Strate
 
-| Exploit ou trouvaille | Où | Compté à |
-|---|---|---|
-| « Anneaux de veille », « La nuit intacte » | `godot/game/progress/catalog.gd:77`, `finds.gd:22` | SS:1506 |
-| « Boue de fuyarde », « Les traces de fuite » | `catalog.gd:89`, `finds.gd:23` | SS:1399 |
-| « Limon d'en face », « Le premier gîte » | `catalog.gd:101`, `finds.gd:24` | SS:1420 |
-| Toute la couche des lieux | `finds.gd:51` | `G:834` |
-| Première inspiration | - | `G:786` : survit si l'on garde `_leave_water` |
-| Annonce en jeu | `progress.gd:192`, `:295` | Écran `shore` seulement |
+| Exploit ou trouvaille | Où | Compté sur la rive à | Dans le monde ouvert ([spec 049](../specs/049-strate-du-monde-ouvert.md)) |
+|---|---|---|---|
+| « Anneaux de veille », « La nuit intacte » | `godot/game/progress/catalog.gd:77`, `finds.gd:22` | SS:1506 | un jour et une nuit sans morsure ni mort |
+| « Boue de fuyarde », « Les traces de fuite » | `catalog.gd:89`, `finds.gd:23` | SS:1399 | une bête qui chargeait renonce |
+| « Le premier gîte » | `finds.gd:24` | SS:1420 | une nuit dormie au gîte jusqu'à l'aube |
+| « Limon d'en face » | `catalog.gd:101` | SS:1420 | une autre berge gagnée à la nage |
+| Toute la couche des lieux | `finds.gd:51` | `G:834` | pas fait |
+| Première inspiration | - | `G:786` : survit si l'on garde `_leave_water` | pas concernée |
+| Annonce en jeu | `progress.gd:192`, `:295` | Écran `shore` seulement | `godot/world/open_strate.gd` |
 
-Le pourcentage de la Strate (`finds.gd:70`) ne pourrait plus atteindre 100 % pour qui n'a pas déjà ces exploits. `WildSim` a de quoi compter le gîte et l'aube sans morsure ; il n'a pas d'événement « échappée ».
+Écran : [vivre-dans-le-monde.md](vivre-dans-le-monde.md#ce-que-la-strate-compte). Tant que la couche des lieux n'est pas comptée, le pourcentage de la Strate (`finds.gd`, `percent`) ne peut pas atteindre 100 % pour qui ne l'a pas déjà.
 
 ### Textes
 
-`godot/ui/loading_veil.gd:14` et `:15` (« Sur la rive », « La chasseuse »), `godot/game/lineage_pick.gd:22`, `godot/ui/bindings_menu.gd:28`, `G:804` (« ses filles marchent sur la rive »), `finds.gd:24`. Aucun mot de rive trouvé dans `godot/game/guide_lines.gd` : le guide de la cellule reste juste.
+`godot/ui/loading_veil.gd:14` et `:15` (« Sur la rive », « La chasseuse »), `godot/game/lineage_pick.gd:22`, `godot/ui/bindings_menu.gd:28`, `G:804` (« ses filles marchent sur la rive »). Aucun mot de rive trouvé dans `godot/game/guide_lines.gd` : le guide de la cellule reste juste.
 
 ### Preuves et outils
 
@@ -202,7 +203,7 @@ Il y gagne une planète entière, des troupeaux d'espèces tirées et des jours 
 - **La Trame** : on composerait un corps, puis on naîtrait dans le corps fixe (`OW:122`), sans robe, ni sens, ni réserves.
 - **Sauvegardes de lignée** : la lignée resterait enregistrée comme cellule, puisque la scène du jeu est détruite (`open_door.gd:41`) ; la reprendre ramènerait dans l'eau. Celles déjà à l'âge `shore` rouvriraient la rive (`G:404`). Une deuxième lignée mettrait de côté la vie de la première (`OW:499`) ; une troisième écraserait sans doute cette copie (supposé : effet de `rename_absolute` non essayé).
 - **Format** : ajouter un âge à `save_file.gd:9` rend le fichier illisible pour l'ancien code après un retour en arrière. Mieux vaut un fichier à part pour le monde ouvert.
-- **Exploits de la Strate** : plus rien ne les compte, les lieux compris.
+- **Exploits de la Strate** : recomptés depuis le monde ouvert (spec 049), sauf les lieux.
 - **Couvées** : aucun code du monde ouvert ne les appelle ; pas d'erreur, elles disparaissent.
 - **Textes du guide** : ceux de la cellule restent justes ; ceux de la rive ne se disent plus ; restent faux les textes listés au tableau 3.
 - **Corps ailé et changement d'origine** : le corps actuel est choisi exprès sans voiles (`OW:46`). Un éventail issu de La Trame doit être essayé en passant un recentrage ; je n'ai pas vérifié si la toile le supporte.

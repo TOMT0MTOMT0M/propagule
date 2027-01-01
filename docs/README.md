@@ -185,7 +185,10 @@ Comment marche le son, comment l'essayer et le brancher. Tout est calculé par l
 | [anatomie-aquatique.md](references/anatomie-aquatique.md) | Corps, nageoires et peaux des animaux d'eau | référence ; estimations marquées, photos à regarder |
 | [ailes-et-masses.md](references/ailes-et-masses.md) | Quelle aile pour quel poids : envergure, surface et forme pour dix plans d'aile, plafonds de masse, battement | référence ; mesuré, calculé et estimé marqués à part |
 | [arcades-et-joues.md](references/arcades-et-joues.md) | Arcade, pommette, bouche, mâchoire et ce qui pend, pour chacun des 20 types de tête ; ce que le réel dit de la règle 16 de la spec 045 | référence ; saillies d'arcade estimées sur photo |
-| [oreilles.md](references/oreilles.md) | Oreilles : taille, attache et forme pour chacun des 20 types de tête, effet du climat, mouvement | référence ; mesuré, calculé et relevé sur photo marqués à part |
+| [cretes.md](references/cretes.md) | Crêtes, crinières et barbes : chez qui, de quelle taille, en quelle matière, et les seize types de tête qui n'ont rien de dressé | référence ; tailles surtout estimées sur photo |
+| [oreilles.md](references/oreilles.md) | Oreilles : taille, attache et forme pour chaque type de tête, effet du climat, mouvement | référence ; mesuré, calculé et relevé sur photo marqués à part |
+| [oreilles-complement.md](references/oreilles-complement.md) | Oreilles du tapir, du saïga et du tamanoir ; place chez élan, puma, loup, lièvre ; écart de face de sept animaux | référence ; détail et sources du tableau principal |
+| [oreille-de-roussette.md](references/oreille-de-roussette.md) | Oreille de roussette, modèle de l'Éventail : taille, place, forme, poses, fautes à éviter | référence ; photos à 15 % près |
 | [pieces-de-surface.md](references/pieces-de-surface.md) | Cornes, oreilles, poils, peaux, pieds : types et fabrication | référence ; estimations marquées, photos à regarder |
 | [locomotion.md](references/locomotion.md) | Locomotion procédurale et architecture retenue | référence, preuve faite |
 | [monde-procedural.md](references/monde-procedural.md) | Outils, interactions, cours d'eau, plan en lots | référence ; l'inventaire du paysage peut avoir changé |

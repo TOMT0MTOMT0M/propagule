@@ -18,6 +18,20 @@ Chantier de la décision 88 (Tom, 22/12/2026) : toutes les directions optimisent
 - **Arrêts nets, cause inconnue** : trois jeux sur 196 journaux du monde ouvert depuis le 28/12 se sont fermés sans un mot, tous le 31/12 au soir (20 h 01 `midi-4both`, 20 h 28 `tdra-3off`, 22 h 11 dans l'arbre du tri de l'herbe), pendant le chargement ou l'arrivée. Le troisième a rendu le code 139, erreur de segmentation, **sans le lot « ombre du feuillage »** : le jeu de base est suspect. Le silence venait de Git Bash, qui coupe les rapports de Windows pour tout ce qu'il lance ; `scripts/lance-rapport.py` les rétablit et `python scripts/lit-rapport.py` dit le module et l'adresse. Rejouer le passage.
 - L'arbre mesuré est `out/perf/tree`, préparé par `PERF_PREPARE=1 bash scripts/perf-ab.sh prep <commit> <commit>`. Il prend la DLL du jeu : un lot qui touche au Rust demande la sienne.
 
+## Corps neufs des bêtes, 01/01/2027, 7 h 50 (`a2884538`)
+
+Forêt en marche, « ultra », machine seule, trois passages CLEAN.
+
+| | Moyenne | Images lentes (p99) |
+|---|---|---|
+| Témoin `56c3551e` (48,9 le même matin) | 48,97 ms | 64,0 ms |
+| Corps, robes et têtes neufs | 46,87 et 47,20 ms | 61,0 et 61,6 ms |
+
+- **Pas de régression.** L'écart de 2 ms en moins n'est pas un gain prouvé : les espèces tirées ne sont plus les mêmes.
+- La première bête posée prend encore 116 ms (153 au témoin) : c'est l'affaire de `perf/chauffe`.
+- Espèce tachetée 37 présente : aucune image plus longue que 64 ms. Le temps d'attente de sa peau n'est pas mesuré.
+- Reste pour l'après-midi : 24 bêtes éveillées, « élevé » et « ultra » ; prairie de l'espèce 36.
+
 ## Protocole de la rive (historique depuis la décision 291)
 
 - Machine de référence : RTX 3060 Ti, 1920×1080, synchronisation verticale coupée. **Aucune autre fenêtre Godot** (ni jeu, ni banc, ni éditeur) : une seule fenêtre ouverte ailleurs double les temps. La carte doit être sous 12 % d'occupation avant le départ.
@@ -258,6 +272,19 @@ Une mesure à la fois, au calme, par `dir-technique`. Un lot se mesure contre so
 - L'image « après » est 0,5 ms plus longue, mais elle l'est autant sans aucune bête : c'est l'écart d'un lancement à l'autre, pas les peaux.
 - Par corps : 334 → 282 µs, dont `rig.rust` 124 → 92, `soft.follow` 34 → 11, `skin.live` 11 → 7. Restent en tête `rig.rust` 92, `veil.solve` 72, `motor` 35.
 - 24 bêtes coûtent environ 1,3 ms à l'image en « ultra » (1,4 à 1,5 avant).
+
+**Bêtes neuves, 24 éveillées, et prairie en course** (1080p, 01/01 de 11 h 56 à 12 h 10, machine seule ; avant `56c3551e`, après `fe82f8e2`, donc avec tout ce qui est entré entre les deux ; `out/studio/bench/betes-*`, `out/perf/open/betes-*`, script `out/essaim/dir-technique/betes-0101/mesure.sh`). Quatre passages, tous propres.
+
+| ms par image (99e centile) | Avant 1 | Après 1 | Avant 2 | Après 2 |
+|---|---|---|---|---|
+| Troupeaux, « élevé » | 37,56 (40,9) | 36,94 (40,4) | 37,39 (41,8) | 37,20 (40,3) |
+| Troupeaux, « ultra » | 46,24 (49,2) | 45,78 (48,9) | 46,22 (49,9) | 46,00 (49,4) |
+| Prairie en course, « ultra » | 51,26 (55,6) | 51,33 (56,2) | 51,35 (55,9) | 51,24 (55,8) |
+| Pose, processeur | 6,97 | 4,61 | 6,88 | 4,55 |
+
+- **Les bêtes neuves ne coûtent rien de plus à l'image** : 0,2 à 0,5 ms de moins au banc, rien en prairie. La carte graphique limite toujours (45 ms sur 46). Écart entre deux passages identiques : 0,3 ms au plus.
+- Triangles en « ultra » : 13,1 → 12,0 M. Pose par corps : 278 → 184 µs, dont 71 de `veil.solve`, qui n'apparaît plus. **Ce n'est pas un calcul plus rapide** : avant, une espèce ailée sur huit (n° 26, trois bêtes) ; après, aucune au banc. Ces voiles coûtaient 1,8 ms par image, soit environ 0,6 ms par bête ailée. Voulu : pas d'ailée au-dessus de 20 kg, donc aucune autour d'un joueur lourd (décision 315). Une part des triangles en moins vient aussi de là. Le lot des ailes se comparera aux colonnes « avant ». **Les huit espèces ne sont pas les mêmes avant et après** (la faune a été retirée au sort) : le banc compare deux faunes, pas un même corps.
+- Ce banc ne mesure ni l'arrivée d'une bête neuve (`perf/chauffe`), ni la charge, ni des bêtes qui contournent des troncs (048).
 
 **Paquet 1, monde ouvert** (même avant et même après, 31/12 de 21 h 20 à 21 h 44 ; `out/perf/open/p1-*`) : quinze passages propres, aucun arrêt net.
 

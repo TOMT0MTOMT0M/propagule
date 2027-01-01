@@ -11,7 +11,7 @@ Une capsule posée au sol, dans l'axe du cap, mesurée sur les os (`body_plan.gd
 | Mesure | D'où elle vient |
 |---|---|
 | Demi-largeur | le plus gros os du tronc, ou ce qui y est soudé et dépasse (carapace, flancs, épaules) ; 0,15 hauteur de hanche et 5 cm au moins (une recette sans pattes est valide). Ni pattes, ni voiles |
-| Avant | le poitrail ; la tête aussi, si son dessous est plus bas que le dos (un cou dressé n'arrête personne au sol) |
+| Avant | le poitrail ; la tête aussi, si son dessous est plus bas que le dos (un cou dressé n'arrête personne au sol). Elle s'arrête au bout du museau (`plan.muzzle`, lu sur la chair : [chair](creatures-chair.md), « Le bout du museau »), pas au bout de l'os. C'est la tête **au repos** : celle qui charge ou qui mord va plus loin (voir les limites) |
 | Arrière | la croupe, sans la queue |
 | Hauteur | des pieds au dos : on ne passe pas entre les pattes d'une géante |
 | Masse | celle du corps |
@@ -27,7 +27,7 @@ Mesuré (graine 1, les 52 espèces, arthropodes compris ; `--all`) : la peau dé
 | Crâne et museau | 0,1 cm | 6,5 cm (une bête de 769 kg au flanc bombé) |
 | Ce que la tête porte : barbillons, cornes | 7,9 cm | 16,3 cm |
 
-La peau du museau finit au bout de la capsule (0,686 m). Dans la peau du tronc, le crâne entre de 1,9 cm au plus, chez deux espèces ; les barbillons et les cornes entrent chez 37 espèces sur 52, de plus de 5 cm chez 15, de 12,3 cm au plus : c'est la limite qui se verra le plus, surtout de côté (piste : les coucher au contact). Le raccourci d'« un coup porte toujours » ne joue chez aucune des 52. Hors du tronc (pattes, ailes, tête de la bête : pas distingué), le crâne entre de plus de 5 cm chez 14 espèces, de 21 cm au plus : voir les limites.
+La peau du museau finit au bout de la capsule (0,686 m). Dans la peau du tronc, le crâne entre de 1,9 cm au plus, chez deux espèces ; les barbillons et les cornes entrent chez 37 espèces sur 52, de plus de 5 cm chez 15, de 12,3 cm au plus : c'est la limite qui se verra le plus, surtout de côté (piste : les coucher au contact). Le raccourci d'« un coup porte toujours » ne joue chez aucune des 52 (relevé du 27/12 : faune d'alors, avant compté à l'os ; voir les limites). Hors du tronc (pattes, ailes, tête de la bête : pas distingué), le crâne entre de plus de 5 cm chez 14 espèces, de 21 cm au plus : voir les limites.
 
 ## La règle
 
@@ -77,6 +77,9 @@ Pas prouvé : le coût par image ; le museau d'un corps que le joueur a fait gra
 
 ## Limites
 
+- **Un museau entre encore dans le joueur pendant une charge ou une morsure.** La capsule est celle de la tête au repos ; la bête qui frappe tend le cou et vise notre milieu. Vu en jeu le 01/01 (espèce 15, 337 kg, avant compté à l'os) : bout du nez à 7,2 cm sous notre peau au contact, 18,6 cm en comptant le long de son museau, capsules à 0,6 cm près ; son nez était environ 11 cm devant son museau au repos. Compter l'avant au museau la recule de 8,7 cm : cela ne suffit pas à sortir le nez. Calculé, pas encore rejoué.
+- Le raccourci d'« un coup porte toujours » peut rogner un long museau. Mesuré le 01/01, avant compté au museau, contre le joueur de naissance (demi-longueur 1,065 m) : aucune des 52 espèces du monde de la graine 1 ; la plus proche garde 8 cm. Contre un joueur à queue courte (demi-longueur 0,60 m), calculé sur 112 autres tirages : trois, de 18 cm au plus.
+- Compter au museau change l'avant de 27 espèces sur 52, de +23 cm au plus (S49). Une tête portée juste à hauteur du dos compte ou ne compte pas, sans milieu : dans une ancienne faune, un corps gagnait ainsi 93 cm d'un coup. Aucune des 52 ne change de plus de 30 cm.
 - La glissade d'un corps retenu ne s'éteint pas plus vite que s'il glissait : l'obstacle parti, il repart d'un coup, et le bruit de glissade continue pendant qu'il est retenu (`open_world.gd` lit `footing`). La pose, elle, cesse de déraper (`slide.rs`, part `free`).
 - Quelques seuils de la règle vivent encore dans `open_bodies.gd` (`FIRM`, `HEAD_ON`, `SHOVED`, bornes de largeur). Suite prévue : la règle rendra la poussée du joueur déjà tournée.
 - Une bête ne connaît les troncs qu'à 24 m du joueur ; plus loin, une poussée peut l'y mener.

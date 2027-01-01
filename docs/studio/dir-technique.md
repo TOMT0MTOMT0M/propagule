@@ -1,6 +1,8 @@
 # Tableau de `dir-technique`
 
-**Copie locale du dépôt** : `out/studio/depot/propagule.bundle` (autre disque, toutes les branches), refaite après chaque ronde réussie par `bash scripts/copie-depot.sh`. Dernière : 01/01 à 6 h 05, relue.
+**Copie locale du dépôt** : `out/studio/depot/propagule.bundle` (autre disque, toutes les branches), refaite après chaque ronde réussie par `bash scripts/copie-depot.sh`. Dernière : 01/01 à 11 h 56, relue.
+
+**Version jouable de Tom** : `fe82f8e2`, ronde du 01/01 à 11 h 55 (vérification et parcours réussis, 933 essais Rust, 21 images regardées, aucune erreur au journal). Elle ajoute le museau corrigé (décision 329) : à la charge, le nez de S15 entre de 2,9 cm dans le joueur au lieu de 7,2, une seule charge filmée ; les antennes du joueur traversent encore sa gueule. Le parcours ne montre aucune bête. Version d'avant : `f957e19c`, 10 h 14 (Strate du monde ouvert, gorgée du nageur, bêtes neuves, broutage).
 
 ## Campagne d'optimisation (depuis le 31/12/2026, 18 h 25)
 
@@ -19,6 +21,28 @@ Reprise sur ordre de Tom, **pour l'optimisation seulement** ; arrêt complet qua
 - **Rangé : `1-profils`** (compilation du jeu et des tests). Rien n'est changé dans `Cargo.toml`. Ce qu'on sait : une DLL neuve se compile en 191 s aujourd'hui, 360 s avec `codegen-units = 1`, 363 s avec `lto = "thin"` en plus ; après un changement de `core_sim`, 40, 165 et 219 s. Le gain en jeu n'est **pas connu** : les temps relevés variaient de 1 à 3 sur une machine chargée. Pour reprendre : `out/essaim/dir-technique/range/profils.sh temps`, machine au calme ; les programmes des trois variantes sont gardés dans `out/essaim/producteur/perf-2812/1-profils/releves/` ; d'abord corriger les arguments de `rig_replay`, qui rend le code 1. La partie A (`opt-level` des tests) n'est pas commencée.
 - **Rangé : temps de processeur sans voisin, plaine et prairie à midi.** Les chiffres marqués provisoires dans [perf.md](perf.md) le restent. Pour reprendre : `out/essaim/dir-technique/range/calme.sh`, environ 25 minutes de machine seule.
 - **Passent au lot n° 2 (l'herbe, mené par `dir-monde`)** : la mesure de l'herbe en marche, puis herbe et ombre ensemble.
+
+## Gel de la machine, 01/01/2027, 7 h 29 à 7 h 32 (décision 323)
+
+- **Vrai arrêt du PC, pas une coupure du réseau** : sous `out/essaim`, 133 s puis 107 s sans une seule écriture entre 7 h 28 min 58 et 7 h 32 min 58, avec un fichier isolé à 7 h 31 min 11. Trois programmes sans besoin du réseau ont débordé leur délai. Ni écran ni souris observés.
+- **Ce qui tournait** : deux fenêtres (`monde 029 z-check-prairie`, `dir-jeu strate vie`), deux passages cargo (`l4a-mesh` de `dir-creatures`, `dir-jeu nuit n1 essais`, 594 s), un moteur sans fenêtre (`dir-monde troupeaux-bois r-bodies`).
+- **Mémoire libre** : 6 Go à 7 h 25 au départ du second cargo, 15 à 16 Go à 7 h 28, 9 Go à 7 h 32 min 56. La mémoire de chaque programme pendant le gel n'a pas été relevée.
+- **Mémoire promise par Windows** : pic de 68,1 Go depuis le démarrage du 26/12. Il n'a pu être atteint qu'avec le fichier d'échange agrandi : celui de `T:`, disque mécanique, à 23 Go depuis six jours, 26 Go à 6 h 30, 38 Go à 7 h 30.
+- **Rien d'autre** : aucune erreur de la carte graphique ni des disques. La carte réseau se réinitialise à 7 h 32 min 31 et 7 h 33 min 05, à la fin du gel. Les rapports du noyau listés à 7 h 34 sont anciens, le dernier est du 23/12.
+- **Cause la plus probable, non prouvée** : la mémoire promise à sa limite. Une seule fenêtre de jeu s'en fait promettre 7 à 9 Go.
+- **Qui promet quoi, 7 h 45** : sessions Claude 5,0 Go, leurs outils 0,8, Godot 2,1, cargo 0, le reste des programmes 5,4, le noyau environ 5. **Il manque environ 30 Go que je ne rattache à aucun programme** : à comparer après un redémarrage, décidé par Tom.
+
+- **Garde-fou dans les files depuis 11 h 09 (`9bff0728`)** : 8 Go de marge pour une fenêtre, 5 pour cargo, 1 pour un moteur sans fenêtre ; après 20 minutes de refus, `REFUSED` (75), qui n'accuse pas le commit. Six essais simulés et une vraie prise dans chaque file ; joué dans une ronde entière à 11 h 30, sans refus, pic à 55,3 Go sur 56,9 (la ronde n'a donc pas essayé le cas d'un refus). Reste ouvert : un moteur sans fenêtre parti au même instant qu'une fenêtre peut dépasser de 1 à 3 Go, et un cargo lancé sans jeton échappe à tout.
+
+- **Les 30 Go sans propriétaire : trouvés et prouvés (01/01, 12 h 33)**. Le service Windows `RunSwUSB` (`C:\Windows\runSW.exe`, Realtek, installé avec le pilote de la clé Wi-Fi TP-Link Archer T3U Plus, absente) ouvrait 26,5 zones de mémoire partagée par minute sans les fermer, environ 5 Go par jour. Arrêté par le producteur sur l'accord de Tom : la mémoire promise passe de **48,6 à 19,8 Go** en quinze secondes, et les zones partagées de 243 989 à 14 155. Le réseau n'a pas bougé. Désactivé vers 12 h 35 sur le oui de Tom : il ne repart plus au démarrage. **Pas un logiciel malveillant, d'après ce qu'on a lu** : signature Realtek valide (contrôlée deux fois), 59 Ko, version de 2018, posé en juillet 2021 avec le pilote de la clé ; un utilitaire légitime qui fuit. **Le lien avec le gel de 7 h 30 reste probable, pas prouvé.** Le garde-fou des files reste en place.
+
+### Avant et après un redémarrage (décidé par Tom)
+
+1. **Avant** : aucune ronde, mesure, compilation ni copie du dépôt en cours (`bash scripts/machine.sh` : 0 passage Rust, 0 fenêtre, 0 place sans fenêtre ; dernière ligne de `out/studio/rondes.log` terminée).
+2. **Avant** : chaque direction a commité ou noté son travail dans sa copie, et le producteur a noté le point d'arrêt dans `session.md`. Les copies de travail restent sur le disque, rien à ranger. Je note la dernière ligne de `out/studio/memoire.log`.
+3. **Relancer** : ouvrir l'application Claude, puis écrire « reprends » à la session du producteur ; il réveille les directions. Les verrous d'un script mort sont repris tout seuls. Le mode doux est levé depuis le 01/01 à 10 h 46 (décision 327).
+4. **Juste après, avant de relancer quoi que ce soit** : mémoire promise au repos (aujourd'hui 47 Go avant la charge), taille de `T:/pagefile.sys` (24 Go à 7 h 40, 38 au plus haut).
+5. **Lire le résultat** : nettement moins de 47 Go au repos, quelque chose s'accumule depuis le 26/12, et on relève chaque jour ; toujours vers 47, c'est l'état normal de ce PC, et on garde une seule charge lourde à la fois.
 
 ## État au 27/12/2026, 10 h : journée close
 

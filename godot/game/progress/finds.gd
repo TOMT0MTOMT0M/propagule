@@ -19,9 +19,9 @@ const LAYERS := {
 	[
 		["Une première fin", "Toute lignée en connaît une.", "Une cellule perdue", "deaths", "8a8578"],
 		["La sœur retrouvée", "Elle te ressemble encore.", "Recroisée vivante", "sister_met", "e4f6ee"],
-		["La nuit intacte", "Dormir sans une marque.", "Une nuit sans morsure", "clean_night", "9ea8dc"],
-		["Les traces de fuite", "Courir plus vite qu'elle.", "Échappée à terre", "fled", "a8b878"],
-		["Le premier gîte", "Au-delà de l'eau qui court.", "Gagné sur l'autre rive", "den", "b89468"],
+		["La nuit intacte", "Dormir sans une marque.", "Un jour et une nuit sans être mordue", "clean_night", "9ea8dc"],
+		["Les traces de fuite", "Courir plus vite qu'elle.", "Une bête qui chargeait a renoncé", "fled", "a8b878"],
+		["Le premier gîte", "Là où l'on s'endort.", "Une nuit dormie jusqu'à l'aube", "den", "b89468"],
 	],
 	2:
 	[

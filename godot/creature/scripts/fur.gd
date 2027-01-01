@@ -18,8 +18,14 @@ const WITHERS := 1.0
 const NAPE := 1.0
 const RUMP := 0.72
 const TAIL := 1.0
-const SKULL := 0.34
-const MUZZLE := 0.07
+const SKULL := 0.32
+const MUZZLE := 0.05
+## Poil ras autour de l'œil : de tant de rayons d'œil à tant, il reprend sa longueur.
+const BROW := Vector2(1.6, 4.5)
+## Du museau à la joue, en longueurs de tête depuis le bout ; puis de la joue à la crinière, en
+## longueurs de tête depuis la nuque : le poil s'allonge sur toute cette distance, jamais d'un coup.
+const CHEEK := Vector2(0.35, 1.3)
+const MANE := Vector2(0.15, 1.2)
 const THIGH := 0.5
 const SHIN := 0.2
 const SHANK := 0.13
@@ -39,12 +45,17 @@ const LONGEST := 0.09
 ## Une touffe : largeur en part de sa longueur, bornes en mètres (`WIDEST` du shader).
 const ASPECT := 0.2
 const NARROWEST := 0.0065
+## Une touffe rase reste au moins deux fois et demie plus longue que large : à la borne du dessus,
+## elle serait un carré de papier.
+const SLIMMEST := 0.4
 const WIDEST := 0.08
 ## Épaisseurs de touffes sur la peau : somme de leurs aires (longueur x largeur) sur celle de la
 ## peau.
 const LAYERS := 4.4
 ## Sommets de touffes d'un corps, au plus ; au-delà, elles s'élargissent d'autant.
 const MOST := 76000
+## Élargissement des touffes d'une grande bête, au plus : au-delà, ce sont des feuilles.
+const BROADEST := 1.2
 ## Racine enfoncée, en part de la longueur.
 const SUNK := 0.10
 ## Tronçons d'une touffe ; une courte, sous `STUBBLE` mètres, en a deux.
@@ -59,9 +70,14 @@ const CASE_WIDTH := 128
 const CASE_HEIGHT := 256
 const LOCKS := 4
 const HAIRS := 26
-## Part de la pente du motif suivie le long du poil : la touffe prend la teinte de la peau qu'elle
-## couvre, et une tache garde son bord au loin.
-const ALONG := 0.85
+## Part de la pente du motif suivie le long du poil : il garde surtout la teinte de sa racine, sinon le
+## bord d'une tache est coupé net. Les taches se lisent au loin sur la peau peinte, pas sur les touffes.
+const ALONG := 0.25
+## Longueur gardée au fond d'un creux de la peau.
+const IN_FOLD := 0.4
+## Une touffe prend sa teinte un peu avant ou après sa racine, en part de sa longueur : le bord se défait
+## en mèches.
+const TONGUES := 0.9
 ## Sous le ventre, ce qui reste du lever des touffes : couchées, aucune ne pend sous le contour.
 const HUNG := 0.3
 ## Réglages de la peau que le poil reprend tels quels.
@@ -78,6 +94,7 @@ const PIGMENT: Array[String] = [
 	"edge_amount",
 	"belly_level",
 	"belly_soft",
+	"back_shade",
 	"mottle",
 	"freckles",
 	"flush_zone",
@@ -132,8 +149,10 @@ static func regions(plan: RefCounted) -> Dictionary:
 	var round_off := PackedFloat32Array()
 	var flow := PackedVector3Array()
 	var map := {
-		"length": length, "round": round_off, "flow": flow, "head": -1, "tip": 0.0, "skull": 0.1
+		"length": length, "round": round_off, "flow": flow, "head": -1, "tip": 0.0, "skull": 0.1, "face": 0.1
 	}
+	map["neck"] = plan.neck if plan != null else PackedInt32Array()
+	map["joint"] = Vector3.ZERO
 	if plan == null:
 		return map
 	var count: int = plan.bones.size()
@@ -169,8 +188,13 @@ static func regions(plan: RefCounted) -> Dictionary:
 		round_off[plan.head] = 0.6
 		flow[plan.head] = _combed(plan, plan.head)
 		map["head"] = plan.head
-		map["tip"] = maxf(skull.tail.z, skull.head.z)
+		# Jusqu'au bout du museau, pas de l'os : sinon le ras du nez monte jusqu'à la joue d'une longue tête.
+		var nose: Vector3 = plan.muzzle
+		map["tip"] = maxf(nose.z, skull.head.z)
 		map["skull"] = maxf(skull.length(), 0.01)
+		# La trompe d'un tapir ou d'un saïga finit avant son os : jamais plus court que lui.
+		map["face"] = maxf(map["skull"], skull.head.distance_to(nose))
+		map["joint"] = skull.head
 	for leg: RefCounted in plan.legs:
 		for bone: int in leg.bones:
 			length[bone] = SHANK
@@ -252,7 +276,8 @@ static func comb(material: ShaderMaterial, map: Dictionary, longest: float) -> v
 
 
 ## L'image des touffes, peinte une fois : R teinte du poil, G place dans la mèche (0,5 au milieu),
-## A le poil. Une touffe est faite de mèches, une mèche de poils qui se rejoignent vers le bout.
+## A le poil. Une touffe est faite de mèches, une mèche de poils de longueurs inégales : le bout se
+## défait poil à poil. Réunis en pointe, ils dessinaient un triangle, donc une feuille ou une écaille.
 static func _tuft_image() -> Texture2D:
 	if _tufts != null:
 		return _tufts
@@ -274,15 +299,15 @@ static func _tuft_image() -> Texture2D:
 		for lock: int in order:
 			var middle := (lock + 0.5) / LOCKS
 			# Les mèches du milieu sont les plus longues : pas de bord droit.
-			var tall := lerpf(1.0, 0.5, pow(absf(middle * 2.0 - 1.0), 1.5))
-			tall *= random.randf_range(0.80, 1.0)
+			var tall := lerpf(1.0, 0.72, pow(absf(middle * 2.0 - 1.0), 1.5))
+			tall *= random.randf_range(0.78, 1.0)
 			var sway := random.randf_range(-0.10, 0.10)
-			var tone := random.randf_range(-0.12, 0.12)
+			var tone := random.randf_range(-0.06, 0.06)
 			for k in HAIRS:
 				var off := random.randf_range(-1.0, 1.0)
 				var root := lerpf(0.10, 0.90, middle) + off * 0.17
-				var tip := lerpf(0.24, 0.76, middle) + sway + off * 0.07
-				var length := tall * lerpf(0.4, 1.0, random.randf())
+				var tip := lerpf(0.12, 0.88, middle) + sway + off * 0.13
+				var length := tall * lerpf(0.32, 1.0, pow(random.randf(), 1.25))
 				var shade := clampi(
 					int((0.5 + tone + random.randf_range(-0.20, 0.20)) * 255.0), 0, 255
 				)
@@ -329,7 +354,8 @@ static func sow(data: Dictionary, map: Dictionary, longest: float) -> ArrayMesh:
 	var wanted := table[-1]
 	var most := MOST / ((STEPS_SHORT if longest < STUBBLE else STEPS) * 2 + 2)
 	var count := mini(ceili(wanted), most)
-	var broaden := sqrt(maxf(wanted / most, 1.0))
+	# Une grande bête garde des touffes fines, quitte à en couvrir moins : la peau est peinte dessous.
+	var broaden := minf(sqrt(maxf(wanted / most, 1.0)), BROADEST)
 
 	var random := RandomNumberGenerator.new()
 	random.seed = 11
@@ -389,7 +415,13 @@ static func sow(data: Dictionary, map: Dictionary, longest: float) -> ArrayMesh:
 		var wave := sin(root.z * 9.0 + root.y * 14.0) * 0.14 + random.randfn() * 0.16
 		lean = lean.normalized().rotated(out, wave)
 		var length := longest * part * random.randf_range(0.68, 1.15)
+		# Dans un creux (épaule, aine), une touffe longue enjambe le pli, et son ombre s'y lit en fentes noires.
+		var hollow: float = (
+			coat[ia * 4 + 3] * share.x + coat[ib * 4 + 3] * share.y + coat[ic * 4 + 3] * share.z
+		)
+		length *= lerpf(IN_FOLD, 1.0, smoothstep(0.28, 0.46, hollow))
 		var width := clampf(length * ASPECT, NARROWEST, WIDEST * 0.8) * broaden
+		width = minf(width, length * SLIMMEST)
 		# Le motif varie dans la largeur : chaque bord prend celui de sa propre racine, d'après la
 		# pente
 		# du motif dans le triangle. Sans cela, une tache a des bords en tuiles.
@@ -405,6 +437,8 @@ static func sow(data: Dictionary, map: Dictionary, longest: float) -> ArrayMesh:
 		)
 		var shift := clampf(slope.dot(lean.cross(out)) * width * 0.5, -0.3, 0.3)
 		var ahead := clampf(slope.dot(lean) * length * ALONG, -0.4, 0.4)
+		var stray := (fposmod(u * 613.7 + v * 271.3, 1.0) - 0.5) * TONGUES
+		pattern += clampf(slope.dot(lean) * length * stray, -0.4, 0.4)
 		var held := skin_bones.slice(a * 4, a * 4 + 4)
 		var pull := skin_weights.slice(a * 4, a * 4 + 4)
 		var said := _packed(held, pull, int(muscle[a].x))
@@ -412,7 +446,7 @@ static func sow(data: Dictionary, map: Dictionary, longest: float) -> ArrayMesh:
 		# Elle sort de la peau à une trentaine de degrés au plus, puis se couche.
 		# Là où le poil devient ras, les touffes se font rares : à plat, aucune ne pend seule au
 		# contour.
-		var rise := random.randf_range(0.22, 0.52) * smoothstep(SHORTEST, SHORT, longest * part)
+		var rise := random.randf_range(0.14, 0.36) * smoothstep(SHORTEST, SHORT, longest * part)
 		rise *= lerpf(1.0, HUNG, smoothstep(0.1, 0.7, -out.y))
 		var start := (lean * 0.75 + out * rise).normalized()
 		var stop := (lean + out * 0.05).normalized()
@@ -478,9 +512,13 @@ static func _reach(data: Dictionary, map: Dictionary) -> PackedFloat32Array:
 	var weights: PackedFloat32Array = data["weights"]
 	var length: PackedFloat32Array = map["length"]
 	var round_off: PackedFloat32Array = map["round"]
+	var eyes: Array = data["eyes"]
 	var head: int = map["head"]
 	var tip: float = map["tip"]
 	var skull: float = map["skull"]
+	var face: float = map["face"]
+	var neck: PackedInt32Array = map["neck"]
+	var joint: Vector3 = map["joint"]
 	var out := PackedFloat32Array()
 	out.resize(points.size())
 	for i in points.size():
@@ -501,7 +539,17 @@ static func _reach(data: Dictionary, map: Dictionary) -> PackedFloat32Array:
 				continue
 			var own := length[bone]
 			if bone == head:
-				own = lerpf(MUZZLE, SKULL, smoothstep(0.15, 1.05, (tip - points[i].z) / skull))
+				# Ras du museau au front, il s'allonge à la joue et à la nuque.
+				own = lerpf(
+					MUZZLE, SKULL, smoothstep(CHEEK.x, CHEEK.y, (tip - points[i].z) / face)
+				)
+				for eye: Dictionary in eyes:
+					var off := points[i].distance_to(eye["center"]) / float(eye["radius"])
+					own = minf(own, lerpf(MUZZLE, SKULL, smoothstep(BROW.x, BROW.y, off)))
+			elif head >= 0 and neck.has(bone):
+				# Au ras du crâne, le cou a le poil de la joue.
+				var off := points[i].distance_to(joint) / skull
+				own = lerpf(minf(own, SKULL), own, smoothstep(MANE.x, MANE.y, off))
 			long += weight * own
 			even += weight * round_off[bone]
 		out[i] = long * lerpf(over, 1.0, clampf(even, 0.0, 1.0))
@@ -549,7 +597,12 @@ static func _sweep(
 ## Faux sur les paupières, les lèvres et les narines : la peau y reste nue.
 static func _is_open(root: Vector3, eyes: Array, mouth: Vector4, nostril: Vector4) -> bool:
 	for eye: Dictionary in eyes:
-		if root.distance_to(eye["center"]) < float(eye["radius"]) * 1.7:
+		# Devant l'œil, une touffe couchée vers l'arrière passerait dessus ; derrière, elle borde la
+		# paupière.
+		var radius: float = eye["radius"]
+		var ahead: float = root.z - (eye["center"] as Vector3).z
+		var clear := 1.75 if ahead > -0.4 * radius else 1.3
+		if root.distance_to(eye["center"]) < radius * clear:
 			return false
 	if mouth.z > 0.0:
 		var back := mouth.x - root.z

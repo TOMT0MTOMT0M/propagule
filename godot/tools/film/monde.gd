@@ -153,6 +153,8 @@ func _still(hour: float) -> void:
 		_take.fail("l'heure des shaders a passé %d s (%.1f)" % [CLOCK, now])
 		return
 	await process_frame
+	# Ce saut d'horloge n'est pas de l'attente : sans cela, le monde renonce (open_world.gd, `_lose_patience`).
+	_world._shut_for = -INF
 	Engine.time_scale = (CLOCK - now) * 60.0
 	await process_frame
 	Engine.time_scale = 0.0

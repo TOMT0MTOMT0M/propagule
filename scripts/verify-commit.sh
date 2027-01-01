@@ -165,10 +165,10 @@ extra() { # nom, commande...
   local name="$1"; shift
   echo "== $name" | tee -a "$ROOT/out/verif/log-$SHA.txt"
   if ! "$@" 2>&1 | tee -a "$ROOT/out/verif/log-$SHA.txt" | grep -q 'CHECK: PASS'; then
-    # Refusé (Tom joue) : pas de PASS, mais aucun commit n'est mis en cause (`blame`).
-    local why="$*" code=1
-    if tail -n 3 "$ROOT/out/verif/log-$SHA.txt" | grep -q 'CHECK: REFUSED'; then why="$*, pas joué : Tom joue"; code=75; fi
-    echo "VERIFY: FAIL ($why)" | tee -a "$ROOT/out/verif/log-$SHA.txt"
+    # Refusé (Tom joue, mémoire) : pas de PASS, mais aucun commit n'est mis en cause (`blame`), et il sera rejoué.
+    local word=FAIL code=1
+    if tail -n 3 "$ROOT/out/verif/log-$SHA.txt" | grep -q ': REFUSED'; then word=REFUSED; code=75; fi
+    echo "VERIFY: $word ($*)" | tee -a "$ROOT/out/verif/log-$SHA.txt"
     sed -i 's/^VERIFY: PASS$/verify.sh: PASS (avant les contrôles en jeu)/' "$ROOT/out/verif/log-$SHA.txt"
     CODE=$code
   else

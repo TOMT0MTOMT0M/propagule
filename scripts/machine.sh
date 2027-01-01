@@ -39,8 +39,9 @@ _window_signs; full=0; _window_full photo && full=1; windows="$_open"; most="$_w
 [ "$_open" -gt 0 ] && [ "$VIDEO_MIN" -lt "$WINDOW_BESIDE_NEED" ] && VIDEO_MIN="$WINDOW_BESIDE_NEED"
 video="$(nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits 2>/dev/null | head -n 1 | tr -dc 0-9)"
 
+. "$(dirname "$0")/promise.sh"; promise_read || :
 room="$(df -BG "$main/out" 2>/dev/null | awk 'NR==2{print $4}' | tr -dc 0-9)"
-echo "MACHINE: $cargo passage(s) Rust sur $_cap (dont $_raw sans jeton), ${ram:-?} Go de mémoire libre, ${room:-?} Go libres pour out/, disque de out/ (C:) occupé à ${disk:-?} %, ${video:-?} Mo de mémoire vidéo libre, fenêtres pleines : $windows sur $most (petites : $((_open - _large))), Tom joue : $play"
+echo "MACHINE: $cargo passage(s) Rust sur $_cap (dont $_raw sans jeton), ${ram:-?} Go de mémoire libre, ${_promised:-?} Go promis sur ${_limit:-?} (marge ${_margin:-?}), ${room:-?} Go libres pour out/, disque de out/ (C:) occupé à ${disk:-?} %, ${video:-?} Mo de mémoire vidéo libre, fenêtres pleines : $windows sur $most (petites : $((_open - _large))), Tom joue : $play"
 [ -z "$alarm" ] || echo "ALERTE: une seule fenêtre, $alarm"
 soft=; most_light=3; [ -e "$main/out/studio/MACHINE-DOUCE" ] && { soft=" (MACHINE-DOUCE : une seule de chaque)"; most_light=1; }
 light=0; for f in "$main"/out/studio/leger-*.lock/pid; do pid=; read -r pid 2>/dev/null < "$f"; [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && light=$((light + 1)); done
@@ -49,8 +50,10 @@ echo "SANS FENÊTRE: $light place(s) prise(s) sur $most_light$soft"
 [ "$play" = non ] && ( bash "$(dirname "$0")/menage.sh" --auto >/dev/null 2>&1 & )
 if [ -z "${ram:-}" ]; then echo "RUST: NON (état de la machine illisible)"
 elif [ "$play" = oui ]; then echo "RUST: NON (Tom joue : ni compilation, ni test, ni Godot, même sans affichage)"
+elif [ "$_cap" = 0 ]; then echo "RUST: NON (mode doux : une fenêtre est ouverte ou attend)"
 elif [ "$cargo" -ge "$_cap" ]; then echo "RUST: NON ($cargo passages déjà en cours)"
 elif [ "$ram" -lt "$RAM_MIN" ]; then echo "RUST: NON (moins de $RAM_MIN Go de mémoire libre)"
+elif ! promise_allow "$main/out/studio" "$PROMISE_RUST" "" "$(date +%s)"; then echo "RUST: NON ($_why)"
 elif [ -n "$room" ] && [ "$room" -lt "$DISK_MIN" ]; then echo "RUST: NON (moins de $DISK_MIN Go libres sur le disque de out/ : bash scripts/menage.sh --faire, puis le producteur)"
 else echo "RUST: OUI"; fi
 if [ "$play" = oui ]; then echo "IMAGE: NON (Tom joue)"
@@ -58,6 +61,8 @@ elif [ -n "${ram:-}" ] && [ "$ram" -lt "$RAM_MIN" ]; then echo "IMAGE: NON (moin
 elif [ -z "$video" ]; then echo "IMAGE: NON (mémoire vidéo illisible)"
 elif [ "$video" -lt "$VIDEO_MIN" ]; then echo "IMAGE: NON (moins de $VIDEO_MIN Mo de mémoire vidéo libre)"
 elif [ "$windows" -ge "$most" ] || { [ "$full" = 1 ] && [ "$windows" -gt 0 ]; }; then echo "IMAGE: ATTENTE ($windows fenêtre(s) ouverte(s) sur $most : le jeton fait patienter)"
+elif [ -n "$soft" ] && [ "$cargo" -gt 0 ]; then echo "IMAGE: ATTENTE (mode doux : un passage Rust tourne)"
+elif ! promise_allow "$main/out/studio" "$PROMISE_WINDOW"; then echo "IMAGE: NON ($_why)"
 else echo "IMAGE: OUI"; fi
 # Copies de travail par direction : « monde 14, son 11 ».
 copies="$(git -C "$main" worktree list --porcelain 2>/dev/null | sed -n 's#^worktree .*/out/essaim/dir-\([a-z]*\)/.*#\1#p' | sort | uniq -c | sort -rn | awk '{printf "%s%s %s", (NR>1?", ":""), $2, $1}')"
