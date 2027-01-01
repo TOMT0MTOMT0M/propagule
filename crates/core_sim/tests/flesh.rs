@@ -948,9 +948,11 @@ fn a_mouth_aimed_at_a_cone_does_not_turn_at_the_touch() {
         assert_eq!(hunt.grip_of(PLAYER).unwrap().place, place, "{asked:?}");
         if turn % 2 == 0 && place.at_mm == at_mm {
             straight += 1;
-            // Sans sens donné, celui de l'os : 40 mm vers le milieu pour 160 le long.
+            // Sans sens donné, celui de l'os, d'où la tête peut céder de côté. Cédée ou non, elle suit la
+            // peau : 40 mm vers le milieu de l'os pour 160 le long.
             let [x, y, z] = place.way.map(f64::from);
-            let slope = x.hypot(y) / z.abs();
+            let [out_x, out_y] = [at_mm[0], at_mm[1] - 700].map(f64::from);
+            let slope = -(x * out_x + y * out_y) / out_x.hypot(out_y) / z;
             assert!((slope - 0.25).abs() < 0.03, "{slope} {place:?}");
         }
     }
