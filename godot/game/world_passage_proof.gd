@@ -526,8 +526,7 @@ func _late_world() -> void:
 	await _refusal_told("ground that never comes", late)
 	_check("nothing is written", _all() == before)
 	OpenWorld.launch = {"menu": "", "fresh": ""}
-	change_scene_to_node(BodilessWorld.new())
-	await process_frame
+	_stand_in(BodilessWorld.new())
 	await _refusal_told("a player without a body", LifeCards.REFUSALS[&"bodiless"])
 	_check("nothing is written either", _all() == before)
 	world = _dead_world()
@@ -548,9 +547,13 @@ func _late_world() -> void:
 
 
 func _dead_world() -> OpenWorld:
+	return _stand_in(DeadWorld.new())
+
+
+## Ce monde d'essai prend la place de la scène.
+func _stand_in(world: OpenWorld) -> OpenWorld:
 	if current_scene != null:
 		current_scene.free()
-	var world := DeadWorld.new()
 	root.add_child(world)
 	current_scene = world
 	return world
