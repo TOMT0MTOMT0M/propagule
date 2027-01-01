@@ -231,7 +231,7 @@ func carry(skeleton: Transform3D) -> void:
 
 ## Le creux que fera une bouchée qui n'est pas encore dans la liste ; vide si la peau ne la porte pas.
 func hollow_of(bite: Dictionary) -> Dictionary:
-	var all := _bites.duplicate()
+	var all: Array[Dictionary] = _bites.duplicate()
 	all.append(bite)
 	var found := hollows(all)
 	# Le pont garde la dernière liste pour `turns` : on lui rend la vraie.
