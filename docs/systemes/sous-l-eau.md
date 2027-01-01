@@ -32,7 +32,7 @@ Spec [032](../specs/032-eau-qui-reagit.md), étape 2 bis, première version. Ren
 
 ## La vue de plongée
 
-**Écrite à l’aveugle le 01/01/2027, essayée deux fois par le producteur (lac `10900,14500`, jour et nuit, « élevé », 1080p : ni erreur de script ni de shader). Au second essai, l’entrée, le ménisque et la ligne sont bons ; l’eau qui coule sur l’œil coupait l’image en panneaux et le flou durait trop. Corrigés à l’aveugle dans un troisième tour, qui n’a pas été lancé.** Décision 340, note `docs/idees/plongee-camera-a-dome.md`.
+**Écrite à l’aveugle le 01/01/2027, essayée trois fois par le producteur (lac `10900,14500`, « élevé », 1080p : ni erreur de script ni de shader). Au troisième essai, l’entrée, la ligne, le flou et l’eau sur l’œil sont bons ; le reflet dans le ménisque se hachait devant les arbres. Il est maintenant lu flou (`EDGE_BLUR`, `dive_glass.gdshader`) : correction écrite à l’aveugle, pas lancée.** Décision 340, note `docs/idees/plongee-camera-a-dome.md`.
 
 Quand le corps plonge (`player.motor.under`), la vue quitte son dos, passe la surface et reste aux yeux de la créature tant qu'il est sous l'eau. Boire ou nager tête dehors ne change rien. La main garde le regard et la direction d'un bout à l'autre ; l'horizon reste droit.
 
@@ -91,8 +91,8 @@ En sortant, la brume volumétrique renaît vide et se remplissait en une demi-se
 - **Grains** : jugés en « élevé », 1080p, lac et mer à 3 m ; jamais vus en « bas », en vasque, au recentrage du monde. Un très gros flocon tout près peut faire penser à un bout de feuille. Coût non mesuré.
 - Pas de rayons ni de taches de lumière au fond : seconde version. Aucune bulle, aucune goutte : retirées, Tom les trouvait « presque cartoon ».
 - L'œil n'est à cheval que pendant le passage de la vue de plongée. Réglage éteint, la caméra saute la surface de 13 cm.
-- **Vue de plongée, pas vérifié** : les corrections du troisième tour (eau qui coule sur l’œil, durée du flou, éblouissement jusqu’à la ligne), la mer, la netteté de la ligne après l’agrandissement de l’image, le coût (une passe de calcul, une copie de l’écran et seize lectures par pixel flou), un très grand ou un très petit corps.
-- **Vu en image, pas corrigé** : en sortant, les grains sous la ligne montrent leur semis de points (`water_motes.gd`, `SOWN_EDGE`) ; le reflet serré dans le ménisque crénelle par endroits devant les arbres.
+- **Vue de plongée, pas vérifié** : le reflet flou du ménisque, la mer, la netteté de la ligne après l’agrandissement de l’image, le coût (une passe de calcul, une copie de l’écran et seize lectures par pixel flou), un très grand ou un très petit corps.
+- **Vu en image, pas corrigé** : en sortant, les grains sous la ligne montrent leur semis de points (`water_motes.gd`, `SOWN_EDGE`).
 - **Dosage de l’œil, à rejuger sur image** : flou (`HAZE_WET`, `HAZE_DRY`), eau (`FILM`, `FILM_EDGE`), éblouissement (`GLARE`), en tête d’`open_dive.gd`.
 - **Sous l'eau, du côté mouillé, le passage garde le soleil du dehors** : sa baisse vient d'un coup, à peine, quand le moteur reprend le voile.
 - **Les prises d’images de la preuve** (`--dive=`, `cross`) gardent trois images avant et après le passage de l’œil, puis trois espacées ; l’approche et la fin du séchage n’y sont pas.

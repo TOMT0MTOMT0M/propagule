@@ -35,6 +35,9 @@ uniform float glare = 0.0;
 
 const int TAPS = 16;
 const float MAGNIFIED = 1.07; // l'eau derrière une vitre plate grossit d'un tiers ; ici, à peine
+// Flou de l'image dans le ménisque, en part de la hauteur d'écran, et tant de fois plus long dans le sens de l'eau.
+const float EDGE_BLUR = 0.007;
+const float EDGE_STRETCH = 4.0;
 
 // Mètres au-dessus de l'eau, là où le regard de ce pixel perce la vitre : négatif, il est mouillé.
 float dry_height(vec2 uv) {
@@ -68,6 +71,22 @@ vec3 softly(vec2 at, float wide, vec2 grid) {
 	for (int i = 0; i < TAPS; i++) {
 		float turn = float(i) * 2.39996;
 		vec2 off = vec2(cos(turn), sin(turn)) * sqrt((float(i) + 0.5) / float(TAPS)) * pixels * grid;
+		total += textureLod(screen, clamp(at + off, vec2(0.001), vec2(0.999)), level).rgb;
+	}
+	return total / float(TAPS);
+}
+
+// L'image vue dans le ménisque, toujours molle : serrée plus de deux fois, une seule lecture nette en saute des
+// lignes, et la cime des arbres devant le ciel s'y hachait en blocs. Un disque de lectures étiré le long de l'eau :
+// une tache sombre ou claire s'y fond dans ses voisines. `way` : vers le côté sec, en pixels.
+vec3 in_edge(vec2 at, vec2 way, vec2 grid) {
+	float pixels = max(EDGE_BLUR / max(grid.y, 1e-6), 2.0);
+	float level = log2(pixels * 0.5);
+	vec2 along = vec2(-way.y, way.x) * EDGE_STRETCH;
+	vec3 total = vec3(0.0);
+	for (int i = 0; i < TAPS; i++) {
+		float turn = float(i) * 2.39996;
+		vec2 off = (way * cos(turn) + along * sin(turn)) * sqrt((float(i) + 0.5) / float(TAPS)) * pixels * grid;
 		total += textureLod(screen, clamp(at + off, vec2(0.001), vec2(0.999)), level).rgb;
 	}
 	return total / float(TAPS);
@@ -113,11 +132,17 @@ void fragment() {
 	// 4. Le ménisque : le bord de l'eau grimpe un peu, et montre l'image retournée et serrée. Trois millimètres
 	// en moyenne, soit dix-sept pixels en 1080p ; il s'amincit de moitié par endroits.
 	float thick = 0.0070 * (1.0 + 0.36 * sin(uv.x * 7.0 + phase * 0.5) + 0.22 * sin(uv.x * 17.0 - phase * 0.8));
-	float band = smoothstep(-1.5 * thick, -0.9 * thick, apart) * (1.0 - smoothstep(0.55 * thick, 0.75 * thick, apart)) * line_share;
-	vec2 mirrored = uv - way * apart * 3.4 * vec2(1.0 / aspect, 1.0);
-	seen = mix(seen, mirrored, band);
+	// Ses deux bords fondent sur un pixel et demi au moins, même là où il est mince.
+	float under_soft = max(0.6 * thick, 2.0 * SCREEN_PIXEL_SIZE.y);
+	float over_soft = max(0.2 * thick, 1.5 * SCREEN_PIXEL_SIZE.y);
+	float band = smoothstep(-1.5 * thick, -1.5 * thick + under_soft, apart) * (1.0 - smoothstep(0.75 * thick - over_soft, 0.75 * thick, apart)) * line_share;
 
 	vec3 color = softly(seen, wide, SCREEN_PIXEL_SIZE);
+	// On mêle deux couleurs, jamais deux places de lecture : entre les deux, on balaierait l'image en trois pixels.
+	if (band > 0.0) {
+		vec2 mirrored = uv - way * apart * 3.4 * vec2(1.0 / aspect, 1.0);
+		color = mix(color, in_edge(mirrored, way, SCREEN_PIXEL_SIZE), band);
+	}
 	// L'iris encore grand ouvert : les clairs débordent, les sombres ne bougent pas. Jusqu'au bord de l'eau, sinon une
 	// bande sombre la suit.
 	color += color * color * glare * (1.0 - wet) * smoothstep(0.0, 0.012, apart);
@@ -125,8 +150,8 @@ void fragment() {
 	vec3 bead = mix(color, body_tint, 0.25) * mix(0.95, 0.66, sin(round_ * PI));
 	color = mix(color, bead, band);
 	// Le filet de lumière, côté ciel, et un plus faible au bas du bourrelet.
-	float top = (apart - 0.62 * thick) / (0.22 * thick);
-	float low = (apart + 1.15 * thick) / (0.28 * thick);
+	float top = (apart - 0.62 * thick) / max(0.22 * thick, SCREEN_PIXEL_SIZE.y);
+	float low = (apart + 1.15 * thick) / max(0.28 * thick, SCREEN_PIXEL_SIZE.y);
 	color = mix(color, rim_light, line_share * (0.60 * exp(-top * top) + 0.14 * exp(-low * low)));
 	COLOR = vec4(max(color, vec3(0.0)), 1.0);
 }
