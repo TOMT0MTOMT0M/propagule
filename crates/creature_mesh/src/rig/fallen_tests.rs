@@ -547,6 +547,187 @@ fn a_new_origin_carries_the_carcass() {
     }
 }
 
+/// Longueur d'une patte, de la hanche au bout du pied.
+fn leg_length(plan: &BodyPlan, leg: &super::Leg) -> f64 {
+    let free = leg.bones.iter().skip_while(|i| **i != leg.upper);
+    free.map(|i| plan.bones[*i].length).sum()
+}
+
+/// Ce que la patte doit contourner, et ce qu'elle mesure. Un peu au-dessus du seuil de `fallen.rs`.
+fn is_squat(plan: &BodyPlan) -> bool {
+    let round = plan.legs.iter().any(|leg| {
+        let trunk = &plan.bones[leg.trunk];
+        let aside = f64::from(plan.bones[leg.upper].head.x.abs());
+        trunk.radius_head.max(trunk.radius_tail) + aside > 0.80 * leg_length(plan, leg)
+    });
+    round && Bed::of(plan) == Bed::Flank
+}
+
+/// Un sol en pente vers +Z, qui ondule de `bump` mètres.
+#[derive(Clone, Copy, Debug)]
+struct Rough {
+    degrees: f32,
+    bump: f32,
+}
+
+impl Rough {
+    fn height(self, p: Vec3) -> f32 {
+        let wide = (4.3 * p.x + 0.7).sin() * (3.7 * p.z).cos();
+        let fine = (11.0 * p.x - 7.0 * p.z).sin();
+        self.bump * (wide + 0.35 * fine) - self.degrees.to_radians().tan() * p.z
+    }
+
+    /// La normale sous un corps de cette demi-longueur, autour de l'origine.
+    fn normal(self, reach: f32) -> Vec3 {
+        let slope = |way: Vec3| self.height(way * reach) - self.height(way * -reach);
+        Vec3::new(-slope(Vec3::X), 2.0 * reach, -slope(Vec3::Z)).normalize()
+    }
+}
+
+/// La chair comme le jeu la donne au pont : `_measure` de `godot/locomotion/flesh.gd`, lue sur la peau.
+fn measured(plan: &BodyPlan, skin: &[(Vec3, usize)]) -> Vec<Capsule> {
+    let mut spans = vec![[Vec::new(), Vec::new()]; plan.bones.len()];
+    for (point, i) in skin.iter().step_by(3) {
+        let bone = &plan.bones[*i];
+        let way = bone.tail - bone.head;
+        let t = (*point - bone.head).dot(way) / way.length_squared();
+        if (-0.1..=1.1).contains(&t) {
+            let gap = point.distance(bone.head + way * t.clamp(0.0, 1.0));
+            spans[*i][usize::from(t >= 0.5)].push(gap);
+        }
+    }
+    let bones = plan.bones.iter().zip(&mut spans);
+    bones
+        .map(|(bone, spans)| {
+            let mut ends = [bone.radius_head as f32, bone.radius_tail as f32];
+            for (end, span) in ends.iter_mut().zip(spans) {
+                if span.len() > 8 {
+                    span.sort_by(f32::total_cmp);
+                    *end = end.max(span[(span.len() as f64 * 0.93) as usize]);
+                }
+            }
+            Capsule {
+                thick: ends[0],
+                taper: ends[1] - ends[0],
+            }
+        })
+        .collect()
+}
+
+/// Un corps ramassé verse sur le dos où qu'il meure, et ses pieds restent hors de la vraie peau de son tronc : pas des
+/// bosses sans pied sous le ventre. Peau et chair comme dans le jeu, sols plats, bosselés et en pente.
+#[test]
+fn the_feet_of_a_squat_body_stay_out_of_its_trunk() {
+    // La graine du tatou revenu sur sa tranche dans le monde ouvert (espèce 51, pose 77). Un corps voisin, pas le
+    // même : le climat et les traits de ce monde-là manquent ici.
+    const MET: u64 = -7_362_585_748_396_890_372_i64 as u64;
+    let own = Reference::ORDINARY;
+    let (mut seen, mut hanging, mut poses) = (0, 0, 0);
+    let mut wrong = Vec::new();
+    let drawn = ["tatou", "wallower"]
+        .iter()
+        .flat_map(|b| (0..8).map(move |s| (*b, s, Habitat::Savanna)));
+    for (breed, seed, habitat) in drawn.chain([("tatou", MET, Habitat::Littoral)]) {
+        let climate = Climate::draw(habitat, &mut SplitMix64::new(seed));
+        let Some(species) = species_of(breed, seed, None, climate, 0, &own) else {
+            continue;
+        };
+        let skeleton = Skeleton::of(&species.recipe);
+        let plan = BodyPlan::read(&species.recipe, &skeleton).unwrap();
+        if !is_squat(&plan) {
+            continue;
+        }
+        seen += 1;
+        let lift = Vec3::Y * skeleton.ground_lift();
+        let mesh = build(&species.recipe, Quality::Preview).unwrap();
+        let skin: Vec<(Vec3, usize)> = (mesh.positions.iter().zip(&mesh.weights))
+            .map(|(p, w)| (*p + lift, usize::from(w.bones[0])))
+            .collect();
+        let touch = Touch::of(&plan, skin.iter().copied());
+        let flesh = measured(&plan, &skin);
+        let reach = 0.3 * super::fallen::span(&plan);
+        let grounds = [
+            (0.0, 0.0, 0.0),
+            (0.0, 0.025, 0.7),
+            (5.0, 0.025, 1.57),
+            (10.0, 0.015, -1.57),
+            (15.0, 0.025, 0.0),
+            (15.0, 0.025, 3.1),
+        ];
+        let places = grounds.iter().flat_map(|ground| {
+            [-1.0, 1.0]
+                .into_iter()
+                .flat_map(move |side| [seed, 77].map(|luck| (*ground, side, luck)))
+        });
+        for ((degrees, bump, heading), side, luck) in places {
+            let ground = Rough { degrees, bump };
+            let rest = Rest {
+                at: Vec3::Y * ground.height(Vec3::ZERO),
+                heading,
+                side,
+                seed: luck,
+            };
+            let cast = &mut |from: Vec3, _: Vec3| {
+                Some((Vec3::new(from.x, ground.height(from), from.z), Vec3::Y))
+            };
+            let laid = lay(&plan, &flesh, &touch, &rest, cast);
+            poses += 1;
+            hanging += laid.loose;
+            let mut say = |what: String| {
+                wrong.push(format!(
+                    "{breed} {seed} {ground:?} heading {heading} side {side} luck {luck}: {what}"
+                ));
+            };
+            let up = ground.normal(reach);
+            let back = angle_between(laid.turned[plan.trunk[0]].y_axis, up).to_degrees();
+            if back < 105.0 {
+                say(format!("back at {back:.0} degrees"));
+            }
+            // À plat, chaque patte s'appuie ; sur un sol bosselé, une du dessus peut pendre contre le ventre.
+            if degrees == 0.0 && bump == 0.0 && luck == seed && laid.loose > 0 {
+                say(format!("{} limbs hang", laid.loose));
+            }
+            // La peau du tronc, posée, et sa normale.
+            let trunk: Vec<(Vec3, Vec3)> = (skin.iter().zip(&mesh.normals))
+                .filter(|((_, bone), _)| plan.trunk.contains(bone))
+                .map(|((p, bone), normal)| {
+                    let turned = laid.turned[*bone];
+                    let at = laid.pose[*bone].origin + turned * (*p - plan.bones[*bone].head);
+                    (at, turned * *normal)
+                })
+                .collect();
+            for leg in &plan.legs {
+                let bone = &plan.bones[leg.paw];
+                for t in [0.5, 1.0] {
+                    let along = laid.turned[leg.paw] * (bone.tail - bone.head);
+                    let foot = laid.pose[leg.paw].origin + along * t;
+                    let near = trunk.iter().min_by(|a, b| {
+                        let far = |place: Vec3| place.distance_squared(foot);
+                        far(a.0).total_cmp(&far(b.0))
+                    });
+                    let (at, normal) = near.expect("a trunk has skin");
+                    let out = (foot - *at).dot(*normal);
+                    if out <= 0.0 {
+                        let above = leg.side * side > 0.0;
+                        let which = if above { "upper" } else { "lower" };
+                        say(format!(
+                            "{which} foot {} is {:.0} mm in, at {t}",
+                            leg.paw,
+                            -1_000.0 * out
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    println!(
+        "FALLEN: feet of {seen} squat bodies, {poses} poses, {hanging} limbs hang, {} faults",
+        wrong.len()
+    );
+    assert!(seen >= 4, "only {seen} squat bodies");
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 /// Un petit corps rond à pattes courtes est mort, pas accroupi : le dos n'est plus en l'air, la tête repose, les
 /// pattes du dessous sont au sol et celles du dessus tombent en travers.
 #[test]
@@ -563,17 +744,7 @@ fn a_squat_body_rolls_off_its_edge() {
             continue;
         };
         let plan = BodyPlan::read(&species.recipe, &Skeleton::of(&species.recipe)).unwrap();
-        // Ce que la patte doit contourner, et ce qu'elle mesure. Un peu au-dessus du seuil de `fallen.rs`.
-        let long = |leg: &super::Leg| -> f64 {
-            let free = leg.bones.iter().skip_while(|i| **i != leg.upper);
-            free.map(|i| plan.bones[*i].length).sum()
-        };
-        let round = plan.legs.iter().any(|leg| {
-            let trunk = &plan.bones[leg.trunk];
-            let aside = f64::from(plan.bones[leg.upper].head.x.abs());
-            trunk.radius_head.max(trunk.radius_tail) + aside > 0.80 * long(leg)
-        });
-        if !round || Bed::of(&plan) != Bed::Flank {
+        if !is_squat(&plan) {
             continue;
         }
         seen += 1;
@@ -610,7 +781,7 @@ fn a_squat_body_rolls_off_its_edge() {
                     ));
                 }
                 for leg in plan.legs.iter().filter(|leg| leg.side * side < 0.0) {
-                    let foot = f64::from(gap(leg.paw, 1.0)) / long(leg);
+                    let foot = f64::from(gap(leg.paw, 1.0)) / leg_length(&plan, leg);
                     if foot > 0.15 {
                         say(format!("a lower foot is {foot:.2} leg up"));
                     }

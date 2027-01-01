@@ -56,6 +56,10 @@
 	float shield = 0.0;
 	float shield_seam = 0.0;
 	float shield_tone = 0.0;
+	float nude = 0.0; // peau nue d'un tatou : ventre, aines, haut des pattes
+	float nude_low = 1.0; // 0 au bord de la coque, 1 sous le ventre
+	float nude_groin = 0.0; // aines et aisselles
+	float nude_wart = 0.0;
 	if (armour > 0) {
 		float width = armour == 1 ? dome.w : dome.w * 1.5;
 		float ends = smoothstep(hull.x - width, hull.x, rest.z) * (1.0 - smoothstep(hull.y, hull.y + width, rest.z));
@@ -103,6 +107,40 @@
 			shield_tone = max(shield_tone, ring * 0.3 * behind * path.z);
 		}
 		crease += shield_seam * 0.8;
+		if (bare_row > 0.0) {
+			nude = (1.0 - max(scaly, behind)) * (1.0 - shield);
+		}
+		if (nude > 0.0) {
+			nude_low = smoothstep(hull.w, hull.w + 0.70, turn);
+			nude_groin = 4.0 * path.z * path.w;
+			float on_trunk = smoothstep(0.35, 0.75, path.z);
+			// Des plis mous en travers du corps, plus serrés aux aines et aux aisselles.
+			vec3 stretch = vec3(0.45, 0.45, 1.5) / (bare_row * 3.2);
+			vec4 sag = noise_d(rest * stretch + slow.x * 0.6 + 53.0);
+			float fold_line = exp(-sag.x * sag.x * 90.0);
+			float fold_on = (0.35 + 0.65 * smoothstep(-0.20, 0.25, slow.x) + 0.9 * nude_groin)
+					* nude * cell_fade(px, bare_row * 0.6);
+			grad += 180.0 * sag.x * fold_line * sag.yzw * stretch * bare_row * 0.08 * fold_on;
+			crease += fold_line * 0.26 * fold_on;
+			// Un pli court au milieu du ventre, rompu par endroits.
+			float aside = rest.x / (bare_row * 0.45);
+			float seam_on = gauss(aside) * smoothstep(2.5, 3.0, turn) * on_trunk * smoothstep(-0.20, 0.20, mid.x + slow.x)
+					* nude * cell_fade(px, bare_row * 0.5);
+			grad.x += 0.53 * aside * seam_on;
+			crease += 0.28 * seam_on;
+			float wart_on = nude * on_trunk * cell_fade(px, bare_row * 0.24);
+			if (wart_on > 0.0) {
+				// Le tour du ventre, déroulé depuis son milieu.
+				float around = (PI - turn) * sign(rest.x) * dome.x;
+				vec2 place = vec2(around, rest.z) / bare_row + vec2(mid.x * 0.15, slow.x * 0.9);
+				vec4 told = bare_warts(place, 0.34 + 0.9 * max(broad.x - mid.x * 0.4, 0.0));
+				vec3 tour = normalize(vec3(hull.z - rest.y, rest.x, 0.0) + vec3(1e-6));
+				grad += (tour * told.x + vec3(0.0, 0.0, told.y)) * wart_on;
+				crease += told.w * 0.22 * wart_on;
+				nude_wart = told.z * wart_on;
+			}
+			lost += 0.05 * (nude * on_trunk - wart_on);
+		}
 	}
 
 	// 2. Plaques ou écailles.
@@ -320,6 +358,9 @@
 	float mark = smoothstep(mark_level - mark_soft, mark_level + mark_soft, pat);
 	float edge_rim = gauss((pat - mark_level + mark_soft * 1.6) / (mark_soft * 1.8 + 0.03));
 	float belly = 1.0 - smoothstep(belly_level - belly_soft, belly_level + belly_soft, dor);
+	if (bare_row > 0.0) {
+		belly *= 1.0 - shield; // la coque garde sa couleur jusqu'à son bord
+	}
 	vec3 col = color_base * (1.0 + broad.x * mottle * 1.4 + mid.x * mottle);
 	col = mix(col, color_edge, edge_rim * edge_amount * (1.0 - belly));
 	col = mix(col, color_mark * (1.0 + slow.x * mottle), mark * mark_amount * (1.0 - belly * 0.75));
@@ -357,6 +398,17 @@
 		col *= mix(1.0, 0.80, shield);
 		col *= 1.0 + shield_tone * 0.30;
 		col = mix(col, color_edge, shield_seam * 0.45);
+		if (nude > 0.0) {
+			// Grisâtre ici, jaunâtre là, plus foncée vers la coque et dans les aines ; la verrue, plus rose.
+			vec4 blot = noise_d(rest / (bare_row * 6.5) + 23.0);
+			float ashen = smoothstep(0.02, 0.30, blot.x + mid.x * 0.25);
+			float sallow = smoothstep(0.02, 0.30, slow.x * 0.3 - blot.x);
+			vec3 bare_col = mix(col, dot(col, vec3(0.25, 0.65, 0.10)) * vec3(0.88, 0.84, 0.82), ashen * 0.55);
+			bare_col *= mix(vec3(1.0), vec3(1.06, 0.98, 0.74), sallow * 0.7);
+			bare_col *= mix(0.56, 1.0, nude_low) * (1.0 - 0.22 * nude_groin);
+			bare_col *= mix(vec3(1.0), vec3(1.14, 0.93, 0.84), nude_wart * 0.8);
+			col = mix(col, bare_col, nude);
+		}
 	}
 	if (cuticle > 0.0) {
 		// Le dos plus sombre que les flancs, le bord arrière plus sombre que le milieu de la plaque.

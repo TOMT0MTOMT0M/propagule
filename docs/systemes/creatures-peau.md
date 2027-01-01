@@ -267,6 +267,17 @@ Défauts connus au 27/12 (quatre prises au studio, `R4-cuticule-4.jpg` ; pas vu 
 | `dome` | demi-largeur, hauteur sur l'axe, écailles sur un tour (54), longueur d'une rangée ou largeur d'un joint |
 | `bands` | début et fin des bandes, leur nombre, relief en mètres |
 | `naked` | nuque, hauteur où la patte s'écaille, longueur d'un anneau de queue |
+| `bare_row` | ventre nu du tatou : écart de deux rangées de verrues, en mètres ; 0 : rien (tortue, toutes les autres) |
+
+**Ventre du tatou** (01/01/2027, **vu en jeu** de jour, sur une bête morte de 25 kg : teinte, plis et plages réussis ; verrues réduites et coque corrigée depuis, pas encore revues). Il était blanc et lisse pour deux raisons : la robe donne au dessous la teinte du dos éclaircie, à demi-saturation, donc un gris-bleu clair ; et la peau nue n'avait ni pli, ni verrue, les écailles s'y éteignant. Maintenant, vivant comme mort :
+
+- **Teinte** : `BARE_BELLY`, rosée et un peu jaune, où la robe n'entre que pour `BELLY_OF_COAT` (`skin_presets.gd`) ; des plages grisâtres et jaunâtres, plus foncée vers la coque et aux aines (`skin_pixel.gdshaderinc`, `bare_col`).
+- **Relief** (`bare_warts`, `skin_body.gdshaderinc`) : verrues en rangées travers mal tenues, de tailles et d'écarts inégaux, un tiers ou plus manquent ; plis mous en travers, plus serrés aux aines et aux aisselles ; un pli rompu au milieu. Essayé et retiré : trois poils pâles par verrue, qui se lisaient comme des griffures en pattes d'oie.
+- **Coque** : la teinte du ventre s'arrête à son bord (`belly` annulé sous `shield`).
+- **Distance** : les verrues se lisent de près, les plis et les plages à 8 m ; chacun s'éteint avant le pixel.
+- **Régler** : `BARE_ROW` (`cuticle.gd`, part de la demi-largeur du tronc) grossit ou resserre tout le dessin.
+- **La tortue n'est pas touchée** : elle gît sur le ventre, et il lui faut un plastron à écussons, pas une peau molle.
+- Lu : [Animal Diversity Web](https://animaldiversity.org/accounts/Dasypus_novemcinctus) (dessous sans cuirasse, plus pâle, un peu jaune) et [Missouri](https://mdc.mo.gov/discover-nature/field-guide/nine-banded-armadillo) (poils sur la peau molle du dessous). Les verrues en rangées viennent de la demande, aucune source lue ne les décrit. Coût non mesuré : deux bruits par pixel de peau nue, et un tirage de verrue de près.
 
 Vu au studio le 27/12 : deux tatous, deux tortues, de profil, de dos et au pas ; pas encore en jeu. Reste : la rangée du bord de la tortue s'interrompt sur les cuisses, son cou et ses pattes sont trop longs pour une tortue (à reprendre au lot des bâtis), le tatou garde la teinte tirée, parfois verte, et l'un des deux (graine 3) a des pointes à la croupe (à reprendre au lot des bâtis).
 

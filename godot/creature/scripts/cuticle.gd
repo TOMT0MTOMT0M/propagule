@@ -22,6 +22,8 @@ const SEAM_MOST := 0.035
 const BACK := -1.0
 const TAIL := 1.0
 const LIMB := 0.0
+## Écart de deux rangées de verrues sur le ventre nu d'un tatou, en part de la demi-largeur du tronc.
+const BARE_ROW := 0.17
 
 
 ## Réglages du shader. `shell` : par os, x arceaux, y et z une coupure à son début et à sa fin (0 ou 1),
@@ -146,6 +148,7 @@ static func shields(plan: RefCounted, kind: int, drawn: float) -> Dictionary:
 		var half := minf(0.09 * count, 0.62) * 0.5
 		var start := hips + (0.48 - half) * span
 		out["bands"] = Vector4(start, start + 2.0 * half * span, count, wide * 0.05)
+		out["bare_row"] = wide * BARE_ROW
 	else:
 		# Les flancs portent la largeur.
 		for bone: RefCounted in plan.bones:

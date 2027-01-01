@@ -77,6 +77,7 @@ uniform vec4 hull; // au repos : avancée de l'arrière et de l'avant de la coqu
 uniform vec4 dome; // demi-largeur, hauteur au-dessus de l'axe, écailles sur un tour, longueur d'une rangée
 uniform vec4 bands; // avancée où commencent et finissent les bandes, leur nombre, relief
 uniform vec4 naked; // avancée de la nuque, abscisse où la patte s'écaille, anneau de queue
+uniform float bare_row = 0.0; // ventre nu d'un tatou : écart de deux rangées de verrues, en mètres ; 0 : rien
 
 group_uniforms coat; // pelage (`fur.gd`) ; à zéro, rien ne change
 uniform float fur = 0.0; // 1 : du poil couché à la place des écailles et du grain
@@ -239,6 +240,27 @@ vec3 armour_at(vec3 p, float px) {
 	float line = max(wide * 0.8, px * 1.5);
 	float seam = (1.0 - smoothstep(line * 0.19, line, d)) * wide * 0.8 / line;
 	return vec3(bands.w * (plate + 0.035 * rings + 0.6 * heart), seam, heart);
+}
+
+// Les verrues d'un ventre nu, en rangées travers mal tenues. `at` : place en travers et le long du corps, en écarts
+// de rangée ; `rare` : part des verrues qui manquent ici. Rend la pente (xy), la bosse, son pied.
+vec4 bare_warts(vec2 at, float rare) {
+	const float SPREAD = 1.25; // écart moyen de deux verrues d'une rangée
+	float own = floor(at.y);
+	float across = at.x / SPREAD + hash3(ivec3(int(own), 7, 29)).x;
+	float slot = floor(across);
+	vec3 h = hash3(ivec3(int(own), int(slot), 31));
+	if (h.z < rare) {
+		return vec4(0.0);
+	}
+	vec3 form = hash3(ivec3(int(own), int(slot), 37));
+	vec2 q = vec2((across - slot - 0.5 - (h.x - 0.5) * 0.5) * SPREAD, at.y - own - 0.5 - (h.y - 0.5) * 0.4);
+	// Jamais tout à fait rondes : serrées dans un sens, de biais.
+	q = vec2(q.x * mix(0.9, 1.35, form.y), q.y + q.x * (form.z - 0.5) * 0.7);
+	float radius = mix(0.08, 0.19, form.x);
+	float u = length(q) / radius;
+	float bell = max(1.0 - u * u, 0.0);
+	return vec4(-0.9 * bell * q / radius, bell, smoothstep(0.6, 1.0, u) * (1.0 - smoothstep(1.0, 1.5, u)));
 }
 
 vec3 turn_about(vec3 v, vec3 axis, float angle) {
