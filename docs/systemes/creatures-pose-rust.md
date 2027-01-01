@@ -338,7 +338,7 @@ Le pont pose le joueur (`open_world.gd`) et les bêtes (`open_herds.gd`). Avant,
 godot --headless --path godot --script res://world/pose_bridge_proof.gd     # tous ; -- --only=0,3 pour deux corps
 ```
 
-Sept corps d'essai portés comme le joueur, cinq comme une bête ; arrêt, pas, course en courbe, freinage, saut et vol, repos, menace, nage, flottaison. Les cinq bêtes et un corps du joueur sont comparés aussi en montée et en descente de 14 %. Aucune pose n'est enregistrée : les deux calculs se comparent dans le même état du code. Un numéro inconnu, un acte ou un essai qui ne va pas au bout (erreur de script comprise) refusent.
+Sept corps d'essai portés comme le joueur, cinq comme une bête ; arrêt, pas, course en courbe, freinage, saut et vol, repos, menace, nage, flottaison. Les cinq bêtes et trois corps du joueur sont comparés aussi en montée et en descente de 14 %, petit trot compris. Là, chaque corps dit quelle marche il a prise (décision 325) : redressée pour les bêtes 0 et 3, celle d'avant pour tous les autres, sinon l'essai refuse ; et le corps 0 porté comme le joueur doit trotter plus bas que le même porté comme une bête. Aucune pose n'est enregistrée : les deux calculs se comparent dans le même état du code. Un numéro inconnu, un acte ou un essai qui ne va pas au bout (erreur de script comprise) refusent.
 
 | Ce qui est comparé, à chaque image, au pire de chaque acte | Admis | Relevé du 27/12 |
 |---|---|---|

@@ -297,6 +297,7 @@ func _raise() -> bool:
 	seed(11)
 	_beast = Creature.new()
 	_beast.species_seed = int(entry["seed"])
+	_beast.stands_tall = entry.get("stands_tall", false)
 	if not _beast.grow(recipe, look):
 		_fail("recette refusée")
 		return false

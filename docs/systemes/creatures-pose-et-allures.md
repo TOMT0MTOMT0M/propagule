@@ -128,7 +128,7 @@ Contrôle large : les 104 espèces des graines 1 et 2, quatre allures, à plat, 
 | Espèce de la faune incarnée par le menu de débogage | celle d'avant : elle est alors le joueur |
 | Mort | aucune : il ne marche plus |
 
-Pour l'ouvrir au joueur et à tous : mettre `stands_tall` à vrai dans `creature.gd`, et rien d'autre.
+Pour l'ouvrir au joueur, aux autres joueurs et à l'éditeur : mettre `stands_tall` à vrai dans `creature.gd`. Le bestiaire pose le sien (`_tall` de `sheet_stage.gd`) : l'y changer aussi.
 
 **Quel bâti** : une seule liste, `UPRIGHT` (`fauna/breeds.rs`), lue par `fauna::stands_tall`. Un bâti neuf garde la loi d'avant, et un essai oblige à le ranger. C'est un choix d'allure, à juger sur image, pas une loi de la nature : un tatou, lui, marche plutôt droit.
 
@@ -144,34 +144,35 @@ Pour l'ouvrir au joueur et à tous : mettre `stands_tall` à vrai dans `creature
 | `badger`, `burrower`, `delver`, `tatou` | d'avant | choix pour les fouisseurs, pas une règle : le tatou marche plutôt droit |
 | `bulwark`, `wallower`, `tortoise` | d'avant | pattes en colonne, qui ont leur loi |
 | `hulk`, `prowler`, `hound` | d'avant | ils presseraient le pas de plus de 10 % à plat, au petit trot, sur leur pire corps : 11,6, 10,3 et 15,1 % (mesuré). Dix pour cent est une règle, pas une moyenne |
-| `springer`, `rooter` | d'avant | même raison, calculée sur des corps extrêmes ; sur les 15 corps mesurés, ils restent dessous |
+| `springer` | d'avant | 10,2 % au trot du jeu sur son pire corps (mesuré) |
+| `rooter` | d'avant | par choix : sa mesure, 6,8 %, ne l'impose pas |
 | `hellbender`, `monitor`, `newt`, deux pattes, arthropodes | sans objet | la loi redressée ne les atteint pas |
 
-**Cadence à plat**, en foulées par seconde, loi d'avant puis redressée. Mesuré le 1/01/2027, moyenne des corps tirés ; `an_upright_breed_does_not_hurry_on_the_flat` refuse plus de 10 % sur le pire corps. En broutant (Froude 0,095), rien ne change.
+**Cadence à plat**, en foulées par seconde, loi d'avant puis redressée. Mesuré le 1/01/2027 : moyenne des corps tirés, le plus léger compris ; « pire corps » aux trois allures de trot, 0,48, 0,50 (celle du jeu) et 0,53 de Froude. `an_upright_breed_does_not_hurry_on_the_flat` y refuse plus de 10 %. En broutant (Froude 0,095), rien ne change.
 
-| Bâti redressé | Corps | Pas (Froude 0,2) | Petit trot (Froude 0,53) | Pire corps au petit trot |
+| Bâti redressé | Corps | Pas (Froude 0,2) | Petit trot (Froude 0,50) | Pire corps au petit trot |
 |---|---|---|---|---|
-| `courser` | 12 | 1,32 puis 1,32 | 1,60 puis 1,69 | +9,5 % |
-| `camelid` | 15 | 1,29 puis 1,29 | 1,57 puis 1,63 | +6,6 % |
-| `browser` | 15 | 1,31 puis 1,31 | 1,60 puis 1,68 | +8,6 % |
-| `sloper` | 15 | 1,28 puis 1,28 | 1,56 puis 1,66 | +9,0 % |
-| `grazer` | 15 | 1,31 puis 1,31 | 1,59 puis 1,62 | +6,1 % |
-| `duiker` | 15 | 1,48 puis 1,48 | 1,80 puis 1,91 | +7,8 % |
-| `bruin` | 15 | 1,64 puis 1,64 | 1,99 puis 1,99 | +0,0 % |
+| `courser` | 13 | 1,34 puis 1,34 | 1,61 puis 1,71 | +10,5 % |
+| `camelid` | 16 | 1,31 puis 1,31 | 1,58 puis 1,65 | +7,5 % |
+| `browser` | 16 | 1,34 puis 1,34 | 1,61 puis 1,70 | +9,5 % |
+| `sloper` | 16 | 1,30 puis 1,30 | 1,56 puis 1,68 | +10,0 % |
+| `grazer` | 16 | 1,33 puis 1,33 | 1,60 puis 1,64 | +7,0 % |
+| `duiker` | 16 | 1,51 puis 1,51 | 1,82 puis 1,95 | +8,7 % |
+| `bruin` | 16 | 1,67 puis 1,67 | 2,00 puis 2,00 | +0,4 % | 
 
 Et ceux qu'on a laissés à la loi d'avant, s'ils se redressaient :
 
 | Bâti | Corps | Pas | Petit trot | Pire corps au petit trot |
 |---|---|---|---|---|
-| `hulk` | 12 | 1,31 puis 1,34 | 1,59 puis 1,65 | +11,6 % |
-| `prowler` | 18 | 1,49 puis 1,49 | 1,81 puis 1,93 | +10,3 % |
-| `hound` | 15 | 1,49 puis 1,51 | 1,81 puis 2,02 | +15,1 % |
-| `springer` | 15 | 1,75 puis 1,79 | 2,12 puis 2,16 | +5,9 % |
-| `rooter` | 15 | 1,58 puis 1,61 | 1,92 puis 1,92 | +2,7 % |
+| `hulk` | 13 | 1,32 puis 1,35 | 1,59 puis 1,68 | +14,1 % |
+| `prowler` | 19 | 1,52 puis 1,52 | 1,83 puis 1,97 | +11,3 % |
+| `hound` | 16 | 1,52 puis 1,54 | 1,83 puis 2,06 | +16,1 % |
+| `springer` | 16 | 1,78 puis 1,82 | 2,14 puis 2,21 | +10,2 % |
+| `rooter` | 16 | 1,60 puis 1,64 | 1,92 puis 1,94 | +6,8 % | 
 
-Sur 14 %, `camelid`, `courser` et `sloper` prennent 19 à 23 % de cadence au pas, 10 à 26 % au petit trot (mesuré) : c'est la foulée qui raccourcit.
+**La borne de 10 % ne vaut qu'à plat.** En pente, la foulée raccourcit et la cadence monte bien plus : sur 14 %, 21 à 25 % au pas et 5 à 17 % au petit trot chez `camelid`, `courser`, `sloper` et `grazer` (mesuré) ; 22 % pour S31, 808 kg, à 2,7 m/s en monde ouvert (1,06 puis 1,29 foulée par seconde, filmé). Le repère en pente est un autre : la cadence du passage au galop, `4,19·M^-0,15`, soit 1,53 pour S31. `a_walking_beast_does_not_crouch` demande de rester dessous, et rien de plus serré.
 
-**Limite** : la pente se lit dans le sens de la marche. Une bête qui broute et tourne sur un versant voit donc sa hanche monter et descendre, de 1,7 cm, contre 3,5 avec la loi d'avant (mesuré). `a_grazing_beast_does_not_bob_on_a_slope` imprime ce mouvement avant et après (`GRAZE:`).
+**Limite** : la pente se lit dans le sens de la marche. Une bête qui broute et tourne sur un versant voit donc sa hanche monter et descendre, de 4 % de sa hauteur, contre 8 avec la loi d'avant (mesuré sur un `courser` et un `sloper`, moins de 2 cm contre 3,4). `a_grazing_beast_does_not_bob_on_a_slope` imprime ce mouvement avant et après (`GRAZE:`).
 
 **Au pas et au trot en pente, corps redressé** (décision 325, 01/01/2027). Calculé avec les formules du code, pas essayé : hanche en part de la hauteur debout ; puis foulées par seconde.
 
@@ -180,21 +181,33 @@ Sur 14 %, `camelid`, `courser` et `sloper` prennent 19 à 23 % de cadence au pas
 | S03, 86 kg | 0,80 m/s | 0,97 → 0,97 ; 1,02 → 1,02 | 0,95 → 0,95 ; 1,02 → 1,02 | 0,92 → 0,93 ; 1,02 → 1,07 |
 | S03, 86 kg | 1,90 m/s | 0,91 → 0,93 ; 1,45 → 1,49 | 0,88 → 0,93 ; 1,45 → 1,70 | 0,86 → 0,91 ; 1,47 → 1,76 |
 
-**Bassin au plus bas sur 14 %**, en part de la hauteur debout, loi d'avant puis redressée. Mesuré sur le plus petit corps de chaque bâti, pas sur S03, S31 ni S37 eux-mêmes ; le pire des deux sens :
+**Bassin au plus bas sur 14 %, au petit trot (Froude 0,53)**, en part de la hauteur debout. Mesuré sur le plus léger des corps tirés de chaque bâti, le pire des deux sens :
 
-| Bâti | Petit trot, avant | Petit trot, redressé |
+| Bâti | Loi d'avant | Redressé |
 |---|---|---|
-| `camelid` | 0,838 | 0,885 |
-| `courser` | 0,839 | 0,895 |
-| `sloper` | 0,833 | 0,862 |
+| `camelid` | 0,838 | 0,864 |
+| `courser` | 0,838 | 0,886 |
+| `sloper` | 0,832 | 0,865 |
+| `browser` | 0,834 | 0,876 |
+| `grazer` | 0,833 | 0,857 |
+| `duiker` | 0,839 | 0,870 |
+| `bruin` | 0,836 | 0,836 |
 
-**Le gain d'un `sloper`, donc de S31, au petit trot en pente est petit** : 2 à 3 points de bassin. Il cède pour que sa cadence reste tranquille. L'essai demande au moins 0,91 en broutant et au pas, 0,855 au petit trot ; la loi d'avant tombe au pas et au petit trot, dans les deux sens de la pente. En broutant, elle peut passer : là, rien ne garde le gain.
+`a_walking_beast_does_not_crouch` juge `camelid`, `courser`, `sloper` et `grazer` : au moins 0,91 en broutant et au pas, 0,855 au petit trot. La loi d'avant y tombe au pas et au petit trot, dans les deux sens de la pente ; en broutant, elle peut passer : là, rien ne garde le gain. Les trois autres bâtis sont imprimés (`ALSO:`), pas jugés.
+
+- **Le gain est petit au petit trot en pente**, 2 à 5 points : le bassin cède pour que la cadence reste tranquille. Chez `sloper`, le genou neuf (décision 326) en mange 3 : avec l'ancien, il serait à 0,891 (mesuré sur un corps voisin).
+- **`bruin` n'y gagne rien** : sa cadence d'avant est déjà au plafond de la loi.
+- **Vu en jeu** : S31 au petit trot en montée, avant et après, filmée par `dir-monde` (`out/essaim/dir-monde/betes-milieu/avant-apres/`) : genou à mi-appui de 79 à 105°, bassin de 0,890 à 0,933, pieds sans glissement.
+
+**Vitesses et sauts des bêtes à sabots** : ce que le genou de la décision 326 leur coûte y est chiffré. Lus sur les corps, pas encore joués.
 
 Limites connues :
 
 - **Cadence en fuite au-dessus de la loi de plus de 15 %** : 30 espèces sur 104 (102 avant). Leurs pattes sont trop courtes pour leur vitesse de pointe : corps 45 (+27 %, accepté), tatous, tortues (+74 %), belettes, blaireau, loutres. Monitors et tritons ont les pattes étalées et gardent leur loi (plus de deux fois la cadence).
 - Au poser, patte presque tendue, la cuisse dépasse encore sa borne : l'abaisser plus ferait manquer l'appui (au pire 12° au pas, 17° au trot, 29° en fuite sur les corps du test, genou sous la hanche).
 - **Genou à l'appui** chez les pattes à sabot : la pose ne change pas les os, il ne s'ouvre donc guère plus que debout. Le gabarit `HOOF_HIND` est passé de 101 à 115° (décision 326). Genou le plus fermé, pied posé, à plat, de l'ancien au nouveau gabarit, mesuré sur `camelid`, `courser` et `sloper` : 90 à 92 → 102 à 103° en broutant, 82 à 88 → 92 à 94° au pas, 82 à 83 → 85 à 92° au petit trot. L'essai lit chaque patte arrière et demande au moins 97, 90 et 84° : l'ancien genou y tombe partout. Au petit trot, `sloper` n'a que 0,8° de marge. Au plus, 109, 103 et 100° : au-delà, la patte marcherait raide. Le bison (`HEAVY_HOOF_HIND`) n'a pas été revu.
+- **À la prise de charge, le genou se ferme encore à 75°** (71 avant ; S31 au petit trot en montée, filmé). Laissé tel quel. Si Tom le voit : d'abord la hauteur (`WALKING`, puis `UNHURRIED`), qui ouvre le genou partout mais presse le pas ; sinon l'inclinaison du canon à la pose (`ankle` de `legs.rs` et son double dans `rig.gd`), car le jarret y est presque sous la hanche quand le sabot est devant. Cause probable, pas mesurée.
+- **Patte avant levée de S31** : au petit trot, le bras monte presque à l'horizontale, comme un cheval de parade. C'était déjà là avant la marche redressée (vu sur le même film, avant et après). Pas corrigé.
 - **Trois paires de pattes et plus : inchangées**, donc non corrigées. Un petit corps tiré à six pattes (3 kg) marche hanche à 60 % de sa hauteur, genou au-dessus de la hanche.
 - Un renflement reste au genou du corps 45, au pas.
 - Dalle et chapelet : mêmes mesures qu'avant, à plat et en pente. Leurs poses avaient été comparées au bit près sur la première version, pas sur celle-ci.

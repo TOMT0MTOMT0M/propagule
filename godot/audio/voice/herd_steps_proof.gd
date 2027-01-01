@@ -3,7 +3,8 @@ extends SceneTree
 ## `herd_steps_measure.py`, qui mélange et mesure.
 ##   --headless --fixed-fps 60 -- --mode=record --beasts=<x.json> --out=<contacts.json>
 ##       de vrais `Creature` marchent et fuient sur un sol plat : leurs `rig.footfall`, notés ;
-##       refuse si une bête n'est pas posée par le pont (`BodyRig`)
+##       refuse si une bête n'est pas posée par le pont (`BodyRig`), ou si sa fiche ne dit pas sa
+##       marche (`stands_tall`, celle de `species.json`)
 ##   --headless -- --mode=measure --contacts=<contacts.json> --out=<dossier> [--only=a,b]
 ##   --headless -- --mode=extract --contacts=<contacts.json> --out=<dossier>
 ##   --headless -- --mode=player --out=<x.txt>
@@ -112,6 +113,10 @@ func _record() -> void:
 	for take: String in TAKES:
 		var spec: Array = TAKES[take]
 		var entry: Dictionary = beasts[spec[0]]
+		if not entry.has("stands_tall"):
+			print("STEPS-RECORD: FAIL %s, no stands_tall for %s" % [take, spec[0]])
+			quit(1)
+			return
 		out[take] = await _run_herd(take, entry, spec)
 		if out[take].is_empty():
 			print("STEPS-RECORD: FAIL %s, nothing written" % take)
@@ -131,6 +136,7 @@ func _run_herd(take: String, entry: Dictionary, spec: Array) -> Dictionary:
 	for i: int in spec[1]:
 		var body := Creature.new()
 		body.species_seed = String(entry["seed"]).to_int()
+		body.stands_tall = entry["stands_tall"]
 		if not body.grow(String(entry["recipe"]).hex_decode(), Looks.walker(0)):
 			printerr("herd_steps_proof: recipe refused")
 			quit(1)

@@ -82,7 +82,8 @@ var parched := 0.0
 var species_seed: int = 0
 var individual_seed: int = 0
 ## Marche redressée au pas et au trot (décision 325), à poser avant `setup`. La faune seule la prend
-## (`open_herds.gd`). Le mettre à vrai ici l'ouvre à tous, joueur, autres joueurs et éditeur compris.
+## (`open_herds.gd`). Le mettre à vrai ici l'ouvre au joueur, aux autres joueurs et à l'éditeur ; le
+## bestiaire (`_tall` de `sheet_stage.gd`) pose le sien.
 var stands_tall := false
 
 ## Vent dans le monde, en m/s, senti par les voiles. Sans météo dans la scène, à donner soi-même.

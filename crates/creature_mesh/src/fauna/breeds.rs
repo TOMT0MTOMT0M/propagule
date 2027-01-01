@@ -2305,8 +2305,8 @@ pub(super) const BREEDS: &[Breed] = &[
 /// Bâtis qui marchent redressés (décision 325) : le seul endroit qui le dise. Les autres gardent la loi d'avant.
 /// C'est un choix d'allure, à juger sur image, pas une loi de la nature : un tatou, lui, marche plutôt droit.
 /// Gardés comme avant : le félin `stalker`, les longs `otter` et `weasel`, les fouisseurs `badger`, `burrower`, `delver`
-/// et `tatou` ; les colonnes `bulwark`, `wallower` et `tortoise`, qui ont leur loi ; et ceux qui presseraient le pas de
-/// plus de 10 % à plat : `hulk` (11,6 %), `prowler` (10,3 %) et `hound` (15,1 %), mesurés, `springer` et `rooter`, calculés.
+/// et `tatou` ; les colonnes `bulwark`, `wallower` et `tortoise`, qui ont leur loi ; ceux qui presseraient le pas de plus
+/// de 10 % à plat : `hulk`, `prowler`, `hound` et `springer` (chiffres dans la page des allures) ; et, par choix, `rooter`.
 const UPRIGHT: [&str; 7] = [
     "courser", "camelid", "browser", "sloper", "grazer", "duiker", "bruin",
 ];

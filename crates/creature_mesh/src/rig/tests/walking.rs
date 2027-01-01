@@ -46,9 +46,15 @@ fn kin(breed: &str, each: usize) -> Vec<Recipe> {
     found
 }
 
+/// Le plus léger de tous ces corps.
+fn lightest(breed: &str) -> Recipe {
+    let mass = |recipe: &Recipe| Capabilities::of(recipe).mass_g;
+    kin(breed, 30).into_iter().min_by_key(mass).unwrap()
+}
+
 /// Une bête de chacun de ces bâtis, la plus légère.
 fn one_of(names: &[&'static str]) -> Vec<(&'static str, Recipe)> {
-    let first = |name: &&'static str| (*name, kin(name, 1).swap_remove(0));
+    let first = |name: &&'static str| (*name, lightest(name));
     names.iter().map(first).collect()
 }
 
@@ -123,7 +129,7 @@ fn walk(recipe: &Recipe, froude: f64, slope: f32, tall: bool) -> (Walk, f64) {
 fn a_walking_beast_does_not_crouch() {
     // Tout est mesuré avant de juger : les bornes se posent sur la mesure entière.
     let mut wrong = Vec::new();
-    for (name, recipe) in one_of(&["camelid", "courser", "sloper"]) {
+    for (name, recipe) in one_of(&["camelid", "courser", "sloper", "grazer"]) {
         let natural = Gait::passage(Ability::of(&Capabilities::of(&recipe)).mass);
         let (mut least, mut former) = ([1.0_f64; 3], [0.0_f64; 3]);
         for (k, froude) in PACES.into_iter().enumerate() {
@@ -168,6 +174,15 @@ fn a_walking_beast_does_not_crouch() {
             wrong.push(format!("{name}: the former law passes, {former:.3?}"));
         }
     }
+    // Les autres bâtis redressés, dits sans être jugés : `bruin` n'a pas ce genou, et ne doit rien y gagner au petit trot.
+    for (name, recipe) in one_of(&["browser", "duiker", "bruin"]) {
+        for (froude, slope) in [0.2, 0.53].into_iter().flat_map(|f| SLOPES.map(|s| (f, s))) {
+            let [before, now] = [false, true].map(|tall| walk(&recipe, froude, slope, tall).0.hips);
+            println!(
+                "ALSO: {name}, froude {froude}, slope {slope}: hips {before:.3?} to {now:.3?}"
+            );
+        }
+    }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
@@ -199,10 +214,13 @@ fn a_halted_beast_stands_on_a_slope() {
     }
 }
 
+/// Les allures où la cadence se lit à plat : celles de [`PACES`], et le trot du jeu (`TROT_FROUDE_PM`, 0,50) avec ses abords.
+const FLAT_PACES: [f64; 5] = [0.095, 0.2, 0.48, 0.5, 0.53];
 /// Part de cadence qu'une bête redressée prend au plus à plat : au-delà, elle trottinerait (décision 325).
 const MOST_HURRY: f64 = 1.10;
 
-/// Redressée, à plat, aucune bête ne presse le pas de plus d'un dixième.
+/// Redressée, à plat, aucune bête ne presse le pas de plus d'un dixième. À plat seulement : en pente la foulée raccourcit, et la
+/// cadence monte de bien plus ; là, `a_walking_beast_does_not_crouch` la tient sous celle du passage au galop.
 /// Cadence établie de chaque bâti à quatre pattes, sur plusieurs corps ; ceux qui gardent la loi d'avant sont
 /// imprimés aussi, comme s'ils se redressaient.
 #[test]
@@ -214,10 +232,10 @@ fn an_upright_breed_does_not_hurry_on_the_flat() {
     ];
     let mut slow = Vec::new();
     for breed in BREEDS {
-        let mut most = [0.0_f64; 3];
-        for recipe in kin(breed, 3) {
+        let mut most = [0.0_f64; FLAT_PACES.len()];
+        for recipe in kin(breed, 3).into_iter().chain([lightest(breed)]) {
             let gait = *rig_of(&recipe).unwrap().gait();
-            let told = PACES.map(|froude| {
+            let told = FLAT_PACES.map(|froude| {
                 [false, true].map(|tall| {
                     let mut gait = gait;
                     gait.tall = tall;
