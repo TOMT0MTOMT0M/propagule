@@ -47,6 +47,7 @@ Légende de fiabilité : [fort] = article révisé par des pairs ou source prima
 - Membrane complète chez le chat, le castor, l'ours polaire, le phoque, l'oryctérope ; chez le chat, elle agit comme un essuie-glace qui nettoie et répartit les larmes [moyen].
 - Chez l'humain, il reste seulement le repli semi-lunaire (plica semilunaris) [moyen].
 - Gecko sans paupières : cornée fixe (« lunettes ») nettoyée par léchage ; certains geckos (Eublepharidae) ont de vraies paupières [moyen].
+- Œil fermé, regardé le 01/01/2027 sur un poulain et un teckel endormis : **une seule ligne** sombre, courbe, creusée vers le bas et un peu oblique, plus fine vers ses coins ; un pli clair, parallèle, au-dessus ; la couleur et le poil de la joue jusqu'au bord ; aucun contour rond [fort, photos]. Paupière mi-close, sur un pogona : les deux bords se rapprochent, le bord reste plus sombre que l'écaille [fort, photo]. Lézard à l'œil tout à fait fermé : aucune photo trouvée, la même ligne est supposée.
 - Ménisque de larme, reflet d'humidité chez les animaux : non trouvé.
 - Œil enfoncé, orbite, bourrelet : non trouvé.
 
@@ -108,3 +109,4 @@ Légende de fiabilité : [fort] = article révisé par des pairs ou source prima
 - Araignées sauteuses (Science News) : https://www.sciencenews.org/article/jumping-spider-vision-eyes-color-senses-hearing-mating-courtship?nb=1
 - Ommatidies de libellule, Université de Puget Sound : https://www.pugetsound.edu/puget-sound-museum-natural-history/biodiversity-resources/insects/dragonflies/image-collection/eye-dragon
 - Wikipédia, œil composé : https://en.wikipedia.org/wiki/Compound_eye
+- Wikimedia Commons, « Sleeping horse 001.jpg » (CC BY 2.0), « Ali the pup.jpg » (CC BY-SA 3.0), « Pogona vitticeps avant de dormir.jpg » : regardées, rien n'est repris dans le dépôt

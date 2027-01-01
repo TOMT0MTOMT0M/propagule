@@ -466,7 +466,7 @@
 		float w = mouth.z * 0.022;
 		float d = (rest.y - line) / w;
 		float open = 1.0 - smoothstep(0.86, 1.0, back / mouth.z);
-		open *= mix(1.0, smoothstep(-0.55, -0.40, back / mouth.z), sculpted);
+		open *= mix(1.0, smoothstep(-lip_ahead, 0.15 - lip_ahead, back / mouth.z), sculpted);
 		float cut = exp(-d * d) * open;
 		grad.y += 2.0 * d * cut * 1.1;
 		float lip = exp(-pow(abs(d) - 2.6, 2.0) * 0.5) * open;
@@ -508,23 +508,45 @@
 		// L'œil le plus proche, en rayons de cet œil : chacun a son orbite.
 		float q = 1e6;
 		vec3 from_eye = vec3(0.0, 1.0, 0.0);
+		int own_eye = 0;
 		for (int i = 0; i < orbit_count; i++) {
 			vec3 d = rest - orbits[i].xyz;
 			float at = length(d) / orbits[i].w;
 			if (at < q) {
 				q = at;
 				from_eye = d;
+				own_eye = i;
 			}
 		}
-		float ring = 1.0 - smoothstep(1.02, 1.22, q);
+		// Le cerne et son bord mouillé sont ceux d'un œil ouvert : clos, il ne reste que la peau.
+		float shut = lid_up[own_eye].w;
+		float ring = (1.0 - smoothstep(1.02, 1.22, q)) * (1.0 - shut);
 		float halo = 1.0 - smoothstep(1.1, 2.4, q);
 		// Rides concentriques autour de l'orbite.
 		vec3 dir = normalize(from_eye);
-		grad += dir * sin(q * 21.0 + mid.x * 5.0) * 0.30 * halo * smoothstep(1.12, 1.3, q);
-		col = mix(col, color_edge * 1.3, halo * 0.30);
+		grad += dir * sin(q * 21.0 + mid.x * 5.0) * 0.30 * halo * smoothstep(1.12, 1.3, q) * (1.0 - shut);
+		col = mix(col, color_edge * 1.3, halo * mix(0.30, 0.16, shut));
 		// Un cerne, pas un anneau noir : paupière close, on ne doit pas lire un cercle.
 		shade = max(shade, ring * mix(0.30, 0.16, fur));
 		lip_wet = max(lip_wet, ring);
+		if (shut > 0.0 && q < 1.5) {
+			vec3 up = lid_up[own_eye].xyz;
+			float x = dot(dir, cross(up, lid_out[own_eye]));
+			float y = dot(dir, up);
+			// Les deux bords là où ils en sont ; clos, ils n'en font plus qu'un.
+			float above = y - mix(LID_OPEN.y * lid_arch(x), lid_seam(x), shut);
+			float under = y - mix(-LID_OPEN.z * lid_arch(x), lid_seam(x), shut);
+			float from = above > 0.0 ? above : (under < 0.0 ? under : min(-above, under));
+			float front = smoothstep(0.1, 0.4, dot(dir, lid_out[own_eye])) * smoothstep(0.3, 0.8, shut);
+			float fine = max(0.05, px / orbits[own_eye].w);
+			// La ligne s'affine et s'efface vers ses deux coins ; au-dessus, un seul pli, léger.
+			float lash = exp(-pow(from / fine, 2.0)) * (1.0 - smoothstep(0.55, 0.86, abs(x))) * front;
+			float fold_at = (from - 0.36) / max(0.06, fine);
+			float fold = exp(-fold_at * fold_at) * (1.0 - smoothstep(0.35, 0.80, abs(x))) * front;
+			grad += up * (from / fine * lash * 0.9 + fold_at * fold * 0.35);
+			shade = max(shade, lash * 0.92);
+			crease += fold * 0.35;
+		}
 	}
 
 #ifdef SKIN_BUILD

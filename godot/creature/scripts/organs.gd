@@ -37,6 +37,10 @@ var _sails: Array[ShaderMaterial] = []
 var _manes: Array[ShaderMaterial] = []
 var _sacs: Array[Dictionary] = []
 var _eyes: Array[Dictionary] = []
+## La peau du corps, dont le capuchon se ferme sur chaque œil, et ce qu'on lui en a dit.
+var _hide: ShaderMaterial
+var _lid_up := PackedVector4Array()
+var _lid_out := PackedVector3Array()
 ## Visage du mât : l'os, sa taille, et les yeux de la recette à leur nouvelle place.
 var _mast := -1
 var _unit := 0.0
@@ -872,9 +876,74 @@ static func _lying(up: Vector3) -> Basis:
 
 ## Un œil qui cligne : sa matière est à lui seul.
 ## `still` : un œil secondaire, qui ne cligne pas.
-func eye(mat: ShaderMaterial, lids: ShaderMaterial, still := false) -> void:
+## `hood`, `bone` : le rang de son orbite et l'os qui le porte, si la peau du corps porte sa paupière (`hoods`) ; -1 sinon.
+func eye(mat: ShaderMaterial, lids: ShaderMaterial, still := false, hood := -1, bone := -1) -> void:
 	var wait := INF if still else _random.randf_range(1.0, 5.0)
-	_eyes.append({"mats": [mat, lids], "wait": wait, "blink": 1.0, "lid": 0.0})
+	_eyes.append({"mats": [mat, lids], "wait": wait, "blink": 1.0, "lid": 0.0, "hood": hood, "bone": bone})
+
+
+## Les paupières cuites dans la peau `hide` : `eyes` et leurs os, dans l'ordre des orbites du shader. Place,
+## taille et sens viennent de la recette : une tête neuve n'a rien à régler ici.
+func hoods(hide: ShaderMaterial, eyes: Array, most: int) -> void:
+	_hide = hide
+	_lid_up.resize(most)
+	_lid_out.resize(most)
+	for i in mini(eyes.size(), most):
+		var up: Vector3 = eyes[i]["up"]
+		_lid_up[i] = Vector4(up.x, up.y, up.z, 0.0)
+		_lid_out[i] = eyes[i]["out"]
+	_hide.set_shader_parameter("lid_up", _lid_up)
+	_hide.set_shader_parameter("lid_out", _lid_out)
+
+
+## Vrai si l'œil de l'os `bone` garde la paupière de la peau : un visage de mât emporte les siens ailleurs.
+func has_hood(bone: int) -> bool:
+	return bone != _mast
+
+
+## Ferme un œil à `lid` (0 ouvert, 1 clos) : globe, coque et peau du corps ensemble.
+func _close(e: Dictionary, lid: float) -> void:
+	e.lid = lid
+	for m: ShaderMaterial in e.mats:
+		m.set_shader_parameter("lid", lid)
+	var hood: int = e.hood
+	if hood < 0:
+		return
+	_lid_up[hood].w = lid
+	_hide.set_shader_parameter("lid_up", _lid_up)
+	var moving := false
+	for at in _lid_up:
+		moving = moving or at.w > 0.0
+	_hide.set_shader_parameter("lids_move", moving)
+	# La tête bouge pendant ce temps, même morte : la peau suit son os. Œil ouvert, plus rien à suivre.
+	if moving != _skeleton.skeleton_updated.is_connected(_turn_lids):
+		if moving:
+			_skeleton.skeleton_updated.connect(_turn_lids)
+		else:
+			_skeleton.skeleton_updated.disconnect(_turn_lids)
+	if moving:
+		_turn_lids()
+
+
+func _turn_lids() -> void:
+	var ups := PackedVector3Array()
+	var outs := PackedVector3Array()
+	ups.resize(_lid_up.size())
+	outs.resize(_lid_up.size())
+	for e: Dictionary in _eyes:
+		var hood: int = e.hood
+		if hood < 0:
+			continue
+		var bone: int = e.bone
+		var turn := (
+			_skeleton.get_bone_global_pose(bone).basis
+			* _skeleton.get_bone_global_rest(bone).basis.inverse()
+		)
+		var up := _lid_up[hood]
+		ups[hood] = turn * Vector3(up.x, up.y, up.z)
+		outs[hood] = turn * _lid_out[hood]
+	_hide.set_shader_parameter("lid_up_now", ups)
+	_hide.set_shader_parameter("lid_out_now", outs)
 
 
 ## La nuit, de 0 à 1 : le tapis des yeux se met à répondre, et le leurre éclaire autour de lui.
@@ -971,18 +1040,14 @@ func live(
 		var lid: float = sin(PI * e.blink) if e.blink < 1.0 else 0.0
 		if lid == e.lid:
 			continue
-		e.lid = lid
-		for m: ShaderMaterial in e.mats:
-			m.set_shader_parameter("lid", lid)
+		_close(e, lid)
 
 
 ## Un mort : paupières à demi closes (`shut` de 0 à 1), voile et crins couchés, sacs vides. À appeler
 ## une fois ; `live` ne doit plus l'être ensuite.
 func lie_still(shut: float) -> void:
 	for e: Dictionary in _eyes:
-		e.lid = shut
-		for m: ShaderMaterial in e.mats:
-			m.set_shader_parameter("lid", shut)
+		_close(e, shut)
 	for m in _sails:
 		m.set_shader_parameter("raise", 0.2)
 	for m in _manes:

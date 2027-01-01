@@ -73,6 +73,8 @@ const HAIRS := 26
 ## Part de la pente du motif suivie le long du poil : il garde surtout la teinte de sa racine, sinon le
 ## bord d'une tache est coupé net. Les taches se lisent au loin sur la peau peinte, pas sur les touffes.
 const ALONG := 0.25
+## Longueur gardée au fond d'un creux de la peau.
+const IN_FOLD := 0.4
 ## Une touffe prend sa teinte un peu avant ou après sa racine, en part de sa longueur : le bord se défait
 ## en mèches.
 const TONGUES := 0.9
@@ -409,6 +411,11 @@ static func sow(data: Dictionary, map: Dictionary, longest: float) -> ArrayMesh:
 		var wave := sin(root.z * 9.0 + root.y * 14.0) * 0.14 + random.randfn() * 0.16
 		lean = lean.normalized().rotated(out, wave)
 		var length := longest * part * random.randf_range(0.68, 1.15)
+		# Dans un creux (épaule, aine), une touffe longue enjambe le pli, et son ombre s'y lit en fentes noires.
+		var hollow: float = (
+			coat[ia * 4 + 3] * share.x + coat[ib * 4 + 3] * share.y + coat[ic * 4 + 3] * share.z
+		)
+		length *= lerpf(IN_FOLD, 1.0, smoothstep(0.28, 0.46, hollow))
 		var width := clampf(length * ASPECT, NARROWEST, WIDEST * 0.8) * broaden
 		width = minf(width, length * SLIMMEST)
 		# Le motif varie dans la largeur : chaque bord prend celui de sa propre racine, d'après la

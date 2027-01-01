@@ -770,7 +770,10 @@ static func species(species: Dictionary, size: float) -> Dictionary:
 	match cover:
 		"scales":
 			skin["sheen"] *= lerpf(0.2, 1.7, gloss)
-			skin["plate_tilt"] = lerpf(0.22, 0.55, density)
+			# Des écailles si petites brillent ensemble, en nappe : trop penchées et trop lisses, chacune jetait son
+			# point blanc.
+			skin["plate_tilt"] = lerpf(0.08, 0.20, density)
+			skin["dry_roughness"] = lerpf(0.66, 0.54, gloss)
 		"slick":
 			skin["wetness"] = lerpf(0.55, 1.0, gloss)
 			skin["freckles"] = lerpf(0.2, 1.0, density)

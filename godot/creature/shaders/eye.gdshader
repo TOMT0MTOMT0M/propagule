@@ -55,6 +55,9 @@ uniform vec4 mouth = vec4(0.0);
 uniform vec4 coat_here = vec4(0.5, 0.7, 0.0, 0.5); // attributs cuits de la peau autour de l'œil
 uniform vec3 dorsal_slope = vec3(0.0); // de combien `coat_here.y` change par mètre, au repos
 uniform mat4 rest_place = mat4(1.0); // du repère de l'œil au repos du corps
+// 1 : la peau du corps porte une paupière qui se ferme par-dessus (`skin_body.gdshaderinc`) ; la coque s'efface
+// dessous à mesure, et une seule surface reste à voir. 0 : la coque se ferme seule (œil sans capuchon).
+uniform float hooded = 0.0;
 uniform float halo = 0.30; // cerne sombre que la peau porte autour de chaque œil
 group_uniforms;
 
@@ -119,6 +122,7 @@ void vertex() {
 		float r = 1.0 + lid_rise(p, d);
 		// Fermée, elle s'étale sur le pourtour : son bord passe sous la peau, on ne lit pas de disque.
 		r += 0.17 * lid * (1.0 - smoothstep(0.45, 0.95, p.z));
+		r = mix(r, 0.96, hooded * smoothstep(0.0, 0.5, lid));
 		// L'arrière rentre dans la tête, toujours autour du globe.
 		r = mix(0.93, r, smoothstep(-0.25, 0.2, p.z));
 		float wrinkle = noise_d(p * 7.0).x * 0.04 * smoothstep(0.1, 0.4, d);
@@ -130,6 +134,7 @@ void vertex() {
 	} else {
 		// Le dos du globe se retire : au bout d'un pédoncule, il dépassait sous la paupière.
 		VERTEX *= mix(0.84, 1.0, smoothstep(-0.10, 0.35, VERTEX.z));
+		VERTEX *= 1.0 - 0.07 * hooded * smoothstep(0.0, 0.5, lid);
 	}
 	// L'œil clos garde son volume : le maillage du corps porte le relief des paupières ouvertes, et une
 	// coque aplatie passait dessous ; l'ombre sous ce rebord dessinait deux traits noirs, un bouton.

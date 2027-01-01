@@ -57,12 +57,15 @@ La géométrie de la peau, le motif et les creux sont calculés en Rust (`creatu
   est rentré de 16 % : il ne dépasse plus dessous. Bord de paupière mouillé, larme contre la paupière du bas.
 - Sclère sombre, iris fibreux, pupille réglable (`pupil` : fente, barre, rond).
 - Éclat de nuit (`shine`, `shine_tone`, `night`), visible selon l'angle.
-- La paupière porte le grain de la joue et, close, sa teinte et sa pente de clarté (`dorsal_slope`), avec un pli fin. L'œil
-  clos garde son volume : le maillage du corps porte le relief des paupières ouvertes, et une coque aplatie passait dessous
-  (deux traits noirs). Limite : ce relief ne se ferme pas ; de très près, un bord pâle reste lisible autour de l'œil clos. Et sur
-  un corps à poil la paupière close reste plus claire que la joue (S42 : 169, 146, 123 contre 108, 76, 49). Cause non
-  trouvée : ni la pente de clarté, ni les sommets de la paupière dans la moyenne de la joue (`_coat_around`) ; les ôter ne
-  change pas l'image.
+- **L'œil se ferme par la peau du corps** (`close_lids`, `skin_body.gdshaderinc`) : le capuchon que `coat.rs::eyelid` cuit
+  autour de chaque œil glisse jusqu'à une seule ligne courbe, creusée vers le bas, avec un pli léger au-dessus. C'est la
+  même peau que la joue, avec sa teinte, son poil et ses écailles : aucun disque. Globe et coque rentrent dessous à mesure
+  (`hooded`, `eye.gdshader`). Avant, la coque se fermait seule et croisait ce capuchon resté ouvert : deux surfaces de
+  deux matières, une tête de vis. Place, taille et sens viennent des yeux de la recette (`hoods`, `organs.gd`) ; seule
+  l'amande ouverte (`LID_OPEN`) recopie les constantes d'`eyelid` : les changer ensemble. Œil ouvert, rien n'est calculé
+  (`lids_move`). Un œil sans capuchon (visage de mât, yeux en plus, paupière qui se ferme de côté) garde l'ancienne coque.
+  Limites : la ligne peut se décaler au coin où la joue passe devant le capuchon ; non vu au bout d'un pédoncule.
+- La fente peinte de la bouche s'arrête à la lèvre sur un bec ou une trompe (`lip_ahead` à 0, clés `beaked` et `trunked`).
 - Clignement irrégulier, plus rapide à l'alerte (`organs.gd`, `live`).
 - La chasseuse : fente verticale et éclat rouge-orangé (dans `_add_eyes`).
 - Une orbite par œil dans la peau, 8 au plus (`MAX_ORBITS`, tableau `orbits`).

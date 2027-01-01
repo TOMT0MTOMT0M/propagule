@@ -189,6 +189,8 @@ func dress(
 	_material.set_shader_parameter("nostril", painted)
 	var sculpted: bool = data.get("sculpted", false)
 	_material.set_shader_parameter("sculpted", float(sculpted))
+	if data.get("beaked", false) or data.get("trunked", false):
+		_material.set_shader_parameter("lip_ahead", 0.0)
 	var nape := Vector2.ZERO
 	if plan != null and plan.head >= 0:
 		var skull: RefCounted = plan.bones[plan.head]
@@ -939,6 +941,7 @@ func _add_eyes(eyes: Array, head: int, look: Dictionary) -> void:
 	for eye: Dictionary in eyes:
 		var at: Vector3 = eye["center"]
 		_orbits.append(Vector4(at.x, at.y, at.z, eye["radius"]))
+	_organs.hoods(_material, eyes, MAX_ORBITS)
 	var ball := _ball(0)
 	var colors: Dictionary = look["eye"].duplicate()
 	if str(look.get("organs", "")) == "hunter":
@@ -946,14 +949,26 @@ func _add_eyes(eyes: Array, head: int, look: Dictionary) -> void:
 		colors["pupil"] = Vector2(0.09, 0.52)
 		colors["shine"] = 0.55
 		colors["shine_tone"] = Color(1.0, 0.45, 0.12)
-	for eye: Dictionary in eyes:
+	for rank in eyes.size():
+		var eye: Dictionary = eyes[rank]
 		# Le regard part un peu vers l'avant.
 		var out: Vector3 = (eye["out"] + eye["forward"] * 0.18).normalized()
 		var r := float(eye["radius"])
 		# L'os qui porte cet œil ; un pont plus ancien ne le dit pas : la tête.
 		var bone := int(eye.get("bone", head))
+		# Une paupière qui se ferme de côté reste à la coque.
+		var hooded := rank < MAX_ORBITS and not colors.has("lid_side") and _organs.has_hood(bone)
 		_eyeball(
-			ball, bone, eye["center"], out, eye["up"], r * look.get("eye_scale", 1.0), look, colors
+			ball,
+			bone,
+			eye["center"],
+			out,
+			eye["up"],
+			r * look.get("eye_scale", 1.0),
+			look,
+			colors,
+			false,
+			rank if hooded else -1
 		)
 		# Yeux en plus : [vers l'arrière, vers le haut, taille], en rayons de l'œil principal.
 		for more: Array in look.get("more_eyes", []):
@@ -1038,7 +1053,8 @@ func _eyeball(
 	radius: float,
 	look: Dictionary,
 	colors: Dictionary,
-	still := false
+	still := false,
+	hood := -1
 ) -> Vector3:
 	var iris := ShaderMaterial.new()
 	iris.shader = EYE
@@ -1065,6 +1081,8 @@ func _eyeball(
 	_globe_sunk.append(int(bone == int(_data["head"]) and proud - sink < 0.0))
 	var cover := iris.duplicate() as ShaderMaterial
 	cover.set_shader_parameter("shell", 1.0)
+	for part: ShaderMaterial in [iris, cover]:
+		part.set_shader_parameter("hooded", float(hood >= 0))
 	# La paupière porte la peau : mêmes réglages, mêmes attributs que la joue autour.
 	for key: String in look["skin"]:
 		cover.set_shader_parameter(key, look["skin"][key])
@@ -1079,7 +1097,7 @@ func _eyeball(
 	# Son ombre ne dessinait qu'un trait noir autour de l'œil.
 	lids.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_organs.pin(lids, bone, place)
-	_organs.eye(iris, cover, still)
+	_organs.eye(iris, cover, still, hood, bone)
 	return place.origin
 
 
