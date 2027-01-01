@@ -30,6 +30,8 @@ const SPOILED := ".abimee"
 ## Une vie d'une autre planète (`_on_this_planet`), ou sans place qui vaille (`_check_place`).
 const MOVED := "Le monde a changé : tu repars de ton lieu de naissance."
 const ASTRAY := "On ne sait plus où tu étais : tu repars de ton lieu de naissance."
+## Le gîte gardé n'est nulle part (`den_lost` de `WildSim`) : la vie, elle, reprend où elle était.
+const DEN_LOST := "On ne retrouve plus ton gîte : tu reprends celui de ta naissance."
 const DESIGN_HEIGHT := 1080.0
 ## Rayon où les plantes existent, et au-delà duquel on les rend (m).
 const SEEN := 90.0
@@ -274,6 +276,10 @@ func open(world: Node3D, home: Vector2i, kept: String) -> void:
 		_back = ASTRAY if world._moved == world.planet() else MOVED
 		_news = _back if now["over"] else ""
 		print("OPEN LIFE: back to its birthplace, from planet %d" % world._moved)
+	# Un pont d'avant le 01/01/2027 ne sait pas le dire.
+	elif _sim.has_method("den_lost") and _sim.call("den_lost"):
+		_back = DEN_LOST
+		_news = _back if now["over"] else ""
 
 
 ## Ce que la règle doit savoir du corps et de son gîte. `build` : ce que la phase cellule a donné à

@@ -173,7 +173,7 @@ func _reread(path: String, before: PackedByteArray, world: Node3D) -> void:
 
 
 ## `[[0, en-tête], [champ, valeur], ...]`, sans la somme.
-func _fields(life: String) -> Array:
+static func _fields(life: String) -> Array:
 	var bytes := Marshalls.base64_to_raw(life)
 	if bytes.size() < 16:
 		return []
@@ -183,7 +183,7 @@ func _fields(life: String) -> Array:
 	return out
 
 
-func _sealed(head: int, fields: Array) -> String:
+static func _sealed(head: int, fields: Array) -> String:
 	var bytes := PackedByteArray()
 	bytes.resize(16 + fields.size() * 16)
 	bytes.encode_s64(0, head)

@@ -13,6 +13,7 @@ const Lands := preload("res://world/open_land.gd")
 const Grade := preload("res://landscape/grade.gd")
 const Sounds := preload("res://audio/ambience/open_world_sound.gd")
 const Eye := preload("res://world/open_camera.gd")
+const Forge := preload("res://world/planet_change_proof.gd")
 const LifeCards := preload("res://game/life_cards.gd")
 ## Événements de la vie : bu, mordu.
 const WATER := 1
@@ -254,6 +255,10 @@ func _run() -> void:
 		world = await _open()
 		if world != null:
 			await _astray(world)
+	if only.is_empty() or only == "_lost_den":
+		world = await _open()
+		if world != null:
+			await _lost_den(world)
 	if only.is_empty():
 		if world != null:
 			world = await _open()
@@ -908,6 +913,33 @@ func _astray(world: Bare) -> void:
 	_check("the next writing is good", world.write_now() and _place_kept() == world.place_mm())
 	var aside: bool = world._file._has_twin(spoiled, World.SaveFile.ASIDE)
 	_check("the file before is kept beside", aside)
+
+
+## Un gîte gardé au-delà du pôle : la vie reprend où elle était, avec le gîte de sa naissance.
+func _lost_den(world: Bare) -> void:
+	var born: Vector2i = world._life._sim.call("den")
+	_to(world, Vector2(born) / 1000.0 + Vector2(400.0, 0.0), 1.0)
+	await _wait(3.0)
+	_check("a life is written", world.write_now())
+	world.free()
+	current_scene = null
+	var told: Dictionary = _open_world.lineage_life(RECORD)
+	var pairs: Array = Forge._fields(str(told["life"]))
+	var head: int = pairs.pop_front()[1]
+	for pair: Array in pairs:
+		if pair[0] == Forge.KEYS["den"] + 1:
+			pair[1] = -0x80000000
+	told["life"] = Forge._sealed(head, pairs)
+	_check("then spoiled", _open_world.book(RECORD).write(World.OpenSave.parted(told)))
+	world = await _open(false, true)
+	if world == null:
+		return
+	await _wait(1.0)
+	_check("the den is the one of its birth", world._life._sim.call("den") == born)
+	var there := Vector2(float(told["x_mm"]), float(told["y_mm"]))
+	var off := (Vector2(world.place_mm()) - there).length() / 1000.0
+	_check("it stays where it was (%.1f m off)" % off, off < 5.0 and world._moved == 0)
+	_check("and is told so", world._life.first_words == world._life.DEN_LOST)
 
 
 func _somewhere(other: Dictionary) -> Dictionary:

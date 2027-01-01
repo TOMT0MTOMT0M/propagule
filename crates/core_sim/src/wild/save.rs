@@ -136,8 +136,9 @@ impl Wild {
                 key::PLACE_X => x = Some(whole()?),
                 key::PLACE_Y => y = Some(whole()?),
                 key::DAWNS => wild.dawns = up_to(MOST)?,
-                key::DEN_X => wild.den.x = whole()?,
-                key::DEN_Y => wild.den.y = whole()?,
+                // Hors des 32 bits, un gîte perdu et non une vie perdue : [`Wild::leave_lost_den`].
+                key::DEN_X => wild.den.x = whole().unwrap_or(i32::MAX),
+                key::DEN_Y => wild.den.y = whole().unwrap_or(i32::MAX),
                 key::SHELTERED => wild.sheltered = flag,
                 key::RESPITE => wild.respite = up_to(respite)?,
                 key::STAGGER => wild.stagger = up_to(STAGGER)?,

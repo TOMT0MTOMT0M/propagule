@@ -30,7 +30,7 @@ Notes : `out/essaim/producteur/fond-3112/8-bugs-scripts.md` et `9-sauvegardes.md
 
 - **Constat faux** : à la manette, X ne fait pas l'effort. Le « bouton 2 » de `burst` est le clic droit de la souris.
 - **Reste à faire** : la pluie et le soleil lus par la règle dans l'image (9) et les seuils de règle en GDScript (17), à passer en Rust ; rendre une copie de sauvegarde depuis le menu (G5) ; une moitié de G2 ; le zoom à la manette (16) ; dire qu'une partie vient d'une version plus récente (G1), après la spec 046 de `dir-son`.
-- **Limites connues** : quitter entre une division et le choix de la pièce perd cette pièce (règle Rust) ; si un fil de calcul ne répond plus, le jeu attend encore ce fil à la fermeture ; après une mémoire de menu perdue, « Continuer » ouvre la première lignée des cartes ; un gîte absurde dans le bloc `life` n'est pas refusé.
+- **Limites connues** : quitter entre une division et le choix de la pièce perd cette pièce (règle Rust) ; si un fil de calcul ne répond plus, le jeu attend encore ce fil à la fermeture ; après une mémoire de menu perdue, « Continuer » ouvre la première lignée des cartes.
 - **Images** des cartes et des phrases (« élevé ») : `out/essaim/dir-jeu/cartes/images`.
 - **Petits défauts vus** : une partie de cellule illisible fait paraître sa lignée libre ; les cartes n'écoutent ni Échap ni B ; le son de danger reste figé pendant le Kyste ou la pause ; un doublon de touches déjà enregistré reste jusqu'à « Rétablir par défaut » ; La Trame et le globe ne lisent que la manette 0 ; quitter pendant que l'ouverture se précharge a bloqué le moteur une fois, sans écran.
 
