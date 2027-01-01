@@ -230,7 +230,8 @@ impl BodyRig {
     }
 
     /// Après `reach`, et jusqu'au prochain appel. `brace` : prépare la descente (un corps haut perché
-    /// écarte ses pattes avant ; `ready` dit quand il est prêt). `step` : pas que le repas impose au
+    /// écarte ses pattes avant ; `ready` dit quand il est prêt) ; sans cible, tient d'aplomb un corps sans
+    /// cou dont le script mène la bouche. `step` : pas que le repas impose au
     /// corps sans changer son cap, en m/s (x, z du monde).
     #[func]
     fn stance(&mut self, brace: bool, step: Vector2) {

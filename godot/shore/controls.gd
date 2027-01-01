@@ -10,11 +10,17 @@ const KEYS := {
 	"creature_crouch": [KEY_CTRL],
 	"creature_act": [KEY_E],
 	"creature_call": [KEY_V],
+	"creature_bite": [KEY_F],
 }
 const PADS := {
 	"creature_jump": JOY_BUTTON_A,
 	"creature_act": JOY_BUTTON_X,
 	"creature_call": JOY_BUTTON_Y,
+	"creature_bite": JOY_BUTTON_RIGHT_SHOULDER,
+}
+const CLICKS := {
+	"creature_act": MOUSE_BUTTON_LEFT,
+	"creature_bite": MOUSE_BUTTON_RIGHT,
 }
 const AXES := {
 	"creature_run": [JOY_AXIS_TRIGGER_RIGHT, 1.0],
@@ -48,9 +54,10 @@ static func ensure() -> void:
 		event.axis = AXES[action][0]
 		event.axis_value = AXES[action][1]
 		InputMap.action_add_event(action, event)
-	var click := InputEventMouseButton.new()
-	click.button_index = MOUSE_BUTTON_LEFT
-	InputMap.action_add_event("creature_act", click)
+	for action: String in CLICKS:
+		var click := InputEventMouseButton.new()
+		click.button_index = CLICKS[action]
+		InputMap.action_add_event(action, click)
 
 
 ## Un réglage du joueur, ou `fallback` tant que la clé n'existe pas.

@@ -304,7 +304,7 @@ var mouth_bone := -1
 var mouth_target := Vector3.INF
 var mouth_weight := 0.0
 ## Prépare la descente : un corps haut perché écarte ses pattes avant, une à la fois ; `mouth_ready`
-## dit quand il est prêt.
+## dit quand il est prêt. Sans cible, l'appelant mène la bouche : un corps sans cou se tient seulement d'aplomb.
 var mouth_brace := false
 var mouth_ready := false
 ## Pas que le repas impose au corps sans changer son cap, en m/s (x, z du monde).
@@ -1670,6 +1670,8 @@ func _advance_supports(motor: Motor, delta: float) -> void:
 ## Au repos, le poids passe d'un côté à l'autre et y reste un moment, comme un animal debout.
 func _shift_weight(delta: float) -> void:
 	var goal := tanh(3.0 * sin(_time * 0.55 + 0.8 * sin(_time * 0.23))) * (1.0 - _moving)
+	if mouth_brace and not mouth_target.is_finite() and plan.neck.is_empty():
+		goal = 0.0
 	_lean = lerpf(_lean, goal, 1.0 - exp(-2.2 * delta))
 
 

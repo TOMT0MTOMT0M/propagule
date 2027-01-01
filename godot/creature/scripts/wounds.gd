@@ -42,6 +42,14 @@ const STAIN_MOST := 0.10
 const PROUD := 0.40
 const PROUD_MOST := 0.034
 
+## Les côtes peintes au fond d'un creux du tronc (`bite_pixel.gdshaderinc`). Leur dessus, en part du creux montré ; ce qu'il
+## faut de place pour en voir plusieurs, en écarts : une seule se lit comme une brindille, alors aucune. Leur penchant est
+## celui de `bite.gdshaderinc`. D'où à où elles vont, en angle au-dessus du flanc.
+const RIB_TOP := 0.55
+const RIBS_LEAST := 2.5
+const RIB_SLANT := 0.35
+const RIB_ENDS := Vector2(-0.85, 1.20)
+
 ## Part du rayon de la chair qui resterait si tout partait [P, planche 3].
 const KEEP_TRUNK := 0.88
 const KEEP_LOIN := 0.78
@@ -62,7 +70,7 @@ const OPEN_LIMB := Vector3(0.58, 0.88, 0.24)
 const OPEN_HIP := Vector3(0.70, 0.96, 0.50)
 
 const ROWS: Array[StringName] = [
-	&"bite_at", &"bite_out", &"bite_ahead", &"bite_wide", &"bite_grain", &"bite_sag"
+	&"bite_at", &"bite_out", &"bite_ahead", &"bite_wide", &"bite_grain", &"bite_sag", &"bite_rib", &"bite_rib_at"
 ]
 
 
@@ -84,6 +92,9 @@ class Hole:
 	var layer := 1
 	## De la peau à l'axe du corps, sous le centre : le fond ne ressort jamais de l'autre côté.
 	var thick := 10.0
+	## Les côtes qu'il découvre : `bite_rib` et `bite_rib_at` du shader. Nul : aucune.
+	var rib := Vector4.ZERO
+	var rib_at := Vector4.ZERO
 
 	## Le creux sous le point `p` de la peau au repos, 0 hors de la plaie. `bite_shape` du shader, sans le bruit.
 	func depth(p: Vector3) -> float:
@@ -217,7 +228,8 @@ func mark(
 		var grown := i < holes.size() and _same(holes[i], hole)
 		for key in ROWS:
 			_put(_wanted, key, i, row[key])
-			if not grown:
+			# Les côtes ne glissent pas : leur écart, parti de zéro, en ferait défiler des dizaines.
+			if not grown or key == &"bite_rib" or key == &"bite_rib_at":
 				_put(_shown, key, i, row[key])
 		moved = moved or grown
 	holes = fresh
@@ -446,7 +458,47 @@ func _hole(from: Dictionary) -> Hole:
 	made.deep = from["deep"]
 	if made.layer == 2:
 		made.deep += minf(made.deep * PROUD, PROUD_MOST)
+		_lay_ribs(made)
 	return made
+
+
+## Les côtes sous ce creux, s'il mord le tronc là où il en porte, et assez large pour en montrer plusieurs. Comptées d'un bout
+## à l'autre de la cage : deux creux voisins montrent les mêmes.
+func _lay_ribs(hole: Hole) -> void:
+	for i: int in _plan.trunk:
+		if i >= BONES or _ribs[i] <= 0.0:
+			continue
+		var bone: RefCounted = _plan.bones[i]
+		var head: Vector3 = bone.head
+		var way: Vector3 = bone.direction()
+		if absf(way.dot(hole.fibre)) < 0.95:
+			continue
+		var along := (hole.at - head).dot(way)
+		var span: float = bone.length()
+		if along < -0.1 * span or along > 1.1 * span:
+			continue
+		var off := hole.at - head - way * along
+		var far := off.length()
+		# Un creux de la cuisse ou de l'épaule est à une autre distance de son os.
+		if far < 0.01 or (hole.thick < 9.0 and absf(far - hole.thick) > far * 0.15):
+			continue
+		var flat := way - hole.away * way.dot(hole.away)
+		if flat.length() < 0.5:
+			continue
+		flat = flat.normalized()
+		var across := hole.away.cross(hole.ahead)
+		var seen := 2.0 * hole.wide * absf(flat.dot(across)) + (2.0 * hole.long + 0.5 * hole.tear) * absf(flat.dot(hole.ahead))
+		if seen * 0.8 < RIBS_LEAST * _cage.x:
+			continue
+		var angle := asin(clampf(off.y / far, -1.0, 1.0))
+		hole.rib = _with(flat, _cage.x)
+		hole.rib_at = Vector4(
+			_runs[i] + along - RIB_SLANT * angle * far,
+			hole.deep * RIB_TOP,
+			(RIB_ENDS.x - angle) * far,
+			(RIB_ENDS.y - angle) * far
+		)
+		return
 
 
 ## La lanière de la règle, arrêtée à la dernière peau qui la porte. Cherchée une fois par lanière.
@@ -482,6 +534,8 @@ func _rows(hole: Hole, grain: float) -> Dictionary:
 		&"bite_wide": Vector4(hole.wide, hole.layer, hole.tear, hole.mouth),
 		&"bite_grain": _with(hole.fibre, hole.edge),
 		&"bite_sag": _with(hole.sag, hole.thick),
+		&"bite_rib": hole.rib,
+		&"bite_rib_at": hole.rib_at,
 	}
 
 
