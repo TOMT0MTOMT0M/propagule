@@ -17,6 +17,7 @@ Il faut donc trois choses ensemble : un calcul sans type, plusieurs fils dans la
 | Le même, un premier passage seul avant les fils | 0 sur 4 |
 | Nos arbres (`tree_forms.gd`), copie neuve à chaque tour, tous les cœurs | 2 sur 3 lancements de 250 tours |
 | Chargement réel des arbres, tous les cœurs (`dir-monde`) | 3 sur 270 (2 sur 150 avec l'ombre du feuillage, 1 sur 120 sans) |
+| Le même, arbres typés (`6f3c5ee8`) | 0 sur 300. Au rythme d'avant, 300 chargements sans arrêt avaient encore environ 4 chances sur 100 d'arriver par hasard : la preuve forte est l'outil qui force la panne, 1 550 tours sans arrêt |
 | Le même, après correction (`6f3c5ee8`) | 0 sur 300 |
 | Le même, deux cœurs | 0 sur 302 |
 
