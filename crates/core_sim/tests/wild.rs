@@ -278,12 +278,28 @@ fn a_leap_keeps_the_water_it_left_and_a_flight_has_none() {
     };
     for (what, turns, told) in [
         ("sur place", vec![stands(600), leaps(600)], true),
-        ("vers la rive", vec![stands(600), leaps(300), leaps(0)], true),
-        ("retombé au sec", vec![stands(600), leaps(0), stands(0)], false),
+        (
+            "vers la rive",
+            vec![stands(600), leaps(300), leaps(0)],
+            true,
+        ),
+        (
+            "retombé au sec",
+            vec![stands(600), leaps(0), stands(0)],
+            false,
+        ),
         ("par-dessus une mare", vec![stands(0), leaps(2_000)], false),
-        ("les pieds dans l'eau", vec![stands(300), leaps(0), leaps(900)], false),
+        (
+            "les pieds dans l'eau",
+            vec![stands(300), leaps(0), leaps(900)],
+            false,
+        ),
         ("en vol", vec![stands(600), flies(2_000)], false),
-        ("voiles refermées", vec![stands(600), flies(2_000), leaps(2_000)], false),
+        (
+            "voiles refermées",
+            vec![stands(600), flies(2_000), leaps(2_000)],
+            false,
+        ),
     ] {
         let mut wild = Solo::new(config());
         for s in &turns {
