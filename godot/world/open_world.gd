@@ -663,6 +663,8 @@ func _process(delta: float) -> void:
 	_moves.meet_ground(step)
 	player.set_night(_light.night)
 	player.advance(step)
+	if _trunks != null:
+		_trunks.rest()
 	if _debug != null:
 		_debug.tools.hasten(step)
 	_life.follow(step)

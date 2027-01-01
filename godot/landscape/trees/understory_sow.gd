@@ -62,6 +62,23 @@ const PATH := Vector2(0.035, 0.065)
 ## Steepest ground, as a rise per metre (40 degrees), and largest share of soils that bear nothing.
 const STEEP := 0.84
 const BARREN := 0.62
+## Wood that shows less than this is no obstacle (m), as in `landscape/obstacles.gd`.
+const LOW := 0.03
+
+
+## A piece of the big wood as a body meets it (docs/systemes/collisions-du-decor.md): an oval on the
+## ground and its heights. In `outlines`: from the origin of its shape; in a block: from its corner.
+class Lump:
+	var at := Vector2.ZERO
+	## Half axes; `half.x` follows the heading `turn`.
+	var half := Vector2.ONE
+	var turn := 0.0
+	## Ground under its middle, top of the wood there, and share of that top where one can stand.
+	var base := 0.0
+	var top := 0.0
+	var flat := 0.0
+	## What a lying trunk climbs per metre along `turn`: it follows the slope, and so does its top.
+	var rise := 0.0
 
 
 class Block:
@@ -77,8 +94,10 @@ class Block:
 	var buffers := {}  # form -> PackedFloat32Array
 	var low := 0.0
 	var high := 0.0
-	## Trunks, stumps and plates: (x, z, radius), from the corner.
+	## Trunks, stumps and plates: (x, z, radius), from the corner. Only read by the prints.
 	var big := PackedVector3Array()
+	## The same, as a body meets them.
+	var lumps: Array[Lump] = []
 	var counts := PackedInt32Array()
 	var took := 0
 	## Nodes: form -> [full, simple].
@@ -116,6 +135,8 @@ class Shelter:
 
 ## Shapes that take room: name -> (half length, radius).
 var sizes := {}
+## What a body meets of them: name -> its `Lump`s (`open_understory.gd` measures the meshes).
+var outlines := {}
 var world_seed := 1
 ## Per row of `tree_stock.gd`: family (-1: no influence), young tree, bark, shrub, reach of the
 ## crown,
@@ -406,6 +427,7 @@ func _add_stump(
 	var place := Transform3D(Basis(Vector3.UP, turn * TAU).scaled(Vector3.ONE * size), Vector3.ZERO)
 	place.origin = Vector3(x, _height(block, x, z) - 0.03 - slope.length() * 0.18 * size, z)
 	_add(block, title, place, look)
+	_file(block, title, place)
 	block.big.append(Vector3(x, z, room.y * size))
 	_stand(s, Vector4(x, z, 0.4 * size, -1))
 	block.counts[1] += 1
@@ -467,6 +489,7 @@ func _add_lying(
 		Basis(way, side.cross(way), side).scaled(Vector3.ONE * size), Vector3(x, chosen.y, z)
 	)
 	_add(block, title, place, look)
+	_file(block, title, place)
 	block.counts[count] += 1
 	var reach := int(half * 2.0)
 	for k in reach + 1:
@@ -477,6 +500,33 @@ func _add_lying(
 		var p := Vector2(x, z) - Vector2(way.x, way.z) * half
 		block.big.append(Vector3(p.x, p.y, thick * 4.0))
 		_stand(s, Vector4(p.x, p.y, thick * 4.5, -1))
+
+
+## Notes what a body meets of a shape laid at `place`: nothing where the ground swallows it.
+func _file(block: Block, title: StringName, place: Transform3D) -> void:
+	var size := place.basis.y.length()
+	var way := Vector2(place.basis.x.x, place.basis.x.z)
+	# Of the tilt: 1 on the flat.
+	var lean := place.basis.y.y / size
+	# Runs on workers: every term typed (docs/technique/gdscript-et-fils.md).
+	var parts: Array = outlines.get(title, [])
+	for part: Lump in parts:
+		# At mid height: a tilted trunk is not above its foot.
+		var middle := place * Vector3(part.at.x, part.top * 0.5, part.at.y)
+		var lump := Lump.new()
+		lump.at = Vector2(middle.x, middle.z)
+		lump.half = Vector2(part.half.x * way.length(), part.half.y * size)
+		lump.turn = way.angle() + part.turn
+		lump.base = _height(block, middle.x, middle.z)
+		lump.flat = part.flat
+		if part.flat > 0.0:
+			# Straight up from the axis to the bark of a tilted trunk.
+			lump.top = middle.y + part.top * size * 0.5 / lean
+			lump.rise = place.basis.x.y / way.length()
+		else:
+			lump.top = middle.y + part.top * size * 0.5 * lean
+		if lump.top - lump.base > LOW:
+			block.lumps.append(lump)
 
 
 ## Branches near the trees; under cold forests, dry twigs by patches.
