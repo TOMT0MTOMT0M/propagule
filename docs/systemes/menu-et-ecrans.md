@@ -14,7 +14,7 @@
   - **Double appui** : `CALM` (0,45 s) dans `lineage_pick.gd`, compté en images. Un bouton agit au relâchement, mais seulement si l'appui a commencé dans le calme (`_listen`). Il vaut pour les cartes, à l'ouverture comme au retour, la page, l'allure, et le retour au menu (`leave`).
   - **Aujourd'hui, un seul corps** pour toute vraie partie : rien ne change encore le corps dans le monde ouvert (`born` et `body` sont les mêmes). Le second paraîtra seul avec la couvée. Une partie de cellule ou de rive ne garde pas son premier corps.
   - **Preuve** : `godot/game/lineage_page_proof.gd`, sans affichage, `LINEAGE: PASS`, `APPDATA` dans un dossier d'essai dont le nom contient `lignee`. En fenêtre, `--only=images --out=<dossier>` : seize images et le contraste. Pas prouvé : la durée des images sur la vraie carte.
-- **Allure** (`game/lineage_pick.gd`) : après « Choisir » ou « Laisser vivre sans toi » : Calme, Vive, Rude. Elle est gardée dans la partie (`temper` : 0, 1, 2) et passée à la rive (`ShoreSim` et `DealSim`) et à la vie du monde ouvert (`WildSim`, par `open_life.gd`) ; les troupeaux, eux, ne la lisent pas. « Reprendre » garde l'allure de la partie ; une partie ancienne est Vive. Elle ne change rien à la phase cellule.
+- **Allure** (`game/lineage_pick.gd`) : après « Choisir » ou « Laisser vivre sans toi » : Calme, Vive, Rude. Elle est gardée dans la partie (`temper` : 0, 1, 2) et passée à la rive (`ShoreSim` et `DealSim`) à la vie du monde ouvert (`WildSim`, par `open_life.gd`) et à ses troupeaux (`HerdSim`, par `open_herds.gd`). « Reprendre » garde l'allure de la partie ; une partie ancienne est Vive. Elle ne change rien à la phase cellule.
 - **Pour cent** : mesures des lignées (part de la meilleure des trois ; « Autonomie » est la réserve rapportée à l'entretien), ébauches, Kyste, choix du petit (les valeurs brutes en m/s et en secondes sont retirées).
 
 - **Kyste** (`game/game.gd`, `_open_kyste`) : l'eau et le guide attendent tant qu'il est ouvert, comme sous la pause. Jusqu'au 31/12, changer d'écran les remettait en marche aussitôt : on pouvait être mangé derrière, et pousser un organite faisait nager la cellule.
@@ -46,17 +46,29 @@
 - Restent : la phrase des lignées à aligner à l'œil après tout changement de texte ; rappel LB et RB absent près des onglets d'Image, Commandes et Touches ; « Symétrie » et « Rétablir » sans touche dans l'aide du Kyste ; interrupteurs sans « Oui / Non » ; « Reposer » désactivé très pâle ; le Kyste n'a été capturé qu'à +0 % ; « 100 % = la meilleure des trois » n'est pas dit sur les lignées ; fiche du globe en verre presque nu (`globe/`).
 - Le texte agrandi n'a pas été revu hors de ces écrans (HUD, rive, Trame).
 
+## Réglages et mémoire
+
+- `user://settings.cfg` (image, son, confort, touches, guide) et `user://memory.cfg` (dernière lignée, film d'ouverture déjà vu) se lisent et s'écrivent par un seul script, `ui/prefs.gd`. Un nouveau réglage passe par lui.
+- **Absent** : tout est d'origine, sans un mot. **Abîmé** (coupé en plein mot, rempli de zéros) : pareil, le fichier est mis de côté (`.illisible`, puis `-2`, `-3`…), et le menu le dit une fois : « Tes réglages étaient abîmés : ceux d'origine sont revenus. »
+- **Tenu par un autre programme** : réglages d'origine pour cette séance, fichier ni déplacé ni récrit. Un réglage changé pendant ce temps vaut pour la séance et n'est pas gardé ; rien ne le dit.
+- **Écrire** : à côté (`.tmp`), relu, puis renommé. Un réglage changé garde tous les autres.
+- **Une valeur d'un autre genre** (un mot à la place d'un nombre) : la valeur d'origine pour elle seule, le fichier reste. Une valeur du bon genre mais absurde passe.
+- **`memory.cfg` perdu** : « Continuer » ouvre la première lignée qui a une partie, dans l'ordre des cartes et non la dernière jouée ; le film d'ouverture se rejoue en entier. Sans aucune partie, c'est la première ouverture.
+- Un fichier coupé juste entre deux lignes se lit sans ses dernières lignes : rien ne le montre.
+- Preuve : `game/cell_keep_proof.gd`, `--only=files`.
+
 ## Où naître : la graine et le globe
 
 - La graine d'une partie neuve est tirée **avant** le globe (`_choose_site`, `game/game.gd`), puis sert à la planète que l'on fait tourner, à la mare et à toute la suite. `--seed=` l'impose.
-- Le jeu pose `world_seed` sur la scène du globe et garde le voile jusqu'à `planet_ready`. Sans ces noms, l'ancien globe s'ouvre comme avant.
+- Le jeu pose `world_seed` sur la scène du globe et garde le voile jusqu'à `planet_ready`.
+- **La planète ne vient pas** : après 240 s (`PATIENCE`, `globe/globe_proof.gd`), ou tout de suite si le pont ne sait pas la calculer, retour au menu, qui le dit une fois : « La planète n'a pas pu se former. Rien n'a changé : tu peux réessayer. » Rien n'est écrit. Avant, le globe s'ouvrait vide et la partie commençait sans planète. L'écran quitté reste caché tant que ses calculs tournent (`let_go`) : les attendre figerait le jeu. Quitter le jeu pendant ce temps attend, lui, la fin des calculs. Preuve : `game/cell_keep_proof.gd`, `--only=planet`.
 - **Renoncer** : Échap ou B referme la fiche du lieu ; sans fiche ouverte, retour au menu (`cancelled`, `_leave_globe`). Rien n'est encore écrit : « Continuer » reste à la dernière lignée jouée, retenue dans `memory.cfg` au choix du lieu et non plus avant le globe.
 - Le globe montre la planète générée (`9fdb0f5`, `dir-technique`), avec les textes de la décision 126. L'ouverture qui suit descend au même lieu de cette planète (`birthplaces`, `opening/planet_stage.gd`).
-- Preuve : la graine jouée est celle tirée avant le globe, avec et sans `--seed=`. Du menu à la naissance avec affichage (25/12, `tour.sh --start=menu`, PARTIAL sans erreur) : planète prête en 10,4 s derrière le voile. Pas essayé : l'échec du calcul ou plus de 90 s.
+- Preuve : la graine jouée est celle tirée avant le globe, avec et sans `--seed=`. Du menu à la naissance avec affichage (25/12, `tour.sh --start=menu`, PARTIAL sans erreur) : planète prête en 10,4 s derrière le voile.
 
 ## Entrer dans le monde ouvert
 
-- « Monde ouvert » : le globe, un des dix lieux, puis le monde continu à cet endroit (`game/open_door.gd`). Le jeu entier laisse sa place au monde ; un rideau couvre l'attente, environ 40 à 55 s sur la machine de Tom.
+- « Monde ouvert » : le globe, un des dix lieux, puis le monde continu à cet endroit (`game/open_door.gd`). Le jeu entier laisse sa place au monde ; un rideau couvre l'attente, environ 40 à 55 s sur la machine de Tom. Au bout de 300 s sans réponse, retour au menu, qui le dit : [vivre-dans-le-monde.md](vivre-dans-le-monde.md), « Le monde ne répond plus ».
 - S'il y a déjà une vie sans lignée, une carte le dit avant le globe, avec son jour : « Retour » a la main, « Commencer une autre vie » continue. Une vie qui ne se lit plus n'est pas demandée.
 - « Reprendre le monde ouvert » : visible s'il y a une vie en cours. Une vie neuve copie l'ancienne à côté (`partie-monde.sav.ancienne`, puis `-2`, `-3`…) à sa première écriture.
 - Dans le monde : la souris est prise à l'ouverture ; Échap ou Start ouvre la pause (plus bas), d'où l'on revient au menu. La partie se garde en sortant.
@@ -64,8 +76,18 @@
 - « Monde ouvert » et « Reprendre le monde ouvert » sont une vie à part, sans lignée, avec le corps d'essai.
 - **Les lignées y vont aussi** : « Nouvelle lignée » passe par le globe, la cellule, l'Étiage et La Trame, puis le monde ouvert ; « Continuer » y ramène. Une vie par lignée : [vivre-dans-le-monde.md](vivre-dans-le-monde.md), « Une vie par lignée ».
 - « Ancienne rive : La Filante » : petite entrée en bas, visible si une lignée est sortie de l'eau (décision 150) ; elle nomme la sienne, qui peut ne pas être celle de « Continuer ». Elle partira quand le monde ouvert aura repris ce que la rive a de plus.
-- Le menu dit où en est la lignée : « Cellule, palier IV », « Sur la rive, jour 2 », « Monde ouvert, jour 3 », « Occupée par un autre programme », « Cette vie ne se lit plus ». Une vie abîmée se dit par une carte, jamais en ouvrant autre chose à sa place ; une phrase en haut du menu prévient quand c'est la copie d'avant qui s'ouvrira : [vivre-dans-le-monde.md](vivre-dans-le-monde.md), « Une vie qui ne se lit plus ». Elle ne parle que de la lignée de « Continuer » et de la vie sans lignée, pas des autres.
+- Le menu dit où en est la lignée : « Cellule, palier IV », « Sur la rive, jour 2 », « Monde ouvert, jour 3 », « Ouverte ailleurs », « Sauvegarde abîmée » ; dans ce dernier cas, « Nouvelle lignée » a la main à l'ouverture du menu. Une vie abîmée se dit par une carte, jamais en ouvrant autre chose à sa place ; une phrase en haut du menu, en rouge, prévient quand c'est la copie d'avant qui s'ouvrira : [vivre-dans-le-monde.md](vivre-dans-le-monde.md), « Une vie qui ne se lit plus ». Elle ne parle que de la lignée de « Continuer » et de la vie sans lignée, pas des autres.
 - Limites : le choix de l'allure parle encore de la rive (`lineage_pick.gd`), deux conseils du rideau aussi (`loading_veil.gd`).
+
+## La pause de la cellule
+
+- **Elle garde la partie en s'ouvrant** (`game/game.gd`, `_keep_at_pause`), depuis le jeu seulement : revenir des options ou de la Strate n'écrit rien. Un plantage rend donc la dernière pause, plus la dernière transmission. Une lignée neuve existe sur le disque dès sa première pause ; celle qu'elle remplace est alors copiée à côté, comme à la première transmission.
+- **Ce qui est gardé** : la graine, le lieu, la forme et le palier **transmis**, l'allure, le Kyste, le bilan. Relire rend la lignée à ce palier, vivante, à une autre place. Un palier atteint et pas transmis est perdu, comme en quittant. Après une mort, elle est comptée au bilan et la lignée garde son palier.
+- **Entre une division et le choix de son ébauche, la pause n'écrit pas** : la lignée aurait le palier sans l'organite. Le choix écrit. « Menu principal » et « Quitter » écrivent quand même à ce moment-là : l'organite à choisir est alors perdu (à corriger dans la règle).
+- **Autre fenêtre** (Alt+Tab, `game/window_watch.gd`) : la pause s'ouvre, et garde la partie. Perdue pendant un chargement, l'ouverture, un passage ou une carte, rien ne bouge ; la pause s'ouvre au premier moment jouable si la fenêtre n'est pas revenue. Le Kyste, la Strate et les options arrêtent déjà l'eau : rien de plus. Reprendre à la manette sans rendre la main à la fenêtre est permis. La rive n'écoute pas.
+- **Jamais sans joueur** : ni sans affichage, ni avec `--script`, ni quand le jeu est posé dans une autre scène (`ui/screens_tour.tscn`), ni pendant un film (`--write-movie`), ni avec une option de `PILOTED` (`--autoplay`, `--start=`, `--shots=`, `--save=`…). `JOUER.cmd` n'en passe aucune.
+- **La rive** passe par le même code : sa pause écrit aussi. Pas essayé.
+- **Preuve sans fenêtre** : `godot --headless --path godot --script res://game/cell_keep_proof.gd -- --out=<dossier>`, `KEEP: PASS` ; `APPDATA` dans un dossier dont le nom contient `essai`, `--only=<cas>` pour un seul cas (`pause`, `death`, `window`).
 
 ## La pause du monde ouvert
 
@@ -79,7 +101,7 @@
 - **Un coup reçu à l'instant de la pause** compte une fois, à la reprise : la règle avance dix fois par seconde.
 - **La vie se garde** à l'ouverture. **Si elle ne s'écrit pas**, à l'ouverture ou en partant, le menu reste ouvert et le dit (`pause_menu.gd`, `tell`) : un avis orange avec un signe, sous « Pause », « La partie n'a pas pu être gardée. » ; « Réessayer de garder », sous « Reprendre », prend le focus ; les deux départs deviennent « Menu principal, sans garder » et « Quitter sans garder ». Réessayer ne quitte jamais : raté, l'avis se rallume et compte (« Essai 2. ») ; réussi, « Partie gardée. » et le menu de tous les jours. Un départ sans garder part au premier appui, après une dernière écriture ; il n'écoute pas pendant 0,45 s quand le menu vient de changer, pour qu'un double-clic sur « Quitter » ne perde rien. Avant, « Réessaie » et « pars sans elle » étaient le même bouton (décision 254).
 - **À l'aube**, une vie qui ne s'écrit pas se dit après « Jour N » : c'est l'échec que l'on lit.
-- **En cellule et sur la rive aussi** (31/12, `game/game.gd`, `_may_leave` et `_keep_again`) : même avis, mêmes boutons, mêmes règles. Deux écarts : cette pause n'écrit pas à l'ouverture ; et une transmission ou une nuit qui ne s'écrit pas laisse « Réessayer de garder » dans la pause jusqu'à ce qu'une écriture passe. Devant une carte (bilan, aube) ou un passage, la pause ne s'ouvre pas : le premier départ est retenu, une phrase dit que le suivant part sans garder.
+- **En cellule et sur la rive aussi** (31/12, `game/game.gd`, `_may_leave` et `_keep_again`) : même avis, mêmes boutons, mêmes règles. Une transmission ou une nuit qui ne s'écrit pas se dit à l'écran de jeu, puis dans la pause, jamais aux deux à la fois. Devant une carte (bilan, aube) ou un passage, la pause ne s'ouvre pas : le premier départ est retenu, une phrase dit que le suivant part sans garder.
 - **La croix de la fenêtre** écrit aussi. Ratée, elle est retenue une fois et ouvre ce menu ; la seconde ferme le jeu.
 - **Dormir** : la pause ne réveille pas. À la reprise, le corps dort encore, touche relâchée ou non, jusqu'au premier geste du joueur ou à l'aube. Quitter le jeu endormi, c'est revenir éveillé : la sauvegarde garde l'heure et la place, pas le sommeil.
 - **Rien ne part tout seul** : une commande du corps pressée dans le menu et encore enfoncée quand il se ferme est ignorée ; il faut la relâcher et la presser de nouveau (`_drop_new_keys`, `_mute`). Une touche que le système répète, un stick ou une gâchette qui tremble ne la réveillent pas ; un stick est lâché quand il est revenu au centre. Celle qu'on tient depuis avant la pause reprend avec le monde ; lâchée pendant la pause, elle s'arrête.

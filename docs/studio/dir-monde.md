@@ -10,12 +10,14 @@ Optimisation seulement, dans le monde ouvert seulement (décisions 285 à 288 et
 |---|---|---|
 | Place de l'herbe écrite seulement si elle change (`open_cover.gd`) | Livré (`8d2ac3f`), mesuré, gardé | 2,1 ms de fil principal en « élevé » ; image inchangée, la carte limite ; recentrage à voir à la ronde |
 | Tri de l'herbe sur la carte (spec 029), `far` et `sweep`, puis `mid` | En cours | L'herbe coûte 38 ms sur 61 en plaine, 40 sur 80 en forêt |
-| Ombre du feuillage des arbres (`--leaf-shade=off` pour l'ancienne) | Livré, mesuré au soleil bas : forêt, « ultra », image 80,2 → 70,1 ms, passe d'ombre 22,1 → 13,4 ms | `juge` 9,5 ; contrôles PASS en forêt et aux réglages ; en épicéas, un sapin proche un peu plus clair à deux endroits du chemin (`docs/monde/arbres/ombre-des-arbres.md`). Midi reste à mesurer |
+| Ombre du feuillage des arbres (`--leaf-shade=off` pour l'ancienne) | Livré (`ccbae507`), mesuré en forêt, « ultra » : 10,5 ms de moins par image au soleil bas (80,1 → 69,5), 4,2 à midi (68,1 → 63,8) | `juge` 9,5 ; contrôles PASS en forêt et aux réglages ; en épicéas, un sapin proche un peu plus clair à deux endroits du chemin (`docs/monde/arbres/ombre-des-arbres.md`) |
 | Arrêts nets : calculs sans type sur les fils | En cours | Défaut de Godot, `docs/technique/gdscript-et-fils.md` ; arbres et sous-bois d'abord |
 | 8-1, touffes hors de l'anneau | Arrêté, correctif gardé | Ne sert que la rive ; le tri contient déjà cette coupe |
 | 8-2, 8-4 | Abandonnés | 0,3 ms au plus et 0,1 ms |
 | 8-3, litière à erreur bornée | Abandonné, correctif gardé | Change l'ombrage des galets pour 0,1 à 0,2 ms par million de triangles ; rive seulement |
 | 8-7, 7-D | Arrêtés | Rive seulement |
+| Ce que le relief cache (7-C) | Rangé (décision 314) | Compté à la naissance seulement, rien codé ; note : `out/essaim/dir-monde/ultra/7c-relief/RELIEF.md` |
+| Touffes calculées une fois (décision 303) | Rangé, pour le lot commun de l'herbe | Écrit, jamais compilé ; note dans `out/essaim/dir-monde/ultra/029-e3/etape3/` |
 
 ## Où en est la direction (27/12, 9 h 20, journée arrêtée)
 

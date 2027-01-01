@@ -27,8 +27,9 @@ const THEME := preload("res://ui/membrane_theme.tres")
 const Proof := preload("res://world/open_life_proof.gd")
 ## Une sauvegarde dont la vie ne se lit plus est gardée à côté, sous ce nom.
 const SPOILED := ".abimee"
-## Une vie d'une autre planète (`open_world.gd`, `_on_this_planet`).
+## Une vie d'une autre planète (`_on_this_planet`), ou sans place qui vaille (`_check_place`).
 const MOVED := "Le monde a changé : tu repars de ton lieu de naissance."
+const ASTRAY := "On ne sait plus où tu étais : tu repars de ton lieu de naissance."
 const DESIGN_HEIGHT := 1080.0
 ## Rayon où les plantes existent, et au-delà duquel on les rend (m).
 const SEEN := 90.0
@@ -212,10 +213,10 @@ var _lead := &""
 ## Il est déjà passé une fois à l'autre besoin.
 var _chained := false
 var _sought := NOTHING
-## La phrase d'ouverture attend le premier état de la règle ; `_newborn` : la vie commence ici.
+## La première phrase attend l'état de la règle ; `_newborn` : une vie neuve ; `_back` : un retour.
 var _opening := false
 var _newborn := false
-var _relocated := false
+var _back := ""
 var _dead_since := -1.0
 ## À dire sous le voile à une vie morte pendant que le monde changeait.
 var _news := ""
@@ -262,9 +263,6 @@ func open(world: Node3D, home: Vector2i, kept: String) -> void:
 	_tell_day()
 	_opening = true
 	_newborn = bytes.is_empty() or not sound
-	_relocated = moved and sound
-	if _relocated and now["over"]:
-		_news = MOVED
 	if _newborn:
 		_lead = FIRST
 		_aim()
@@ -273,7 +271,9 @@ func open(world: Node3D, home: Vector2i, kept: String) -> void:
 		add_child(Proof.new(self, options["life"]))
 	print("OPEN LIFE: open, day %d, den at %s" % [_sim.call("day"), _sim.call("den")])
 	if moved and sound:
-		print("OPEN LIFE: this life comes from planet %d, back to its birthplace" % world._moved)
+		_back = ASTRAY if world._moved == world.planet() else MOVED
+		_news = _back if now["over"] else ""
+		print("OPEN LIFE: back to its birthplace, from planet %d" % world._moved)
 
 
 ## Ce que la règle doit savoir du corps et de son gîte. `build` : ce que la phase cellule a donné à
@@ -310,6 +310,9 @@ func wear(fresh: Creature) -> void:
 	_table.stop()
 	player = fresh
 	_place = _body_told()
+	# L'allure est à la partie, pas au corps : les bêtes ont gardé la leur.
+	if _world.build.has("temper"):
+		_place["temper"] = _world.build["temper"]
 	var source: RefCounted = _world.land.ground.source
 	_sim.call("open", source, _world.country, _place, _sim.call("save"))
 	_table = OpenTable.new(self)
@@ -522,7 +525,7 @@ func _say_opening() -> void:
 		words = _birth_words()
 	else:
 		var pressing := _pressing()
-		words = MOVED if _relocated else pressing[0]
+		words = pressing[0] if _back.is_empty() else _back
 		_lead = pressing[1]
 		_sought = NOTHING
 		_aim()

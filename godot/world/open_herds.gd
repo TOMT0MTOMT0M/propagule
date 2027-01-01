@@ -107,6 +107,8 @@ var steps: HerdSteps
 var hushed := false
 ## L'eau que les bêtes remuent (`landscape/water_stir.gd`), posée avant `open` ; nul : sans ondes.
 var stir: Node3D
+## L'allure choisie pour cette vie (0 calme, 1 vive, 2 rude), posée avant `open`.
+var temper := 1
 
 var _land: OpenLand
 var _hero: Creature
@@ -157,6 +159,9 @@ func open(
 		push_warning("HERDS: no country, no beast")
 		return
 	_sim = ClassDB.instantiate("HerdSim")
+	# Un pont d'avant cette règle ouvre en Vive.
+	if _sim.has_method("set_temper"):
+		_sim.call("set_temper", temper)
 	var known := bytes_of(kept_before)
 	if not _sim.call("open", land.ground.source, country, site, recipe, is_peaceful(), known):
 		push_warning("HERDS: no fauna for this world")

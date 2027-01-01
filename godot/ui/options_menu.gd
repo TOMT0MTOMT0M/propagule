@@ -14,7 +14,6 @@ const VesicleSlider := preload("res://ui/vesicle_slider.gd")
 const VesicleSwitch := preload("res://ui/vesicle_switch.gd")
 const QUALITIES: Array[String] = ["Minimal", "Allégé", "Complet"]
 const WIDE_SLIDER := 320.0
-const SETTINGS := "user://settings.cfg"
 const Settings := preload("res://ui/settings.gd")
 const Buses := preload("res://audio/sound_buses.gd")
 ## Groupes de bus réglables, deux par ligne.
@@ -128,14 +127,12 @@ func add_row(words: String) -> HBoxContainer:
 
 ## Volume général, retenu d'une partie à l'autre.
 func _add_volume() -> void:
-	var settings := ConfigFile.new()
-	settings.load(SETTINGS)
 	var slider := VesicleSlider.new()
 	slider.custom_minimum_size.x = WIDE_SLIDER
 	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	slider.max_value = 1.0
 	slider.step = 0.05
-	slider.value = settings.get_value("sound", "volume", 1.0)
+	slider.value = Settings.volume(&"volume")
 	_set_volume(slider.value)
 	var line := _row("Volume général")
 	line.add_child(slider)
@@ -196,11 +193,7 @@ func _on_group_volume(value: float, group: StringName) -> void:
 
 func _on_volume(value: float) -> void:
 	_set_volume(value)
-	# Relu à chaque fois : le guide écrit dans le même fichier.
-	var settings := ConfigFile.new()
-	settings.load(SETTINGS)
-	settings.set_value("sound", "volume", value)
-	settings.save(SETTINGS)
+	Settings.put_volume(&"volume", value)
 
 
 func _set_volume(value: float) -> void:

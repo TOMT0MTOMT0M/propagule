@@ -13,11 +13,13 @@ const Lands := preload("res://world/open_land.gd")
 const Grade := preload("res://landscape/grade.gd")
 const Sounds := preload("res://audio/ambience/open_world_sound.gd")
 const Eye := preload("res://world/open_camera.gd")
+const LifeCards := preload("res://game/life_cards.gd")
 ## Événements de la vie : bu, mordu.
 const WATER := 1
 const BITTEN := 5
 ## Durée réelle d'une pause (s) : la faim, la soif et l'heure y bougeraient de bien plus que rien.
 const HELD := 2.0
+const ELSEWHERE := Vector2i(1_000_000, 2_000_000)
 const KEPT := "Partie gardée."
 const RETRY := "Réessayer de garder"
 
@@ -81,17 +83,26 @@ class Walker:
 class Bare:
 	extends World
 
+	signal never
+
 	var flat := Flat.new()
 	## Images vécues, et ce que le corps a reçu à la dernière.
 	var lived := 0
 	var home := Vector2i.ZERO
 	## Sans écran, le moteur croit toujours tenir la main : c'est ici qu'on la lui retire.
 	var left := false
+	## Le sol du prochain voyage ne viendra jamais.
+	var stuck := false
+	## Le vrai réveil (`_wake`), arrêté au premier sol demandé : où il allait poser le corps (m).
+	var waking := false
+	var woke := Vector2.INF
+	var toward := 0.0
 
 	func _is_left() -> bool:
 		return left
 
 	func _ready() -> void:
+		Controls.ensure()
 		get_tree().auto_accept_quit = false
 		options = {"record": RECORD, "menu": ""}
 		_open_record(RECORD)
@@ -99,7 +110,8 @@ class Bare:
 		_site = str(_record["site"])
 		_grow_player()
 
-	func build_world() -> void:
+	## `woken` : la vie du fichier, à la place que le réveil lui donne ; sinon une neuve.
+	func build_world(woken := false) -> void:
 		flat.source = ClassDB.instantiate("WorldGround")
 		flat.source.call("configure", _seed)
 		while not flat.source.call("is_ready"):
@@ -123,8 +135,12 @@ class Bare:
 			land.add_child(part)
 		land.walker.add_child(land.walker.camera)
 		add_child(land)
+		var at := Vector2(home) / 1000.0
+		if woken:
+			wake_from(_record)
+			at = woke
 		_lakes = Water.new(flat)
-		_put(Vector2(home) / 1000.0)
+		_put(at)
 		var slab := StaticBody3D.new()
 		var shape := CollisionShape3D.new()
 		shape.shape = WorldBoundaryShape3D.new()
@@ -137,7 +153,7 @@ class Bare:
 		for i in 3:
 			await get_tree().physics_frame
 		add_child(player)
-		player.setup(Vector2(home) / 1000.0 - Vector2(flat.anchor) * STEP, 0.0)
+		player.setup(at - Vector2(flat.anchor) * STEP, 0.0)
 		_camera = Eye.new(land, _den)
 		_camera.fit(player)
 		_camera.face(0.0)
@@ -148,14 +164,24 @@ class Bare:
 		add_child(_moves)
 		add_child(_herds)
 		add_child(_life)
-		_open_country({})
-		await _life.open(self, home, "")
+		_open_country(_record if woken else {})
+		await _life.open(self, home, str(_record.get("life", "")) if woken else "")
 		is_open = true
 		_add_pause()
 
 	## Rien à poser autour : le sol d'essai est partout.
-	func _lay_around(_local: Vector2, _heading: float) -> void:
-		pass
+	func _lay_around(local: Vector2, heading: float) -> void:
+		if waking:
+			woke = local + Vector2(flat.anchor) * STEP
+			toward = heading
+			await never
+		while stuck:
+			await get_tree().process_frame
+
+	func wake_from(saved: Dictionary) -> void:
+		waking = true
+		_wake(saved)
+		waking = false
 
 	## Le sol plat prend la hauteur de la carte à la naissance, et la garde.
 	func _put(at: Vector2) -> void:
@@ -164,6 +190,7 @@ class Bare:
 
 	func _process(delta: float) -> void:
 		if not is_open:
+			super(delta)
 			return
 		lived += 1
 		var step := minf(delta, 1.0 / 25.0)
@@ -219,6 +246,14 @@ func _run() -> void:
 		world = await _open()
 		if world != null:
 			await _dead(world)
+	if only.is_empty() or only == "_lost_journey":
+		world = await _open()
+		if world != null:
+			await _lost_journey(world)
+	if only.is_empty() or only == "_astray":
+		world = await _open()
+		if world != null:
+			await _astray(world)
 	if only.is_empty():
 		if world != null:
 			world = await _open()
@@ -231,18 +266,20 @@ func _run() -> void:
 	quit()
 
 
-## Une vie neuve dans un monde neuf, à la place de ce qui était là. `watched` : devant un joueur.
-func _open(watched := false) -> Bare:
+## Une vie neuve dans un monde neuf, à la place de ce qui était là. `watched` : devant un joueur ;
+## `kept` : la vie du fichier, au lieu d'une neuve.
+func _open(watched := false, kept := false) -> Bare:
 	_let_go()
 	if current_scene != null:
 		current_scene.free()
-	_new_life(CreatureBody.sample(3))
+	if not kept:
+		_new_life(CreatureBody.sample(3))
 	var world := Bare.new()
 	world.watched = watched
 	world.left = watched
 	root.add_child(world)
 	current_scene = world
-	await world.build_world()
+	await world.build_world(kept)
 	if _ready_for_life(world):
 		return world
 	_verdict()
@@ -761,6 +798,121 @@ func _dead(world: Bare) -> void:
 		return current_scene != null and current_scene.get_instance_id() != before
 	await _until(gone, 60.0)
 	_check("'Menu principal' leaves from there", gone.call())
+
+
+## Le sol ne vient jamais au bout du voyage du relèvement : passé la limite, le menu revient et le
+## dit ; la partie en est toujours à la mort, écrite avant de partir.
+func _lost_journey(world: Bare) -> void:
+	if not await _kill(world):
+		return
+	var before := FileAccess.get_file_as_bytes(RECORD)
+	var death: String = _open_world.lineage_life(RECORD).get("life", "")
+	world.stuck = true
+	await _wait(2.5)
+	_down("creature_act")
+	await _until(func() -> bool: return not world.is_open, 10.0)
+	_let_go()
+	_check("the journey begins", not world.is_open and world._life._rising)
+	_check("the rule has already revived it", world._life.saved() != death)
+	await _wait(1.0)
+	_check("it waits before the limit", current_scene == world)
+	# Sans lignée connue, le jeu passerait le menu pour sa première ouverture.
+	var memory := ConfigFile.new()
+	memory.set_value("lineage", "last", "darter")
+	memory.save("user://memory.cfg")
+	print("PAUSE: expecting 1 errors: OPEN WORLD: still closed")
+	# La limite, sans l'attendre.
+	var script: GDScript = World
+	world.set("_shut_for", float(script.get_script_constant_map().get("PATIENCE", 0.0)) - 0.5)
+	var id := world.get_instance_id()
+	var told := func() -> bool:
+		var ui: Variant = current_scene.get("_ui") if current_scene != null else null
+		return ui != null and current_scene.get_instance_id() != id and ui.screen == &"result"
+	await _until(told, 60.0)
+	print("PAUSE: no more errors expected")
+	if not _able_to("a journey that never ends", told.call(), "the menu did not come back"):
+		return
+	_check("the menu says why", _label_shows(LifeCards.REFUSALS.get(&"late", "?")))
+	_check("the game is where the death left it", FileAccess.get_file_as_bytes(RECORD) == before)
+	var life: Dictionary = _open_world.lineage_life(RECORD)
+	_check("and still reads", life.get("life", "") == death and not death.is_empty())
+
+
+## Une place gardée : celles du monde se reprennent telles quelles, jusqu'au bord ; une qui n'est
+## nulle part ramène au lieu de naissance, avec le reste de la vie.
+func _astray(world: Bare) -> void:
+	var turn := 64_512_000
+	var deep := 32_256_000
+	for case: Array in [
+		["any place", {}],
+		["the north edge", {"y_mm": 0.0}],
+		["the south edge", {"y_mm": float(deep)}],
+		["a step past the pole", {"y_mm": -20_000.0}],
+		["twice round the world", {"x_mm": 2.0 * turn + 5.0}],
+		["the other way round", {"x_mm": -3.0 * turn}],
+		["whole numbers", {"x_mm": 7000, "y_mm": 9000}],
+	]:
+		var life := _somewhere(case[1])
+		var there := Vector2(float(life["x_mm"]), float(life["y_mm"])) / 1000.0
+		world._moved = 0
+		world.wake_from(life)
+		var same := world.woke.distance_to(there) < 0.1 and world.toward == 0.5
+		_check("%s is kept" % case[0], same and world._moved == 0)
+	for case: Array in [
+		["a word", {"x_mm": "ailleurs"}],
+		["nothing", {"y_mm": null}],
+		["a list", {"x_mm": [1.0]}],
+		["a yes", {"y_mm": true}],
+		["not a number", {"x_mm": NAN}],
+		["without end", {"y_mm": INF}],
+		["far north", {"y_mm": -9.0e12}],
+		["far south", {"y_mm": 2.0 * deep}],
+		["far east", {"x_mm": 1.0e300}],
+		["a heading in words", {"heading": "nord"}],
+		["a heading of a thousand turns", {"heading": 6283.0}],
+	]:
+		var life := _somewhere(case[1])
+		world._moved = 0
+		world.woke = Vector2.INF
+		world.wake_from(life)
+		var born := Vector2(world.home) / 1000.0
+		var home := world.woke.distance_to(born) < 0.1
+		_check("%s: back to the birthplace" % case[0], home and world._moved == World.planet())
+	_to(world, Vector2(world._life._sim.call("den")) / 1000.0 + Vector2(400.0, 0.0), 1.0)
+	await _wait(3.0)
+	world._moved = 0
+	world._crowded = false
+	_check("a life is written", world.write_now())
+	var before: Dictionary = world._life._sim.call("state")
+	# Il écrit en partant : la place s'abîme après.
+	world.free()
+	current_scene = null
+	var told: Dictionary = _open_world.lineage_life(RECORD)
+	told.merge({"x_mm": "ailleurs", "y_mm": -9.0e12}, true)
+	var file: RefCounted = _open_world.book(RECORD)
+	_check("then spoiled", file.write(World.OpenSave.parted(told)))
+	var spoiled := FileAccess.get_file_as_bytes(RECORD)
+	world = await _open(false, true)
+	if world == null:
+		return
+	await _wait(1.0)
+	var now: Dictionary = world._life._sim.call("state")
+	var off := (Vector2(world.place_mm() - world.home) / 1000.0).length()
+	_check("it lives at its birthplace (%.1f m off)" % off, off < 5.0)
+	_check("and is told so", world._life.first_words == world._life.ASTRAY)
+	_check("dry", before["wet"] and not now["wet"])
+	for key: String in ["hunger", "thirst"]:
+		var gap := absf(float(now[key]) - float(before[key]))
+		_check("its %s is kept (%.4f)" % [key, gap], gap < 0.02 and float(now[key]) < 1.0)
+	_check("the day too", int(told["day"]) == world._life._sim.call("day"))
+	_check("the next writing is good", world.write_now() and _place_kept() == world.place_mm())
+	var aside: bool = world._file._has_twin(spoiled, World.SaveFile.ASIDE)
+	_check("the file before is kept beside", aside)
+
+
+func _somewhere(other: Dictionary) -> Dictionary:
+	var place := {"x_mm": float(ELSEWHERE.x), "y_mm": float(ELSEWHERE.y), "heading": 0.5}
+	return place.merged(other, true)
 
 
 ## La croix de la fenêtre, menu ouvert : retenue une fois si rien ne s'écrit, libre ensuite. Le jeu

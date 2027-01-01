@@ -10,6 +10,7 @@ const Catalog := preload("res://game/progress/catalog.gd")
 const Profile := preload("res://game/progress/profile.gd")
 const Tracker := preload("res://game/progress/tracker.gd")
 const GameUi := preload("res://game/game_ui.gd")
+const FirstRun := preload("res://game/first_run.gd")
 const World := preload("res://game/game_world.gd")
 const Photographer := preload("res://game/photographer.gd")
 const SoundDirector := preload("res://audio/sound_director.gd")
@@ -167,9 +168,7 @@ func _portray() -> void:
 	if _world != null:
 		recipe = _world.source().call("lineage").get("recipe", recipe)
 	if recipe.is_empty():
-		var memory := ConfigFile.new()
-		memory.load("user://memory.cfg")
-		var id: String = memory.get_value("lineage", "last", "")
+		var id := FirstRun.last()
 		recipe = Lineages.recipe(id if not Lineages.find(id).is_empty() else "darter")
 	_screen.show_cell(world, recipe)
 

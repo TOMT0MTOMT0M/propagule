@@ -438,7 +438,7 @@ Phase fermée par Tom le 25 décembre : plus de retouche. Les lignes ouvertes re
 | ✅ | La mort coûte ce qui n'est pas transmis (déc. 3 et 20) | `lineage_tier` |
 | ✅ | Première mort offerte | `Shore::spare` (`shore.rs`), testé |
 | 🟧 | Courbe des vingt premières minutes | réglée (`shore/curve.rs`), pas jouée à la main (tri 27/12 : attend que Tom joue (P16)) |
-| 🟧 | Allures Calme, Vive, Rude | dans le monde ouvert elle règle le corps, pas les bêtes : la règle existe (décision 240, `5fefceb`), mais le pont ouvre toujours les troupeaux en « Vive » (`godot_bridge/src/herds.rs`, `TEMPER`) |
+| 🟧 | Allures Calme, Vive, Rude | dans le monde ouvert elle règle le corps et les bêtes (décision 240 ; `HerdSim.set_temper`, 01/01) ; pas encore jugée en jeu |
 | 🟧 | Accessibilité | taille du texte, contraste, secousses, éclairs, touches, sensibilités, inversions, zones mortes (`ui/comfort_menu.gd`, `ui/bindings_menu.gd`, `ui/controls_menu.gd`) ; pas de vitesse du monde ; manette non essayée (tri 27/12 : à lancer, dir-jeu, signes avant une charge) |
 | 🟧 | Arbre de lignée et bilan de fin | bilan de fin de la cellule (`game.gd` `_show_report`) ; page de lignée branchée (`7250e4d`, `ab9e335`, spec 039) : premier et dernier corps, jours, lieu ; `juge` 7/10 ; pas d'arbre |
 | ✅ | Rivales (bots) et classement (déc. 23) | trois lignées et classement au bilan (`_ranking`) |
@@ -894,6 +894,14 @@ Personne n'a écouté ces lots : tout est mesuré. Tom les valide de confiance (
 | 🟧 | Tests longs, deux fois par jour | `f024769` ; dernier passage 40 sur 49, trois échecs corrigés (`f60f71f`, `32b0dfd`), suite pas rejouée |
 | ✅ | Relecture des textes du jeu (décision 289) | `scripts/textes.py` et page privée (`eb4218f`, [page](technique/textes.md)) ; douze lignes reprises (`9790c3e`) ; la relecture de Tom reste à faire |
 | ⬜ | Film : garder ou non l'essai HEVC | film clos et accepté ; `out/studio/film` supprimé sur ordre de Tom (`5519204`), la question est sans doute sans objet |
+
+### Avant l'export Steam
+
+| État | Élément | Où on en est |
+|---|---|---|
+| ⬜ | 184 divisions d'entiers sur des fils de travail | **pas essayé** : d'après le code de Godot 4.8, une division de deux entiers, même typés, passe par le chemin qui ferme le jeu, mais seulement dans un jeu exporté. À essayer sur un export, puis à corriger. Liste : `bash scripts/verif-fils.sh --notes` ; [page](technique/gdscript-et-fils.md) |
+| ⬜ | 56 appels indirects que le contrôle des fils ne suit pas | à relire à l'œil, surtout des `Callable` du son ; même commande |
+| 🟧 | Plus aucun calcul sans type sur un fil | 415 au relevé du 01/01/2027 (son 240, monde 175) ; `scripts/fils-releve.txt` ne fait que descendre, puis contrôle strict à zéro |
 
 ### L'organisation
 

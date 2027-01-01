@@ -112,7 +112,7 @@ Rien ne repart sans un mot de Tom.
 ### Faune et écosystème
 
 - **Branché** : 56 espèces au plus par planète (`d24da46`) ; troupeaux, menaces et charges ; naissance protégée trois jours (`65b8479`) ; une partie garde ses espèces (`998869f`). Les bêtes qui tournaient sur place et les groupes qui disparaissaient près de l'eau sont corrigés (`63e30aa`, `32b0dfd`), pas regardés en jeu.
-- **Écrit, mais pas appelé par le jeu** : mordre, tuer, manger une bête, ce qu'elle voit et ce qu'elle répond (`5fefceb`, `c77257b`) ; il manque le pont. Calme, Vive et Rude ne changent donc toujours rien aux bêtes.
+- **Écrit, mais pas appelé par le jeu** : mordre, tuer, manger une bête, ce qu'elle voit et ce qu'elle répond (`5fefceb`, `c77257b`) ; il manque le pont. Calme, Vive et Rude changent la conduite des bêtes depuis le 01/01 (`HerdSim.set_temper`).
 - **Pas branché** : `eco_sim`. Le pays simulé à terre est commité (`37d7c7c`), aucune crate ne l'appelle : le nombre de bêtes est fixe, aucune ne naît, ne meurt, ne chasse une autre ni ne mute.
 
 ### Survie, bestiaire, couvée

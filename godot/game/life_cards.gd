@@ -3,41 +3,57 @@ extends RefCounted
 ## carte par cas ; `game.gd` la montre et suit le choix.
 
 const ResultCard := preload("res://game/result_card.gd")
-const HELD := "Un autre programme tient le fichier de cette partie."
-const BUSY := HELD + " Rien n'est perdu : réessaie bientôt."
+const BUSY_TITLE := "Partie déjà ouverte"
+const BUSY := (
+	"Cette partie est ouverte ailleurs. Rien n'est perdu : ferme l'autre fenêtre du jeu, puis réessaie."
+)
+const SPOILED_TITLE := "Sauvegarde abîmée"
 ## Pourquoi le monde ouvert a rendu la place au menu (`open_world.gd`, `refusal`).
 const REFUSALS := {
 	&"busy": BUSY,
-	&"spoiled": "Cette vie ne se lit plus. Ses fichiers sont gardés.",
-	&"blind": "La carte graphique de cette machine ne sait pas le dessiner. Ta partie est intacte.",
+	&"spoiled": "Tu ne peux plus reprendre cette vie. Rien n'est effacé, et tu peux en commencer une autre.",
+	&"blind":
+	(
+		"Ta carte graphique n'arrive pas à l'afficher. Ta partie est intacte :"
+		+ " mets à jour le pilote de la carte, puis réessaie."
+	),
+	&"late": "Il n'a pas fini de se préparer. Ta dernière sauvegarde est intacte : tu peux réessayer.",
+}
+const TITLES := {
+	&"busy": BUSY_TITLE,
+	&"spoiled": SPOILED_TITLE,
+	&"blind": "Le monde ouvert ne s'affiche pas",
+	&"late": "Le monde ouvert tarde trop",
 }
 const HOME := [&"home", "Menu principal", &"back"]
 ## Au menu, sous le nom d'une lignée.
-const SPOILED := "Cette vie ne se lit plus"
+const SPOILED := SPOILED_TITLE
+const BUSY_HERE := "Ouverte ailleurs"
 ## En haut du menu : c'est la copie d'avant qui s'ouvrira.
 const OLDER := "Ta dernière sauvegarde est abîmée : tu reprends celle d'avant."
 const OLDER_WORLD := "Monde ouvert : ta dernière sauvegarde est abîmée, tu reprends celle d'avant."
 
 
-## La vie d'une lignée ne se lit plus. `before` : ce qu'elle a encore, sa cellule ou sa rive.
+## La vie d'une lignée ne se lit plus. `before` : ce qu'elle a encore, sa cellule ou sa rive. Le
+## menu a la main : y repartir met la vie abîmée de côté.
 static func spoiled_life(before: Dictionary) -> ResultCard:
-	var words := "La vie de ta lignée dans le monde ouvert ne se lit plus. Ses fichiers sont gardés."
+	var words := "Tu ne peux plus reprendre la vie de ta lignée dans le monde ouvert."
 	var ways := [HOME]
 	match before.get("age", ""):
 		"cell":
-			words += " Sa cellule, elle, se lit encore."
-			ways = [[&"before", "Reprendre la cellule", &"resume"], HOME]
+			words += " Tu peux repartir de sa cellule, d'avant le monde ouvert."
+			ways = [HOME, [&"before", "Reprendre la cellule", &"resume"]]
 		"shore":
-			words += " Sa vie sur la rive, elle, se lit encore."
-			ways = [[&"before", "Repartir de la rive", &"resume"], HOME]
-	return ResultCard.new("Vie abîmée", words, [], ways)
+			words += " Tu peux repartir de sa vie sur la rive, d'avant le monde ouvert."
+			ways = [HOME, [&"before", "Repartir de la rive", &"resume"]]
+	return ResultCard.new(SPOILED_TITLE, words + " Rien n'est effacé.", [], ways)
 
 
 ## La vie sans lignée ne se lit plus.
 static func spoiled_world() -> ResultCard:
-	var words := "Cette vie dans le monde ouvert ne se lit plus. Ses fichiers sont gardés."
-	words += " « Monde ouvert », au menu, en commence une autre."
-	return ResultCard.new("Vie abîmée", words, [], [HOME])
+	var words := "Tu ne peux plus reprendre ta vie dans le monde ouvert."
+	words += " Rien n'est effacé. « Monde ouvert », au menu, en commence une autre."
+	return ResultCard.new(SPOILED_TITLE, words, [], [HOME])
 
 
 ## Une autre vie va prendre la place de celle qui attend. `day` : où elle en est, 0 si on ne sait
@@ -55,4 +71,13 @@ static func replaced(day: int) -> ResultCard:
 
 ## Le monde ouvert ne s'est pas ouvert.
 static func refused(why: StringName) -> ResultCard:
-	return ResultCard.new("Le monde ouvert reste fermé", REFUSALS[why], [], [HOME])
+	return ResultCard.new(TITLES[why], REFUSALS[why], [], [HOME])
+
+
+## La même chose sans menu où revenir (`MONDE-OUVERT.cmd`) : la carte, puis on quitte.
+static func refused_alone(tree: SceneTree, why: StringName) -> void:
+	var ui: CanvasLayer = load("res://game/game_ui.gd").new()
+	tree.root.add_child(ui)
+	var card := ResultCard.new(TITLES[why], REFUSALS[why], [], [[&"quit", "Quitter", &"quit"]])
+	card.chosen.connect(func(_id: StringName) -> void: tree.quit())
+	ui.present(card)
