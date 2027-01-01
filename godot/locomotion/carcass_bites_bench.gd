@@ -24,7 +24,8 @@ var _skin_script: GDScript = load("res://creature/scripts/living_skin.gd")
 var _bone_view: GDScript = load("res://creature/build/bone_view.gd")
 var _wounds: GDScript = load("res://creature/scripts/wounds.gd")
 var _spill: GDScript = load("res://creature/scripts/wound_spill.gd")
-var _flap: GDScript = load("res://creature/scripts/flap.gd")
+var _clay: StandardMaterial3D
+var _air: Environment
 var _options := {}
 var _done := {}
 var _species := {}
@@ -684,10 +685,28 @@ func _story(scene: Dictionary, one: Dictionary, bites: Array[Dictionary]) -> voi
 		way = (lie.rotated(Vector3.UP, 1.1) + Vector3(0, 0.22, 0)).normalized() # de profil : ce qui dépasse du corps
 	var far: float = scene.get("far_mm", 2000) / 1000.0
 	var aim := at + Vector3(0, scene.get("lift_mm", 0) / 1000.0, 0)
-	var foot := _foot(one, at, lie)
-	if scene["story"] == "stain":
-		aim = foot + Vector3(0, 0.25, 0)
+	var foot := at
+	if scene["story"] in ["stain", "gave"]:
+		# Le mangeur se tient en travers du corps, du côté où regarde la plaie : le point est celui que le jeu donnera.
+		var spine: Vector3 = skeleton.global_basis * skeleton.get_bone_global_pose(body.plan.trunk[0]).basis * body.plan.bones[body.plan.trunk[0]].rest.basis.inverse() * body.plan.bones[body.plan.trunk[0]].direction()
+		var beside := Vector3(spine.z, 0.0, -spine.x).normalized()
+		beside *= signf(beside.dot(lie)) * scene.get("flank", 1.0)
+		var asked := _open(one)
+		foot = asked.foot(at, at + beside)
+		asked.close()
+		one.erase("wounds")
+		foot.y = 0.0
+		print("FOOT %s: %.2f m from the wound" % [tag, Vector2(foot.x - at.x, foot.z - at.z).length()])
+		if scene["story"] == "stain":
+			way = (beside * 0.75 + Vector3(0, 0.66, 0)).normalized()
+			aim = foot.lerp(at, 0.35)
+			aim.y = 0.15
 	_sun.rotation_degrees.y = scene.get("sun", 35.0)
+	if scene.has("facing"):
+		# Le soleil du côté de l'œil, tourné de tant de degrés : la face qu'on regarde est au soleil (0) ou à l'ombre (180).
+		_sun.rotation_degrees.y = rad_to_deg(atan2(way.x, way.z)) + float(scene["facing"])
+	_air.background_energy_multiplier = scene.get("sky", 1.0) # l'ambiante vient du ciel : son énergie propre n'y fait rien
+	_clay.albedo_color = Color(0.40, 0.44, 0.33) if scene.get("dark", false) else Color.WHITE
 	_done.clear()
 	await _snap(tag + "-0", aim, way, far, 32.0)
 	_done[tag + "-0"] = true
@@ -732,21 +751,22 @@ func _story(scene: Dictionary, one: Dictionary, bites: Array[Dictionary]) -> voi
 					await process_frame
 					now += 1
 				await _grab("%s-%d" % [tag, k + 1])
+			if scene["story"] == "stain":
+				await _snap(tag + "-%d" % (times.size() + 1), foot, way, 0.9, 32.0)
 			spill.queue_free()
 		"flap":
 			wounds.mark(_rule_list([first]), none)
 			wounds.carry(_turns([first]))
-			var span := Vector2(first["wide"] * 1.5, maxf(first["tear"], first["long"]))
-			var strip := MeshInstance3D.new()
-			strip.mesh = _flap.strip(span, SEED)
-			strip.material_override = wounds.flap(span)
+			var strip: MeshInstance3D = wounds.morsel(first)
 			root.add_child(strip)
-			for k in 5:
-				# Tenu au-dessus de la plaie, puis tourné : cuir, tranche, chair.
-				var turned := Basis(Vector3.UP, lie.signed_angle_to(Vector3.BACK, Vector3.DOWN) + PI * k / 4.0)
-				strip.global_transform = Transform3D(turned, at + Vector3(0, 0.12 + span.y, 0))
+			# Tenu devant la plaie, du côté du mangeur : le flanc est juste derrière, dans la même lumière.
+			var span: Vector2 = strip.material_override.get_shader_parameter("span")
+			var held := at + lie * 0.12 + Vector3(0, 0.10 + span.y * 0.75, 0)
+			for k in 3:
+				# Le cuir vers nous, la tranche, la chair.
+				strip.global_transform = Transform3D(Basis(Vector3.UP, lie.signed_angle_to(Vector3.BACK, Vector3.DOWN) + PI * k / 2.0), held)
 				await _snap("%s-%d" % [tag, k + 1], aim, way, far, 32.0)
-			await _snap(tag + "-6", strip.global_position - Vector3(0, span.y * 0.5, 0), way, 0.9, 32.0)
+				await _snap("%s-%d" % [tag, k + 4], held - Vector3(0, span.y * 0.5, 0), way, 0.9, 32.0)
 			strip.queue_free()
 		"merge":
 			wounds.mark(_rule_list([first]), none)
@@ -764,19 +784,6 @@ func _story(scene: Dictionary, one: Dictionary, bites: Array[Dictionary]) -> voi
 	one.erase("wounds")
 	for k in 3:
 		await process_frame
-
-
-## Le sol au pied du tronc, du côté `lie` : où se tient la gueule de qui mange là.
-func _foot(one: Dictionary, at: Vector3, lie: Vector3) -> Vector3:
-	var skeleton: Skeleton3D = one["body"]._skeleton
-	var far := 0.0
-	for i: int in one["body"].plan.trunk:
-		var bone: RefCounted = one["body"].plan.bones[i]
-		var spot: Vector3 = skeleton.global_transform * skeleton.get_bone_global_pose(i).origin
-		if Vector2(spot.x - at.x, spot.z - at.z).length() < 0.8:
-			far = maxf(far, (spot - at).dot(lie) + maxf(bone.radius_head, bone.radius_tail))
-	var foot := at + lie * (far + 0.18)
-	return Vector3(foot.x, 0.0, foot.z)
 
 
 ## L'image telle qu'elle est maintenant, sans attendre que tout se pose.
@@ -916,6 +923,7 @@ func _light() -> void:
 	air.ssao_intensity = 2.2
 	air.ssao_power = 1.6
 	air.ssao_light_affect = 0.18
+	_air = air
 	var world := WorldEnvironment.new()
 	world.environment = air
 	root.add_child(world)
@@ -923,6 +931,7 @@ func _light() -> void:
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(60, 60)
 	var clay := StandardMaterial3D.new()
+	_clay = clay
 	var grain := FastNoiseLite.new()
 	grain.frequency = 0.02
 	grain.fractal_octaves = 5

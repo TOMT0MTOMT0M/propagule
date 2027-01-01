@@ -94,8 +94,8 @@ Une carcasse mordue le montre ([spec 054](../specs/054-la-carcasse-entamee.md), 
 - **Brins, crêtes, poches** : ce dont la racine est partie se replie ou se cache ; une pièce dont l'attache est saine reste entière. Le moteur ne refait pas la maille d'un corps immobile : `prune` la repose exprès. Sans retour : un corps entamé se jette, il ne ressert pas.
 - **Marque de dents** (creux nul) : des trous le long de l'arcade, le poil autour mouillé et sombre. Rien n'est ouvert.
 - **La peau qu'on tire** (`bite_pull`, `tug_folds`) : une pointe sous la gueule, la peau d'alentour qui vient vers elle, des plis en rayons. Haut de la moyenne des deux demi-mesures de l'empreinte, au plus.
-- **Le morceau** (`flap.gd` pour la forme, `flap.gdshader` pour la matière) : épais, cuir d'un côté, chair de l'autre, le bout en charpie.
-- **Au sol** (`wound_spill.gd`) : sept fragments lâchés vers le mangeur, une tache de 70 cm au plus. Aucun jet. La tache se pose au pied de la carcasse : sous la plaie, le corps la cacherait.
+- **Le morceau** (`flap.gd` pour la forme, `flap.gdshader` pour la matière) : une lanière au moins 2,7 fois plus longue que large, étirée depuis les dents, le bout en langues et en fils. D'un côté le cuir, avec le motif lu sur la peau sous la bouchée (`pigment.gdshaderinc`, partagé avec le duvet) et son poil qui dépasse des bords ; de l'autre, la chair du fond des plaies, qui prend la lumière des deux faces.
+- **Au sol** (`wound_spill.gd`) : sept fragments lâchés vers le mangeur, une tache de 70 cm au plus. Aucun jet. La tache (`stain.gdshader`) **multiplie** le sol déjà dessiné : elle le fonce au soleil comme à l'ombre, sur tout sol, et descend un peu la pente. Elle se pose au pied de la carcasse : sous la plaie, le corps la cacherait. Elle teinte aussi ce qui se dresse dans ses 12 premiers centimètres. Pas encore vue dans l'herbe du monde ouvert.
 
 | Appel de `wounds.gd` | Quand |
 |---|---|
@@ -103,8 +103,9 @@ Une carcasse mordue le montre ([spec 054](../specs/054-la-carcasse-entamee.md), 
 | `tug(at, on, by, wide, long)` | à chaque image d'une prise ; `by` nul quand la peau est revenue |
 | `mark(list, lean_pm, left_pm, at_once)` | quand le compteur de la règle bouge ; `at_once` pour une carcasse retrouvée |
 | `carry(turns)` | quand le corps bouge, et une fois après `mark` |
-| `flap(span)` | la matière du morceau ; sa forme : `flap.gd`, `strip(span, numéro)` |
-| `spill(at, ground, wide)` de `wound_spill.gd` | une fois, quand la bouchée cède ; `ground` : le sol sous la gueule du mangeur |
+| `morsel(bite)` | le morceau entier, forme et matière, à accrocher à la gueule (il pend de son origine vers -Y, cuir vers +Z) ; à la prise, pas à la rupture : il se calcule |
+| `foot(on, toward)` | le point, au pied du corps, du côté du mangeur ; le monde le pose sur son sol |
+| `spill(at, ground, wide, up)` de `wound_spill.gd` | une fois, quand la bouchée cède ; `ground` : le point de `foot`, posé sur le sol ; `up` : la normale du sol |
 | `close()` | une prise qui n'a rien laissé |
 
 Réglages : `KEEP_*` (chair qui reste par partie), `LEAN_SHOWN`, `PROUD`, `STAIN`, `GLIDE`, `SHRINK`, `STRETCH` dans `wounds.gd` ; couleurs de la chair dans `skin_bitten.gdshader`.

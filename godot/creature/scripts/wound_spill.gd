@@ -15,47 +15,30 @@ const SAME := 0.8
 const SEEP := 6.0
 ## Fragments à une rupture.
 const BITS := 7
-const DARK := Color(0.21, 0.075, 0.055)
-const SIDE := 96
+## Hauteur de la boîte qui porte la tache (m), et ce qu'une pente l'entraîne vers le bas, en rayons pour une pente de 45°.
+const HIGH := 0.24
+const RUNS := 0.8
 
-static var _blot: ImageTexture
-static var _matte: ImageTexture
+const STAIN := preload("res://creature/shaders/stain.gdshader")
+
 static var _bit: CapsuleMesh
 static var _meat: StandardMaterial3D
 
-var _stains: Array[Decal] = []
+var _stains: Array[MeshInstance3D] = []
 
 
-## Une bouchée a cédé. `at` : où, dans le monde ; `ground` : le point du sol sous la gueule du mangeur, au pied de la
-## carcasse (sous la plaie même, le corps cacherait tout) ; `wide` : la demi-largeur de la bouche. Une petite salit moins.
-func spill(at: Vector3, ground: Vector3, wide: float) -> void:
+## Une bouchée a cédé. `at` : où, dans le monde ; `ground` : le point du sol au pied de la carcasse, du côté du mangeur
+## (`foot` de `wounds.gd` : sous la plaie même, le corps cacherait tout) ; `wide` : la demi-largeur de la bouche, une petite
+## salit moins ; `up` : la normale du sol, la tache descend un peu la pente.
+func spill(at: Vector3, ground: Vector3, wide: float, up := Vector3.UP) -> void:
 	_crumble(at, ground, wide)
-	_stain(ground, clampf(wide / 0.08, 0.4, 1.2))
+	_stain(ground, clampf(wide / 0.08, 0.4, 1.2), up)
 
 
-## L'image de la tache et le fragment, faits d'avance derrière le rideau du chargement.
+## Le fragment, fait d'avance derrière le rideau du chargement.
 static func warm() -> void:
-	if _blot != null:
+	if _bit != null:
 		return
-	var noise := FastNoiseLite.new()
-	noise.seed = 54
-	noise.frequency = 0.045
-	noise.fractal_octaves = 4
-	var image := Image.create_empty(SIDE, SIDE, true, Image.FORMAT_RGBA8)
-	for y in SIDE:
-		for x in SIDE:
-			var off := Vector2(x + 0.5, y + 0.5) / SIDE * 2.0 - Vector2.ONE
-			var rough := noise.get_noise_2d(x, y)
-			# Un bord inégal, et des grains de terre qui percent : bue par le sol, jamais une flaque.
-			var body := smoothstep(0.0, 0.30, 0.72 + rough * 0.55 - off.length())
-			var soaked := 0.80 + 0.5 * noise.get_noise_2d(x * 5.0 + 300.0, y * 5.0)
-			image.set_pixel(x, y, Color(DARK, clampf(body * soaked, 0.0, 0.88)))
-	image.generate_mipmaps()
-	_blot = ImageTexture.create_from_image(image)
-	# Ombre, rugosité, métal : à peine plus lisse que la terre.
-	var flat := Image.create_empty(4, 4, false, Image.FORMAT_RGBA8)
-	flat.fill(Color(1.0, 0.62, 0.0, 1.0))
-	_matte = ImageTexture.create_from_image(flat)
 	_bit = CapsuleMesh.new()
 	_bit.radius = 0.24
 	_bit.height = 1.0
@@ -101,8 +84,8 @@ func _crumble(at: Vector3, ground: Vector3, wide: float) -> void:
 	bits.emitting = true
 
 
-func _stain(at: Vector3, share: float) -> void:
-	var near: Decal
+func _stain(at: Vector3, share: float, up: Vector3) -> void:
+	var near: MeshInstance3D
 	for one in _stains:
 		var gap := one.global_position.distance_to(at)
 		if gap < SAME or _stains.size() >= STAINS:
@@ -110,23 +93,20 @@ func _stain(at: Vector3, share: float) -> void:
 				near = one
 	var wide := FIRST * share
 	if near == null:
-		warm()
-		near = Decal.new()
-		near.texture_albedo = _blot
-		near.texture_orm = _matte
-		near.size = Vector3(0.04, 0.5, 0.04)
-		near.upper_fade = 2.0
-		near.lower_fade = 0.6
-		near.normal_fade = 0.35
-		near.distance_fade_enabled = true
-		near.distance_fade_begin = 22.0
-		near.distance_fade_length = 8.0
+		near = MeshInstance3D.new()
+		near.mesh = BoxMesh.new()
+		var paint := ShaderMaterial.new()
+		paint.shader = STAIN
+		paint.set_shader_parameter("number", fposmod(at.x * 12.9 + at.z * 78.2, 40.0))
+		near.material_override = paint
+		near.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(near)
-		near.global_position = at
-		near.rotation.y = fposmod(at.x * 12.9 + at.z * 78.2, TAU)
+		var side := up.cross(Vector3.FORWARD if absf(up.z) < 0.9 else Vector3.RIGHT).normalized()
+		near.global_transform = Transform3D(Basis(side, up, side.cross(up)), at + Vector3(up.x, 0.0, up.z) * wide * RUNS)
+		near.scale = Vector3(0.04, HIGH, 0.04)
 		_stains.append(near)
 	else:
 		wide = minf(float(near.get_meta(&"wide")) + MORE * share, WIDEST)
 	near.set_meta(&"wide", wide)
 	var grown := create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	grown.tween_property(near, "size", Vector3(wide * 2.0, 0.5, wide * 2.0), SEEP)
+	grown.tween_property(near, "scale", Vector3(wide * 2.0, HIGH, wide * 2.0), SEEP)

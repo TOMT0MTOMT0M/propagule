@@ -10,6 +10,7 @@ extends Node
 
 const WoundBones := preload("res://creature/scripts/wound_bones.gd")
 const FLAP := preload("res://creature/shaders/flap.gdshader")
+const Flap := preload("res://creature/scripts/flap.gd")
 
 ## Cases de la liste, et os du shader de peau.
 const MOST := 24
@@ -17,6 +18,8 @@ const BONES := 80
 ## Secondes qu'un creux met à rejoindre sa nouvelle forme, et la peau à se rabattre de toute sa maigreur.
 const GLIDE := 0.5
 const SHRINK := 1.5
+## De la peau au point du sol où tombe ce que lâche le mangeur (m).
+const FOOT := 0.10
 ## Étirement de la peau, au plus, en rayons moyens d'empreinte (règle 19), et rayon de la cloche, en plus grandes moitiés.
 const STRETCH := 1.0
 const BELL := 2.2
@@ -135,6 +138,7 @@ var _wearers: Array[ShaderMaterial] = []
 var _bones: WoundBones
 var _seed := 0.0
 ## Ce que le shader lit, et où il va.
+var _mesh := {}
 var _shown := {}
 var _wanted := {}
 var _count := 0
@@ -157,6 +161,7 @@ func setup(skin: Node, plan: RefCounted, skeleton: Skeleton3D, mesh: Dictionary,
 	skin.add_child(self)
 	_plan = plan
 	_skeleton = skeleton
+	_mesh = mesh
 	_seed = float(posmod(number, 17)) * 1.3
 	for key in ROWS:
 		_shown[key] = _blank()
@@ -272,16 +277,52 @@ func depth_at(p: Vector3) -> float:
 	return most
 
 
-## La matière du lambeau de cette bouchée (`locomotion/mouthful.gd`) : la chair de la plaie, le cuir de cette bête.
-## `span` : largeur et longueur, en mètres.
-func flap(span: Vector2) -> ShaderMaterial:
-	var made := ShaderMaterial.new()
-	made.shader = FLAP
-	made.set_shader_parameter("span", span)
-	var tint: Variant = _wearers[0].get_shader_parameter("color_base") if not _wearers.is_empty() else null
-	if tint != null:
-		made.set_shader_parameter("hide_tint", tint)
+## Le morceau qu'arrache cette bouchée (un creux de la règle), prêt à pendre de la gueule : il pend de son origine vers -Y.
+## Plus long que large, avec le motif et le poil de la peau d'où il vient. À la prise, pas à la rupture : il se calcule.
+func morsel(bite: Dictionary) -> MeshInstance3D:
+	var wide: float = bite["wide"]
+	var span := Vector2(wide * 0.95, maxf(maxf(bite["tear"], bite["long"]) * 1.25, wide * 2.6))
+	var hide := Flap.Hide.new()
+	hide.read(_mesh, bite)
+	var made := MeshInstance3D.new()
+	made.mesh = Flap.strip(span, roundi(_seed * 10.0) + holes.size() * 31, hide)
+	var paint := ShaderMaterial.new()
+	paint.shader = FLAP
+	paint.set_shader_parameter("span", span)
+	# Le pigment de cette bête, tel que son duvet et sa peau le portent.
+	for uniform: Dictionary in FLAP.get_shader_uniform_list():
+		var key: String = uniform["name"]
+		if key == "span" or _wearers.is_empty():
+			continue
+		var worn: Variant = _wearers[0].get_shader_parameter(key)
+		if worn != null:
+			paint.set_shader_parameter(key, worn)
+	made.material_override = paint
 	return made
+
+
+## Le point du sol, au pied de la carcasse, où tombe ce que lâche un mangeur placé du côté `toward` : on part de la plaie
+## `on` et l'on s'écarte jusqu'à sortir de dessous le corps. Places du monde ; la hauteur rendue est celle de `on`, au
+## monde de la poser sur son sol.
+func foot(on: Vector3, toward: Vector3) -> Vector3:
+	var way := Vector3(toward.x - on.x, 0.0, toward.z - on.z).normalized()
+	var spot := on
+	for k in 60:
+		var clear := true
+		for i in _plan.bones.size():
+			var bone: RefCounted = _plan.bones[i]
+			var pose: Transform3D = _skeleton.global_transform * _skeleton.get_bone_global_pose(i)
+			var head := pose.origin
+			var tail: Vector3 = pose * (bone.rest.affine_inverse() * bone.tail)
+			var flat := Vector3(spot.x, head.y, spot.z)
+			var near := Geometry3D.get_closest_point_to_segment(flat, Vector3(head.x, head.y, head.z), Vector3(tail.x, head.y, tail.z))
+			if near.distance_to(flat) < maxf(bone.radius_head, bone.radius_tail) + FOOT:
+				clear = false
+				break
+		if clear:
+			break
+		spot += way * 0.04
+	return spot
 
 
 ## Derrière le rideau du chargement (`world/herd_warmth.gd`, règle 24) : ce corps porte les variantes entamées, un os et
@@ -289,13 +330,15 @@ func flap(span: Vector2) -> ShaderMaterial:
 static func rehearse(skin: Node3D) -> void:
 	for material: ShaderMaterial in skin.open_wounds():
 		material.set_shader_parameter("bite_count", 0)
-	# Aux mêmes formats que les vrais : un os n'a pas de tangentes, un lambeau en a.
+	# Aux mêmes formats que les vrais.
 	for shader: Shader in [WoundBones.SHADER, FLAP]:
-		var arrays := BoxMesh.new().get_mesh_arrays()
-		if shader == WoundBones.SHADER:
-			arrays[Mesh.ARRAY_TANGENT] = null
 		var mesh := ArrayMesh.new()
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		if shader == FLAP:
+			mesh = Flap.strip(Vector2(0.1, 0.3), 1)
+		else:
+			var arrays := BoxMesh.new().get_mesh_arrays()
+			arrays[Mesh.ARRAY_TANGENT] = null
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		var speck := MeshInstance3D.new()
 		speck.mesh = mesh
 		speck.scale = Vector3.ONE * 0.05

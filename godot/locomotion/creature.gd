@@ -201,7 +201,8 @@ func setup(at: Vector2, heading: float) -> void:
 		"vertices": skin["vertices"],
 		"bones": skin["bones"],
 		"weights": skin["weights"],
-		"indices": skin["indices"]
+		"indices": skin["indices"],
+		"coat": skin["coat"], # le motif, pour le morceau qu'on arrache
 	}
 	if not trace_path.is_empty():
 		var trace := RigTrace.new()
