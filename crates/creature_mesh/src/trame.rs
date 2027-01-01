@@ -28,7 +28,7 @@ const VERSION: u8 = 2;
 const VERSION_BEFORE_SKULLS: u8 = 1;
 /// Pas de place choisie : celle du corps hérité.
 const NO_PLACE: u8 = u8::MAX;
-/// Bornes des tailles, en % de la bouche héritée, et de l'œil normal de ce crâne. À régler.
+/// Bornes des tailles, en % de la bouche et de l'œil hérités. À régler. Le pont les donne à l'écran.
 pub const MOUTH_SIZE_PC: (u8, u8) = (60, 160);
 pub const EYES_SIZE_PC: (u8, u8) = (80, 130);
 /// Celles des yeux dans la version 1.
@@ -52,7 +52,7 @@ pub struct TrameChoices {
     /// La place de la seconde paire : la première est dans les orbites, et une place écrite avec une seule
     /// paire est sans effet. Sur un corps sans crâne, celle de la première.
     pub eyes: Option<Place>,
-    /// En % de l'œil hérité, ramené à ce crâne, dans [`EYES_SIZE_PC`] ; sans crâne, en % des yeux hérités.
+    /// En % de l'œil hérité, dans [`EYES_SIZE_PC`]. Un autre type de tête le ramène d'abord à son crâne.
     pub eyes_size: u8,
     /// 1 ou 2.
     pub eye_pairs: u8,
