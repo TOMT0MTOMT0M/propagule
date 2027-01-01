@@ -17,6 +17,8 @@ const EYES_SHUT := 0.8
 const JAW_OPEN := 0.18
 ## Secondes que les voiles mettent à finir de se poser une fois le corps couché.
 const DRAPE := 2.0
+## Le morceau a presque la largeur de la bouchée : `wounds.morsel` prend la demi-mesure pour largeur.
+const STRIP := 1.7
 
 var _made: RefCounted
 var _since := 0.0
@@ -207,7 +209,11 @@ func is_bitten() -> bool:
 ## Le morceau qu'arrachera cette bouchée (une place et ses mesures) ; nul si la peau ne la porte pas.
 func morsel(bite: Dictionary) -> MeshInstance3D:
 	var hollow := hollow_of(bite)
-	return _wounds.morsel(hollow) if _wounds != null and not hollow.is_empty() else null
+	if _wounds == null or hollow.is_empty():
+		return null
+	var wide: float = hollow["wide"]
+	hollow["wide"] = wide * STRIP
+	return _wounds.morsel(hollow)
 
 
 func bites() -> Array[Dictionary]:

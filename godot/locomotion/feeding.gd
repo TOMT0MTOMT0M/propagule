@@ -37,6 +37,8 @@ const SPIT := 0.35
 ## Une prise de la règle : secondes de la chair qui cède à la dernière gorgée, un peu moins que son repos
 ## (`core_sim::hunt::grip::SWALLOW`, 3 s) ; puis ce qu'il attend qu'on lui montre une autre place.
 const MEAL := 2.7
+## La gueule qui tient la peau ou le morceau reste entrouverte dessus, de 0 à 1.
+const BITTEN := 0.22
 const NEXT := 0.2
 
 ## Sorties, lues après `advance`.
@@ -149,6 +151,7 @@ func give() -> void:
 ## La règle n'a pas voulu de cette prise : la tête se relève, sans rien d'autre.
 func refuse() -> void:
 	if on_skin() and not _held:
+		_open = jaw.x
 		_enter(State.RELEASE)
 
 
@@ -165,6 +168,15 @@ func full() -> bool:
 ## Il regarde encore ce qu'il va prendre, ou le tient.
 func aims() -> bool:
 	return state <= State.PULL
+
+
+func chews() -> bool:
+	return state == State.CHEW
+
+
+## La bouche descend ou cherche le contact : le corps peut encore se placer.
+func reaches() -> bool:
+	return not _stopping and state in [State.BRACE, State.DOWN, State.TOUCH]
 
 
 ## On peut lui montrer une place : la tête est libre et n'en a pas d'autre en vue.
@@ -414,7 +426,7 @@ func _tick() -> void:
 		State.TOUCH:
 			_wait_contact(drinking)
 		State.GRAB:
-			jaw.x = 1.0 - t * t
+			jaw.x = lerpf(BITTEN if _ruled else 0.0, 1.0, 1.0 - t * t)
 			if done:
 				if _touching():
 					_wait_from(INF)
@@ -438,10 +450,14 @@ func _tick() -> void:
 			_open = move_toward(_open, 0.0, TICK * 3.0)
 			if _missed:
 				jaw.x = _open
+			elif _ruled:
+				jaw.x = BITTEN
 			if done:
 				_enter(State.WATCH if drinking or _missed else State.CHEW)
 		State.CHEW:
 			_chew(t)
+			if _ruled:
+				jaw.x = maxf(jaw.x, BITTEN * 0.6)
 			if done:
 				fed.emit(&"chew", _mouth_at)
 				_cycles -= 1
@@ -535,9 +551,11 @@ func _hold_on() -> void:
 	mouth_target = _tip if _held else _at
 	mouth_weight = 1.0
 	look = _at
+	jaw.x = BITTEN
 	_silence += TICK
 	if _silence > LOST:
 		_held = false
+		_open = jaw.x
 		_enter(State.RELEASE)
 
 
