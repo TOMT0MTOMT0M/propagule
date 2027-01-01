@@ -1,8 +1,8 @@
 # Tableau de `dir-technique`
 
-**Copie locale du dépôt** : `out/studio/depot/propagule.bundle` (autre disque, toutes les branches), refaite après chaque ronde réussie par `bash scripts/copie-depot.sh`. Dernière : 01/01 à 10 h 14, relue.
+**Copie locale du dépôt** : `out/studio/depot/propagule.bundle` (autre disque, toutes les branches), refaite après chaque ronde réussie par `bash scripts/copie-depot.sh`. Dernière : 01/01 à 11 h 56, relue.
 
-**Version jouable de Tom** : `f957e19c`, ronde du 01/01 à 10 h 14 (vérification et parcours réussis, 21 images regardées, aucune erreur au journal). Elle ajoute la Strate du monde ouvert et la gorgée du nageur (`7e659ca9`) aux bêtes neuves (`00657a36`) et au broutage (`06d9c718`). Le parcours ne montre aucune bête neuve ; elles ont été filmées le matin même sur `dcd3ecac` par `dir-monde` : huit espèces, aucune coincée, défauts transmis à `dir-creatures` (poitrail, marche accroupie, museau) et objet de la 048 (troncs traversés). Mémoire promise : 54,6 Go au plus, au parcours ; limite 56,9, stable. Version précédente : `dcd3ecac`, 9 h 04.
+**Version jouable de Tom** : `fe82f8e2`, ronde du 01/01 à 11 h 55 (vérification et parcours réussis, 933 essais Rust, 21 images regardées, aucune erreur au journal). Elle ajoute le museau corrigé (décision 329) : à la charge, le nez de S15 entre de 2,9 cm dans le joueur au lieu de 7,2, une seule charge filmée ; les antennes du joueur traversent encore sa gueule. Le parcours ne montre aucune bête. Version d'avant : `f957e19c`, 10 h 14 (Strate du monde ouvert, gorgée du nageur, bêtes neuves, broutage).
 
 ## Campagne d'optimisation (depuis le 31/12/2026, 18 h 25)
 
@@ -32,7 +32,7 @@ Reprise sur ordre de Tom, **pour l'optimisation seulement** ; arrêt complet qua
 - **Cause la plus probable, non prouvée** : la mémoire promise à sa limite. Une seule fenêtre de jeu s'en fait promettre 7 à 9 Go.
 - **Qui promet quoi, 7 h 45** : sessions Claude 5,0 Go, leurs outils 0,8, Godot 2,1, cargo 0, le reste des programmes 5,4, le noyau environ 5. **Il manque environ 30 Go que je ne rattache à aucun programme** : à comparer après un redémarrage, décidé par Tom.
 
-- **Garde-fou dans les files depuis 11 h 09 (`9bff0728`)** : 8 Go de marge pour une fenêtre, 5 pour cargo, 1 pour un moteur sans fenêtre ; après 20 minutes de refus, `REFUSED` (75), qui n'accuse pas le commit. Six essais simulés et une vraie prise dans chaque file ; `verify.sh`, `verify-commit.sh` et `ronde.sh` **pas encore joués en vrai** avec lui. Reste ouvert : un moteur sans fenêtre parti au même instant qu'une fenêtre peut dépasser de 1 à 3 Go, et un cargo lancé sans jeton échappe à tout.
+- **Garde-fou dans les files depuis 11 h 09 (`9bff0728`)** : 8 Go de marge pour une fenêtre, 5 pour cargo, 1 pour un moteur sans fenêtre ; après 20 minutes de refus, `REFUSED` (75), qui n'accuse pas le commit. Six essais simulés et une vraie prise dans chaque file ; joué dans une ronde entière à 11 h 30, sans refus, pic à 55,3 Go sur 56,9 (la ronde n'a donc pas essayé le cas d'un refus). Reste ouvert : un moteur sans fenêtre parti au même instant qu'une fenêtre peut dépasser de 1 à 3 Go, et un cargo lancé sans jeton échappe à tout.
 
 ### Avant et après un redémarrage (décidé par Tom)
 
