@@ -178,11 +178,16 @@ func record(choices: Dictionary) -> Dictionary:
 	var rules := Rules.new(_life, _site)
 	var life := _life.duplicate()
 	life.erase("cell")
+	# Les choix seuls : l'écran y ajoute la recette et la robe, que le pont refuserait.
+	var asked := {}
+	for key: String in rules.fresh_choices():
+		if choices.has(key):
+			asked[key] = choices[key]
 	return {
 		"bytes": Marshalls.raw_to_base64(choices["bytes"]),
 		"budget": rules.budget(),
-		"price": rules.price(choices),
-		"upkeep": rules.upkeep(choices),
+		"price": rules.price(asked),
+		"upkeep": rules.upkeep(asked),
 		"leanings": rules.leanings(),
 		"life": life,
 		"robe": Robe.clean(choices.get("robe")),
@@ -272,8 +277,9 @@ func _drive(way: String, robe: String) -> void:
 	if way == "devant":
 		_trame.select_gesture(Trame.EYES)
 		await get_tree().create_timer(1.0).timeout
+		_trame.try_choices({"eye_pairs": 2})
 		_eyes_forward()
-		_trame.try_choices({"eyes_size": 160})
+		_trame.try_choices({"eyes_size": 130})
 	await _shown("06e-trame")
 	_trame.go_to(Steps.COAT)
 	# Une robe qui se voit, jusque sur la rive.

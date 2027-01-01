@@ -4,14 +4,14 @@ use creature_core::SplitMix64;
 use creature_mesh::glam::Vec3;
 use creature_mesh::heads::Form;
 use creature_mesh::species::{species_of, Climate, Habitat, Reference, Species};
-use creature_mesh::{build, families, Quality, Skeleton};
+use creature_mesh::{build, Quality, Skeleton};
 
 /// Écart admis entre le museau annoncé et la peau, en parts de l'os de tête.
 const SAME: f32 = 0.08;
 
 /// Les premières bêtes de ce bâti dont l'avant a cette forme : une fouilleuse sur quatre seulement porte une trompe.
 fn beasts(breed: &str, form: Form, count: usize) -> Vec<Species> {
-    let player = Reference::of(&families::fan_wing().unwrap());
+    let player = Reference::ORDINARY;
     (0..200)
         .filter_map(|seed| {
             let climate = Climate::draw(Habitat::Savanna, &mut SplitMix64::new(seed));

@@ -10,10 +10,9 @@ pub const FAMILIES: [&str; 4] = ["éventail", "dalle", "échasses", "chapelet"];
 
 /// Une héritière d'une vingtaine de kilos par famille.
 pub fn heirs() -> Vec<Recipe> {
-    let sizes = [1_000, 440, 420, 620];
     let plans = families::all().unwrap();
-    (plans.iter().zip(sizes))
-        .map(|(plan, size)| rebuilt(plan, &Build::uniform(size)).unwrap())
+    (plans.iter().zip(families::HEIR_SIZES))
+        .map(|(plan, size)| rebuilt(plan, &Build::uniform(size as u32)).unwrap())
         .collect()
 }
 

@@ -272,7 +272,7 @@ pub fn rebuilt(model: &Recipe, build: &Build) -> Result<Recipe, RecipeError> {
         }
         s
     });
-    Recipe::with_parts(segments.collect(), parts.collect(), model.diet())
+    model.remade(segments.collect(), parts.collect())
 }
 
 /// Ce que la cellule laisse à la créature (spec 008, « Héritage ») : elle colore le corps, elle
