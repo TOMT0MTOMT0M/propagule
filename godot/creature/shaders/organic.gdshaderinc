@@ -10,6 +10,11 @@ vec3 hash3(ivec3 c) {
 	return vec3(v >> 8u) / 16777215.0;
 }
 
+// Cloche centrée en 0. `pow(x, 2.0)` n'est pas défini pour un `x` négatif : on multiplie.
+float gauss(float x) {
+	return exp(-x * x);
+}
+
 // Bruit de gradient : x = valeur (environ -0,7 à 0,7), yzw = dérivées.
 vec4 noise_d(vec3 p) {
 	ivec3 i = ivec3(floor(p));

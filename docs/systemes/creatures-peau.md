@@ -68,7 +68,8 @@ La géométrie de la peau, le motif et les creux sont calculés en Rust (`creatu
   (`hooded`, `eye.gdshader`). Avant, la coque se fermait seule et croisait ce capuchon resté ouvert : deux surfaces de
   deux matières, une tête de vis. Place, taille et sens viennent des yeux de la recette (`hoods`, `organs.gd`) ; seule
   l'amande ouverte (`LID_OPEN`) recopie les constantes d'`eyelid` : les changer ensemble. Œil ouvert, rien n'est calculé
-  (`lids_move`). Un œil sans capuchon (visage de mât, yeux en plus, paupière qui se ferme de côté) garde l'ancienne coque.
+  (`lids_move`). Un mort garde les paupières à 0,8 : `lids_move` y reste vrai, sinon la peau se rouvrirait d'un coup ;
+  une fois le corps posé, plus aucune pose n'est écrite, donc les paupières ne sont plus tournées. Un œil sans capuchon (visage de mât, yeux en plus, paupière qui se ferme de côté) garde l'ancienne coque.
   Éventail aussi (`lid_shell`, `skin_presets.gd`) : son globe, agrandi 1,35 fois, couvre le bout du pédoncule et
   dépassait de la peau fermée, qui s'y pliait en facettes ; sa coque se ferme seule, comme la tourelle d'un caméléon.
   Limites : la ligne peut se décaler au coin où la joue passe devant le capuchon ; sur le pédoncule d'Éventail, vu de
@@ -280,6 +281,11 @@ Coût : 5,6 à 8,8 ms de GPU sur la dernière série du banc (`--shots=wet`), se
 
 ## Limites et reste à faire
 
+- **Le motif d'une bête déjà rencontrée n'est pas dans sa fiche** : elle garde le corps, les deux teintes, la clarté et la
+  graine. Le plan du motif, son échelle, ses signes, la gorge et l'œil se recalculent à chaque ouverture avec les tables du
+  jour (`shares` et `marks`, `robe.rs`). **Toute** retouche de ces tables, pas seulement celle du 01/01, change donc la robe
+  des bêtes connues. À régler avant la sortie, avec le bestiaire : écrire le motif et l'œil dans la fiche, et donner à `deal`
+  les cases déjà prises.
 - La bande de `c9` : à trouver (toile ou appendice).
 - Ailes ouvertes mouillées, en vol : à capturer.
 - Chair à l'atterrissage : à montrer en film.
