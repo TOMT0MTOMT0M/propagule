@@ -21,7 +21,7 @@ const BASE_BUDGET := 100
 const MOST_BUDGET := 130
 const GOAL_TIER := 6
 const INHERITED := 60
-const MOUTH := {"largest": 160, "cloth": 16, "hunger": 3}
+const MOUTH := {"least": 60, "largest": 160, "cloth": 16, "hunger": 3}
 const EYES := {"least": 80, "largest": 130, "cloth": 18, "hunger": 4}
 const EXTRA_PAIR := 18
 const EXTRA_PAIR_HUNGER := 3
@@ -45,6 +45,8 @@ static var _framed := {}
 var _life := LIFE.duplicate()
 var _forced := -1
 var _site := ""
+## La cellule : avec elle, le pont ne compte d'une bouche que ce que le corps en montre.
+var _cell := PackedByteArray()
 
 
 ## `life` : `PropaguleBridge.cell_life()` ; les clés absentes prennent une valeur neutre, les autres
@@ -54,6 +56,7 @@ func _init(life: Dictionary, site: String) -> void:
 		if life.has(key):
 			_life[key] = life[key]
 	_forced = int(life.get("budget", -1))
+	_cell = life.get("cell", PackedByteArray())
 	_site = site
 
 
@@ -95,7 +98,8 @@ func leanings() -> Dictionary:
 ## `choices` : la forme de `TrameSim.choices()`, clé absente = hérité.
 func price(choices: Dictionary) -> int:
 	if _bridge_has("price"):
-		var asked: int = ClassDB.class_call_static("TrameSim", "price", leanings(), _site, choices)
+		var shown := _with_cell(choices)
+		var asked: int = ClassDB.class_call_static("TrameSim", "price", leanings(), _site, shown)
 		return asked + (0 if asked < 0 or _counts_frame("price") else _frame_sum(choices, 0))
 	# PROVISOIRE.
 	var eyes := _part(choices.get("eyes_size", 100), EYES, "cloth")
@@ -117,7 +121,8 @@ func price(choices: Dictionary) -> int:
 ## Faim en plus, en pour cent.
 func upkeep(choices: Dictionary) -> int:
 	if _bridge_has("upkeep"):
-		var more: int = ClassDB.class_call_static("TrameSim", "upkeep", leanings(), choices)
+		var shown := _with_cell(choices)
+		var more: int = ClassDB.class_call_static("TrameSim", "upkeep", leanings(), shown)
 		if more < 0 or _counts_frame("upkeep"):
 			return more
 		return maxi(more + _frame_sum(choices, 1), 0)
@@ -153,6 +158,25 @@ func sharpen(senses: Dictionary) -> Dictionary:
 	var out := senses.duplicate()
 	out["night"] = minf(float(senses["night"]) * leanings()["night"] / 100.0, 1.0)
 	return out
+
+
+func _with_cell(choices: Dictionary) -> Dictionary:
+	return choices if _cell.is_empty() else choices.merged({"cell": _cell})
+
+
+## La plus petite et la plus grande taille, en % de l'héritée. `key` : `mouth_size` ou `eyes_size`.
+static func range_of(key: String) -> Array:
+	if _bridge_has("sizes"):
+		return Array(ClassDB.class_call_static("TrameSim", "sizes")[key])
+	# PROVISOIRE.
+	var own := MOUTH if key == "mouth_size" else EYES
+	return [own["least"], own["largest"]]
+
+
+## La plus grande bouche, en %, que porte la tête de ce corps composé (`mouth_most`). Une tête à
+## petite gueule passe sous 100 : la bouche héritée n'y tient pas entière.
+static func mouth_most(body: Dictionary) -> int:
+	return int(body.get("mouth_most", MOUTH["largest"]))
 
 
 static func _bridge_has(method: String) -> bool:

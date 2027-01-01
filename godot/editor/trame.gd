@@ -178,12 +178,12 @@ func open(life: Dictionary, site: String) -> void:
 	if not is_node_ready():
 		_asked = [life, site]
 		return
-	_rules = Rules.new(life, site)
 	_cell = life.get("cell", PackedByteArray())
 	if _cell.is_empty():
 		var bridge: RefCounted = ClassDB.instantiate("PropaguleBridge")
 		bridge.start_game({})
 		_cell = bridge.lineage()["recipe"]
+	_rules = Rules.new(life.merged({"cell": _cell}, true), site)
 	_stage.set_cell(_cell)
 	choices = _fresh()
 	_body = _compose(choices)
@@ -321,6 +321,8 @@ func try_choices(wanted: Dictionary) -> bool:
 	var next := _merged(wanted)
 	if next == choices:
 		return true
+	# Avant le prix : une bouche que cette tête réduit ne se paie pas.
+	var lost := _fit(next)
 	var asked := _rules.price(next)
 	if not _rules.accepts(asked) and asked > _rules.price(choices):
 		_cloth.refuse(asked)
@@ -332,7 +334,6 @@ func try_choices(wanted: Dictionary) -> bool:
 		_say("Trop cher : il manque %d d'étoffe. Rends un autre choix." % short)
 		_show_controls()
 		return false
-	var lost := Placing.forget_lost(next, _compose)
 	var made := _compose(next)
 	if made.is_empty():
 		# Le pont a écrit pourquoi au journal. Rien ne change, et l'écran reste utilisable.
@@ -358,9 +359,10 @@ func try_choices(wanted: Dictionary) -> bool:
 
 ## Fait pousser d'avance le corps que donneraient ces choix, s'ils sont abordables.
 func prepare(wanted: Dictionary) -> void:
-	var next := _merged(wanted)
 	if _done:
 		return
+	var next := _merged(wanted)
+	_fit(next)
 	var asked := _rules.price(next)
 	if asked < 0:
 		return
@@ -377,6 +379,18 @@ func _merged(wanted: Dictionary) -> Dictionary:
 	var next := choices.duplicate(true)
 	next.merge(wanted, true)
 	return Rules.settled(next, _skulled())
+
+
+## Ramène ces choix à ce que leur corps peut porter (`next` est changé), et dit ce qui a cédé : une
+## place qu'il n'a pas, une bouche agrandie que sa tête ne montre pas.
+func _fit(next: Dictionary) -> Array[String]:
+	var lost := Placing.forget_lost(next, _compose)
+	if int(next["mouth_size"]) > 100:
+		var most := maxi(Rules.mouth_most(_compose(next)), 100)
+		if int(next["mouth_size"]) > most:
+			next["mouth_size"] = most
+			lost.append("mouth_size")
+	return lost
 
 
 ## Vrai si ce corps porte un crâne : sa première paire d'yeux est dans ses orbites.
@@ -565,7 +579,7 @@ func _foresee() -> void:
 
 
 func _show_controls() -> void:
-	_face.show_choices(_rules, choices, _skulled(), _heir_eyes)
+	_face.show_choices(_rules, choices, _skulled(), _heir_eyes, Rules.mouth_most(_body))
 	if step < _frames.size():
 		_frames[step].show_choices(_rules, choices)
 	_show_hint()
@@ -806,7 +820,7 @@ func _step_size(way: int) -> void:
 	if not _sizing():
 		return
 	var size_key: String = FacePanel.SIZES[gesture][0]
-	try_choices({size_key: FacePanel.sized_to(choices, gesture, way)})
+	try_choices({size_key: _face.sized_to(gesture, way)})
 
 
 # --- Commandes ---

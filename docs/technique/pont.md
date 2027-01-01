@@ -443,7 +443,7 @@ Une **place** est `{segment, attach, angle}` : à renvoyer telle quelle. Son `se
 
 Les **choix** : `diet` (0 aucun, 1 brouteur, 2 mêle-tout), `mouth` (place ; vide : d'office), `mouth_size` (% de l'hérité), `eyes` (place de la **seconde** paire : la première est dans les orbites), `eyes_size` (% de l'œil normal, 80 à 130), `eye_pairs`, `head` (type de tête, 1 à 17, du régime choisi ; 0 : hérité ; codes de `creature_core::HeadType`) ; squelette et chair : `size`, `legs`, `brawn`, `flesh`, `leather` (0 hérité, 1 à 3 du moins au plus). Clé absente : corps hérité. `price` et `upkeep` comptent ces cinq dernières clés (décision 105 ; un code inconnu rend -1). La queue : `tail` (0 héritée, 1 aucune, 2 courte, 3 longue) et `tail_set`, son port (0 hérité, 1 basse, 2 droite, 3 dressée ; refusé avec « aucune », et « basse » pourrait l'être sur un corps trop bas, cas jamais rencontré dans les tests) ; `price` et `upkeep` ignorent la queue et la tête.
 
-Une clé inconnue, ou `eyes` avec une seule paire, est **refusée et dite au journal** (`TRAME: …`) par `choice_bytes`, `price` et `upkeep`. `choices(bytes)` relit aussi les choix d'avant le crâne : yeux ramenés à 130 %, places laissées de côté.
+Une clé inconnue est **refusée et dite au journal** (`TRAME: …`) par `choice_bytes`, `price` et `upkeep`. `eyes` avec une seule paire sur un crâne l'est par `compose` seul : les trois autres ne voient pas le corps. `price` et `upkeep` lisent en plus `cell` (octets de la cellule) : avec elle, une bouche ne se paie que jusqu'à `mouth_most`. La donner toujours. `choices(bytes)` relit aussi les choix d'avant le crâne : yeux ramenés à 130 %, places laissées de côté.
 
 | Fonction | Rend | En cas de refus |
 |---|---|---|

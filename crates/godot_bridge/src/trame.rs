@@ -16,8 +16,8 @@ use creature_core::{
     Recipe,
 };
 use creature_mesh::{
-    compose_kept, families, mouth_most, Brawn, Carriage, Flesh, Leather, Legs, Shape, Size,
-    Skeleton, Tail, TrameChoices,
+    compose_kept, families, mouth_most, paid_mouth, Brawn, Carriage, Flesh, Leather, Legs, Shape,
+    Size, Skeleton, Tail, TrameChoices,
 };
 use godot::prelude::*;
 
@@ -74,7 +74,7 @@ const FACE_KEYS: [&str; 7] = [
     "head",
 ];
 /// Ce que `price` et `upkeep` lisent en plus.
-const MOVED_KEYS: [&str; 2] = ["mouth_moved", "eyes_moved"];
+const RULED_KEYS: [&str; 3] = ["mouth_moved", "eyes_moved", "cell"];
 /// Clés des choix du squelette et de la chair ; l'ordre est celui de `Fields::shape`.
 const SHAPE_KEYS: [&str; 5] = ["size", "legs", "brawn", "flesh", "leather"];
 const TAIL_KEYS: [&str; 2] = ["tail", "tail_set"];
@@ -288,12 +288,21 @@ fn leanings_in(dict: &VarDictionary) -> Option<Leanings> {
 }
 
 /// Les choix tels que les règles les lisent ; `None` si une valeur est hors bornes. Sans
-/// indication, une pièce est « déplacée » quand sa place n'est pas celle d'office.
-fn ruled(f: &Fields, mouth_moved: Option<bool>, eyes_moved: Option<bool>) -> Option<Choices> {
+/// indication, une pièce est « déplacée » quand sa place n'est pas celle d'office. Avec la cellule, une
+/// bouche plus grande que ce corps n'en montre ne compte que pour ce qui se voit ; un corps refusé ne borne rien.
+fn ruled(
+    f: &Fields,
+    mouth_moved: Option<bool>,
+    eyes_moved: Option<bool>,
+    cell: Option<&[u8]>,
+) -> Option<Choices> {
     let c = TrameChoices::decode(&f.encode()?)?;
+    let paid = cell
+        .and_then(|bytes| cell::decode(bytes).ok())
+        .and_then(|cell| paid_mouth(&cell, &c).ok());
     Some(Choices {
         diet: c.diet,
-        mouth_size: c.mouth_size,
+        mouth_size: paid.unwrap_or(c.mouth_size),
         mouth_moved: mouth_moved.unwrap_or(c.mouth.is_some()),
         eyes_size: c.eyes_size,
         eyes_moved: eyes_moved.unwrap_or(c.eyes.is_some()),
@@ -301,22 +310,27 @@ fn ruled(f: &Fields, mouth_moved: Option<bool>, eyes_moved: Option<bool>) -> Opt
     })
 }
 
-/// Le dictionnaire de `choices`, plus `mouth_moved` et `eyes_moved` facultatifs.
+/// Le dictionnaire de `choices`, plus les [`RULED_KEYS`], facultatives.
 fn choices_in(dict: &VarDictionary) -> Option<Choices> {
     let moved = |key: &str| match dict.get(key) {
         None => Some(None),
         Some(v) => v.try_to::<bool>().ok().map(Some),
     };
+    let cell = match dict.get("cell") {
+        None => None,
+        Some(v) => Some(v.try_to::<PackedByteArray>().ok()?),
+    };
     ruled(
-        &read_choices(dict, &MOVED_KEYS)?,
+        &read_choices(dict, &RULED_KEYS)?,
         moved("mouth_moved")?,
         moved("eyes_moved")?,
+        cell.as_ref().map(|c| c.as_slice()),
     )
 }
 
 /// Le squelette et la chair du même dictionnaire ; `None` si un code est inconnu.
 fn frame_in(dict: &VarDictionary) -> Option<Frame> {
-    let codes = read_choices(dict, &MOVED_KEYS)?.shape;
+    let codes = read_choices(dict, &RULED_KEYS)?.shape;
     Frame::from_codes(codes.map(|c| u8::try_from(c).unwrap_or(u8::MAX)))
 }
 
@@ -562,7 +576,9 @@ impl TrameSim {
     /// Étoffe que demande ce corps (entier). `leanings` : rendu par `leanings`, toutes clés
     /// attendues. `site` : clé du lieu (`"red_pit"`…), vide : aucun. `choices` : la forme de
     /// `choices()` (`diet`, `mouth`, `mouth_size`, `eyes`, `eyes_size`, `eye_pairs`, clés absentes :
-    /// hérité), plus `mouth_moved` et `eyes_moved` facultatifs. -1 si l'un est mal formé ou le
+    /// hérité), plus, facultatifs, `mouth_moved`, `eyes_moved`, et `cell` (les octets de la cellule) : avec
+    /// elle, la part d'une grande bouche que ce corps ne montre pas ne se paie pas (`mouth_most`). Un écran
+    /// ou une partie qui retient ce prix la donne toujours. -1 si l'un est mal formé ou le
     /// lieu inconnu ; les clés se refusent comme dans `choice_bytes`.
     #[func]
     fn price(leanings: VarDictionary, site: GString, choices: VarDictionary) -> i64 {
@@ -625,6 +641,7 @@ impl TrameSim {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use creature_core::trame_spots;
 
     fn chosen() -> Fields {
         Fields {
@@ -708,8 +725,8 @@ mod tests {
         let wrong = |own: &[&str], also: &[&str]| stranger(keys(own), also);
         assert_eq!(wrong(&["diet", "robe", "bytes"], &[]), Some("robe".into()));
         // Lu par `price`, refusé par `choice_bytes`.
-        assert_eq!(wrong(&MOVED_KEYS, &MOVED_KEYS), None);
-        assert_eq!(wrong(&MOVED_KEYS, &[]), Some("mouth_moved".into()));
+        assert_eq!(wrong(&RULED_KEYS, &RULED_KEYS), None);
+        assert_eq!(wrong(&RULED_KEYS, &[]), Some("mouth_moved".into()));
     }
 
     #[test]
@@ -763,6 +780,83 @@ mod tests {
             };
             assert_eq!(sized.encode().is_some(), kept, "{eyes_size}");
         }
+    }
+
+    /// Décision 330 : sur le cou, la grande bouche se montre et se paie entière ; sur la tête, seule la part que la
+    /// fente montre se paie, en étoffe et en faim, et y passer recompte.
+    #[test]
+    fn a_mouth_is_paid_for_as_far_as_it_shows() {
+        let player = cell::presets::player();
+        let bytes = cell::encode(&player);
+        let heir = families::heir(&player).unwrap().1;
+        let skull = Layout::of(&heir);
+        let skull = skull.segments()[skull.head()].source as u8;
+        let spots = trame_spots(&heir, PartKind::Mouth);
+        let on = |head: bool| spots.iter().find(|s| (s.place.segment == skull) == head);
+        let paid = |head: bool, mouth_size: u8, cell: Option<&[u8]>| {
+            let fields = Fields::of(&TrameChoices {
+                mouth: Some(on(head).unwrap().place),
+                mouth_size,
+                ..TrameChoices::default()
+            });
+            let choices = ruled(&fields, None, None, cell).unwrap();
+            let lean = trame::leanings(&CellLife::default());
+            let body = composed(&bytes, &fields.encode().unwrap()).unwrap().0;
+            let price = trame::price(&lean, 0, &choices);
+            (
+                price,
+                trame::upkeep(&lean, &choices),
+                most_mouth(&bytes, &body),
+            )
+        };
+        let (price, hunger, most) = paid(false, 160, Some(&bytes));
+        assert_eq!((price, hunger, most), (trame::INHERITED + 16, 3, 160));
+        let (price, hunger, most) = paid(true, 160, Some(&bytes));
+        assert_eq!(most, 140);
+        assert_eq!(
+            (price, hunger),
+            (paid(true, 140, None).0, paid(true, 140, None).1)
+        );
+        assert!(price < trame::INHERITED + 16);
+        // Sous le plafond, la cellule ne change rien.
+        assert_eq!(paid(true, 120, Some(&bytes)), paid(true, 120, None));
+    }
+
+    /// Une gerbille ne montre pas la bouche héritée entière : rien n'est dû, même agrandie sous une autre tête, et la
+    /// bouchée est celle de la bouche qui se voit.
+    #[test]
+    fn a_small_gape_counts_even_when_nothing_was_set() {
+        let player = cell::presets::player();
+        let bytes = cell::encode(&player);
+        let of = |head, mouth_size| {
+            let choices = TrameChoices {
+                diet: Some(Diet::Grazer),
+                head: Some(head),
+                mouth_size,
+                ..TrameChoices::default()
+            };
+            let counted = ruled(&Fields::of(&choices), None, None, Some(&bytes)).unwrap();
+            let lean = trame::leanings(&CellLife::default());
+            let due = (
+                trame::price(&lean, 0, &counted),
+                trame::upkeep(&lean, &counted),
+            );
+            let body = composed(&bytes, &choices.encode()).unwrap().0;
+            let bite = Capabilities::of(&body).senses.bite_pm;
+            (due, counted.mouth_size, most_mouth(&bytes, &body), bite)
+        };
+        for (head, most) in [(HeadType::Gerbil, 95), (HeadType::Hare, 113)] {
+            let kept = of(head, most);
+            assert_eq!((kept.1, kept.2), (most, i64::from(most)), "{head:?}");
+            // Rien de réglé, puis une bouche agrandie avant de changer de tête.
+            for asked in [100, 140, 160] {
+                let counted = of(head, asked);
+                let shown = asked.min(most);
+                assert_eq!(counted.1, shown, "{head:?} {asked}");
+                assert_eq!(counted, of(head, shown), "{head:?} {asked}");
+            }
+        }
+        assert_eq!(of(HeadType::Gerbil, 160).0, (trame::INHERITED, 0));
     }
 
     /// Gardé, ouvert, renvoyé par l'écran : d'avant le crâne, un corps s'ouvre sans ses places ; d'aujourd'hui, un
@@ -839,11 +933,11 @@ mod tests {
             assert_eq!(held, body.parts()[main_eye(&body).unwrap()]);
         }
         // Ce que l'écran compose : la paire ajoutée est toujours la plus petite, donc la place choisie est
-        // la sienne.
-        let chosen = Place {
-            attach: 90,
-            ..main.place
-        };
+        // la sienne. L'écran n'en propose aucune dans l'orbite.
+        let spots = trame_spots(&skull, PartKind::Eye);
+        let on_skull =
+            |s: &&creature_core::TrameSpot| !s.median && s.place.segment == main.place.segment;
+        let chosen = spots.iter().find(on_skull).unwrap().place;
         for eyes_size in [80, 100, 130] {
             let choices = TrameChoices {
                 eyes: Some(chosen),
@@ -856,7 +950,7 @@ mod tests {
             let found = eyes(&body);
             let free: Vec<_> = found.iter().filter(|(_, orbit)| !orbit).collect();
             assert_eq!((found.len(), free.len()), (2, 1), "{eyes_size} %");
-            assert_eq!(free[0].0.place.attach, chosen.attach, "{eyes_size} %");
+            assert_eq!(free[0].0.place, chosen, "{eyes_size} %");
         }
     }
 
@@ -878,7 +972,7 @@ mod tests {
 
     #[test]
     fn rule_inputs_are_converted_or_refused() {
-        let choices = ruled(&chosen(), None, Some(true)).unwrap();
+        let choices = ruled(&chosen(), None, Some(true), None).unwrap();
         assert_eq!(choices.diet, Some(Diet::Grazer));
         assert_eq!((choices.mouth_size, choices.eyes_size), (130, 120));
         assert!(!choices.mouth_moved && choices.eyes_moved && choices.eye_pairs == 2);
@@ -886,8 +980,8 @@ mod tests {
             eye_pairs: 3,
             ..chosen()
         };
-        assert!(ruled(&out_of_range, None, None).is_none());
-        let inherited = ruled(&Fields::of(&TrameChoices::default()), None, None);
+        assert!(ruled(&out_of_range, None, None, None).is_none());
+        let inherited = ruled(&Fields::of(&TrameChoices::default()), None, None, None);
         assert_eq!(inherited, Some(Choices::default()));
         assert_eq!(
             (site_rank(""), site_rank("low_streets")),

@@ -152,6 +152,8 @@ impl Leanings {
 pub struct Choices {
     /// `None` : le joueur n'a rien dit, rien n'est dû.
     pub diet: Option<Diet>,
+    /// Celle que le corps montre : au-delà de sa fente, rien n'est dû (décision 330). L'appelant la borne
+    /// (`creature_mesh::trame::paid_mouth`), cette crate ne voit pas le crâne.
     pub mouth_size: u8,
     /// Déplacer est gratuit : gardé pour l'affichage du prix, geste par geste.
     pub mouth_moved: bool,

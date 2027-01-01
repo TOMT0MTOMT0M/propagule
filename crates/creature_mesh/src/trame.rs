@@ -276,6 +276,14 @@ pub fn mouth_most(heir: &Recipe, body: &Recipe) -> u8 {
     share().map_or(most, |pc| pc.clamp(least.into(), most.into()) as u8)
 }
 
+/// La taille de bouche que ces choix font payer, en % : la demandée, sans ce que ce corps n'en montre pas
+/// ([`mouth_most`]). Une tête à petite gueule la ramène sous 100 sans que le joueur ait rien réglé.
+pub fn paid_mouth(cell: &CellRecipe, choices: &TrameChoices) -> Result<u8, RecipeError> {
+    let heir = families::heir(cell)?.1;
+    let body = composed_on(&heir, choices)?.0;
+    Ok(choices.mouth_size.min(mouth_most(&heir, &body)))
+}
+
 /// Le corps façonné, avec sa bouche, ses yeux et son régime, et la queue héritée.
 fn faced(heir: &Recipe, stance: &Stance, choices: &TrameChoices) -> Result<Recipe, RecipeError> {
     let body = &stance.body;

@@ -2,6 +2,7 @@ extends Node
 ## La Trame seule, pour les captures et les essais. Arguments après `--` :
 ## `--case=open|side|front|one|mouth|refuse|wait|input|perf|time|lines|setup|build|steps`,
 ## `stranger` (une clé inconnue, refusée et dite ; rend PASS ou FAIL),
+## `gape` (une bouche ne se paie que jusqu'où la tête la montre ; rend PASS ou FAIL),
 ## `heads`, `frame` (os et chair : temps et images), `choices` (touches des deux premiers temps),
 ## `coats` (planches de robes), `flesh` (délai d'une chair neuve ; `--noahead` : sans préparation),
 ## `--family=0..3` (lignée héritée),
@@ -96,7 +97,7 @@ func _play() -> void:
 	if _case == "input":
 		await _commands()
 		return
-	if _case in ["perf", "heads", "frame", "choices", "coats", "flesh", "stranger"]:
+	if _case in ["perf", "heads", "frame", "choices", "coats", "flesh", "stranger", "gape"]:
 		await _measured_or_shown()
 		return
 	if _case == "time" or _case == "lines":
@@ -219,6 +220,8 @@ func _measured_or_shown() -> void:
 		await _new_flesh()
 	elif _case == "stranger":
 		await _stranger()
+	elif _case == "gape":
+		await _mouth_cap()
 	else:
 		await _frame_keys()
 	get_tree().quit()
@@ -806,6 +809,50 @@ func _place_eyes(sense: String) -> void:
 	print("TRAME: %d places, %d refused" % [tried, refused])
 	print("TRAME: best %s %.0f deg at %s" % [sense, rad_to_deg(most), best])
 	_screen.try_choices({"eye_pairs": 2, "eyes": best})
+
+
+## Une grande bouche sur le cou se paie entière ; ramenée sur la tête, elle rétrécit à ce qui s'y
+## montre, et le prix suit. « + » s'arrête là.
+func _mouth_cap() -> void:
+	var wrong: Array[String] = []
+	var rules: RefCounted = _screen.get("_rules")
+	_screen.go_to(Steps.FACE)
+	_screen.select_gesture(Trame.MOUTH)
+	var neck := {}
+	for line: Dictionary in _screen.get("_lines"):
+		if line["mouth"]:
+			for key: String in ["segment", "attach", "angle"]:
+				neck[key] = line[key][0]
+	var head_price: int = rules.price(_screen.choices)
+	for step: Array in [[{"mouth": neck, "mouth_size": 160}, 160], [{"mouth": {}}, 140]]:
+		var wanted: Dictionary = step[0]
+		if not _screen.try_choices(wanted):
+			wrong.append("refused %s" % wanted)
+		for i in 3:
+			_screen.call("_step_size", 1)
+		var size: int = _screen.choices["mouth_size"]
+		var due: int = rules.price(_screen.choices) - head_price
+		var least: int = (size - 100) * 16 / 60
+		print(
+			(
+				"GAPE: %s -> %d %%, %d d'étoffe, faim %d"
+				% [wanted, size, due, rules.upkeep(_screen.choices)]
+			)
+		)
+		if size != step[1] or due < least or due > least + 1:
+			wrong.append("%d %% for %d, %d due" % [size, step[1], due])
+	# Un prix demandé sans passer par l'écran compte de même.
+	var loose: Dictionary = _screen.choices.merged({"mouth_size": 160}, true)
+	if rules.price(loose) != rules.price(_screen.choices):
+		wrong.append("160 % on the head is paid")
+	if _screen.get("_said") != Words.LOST["mouth_size"]:
+		wrong.append("said « %s »" % _screen.get("_said"))
+	var start := Time.get_ticks_usec()
+	for i in 100:
+		rules.price(_screen.choices)
+	print("GAPE: %d us per price" % ((Time.get_ticks_usec() - start) / 100))
+	await _settled()
+	print("GAPE: %s" % ("PASS" if wrong.is_empty() else "FAIL " + ", ".join(wrong)))
 
 
 ## Une clé que le pont ne connaît pas : rien ne change, une phrase le dit, et le choix d'après

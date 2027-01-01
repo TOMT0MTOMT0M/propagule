@@ -18,8 +18,9 @@ const CAPTIONS := [
 ]
 ## Une remarque sur la carte de gauche, pour les temps qui en ont une.
 const NOTES := ["", "", "", "La robe ne change ni ses sens ni sa faim."]
-## Une place que le nouveau corps n'a plus.
+## Ce que le nouveau corps ne garde pas, par clé du choix.
 const LOST := {
+	"mouth_size": "Cette tête porte une bouche moins grande : la tienne rétrécit, et coûte moins.",
 	"eyes": "Ses yeux n'ont plus leur place sur ce corps : ils en reprennent une d'office.",
 	"mouth": "Sa bouche n'a plus sa place sur ce corps : elle reprend celle de ta lignée.",
 }

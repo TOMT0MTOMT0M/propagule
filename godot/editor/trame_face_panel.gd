@@ -18,11 +18,8 @@ const GESTURES := ["Régime", "Bouche", "Yeux"]
 const DIET := 0
 const MOUTH := 1
 const EYES := 2
-## Clé de la taille, la plus petite, la plus grande.
-const SIZES := {
-	MOUTH: ["mouth_size", 60, Rules.MOUTH["largest"]],
-	EYES: ["eyes_size", Rules.EYES["least"], Rules.EYES["largest"]],
-}
+## Clé de la taille de chaque geste.
+const SIZES := {MOUTH: ["mouth_size"], EYES: ["eyes_size"]}
 
 var tabs: Array[Button] = []
 
@@ -30,6 +27,8 @@ var tabs: Array[Button] = []
 var _choices := {}
 ## Vrai si le corps porte un crâne.
 var _skull := false
+## La plus grande bouche que porte ce corps, en %.
+var _mouth_most := 0
 var _pages: Array[VBoxContainer] = []
 var _diets: Array[Button] = []
 var _pairs: Array[Button] = []
@@ -84,10 +83,16 @@ func first_of(gesture: int) -> Button:
 	return _diets[int(_choices["diet"]) - 1] if gesture == DIET else tabs[gesture]
 
 
-## Une taille d'un cran de plus ou de moins, dans ses bornes.
-static func sized_to(choices: Dictionary, gesture: int, way: int) -> int:
-	var size: Array = SIZES[gesture]
-	return clampi(int(choices[size[0]]) + way * 10, size[1], size[2])
+## Une taille d'un cran de plus ou de moins, dans ses bornes : une bouche part de celle que le corps
+## montre.
+func sized_to(gesture: int, way: int) -> int:
+	var key: String = SIZES[gesture][0]
+	var bounds := Rules.range_of(key)
+	var most: int = _mouth_most if gesture == MOUTH else bounds[1]
+	var shown := mini(int(_choices[key]), most)
+	var next := clampi(shown + way * 10, bounds[0], most)
+	# Au bout du réglage, le choix reste le sien : sous une autre tête, toute la bouche revient.
+	return int(_choices[key]) if next == shown else next
 
 
 ## Le bouton dont le choix vient d'être refusé rougit un instant.
@@ -104,10 +109,14 @@ func flash_refused(refused: Dictionary) -> void:
 		Chip.refuse(button, Cloth.SHOWN)
 
 
-## `skull` : sa première paire d'yeux est dans ses orbites ; `heir_eyes` : yeux du corps hérité.
-func show_choices(rules: Rules, choices: Dictionary, skull: bool, heir_eyes: int) -> void:
+## `skull` : sa première paire d'yeux est dans ses orbites ; `heir_eyes` : yeux du corps hérité ;
+## `mouth_most` : la plus grande bouche de ce corps, en %.
+func show_choices(
+	rules: Rules, choices: Dictionary, skull: bool, heir_eyes: int, mouth_most: int
+) -> void:
 	_choices = choices
 	_skull = skull
+	_mouth_most = mouth_most
 	var leaning: int = rules.leanings()["diet"]
 	var names := ["Brouteur", "Mêle-tout"]
 	for i in 2:
@@ -124,7 +133,8 @@ func show_choices(rules: Rules, choices: Dictionary, skull: bool, heir_eyes: int
 	for which: int in SIZES:
 		var key: String = SIZES[which][0]
 		var cost := rules.price(choices) - rules.price(_with(key, 100))
-		var words := "Taille %d %%" % choices[key]
+		var shown: int = choices[key] if which == EYES else mini(choices[key], mouth_most)
+		var words := "Taille %d %%" % shown
 		_size_words[which].text = words + (" · étoffe %d" % cost if cost > 0 else "")
 	_place_words[MOUTH].text = (
 		"Place : héritée" if choices["mouth"].is_empty() else "Place : choisie"
@@ -196,9 +206,7 @@ func _build_part(which: int, key: String, back_words: String) -> void:
 		button.custom_minimum_size.x = 76.0
 		button.pressed.connect(func() -> void: sized.emit(pair[1]))
 		var size_key: String = SIZES[which][0]
-		_foresees(
-			button, func() -> Dictionary: return {size_key: sized_to(_choices, which, pair[1])}
-		)
+		_foresees(button, func() -> Dictionary: return {size_key: sized_to(which, pair[1])})
 	row.add_child(less)
 	row.add_child(words)
 	row.add_child(more)
