@@ -12,7 +12,8 @@ Spec [032](../specs/032-eau-qui-reagit.md), étape 2 bis, première version. Ren
 | `godot/landscape/under_water_proof.gd` | preuve sans fenêtre, et prises de vue dans le jeu |
 | `godot/world/open_dive.gd` | la vue de plongée : le temps, la place de l'œil, le corps caché, la ligne d'eau |
 | `godot/landscape/dive_veil.gd` | passe de calcul : le voile sur les seuls pixels mouillés, pendant le passage |
-| `godot/world/shaders/dive_glass.gdshader` | sur l'écran : ménisque, côté mouillé plus gros, bulles, film, gouttes |
+| `godot/world/shaders/dive_glass.gdshader` | sur l’écran : le bord de l’eau, le côté mouillé plus gros, puis ce que voit un œil mouillé (flou, eau qui coule, éblouissement) |
+| `godot/world/shaders/glass_line.gdshaderinc` | la ligne d’eau, pour les nappes, la lentille et le ménisque |
 
 ## Ce qu'il fait
 
@@ -31,7 +32,7 @@ Spec [032](../specs/032-eau-qui-reagit.md), étape 2 bis, première version. Ren
 
 ## La vue de plongée
 
-**Écrite à l'aveugle le 01/01/2027, d'un seul jet : rien n'a été lancé, ni compilé, ni vu. Tout ce qui suit est une intention.** Décision 340, note `docs/idees/plongee-camera-a-dome.md`.
+**Écrite à l’aveugle le 01/01/2027, essayée une fois par le producteur (lac `10900,14500`, jour et nuit, « élevé », 1080p : ni erreur de script ni de shader, la ligne d’eau à cheval se voit), puis corrigée à l’aveugle d’après ces images et le jeu de Tom. Ces corrections n’ont pas été lancées.** Décision 340, note `docs/idees/plongee-camera-a-dome.md`.
 
 Quand le corps plonge (`player.motor.under`), la vue quitte son dos, passe la surface et reste aux yeux de la créature tant qu'il est sous l'eau. Boire ou nager tête dehors ne change rien. La main garde le regard et la direction d'un bout à l'autre ; l'horizon reste droit.
 
@@ -41,16 +42,20 @@ Quand le corps plonge (`player.motor.under`), la vue quitte son dos, passe la su
 | B | 0,70 s | la ligne d'eau monte à l'écran, lente au milieu ; les deux mondes se voient ensemble |
 | C | 0,45 s | l'œil rejoint la tête ; champ à 50° |
 | D | 0,50 s (0,25 s d'un bond) | la ligne redescend |
-| E | 0,30 s | un film d'eau coule de haut en bas |
-| F | 0,70 s | l'œil recule derrière le corps, champ rendu ; des gouttes glissent au bord jusqu'à 2,5 s |
+| E | 0,30 s | l’œil reste ; une couche d’eau coule sur la cornée et dévie l’image, encore floue |
+| F | 0,70 s | l’œil recule derrière le corps, champ rendu, la netteté revient ; le bord de l’image sèche le dernier, 1,8 s après avoir percé |
 
-- **Une avancée, pas une scène** : `_near`, `_cross`, `_sit`, de 0 à 1, remontent ou redescendent d'où elles sont. On peut ressortir ou replonger à tout moment. Une chute ou un piqué accélère A et B (`HASTE`).
-- **La ligne d'eau est vraie** : l'œil est au centre d'une vitre ronde de 20 à 60 cm de rayon, à sa vraie hauteur sur l'eau ; un pixel est mouillé si son regard perce la vitre sous l'eau. Les nappes ne sont pas dessinées à l'intérieur (`glass_reach`). La formule est écrite trois fois (`dive_veil.gd`, `dive_glass.gdshader`, `LENS` d'`under_water.gd`) : **les changer ensemble**.
-- **Qui voile** : tant que la ligne est à l'écran, `_under.split` est vrai, l'air et le soleil restent ceux du dehors et `dive_veil.gd` voile les pixels mouillés. Dès que tout est mouillé, la brume du moteur reprend dans la même image. Jamais les deux, jamais aucune. Si la passe n'a pas pu se préparer, la brume bascule d'un coup, comme avant.
+- **Une avancée, pas une scène** : `_near`, `_cross`, `_sit`, de 0 à 1, remontent ou redescendent d'où elles sont. On peut ressortir ou replonger à tout moment. Une chute ou un piqué accélère A et B (`HASTE`). Si l’image d’avant était déjà sous l’eau, pas de surface à passer : la vue rejoint les yeux en 0,12 s (`JOIN`), corps caché dès le départ.
+- **La ligne d'eau est vraie** : l'œil est au centre d'une vitre ronde de 20 à 60 cm de rayon, à sa vraie hauteur sur l'eau ; un pixel est mouillé si son regard perce la vitre sous l'eau. La nappe s’arrête exactement sur cette ligne : vue du côté sec quand l’œil est dessus, du côté mouillé quand il est dessous. Houle de 4 mm, clapot de 22 mm en entrant et 8 mm en sortant, éteint en 0,4 s. La formule est dans `glass_line.gdshaderinc`, et recopiée dans `dive_veil.gd` : **les changer ensemble**.
+- **Qui voile** : tant que la ligne est à l'écran, `_under.split` est vrai, l'air et le soleil restent ceux du dehors et `dive_veil.gd` voile les pixels mouillés. Dès que tout est mouillé, la brume du moteur reprend dans la même image. Jamais les deux, jamais aucune. Si la passe n'a pas pu se préparer, la brume bascule d'un coup, comme avant. Cette passe lit la profondeur de chaque pixel : pendant le passage, les grains écrivent la leur (`water_motes.gd`, `sow`), sinon ils prendraient le voile du fond et disparaîtraient.
+- **La caméra est un œil nu, pas une vitre** (demande de Tom) : aucun motif n’est posé sur l’image, on la lit seulement ailleurs et plus ou moins nette.
+  - *Dans l’eau* : la cornée fait près des deux tiers de la mise au point, et l’eau, d’indice presque égal (1,33 contre 1,376), la lui ôte ([Ackerman et Knox](https://profhorn.aos.wisc.edu/wxwise/AckermanKnox/chap5/See_underwater.html)). D’où un flou au passage ; il se dissipe en une seconde, parce qu’on doit voir pour jouer. Le vrai ne se dissiperait pas chez un animal terrestre.
+  - *Dans l’air* : une couche d’eau coule ; sa pente dévie le regard, plus mince en haut qu’en bas, en racine de la distance au haut ([Jeffreys, 1930](https://www.sciencegate.app/document/10.1017/s0305004100015437)). Flou et déviation s’éteignent en une seconde, le bord, côté cils, en 1,8 s.
+  - *L’iris* : les clairs débordent, 0,2 s avant qu’il bouge ([latence de 180 à 230 ms](https://www.wikipedia.org/wiki/Pupillary_light_reflex)), puis il se ferme. Rien la nuit.
 - **Aux yeux** : milieu de la première paire d'yeux (`creature.gd`, `sight_point`), suivi en douceur par rapport au corps ; sans yeux, le bout du museau. Le regard monte à 74° au lieu de 23°, et rien ne le ramène derrière le corps. Le corps est caché mais garde son ombre, sauf ce qui n'en avait pas et les globes des yeux. Flou de mise au point et flou de bougé coupés.
 - **Trop peu d'eau** pour la vitre, moins d'un demi-mètre environ : la vue reste derrière le corps.
 - **Coupes franches** : voyage, mort, changement de corps, vol libre et réglage éteint rendent tout d'un coup (`reset`).
-- **Réglages**, dans « Confort et lisibilité » : « Vue sous l’eau : aux yeux » (`dive_eyes`) ; éteint, l'image d'avant, bascule comprise. « Réduire les secousses de l’écran » (`calm_shake`) ôte la houle et le clapot de la ligne, et adoucit le suivi de la tête.
+- **Réglages**, dans « Confort et lisibilité » : « Vue sous l’eau : aux yeux » (`dive_eyes`) ; éteint, l'image d'avant, bascule comprise. « Réduire les secousses de l’écran » (`calm_shake`) ôte la houle et le clapot de la ligne, et adoucit le suivi de la tête, et atténue le flou, l’eau qui coule et l’éblouissement (`CALM`).
 - **Pour le son** : `open_world.gd`, `_dive.wet`, part mouillée de l'écran de 0 à 1. Rien ne la lit encore.
 
 ## Pour les autres systèmes
@@ -84,10 +89,11 @@ En sortant, la brume volumétrique renaît vide et se remplissait en une demi-se
 - Dans la fenêtre, le ciel seul : ni arbres de la rive, ni bord sombre du rivage.
 - **Au fond des lacs, vase et gravier sombres**, comme dans les vasques, sans plante d'eau ni objet : [sol-du-monde.md](sol-du-monde.md), « Le fond et la rive ». Pas encore vu à l'image.
 - **Grains** : jugés en « élevé », 1080p, lac et mer à 3 m ; jamais vus en « bas », en vasque, au recentrage du monde. Un très gros flocon tout près peut faire penser à un bout de feuille. Coût non mesuré.
-- Pas de rayons ni de taches de lumière au fond : seconde version. Les bulles n'existent que sur la vitre, à l'entrée.
+- Pas de rayons ni de taches de lumière au fond : seconde version. Aucune bulle, aucune goutte : retirées, Tom les trouvait « presque cartoon ».
 - L'œil n'est à cheval que pendant le passage de la vue de plongée. Réglage éteint, la caméra saute la surface de 13 cm.
-- **Vue de plongée, rien de vérifié** : ni la lecture des scripts et des shaders, ni l'égalité du voile entre la passe et la brume, ni la netteté de la ligne après l'agrandissement de l'image, ni le coût (une passe de calcul et une copie de l'écran de plus pendant le passage), ni la nuit, ni un très grand ou un très petit corps.
+- **Vue de plongée, pas vérifié** : les corrections du second tour (nappes coupées sur la ligne, ménisque fin, entrée, grains, œil mouillé), la mer, la netteté de la ligne après l’agrandissement de l’image, le coût (une passe de calcul, une copie de l’écran et seize lectures par pixel flou), un très grand ou un très petit corps.
+- **Dosage de l’œil jugé sur aucune image** : flou (`HAZE_WET`, `HAZE_DRY`), eau (`FILM`, `FILM_EDGE`), éblouissement (`GLARE`), en tête d’`open_dive.gd`.
 - **Sous l'eau, du côté mouillé, le passage garde le soleil du dehors** : sa baisse vient d'un coup, à peine, quand le moteur reprend le voile.
-- **Les prises d'images de la preuve** (`--dive=`) supposent la vue de derrière : elles sont à refaire, ou à lancer réglage éteint.
+- **Les prises d’images de la preuve** (`--dive=`, `cross`) gardent trois images avant et après le passage de l’œil, puis trois espacées ; l’approche et la fin du séchage n’y sont pas.
 - **Le corps ne bascule pas avant de descendre** : cette règle vit dans le pont (`walker.rs`) et n'est pas écrite.
 - Les vasques ont leur réglage, choisi quand l'eau douce est hors de l'étendue de tout lac ; elles sont dans le jeu ([sol-du-monde.md](sol-du-monde.md)), mais pas encore vues d'en dessous.
