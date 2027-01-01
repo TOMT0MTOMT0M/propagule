@@ -18,7 +18,7 @@ const TramePassage := preload("res://game/trame_passage.gd")
 const Robe := preload("res://editor/trame_robe.gd")
 const LEAVE := "Laisser vivre sans toi"
 const AFTER := "Une autre lignée va naître.\nTu ne pourras plus reprendre celle-ci."
-const BUSY := "Un autre programme tient cette partie. Ferme-le avant de continuer."
+const BUSY := "Cette partie est ouverte ailleurs. Ferme l'autre fenêtre du jeu avant de continuer."
 const NO_BODY := "Ton corps ne peut plus être montré."
 const SOON := "Ton corps se prépare."
 ## Une peau se calcule en bien plus d'images que cela.
@@ -455,7 +455,7 @@ func _count_of(words: String) -> int:
 ## La partie est tenue par un autre programme : la page le dit, et le bouton dit ce qu'il coûte.
 func _held_elsewhere() -> void:
 	var now := [{"age": "busy"}]
-	var held := {"darter": "Occupée par un autre programme"}
+	var held := {"darter": "Ouverte ailleurs"}
 	await _open_cards()
 	var fake := LineagePick.new(
 		current_scene._stage, held, func(_id: String) -> Dictionary: return now[0]

@@ -254,7 +254,12 @@ func _far(variant: int, random_seed: int) -> AudioStreamWAV:
 	var hz := c.wander(6.5, 1.1, base * 0.82, base * 1.2)
 	c.resonate(0.0, 6.5, hz, 0.12, _arc(6.5, 1.0))
 	c.resonate(
-		0.4, 6.0, func(t: float) -> float: return hz.call(t) * 2.71, 0.06, _arc(6.0, 0.4), 0.4
+		0.4,
+		6.0,
+		func(t: float) -> float: return float(hz.call(t)) * 2.71,
+		0.06,
+		_arc(6.0, 0.4),
+		0.4
 	)
 	c.grind(1.0, 5.0, c.wander(5.0, 0.7, 5.0, 38.0), _arc(5.0, 0.3), _membrane(base * 2.3), -0.4)
 	return c.to_stream(false, 0.7, 1.8)
@@ -437,7 +442,7 @@ func _graze(variant: int, random_seed: int) -> AudioStreamWAV:
 			_arc(0.42, p[2]),
 			0.45,
 			true,
-			way * p[1]
+			way * float(p[1])
 		)
 	c.noise(0.05, 0.6, 130.0, _arc(0.6, 1.2), 0.3)
 	for i in 14:
@@ -598,7 +603,9 @@ func _rebirth(_variant: int, random_seed: int) -> AudioStreamWAV:
 ## Toucher de verre mouillé : trois modes inharmoniques très amortis et un contact humide.
 static func _glass(c: Canvas, at: float, hz: float, decay: float, amp: float, pan: float) -> void:
 	for mode: Array in [[1.0, 1.0, 1.0], [2.32, 0.3, 0.45], [4.25, 0.1, 0.2]]:
-		c.ping(at, hz * mode[0], decay * mode[2], amp * mode[1], pan, 0.0, 0.0015)
+		c.ping(
+			at, hz * float(mode[0]), decay * float(mode[2]), amp * float(mode[1]), pan, 0.0, 0.0015
+		)
 	c.noise(at, 0.012, 3200.0, _pluck(0.0002, 0.0015, amp * 0.35), 0.2, true, pan)
 
 
@@ -660,7 +667,7 @@ func _shell_clap(variant: int, random_seed: int) -> AudioStreamWAV:
 	for hit: Array in [[0.0, 0.55, -0.15], [gap, 1.0, 0.15]]:
 		var at: float = hit[0]
 		var amp: float = hit[1]
-		var side: float = pan + hit[2]
+		var side := pan + float(hit[2])
 		var click := _pluck(0.0001, 0.0012, amp * 2.2)
 		c.noise(at, 0.008, c.rng.randf_range(3200.0, 5600.0), click, 0.1, true, side)
 		var rank := 0
@@ -716,7 +723,7 @@ func _sigh(_variant: int, random_seed: int) -> AudioStreamWAV:
 	var breath := func(t: float) -> float: return pow(maxf(sin(PI * pow(t / 0.95, 0.6)), 0.0), 2.0)
 	var fall := func(t: float) -> float: return 950.0 - 620.0 * t
 	c.noise(0.0, length, fall, breath, 0.3)
-	c.noise(0.0, length, 240.0, func(t: float) -> float: return 0.5 * breath.call(t), 0.2)
+	c.noise(0.0, length, 240.0, func(t: float) -> float: return 0.5 * float(breath.call(t)), 0.2)
 	_drop(c, c.rng.randf_range(0.6, 0.75), c.rng.randf_range(380.0, 480.0), 0.12, 0.2)
 	return c.to_stream(false, 0.7, 1.2, 0.0004)
 

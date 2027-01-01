@@ -327,7 +327,9 @@ func _open_home() -> void:
 
 ## Le menu, avec où en est la lignée ouverte. `saved` : sa partie.
 func _show_home(saved: Dictionary) -> void:
-	_ui.home().offer(_describe(saved), OpenDoor.is_waiting(), _shore_words())
+	# Une vie que rien ne peut rouvrir n'a pas la main : « Continuer » ne la rendrait pas.
+	var lost: bool = saved.get("age", "") == "spoiled"
+	_ui.home().offer(_describe(saved), OpenDoor.is_waiting(), _shore_words(), lost)
 	# Une perte de jeu s'annonce en rouge, comme une partie non gardée.
 	_ui.tell(_home_words(), not _older_words().is_empty())
 	_ui.open(&"home")
@@ -423,7 +425,7 @@ func _describe(saved: Dictionary) -> String:
 	if saved.is_empty():
 		return ""
 	if saved["age"] == "busy":
-		return "Occupée par un autre programme"
+		return LifeCards.BUSY_HERE
 	if saved["age"] == "spoiled":
 		return LifeCards.SPOILED
 	var words := "Sur la rive, jour %d" % int(str(saved.get("day", 1)))
@@ -494,7 +496,7 @@ func _go_old_shore() -> void:
 ## Un autre programme tient la partie : ni l'ouvrir, ni en reprendre une plus vieille sans le dire.
 func _tell_busy(again: Callable) -> void:
 	var card := ResultCard.new(
-		"Partie occupée",
+		LifeCards.BUSY_TITLE,
 		LifeCards.BUSY,
 		[],
 		[[&"again", "Réessayer", &"resume"], [&"home", "Menu principal", &"back"]]

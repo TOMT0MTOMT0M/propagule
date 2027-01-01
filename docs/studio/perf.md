@@ -119,7 +119,7 @@ Une mesure à la fois, au calme, par `dir-technique`. Un lot se mesure contre so
 | Place du parent de l'herbe réécrite chaque image (`8d2ac3f`) | `dir-jeu` (trouvé), `dir-monde` (corrigé) | plaine, « ultra » et « élevé » | **mesuré, 19 h 39 à 19 h 50 : gardé**, voir « Lots mesurés » |
 | Tri de l'herbe (spec 029) | `dir-monde` | plaine, forêt, toundra, « ultra » | à l'arrêt **fait** : −5,7, −24,0 et −12,0 ms ; en marche à faire après la correction des à-coups |
 | Ombre du feuillage | `dir-monde` | forêt à midi et à 14° | **livrée** (`ccbae507`) et mesurée : −10,5 ms à 14°, −4,2 ms à midi |
-| Temps de processeur sans voisin : `8d2ac3f`, scripts des trois lieux ; plaine et prairie à midi | `dir-technique` | après les images de `dir-creatures` | prêt |
+| Temps de processeur sans voisin : `8d2ac3f`, scripts des trois lieux ; plaine et prairie à midi | `dir-technique` | après les images de `dir-creatures` | rangé (décision 314), voir le tableau de `dir-technique` |
 | Paquet 1 : ronde, toundra, plaine, forêt et banc des troupeaux | producteur | après « paquet 1 réuni » | **fait** : ronde PASS, pose −1,3 ms, image inchangée ; première ailée +60 ms, corrigée par `4439211` et mesurée |
 | Lot « robe » : shaders de peau, de duvet et d'œil | `dir-creatures` | banc des troupeaux et forêt, avant la fusion | attendu |
 | Banc des troupeaux, `--cuts`, « élevé » et « ultra » : bêtes éveillées, figées, absentes ; toutes les lignes `BENCH herds pose` ; première ailée de chaque espèce (`HERDS: beast … placed`) ; délai jusqu'à la huitième espèce prête | `dir-creatures` | dans le même passage que le paquet 1 | attendu |

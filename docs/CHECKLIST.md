@@ -895,6 +895,14 @@ Personne n'a écouté ces lots : tout est mesuré. Tom les valide de confiance (
 | ✅ | Relecture des textes du jeu (décision 289) | `scripts/textes.py` et page privée (`eb4218f`, [page](technique/textes.md)) ; douze lignes reprises (`9790c3e`) ; la relecture de Tom reste à faire |
 | ⬜ | Film : garder ou non l'essai HEVC | film clos et accepté ; `out/studio/film` supprimé sur ordre de Tom (`5519204`), la question est sans doute sans objet |
 
+### Avant l'export Steam
+
+| État | Élément | Où on en est |
+|---|---|---|
+| ⬜ | 184 divisions d'entiers sur des fils de travail | **pas essayé** : d'après le code de Godot 4.8, une division de deux entiers, même typés, passe par le chemin qui ferme le jeu, mais seulement dans un jeu exporté. À essayer sur un export, puis à corriger. Liste : `bash scripts/verif-fils.sh --notes` ; [page](technique/gdscript-et-fils.md) |
+| ⬜ | 56 appels indirects que le contrôle des fils ne suit pas | à relire à l'œil, surtout des `Callable` du son ; même commande |
+| 🟧 | Plus aucun calcul sans type sur un fil | 415 au relevé du 01/01/2027 (son 240, monde 175) ; `scripts/fils-releve.txt` ne fait que descendre, puis contrôle strict à zéro |
+
 ### L'organisation
 
 | État | Élément | Où on en est |

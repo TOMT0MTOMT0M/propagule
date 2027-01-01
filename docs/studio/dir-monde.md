@@ -16,6 +16,8 @@ Optimisation seulement, dans le monde ouvert seulement (décisions 285 à 288 et
 | 8-2, 8-4 | Abandonnés | 0,3 ms au plus et 0,1 ms |
 | 8-3, litière à erreur bornée | Abandonné, correctif gardé | Change l'ombrage des galets pour 0,1 à 0,2 ms par million de triangles ; rive seulement |
 | 8-7, 7-D | Arrêtés | Rive seulement |
+| Ce que le relief cache (7-C) | Rangé (décision 314) | Compté à la naissance seulement, rien codé ; note : `out/essaim/dir-monde/ultra/7c-relief/RELIEF.md` |
+| Touffes calculées une fois (décision 303) | Rangé, pour le lot commun de l'herbe | Écrit, jamais compilé ; note dans `out/essaim/dir-monde/ultra/029-e3/etape3/` |
 
 ## Où en est la direction (27/12, 9 h 20, journée arrêtée)
 

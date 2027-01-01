@@ -324,11 +324,13 @@ func _spoiled_life() -> void:
 	_lay_spoiled()
 	var before := _all()
 	var game := await _home()
-	_check("the menu says it", _shows(game._ui.home(), "Cette vie ne se lit plus"))
+	_check("the menu says it", _shows(game._ui.home(), "Sauvegarde abîmée"))
+	var first := root.gui_get_focus_owner()
+	_check("a fresh start is held", first != null and _words(first).begins_with("Nouvelle"))
 	await _choose("Continuer")
 	await _wait(0.3)
 	_check("a card, and no water", game._ui.screen == &"result" and game._world == null)
-	_check("it is told", _shows(game._ui.root(), "Vie abîmée"))
+	_check("it is told", _shows(game._ui.root(), "Sauvegarde abîmée"))
 	var on := root.gui_get_focus_owner()
 	_check("the way that costs nothing is held", on != null and _words(on).begins_with("Menu"))
 	_check("nothing has moved", _all() == before)
@@ -336,7 +338,7 @@ func _spoiled_life() -> void:
 	await _choose("Menu principal")
 	await _wait(0.3)
 	_check("back to the menu", game._ui.screen == &"home" and not game._changing)
-	_check("which still says it", _shows(game._ui.home(), "Cette vie ne se lit plus"))
+	_check("which still says it", _shows(game._ui.home(), "Sauvegarde abîmée"))
 	await _choose("Continuer")
 	await _wait(0.3)
 	await _choose("Reprendre la cellule")
@@ -376,7 +378,7 @@ func _spoiled_world() -> void:
 	await _choose("Reprendre le monde ouvert")
 	await _wait(0.3)
 	_check("a card, and no door", current_scene == game and game._ui.screen == &"result")
-	_check("it is told", _shows(game._ui.root(), "Vie abîmée"))
+	_check("it is told", _shows(game._ui.root(), "Sauvegarde abîmée"))
 	await _choose("Menu principal")
 	await _wait(0.3)
 	_check("back to the menu", game._ui.screen == &"home" and not game._changing)
@@ -470,7 +472,7 @@ func _closed_world() -> void:
 	await _home()
 	print("PASSAGE: expecting errors: OPEN WORLD: no life to read, this machine cannot draw")
 	OpenDoor.step_through(self, DARTER)
-	await _refusal_told("a damaged life", "Cette vie est abîmée : tu ne peux plus la reprendre. Rien n'est effacé.")
+	await _refusal_told("a damaged life", LifeCards.REFUSALS[&"spoiled"])
 	if DisplayServer.get_name() != "headless":
 		return
 	var blind: String = LifeCards.REFUSALS[&"blind"]
@@ -639,7 +641,8 @@ func _refusal_told(what: String, words: String) -> void:
 			return ui != null and current_scene.get_instance_id() != old and ui.screen == &"result"
 	)
 	var ui: Node = current_scene._ui
-	_check("%s: told" % what, _shows(ui.root(), "Le monde ouvert reste fermé"))
+	var title: String = LifeCards.TITLES[LifeCards.REFUSALS.find_key(words)]
+	_check("%s: told" % what, _shows(ui.root(), title))
 	_check("%s: why" % what, _shows(ui.root(), words))
 	await _wait(1.0)
 	await _choose("Menu principal")
@@ -740,7 +743,7 @@ func _words(button: Button) -> String:
 
 ## Descend jusqu'au bouton avec les flèches, puis le presse.
 func _choose(words: String) -> void:
-	for key: Key in [KEY_DOWN, KEY_RIGHT, KEY_DOWN]:
+	for key: Key in [KEY_DOWN, KEY_UP, KEY_RIGHT, KEY_DOWN]:
 		for i in 14:
 			var on := root.gui_get_focus_owner()
 			if on is Button and _words(on).begins_with(words):
