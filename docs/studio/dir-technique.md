@@ -36,6 +36,9 @@ Reprise sur ordre de Tom, **pour l'optimisation seulement** ; arrêt complet qua
 
 - **Les 30 Go sans propriétaire : trouvés et prouvés (01/01, 12 h 33)**. Le service Windows `RunSwUSB` (`C:\Windows\runSW.exe`, Realtek, installé avec le pilote de la clé Wi-Fi TP-Link Archer T3U Plus, absente) ouvrait 26,5 zones de mémoire partagée par minute sans les fermer, environ 5 Go par jour. Arrêté par le producteur sur l'accord de Tom : la mémoire promise passe de **48,6 à 19,8 Go** en quinze secondes, et les zones partagées de 243 989 à 14 155. Le réseau n'a pas bougé. Désactivé vers 12 h 35 sur le oui de Tom : il ne repart plus au démarrage. **Pas un logiciel malveillant, d'après ce qu'on a lu** : signature Realtek valide (contrôlée deux fois), 59 Ko, version de 2018, posé en juillet 2021 avec le pilote de la clé ; un utilitaire légitime qui fuit. **Le lien avec le gel de 7 h 30 reste probable, pas prouvé.** Le garde-fou des files reste en place.
 
+- **Plafonds des files relevés (01/01, 13 h 16, `19716572` et `ceefd1d3`, décision 338)**, à la demande de Tom : jusqu'à 6 passages Rust quand rien ne compile (4 d'office), 4 places sans fenêtre, copie neuve dès 90 Go libres ; toujours 2 fenêtres. Ce qui limite maintenant : la mémoire vive (7 à 9 Go libres avec deux fenêtres et deux `cargo`, plancher 8), puis la carte graphique. Six de front : essai simulé seulement.
+- **À surveiller** : la mémoire promise sans propriétaire est passée de 7,7 à 10,0 Go entre 12 h 51 et 13 h 17, `RunSwUSB` arrêté. Activité ou seconde fuite : pas établi (`out/studio/fuite.log`).
+
 ### Avant et après un redémarrage (décidé par Tom)
 
 1. **Avant** : aucune ronde, mesure, compilation ni copie du dépôt en cours (`bash scripts/machine.sh` : 0 passage Rust, 0 fenêtre, 0 place sans fenêtre ; dernière ligne de `out/studio/rondes.log` terminée).
