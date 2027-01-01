@@ -877,10 +877,14 @@ func _mouth_cap() -> void:
 		wrong.append("160 % on the head is paid")
 	if _screen.get("_said") != Words.SIZE_ENDS[1]:
 		wrong.append("at the top, said « %s »" % _screen.get("_said"))
+	# Cinquante choix jamais vus : un prix déjà demandé ne coûte rien.
+	var fresh: Array = range(50).map(
+		func(i: int) -> Dictionary: return _screen.choices.merged({"eyes_size": 80 + i}, true)
+	)
 	var start := Time.get_ticks_usec()
-	for i in 100:
-		rules.price(_screen.choices)
-	var each := (Time.get_ticks_usec() - start) / 100
+	for asked: Dictionary in fresh:
+		rules.price(asked)
+	var each := (Time.get_ticks_usec() - start) / 50
 	# Un clic demande une quarantaine de prix : il ne doit pas dépasser 50 ms.
 	print("GAPE: %d us per price, %d ms per click" % [each, each * 40 / 1000])
 	await _settled()
@@ -958,6 +962,7 @@ func _head() -> void:
 		await _turn_heads(diet, wrong)
 		_bound_mouths(diet, wrong)
 	_change_diets(wrong)
+	_give_back(wrong)
 	_keep_head(wrong)
 	await _step_heads(wrong)
 	await _lesser_skull(wrong)
@@ -1080,10 +1085,56 @@ func _change_diets(wrong: Array[String]) -> void:
 		_expect_head("diet button", row[0], row[1], wrong)
 		if (_screen.get("_said") == said) != row[2]:
 			wrong.append("diet %d: said « %s »" % [row[0], _screen.get("_said")])
-	# Une tête choisie entre-temps : ce n'est plus un retour.
+	# Chaque régime retient sa tête, et la phrase ne parle que d'un retour à l'héritée.
 	_screen.try_choices({"head": 14})
-	(diets[0] as Button).pressed.emit()
-	_expect_head("a new change", 1, 0, wrong)
+	for row: Array in [[1, 3], [2, 14]]:
+		(diets[row[0] - 1] as Button).pressed.emit()
+		_expect_head("its own head", row[0], row[1], wrong)
+		if said in _screen.get("_said"):
+			wrong.append("diet %d: speaks of the inherited head" % row[0])
+
+
+## De vraies têtes : feuilleter les têtes ou les régimes ne fait rien perdre de ce qui est réglé.
+func _give_back(wrong: Array[String]) -> void:
+	var rules: Rules = _screen.get("_rules")
+	var lost: String = Words.LOST["mouth_size"]
+	_screen.try_choices({"diet": 1, "head": 0, "mouth_size": 140})
+	var due := rules.price(_screen.choices)
+	# Lièvre, marmotte et gerbille réduisent la bouche ; le cheval de trait la rend, au même prix.
+	for code: int in [1, 2, 3, 4]:
+		_screen.try_choices({"head": code})
+		var narrow := code < 4
+		var paid := rules.price(_screen.choices)
+		if (int(_screen.choices["mouth_size"]) < 140) != narrow or (paid < due) != narrow:
+			wrong.append("head %d: %s for %d, due %d" % [code, _screen.choices, paid, due])
+	if rules.price(_screen.choices) != due:
+		wrong.append("the mouth comes back at another price")
+	# [choix, taille attendue, la perte est dite]
+	var narrowed := mini(_compose_most(1), 140)
+	for row: Array in [
+		[{"head": 1}, narrowed, true],
+		[{"diet": 2}, 140, false],
+		[{"diet": 1}, narrowed, true],
+		[{"head": 0}, 140, false],
+		[{"head": 1, "mouth_size": 100}, 100, false],
+		[{"diet": 2}, 100, false],
+		[{"mouth_size": 140}, 140, false],
+		[{"diet": 1}, narrowed, true],
+		[{"head": 4}, 140, false],
+	]:
+		_screen.try_choices(row[0])
+		if int(_screen.choices["mouth_size"]) != row[1]:
+			wrong.append("%s gives a mouth of %d" % [row[0], _screen.choices["mouth_size"]])
+		if (lost in _screen.get("_said")) != row[2]:
+			wrong.append("%s: said « %s »" % [row[0], _screen.get("_said")])
+
+
+## La plus grande bouche sous cette tête de brouteur.
+func _compose_most(head: int) -> int:
+	var asked: Dictionary = _screen.choices.merged(
+		{"diet": 1, "head": head, "mouth_size": 100}, true
+	)
+	return Rules.mouth_most(_screen.call("_compose", asked))
 
 
 ## La tête gardée avec le corps se rouvre ; « R » rend l'héritée.

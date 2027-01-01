@@ -126,10 +126,11 @@ var _breath: Breath
 var _greeted := false
 ## Yeux du corps hérité : il n'en a pas toujours deux.
 var _heir_eyes := 2
-## Les choix d'où part le feuilletage des têtes, ou ceux du régime qu'on vient de quitter : chaque pas
-## en repart, et revenir à ce régime les rend. Tout autre choix du joueur accepte l'état montré
-## (`_remember`).
-var _former := {}
+## Ce que le joueur a réglé, avant ce qu'une tête étroite en réduit : chaque pas de tête et chaque
+## changement de régime en repart. Tout autre choix accepte l'état montré (`_remember`).
+var _own := {}
+## La tête retenue pour chaque régime : y revenir la rend.
+var _heads := {}
 
 
 func _init() -> void:
@@ -196,7 +197,8 @@ func open(life: Dictionary, site: String) -> void:
 	_rules = Rules.new(life.merged({"cell": _cell}, true), site)
 	_stage.set_cell(_cell)
 	choices = _fresh()
-	_former = choices
+	_own = choices
+	_heads = {}
 	_body = _compose(choices)
 	if _body.is_empty():
 		push_error("TRAME: the cell was refused")
@@ -359,7 +361,7 @@ func try_choices(wanted: Dictionary) -> bool:
 		return false
 	var said: Array[String] = []
 	var turned: bool = next["diet"] != choices["diet"] and not wanted.has("head")
-	if turned and int(choices["head"]) != 0:
+	if turned and int(choices["head"]) != 0 and int(next["head"]) == 0:
 		said.append(Words.LOST["head"])
 	for key in lost:
 		# D'une tête étroite à l'autre, la même perte ne se redit pas.
@@ -399,15 +401,16 @@ func prepare(wanted: Dictionary) -> void:
 		_stage.prepare(made["recipe"])
 
 
-## Les choix du joueur avec ceux-là. Tout changement de régime passe ici : la tête revient à l'héritée
-## dans le même choix (`Rules.settled`), ou à celle qu'il avait sous le régime retrouvé. Un pas de tête
-## repart de `_former` : ce que la tête d'avant a réduit revient.
+## Les choix du joueur avec ceux-là. Un pas de tête ou de régime repart de `_own` : ce que la tête
+## d'avant a réduit revient. Un régime rend la tête retenue pour lui, sinon l'héritée, dans le même
+## choix (`Rules.settled`).
 func _merged(wanted: Dictionary) -> Dictionary:
 	var next := choices.duplicate(true)
-	var diet: int = wanted.get("diet", choices["diet"])
-	var moves: bool = wanted.has("head") or diet != choices["diet"]
-	if _browses(wanted) and moves and diet == _former["diet"]:
-		next.merge(_former, true)
+	if _browses(wanted) and wanted != {wanted.keys()[0]: choices[wanted.keys()[0]]}:
+		next = _own.duplicate(true)
+		next["diet"] = choices["diet"]
+		if wanted.has("diet"):
+			next["head"] = _heads.get(wanted["diet"], 0)
 	next.merge(wanted, true)
 	return Rules.settled(next, _skulled())
 
@@ -417,16 +420,14 @@ func _browses(wanted: Dictionary) -> bool:
 	return wanted.keys() in [["head"], ["diet"]]
 
 
-## Met `_former` à jour, juste avant que `next` remplace `choices`.
+## Met `_own` et `_heads` à jour, juste avant que `next` remplace `choices`.
 func _remember(wanted: Dictionary, next: Dictionary) -> void:
-	if _browses(wanted):
-		if next["diet"] != choices["diet"] or _former["diet"] != choices["diet"]:
-			_former = choices
-	elif wanted.has("diet"):
-		_former = next
-	else:
-		# L'état montré est accepté ; l'autre régime garde seulement sa tête.
-		_former = next.merged({"diet": _former["diet"], "head": _former["head"]}, true)
+	if not _browses(wanted):
+		_own = next
+		if wanted.has("diet"):
+			# Un corps entier, rouvert ou rendu : l'autre régime n'a plus de tête à lui.
+			_heads = {}
+	_heads[next["diet"]] = next["head"]
 
 
 ## Ramène ces choix à ce que leur corps peut porter (`next` est changé), et dit ce qui a cédé : une

@@ -43,6 +43,8 @@ const EMBER_NIGHT := 115
 ## déjà la tête de la lignée, et un pas de la liste ne changerait rien.
 const HEADS := {1: [1, 2, 3, 4, 5, 6, 7, 8, 9], 2: [10, 11, 12, 13, 14, 15, 17]}
 const HEIR := 16
+## Réponses gardées par `_once` : de quoi tenir tout un feuilletage.
+const MOST_ASKED := 512
 
 ## Méthode -> vrai si le pont compte déjà le squelette et la chair : demandé une fois.
 static var _framed := {}
@@ -53,6 +55,8 @@ var _site := ""
 ## La cellule : le pont ne compte d'une bouche que ce que le corps en montre, et ne compte rien sans
 ## elle.
 var _cell := PackedByteArray()
+## Les prix et les faims déjà demandés (`_once`).
+var _asked := {}
 
 
 ## `life` : `PropaguleBridge.cell_life()` ; les clés absentes prennent une valeur neutre, les autres
@@ -103,6 +107,26 @@ func leanings() -> Dictionary:
 
 ## `choices` : la forme de `TrameSim.choices()`, clé absente = hérité.
 func price(choices: Dictionary) -> int:
+	return _once("price", choices, _price)
+
+
+## Faim en plus, en pour cent.
+func upkeep(choices: Dictionary) -> int:
+	return _once("upkeep", choices, _upkeep)
+
+
+## Une réponse du pont, demandée une fois par choix : il relit la cellule à chaque appel, et un pas en
+## demande une quarantaine.
+func _once(method: String, choices: Dictionary, ask: Callable) -> int:
+	var key := method + str(choices)
+	if not _asked.has(key):
+		if _asked.size() >= MOST_ASKED:
+			_asked.clear()
+		_asked[key] = ask.call(choices)
+	return _asked[key]
+
+
+func _price(choices: Dictionary) -> int:
 	if _bridge_has("price"):
 		var shown := _with_cell(choices)
 		var asked: int = ClassDB.class_call_static("TrameSim", "price", leanings(), _site, shown)
@@ -124,8 +148,7 @@ func price(choices: Dictionary) -> int:
 	)
 
 
-## Faim en plus, en pour cent.
-func upkeep(choices: Dictionary) -> int:
+func _upkeep(choices: Dictionary) -> int:
 	if _bridge_has("upkeep"):
 		var shown := _with_cell(choices)
 		var more: int = ClassDB.class_call_static("TrameSim", "upkeep", leanings(), shown)
