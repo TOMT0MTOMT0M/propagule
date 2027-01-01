@@ -24,7 +24,7 @@ const NO_BODY := "Ton corps ne peut plus être montré."
 const SOON := "Ton corps se prépare."
 const NO_CELL := "Ta cellule ne se lit plus."
 const AFTER := "Une autre lignée va naître.\nTu ne pourras plus reprendre celle-ci."
-const BUSY := "Un autre programme tient cette partie. Ferme-le avant de continuer."
+const BUSY := "Cette partie est ouverte ailleurs. Ferme l'autre fenêtre du jeu avant de continuer."
 
 const PORTRAIT := 460.0
 const SLOT_HEIGHT := 388.0
