@@ -532,3 +532,17 @@ Candidats pour les lots communs suivants, dans l'ordre que le producteur propose
 4. La nuit loin du gîte : le jeu dit « Rentre dormir à ton gîte » à 5 429 m ; il faut une règle (dormir sur place, gîte de fortune).
 5. Les troupeaux qui traversent encore les bois couchés.
 6. Suite de l'optimisation après l'herbe : `1-profils`, temps de processeur sans voisin, ombre proche sous les grands arbres.
+
+## 1/01/2027, 6 h : six heures sans Tom (décisions 318 et 319)
+
+Tom dort jusque vers midi et a dit de lancer la suite sans attendre. Personne n'attend le producteur : chaque direction suit sa file, dans l'ordre, et lui écrit une ligne à chaque lot entré.
+
+| Direction | File, dans l'ordre |
+|---|---|
+| `dir-creatures` (mène le lot commun des bêtes) | 1. paupière corrigée, entrée des corps, têtes et robes, planche en jeu ; 2. une vraie tête aux quatre corps de départ du joueur ; 3. oreilles, crêtes, arcades et joues, faune et joueur ; 4. le reste du corps du joueur, puis la bête du film ; 5. silhouettes faibles et ailes |
+| `dir-son` | relecture de chaque entrée des bêtes (trois angles, plus un quatrième sur ce que les trois n'ont pas lu) ; fiches de référence des oreilles et reliefs, puis des ailes ; relecture des lots de `dir-jeu` |
+| `dir-jeu` | 1. les cinq récompenses de la Strate que le monde ouvert ne compte plus ; 2. la nuit loin du gîte (« Gîte, 5429 m ») ; 3. l'interface de l'éditeur quand la tête du joueur et les oreilles sont là |
+| `dir-technique` | 1. la série de l'herbe et son tableau ; 2. le coût des corps neufs et la ronde d'entrée ; 3. une ronde après chaque lot entré ; 4. entre deux, la cause de l'image isolée de 157 à 180 ms en forêt |
+| `dir-monde` | 1. l'herbe sous la neige, puis l'herbe calculée une fois sur la carte (décision 303) et sa ronde ; 2. les bêtes dans leur milieu ; 3. les troupeaux qui traversent les bois couchés, avec l'accord de `dir-creatures` sur les fichiers |
+
+Règles qui ne bougent pas : deux fenêtres de jeu au plus, une mesure seule, `out/studio/MACHINE-DOUCE` au premier signe de gel ; un lot qui se voit passe au `juge` ; rien hors de l'ordre de la décision 316 ; seul le producteur pousse sur `origin`.
