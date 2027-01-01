@@ -20,11 +20,12 @@ Historique : [archive de la nuit du 22 au 23](archives/dir-son-2212.md). Pages d
   - Reste connu : si la partie d'une lignée devient tenue juste entre deux lectures, le menu dit « abîmée » au lieu d'« ouverte ailleurs » ; rien n'est écrit. Chaque organe neuf écrit le profil, environ 18 ms. `first_run.gd` ne regarde pas `.bak2`.
 
 - **Relectures, par passe de trois relecteurs plus une lecture de ce qu'ils n'ont pas lu.**
-  - Bêtes, corps et robes (spec 045, `a2e89cad`) : un défaut bloquant trouvé par la quatrième lecture (paupières, `lid_shell`), en correction chez `dir-creatures`.
+  - Bêtes, corps et robes (spec 045, `a2e89cad`) : un défaut bloquant trouvé par la quatrième lecture (paupières, `lid_shell`), corrigé depuis.
+  - Têtes (`d299dd78`) et robes corrigées (`9cce8f21`) : **COMMIT OUI**, lecture du code seulement ; l'état réuni n'est pas relu. Suites chez `dir-creatures` : tatou et tortue peuvent encore, rarement, recevoir un motif interdit ; le contact, la nage et le broutage croient que le museau finit au bout de l'os (à régler avant la tête du joueur) ; nez du tapir et du saïga à voir en image, tête tournée ; taille de l'œil par type (L4c).
   - Specs 049 et 050 de `dir-jeu` : relues avant le code, corrigées.
   - Code de la 049 (`a8d933ca`, `53c8b0ee`) : code bon, **COMMIT NON tant que la preuve de la nuit au gîte est rouge** dans le monde ouvert (`open_life_proof.gd`, pilote trop pressé) ; OUI ensuite, sans nouvelle relecture si seule la preuve change.
 - **Quatre fiches d'animaux réels pour la spec 045 : commitées** : [oreilles](../references/oreilles.md), [arcades et joues](../references/arcades-et-joues.md), [crêtes](../references/cretes.md), [ailes et masses](../references/ailes-et-masses.md). Beaucoup de chiffres sont estimés sur photo, et marqués ainsi. Les sources n'ont pas été rouvertes par la direction.
-- **Attendu** : le numéro des têtes (L4a) avec les yeux et les robes corrigés, à relire de la même façon, corrections des yeux d'abord (les largeurs de tête encore fausses sont connues, lot L4c) ; puis les essais d'empreinte **sans optimisation** sur le numéro final réuni, dans une copie à moi ; puis le code de la 050, les têtes du joueur (spec 047), les oreilles et reliefs.
+- **Attendu** : les essais d'empreinte **sans optimisation** sur le numéro final réuni, dans une copie à moi ; le petit commit d'essais des têtes, à relire ; la preuve de nuit de la 049 ; puis le code de la 050, les têtes du joueur (spec 047), les largeurs et reliefs de tête (L4c), les oreilles.
 
 ## À lire en premier (26/12/2026 au soir)
 
