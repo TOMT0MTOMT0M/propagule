@@ -240,7 +240,10 @@ func setup(at: Vector2, heading: float) -> void:
 		"vertices": skin["vertices"],
 		"bones": skin["bones"],
 		"weights": skin["weights"],
-		"indices": skin["indices"]
+		"indices": skin["indices"],
+		"coat": skin["coat"], # le motif, pour le morceau qu'on arrache
+		"normals": skin["normals"], # et la corne : pour la peau où l'on mord (`carcass.gd`)
+		"horn": skin.get("horn", skin["vertices"].size()),
 	}
 	if not trace_path.is_empty():
 		var trace := RigTrace.new()
@@ -665,6 +668,11 @@ func lie_dead(side: int, seed: int) -> void:
 			return
 		_write_pose()
 		_carcass.hush(_skin, _voice)
+
+
+## Le mort, pour qui le mord et le tire (spec 054) ; nul sur un vivant.
+func carcass() -> Carcass:
+	return _carcass
 
 
 func is_settled() -> bool:
