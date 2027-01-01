@@ -500,11 +500,7 @@ impl Errand {
     }
 
     /// Les joueurs que cette bête contourne : tous, sauf celui qu'elle presse. `radius` : le sien.
-    pub(super) fn people<'a>(
-        &'a self,
-        m: &Mind,
-        radius: f32,
-    ) -> impl Iterator<Item = Around> + 'a {
+    pub(super) fn people(&self, m: &Mind, radius: f32) -> impl Iterator<Item = Around> + '_ {
         let (here, pressed) = (m.at, m.reaction.presses().then_some(m.foe_id));
         let people = self.people.iter().copied();
         people
