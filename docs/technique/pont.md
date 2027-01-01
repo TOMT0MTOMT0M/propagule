@@ -441,7 +441,7 @@ Que des fonctions static.
 
 Une **place** est `{segment, attach, angle}` : à renvoyer telle quelle. Son `segment` se compte sur le corps **d'avant la queue choisie**. 255 : un os de la queue choisie ; `choice_bytes` refuse cette place, elle ne se renvoie pas.
 
-Les **choix** : `diet` (0 aucun, 1 brouteur, 2 mêle-tout), `mouth` (place ; vide : d'office), `mouth_size` (% de l'hérité), `eyes` (place de la **seconde** paire : la première est dans les orbites), `eyes_size` (% de l'œil normal, 80 à 130), `eye_pairs`, `head` (type de tête, 1 à 17, du régime choisi ; 0 : hérité ; codes de `creature_core::HeadType`) ; squelette et chair : `size`, `legs`, `brawn`, `flesh`, `leather` (0 hérité, 1 à 3 du moins au plus). Clé absente : corps hérité. `price` et `upkeep` comptent ces cinq dernières clés (décision 105 ; un code inconnu rend -1). La queue : `tail` (0 héritée, 1 aucune, 2 courte, 3 longue) et `tail_set`, son port (0 hérité, 1 basse, 2 droite, 3 dressée ; refusé avec « aucune », et « basse » pourrait l'être sur un corps trop bas, cas jamais rencontré dans les tests) ; `price` et `upkeep` ignorent la queue et la tête.
+Les **choix** : `diet` (0 aucun, 1 brouteur, 2 mêle-tout), `mouth` (place ; vide : d'office), `mouth_size` (% de l'hérité, bornes dans `sizes()`), `eyes` (place de la **seconde** paire : la première est dans les orbites), `eyes_size` (% de l'œil hérité, bornes dans `sizes()`), `eye_pairs`, `head` (type de tête, 1 à 17, du régime choisi ; 0 : hérité ; codes de `creature_core::HeadType`) ; squelette et chair : `size`, `legs`, `brawn`, `flesh`, `leather` (0 hérité, 1 à 3 du moins au plus). Clé absente : corps hérité. `price` et `upkeep` comptent ces cinq dernières clés (décision 105 ; un code inconnu rend -1). La queue : `tail` (0 héritée, 1 aucune, 2 courte, 3 longue) et `tail_set`, son port (0 hérité, 1 basse, 2 droite, 3 dressée ; refusé avec « aucune », et « basse » pourrait l'être sur un corps trop bas, cas jamais rencontré dans les tests) ; `price` et `upkeep` ignorent la queue et la tête.
 
 Une clé inconnue est **refusée et dite au journal** (`TRAME: …`) par `choice_bytes`, `price` et `upkeep`. `eyes` avec une seule paire sur un crâne l'est par `compose` seul : les trois autres ne voient pas le corps. `price` et `upkeep` lisent en plus `cell` (octets de la cellule) : avec elle, une bouche ne se paie que jusqu'à `mouth_most`. La donner toujours. `choices(bytes)` relit aussi les choix d'avant le crâne : yeux ramenés à 130 %, places laissées de côté.
 
@@ -449,6 +449,7 @@ Une clé inconnue est **refusée et dite au journal** (`TRAME: …`) par `choice
 |---|---|---|
 | `choice_bytes(choices) -> PackedByteArray` | 32 octets ; `choice_bytes({})` ne change rien | type faux ou hors bornes : vide |
 | `choices(bytes) -> Dictionary` | l'inverse | vide |
+| `sizes() -> Dictionary` | `mouth_size` et `eyes_size` : [la plus petite, la plus grande], en % de l'héritée | sans objet |
 | `compose(cell, choices: PackedByteArray) -> Dictionary` | `recipe`, `capabilities`, `diet`, `head`, `mouth_most`, `parts`, `ranks` | vide |
 | `lines(recipe) -> Array` | lignes où glissent bouche et yeux ; `segment` compté sur cette recette | vide |
 | `lines_ranked(recipe, ranks: PackedByteArray) -> Array` | les mêmes, `segment` compté comme dans une place : à préférer dès qu'une queue est choisie. **Pas encore dans la DLL** | vide |

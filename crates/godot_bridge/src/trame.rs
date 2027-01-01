@@ -15,6 +15,7 @@ use creature_core::{
     cell, encode, trame_lines, Capabilities, Diet, HeadType, Layout, LineKind, PartKind, Place,
     Recipe,
 };
+use creature_mesh::trame::{EYES_SIZE_PC, MOUTH_SIZE_PC};
 use creature_mesh::{
     compose_kept, families, mouth_most, paid_mouth, Brawn, Carriage, Flesh, Leather, Legs, Shape,
     Size, Skeleton, Tail, TrameChoices,
@@ -39,10 +40,8 @@ fn composed(cell: &[u8], choices: &[u8]) -> Option<(Recipe, Vec<u8>)> {
 fn most_mouth(cell: &[u8], body: &Recipe) -> i64 {
     let heir = cell::decode(cell).ok();
     let heir = heir.and_then(|cell| families::heir(&cell).ok());
-    heir.map_or(creature_mesh::trame::MOUTH_SIZE_PC.1, |(_, heir)| {
-        mouth_most(&heir, body)
-    })
-    .into()
+    heir.map_or(MOUTH_SIZE_PC.1, |(_, heir)| mouth_most(&heir, body))
+        .into()
 }
 
 /// Les choix en entiers de GDScript, avant vérification.
@@ -515,8 +514,8 @@ impl TrameSim {
     }
 
     /// Choix encodés → `diet` (0 aucun, 1 brouteur, 2 mêle-tout), `mouth` et `eyes` (place ;
-    /// vide : d'office ; `eyes` place la seconde paire), `mouth_size` (% de l'hérité), `eyes_size` (% de
-    /// l'œil normal, 80 à 130), `eye_pairs`, `head` (type de tête, 0 : hérité), puis le
+    /// vide : d'office ; `eyes` place la seconde paire), `mouth_size` et `eyes_size` (% de
+    /// l'héritée ; bornes : `sizes`), `eye_pairs`, `head` (type de tête, 0 : hérité), puis le
     /// squelette et la chair : `size`, `legs`, `brawn`, `flesh`, `leather` (0 hérité, 1 à 3 du
     /// moins au plus) ; la queue : `tail` (0 héritée, 1 aucune, 2 courte, 3 longue) et `tail_set`
     /// (0 hérité, 1 basse, 2 droite, 3 dressée ; refusé sans queue). Des choix d'avant le crâne reviennent
@@ -554,6 +553,17 @@ impl TrameSim {
             .map_or_else(PackedByteArray::new, |b| {
                 PackedByteArray::from(b.as_slice())
             })
+    }
+
+    /// Bornes des tailles, en % de l'héritée : `mouth_size` et `eyes_size`, chacune [la plus petite, la plus
+    /// grande]. La bouche d'un crâne s'arrête avant : `mouth_most` de `compose`.
+    #[func]
+    fn sizes() -> VarDictionary {
+        let pair = |(low, high): (u8, u8)| PackedInt64Array::from([low.into(), high.into()]);
+        vdict! {
+            "mouth_size" => &pair(MOUTH_SIZE_PC),
+            "eyes_size" => &pair(EYES_SIZE_PC),
+        }
     }
 
     /// Étoffe amassée par la cellule (entier, % d'étoffe). `life` : le dictionnaire de
@@ -857,6 +867,18 @@ mod tests {
             }
         }
         assert_eq!(of(HeadType::Gerbil, 160).0, (trame::INHERITED, 0));
+    }
+
+    /// Les mêmes bornes dans le corps, dans les prix, et dans la copie de secours de l'écran.
+    #[test]
+    fn sizes_have_one_range() {
+        assert_eq!(i32::from(MOUTH_SIZE_PC.1), trame::MOUTH_LARGEST);
+        assert_eq!(i32::from(EYES_SIZE_PC.1), trame::EYES_LARGEST);
+        let screen = include_str!("../../../godot/editor/trame_rules.gd");
+        for (name, (least, largest)) in [("MOUTH", MOUTH_SIZE_PC), ("EYES", EYES_SIZE_PC)] {
+            let told = format!("const {name} := {{\"least\": {least}, \"largest\": {largest},");
+            assert!(screen.contains(&told), "{told}");
+        }
     }
 
     /// Gardé, ouvert, renvoyé par l'écran : d'avant le crâne, un corps s'ouvre sans ses places ; d'aujourd'hui, un

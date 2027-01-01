@@ -237,7 +237,8 @@ static func settled(choices: Dictionary, skull: bool) -> Dictionary:
 	var out := choices.duplicate(true)
 	if skull and int(out.get("eye_pairs", 1)) < 2:
 		out["eyes"] = {}
-	out["eyes_size"] = clampi(int(out.get("eyes_size", 100)), EYES["least"], EYES["largest"])
+	var eyes := range_of("eyes_size")
+	out["eyes_size"] = clampi(int(out.get("eyes_size", 100)), eyes[0], eyes[1])
 	return out
 
 

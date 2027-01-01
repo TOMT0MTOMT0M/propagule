@@ -21,18 +21,22 @@ const RESERVE_CLOTH: i32 = 10;
 
 /// Le corps hérité, sans rien changer.
 pub const INHERITED: i32 = 60;
+/// Les plus grandes tailles du réglage, en % de l'hérité : celles de `creature_mesh::trame`, que cette crate ne voit
+/// pas. Un essai du pont les tient égales.
+pub const MOUTH_LARGEST: i32 = 160;
+pub const EYES_LARGEST: i32 = 130;
 /// Prix et faim d'une bouche ou d'yeux à leur plus grande taille, et cette taille.
 ///
 /// Les prix se règlent ensemble : quatre choix forts (grande bouche, grands yeux, seconde paire,
 /// régime contraire). Le budget de base en paie deux, un budget de 120 en paie trois, le plus
 /// grand les paie tous.
 const MOUTH: Growth = Growth {
-    largest: 160,
+    largest: MOUTH_LARGEST,
     cloth: 16,
     hunger: 3,
 };
 const EYES: Growth = Growth {
-    largest: 130,
+    largest: EYES_LARGEST,
     cloth: 18,
     hunger: 4,
 };
