@@ -83,15 +83,18 @@ func first_of(gesture: int) -> Button:
 	return _diets[int(_choices["diet"]) - 1] if gesture == DIET else tabs[gesture]
 
 
-## Une taille d'un cran de plus ou de moins, dans ses bornes : une bouche part de celle que le corps
-## montre.
+## La dizaine voisine, dans les bornes : une bouche part de celle que le corps montre, et 100 %
+## reste à portée quel que soit le plafond de la tête.
 func sized_to(gesture: int, way: int) -> int:
 	var key: String = SIZES[gesture][0]
 	var bounds := Rules.range_of(key)
 	var most: int = _mouth_most if gesture == MOUTH else bounds[1]
 	var shown := mini(int(_choices[key]), most)
-	var next := clampi(shown + way * 10, bounds[0], most)
-	# Au bout du réglage, le choix reste le sien : sous une autre tête, toute la bouche revient.
+	var next := (floori(shown / 10.0) + 1) * 10 if way > 0 else (ceili(shown / 10.0) - 1) * 10
+	next = clampi(next, bounds[0], most)
+	if way > 0 and next == most and most < 100:
+		# Une petite gueule : au bout du réglage, la taille héritée, entière sous une autre tête.
+		return maxi(int(_choices[key]), 100)
 	return int(_choices[key]) if next == shown else next
 
 

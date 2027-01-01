@@ -463,7 +463,7 @@
 	if (mouth.z > 0.0 && siphon.w <= 0.0) {
 		float back = mouth.x - rest.z;
 		float run = clamp(back / mouth.z, 0.0, 1.0);
-		// Une tête sculptée a sa fente, droite : on ne fait que la foncer, sans l'onde qui lui donnait
+		// Une tête sculptée a sa fente (`slit_height`) : on ne fait que la foncer, sans l'onde qui lui donnait
 		// la moue, et rien devant la lèvre, où pend une trompe ou un bec.
 		float line = slit_height(back) + mouth.z * (0.06 * sin(run * 4.5) * (1.0 - sculpted) + 0.012 * mid.x);
 		float w = mouth.z * 0.022;

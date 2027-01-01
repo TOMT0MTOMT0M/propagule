@@ -224,18 +224,15 @@ impl Recipe {
         self.head
     }
 
-    /// Un œil plus gros que ce crâne n'en porte ([`most_eye_mm`]) y est ramené : aucune recette n'en garde un, ni
-    /// celle d'un ami (le décodeur refuse une suite d'octets qu'il ne réécrirait pas), ni celle d'une portée à la
-    /// tête plus courte.
+    /// Un œil plus gros que ce crâne n'en porte ([`most_eye_mm`]), où qu'il soit, y est ramené : aucune recette n'en
+    /// garde un, ni celle d'un ami (le décodeur refuse une suite d'octets qu'il ne réécrirait pas), ni celle d'une
+    /// portée à la tête plus courte.
     pub fn with_head(mut self, head: Option<HeadGene>) -> Self {
         self.head = head;
         while let Some(most) = most_eye_mm(&self) {
-            let layout = Layout::of(&self);
-            let skull = layout.segments()[layout.head()].source;
             let mut shrunk = false;
             for part in &mut self.parts {
-                let on_skull = usize::from(part.place.segment) == skull;
-                if part.kind == PartKind::Eye && on_skull && part.size > most {
+                if part.kind == PartKind::Eye && part.size > most {
                     (part.size, shrunk) = (most, true);
                 }
             }

@@ -344,6 +344,32 @@ fn parts_stay_on_their_trame_lines() {
     }
 }
 
+/// Le réglage de l'œil donne ce qu'il annonce sur toutes les têtes et à toutes les tailles du corps : 130 % rend 130 %
+/// de l'œil hérité. Tombe si le plafond de la recette ou le haut du réglage baisse.
+#[test]
+fn the_largest_eye_is_not_cut() {
+    let cell = presets::player();
+    for head in HeadType::ALL.iter().copied() {
+        for size in Size::ALL.iter().copied() {
+            let eye = |eyes_size| {
+                let choices = TrameChoices {
+                    diet: Some(head.diet()),
+                    head: Some(head),
+                    eyes_size,
+                    ..with(Shape {
+                        size: Some(size),
+                        ..Default::default()
+                    })
+                };
+                let body = compose(&cell, &choices).unwrap();
+                let eyes = body.parts().iter().filter(|p| p.kind == PartKind::Eye);
+                u32::from(eyes.map(|p| p.size).max().unwrap())
+            };
+            assert_eq!(eye(130), eye(100) * 130 / 100, "{head:?} {size:?}");
+        }
+    }
+}
+
 /// La seconde paire ne se pose ni dans l'orbite ni contre elle : l'œil principal la recouvrirait. Aucune ligne ne l'y
 /// propose, et sa place d'office en reste hors, sur toutes les têtes et à la plus grande taille.
 #[test]
@@ -382,17 +408,36 @@ fn a_second_pair_keeps_out_of_the_orbits() {
             };
             assert_eq!(seat(orbit), None, "{head:?}");
             // Dans le maillage, un globe de la seconde paire ne touche pas ceux des orbites (ceux-ci, dans un crâne
-            // étroit et à leur plus grande taille, se touchent au milieu de la tête, sous la peau).
-            let dressed = dress(build(&body, Quality::Preview).unwrap(), &plain);
-            assert_eq!(dressed.eyes.len(), 4);
-            for (i, a) in dressed.eyes.iter().enumerate() {
-                for b in &dressed.eyes[i + 1..] {
-                    if (a.radius - b.radius).abs() < 0.1 * a.radius {
-                        continue;
+            // étroit et à leur plus grande taille, se touchent au milieu de la tête, sous la peau) : à sa place
+            // d'office, puis aux premières places permises en quittant l'orbite des quatre côtés.
+            let apart = |body: &Recipe, place: Place| {
+                let eyes = dress(build(body, Quality::Preview).unwrap(), &plain).eyes;
+                for (i, a) in eyes.iter().enumerate() {
+                    for b in &eyes[i + 1..] {
+                        if (a.radius - b.radius).abs() < 0.1 * a.radius {
+                            continue;
+                        }
+                        let gap = a.center.distance(b.center) - a.radius - b.radius;
+                        assert!(gap > 0.0, "{head:?} {eyes_size} {place:?}: {gap}");
                     }
-                    let gap = a.center.distance(b.center) - a.radius - b.radius;
-                    assert!(gap > 0.0, "{head:?} {eyes_size}: {gap}");
                 }
+                eyes.len()
+            };
+            assert_eq!(apart(&body, second.place), 4);
+            let edges = [(-1, 0), (1, 0), (0, -1), (0, 1)].map(|(along, around)| {
+                (1..=255).find_map(|step| {
+                    seat(Place {
+                        attach: u8::try_from(i32::from(orbit.attach) + along * step).ok()?,
+                        angle: u8::try_from(i32::from(orbit.angle) + around * step).ok()?,
+                        ..orbit
+                    })
+                })
+            });
+            assert!(edges.iter().flatten().count() >= 2, "{head:?}");
+            for place in edges.into_iter().flatten() {
+                let eyes = Some(place);
+                let body = compose(&cell, &TrameChoices { eyes, ..choices }).unwrap();
+                assert!(apart(&body, place) >= 3);
             }
             let lines = trame_lines(&body).into_iter();
             for line in lines.filter(|l| l.kind.carries(PartKind::Eye)) {

@@ -274,13 +274,16 @@ fn an_eye_never_outgrows_its_skull() {
             nuance: 0,
         };
         let of = |size| {
-            let eyes = [(100, 48), (40, 20)].map(|at| part(PartKind::Eye, 0, at, size));
-            let plain = Recipe::with_parts(quadruped(), eyes.to_vec(), None).unwrap();
+            // Le troisième est sur un autre os que le crâne, la queue : il a le même plafond.
+            let mut body = quadruped();
+            body.push(segment(Some(0), SegmentKind::Axis, [0, 0, -1]));
+            let eyes = [(0, (100, 48)), (0, (40, 20)), (3, (128, 48))]
+                .map(|(bone, at)| part(PartKind::Eye, bone, at, size));
+            let plain = Recipe::with_parts(body, eyes.to_vec(), None).unwrap();
             plain.with_head(Some(gene))
         };
         let most = most_eye_mm(&of(2)).unwrap();
         let normal = normal_eye_mm(&of(2)).unwrap();
-        assert!(normal * 169 / 100 <= most, "{kind:?}: {normal} {most}");
         assert!(of(most).parts().iter().all(|p| p.size == most));
         let huge = of(3_000);
         assert_eq!(huge, of(most));
@@ -290,6 +293,29 @@ fn an_eye_never_outgrows_its_skull() {
         let at = bytes.windows(2).rposition(|w| w == most.to_le_bytes());
         bytes[at.unwrap()..][..2].copy_from_slice(&3_000u16.to_le_bytes());
         assert_eq!(decode(&bytes), Err(DecodeError::NotCanonical));
+        // L'œil de l'Éventail à 130 % (169 % du normal) passe entier, même sur la tête la plus courte, où l'œil
+        // normal remplit déjà l'orbite.
+        for long in [60, 150, 400] {
+            let mut body = quadruped();
+            body[0].length = long;
+            let of = |size| {
+                let eye = part(PartKind::Eye, 0, (100, 48), size);
+                let plain = Recipe::with_parts(body.clone(), vec![eye], None).unwrap();
+                plain.with_head(Some(gene))
+            };
+            let wanted = normal_eye_mm(&of(2)).unwrap() * 130 / 100 * 130 / 100;
+            assert_eq!(of(wanted).parts()[0].size, wanted, "{kind:?} {long}");
+        }
+        // Deux yeux à la même place, l'un trop gros : rangés par taille avant d'être ramenés, ils le sont encore après.
+        let twins = |a, b| {
+            let eyes = [a, b].map(|size| part(PartKind::Eye, 0, (100, 48), size));
+            let plain = Recipe::with_parts(quadruped(), eyes.to_vec(), None).unwrap();
+            plain.with_head(Some(gene))
+        };
+        let (small, large) = (most - 1, 512 + most - 2);
+        let ranked = twins(small, large);
+        assert_eq!(ranked, twins(most, small));
+        assert_eq!(decode(&encode(&ranked)), Ok(ranked));
     }
 }
 

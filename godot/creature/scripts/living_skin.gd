@@ -1117,20 +1117,12 @@ static func _plant(
 ) -> Dictionary:
 	var key := [longest]
 	var seen := {}
-	for name: String in [
-		"vertices",
-		"normals",
-		"indices",
-		"coat",
-		"muscle",
-		"bones",
-		"weights",
-		"eyes",
-		"mouth",
-		"nostril"
-	]:
-		seen[name] = data[name]
-		key.append(marks[name] if marks.has(name) else hash(data[name]))
+	for name: String in Fur.SOWN:
+		# Une clé due se lit sans détour : absente, elle se dit au journal.
+		seen[name] = data[name] if Fur.SOWN[name] == null else data.get(name, Fur.SOWN[name])
+		# `life` reste hors de la clé : l'éditeur y range la pousse, qui ne change rien aux touffes.
+		if name != "life":
+			key.append(marks[name] if marks.has(name) else hash(seen[name]))
 	if _downs.has(key):
 		var known: Dictionary = _downs[key]
 		if known["mesh"] == null:
@@ -1143,8 +1135,6 @@ static func _plant(
 	_watch_exit()
 	# L'appelant garde le droit d'écrire dans `data` : le fil ne lit que ses propres copies.
 	seen["eyes"] = (data["eyes"] as Array).duplicate(true)
-	# Hors de la clé : l'éditeur y range la pousse, qui ne change rien aux touffes.
-	seen["life"] = data["life"]
 	job["task"] = WorkerThreadPool.add_task(
 		func() -> void:
 			var fluff := Fur.sow(seen, map, longest)

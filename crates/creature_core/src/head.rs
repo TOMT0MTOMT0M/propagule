@@ -166,8 +166,8 @@ pub fn main_eye(recipe: &Recipe) -> Option<usize> {
 
 /// Le plus gros globe normal, en millièmes de l'os, puis du rayon du crâne.
 const MOST_PM: (u64, u64) = (190, 800);
-/// Le plus gros œil qu'une recette écrive sur un crâne, en % du plus gros globe normal. Il laisse passer l'œil de
-/// l'Éventail (130 % du sien) agrandi à 130 %, arrondis compris. À régler.
+/// Le plus gros œil qu'une recette à crâne écrive, sur lui ou ailleurs, en % du plus gros globe normal. Il laisse
+/// passer l'œil de l'Éventail (130 % du sien) agrandi à 130 %, arrondis compris. À régler.
 const MOST_EYE_PC: u64 = 180;
 
 /// L'os de tête, et le plus gros globe normal qu'il loge, en µm.
@@ -183,7 +183,7 @@ fn room_um(recipe: &Recipe) -> Option<(u64, u64)> {
     ))
 }
 
-/// Diamètre du plus gros œil que ce crâne porte, en mm : [`Recipe::with_head`] y ramène tout œil de l'os de tête.
+/// Diamètre du plus gros œil qu'un corps à ce crâne porte, en mm : [`Recipe::with_head`] y ramène tous ses yeux.
 /// Il ne dépend que des os, pas de la masse : l'œil ramené reste permis. `None` sans type écrit.
 pub fn most_eye_mm(recipe: &Recipe) -> Option<u16> {
     let (_, room) = room_um(recipe)?;

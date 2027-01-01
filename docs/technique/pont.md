@@ -30,6 +30,7 @@ La DLL en place (`godot/addons/propagule/bin/godot_bridge.dll`) a été posée l
 | `TrameSim.lines_ranked`, clés `tail` et `tail_set`, `ranks` de `compose` | `b95a4b8` |
 | `VeilSolver` (P22) | à commiter |
 | `ShoreSim.stock`, `ShoreSim.water_shift`, `ShoreSim.herd_passing` | `898d1ee` |
+| `TrameSim.sizes`, clé `cell` due par `price` et `upkeep`, `mouth_most` et `head` de `compose`, `smile` des peaux | branche `allure/crane` (spec 047) |
 | Règles : prix de la Trame revus, étoffe restante en réserves, événements de la Donne sur la rive | `5f44470` (`core_sim`) |
 
 Un script qui appelle une de ces fonctions doit d'abord tester sa présence : `ClassDB.class_has_method("ShoreSim", "stock")`.
@@ -443,7 +444,7 @@ Une **place** est `{segment, attach, angle}` : à renvoyer telle quelle. Son `se
 
 Les **choix** : `diet` (0 aucun, 1 brouteur, 2 mêle-tout), `mouth` (place ; vide : d'office), `mouth_size` (% de l'hérité, bornes dans `sizes()`), `eyes` (place de la **seconde** paire : la première est dans les orbites), `eyes_size` (% de l'œil hérité, bornes dans `sizes()`), `eye_pairs`, `head` (type de tête, 1 à 17, du régime choisi ; 0 : hérité ; codes de `creature_core::HeadType`) ; squelette et chair : `size`, `legs`, `brawn`, `flesh`, `leather` (0 hérité, 1 à 3 du moins au plus). Clé absente : corps hérité. `price` et `upkeep` comptent ces cinq dernières clés (décision 105 ; un code inconnu rend -1). La queue : `tail` (0 héritée, 1 aucune, 2 courte, 3 longue) et `tail_set`, son port (0 hérité, 1 basse, 2 droite, 3 dressée ; refusé avec « aucune », et « basse » pourrait l'être sur un corps trop bas, cas jamais rencontré dans les tests) ; `price` et `upkeep` ignorent la queue et la tête.
 
-Une clé inconnue est **refusée et dite au journal** (`TRAME: …`) par `choice_bytes`, `price` et `upkeep`. `eyes` avec une seule paire sur un crâne l'est par `compose` seul : les trois autres ne voient pas le corps. `price` et `upkeep` lisent en plus `cell` (octets de la cellule) : avec elle, une bouche ne se paie que jusqu'à `mouth_most`. La donner toujours. `choices(bytes)` relit aussi les choix d'avant le crâne : yeux ramenés à 130 %, places laissées de côté.
+Une clé inconnue est **refusée et dite au journal** (`TRAME: …`) par `choice_bytes`, `price` et `upkeep`. `eyes` avec une seule paire sur un crâne l'est par `compose` seul : les trois autres ne voient pas le corps. `price` et `upkeep` lisent en plus `cell` (octets de la cellule), **toujours due** : une bouche ne se paie que jusqu'à `mouth_most`. Absente ou illisible, ils rendent -1 et le disent au journal. `choices(bytes)` relit aussi les choix d'avant le crâne : yeux ramenés à 130 %, places laissées de côté.
 
 | Fonction | Rend | En cas de refus |
 |---|---|---|
@@ -460,7 +461,7 @@ Une clé inconnue est **refusée et dite au journal** (`TRAME: …`) par `choice
 
 `ranks` : un octet par os de `recipe`, le `segment` à écrire dans une place (255 : aucun). Sans choix de queue, chaque os rend son propre rang, et `lines_ranked` rend la même chose que `lines`.
 
-`lines`, par ligne : `kind` (0 dorsale, 1 haut du crâne, 2 flanc, 3 ventrale), `mouth`, `eyes` (bool : ce qu'elle porte), `positions`, `segment`, `attach`, `angle` (de l'arrière vers l'avant).
+`lines`, par ligne : `kind` (0 dorsale, 1 haut du crâne, 2 flanc, 3 ventrale), `mouth`, `eyes` (bool : ce qu'elle porte), `positions`, `segment`, `attach`, `angle` (de l'arrière vers l'avant). Plusieurs lignes peuvent être du même genre : l'orbite d'un crâne coupe une ligne d'yeux en deux.
 
 ### Étoffe et prix
 
@@ -468,7 +469,7 @@ Une clé inconnue est **refusée et dite au journal** (`TRAME: …`) par `choice
 |---|---|---|
 | `budget(life: Dictionary) -> int` | étoffe amassée ; `life` = `PropaguleBridge.cell_life()`, toutes les clés | -1 |
 | `leanings(life) -> Dictionary` | `diet`, `easy_mouth` (bool), `night` (%), `gift` (0 aucun, 1 ouïe, 2 flair, 3 yeux devant) | vide |
-| `price(leanings, site: String, choices: Dictionary) -> int` | prix ; `site` : clé du lieu, vide : aucun ; `choices` accepte en plus `mouth_moved`, `eyes_moved` | -1 |
+| `price(leanings, site: String, choices: Dictionary) -> int` | prix ; `site` : clé du lieu, vide : aucun ; `choices` porte en plus `cell` (due), et accepte `mouth_moved`, `eyes_moved` | -1 |
 | `upkeep(leanings, choices) -> int` | faim en plus (%), pour `ShoreSim.set_build` | -1 |
 | `accept(budget: int, price: int) -> bool` | le prix tient dans le budget | false |
 | `spare(budget, price) -> int` | 0 à 15 ; pour `ShoreSim.stock`. **Pas encore dans la DLL** | 0 |

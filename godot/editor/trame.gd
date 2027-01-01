@@ -821,7 +821,11 @@ func _step_size(way: int) -> void:
 	if not _sizing():
 		return
 	var size_key: String = FacePanel.SIZES[gesture][0]
-	try_choices({size_key: _face.sized_to(gesture, way)})
+	var size := _face.sized_to(gesture, way)
+	if size == int(choices[size_key]):
+		_say(Words.SIZE_ENDS[int(way > 0)])
+		return
+	try_choices({size_key: size})
 
 
 # --- Commandes ---

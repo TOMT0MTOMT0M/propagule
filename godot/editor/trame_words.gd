@@ -20,13 +20,15 @@ const CAPTIONS := [
 const NOTES := ["", "", "", "La robe ne change ni ses sens ni sa faim."]
 ## Ce que le nouveau corps ne garde pas, par clé du choix.
 const LOST := {
-	"mouth_size": "Cette tête porte une bouche moins grande : la tienne rétrécit, et coûte moins.",
+	"mouth_size": "Sa bouche est trop grande pour cette tête : elle rétrécit.",
 	"eyes": "Ses yeux n'ont plus leur place sur ce corps : ils en reprennent une d'office.",
 	"second_eyes":
 	"Sa seconde paire d'yeux n'a plus sa place sur cette tête : elle en reprend une d'office.",
 	"mouth": "Sa bouche n'a plus sa place sur ce corps : elle reprend celle de ta lignée.",
 }
 
+## « − » ou « + » au bout du réglage.
+const SIZE_ENDS := ["C'est déjà la plus petite taille.", "C'est déjà la plus grande taille."]
 ## Le pont n'a pas compris ce choix : l'erreur est au journal, le joueur garde son corps.
 const NOT_UNDERSTOOD := "Ce choix ne marche pas. Ta créature reste comme elle était."
 
@@ -131,7 +133,7 @@ static func eyes(senses: Dictionary, count: int, free: bool) -> String:
 	if overlap >= 90.0:
 		return "Des yeux devant : tu juges bien la distance, mais derrière toi, rien."
 	if not free:
-		return "Deux yeux dans leurs orbites. Une seconde paire se pose où tu veux."
+		return "Deux yeux dans leurs orbites. Une seconde paire se pose en dehors."
 	return "Fais glisser tes yeux : sur les côtés pour veiller, devant pour viser."
 
 

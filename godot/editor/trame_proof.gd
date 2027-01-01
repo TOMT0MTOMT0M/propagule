@@ -828,6 +828,8 @@ func _mouth_cap() -> void:
 		var wanted: Dictionary = step[0]
 		if not _screen.try_choices(wanted):
 			wrong.append("refused %s" % wanted)
+		if step[1] == 140 and _screen.get("_said") != Words.LOST["mouth_size"]:
+			wrong.append("said « %s »" % _screen.get("_said"))
 		for i in 3:
 			_screen.call("_step_size", 1)
 		var size: int = _screen.choices["mouth_size"]
@@ -841,18 +843,51 @@ func _mouth_cap() -> void:
 		)
 		if size != step[1] or due < least or due > least + 1:
 			wrong.append("%d %% for %d, %d due" % [size, step[1], due])
+	wrong.append_array(_mouth_steps())
 	# Un prix demandé sans passer par l'écran compte de même.
 	var loose: Dictionary = _screen.choices.merged({"mouth_size": 160}, true)
 	if rules.price(loose) != rules.price(_screen.choices):
 		wrong.append("160 % on the head is paid")
-	if _screen.get("_said") != Words.LOST["mouth_size"]:
-		wrong.append("said « %s »" % _screen.get("_said"))
+	if _screen.get("_said") != Words.SIZE_ENDS[1]:
+		wrong.append("at the top, said « %s »" % _screen.get("_said"))
 	var start := Time.get_ticks_usec()
 	for i in 100:
 		rules.price(_screen.choices)
-	print("GAPE: %d us per price" % ((Time.get_ticks_usec() - start) / 100))
+	var each := (Time.get_ticks_usec() - start) / 100
+	# Un clic demande une quarantaine de prix : il ne doit pas dépasser 50 ms.
+	print("GAPE: %d us per price, %d ms per click" % [each, each * 40 / 1000])
 	await _settled()
 	print("GAPE: %s" % ("PASS" if wrong.is_empty() else "FAIL " + ", ".join(wrong)))
+
+
+## Les touches « + » et « − » seules, sous des têtes de tous les plafonds : elles passent par les
+## dizaines rondes, dont 100, et « + » rend la bouche héritée sous une petite gueule.
+func _mouth_steps() -> Array[String]:
+	var wrong: Array[String] = []
+	var face: Node = _screen.get("_face")
+	var kept: Array = [face.get("_choices"), face.get("_mouth_most")]
+	# Plafond, taille de départ, sens, suite attendue.
+	for row: Array in [
+		[145, 145, -1, [140, 130, 120, 110, 100, 90, 80, 70, 60, 60]],
+		[145, 60, 1, [70, 80, 90, 100, 110, 120, 130, 140, 145, 145]],
+		[113, 160, -1, [110, 100, 90]],
+		[113, 100, 1, [110, 113, 113]],
+		[95, 100, -1, [90, 80]],
+		[95, 80, 1, [90, 100, 100]],
+		[95, 130, 1, [130]],
+	]:
+		var walked: Array = []
+		var size: int = row[1]
+		face.set("_mouth_most", row[0])
+		for i in (row[3] as Array).size():
+			face.set("_choices", (kept[0] as Dictionary).merged({"mouth_size": size}, true))
+			size = face.call("sized_to", Trame.MOUTH, row[2])
+			walked.append(size)
+		if walked != row[3]:
+			wrong.append("under %d %%, %s" % [row[0], walked])
+	face.set("_choices", kept[0])
+	face.set("_mouth_most", kept[1])
+	return wrong
 
 
 ## Une clé que le pont ne connaît pas : rien ne change, une phrase le dit, et le choix d'après
@@ -896,8 +931,9 @@ func _probe() -> void:
 	var budget: int = ClassDB.class_call_static("TrameSim", "budget", life)
 	var lean: Dictionary = ClassDB.class_call_static("TrameSim", "leanings", life)
 	var big := {"diet": 2, "mouth_size": 160, "eyes_size": 130, "eye_pairs": 2}
-	var price: int = ClassDB.class_call_static("TrameSim", "price", lean, "brine", big)
-	var upkeep: int = ClassDB.class_call_static("TrameSim", "upkeep", lean, big)
+	var paid := big.merged({"cell": _screen.get("_cell")})
+	var price: int = ClassDB.class_call_static("TrameSim", "price", lean, "brine", paid)
+	var upkeep: int = ClassDB.class_call_static("TrameSim", "upkeep", lean, paid)
 	var fits: bool = ClassDB.class_call_static("TrameSim", "accept", budget, price)
 	print("PROBE: budget %d, leanings %s" % [budget, lean])
 	var methods: Array[String] = []

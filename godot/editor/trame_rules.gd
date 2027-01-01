@@ -45,7 +45,8 @@ static var _framed := {}
 var _life := LIFE.duplicate()
 var _forced := -1
 var _site := ""
-## La cellule : avec elle, le pont ne compte d'une bouche que ce que le corps en montre.
+## La cellule : le pont ne compte d'une bouche que ce que le corps en montre, et ne compte rien sans
+## elle.
 var _cell := PackedByteArray()
 
 
@@ -161,7 +162,7 @@ func sharpen(senses: Dictionary) -> Dictionary:
 
 
 func _with_cell(choices: Dictionary) -> Dictionary:
-	return choices if _cell.is_empty() else choices.merged({"cell": _cell})
+	return choices.merged({"cell": _cell})
 
 
 ## La plus petite et la plus grande taille, en % de l'héritée. `key` : `mouth_size` ou `eyes_size`.
@@ -189,7 +190,7 @@ func _counts_frame(method: String) -> bool:
 	if not _framed.has(method):
 		var said: Array = []
 		for choices: Dictionary in [{}, {"size": 3}]:
-			var asked: Array = [leanings(), choices]
+			var asked: Array = [leanings(), _with_cell(choices)]
 			if method == "price":
 				asked.insert(1, _site)
 			said.append(Callable(ClassDB, "class_call_static").callv(["TrameSim", method] + asked))

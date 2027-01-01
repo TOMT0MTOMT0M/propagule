@@ -91,7 +91,8 @@ pub enum DecodeError {
         segment: usize,
     },
     Invalid(RecipeError),
-    /// Recette valide mais écrite dans un ordre non canonique.
+    /// Recette valide mais que l'encodeur n'écrirait pas ainsi : ordre des os ou des pièces, ou œil plus gros que son
+    /// crâne n'en porte.
     NotCanonical,
 }
 
