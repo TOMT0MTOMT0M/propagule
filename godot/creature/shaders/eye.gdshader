@@ -215,7 +215,7 @@ void fragment() {
 		}
 		pat += strands * 0.20 * fur;
 		float mark = smoothstep(mark_level - mark_soft, mark_level + mark_soft, pat);
-		float edge_rim = exp(-pow((pat - mark_level + mark_soft * 1.6) / (mark_soft * 1.8 + 0.03), 2.0));
+		float edge_rim = gauss((pat - mark_level + mark_soft * 1.6) / (mark_soft * 1.8 + 0.03));
 		float belly = 1.0 - smoothstep(belly_level - belly_soft, belly_level + belly_soft, dor);
 		vec3 col = color_base * (1.0 + broad.x * mottle * 1.4 + mid.x * mottle);
 		col = mix(col, color_edge, edge_rim * edge_amount * (1.0 - belly));
@@ -235,12 +235,12 @@ void fragment() {
 		vec2 q = lid_plane(p);
 		float from_meet = q.y - MEET * arch_at(q.x);
 		float within = 1.0 - smoothstep(0.55, 0.95, abs(q.x));
-		float fold = (exp(-pow((from_meet - 0.30) * 13.0, 2.0)) + 0.6 * exp(-pow((from_meet - 0.55) * 14.0, 2.0))
-				+ 0.7 * exp(-pow((from_meet + 0.24) * 15.0, 2.0))) * within * lid;
+		float fold = (gauss((from_meet - 0.30) * 13.0) + 0.6 * gauss((from_meet - 0.55) * 14.0)
+				+ 0.7 * gauss((from_meet + 0.24) * 15.0)) * within * lid;
 		crease = clamp(crease + fold * mix(0.32, 0.20, fur), 0.0, 1.0);
 		col = mix(col, col * vec3(0.30), crease * 0.72);
 		// Les deux bords de paupière, bombés par le pli, accrochent un peu la lumière.
-		float lips = (exp(-pow((from_meet - 0.09) * 20.0, 2.0)) + 0.7 * exp(-pow((from_meet + 0.085) * 22.0, 2.0)))
+		float lips = (gauss((from_meet - 0.09) * 20.0) + 0.7 * gauss((from_meet + 0.085) * 22.0))
 				* within * lid * (1.0 - fur);
 		col = col * (1.0 + 0.16 * lips) + vec3(0.004, 0.003, 0.003) * lips;
 		// Liseré au bord quand l'œil est ouvert ; fermé, un pli de la peau, plus fin et plus pâle vers
@@ -288,12 +288,12 @@ void fragment() {
 		vec3 col = mix(iris_inner, iris_outer, smoothstep(0.30, 0.95, d + fibre * 0.30));
 		col *= max(1.0 + fibre * 1.5, 0.15);
 		// Collerette claire, déchiquetée, et taches sombres.
-		col = mix(col, iris_inner * 1.35, exp(-pow((d - 0.42 - fibre * 0.12) * 9.0, 2.0)) * 0.7);
+		col = mix(col, iris_inner * 1.35, gauss((d - 0.42 - fibre * 0.12) * 9.0) * 0.7);
 		col *= 1.0 - 0.7 * smoothstep(0.16, 0.34, speck) * smoothstep(0.25, 0.5, d);
-		col = mix(col, iris_inner * 1.4, exp(-pow((e - 1.2) * 5.0, 2.0)) * 0.45);
+		col = mix(col, iris_inner * 1.4, gauss((e - 1.2) * 5.0) * 0.45);
 		col = min(col, vec3(0.62));
 		col = mix(col, min(sclera, vec3(0.05)) * (1.0 + speck), smoothstep(0.93, 1.03, d));
-		col *= 1.0 - 0.8 * exp(-pow((d - 0.98) * 8.0, 2.0));
+		col *= 1.0 - 0.8 * gauss((d - 0.98) * 8.0);
 		float hole = smoothstep(0.88, 1.04, e);
 		col *= hole;
 		// La paupière du haut et ses cils font de l'ombre sur le tiers haut du globe ; celle du bas, un filet.

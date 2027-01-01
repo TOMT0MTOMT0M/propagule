@@ -190,7 +190,10 @@
 			}
 		}
 		// Sur la face, un poil ras : il laisse lire l'arcade, la joue et la mâchoire.
-		float face = sculpted * smoothstep(mouth.x - mouth.z * 4.0, mouth.x - mouth.z * 1.5, rest.z);
+		float face = 0.0;
+		if (mouth.z > 0.0) {
+			face = sculpted * smoothstep(mouth.x - mouth.z * 4.0, mouth.x - mouth.z * 1.5, rest.z);
+		}
 		strands *= 1.0 - 0.45 * face;
 		tongue = comb * path.x * clamp(strands, -0.6, 0.6) * fur;
 		grad += (lean - comb * dot(lean, comb)) * fur * (1.0 - 0.65 * face);
@@ -315,7 +318,7 @@
 	dor += strands * 0.07 * fur;
 
 	float mark = smoothstep(mark_level - mark_soft, mark_level + mark_soft, pat);
-	float edge_rim = exp(-pow((pat - mark_level + mark_soft * 1.6) / (mark_soft * 1.8 + 0.03), 2.0));
+	float edge_rim = gauss((pat - mark_level + mark_soft * 1.6) / (mark_soft * 1.8 + 0.03));
 	float belly = 1.0 - smoothstep(belly_level - belly_soft, belly_level + belly_soft, dor);
 	vec3 col = color_base * (1.0 + broad.x * mottle * 1.4 + mid.x * mottle);
 	col = mix(col, color_edge, edge_rim * edge_amount * (1.0 - belly));
@@ -326,7 +329,7 @@
 	if (flush_zone > 0.0) {
 		// Gorge et bande au bas des flancs, au bord bruité ; dos plus dense, bouts sombres.
 		float level = dor + broad.x * 0.12 + mid.x * 0.07;
-		float flank = exp(-pow((level - belly_level - 0.13) / 0.15, 2.0)) * smoothstep(-0.35, 0.25, broad.x + mid.x);
+		float flank = gauss((level - belly_level - 0.13) / 0.15) * smoothstep(-0.35, 0.25, broad.x + mid.x);
 		// Une patte ou un mât croise la même hauteur que le flanc : la touche vive n'y monte pas.
 		flank *= 1.0 - smoothstep(0.2, 0.5, thin);
 		float throat = 0.0;
@@ -469,7 +472,7 @@
 		open *= mix(1.0, smoothstep(-lip_ahead, 0.15 - lip_ahead, back / mouth.z), sculpted);
 		float cut = exp(-d * d) * open;
 		grad.y += 2.0 * d * cut * 1.1;
-		float lip = exp(-pow(abs(d) - 2.6, 2.0) * 0.5) * open;
+		float lip = gauss((abs(d) - 2.6) * 0.7071) * open;
 		grad.y += -sign(d) * (abs(d) - 2.6) * lip * 0.35;
 		shade = max(shade, cut * mix(1.0, 0.5, sculpted));
 		lip_wet = max(lip_wet, exp(-d * d * 0.12) * open * mix(1.0, 0.4, sculpted * fur));
@@ -499,7 +502,7 @@
 		float q = length(v);
 		vec3 dir = v / max(q, 1e-4) * vec3(sign(rest.x), 1.0, 1.0);
 		float pit = 1.0 - smoothstep(0.55, 1.0, q);
-		float ring = exp(-pow((q - 1.45) * 2.6, 2.0));
+		float ring = gauss((q - 1.45) * 2.6);
 		grad += dir * (2.2 * pit * q - (q - 1.45) * ring * 1.6);
 		shade = max(shade, pit);
 		lip_wet = max(lip_wet, ring * 0.6);
@@ -542,7 +545,7 @@
 			float front = smoothstep(0.1, 0.4, dot(dir, lid_out[own_eye])) * smoothstep(0.3, 0.8, shut);
 			float fine = max(0.05, px / orbits[own_eye].w);
 			// La ligne s'affine et s'efface vers ses deux coins ; au-dessus, un seul pli, léger.
-			float lash = exp(-pow(from / fine, 2.0)) * (1.0 - smoothstep(0.55, 0.86, abs(x))) * front;
+			float lash = gauss(from / fine) * (1.0 - smoothstep(0.55, 0.86, abs(x))) * front;
 			float fold_at = (from - 0.36) / max(0.06, fine);
 			float fold = exp(-fold_at * fold_at) * (1.0 - smoothstep(0.35, 0.80, abs(x))) * front;
 			grad += up * (from / fine * lash * 0.9 + fold_at * fold * 0.35);
