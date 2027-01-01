@@ -29,33 +29,33 @@ Jalon : lot commun des bêtes ([spec 045](045-allure-des-betes.md)). S'appuie su
 
 ## Règles : la bouchée (dans le serveur local)
 
-1. **Une bouchée a une place.** Elle s'écrit en entiers : l'os, la part le long de l'os (millièmes), le tour autour de l'os (millièmes de tour), l'orientation de la gueule sur la peau, la largeur, la longueur et le creux (millimètres), la forme de la bouche, la couche atteinte (peau, chair, os). Ce format est figé avant tout code : règle, pose et image en dépendent. Les champs, la table du corps et l'état d'une prise sont dans `out/essaim/dir-jeu/carcasse/format.md`, à copier en annexe ici le jour où la page est figée.
-2. **La place vient de la gueule.** Au moment de la prise, le pont projette le bout du museau (spec 047, règles 13 et 14) sur la peau du corps couché, la ramène au repos par l'os, et la règle l'arrondit et la borne. Toute la carcasse se mord : tronc, cou, pattes, tête.
-3. **Une carcasse garde ses bouchées** : 24 au plus. Au-delà, la nouvelle se fond dans la plus proche : la plus large des deux garde sa place, son orientation et sa forme, et s'agrandit. Une marque de dents (règle 11) ne prend jamais la place d'une vraie bouchée : liste pleine, elle n'est pas gardée, et une vraie bouchée remplace d'abord la plus ancienne marque. La liste appartient à la carcasse, donc au pays et non à la vie d'un joueur (spec 038). Rien n'est sauvegardé (spec 026, règle 37).
+1. **Une bouchée a une place.** Elle s'écrit en entiers : le point touché sur la peau au repos, l'os, la part le long de l'os (millièmes), le tour autour de l'os (millièmes de tour), l'orientation de la gueule sur la peau, la largeur, la longueur et le creux (millimètres), la forme de la bouche, la couche atteinte (peau, chair, os). Toute distance entre deux places se lit sur la peau au repos. Ce format est figé après E0, avant A, E et F : règle, pose et image en dépendent. Les champs, la table du corps et l'état d'une prise sont dans `out/essaim/dir-jeu/carcasse/format.md`, à copier en annexe ici le jour où la page est figée.
+2. **La place vient de la gueule.** Au moment de la prise, le pont projette le bout du museau (spec 047, règles 13 et 14) sur la peau du corps couché, et rend la position de repos du point touché, mêlée des trois sommets du triangle, jamais par l'inverse d'un seul os. La règle l'arrondit et la borne. Toute la carcasse se mord : tronc, cou, pattes, tête.
+3. **Une carcasse garde ses bouchées** : 24 au plus. Mordre dans un creux l'agrandit, sans prendre de place : plus profond jusqu'à l'os, puis plus large. Ailleurs, une nouvelle bouchée s'ajoute. Liste pleine, elle remplace la plus ancienne marque de dents ; sans marque, les deux vraies bouchées les plus proches entre elles se fondent, et la nouvelle prend la place libérée. Le creux est donc toujours sous la gueule. Une marque de dents (règle 11) ne prend jamais la place d'une vraie bouchée : liste pleine, elle n'est pas gardée. La liste appartient à la carcasse, donc au pays et non à la vie d'un joueur (spec 038). Rien n'est sauvegardé (spec 026, règle 37).
 4. **Une bouchée a la taille et la forme de la bouche** (décision 334) : la largeur de la mâchoire, la longueur de gueule engagée, de la lèvre à la commissure, et elle est tournée comme la tête à la prise. Un museau long et étroit laisse un sillon, une mâchoire large un croissant, un bec une petite entaille ; la liste des formes vient des têtes qui existent. Le creux possible vient de l'ouverture de la gueule. Rien n'agrandit l'empreinte pour faire le compte des grammes. Les dents ne découpent que le bord, à l'image.
 4 bis. **Les grammes suivent le volume de l'empreinte**, bornés entre la moitié et le double d'une bouchée de base : un vingt-quatrième de la masse du mangeur (2,5 kg pour 60 kg). **La faim rendue suit les grammes** : un repas pèse toujours un huitième du mangeur, en une bouchée et demie pour une gueule énorme, en six pour une bouche minuscule. Une grande gueule mange donc plus vite, et la même carcasse nourrit autant. Cela remplace, pour la chair, les deux à quatre bouchées par repas de la spec 026 (règle 28) ; les plantes ne changent pas.
 4 ter. **Les grammes et la chair s'épuisent ensemble.** À la mort, les grammes de la carcasse sont répartis entre les os selon la chair que la table donne à chacun. Une bouchée prend sur l'os mordu, puis, s'il n'en a plus assez, sur les os voisins. Un os vidé ne se mord plus. Il ne reste donc jamais de grammes hors d'atteinte, ni de chair quand les grammes sont partis.
 4 quater. **On voit moins que ce qui est pris, jamais plus.** Une vraie gueule arrache quelques centaines de grammes là où la règle en compte 2 500 : sans cela, un repas durerait huit bouchées et une carcasse ne finirait pas. Sur une petite proie ou une patte fine, l'empreinte se borne au corps, et les grammes baissent avec elle, jusqu'à la moitié d'une bouchée de base.
-5. **Le creux ne dépasse jamais l'épaisseur du corps à cet endroit**, et s'arrête à l'os. L'empreinte est bornée aussi : en travers d'une patte fine, elle ne dépasse pas une part de l'épaisseur, que le banc E0 fixe. Mordre une place déjà creusée jusqu'à l'os fait glisser la prise au bord le plus proche où il reste de la chair, sur le même os, sinon sur l'os voisin le moins vidé. Un os qui a encore des grammes se laisse toujours mordre, même couvert de creux : le plus proche s'agrandit. `core_sim` ne connaît pas les corps : il lit une **table par espèce** (épaisseur de chair entre peau et os, rayon de l'os, peau épaisse ou non, par os ; largeur de mâchoire, longueur, ouverture et forme de la bouche), calculée une fois par `dir-creatures` et donnée par le pont.
-6. **Manger vérifie enfin qui mange et d'où** : la distance, le régime, et le mangeur, que `eat` ignore aujourd'hui. La distance va du bout du museau (`Shape::front`) au bord du corps couché : `REACH` pour prendre, comme la morsure, cap à 50° au plus ; une fois et demie `REACH` pour garder la prise, sans regarder le cap, car on recule en tirant. Même mesure pour le joueur et pour une bête.
+5. **Le creux ne dépasse jamais l'épaisseur du corps à cet endroit**, et s'arrête à l'os. L'empreinte est bornée aussi : en travers d'une patte fine, elle ne dépasse pas une part de l'épaisseur, que le banc E0 fixe. Une place vidée fait glisser la prise vers le point le plus proche où il reste de la chair. La place se corrige avant que la tête descende, et jamais vers la face posée au sol. Un os qui a encore des grammes se laisse toujours mordre, même couvert de creux : le plus proche s'agrandit. `core_sim` ne connaît pas les corps : il lit une **table par espèce** (épaisseur de chair entre peau et os, rayon de l'os, peau épaisse ou non, par os ; largeur de mâchoire, longueur, ouverture et forme de la bouche), calculée une fois par `dir-creatures` et donnée par le pont. Le contenu exact est dans la page de format.
+6. **Manger vérifie enfin qui mange et d'où** : la distance, le régime, et le mangeur, que `eat` ignore aujourd'hui. La distance va du bout du museau (`Shape::front`) au bord du corps couché : pattes et queue comprises : `REACH` pour prendre, comme la morsure, plus 0,6 hauteur de hanche, car le cou se tend, cap à 50° au plus ; une fois et demie cette portée pour garder la prise, sans regarder le cap, car on recule en tirant. Même mesure pour le joueur et pour une bête.
 
 ## Règles : la résistance des tissus
 
-7. **La chair ne part pas d'un coup : la prise tient, puis cède.** La règle compte des à-coups ; le geste tire tant qu'elle n'a pas dit « cédé ». Une seule horloge, celle de la règle.
-8. **Peau intacte : deux à-coups. Peau épaisse, écailles ou cuirasse (`armor_mm`) : trois. Chair déjà ouverte : un.** Un mangeur dont la bouchée pèse moins d'un deux-centième de la carcasse en met un de plus : pour 60 kg, seulement sur une carcasse de plus de 500 kg. « Déjà ouverte » : la prise tombe dans une vraie bouchée ; une marque de dents n'ouvre rien. Jamais plus de quatre.
+7. **La chair ne part pas d'un coup : la prise tient, puis cède.** La règle compte des à-coups ; le geste tire tant qu'elle n'a pas dit « cédé ». Une seule horloge, celle de la règle. Toute prise finit par « cédé » ou « lâché », une seule fois. Un refus, une carcasse vidée ou disparue, la touche relâchée, un coup reçu et la mort sont des « lâché ». « Lâché » ramène la tête, sans mâcher ni avaler. Une prise commence quand les dents touchent, jamais à l'appui.
+8. **Peau intacte : deux à-coups. Écailles, ou cuirasse de 3 mm ou plus à l'os mordu (`armor_mm`) : trois. Chair déjà ouverte : un.** Un mangeur dont la bouchée pèse moins d'un deux-centième de la carcasse en met un de plus : pour 60 kg, seulement sur une carcasse de plus de 500 kg. « Déjà ouverte » : la prise tombe dans une vraie bouchée ; une marque de dents n'ouvre rien. Jamais plus de quatre.
 9. **L'os ne cède pas.**
-10. **Un à-coup dure 0,9 s pile, comptée par la règle** (le geste actuel tire 0,9 s à 10 % près : ce hasard disparaît pour la chair). Les bêtes mangent au même rythme : la bouchée toutes les 2 s de la spec 026 (règle 32) est remplacée. Ouvrir une carcasse intacte prend donc plus longtemps que manger une carcasse ouverte : qui arrive après un autre mange plus vite.
+10. **Un à-coup dure 0,9 s pile, comptée par la règle** (le geste actuel tire 0,9 s à 10 % près : ce hasard disparaît pour la chair), depuis le début de la prise ; le reste passe à l'à-coup suivant. Entre la fin d'une prise et la suivante du même mangeur, 3 s au moins, affiché ou non [P] : sur la chair, le geste mâche et avale dans ce temps, sans regarder autour à chaque fois. Seul « cédé » nourrit : `Vitals::chew` ne compte plus la chair. Visé, pour une bouche ordinaire : du creux (40 %) au ventre plein en 20 s environ (décision 335). Les bêtes mangent au même rythme : la bouchée toutes les 2 s de la spec 026 (règle 32) est remplacée. Ouvrir une carcasse intacte prend donc plus longtemps que manger une carcasse ouverte : qui arrive après un autre mange plus vite.
 11. **Un mangeur dérangé lâche** : la prise qui n'a pas cédé ne retire rien et ne laisse qu'une marque de dents (une bouchée de creux nul).
 
 ## Règles : qui mange
 
-12. **Le joueur et les bêtes passent par les mêmes verbes.** Une bête charognarde ou carnivore qui trouve une carcasse la mange avec les règles 1 à 11. Elle vient de 120 m au plus, la portée où une bête est éveillée (et non 60 m, spec 026 règle 32 : à 60 m, moins d'une carcasse sur dix verrait une mangeuse, calcul de `dir-monde`, à compter sur 24 mondes avant de fixer). Les corps se repoussent entre eux : la morte est traitée à part, pour que la mangeuse atteigne sa carcasse.
-12 bis. **Dans ce lot, seul le joueur tue** : aucune bête n'en chasse une autre dans le monde ouvert. Toutes les carcasses viennent donc de lui. La chasse entre bêtes est un lot à part.
-12 ter. **Plusieurs mangeurs à la fois**, une prise chacun. Si un autre prend la dernière chair, les prises en cours finissent par « plus rien », sans marque.
-12 quater. **La place d'abord, la prise ensuite.** La bête décide de manger, l'écran pose sa gueule et donne la place, puis la prise part ; sans place au bout de 2 s, elle renonce. Une bête sans corps posé prend la place la plus charnue de son côté, sans tirage.
+12. **Le joueur et les bêtes passent par les mêmes verbes.** Une bête éveillée, charognarde, chasseuse ou omnivore, vient de 120 m au plus de la carcasse [P, à compter sur 24 mondes : à 60 m, moins d'une carcasse sur dix verrait une mangeuse, calcul de `dir-monde`] et la mange avec les règles 1 à 11. Le retour au lieu de son groupe attend la fin du repas ; elle repart après deux repas [P]. La morte est un corps fixe : elle arrête toujours les autres, et la prise se mesure jusqu'au bord de son corps couché.
+12 bis. **Dans ce lot, seul le joueur tue** : aucune bête n'en tue une autre dans le monde ouvert (elles peuvent tuer le joueur). Toutes les carcasses viennent donc de lui. La chasse entre bêtes est un lot à part.
+12 ter. **Plusieurs mangeurs à la fois**, une prise chacun. Si un autre prend la dernière chair, les autres prises finissent par « lâché », sans marque.
+12 quater. **La place d'abord, la prise ensuite.** La bête décide de manger, l'écran pose sa gueule et donne la place, puis la prise part ; elle renonce quand son geste signale un raté, ou après 12 s sans place, mâcher et avaler non comptés [P]. Une bête sans corps posé prend la place la plus charnue de son côté, sans tirage ; de même pour le joueur si sa gueule renonce à portée, avec les mêmes à-coups.
 12 quinquies. **Lâcher sur ordre** : une bête qui fuit, menace ou meurt lâche (règle 11) ; la règle lâche aussi d'elle-même hors de portée.
 12 sexies. **La carcasse sait depuis quand elle est morte**, en pas : les mangeuses attendent 20 s (spec 026, règle 32). La règle sait rendre la carcasse la plus proche où il reste de la chair.
-13. **Préalables, de la spec 026** : le pont de la morsure et la touche (T2, T4), manger une carcasse (T5), la mort affichée dans les troupeaux (T6), les charognardes (T7).
+13. **Préalables, de la spec 026** : le geste de la gueule (T2), le pont de la morsure et la touche (T4, qui attend aussi P9), manger une carcasse (T5), la mort affichée dans les troupeaux (T6), les charognardes (T7).
 
 ## Règles : le corps qui bouge
 
@@ -65,12 +65,12 @@ Jalon : lot commun des bêtes ([spec 045](045-allure-des-betes.md)). S'appuie su
 
 ## Règles : l'image
 
-17. **Le creux se voit là où la règle l'a mis.** La peau s'enfonce (sommets déplacés dans le shader, d'après la position de repos), le fond est peint en chair humide, le bord est déchiré par un bruit, le poil autour est assombri. Pas de `discard` dans cette première marche.
+17. **Le creux se voit là où la règle l'a mis.** La peau s'enfonce (sommets déplacés dans le shader, d'après la position de repos), le fond est peint en chair humide, le bord est déchiré par un bruit, le poil autour est assombri. Pas de `discard` dans cette première marche. Couleur et normale du creux se calculent au pixel, depuis `CUSTOM0` brut ; les sommets ne font que la silhouette.
 18. **Sous la chair, les os** : ceux de `bone_view.gd`, calculés à la première bouchée, percent le fond quand le creux les atteint.
 19. **Avant de céder, la peau monte vers la gueule** (déplacement en cloche, plafonné à la moitié de la largeur de l'empreinte), puis revient en ressort.
 20. **Le morceau part avec la gueule** : un lambeau procédural, de la teinte de la chair, tenu jusqu'à la déglutition. Quelques fragments sombres et courts à la rupture, une tache au sol qui grandit peu. **Aucun jet** : le cœur ne bat plus.
-21. **Tout ce qui couvre la peau suit la même liste** : duvet, voiles, organes, niveaux de détail. Aucun poil ne flotte sur une plaie.
-21 bis. **Une carcasse vidée se lit vidée.** À la fin, 24 creux au plus, grossis jusqu'à leurs bornes et jusqu'à l'os, et entre eux des restes de peau : rongée, pas un squelette propre (la peau et les os restent en dernier). La règle donne aussi la part de chair qui reste, de 1000 à 0, pour que l'image creuse et ternisse le reste du corps si les 24 creux ne suffisent pas. À décider sur image avec `dir-creatures`.
+21. **Tout ce qui couvre la peau suit la même liste** : duvet, voiles, organes, niveaux de détail. Aucun poil ne flotte sur une plaie. Organes et crins : le script cache ceux dont la racine tombe dans un creux. Les voiles ne sont pas entamées.
+21 bis. **Une carcasse vidée se lit vidée.** À la fin, 24 creux au plus, fondus et grossis jusqu'à leurs bornes et jusqu'à l'os, et entre eux des restes de peau : rongée, pas un squelette propre (la peau et les os restent en dernier). La règle donne aussi la part de chair qui reste, de 1000 à 0, pour que l'image creuse et ternisse le reste du corps si les 24 creux ne suffisent pas. À décider sur image avec `dir-creatures`.
 22. **Seule une carcasse entamée porte cette variante de peau** ; une bête vivante ne paie rien.
 23. **Coût** (texte de `dir-technique`) : ce que les bouchées ajoutent aux mêmes carcasses intactes, même vue, en « élevé » à 1080p, machine seule : au plus 1 ms avec quatre carcasses entre 5 et 15 m, 24 bouchées chacune ; au plus 1 ms avec une seule carcasse qui remplit l'écran, comme quand on la mange. Première bouchée de la partie, cache de shaders vide : aucune image plus longue de 8 ms que la plus longue des trois secondes d'avant (8 ms : provisoire).
 24. **Trois consignes de coût.** Le shader ne parcourt que les bouchées présentes et sort tôt loin de toute plaie. Les os de la règle 18 se calculent dans un fil à part. Le changement de matière de la règle 22 compte toutes ses variantes (peau, duvet, ombre, niveaux de détail), et elles sont préchauffées dans `herd_warmth.gd` (lot `perf/chauffe`, qui entre donc avant le morceau F), pas dans `bake/warmup.gd`.
@@ -79,7 +79,10 @@ Jalon : lot commun des bêtes ([spec 045](045-allure-des-betes.md)). S'appuie su
 
 - **Décision 189** (« rien ne change : ni os, ni sang, ni mouches ») : remplacée par la décision 333. Les mouches restent écartées.
 - **Spec 026, règle 26** (« pas de sang ») : devient « pas de jet ni de flaque ; chair humide et une tache ». « Carcasse entamée », hors périmètre des specs 026 et 034, y entre par celle-ci.
-- **Spec 034, règle 7** (plus rien ne bouge) : devient « plus rien ne bouge, sauf si on tire dessus ».
+- **Spec 034, règle 7** (plus rien ne bouge) : devient « plus rien ne bouge, sauf si on tire dessus ». **Règle 10** : le point où manger peut être sur tout le corps.
+- **Spec 026, règles 28, 32 et 33** : rythme des règles 7 à 10 pour tous, portée de la règle 12, faim rendue selon les grammes (règle 4 bis) ; les 20 s d'attente restent.
+- **Sélection des idées, « Macabres »** : levée pour la chair entamée, pas pour les mouches.
+- **`docs/son/morsure.md`** : déchirure admise sur une carcasse, jamais sur une bête vivante.
 
 ## Hors périmètre
 
@@ -93,12 +96,14 @@ Aucun fichier n'est écrit par deux agents.
 
 | Morceau | Direction, agent | Fichiers |
 |---|---|---|
-| A. Règle : place, à-coups, liste, `eat` vérifié | `dir-jeu`, `sim-dev` | `core_sim/src/hunt.rs`, `wild.rs`, `vitals.rs`, tests |
-| B. Pont de la morsure et de la vie | `dir-jeu`, après A | `godot_bridge/src/herds.rs`, `wild.rs` |
-| C. Mordre et manger en jeu (joueur) | `dir-jeu`, `godot-dev` | `open_life.gd`, `open_table.gd`, `open_jaws.gd` (neuf), `shore/controls.gd`, `ui/bindings.gd` |
-| D. La mort affichée et les charognardes | `dir-monde`, après la 048 et le lac | `core_sim/src/herds.rs`, `herds/mind.rs`, `herds/bodies.rs`, `godot/world/open_herds.gd`, `herd_stance.gd` |
-| E. Point sur la peau, ressort, lambeau | `dir-creatures`, `procgen-dev` | `creature_mesh/src/rig/carcass.rs` et un module neuf, `godot_bridge/src/carcass.rs`, `locomotion/carcass.gd`, `creature.gd`, `feeding.gd` |
-| F. Plaie visible | `dir-creatures`, `render-dev` | `skin_body.gdshaderinc`, `skin_pixel.gdshaderinc`, `down.gdshader`, `living_skin.gd` ; préchauffage dans `herd_warmth.gd`, avec `dir-technique` |
+| E0. Banc d'image | `dir-creatures`, `render-dev` | banc isolé, hors du jeu |
+| A. Règle : place, à-coups, liste, faim selon les grammes, `eat` vérifié | `dir-jeu`, `sim-dev`, après l'entrée de la 050 | `core_sim/src/hunt.rs`, `wild.rs`, `vitals.rs`, tests. `Hunt` garde à côté de `Carcass`, sans changer ce type : âge, grammes au départ, bouchées. La table entre par `Hunt`, pas par `Build` |
+| B. Pont de la morsure et de la vie | `dir-jeu`, après A et la table de E | `godot_bridge/src/herds.rs`, `wild.rs` |
+| C. Mordre et manger en jeu (joueur) | `dir-jeu`, `godot-dev`, après D1 | `open_life.gd`, `open_table.gd`, `open_jaws.gd` (neuf), `shore/controls.gd`, `ui/bindings.gd` |
+| D1. La mort affichée, et ce que C demande (`bite()`, `bitten`, `nearest_ahead`, `carcass(id)`) | `dir-monde`, après B, la 048 et le lac | `godot/world/open_herds.gd`, `herd_stance.gd` |
+| D2. Les mangeuses | `dir-monde`, après A | `core_sim/src/herds.rs`, `herds/mind.rs`, `herds/bodies.rs` |
+| E. Table des corps et des bouches, point sur la peau, pose des os, ressort, lambeau | `dir-creatures`, `procgen-dev` | `creature_mesh/src/rig/carcass.rs` et un module neuf, `godot_bridge/src/carcass.rs`, `locomotion/carcass.gd`, `creature.gd`, `feeding.gd` |
+| F. Plaie visible | `dir-creatures`, `render-dev` | `skin_body.gdshaderinc`, `skin_pixel.gdshaderinc`, `down.gdshader`, `living_skin.gd`, `organs.gd`, `organs_heritage.gd`, le shader de la variante, la tache au sol ; préchauffage dans `herd_warmth.gd`, avec `dir-technique` |
 | G. Sons : prise, étirement, déchirure | `dir-son` | `bite_sound.gd`, `bite_voices.gd` |
 | H. Coût, rondes | `dir-technique` | bancs et mesures |
 
@@ -106,21 +111,21 @@ Brouillons à reprendre, jamais compilés : `out/essaim/dir-jeu/betes/pont.md` (
 
 ## Ordre
 
-1. **E0, avant tout le reste** : un banc d'une carcasse couchée (`lie_dead`) avec trois bouchées fixes, sur trois corps : gros flanc, patte fine, corps à poil. Image regardée et jugée. Si le creux se lit mal, le producteur tranche entre creuser plus fin et passer au `discard` avec l'écorché.
-2. Le format de la bouchée et le signal « cédé » figés (A, E et F les lisent) : proposition de `dir-jeu` dans `out/essaim/dir-jeu/carcasse/format.md`, figée seulement après le verdict des trois relecteurs de `dir-son`.
+1. **E0, avant tout le reste** : un banc d'une carcasse couchée (`lie_dead`) avec trois bouchées fixes, sur trois corps : gros flanc, patte fine, corps à poil ; deux ou trois bouches différentes sur le même flanc ; un petit mangeur sur un très gros corps. Image regardée et jugée. Si le creux se lit mal, le producteur tranche entre creuser plus fin et passer au `discard` avec l'écorché.
+2. Le format de la bouchée et le signal « cédé » figés (A, E et F les lisent) : `out/essaim/dir-jeu/carcasse/format.md`, tenue par `dir-jeu`, figée après E0, copiée alors en annexe ici.
 3. De front : A puis B (règle et pont) ; E et F sur le banc ; G.
-4. C et D, quand le pont existe.
+4. D1, puis C ; D2 quand A est entré.
 5. La chaîne entière en jeu, puis la mesure.
 
 ## Preuves de fin
 
-- Essais Rust : deux bouches différentes sur le même flanc laissent deux empreintes à leur taille, et un repas pèse un huitième du mangeur dans les deux cas ; grammes et chair s'épuisent ensemble, de la proie de 20 kg à la bête de 500 kg, sans prise refusée avant la fin ; une bouchée a une place bornée ; 24 au plus ; le creux ne dépasse ni l'épaisseur ni l'os ; les à-coups suivent la règle 8 ; un mangeur dérangé ne retire rien ; mêmes entrées, mêmes bouchées (déterminisme).
+- Essais Rust : deux bouches différentes sur le même flanc laissent deux empreintes à leur taille, et un repas pèse un huitième du mangeur dans les deux cas ; grammes et chair s'épuisent ensemble, de la proie de 20 kg à la bête de 500 kg, sans prise refusée avant la fin ; une bouchée a une place bornée ; 24 au plus ; le creux ne dépasse ni l'épaisseur ni l'os ; les à-coups suivent la règle 8 ; un mangeur dérangé ne retire rien ; mêmes entrées, mêmes bouchées (déterminisme) ; `eat` refuse trop loin et mauvais régime ; 0,9 s à toute cadence d'images ; bouchées répétées au même endroit ; fusion à 24 ; la faim n'est pas comptée deux fois ; toute prise finit une seule fois.
 - Banc E0 : trois corps, trois bouchées, image jugée.
-- En jeu, dans le monde ouvert (décision 291) : le joueur tue, mange, et le creux est sous sa gueule (écart mesuré, 3 cm au plus) ; une bête sauvage mange la même carcasse ; la carcasse bouge sous la traction et revient ; retrouvée après un tour, elle a ses bouchées.
+- En jeu, dans le monde ouvert (décision 291) : le joueur tue, mange, et le creux est sous sa gueule (écart mesuré, 3 cm ou 2 % de la hauteur de hanche au plus) ; une bête sauvage mange la même carcasse ; la carcasse bouge sous la traction et revient ; retrouvée après un tour, elle a ses bouchées.
 - Film court, de côté et de près, envoyé à Tom ; le `juge` à côté.
-- Coût mesuré contre la règle 23.
+- Coût mesuré contre la règle 23 ; celui d'une bête vivante n'a pas changé.
 - Extraits des sons dans `out/studio/son/`.
 
 ## Choix provisoires, à valider par Tom en jeu
 
-Le nombre d'à-coups (règle 8) et donc le temps pour ouvrir une carcasse ; une grande gueule qui mange plus vite, jusqu'à quatre fois plus qu'une petite (règle 4 bis) ; 24 bouchées ; pas de vrai trou dans la première marche ; la sobriété du sang (règle 20) ; le ressort plutôt qu'un moteur physique.
+Le nombre d'à-coups (règle 8) et la durée d'un repas (règle 10) ; une grande gueule qui mange plus vite, jusqu'à quatre fois plus qu'une petite (règle 4 bis) ; 24 bouchées ; pas de vrai trou dans la première marche ; la sobriété du sang (règle 20) ; le ressort plutôt qu'un moteur physique.
