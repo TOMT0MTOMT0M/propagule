@@ -743,7 +743,7 @@ func _words(button: Button) -> String:
 
 ## Descend jusqu'au bouton avec les flèches, puis le presse.
 func _choose(words: String) -> void:
-	for key: Key in [KEY_DOWN, KEY_RIGHT, KEY_DOWN]:
+	for key: Key in [KEY_DOWN, KEY_UP, KEY_RIGHT, KEY_DOWN]:
 		for i in 14:
 			var on := root.gui_get_focus_owner()
 			if on is Button and _words(on).begins_with(words):
