@@ -3,8 +3,8 @@ shader_type spatial;
 
 #include "organic.gdshaderinc"
 
-uniform vec3 ivory : source_color = vec3(0.52, 0.34, 0.24);
-uniform vec3 film_tone : source_color = vec3(0.36, 0.085, 0.07);
+uniform vec3 ivory : source_color = vec3(0.62, 0.54, 0.44);
+uniform vec3 film_tone : source_color = vec3(0.27, 0.105, 0.078);
 
 varying vec3 local;
 
@@ -20,7 +20,7 @@ void fragment() {
 	float flank = 1.0 - clamp(dot(normalize(NORMAL), VIEW), 0.0, 1.0);
 	float film = smoothstep(-0.24, 0.20, broad.x + 0.45 * streak.x + (flank - 0.35) * 0.55);
 	vec3 col = ivory * (1.0 + 0.25 * streak.x + 0.20 * pore.x);
-	col = mix(col, film_tone * (1.0 + 0.5 * streak.x), film * 0.82);
+	col = mix(col, film_tone * (1.0 + 0.5 * streak.x), film * 0.62);
 	NORMAL = bump(VERTEX, normalize(NORMAL), local, streak.yzw * 0.10 + pore.yzw * 0.05, 1.0);
 	ALBEDO = col;
 	ROUGHNESS = mix(0.55, 0.34, film);

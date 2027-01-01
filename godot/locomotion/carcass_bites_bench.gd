@@ -308,13 +308,15 @@ func _place(one: Dictionary, bones: PackedVector3Array, bite: Dictionary) -> Dic
 	var deep: float = bite["deep_mm"] / 1000.0
 	# La règle 5 : jamais au-delà de l'os, à demi pris dans la chair.
 	var most := minf(hit[0] * 0.8, gap + shaft * 1.1)
-	if plan.trunk.has(int(bite["bone"])) and gap > hit[0] * 0.3:
+	if int(bite["bone"]) == plan.trunk[0] and way.y > -0.2:
+		most = minf(most, hit[0] * 0.48) # le dos des lombes, sans côtes : jusqu'aux vertèbres, comme la table
+	elif plan.trunk.has(int(bite["bone"])) and gap > hit[0] * 0.3:
 		most = minf(most, hit[0] * 0.2) # le ventre, sans côtes : sa paroi, jamais la cavité
 	most = minf(most, long * 2.4) # une petite bouche ne fore pas
 	var placed := {
 		"at": at, "away": away, "ahead": ahead, "wide": wide, "long": long, "deep": minf(deep, most), "tear": 0.0, "asked_deep": deep,
 		"thick": hit[0], "gap": gap, "bone": int(bite["bone"]), "name": bite["name"], "seed": float(bite.get("seed", 1)) * 3.7,
-		"layer": 2 if deep >= gap else 1, "slid": along - asked, "view": bite.get("view", ""), "grain": bone.direction(),
+		"layer": 2 if deep >= most * 0.98 else 1, "slid": along - asked, "view": bite.get("view", ""), "grain": bone.direction(),
 	}
 	placed["turn"] = _posed(one, hit[2], hit[3], at)
 	placed.merge(_grain(skin, placed))

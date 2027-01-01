@@ -3,7 +3,7 @@
 // Du bord vers le fond : derme, gras et aponévrose, puis muscle en faisceaux. Chair froide : ni jet, ni coulure.
 	// La peau vide : sèche, ternie, sombre dans les creux.
 	float dried = max(smoothstep(0.004, 0.050, lean_here), 0.5 * bite_spent);
-	ALBEDO *= mix(vec3(1.0), vec3(0.74, 0.66, 0.58), dried);
+	ALBEDO *= mix(vec3(1.0), vec3(0.86, 0.80, 0.73), dried);
 	ROUGHNESS = mix(ROUGHNESS, 0.85, dried * 0.5);
 	vec2 marks = bite_marks(whole);
 	if (marks.x + marks.y > 0.0) {
@@ -70,6 +70,19 @@
 			// Le sang resté dans les creux : plus sombre, plus lisse.
 			float pool_b = smoothstep(0.08, 0.34, -belly_of.x * 0.6 - bundle.x * 0.5 + sink_k * 0.14 - patchy.x * 0.3) * (1.0 - skin_cut);
 			meat = mix(meat, meat * 0.72, pool_b);
+			// À l'os : une membrane sèche, du brun dans les creux, l'os par places ; un liseré de viande séchée au bord. Pour
+			// le joueur, rouge veut dire qu'il reste à manger.
+			float picked = step(1.5, bite_wide[bite_held].y);
+			float down_to = wall ? 0.30 : bite_gone / max(bite_at[bite_held].w, 0.001);
+			float bare = picked * smoothstep(0.14, 0.40, down_to + 0.22 * patchy.x + 0.14 * bundle.x);
+			// Sans fibres : rayée le long de l'os, cette membrane se lisait comme de l'écorce.
+			vec4 crust = noise_d(p / 0.021 + 61.0);
+			float dregs = smoothstep(0.02, 0.34, patchy.y * 0.8 + crust.x * 0.6);
+			vec3 dry = mix(dry_film, dry_dark, clamp(0.42 + 0.9 * patchy.x + 0.8 * crust.x, 0.0, 1.0));
+			dry = mix(dry, blood_dry * 0.75, dregs * 0.35);
+			dry *= 1.0 + 0.22 * shreds;
+			meat = mix(meat * mix(vec3(1.0), vec3(0.62, 0.66, 0.68), picked), dry, bare);
+			pool_b *= 1.0 - bare;
 			// Le pied des parois voit peu de ciel.
 			float least_b = min(bite_ahead[bite_held].w, bite_wide[bite_held].x);
 			float nook = (1.0 - smoothstep(0.0, least_b * 0.45, bite_in)) * smoothstep(0.010, 0.040, sunk_here);
@@ -81,13 +94,14 @@
 
 			vec3 rough_n = bundle.yzw * 0.17 + thread_b.yzw * 0.13 + belly_of.yzw * 0.14;
 			rough_n += cross(away, bite_ahead[bite_held].xyz) * drag.y * 0.22 * pulled;
+			rough_n = mix(rough_n, crust.yzw * 0.16, bare * 0.85);
 			rough_n -= floor_n * dot(rough_n, floor_n);
 			vec3 n_wound = bite_posed(bite_held, normalize(floor_n - rough_n));
 			n_wound = normalize(mat3(VIEW_MATRIX) * mat3(MODEL_MATRIX) * n_wound);
 			n_wound = normalize(n_wound + VIEW * max(0.0, 0.04 - dot(n_wound, VIEW)));
 			ALBEDO = clamp(meat, vec3(0.003), vec3(0.9));
 			NORMAL = n_wound;
-			ROUGHNESS = mix(0.60 + 0.12 * patchy.x, 0.40, pool_b) + skin_cut * 0.15;
+			ROUGHNESS = mix(mix(0.60 + 0.12 * patchy.x, 0.40, pool_b) + skin_cut * 0.15, 0.78, bare);
 			// À l'ombre, le reflet du ciel bleuit la viande : il s'éteint au fond.
 			SPECULAR = 0.32 * (1.0 - 0.75 * sink_k);
 			CLEARCOAT = (0.02 + 0.12 * pool_b) * (1.0 - sink_k);

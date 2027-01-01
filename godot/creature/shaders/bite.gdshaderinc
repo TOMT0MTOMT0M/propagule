@@ -24,7 +24,7 @@ uniform vec3 tug_by = vec3(0.0); // où il est tiré, corps posé
 // La maigreur (spec 054, « ce qui part se voit ») : la peau se rabat vers l'os, par os, mêlée par les poids.
 uniform vec4 lean_head[80]; // début de l'os au repos ; maigreur, de 0 à 1
 uniform vec4 lean_tail[80]; // fin de l'os ; part du rayon qui reste quand toute la chair est partie
-uniform vec4 lean_way[80]; // sens de l'os posé ; côtes le long de l'os, 0 : aucune
+uniform vec4 lean_way[80]; // sens de l'os posé ; côtes le long de l'os ; négatif : le tronc, sans côtes ; 0 : ailleurs
 
 // De combien la peau descend en `p`. `dip` : la pente entre deux côtes, à ajouter à la normale.
 float lean_sink(vec3 p, ivec4 held_by, vec4 pull_by, out vec3 dip) {
@@ -44,17 +44,22 @@ float lean_sink(vec3 p, ivec4 held_by, vec4 pull_by, out vec3 dip) {
 		float far = length(off);
 		float keep = lean_tail[b].w;
 		float ribs = lean_way[b].w;
-		if (ribs > 0.0) {
+		if (ribs != 0.0) {
 			// Le tronc : la cage tient le flanc, l'échine fait une crête, le creux est à côté d'elle ; le ventre s'effondre.
 			float up = off.y / max(far, 1e-4);
-			keep -= 0.10 * smoothstep(0.35, 0.65, up) * (1.0 - smoothstep(0.80, 0.97, up));
-			keep = mix(keep, 0.97, smoothstep(0.82, 0.98, up));
-			keep = mix(keep, 0.60, smoothstep(0.45, 0.90, -up));
+			// La peau se pose sur les côtes, jamais dessous : leur place est celle de `bone_view.gd` (`RIB_ROOT`, `RIB_UNDER`).
+			float along_rib = clamp((1.32 - asin(clamp(up, -1.0, 1.0))) / 2.22, 0.0, 1.0);
+			keep = ribs > 0.0 ? min(mix(0.62, 0.84, sin(along_rib * 2.3562)) + 0.07, keep + 0.05) : keep;
+			keep = mix(keep, 0.97, smoothstep(0.86, 0.99, up));
+			keep = mix(keep, 0.60, smoothstep(0.72, 0.95, -up));
 			float wave = 6.2832 * t * ribs;
-			float step_by = sqrt(span_sq) / ribs;
+			float step_by = max(sqrt(span_sq) / ribs, 0.0);
 			float cage = (1.0 - smoothstep(0.5, 0.8, abs(up))) * part * step_by;
-			sink += cage * 0.10 * (0.5 + 0.5 * cos(wave));
-			dip -= lean_way[b].xyz * (cage * 0.05 * sin(wave) * 6.2832 / step_by);
+			sink += cage * 0.07 * (0.5 + 0.5 * cos(wave));
+			dip -= lean_way[b].xyz * (cage * 0.035 * sin(wave) * 6.2832 / max(step_by, 1e-4));
+		} else {
+			// Aux articulations il n'y a que l'os et la peau : elles ne fondent presque pas.
+			keep = mix(keep, max(keep, 0.86), smoothstep(0.26, 0.46, abs(t - 0.5)));
 		}
 		sink += part * (1.0 - keep) * far;
 	}

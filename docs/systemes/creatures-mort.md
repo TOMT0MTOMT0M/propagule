@@ -69,14 +69,15 @@ Preuve : `godot --headless --path godot --script res://locomotion/carcass_proof.
 
 ## La plaie
 
-Une carcasse mordue le montre ([spec 054](../specs/054-la-carcasse-entamee.md), morceau F ; 01/01/2027). **Écrit, pas encore vu en jeu** : seul le banc l'emploie ; `creature.gd` l'appellera avec le morceau E.
+Une carcasse mordue le montre ([spec 054](../specs/054-la-carcasse-entamee.md), morceau F ; 01/01/2027). **Vu au banc (planche 3), pas encore en jeu** : seul le banc l'emploie ; `creature.gd` l'appellera avec le morceau E.
 
 - **La peau s'enfonce, elle n'est pas trouée** : les sommets descendent dans le shader, la chair se peint au pixel. Ni `discard`, ni maillage refait, puisque le maillage est partagé par toute l'espèce.
 - **Une bête vivante ne paie rien** : les variantes `skin_bitten.gdshader` et `down_bitten.gdshader` (le corps commun sous `#define SKIN_BITTEN`) ne se posent qu'à la première prise.
 - **Un creux** : l'empreinte de la bouche, puis la lanière derrière elle, qui ne remonte jamais le fond de l'empreinte. Même formule dans `bite_shape` (`bite.gdshaderinc`) et dans `Hole.hollow` (`wounds.gd`) : les changer ensemble, ainsi que les facteurs de volume de la règle.
 - **Creux nul** : une marque de dents, au pixel seulement.
-- **Maigreur** : la peau se rabat vers l'os, par os, mêlée par les poids ; jamais dans un creux, déjà à l'os.
-- **Os** : ceux de `bone_view.gd`, côtes ouvertes à `RIB_UNDER` (0,84 de l'axe à la peau, `RIB_ROOT` 0,62 près de l'échine), comme `rig/flesh_table.rs`. Calculés dans un fil ; seuls ceux qu'un creux découvre sont posés.
+- **Rouge veut dire « il reste à manger »** : un creux arrivé au bout de la chair (couche 2) n'est plus rouge, sauf au bord. Membrane sèche, brun sombre, os blanc cassé ; il descend un peu plus à l'image (`PROUD`) pour que l'os en sorte. Les autres gardent la viande fraîche.
+- **Maigreur** : la peau se rabat vers l'os, par os, mêlée par les poids ; jamais sous une côte, presque pas aux articulations, pas du tout à la tête. À `lean_pm` 1000, l'image n'en montre que la moitié (`LEAN_SHOWN` 0,5) : au-delà, les os perçaient la peau.
+- **Os** : ceux de `bone_view.gd`, côtes ouvertes à `RIB_UNDER` (0,84 de l'axe à la peau, `RIB_ROOT` 0,62 près de l'échine), comme `rig/flesh_table.rs` ; en lames couchées vers l'arrière, inégales, deux paires par vertèbre dessinée, aucune aux lombes. Calculés dans un fil ; seuls ceux qu'un creux découvre sont posés.
 - **Brins, crêtes, poches** : ce dont la racine est partie se replie ou se cache. Sans retour : un corps entamé se jette, il ne ressert pas.
 - **Au sol** (`wound_spill.gd`) : cinq fragments sombres, une tache de 70 cm au plus. Aucun jet.
 
@@ -89,7 +90,7 @@ Une carcasse mordue le montre ([spec 054](../specs/054-la-carcasse-entamee.md), 
 | `flap(span)` | la matière du lambeau |
 | `close()` | une prise qui n'a rien laissé |
 
-Réglages : `KEEP_*` (chair qui reste par partie), `GLIDE`, `SHRINK`, `STRETCH` dans `wounds.gd` ; couleurs de la chair dans `skin_bitten.gdshader`.
+Réglages : `KEEP_*` (chair qui reste par partie), `LEAN_SHOWN`, `PROUD`, `GLIDE`, `SHRINK`, `STRETCH` dans `wounds.gd` ; couleurs de la chair dans `skin_bitten.gdshader`.
 
 Limites : une bouche plus petite que la maille n'a pas de relief ; l'ombre portée est celle de la maille ; les voiles ne s'entament pas.
 

@@ -67,8 +67,8 @@ const SHAFT: Array[Vector2] = [
 const RIB_UNDER := 0.84
 const RIB_ROOT := 0.62
 ## Le tour de la peau autour d'un os du tronc : places le long de l'os, secteurs du ventre au dos.
-const GIRTH_PLACES := 5
-const GIRTH_SECTORS := 9
+const GIRTH_PLACES := 9
+const GIRTH_SECTORS := 17
 
 var pieces: Array[Piece] = []
 ## Instant (0 à 1) où chaque os est posé, sa longueur et son milieu au repos.
@@ -118,12 +118,15 @@ func shape(plan: Plan, eyes: Array, mouth: Vector4, hide := {}) -> void:
 		trunk[i] = true
 	if not hide.is_empty():
 		_read_girth(trunk)
+		# Les lombes n'ont pas de côtes ; la pousse, elle, en met partout.
+		if plan.trunk.size() > 2:
+			trunk[plan.trunk[0]] = false
 	for i in plan.bones.size():
 		var bone := plan.bones[i]
 		if i == plan.head:
 			_skull(i)
 		elif bone.kind == Plan.Kind.AXIS:
-			_vertebrae(i, trunk.has(i))
+			_vertebrae(i, trunk.get(i, false))
 		elif bone.fused:
 			_blade(i)
 		else:
@@ -445,7 +448,12 @@ func _vertebrae(i: int, ribbed: bool) -> void:
 			_tube([out * 0.2, out], [core * 0.36, core * 0.2], 6)
 		_add(i, at, basis, start, dur, "vertebra")
 		if ribbed and count > 0:
-			_ribs(i, at, r, dir, up, side, start + dur * 0.55, thick)
+			if _girth.has(i):
+				# Une bête en a treize à dix-huit paires : deux par vertèbre dessinée.
+				for half: float in [-0.25, 0.25]:
+					_ribs(i, at + dir * thick * half, r, dir, up, side, start, thick * 0.5)
+			else:
+				_ribs(i, at, r, dir, up, side, start + dur * 0.55, thick)
 
 
 func _ribs(
@@ -469,6 +477,8 @@ func _ribs(
 		var under := RIB_UNDER
 		var lean := 0.0
 		var bow := 0.0
+		var flat := 1.0
+		var sweep := 0.30
 		if open:
 			# Égales, elles font une échelle.
 			var dice := RandomNumberGenerator.new()
@@ -476,92 +486,102 @@ func _ribs(
 			under += dice.randf_range(-0.045, 0.02)
 			lean = dice.randf_range(-0.16, 0.10)
 			bow = dice.randf_range(0.5, 1.1)
-			wide *= dice.randf_range(1.0, 1.5)
+			# Une vraie côte est une lame : large le long du corps, mince vers la peau, couchée vers l'arrière et le bas.
+			wide = thick * dice.randf_range(0.24, 0.36)
+			flat = 0.38
+			sweep = dice.randf_range(0.42, 0.62)
+			centre += dir * thick * dice.randf_range(-0.13, 0.13)
 			# La tête de la côte, contre la vertèbre.
-			path.append(centre + side * flank * cos(1.32) * r * 0.36 + up * sin(1.32) * r * 0.36 - at)
-			radii.append(wide * 1.2)
+			path.append(centre + side * flank * r * 0.06 + up * r * 0.42 - at)
+			radii.append(wide * 0.7)
 		for k in 9:
 			var s := k / 8.0
 			var angle := lerpf(1.32, -0.9, s)
 			var reach := r * lerpf(0.46, 0.62, sin(s * PI * 0.75))
 			if open:
-				reach = _skin_at(i, along, angle) * lerpf(RIB_ROOT, under, sin(s * PI * 0.75))
+				# Couchée vers l'arrière, la côte passe sous la peau d'une autre place, parfois d'un autre os.
+				var rise := sin(angle) * r
+				var shift := rise * lean - bow * rise * rise - s * s * r * sweep
+				reach = _skin_at(i, along + shift / maxf(_plan.bones[i].length(), 0.001), angle) * lerpf(RIB_ROOT, under, sin(s * PI * 0.75))
 			elif k == 0:
 				reach = r * 0.36
 			var p := centre + side * flank * cos(angle) * reach + up * sin(angle) * reach
-			p -= dir * s * s * r * 0.30
+			p -= dir * s * s * r * sweep
 			var high := sin(angle) * reach
 			p += dir * (high * lean - bow * high * high)
 			path.append(p - at)
-			radii.append(wide * lerpf(1.15, 0.45, s))
+			radii.append(wide * (lerpf(0.85, 1.0, sin(s * PI)) if open else lerpf(1.15, 0.45, s)))
 		_begin()
-		_tube(path, radii, 7)
+		_tube(path, radii, 9 if open else 7, flat, up if open else Vector3.ZERO)
 		var piece := _add(i, at, Basis(), start, _span[i] * 0.42, "rib%+d" % flank)
 		piece.drawn = true
 
 
-## Le tour de la peau autour de chaque os du tronc : distance moyenne des sommets que cet os porte le plus, par place et
-## par secteur, les deux flancs ensemble. Une case sans sommet (l'épaule la couvre) prend la plus proche.
+## Le tour de la peau autour de chaque os du tronc : distance du plus proche des sommets que cet os porte le plus, par
+## place et par secteur, les deux flancs ensemble : une moyenne ferait sortir la côte là où le dos se creuse. Une case sans sommet (l'épaule la couvre) prend la plus proche.
 func _read_girth(trunk: Dictionary) -> void:
 	var points: PackedVector3Array = _hide["vertices"]
 	var bones: PackedInt32Array = _hide["bones"]
 	var weights: PackedFloat32Array = _hide["weights"]
 	var own: int = _hide["web_from"]
 	var slots := roundi(float(bones.size()) / maxi(points.size(), 1))
-	var sums := {}
-	var counts := {}
+	var least_of := {}
 	for i: int in trunk:
-		var sum := PackedFloat32Array()
-		sum.resize(GIRTH_PLACES * GIRTH_SECTORS)
-		sums[i] = sum
-		counts[i] = sum.duplicate()
+		var none := PackedFloat32Array()
+		none.resize(GIRTH_PLACES * GIRTH_SECTORS)
+		none.fill(INF)
+		least_of[i] = none
 	for v in mini(own, points.size()):
 		var best := v * slots
 		for k in range(best + 1, v * slots + slots):
 			if weights[k] > weights[best]:
 				best = k
-		var b := bones[best]
-		if not trunk.has(b):
+		if not trunk.has(bones[best]):
 			continue
-		var bone := _plan.bones[b]
-		var dir := bone.direction()
-		var off := points[v] - bone.head
-		var t := off.dot(dir) / maxf(bone.length(), 0.001)
-		if t < -0.1 or t > 1.1:
-			continue
-		off -= dir * off.dot(dir)
-		var up := _up_of(dir)
-		var high := off.dot(up)
-		var angle := atan2(high, absf(off.dot(up.cross(dir).normalized())))
-		var place := clampi(roundi(t * (GIRTH_PLACES - 1)), 0, GIRTH_PLACES - 1)
-		var sector := clampi(roundi((angle / PI + 0.5) * (GIRTH_SECTORS - 1)), 0, GIRTH_SECTORS - 1)
-		var sum: PackedFloat32Array = sums[b]
-		var count: PackedFloat32Array = counts[b]
-		var cell := place * GIRTH_SECTORS + sector
-		sum[cell] += off.length()
-		count[cell] += 1.0
-		sums[b] = sum
-		counts[b] = count
+		# La peau au droit d'un os est parfois portée par son voisin.
+		for b: int in trunk:
+			var bone := _plan.bones[b]
+			var dir := bone.direction()
+			var off := points[v] - bone.head
+			var t := off.dot(dir) / maxf(bone.length(), 0.001)
+			if t < -0.05 or t > 1.05:
+				continue
+			off -= dir * off.dot(dir)
+			var up := _up_of(dir)
+			var high := off.dot(up)
+			var angle := atan2(high, absf(off.dot(up.cross(dir).normalized())))
+			var place := clampi(roundi(t * (GIRTH_PLACES - 1)), 0, GIRTH_PLACES - 1)
+			var sector := clampi(roundi((angle / PI + 0.5) * (GIRTH_SECTORS - 1)), 0, GIRTH_SECTORS - 1)
+			var near_by: PackedFloat32Array = least_of[b]
+			var cell := place * GIRTH_SECTORS + sector
+			near_by[cell] = minf(near_by[cell], off.length())
+			least_of[b] = near_by
 	for i: int in trunk:
-		var sum: PackedFloat32Array = sums[i]
-		var count: PackedFloat32Array = counts[i]
+		var found: PackedFloat32Array = least_of[i]
 		var bone := _plan.bones[i]
 		var girth := PackedFloat32Array()
-		for cell in sum.size():
+		for cell in found.size():
 			var near := -1
 			var least := 1 << 20
-			for other in sum.size():
+			for other in found.size():
 				var aside := absi(other / GIRTH_SECTORS - cell / GIRTH_SECTORS) * 2
 				aside += absi(other % GIRTH_SECTORS - cell % GIRTH_SECTORS)
-				if count[other] > 0.0 and aside < least:
+				if found[other] < INF and aside < least:
 					least = aside
 					near = other
-			girth.append(sum[near] / count[near] if near >= 0 else (bone.radius_head + bone.radius_tail) * 0.5)
+			girth.append(found[near] if near >= 0 else (bone.radius_head + bone.radius_tail) * 0.5)
 		_girth[i] = girth
 
 
-## De l'axe de l'os à la peau, à `t` le long de l'os et `angle` au-dessus de l'horizontale.
+## De l'axe de l'os à la peau, à `t` le long de l'os et `angle` au-dessus de l'horizontale. Passé un bout, l'os suivant.
 func _skin_at(i: int, t: float, angle: float) -> float:
+	var rank := _plan.trunk.find(i)
+	var step := -1 if t < 0.0 else 1
+	if (t < 0.0 or t > 1.0) and rank + step >= 0 and rank + step < _plan.trunk.size():
+		var over := (-t if t < 0.0 else t - 1.0) * _plan.bones[i].length()
+		i = _plan.trunk[rank + step]
+		over = minf(over / maxf(_plan.bones[i].length(), 0.001), 1.0)
+		t = 1.0 - over if step < 0 else over
 	var girth: PackedFloat32Array = _girth[i]
 	var x := clampf(t, 0.0, 1.0) * (GIRTH_PLACES - 1)
 	var y := clampf(angle / PI + 0.5, 0.0, 1.0) * (GIRTH_SECTORS - 1)

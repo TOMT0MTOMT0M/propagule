@@ -510,7 +510,7 @@ func close_wounds() -> void:
 
 
 ## Brins, poches et lampes dont la racine est partie.
-func prune(wounds: RefCounted) -> void:
+func prune(wounds: Node) -> void:
 	_organs.prune(wounds)
 
 

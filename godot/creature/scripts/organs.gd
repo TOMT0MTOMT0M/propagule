@@ -672,7 +672,7 @@ func finish() -> void:
 
 ## Retire ce dont la racine est dans une plaie (`wounds.gd`, spec 054, règle 21) : un brin se replie sur elle, une pièce
 ## posée se cache. Sans retour : un corps entamé ne ressert pas à une autre bête.
-func prune(wounds: RefCounted) -> void:
+func prune(wounds: Node) -> void:
 	for one: Array in _sown:
 		var mesh: ArrayMesh = one[0]
 		var runs: PackedInt32Array = one[1]

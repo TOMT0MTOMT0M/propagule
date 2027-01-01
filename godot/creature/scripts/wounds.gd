@@ -21,12 +21,21 @@ const SHRINK := 1.5
 const STRETCH := 1.0
 const BELL := 2.2
 
-## Part du rayon de la chair qui reste quand tout est parti [P, planche 3].
+## Ce que l'image montre de la maigreur de la règle : à 1000 pour mille, la moitié de ce que les os permettraient.
+## Au-delà, la peau passe sous les os [réglé sur la planche 3, 1/01/2027].
+const LEAN_SHOWN := 0.5
+
+## Arrivé à l'os, le creux descend un peu plus à l'image, pour que l'os en sorte à moitié : part du creux, et mètres au plus.
+const PROUD := 0.40
+const PROUD_MOST := 0.034
+
+## Part du rayon de la chair qui resterait si tout partait [P, planche 3].
 const KEEP_TRUNK := 0.88
 const KEEP_LOIN := 0.78
 const KEEP_NECK := 0.62
 const KEEP_TAIL := 0.60
-const KEEP_HEAD := 0.95
+## La tête ne maigrit pas : ses yeux sortiraient de leurs orbites.
+const KEEP_HEAD := 1.0
 const KEEP_HIP := 0.78
 const KEEP_LIMB := 0.56
 const KEEP_FOOT := 0.88
@@ -304,12 +313,14 @@ func _hole(from: Dictionary) -> Hole:
 	made.wide = maxf(from["wide"], 0.002)
 	made.long = maxf(from["long"], 0.002)
 	made.tear = from["tear"]
-	made.deep = from["deep"]
 	made.sag = from["sag"]
 	made.fibre = from["fibre"]
 	made.edge = from["edge"]
 	made.mouth = from["mouth"]
 	made.layer = from["layer"]
+	made.deep = from["deep"]
+	if made.layer == 2:
+		made.deep += minf(made.deep * PROUD, PROUD_MOST)
 	return made
 
 
@@ -384,10 +395,12 @@ func _read_plan() -> void:
 		_set_keep(i, KEEP_TRUNK)
 		if i < BONES:
 			var bone: RefCounted = _plan.bones[i]
-			# Le compte des vertèbres de `bone_view.gd` : une côte par vertèbre.
-			_ribs[i] = clampi(roundi(bone.length() / ((bone.radius_head + bone.radius_tail) * 0.17)), 2, 7)
+			# Le compte de `bone_view.gd` : deux côtes par vertèbre dessinée.
+			_ribs[i] = 2 * clampi(roundi(bone.length() / ((bone.radius_head + bone.radius_tail) * 0.17)), 2, 7)
 	if not _plan.trunk.is_empty():
 		_set_keep(_plan.trunk[0], KEEP_LOIN)
+		if _plan.trunk.size() > 2 and _plan.trunk[0] < BONES:
+			_ribs[_plan.trunk[0]] = -1.0
 	for i: int in _plan.neck:
 		_set_keep(i, KEEP_NECK)
 	for i: int in _plan.tail:
@@ -426,7 +439,7 @@ func _write_lean() -> void:
 			way.append(Vector4.ZERO)
 			continue
 		var bone: RefCounted = _plan.bones[i]
-		head.append(_with(bone.head, _lean[i]))
+		head.append(_with(bone.head, _lean[i] * LEAN_SHOWN))
 		tail.append(_with(bone.tail, _keep[i]))
 		way.append(_with(_ways[i], _ribs[i]))
 	_say(&"lean_head", head)

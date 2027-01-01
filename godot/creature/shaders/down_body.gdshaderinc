@@ -172,7 +172,9 @@ void vertex() {
 	// Le duvet suit la peau qui maigrit, et se couche dessus.
 	vec3 dip;
 	float lean_by = lean_sink(root, ivec4(held, held.x), vec4(pull, 0.0), dip);
-	VERTEX -= hide * lean_by + axis * 0.25 * len * up * smoothstep(0.0, 0.03, lean_by);
+	// Un peu moins que la peau, dont les facettes coupent court : sinon il s'y enterre et n'en sortent que des grains.
+	VERTEX += hide * len * up * 0.24 * smoothstep(0.0, 0.03, lean_by); // le poil d'une bête maigre se hérisse
+	VERTEX -= hide * lean_by * 0.92 + axis * 0.25 * len * up * smoothstep(0.0, 0.03, lean_by);
 	VERTEX -= (axis * 0.35 + hide * 0.10 * up) * len * up * gory;
 	// La touffe monte avec la peau qu'on tire.
 	vec3 pull_slope;
