@@ -107,9 +107,9 @@ const QUICK: [(&str, f64); 18] = [
 const SHARE: f64 = 0.5;
 /// Sous ce mouvement, en degrés, la part ne dit plus rien.
 const SLIGHT: f64 = 25.0;
-/// Coude et poignet, à chaque allure : ce que les pattes avant faisaient avant cette décision. Tom les a jugées parfaites le
-/// 1/01/2027, en regardant S03 marcher : ce plafond dit « ne change pas », pas « voilà le mieux ».
-const FRONT: [f64; 6] = [60.0, 69.5, 80.0, 70.5, 73.0, 90.0];
+/// Coude et poignet, à chaque allure : ce que faisaient les pattes avant de la marche d'avant, mesuré sur les mêmes corps. Tom
+/// a choisi celles-là le 1/01/2027, devant les deux films de S03 : ce plafond dit « pas plus vif », pas « voilà le mieux ».
+const FRONT: [f64; 6] = [60.0, 71.0, 86.0, 77.5, 89.0, 90.0];
 
 /// Ce que font les pattes de ce corps à une allure établie.
 fn steady(

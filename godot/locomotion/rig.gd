@@ -1171,9 +1171,6 @@ func _swing(foot: Foot, leg: Plan.Leg, motor: Motor, duration: float, delta: flo
 	along = lerpf(along, _fetch(t, RAMP), fast)
 	var arc := pow(sin(PI * pow(t, 0.86)), 2.0)
 	var lift := plan.hip_height * lerpf(0.11, 0.18, clampf(gait.froude, 0.0, 1.0))
-	if gait.upright() and leg.girdle > 0:
-		# Au pas et au trot, une patte avant ne se lève pas comme à la course.
-		lift = plan.hip_height * lerpf(0.11, 0.18, smoothstep(0.6, 1.2, gait.froude))
 	if leg.metapod < 0:
 		# Arthropode : pas rasants, un peu plus hauts lancé.
 		lift = plan.hip_height * lerpf(0.13, 0.22, smoothstep(0.05, 1.0, gait.froude))

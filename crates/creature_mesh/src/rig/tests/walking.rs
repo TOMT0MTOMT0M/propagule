@@ -16,8 +16,9 @@ const SLOPES: [f32; 3] = [0.0, -0.14, 0.14];
 /// pente de 14 %. La loi d'avant, au mieux de ses deux sens, fait 0,916, 0,877 et 0,847 : elle tombe au pas et au petit trot.
 /// En broutant elle peut passer : là, rien ne sépare les deux.
 const LEAST_HIP: [f64; 3] = [0.91, 0.91, 0.855];
-/// Un pied avant, au plus haut, au petit trot à plat, en hauteurs de hanche : 0,15 avant la décision.
-const MOST_LIFT: f64 = 0.135;
+/// Un pied avant, au plus haut, au petit trot à plat, en hauteurs de hanche : 0,147, comme avant la décision 325. Tom a choisi
+/// cette levée le 1/01/2027, devant les films de S03 ; à 0,11, il regrettait l'ancienne.
+const LIFT: std::ops::Range<f64> = 0.14..0.155;
 
 /// Genou arrière le plus fermé, pied posé, à plat, à chacune de ces allures, en degrés (décision 326). Entre le genou d'avant,
 /// 101° debout, qui fait au mieux 92,1, 87,6 et 83,4, et le nôtre, au pire 102,1, 92,2 et 84,8. Au petit trot il n'y a que
@@ -159,7 +160,7 @@ fn a_walking_beast_does_not_crouch() {
                     hold(held, &format!("knee not in {open:?}"));
                 }
                 if (k, slope) == (2, 0.0) {
-                    hold(seen.lift < MOST_LIFT, "forefoot too high");
+                    hold(LIFT.contains(&seen.lift), "forefoot too high or too low");
                 }
                 if slope != 0.0 {
                     // La loi d'avant, celle que le joueur garde : au pas et au petit trot elle tombe, en montée comme en descente.

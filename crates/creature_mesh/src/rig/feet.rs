@@ -561,10 +561,6 @@ impl Rig {
         let arc = (PI * t.powf(0.86)).sin().powi(2);
         let froude = self.gait.froude;
         let mut lift = plan.hip_height * lerp(0.11, 0.18, clamp(froude, 0.0, 1.0));
-        if self.gait.is_upright() && leg.girdle > 0 {
-            // Au pas et au trot, une patte avant ne se lève pas comme à la course.
-            lift = plan.hip_height * lerp(0.11, 0.18, smoothstep(0.6, 1.2, froude));
-        }
         if leg.metapod.is_none() {
             // Arthropode : pas rasants, un peu plus hauts lancé.
             lift = plan.hip_height * lerp(0.13, 0.22, smoothstep(0.05, 1.0, froude));
