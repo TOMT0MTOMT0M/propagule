@@ -137,11 +137,17 @@ _rust_cpu() {
 _rust_settled() {
   [ -z "$(find "$_rust_studio"/rust-*.lock -maxdepth 1 -name id -newermt '-30 seconds' 2>/dev/null)" ]
 }
-# Direction du script $1 (nom du passage), dans _dir.
+# À qui est le passage $1, dans _dir : « <chantier>-<jet> » s'il se nomme ainsi ou part de out/essaim/<chantier>/<jet>/tree
+# (décision 349), sinon l'ancienne direction. Un jet compte comme une direction dans le tour de file.
 _rust_dir() {
   _dir=autre
   local from
   [[ "$1" == producteur* ]] && { _dir=producteur; return 0; }
+  [[ "$1" != dir-* && "$1" =~ ^([a-z0-9]+(-[a-z0-9]+)+)([^a-z0-9-]|$) && "${BASH_REMATCH[1]}" != *-tree ]] && { _dir="${BASH_REMATCH[1]}"; return 0; }
+  for from in "$PWD" "$0"; do
+    [[ "$from" =~ /out/essaim/([a-z0-9-]+)/([a-z0-9-]+)/tree(/|$) ]] && [[ "${BASH_REMATCH[1]}" != dir-* ]] &&
+      { _dir="${BASH_REMATCH[1]}-${BASH_REMATCH[2]}"; [[ "$_dir" == producteur-* ]] && _dir=producteur; return 0; }
+  done
   for from in "$PWD" "$0" "$1"; do
     [[ "$from" =~ dir-(son|jeu|monde|creatures|technique) ]] && { _dir="${BASH_REMATCH[1]}"; break; }
   done

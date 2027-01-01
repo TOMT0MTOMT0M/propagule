@@ -83,10 +83,11 @@ static func tuft(rng: RandomNumberGenerator, blades: int, segments: int, tall: f
 
 ## Une touffe de `tuft`, brin pour brin, pour être vue de tout près : dix ou douze segments posés sur la courbe
 ## qui passe par les points de l'original, et une pointe qui retombe de `arch` (part de la longueur).
-## `COLOR.g` vaut 1 : c'est le brin arrondi. `CUSTOM0` ramène au brin d'origine : xyz, du point arrondi au point
-## du segment droit ; w, ce que la flexion du vent (t²) y perd ou y gagne. Pour l'élargissement au pixel
-## (`open_widen`) : `COLOR.a`, demi-largeur du brin d'origine sur celle-ci ; `COLOR.b`, 1 jusqu'à son dernier
-## rang, puis 0 à la pointe. `null` : maillage illisible.
+## `COLOR.g` vaut 1 : c'est le brin arrondi. De loin il redevient le brin d'origine, triangle pour triangle : chaque
+## point glisse sur le rang d'origine qui le précède, les triangles entre deux rangs s'écrasent, le dernier couvre
+## tout le segment. Poser le point au milieu du segment droit ne suffit pas : le vent plie l'un en courbe, l'autre non.
+## `CUSTOM0` : xyz, du point arrondi à ce rang ; w, la normale du rang (`_pack`). `COLOR.b`, hauteur du rang (v).
+## `UV2`, demi-largeur du rang ; `COLOR.a`, celle du brin arrondi sur elle, aux trois quarts. `null` : maillage illisible.
 static func rounded(rough: ArrayMesh, arch: float) -> ArrayMesh:
 	if rough.get_surface_count() == 0:
 		return null
@@ -140,15 +141,12 @@ static func rounded(rough: ArrayMesh, arch: float) -> ArrayMesh:
 			var at := knots[k] * ((1.0 + 2.0 * u) * (1.0 - u) * (1.0 - u)) + slopes[k] * (u * (1.0 - u) * (1.0 - u))
 			at += knots[k + 1] * (u * u * (3.0 - 2.0 * u)) + slopes[k + 1] * (u * u * (u - 1.0))
 			at += out * (drop * t * t * t) + Vector3.DOWN * (drop * 0.4 * t * t * t * t)
-			var low := pow(float(k) / steps, 3.0)
-			var bend := lerpf(low, pow(float(k + 1) / steps, 3.0), u) / t - t * t if s > 0 else 0.0
 			var half := width * 0.5 * (1.0 - pow(t, 1.8)) * lerpf(0.75, 1.0, minf(t * 4.0, 1.0))
 			var from_half := points[first + k * 2].distance_to(points[first + k * 2 + 1]) * 0.5
-			var to_half := 0.0
-			if k < steps - 1:
-				to_half = points[first + k * 2 + 2].distance_to(points[first + k * 2 + 3]) * 0.5
-			var shade := Color(colors[first].r, 1.0, 1.0 - u if k == steps - 1 else 1.0)
-			shade.a = minf(lerpf(from_half, to_half, u) / half, 1.0) if s < total else 1.0
+			# Une couleur n'a que 256 valeurs, et 1/2 n'en est pas une : la hauteur du rang s'y range en soixantièmes, un
+			# nombre entier de 1 à 6 segments (le quart en plus : le moteur coupe ou arrondit, c'est pareil).
+			var sixtieths := 60.0 if s == total else roundf(60.0 * k / steps)
+			var shade := Color(colors[first].r, 1.0, (sixtieths + 0.25) / 255.0, half / from_half * 0.75)
 			var here := b.vertices.size()
 			for edge in (1 if s == total else 2):
 				var old := first + k * 2 + edge
@@ -156,10 +154,10 @@ static func rounded(rough: ArrayMesh, arch: float) -> ArrayMesh:
 				var spot := at if s == total else at + side * (half * (edge * 2 - 1))
 				if s == total:
 					old = first + row - 1
-				var back := points[old].lerp(points[next], u) - spot
+				var back := points[old] - spot
 				b.point(spot, normals[old].lerp(normals[next], u).normalized(), Vector2(0.5 if s == total else float(edge), t), shade)
-				b.sides_.append(Vector2.ZERO if s == total else Vector2(side.x, side.z) * (half * (edge * 2 - 1)))
-				b.customs.append_array([back.x, back.y, back.z, bend])
+				b.sides_.append(Vector2.ZERO if s == total else Vector2(side.x, side.z) * (from_half * (edge * 2 - 1)))
+				b.customs.append_array([back.x, back.y, back.z, _pack(normals[old])])
 			if s == total:
 				b.triangle(previous, previous + 1, here)
 			elif previous >= 0:
@@ -167,6 +165,12 @@ static func rounded(rough: ArrayMesh, arch: float) -> ArrayMesh:
 				b.triangle(previous + 1, here + 1, here)
 			previous = here
 	return b.commit(ArrayMesh.new())
+
+
+## Une normale en un nombre entier, deux fois douze bits : le plus que garde un flottant. `grass.gdshader` la défait.
+static func _pack(normal: Vector3) -> float:
+	var flat := normal.octahedron_encode() * 4095.0
+	return roundf(flat.x) * 4096.0 + roundf(flat.y)
 
 
 static func fern(rng: RandomNumberGenerator, fronds: int, segments: int) -> ArrayMesh:
