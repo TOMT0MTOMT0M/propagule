@@ -201,14 +201,31 @@ func _spread_ribs(view: RefCounted, plan: RefCounted, skin: Dictionary) -> void:
 		var hit := _leave(widest - Vector3(widest.x, 0, 0), Vector3(signf(widest.x), 0, 0), skin)
 		if hit.is_empty():
 			continue
-		var open: float = hit[0] * RIB_UNDER / absf(widest.x)
+		# Chaque côte à sa façon : plus ou moins ouverte, penchée et courbe. Égales, elles font une échelle.
+		var dice := RandomNumberGenerator.new()
+		dice.seed = hash(piece.key)
+		var open: float = hit[0] * (RIB_UNDER + dice.randf_range(-0.045, 0.02)) / absf(widest.x)
 		var middle: Vector3 = bone.head + axis * (widest - bone.head).dot(axis)
-		# S'ouvrir en travers du corps ; un peu moins de haut en bas ; la côte s'élargit en lame.
-		var stretch := Basis(Vector3(open, 0, 0), Vector3(0, lerpf(1.0, open, 0.8), 0), Vector3(0, 0, 1.35))
-		var local: Transform3D = bone.rest.affine_inverse() * Transform3D(stretch, middle - stretch * middle) * at
-		piece.node.transform = local
-		piece.basis = local.basis
-		piece.origin = local.origin
+		var lean := dice.randf_range(-0.16, 0.10)
+		var bow := dice.randf_range(0.5, 1.1)
+		var stout := dice.randf_range(1.0, 1.5)
+		var arrays: Array = piece.mesh.surface_get_arrays(0)
+		var bent: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		for i in bent.size():
+			var q := at * bent[i] - middle
+			q = Vector3(q.x * open, q.y * lerpf(1.0, open, 0.8), q.z * stout)
+			q.z += q.y * lean - bow * q.y * q.y
+			bent[i] = middle + q
+		arrays[Mesh.ARRAY_VERTEX] = bent
+		var tool := SurfaceTool.new()
+		tool.create_from_arrays(arrays)
+		tool.generate_normals()
+		var free_at: Transform3D = bone.rest.affine_inverse()
+		piece.mesh = tool.commit()
+		piece.node.mesh = piece.mesh
+		piece.node.transform = free_at
+		piece.basis = free_at.basis
+		piece.origin = free_at.origin
 
 
 # --- La place d'une bouchée ---
@@ -319,15 +336,19 @@ func _place(one: Dictionary, bones: PackedVector3Array, bite: Dictionary) -> Dic
 	# La règle 5 : jamais au-delà de l'os, à demi pris dans la chair.
 	var most := minf(hit[0] * 0.8, gap + shaft * 1.1)
 	var placed := {
-		"at": at, "away": away, "ahead": ahead, "wide": wide, "long": long, "deep": minf(deep, most), "asked_deep": deep,
+		"at": at, "away": away, "ahead": ahead, "wide": wide, "long": long, "deep": minf(deep, most), "tear": 0.0, "asked_deep": deep,
 		"thick": hit[0], "gap": gap, "bone": int(bite["bone"]), "name": bite["name"], "seed": float(bite.get("seed", 1)) * 3.7,
 		"layer": 2 if deep >= gap else 1, "slid": along - asked, "view": bite.get("view", ""), "grain": bone.direction(),
 	}
 	placed["turn"] = _posed(one, hit[2], hit[3], at)
 	placed.merge(_grain(skin, placed))
 	placed["tear"] = bite.get("tear_mm", 0) / 1000.0
+	placed["asked_tear"] = placed["tear"]
 	placed["mouth"] = int(bite.get("mouth", 4))
+	placed["tear"] = _hold(skin, placed)
 	placed["sag"] = _sag(skin, placed)
+	if placed["asked_tear"] > 0.0:
+		print("TEAR S%02d %s asked %.0f mm, held %.0f" % [one["number"], bite["name"], placed["asked_tear"] * 1000, placed["tear"] * 1000])
 	var line := "BITE S%02d %-12s bone %2d along %5d turn %3d (slid %+.2f) | r %.0fx%.0f mm deep %.0f of %.0f | skin-axis %.0f, skin-bone %.0f mm | %d vertices in it, %d moved, edge %.1f mm, levels %s"
 	print(line % [
 		one["number"], bite["name"], bite["bone"], bite["along"], bite["turn"], placed["slid"], wide * 1000, long * 1000,
@@ -335,6 +356,36 @@ func _place(one: Dictionary, bones: PackedVector3Array, bite: Dictionary) -> Dic
 		placed["edge_mm"], placed["levels"]
 	])
 	return placed
+
+
+## Jusqu'où la peau porte la lanière : elle s'arrête où le relief se dérobe ou remonte sur un autre membre.
+func _hold(skin: Dictionary, bite: Dictionary) -> float:
+	var points: PackedVector3Array = skin["vertices"]
+	var across: Vector3 = bite["away"].cross(bite["ahead"])
+	var trail := PackedFloat32Array()
+	var last := 0.0
+	var k := 0
+	while k * 0.02 < bite["long"] + bite["tear"]:
+		k += 1
+		var y := -k * 0.02
+		var near := INF
+		var high := 0.0
+		var turned := 1.0
+		for i in points.size():
+			var off: Vector3 = points[i] - bite["at"]
+			var miss := Vector2(off.dot(across), off.dot(bite["ahead"]) - y).length_squared()
+			if miss < near and absf(off.dot(bite["away"]) - last) < 0.10 and skin["normals"][i].dot(bite["away"]) > 0.0:
+				near = miss
+				high = off.dot(bite["away"])
+				turned = skin["normals"][i].dot(bite["away"])
+		# La pente sur les douze derniers centimètres : au-delà de sept dixièmes, on grimpe sur l'épaule ou la cuisse.
+		trail.append(high)
+		var climb: float = (high - trail[maxi(trail.size() - 7, 0)]) / 0.12
+		if -y > bite["long"] and (near > 0.0025 or turned < 0.5 or climb > 0.72):
+			print("TEAR stops at %.0f mm: near %.0f, turned %.2f, climb %.2f" % [-y * 1000, sqrt(near) * 1000, turned, climb])
+			return maxf(-y - bite["long"] - 0.03, 0.0)
+		last = high
+	return bite["tear"]
 
 
 ## Le galbe de la peau sous la bouchée et sa lanière : trois nombres, par moindres carrés.
@@ -428,6 +479,11 @@ func _scene(scene: Dictionary) -> void:
 	if one.is_empty():
 		return
 	var body: Node3D = one["body"]
+	if scene.has("portrait"):
+		await _portrait(one)
+		body.queue_free()
+		await process_frame
+		return
 	body.lie_dead(int(scene.get("side", 1)), SEED)
 	for k in 30:
 		body.advance(FRAME)
@@ -456,6 +512,22 @@ func _scene(scene: Dictionary) -> void:
 			await _shoot(merged, one, view, bites)
 	body.queue_free()
 	await process_frame
+
+
+## La tête de celui qui mord, de profil.
+func _portrait(one: Dictionary) -> void:
+	if _camera == null:
+		return
+	var body: Node3D = one["body"]
+	for k in 20:
+		body.advance(FRAME)
+		await process_frame
+	while not _skin_script.down_ready():
+		await process_frame
+	var head: RefCounted = body.plan.bones[body.plan.head]
+	var at: Transform3D = body._skeleton.global_transform * body._skeleton.get_bone_global_pose(body.plan.head)
+	var middle: Vector3 = at * (head.rest.affine_inverse() * head.head.lerp(head.tail, 0.5))
+	await _snap("S%02d-tete" % one["number"], middle, Vector3(0.35, 0.12, -1.0).normalized(), maxf(head.length(), 0.12) * 2.6, 32.0)
 
 
 func _told(bite: Dictionary) -> Dictionary:

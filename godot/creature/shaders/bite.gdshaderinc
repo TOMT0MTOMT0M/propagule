@@ -42,6 +42,7 @@ float bite_shape(int i, vec2 q, out float deep, out float torn) {
 		half_w = w * (1.0 - 0.14 * (u + 1.0)) * sqrt(max(1.0 - pow(max(u, 0.0), 6.0), 0.0));
 	} else if (jaw_kind == 2) { // coupe d'incisives : bout droit et net
 		half_w = w * (1.0 - 0.06 * (u + 1.0));
+		fall = 0.62; // elles pincent, elles ne creusent pas
 	} else if (jaw_kind == 3) { // entaille de bec : triangle court, pointe profonde
 		half_w = w * (1.0 - u) * 0.5;
 		fall = 0.55 + 0.45 * smoothstep(-1.0, 0.5, u);
@@ -56,12 +57,17 @@ float bite_shape(int i, vec2 q, out float deep, out float torn) {
 		rear -= 0.45 * l * max(1.0 - q.x * q.x / (w * w), 0.0); // le dos creusé du croissant
 	}
 	float edge = min(side, min(tip, rear));
-	float flatten = bite_wide[i].y > 1.5 ? 0.32 : 0.5; // arrêté par l'os, le fond est plus plat
+	float flatten = bite_wide[i].y > 1.5 ? 0.42 : 0.55; // arrêté par l'os, le fond est plus plat
 	float x = clamp(abs(q.x) / max(half_w, 1e-4), 0.0, 1.0);
 	deep = bite_at[i].w * fall * pow(max(1.0 - x * x, 0.0), flatten);
-	deep *= sqrt(clamp(tip / (0.45 * l), 0.0, 1.0));
-	deep *= tear > 0.0 ? mix(1.0, 0.16, smoothstep(0.0, 1.0, torn)) * sqrt(clamp(rear / (0.25 * tear), 0.0, 1.0))
-			: sqrt(clamp(rear / (0.55 * l), 0.0, 1.0));
+	// Le plus profond est sous les dents, à l'avant ; de là, le fond remonte jusqu'au bout de la lanière.
+	deep *= sqrt(clamp(tip / (0.38 * l), 0.0, 1.0));
+	if (tear > 0.0) {
+		float run = clamp((0.45 * l - q.y) / (1.45 * l + tear), 0.0, 1.0);
+		deep *= mix(1.0, 0.10, pow(run, 0.80)) * sqrt(clamp(rear / (0.15 * tear), 0.0, 1.0));
+	} else {
+		deep *= sqrt(clamp(rear / (0.75 * l), 0.0, 1.0));
+	}
 	return edge;
 }
 
@@ -105,10 +111,18 @@ float bite_edge(vec3 p, out int which, out float gone, out vec2 flat_q, out floa
 		float edge = bite_shape(i, q, deep, far);
 		// Le bord : de longs pans nets, et par places de grands lambeaux. Réguliers, ils font une dentelle.
 		float tatter = smoothstep(0.04, 0.24, broad.x);
-		edge += least * (0.15 * broad.w + (0.50 * mid.x + 0.16 * fine) * tatter + 0.03 * fine);
-		// Les dents, sur le devant seulement.
-		float teeth = abs(sin(q.x / w * 7.0 + broad.y * 3.0)) - 0.5;
-		edge += least * 0.07 * teeth * smoothstep(0.3, 0.8, q.y / l) * (1.0 - tatter);
+		// À la prise, les dents tranchent : la forme de la bouche y reste nette. Elle se déchire en filant derrière.
+		float loose = mix(0.25, 1.0, smoothstep(0.3 * l, -0.9 * l, q.y));
+		// Le bout de la lanière cède en lambeaux.
+		loose += 1.1 * smoothstep(0.55, 0.95, far);
+		// Loin du bord, rien : ni îlot de chair sur la peau, ni îlot de peau dans la plaie.
+		loose *= 1.0 - smoothstep(0.06, 0.22, abs(edge) / least);
+		edge += least * ((0.15 * broad.w + (0.50 * mid.x + 0.16 * fine) * tatter) * loose + 0.03 * fine);
+		// Les dents, le long de l'arcade : rondes et écartées, serrées et droites pour des incisives, aucune pour un trou.
+		float kind = bite_wide[i].w;
+		float walk = kind < 0.5 ? atan(q.x / w, max(q.y / l + 1.0, 0.0) * 0.5) * 5.5 : q.x / w * (kind < 1.5 ? 4.0 : 9.4);
+		float teeth = kind > 2.5 ? 0.0 : abs(cos(walk + broad.y * 0.6)) - 0.6;
+		edge += least * 0.075 * teeth * smoothstep(-0.2, 0.4, q.y / l);
 		// La peau seule est partie, là où la déchirure dépasse la gueule.
 		deep = max(deep * (0.92 + 0.35 * mid.x), 0.0) + 0.0035 * smoothstep(0.0, 0.004, edge);
 		float cut = deep + min(rise + slack, 0.0) * 0.6;
@@ -159,5 +173,6 @@ float bite_halo(vec3 p, int which, float edge) {
 	}
 	float least = min(bite_ahead[which].w, bite_wide[which].x);
 	float ragged = noise_d(p / (least * 0.45) + 17.0).x + 0.5 * noise_d(p / (least * 0.14) + 5.0).x;
-	return smoothstep(-least * 0.36, -least * 0.03, edge + ragged * least * 0.34);
+	float soak_w = clamp(least * 0.60, 0.010, 0.045);
+	return smoothstep(-soak_w, -soak_w * 0.10, edge + ragged * soak_w * 0.70);
 }

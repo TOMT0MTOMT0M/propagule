@@ -235,7 +235,7 @@ void vertex() {
 	// Chaque touffe hésite un peu au bord d'une tache : il se défait en langues.
 	dye = kept > 0.0 ? pigment_at(root, CUSTOM0.w + (draw - 0.5) * 0.08, dorsal + (draw - 0.5) * 0.04, COLOR.g) : vec3(0.0);
 #ifdef SKIN_BITTEN
-	dye *= mix(vec3(1.0), vec3(0.62, 0.40, 0.36), gory);
+	dye *= mix(vec3(1.0), vec3(0.40, 0.25, 0.22), gory);
 #endif
 }
 
