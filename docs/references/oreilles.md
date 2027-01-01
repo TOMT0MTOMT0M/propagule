@@ -104,6 +104,7 @@ Amplitude : 180° de rotation pour le cheval et le serval, donné par l'encyclop
 | Âne | 0,45 de face, 0,53 de profil [P39, P40] | largeur / longueur 0,29 à 0,37, pointe noire, racines presque jointes |
 | Lièvre | 0,92 [P41] | largeur / longueur 0,25, tube en bas, pointe noire, 32° sur l'axe au calme |
 | Éléphant d'Afrique | autant que la hauteur de la tête, largeur 0,68 [P42] ; jusqu'à 2 × 1,5 m (`pieces-de-surface.md` § 3) | éventail attaché tout le long de la joue, bord bas en pointe |
+| Roussette (modèle de l'Éventail) | **0,30 à 0,38**, départ 0,34 [C, P] | largeur / longueur 0,6, sans tragus, racines écartées (0,58) et reculées : [fiche à part](oreille-de-roussette.md) |
 | Chauve-souris (oreillard) | 33-39 mm pour environ 5 cm de corps [S32] ; 2 fois la largeur de la face [P43] | feuille plissée en travers, tragus en lame, 39° de face |
 | Oryctérope | 20 à 25 cm [S33] ; tête non trouvée | tube de lièvre sur un groin |
 | Thylacine | environ 8 cm [S34] ; tête non trouvée | ronde, dressée, poil court |
