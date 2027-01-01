@@ -9,9 +9,10 @@ use core_sim::fauna::{
     self as rules, births, gap_at, province_at, provinces, Diet, Fauna, Temperament, PROVINCES,
 };
 use core_sim::herds::{
-    squares_around, Beast, Bodies, Body, Build, Group, Herds, Load, Player, Sowing, Terrain, MOST,
-    PLAYER, SIDE_MM,
+    squares_around, Beast, Bodies, Body, Build, Group, Herds, Load, Player, Serve, Sowing, Terrain,
+    MOST, PLAYER, SIDE_MM,
 };
+use core_sim::hunt::Place;
 use core_sim::planet::grid::CELL_MM;
 use core_sim::planet::height::Ground;
 use core_sim::planet::{basin_at, cell_at, WorldMap, DEPTH_MM, WIDTH_MM};
@@ -591,6 +592,55 @@ impl HerdSim {
         };
     }
 
+    /// Ce que mange cette bête, à lire après `step` : `id` et `day` de la carcasse, comme dans `carcasses`,
+    /// `asks` (sa gueule attend une place : mener le geste, puis `serve`) et `grips` (ses dents tiennent ; la
+    /// prise est dans `grips`). Vide si elle n'est pas à table.
+    #[func]
+    fn meal(&self, beast: i64) -> VarDictionary {
+        let (Some(world), Ok(beast)) = (&self.world, u32::try_from(beast)) else {
+            return VarDictionary::new();
+        };
+        let Some(meal) = world.herds.meal(beast) else {
+            return VarDictionary::new();
+        };
+        vdict! {
+            "id" => i64::from(meal.on.id),
+            "day" => i64::from(meal.on.day),
+            "asks" => meal.asks,
+            "grips" => meal.grips,
+        }
+    }
+
+    /// Ce groupe (`group` de `step`) est en sortie vers une carcasse, retour compris, même endormi.
+    #[func]
+    fn is_out(&self, group: i64) -> bool {
+        let (Some(world), Ok(group)) = (&self.world, u32::try_from(group)) else {
+            return false;
+        };
+        world.herds.is_out(group)
+    }
+
+    /// La réponse à `asks`, quand les dents touchent. `touched` faux : le geste a manqué, elle renonce. `place` :
+    /// une place comme celles d'`aim` ; vide, sans corps montré, la règle prend la plus charnue de son côté.
+    /// Rend le numéro de la prise ; un refus a aussi le sien, il vient par `ends` et elle demande encore. 0 :
+    /// rien n'est parti (elle ne demandait rien, elle renonce, ou place illisible).
+    #[func]
+    fn serve(&mut self, beast: i64, touched: bool, place: VarDictionary) -> i64 {
+        let answer = if !touched {
+            Some(Serve::Missed)
+        } else if place.is_empty() {
+            Some(Serve::Any)
+        } else {
+            read_place(&place).map(Serve::At)
+        };
+        let (Some(world), Ok(beast), Some(answer)) =
+            (&mut self.world, u32::try_from(beast), answer)
+        else {
+            return 0;
+        };
+        world.herds.serve(beast, answer).map_or(0, i64::from)
+    }
+
     /// Nombre d'espèces de la faune de la partie, numérotées à partir de 0. Pour le debug.
     #[func]
     fn species_count(&self) -> i64 {
@@ -749,7 +799,7 @@ impl HerdSim {
     /// `crouching` : ce que le joueur laisse percevoir. Une fiche par bête éveillée : `id` (stable), `group`, `species`, `seed`, `at` (où poser son corps quand elle
     /// apparaît), `heading` (cap voulu, donné même à l'arrêt), `pace` (allure voulue, de 0 à 1, en
     /// part de sa pointe), `posture` (0 broute, 1 guette, 2 marche, 3 fuit, 4 menace, 5 charge,
-    /// 6 chasse), `strikes` (son coup porte, à ce pas seulement), `wary` (elle regarde le joueur parce
+    /// 6 chasse, 7 morte, 8 mange : `meal`), `strikes` (son coup porte, à ce pas seulement), `wary` (elle regarde le joueur parce
     /// qu'elle l'a perçu ; faux quand elle lève la tête d'elle-même) et, si elle regarde quelque chose,
     /// `gaze` (sa place). Une bête absente s'est endormie.
     #[func]
@@ -816,6 +866,29 @@ impl HerdSim {
 /// Nombres par corps dans `HerdSim.part`.
 const PLACE: usize = 4;
 const SHAPE: usize = 16;
+
+/// La place que Godot rend ; rien si un nombre manque ou sort de ses bornes. Même lecture que celle du joueur
+/// dans `herds/feast.rs` (pont de la chair) : à remplacer par elle dès que ce fichier est entré.
+fn read_place(told: &VarDictionary) -> Option<Place> {
+    let whole = |key: &str| told.get(key)?.try_to::<i64>().ok();
+    let three = |key: &str| {
+        let v = told.get(key)?.try_to::<Vector3i>().ok()?;
+        Some([v.x, v.y, v.z])
+    };
+    let [x, y, z] = three("at_mm")?.map(|v| i16::try_from(v).ok());
+    let [a, b, c] = three("way")
+        .unwrap_or_default()
+        .map(|v| i8::try_from(v).ok());
+    Some(Place {
+        bone: whole("bone")?.try_into().ok()?,
+        along_pm: whole("along_pm")?.try_into().ok()?,
+        turn_pm: u16::try_from(whole("turn_pm")?)
+            .ok()
+            .filter(|turn| *turn < 1_000)?,
+        at_mm: [x?, y?, z?],
+        way: [a?, b?, c?],
+    })
+}
 
 fn number_of(id: i32) -> u32 {
     u32::try_from(id).unwrap_or(PLAYER)
