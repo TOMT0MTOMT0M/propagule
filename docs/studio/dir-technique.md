@@ -1,6 +1,8 @@
 # Tableau de `dir-technique`
 
-**Copie locale du dépôt** : `out/studio/depot/propagule.bundle` (autre disque, toutes les branches), refaite après chaque ronde réussie par `bash scripts/copie-depot.sh`. Dernière : 01/01 à 6 h 05, relue.
+**Copie locale du dépôt** : `out/studio/depot/propagule.bundle` (autre disque, toutes les branches), refaite après chaque ronde réussie par `bash scripts/copie-depot.sh`. Dernière : 01/01 à 9 h 05, relue.
+
+**Version jouable de Tom** : `dcd3ecac`, ronde du 01/01 à 9 h 04 (915 tests Rust, 21 images regardées, aucune erreur). Elle ajoute les corps, têtes, robes et yeux neufs des bêtes (`00657a36`) et le broutage (`06d9c718`). Aucune des 21 images du parcours ne montre une bête neuve : elles sont vues sur les planches de `dir-creatures`. Mémoire promise pendant la ronde : 54,2 Go au plus, au parcours en fenêtre (limite 56,9, stable) ; tests Rust 48,3.
 
 ## Campagne d'optimisation (depuis le 31/12/2026, 18 h 25)
 
