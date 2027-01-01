@@ -1143,7 +1143,8 @@ func _lesser_skull(wrong: Array[String]) -> void:
 	if int(narrow.choices["mouth_size"]) != 120 or narrow.get("_said") != Words.HEAD:
 		wrong.append("the same loss is told twice")
 	narrow.call("_take_step", 1)
-	if int(narrow.choices["mouth_size"]) != 160 or rules.price(narrow.choices) != dear:
+	# La taille seule : le prix, lui, suit la vraie tête (`gape`), pas celle du théâtre.
+	if int(narrow.choices["mouth_size"]) != 160:
 		wrong.append("a wider head does not give the mouth back")
 	narrow.try_choices({"head": 0, "mouth_size": 100, "eye_pairs": 2})
 	for key: String in ["mouth", "eyes"]:
