@@ -26,8 +26,6 @@ const SHOWN := 3
 const AHEAD := 6.0
 
 var _hero: Creature
-## Retenu : une fois le joueur posé, `is_grown` ne répond plus vrai.
-var _hero_grown := false
 var _scout: RefCounted
 ## La place de la naissance, dans le repère de l'écran.
 var _at := Vector2.ZERO
@@ -107,8 +105,7 @@ func _process(_delta: float) -> void:
 			_next = -1
 	# La peau du joueur d'abord, puis une à la fois : chaque script fait ainsi son premier passage
 	# sur un seul fil (`docs/technique/gdscript-et-fils.md`).
-	_hero_grown = _hero_grown or _hero.is_grown()
-	if not _hero_grown or not LivingSkin.down_ready():
+	if not _hero.is_grown() or not LivingSkin.down_ready():
 		return
 	if _ripe == null:
 		for body in _growing:

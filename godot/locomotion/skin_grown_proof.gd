@@ -1,0 +1,65 @@
+extends SceneTree
+## `Creature.is_grown`, demandé de plusieurs endroits : une fois vrai, il le reste. Sans affichage :
+##   godot --headless --path godot --script res://locomotion/skin_grown_proof.gd
+## Rend « SKIN GROWN: PASS » ou « FAIL ». Une ligne « came back empty » est attendue : la peau ratée.
+
+const PATIENCE := 60_000
+
+var _faults := 0
+
+
+func _init() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	# Chargés ici : à la lecture de ce script, le pont n'est pas encore là.
+	var creature: GDScript = load("res://locomotion/creature.gd")
+	var looks: GDScript = load("res://creature/scripts/skin_presets.gd")
+	var recipe: PackedByteArray = ClassDB.class_call_static(&"CreatureBody", &"sample", 4)
+	var body: Node3D = creature.new()
+	body.grow(recipe, looks.walker(4))
+	_check("a skin in the making is not grown", not body.is_grown())
+	_check("a skin comes", await _comes(body))
+	_check("a second asker hears the same", body.is_grown() and body.is_grown())
+	_check("the skin is there", not body._taken.is_empty())
+	root.add_child(body)
+	body.setup(Vector2.ZERO, 0.0)
+	_check("once set, still grown", body.is_grown())
+	body.queue_free()
+
+	var failed: Node3D = _failing(creature).new()
+	failed.grow(recipe, looks.walker(4))
+	_check("an empty skin does not hold the loading", await _comes(failed))
+	_check("a second asker is not held either", failed.is_grown() and failed.is_grown())
+	failed.grow(recipe, looks.walker(4))
+	_check("grown again, the answer starts over", not failed.is_grown())
+	failed.free()
+	print("SKIN GROWN: %s" % ("PASS" if _faults == 0 else "FAIL (%d)" % _faults))
+	quit()
+
+
+func _comes(body: Node3D) -> bool:
+	var from := Time.get_ticks_msec()
+	while not body.is_grown():
+		if Time.get_ticks_msec() - from > PATIENCE:
+			return false
+		await process_frame
+	return true
+
+
+## Un corps dont la peau revient toujours vide.
+func _failing(creature: GDScript) -> GDScript:
+	var made := GDScript.new()
+	made.source_code = (
+		'extends "%s"\n\n\nfunc _skin_made() -> Dictionary:\n\tsuper()\n\treturn {}\n'
+		% creature.resource_path
+	)
+	made.reload()
+	return made
+
+
+func _check(what: String, good: bool) -> void:
+	if not good:
+		_faults += 1
+	print("  %s  %s" % ["ok " if good else "FAUX", what])

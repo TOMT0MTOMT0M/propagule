@@ -743,7 +743,8 @@ func _tell_slow_stage() -> void:
 
 ## Un monde fermé compte son temps ici, et non dans chaque attente : aucune n'échappe à la limite,
 ## même celle d'une fonction arrêtée par une erreur. Une image très longue compte peu (le moteur
-## borne `delta`), une fenêtre réduite, où les shaders ne se préparent pas, pas du tout.
+## borne `delta`), une fenêtre réduite pas du tout, alors que le chargement y avance (mesuré le
+## 01/01/2027) : resté bloqué là, il n'atteint pas la limite avant qu'elle se rouvre.
 func _lose_patience(delta: float) -> void:
 	var is_seen := DisplayServer.get_name() == "headless" or DisplayServer.window_can_draw()
 	if _pilot != null or not is_seen:
