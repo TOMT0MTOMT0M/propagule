@@ -26,11 +26,20 @@ Notes : `out/essaim/producteur/fond-3112/8-bugs-scripts.md` et `9-sauvegardes.md
 | `1dce15fe` | une planète qui ne venait pas laissait le globe vide, sans fin (310) |
 | `8781e570` | attentes sans fin à l'ouverture du monde ouvert (310) |
 | `71a78c8b` | une place absurde ouvrait le monde dans le vide (310) |
-| `f90fce40` | Calme, Vive et Rude ne changeaient rien aux bêtes (313) ; trois relecteurs, commit oui ; **demande une DLL neuve (ronde)** |
+| `f90fce40` | Calme, Vive et Rude ne changeaient rien aux bêtes (313) ; trois relecteurs, commit oui ; DLL posée par la ronde `6f3c5ee8` |
+| `2fa6cd4d` | une partie ouverte ailleurs ou abîmée le disait mal, et le curseur partait sur une vie perdue |
+| `12895477` | « Quelle allure ? » : le texte de Rude sortait de sa carte, et l'écran parlait de la rive |
+| `f027fbbb`, `da832188` | un gîte absurde dans la sauvegarde restait au fond de la mer ou au-delà du pôle (310) ; trois relecteurs, commit oui ; **demande une DLL neuve (ronde)** |
+| `8dd0f4b9` | deux fenêtres du jeu ouvertes ensemble pouvaient effacer la partie l'une de l'autre, même à la première ouverture ; « Continuer » pouvait disparaître ; **demande une DLL neuve (ronde)** |
+| `036a965c` | une partie d'une version plus récente était jugée abîmée, ou perdait ses jours (317) ; relectures : deux non, corrigées, puis oui |
 
 - **Constat faux** : à la manette, X ne fait pas l'effort. Le « bouton 2 » de `burst` est le clic droit de la souris.
 - **Reste à faire** : la pluie et le soleil lus par la règle dans l'image (9) et les seuils de règle en GDScript (17), à passer en Rust ; rendre une copie de sauvegarde depuis le menu (G5) ; une moitié de G2 ; le zoom à la manette (16) ; dire qu'une partie vient d'une version plus récente (G1), après la spec 046 de `dir-son`.
-- **Limites connues** : quitter entre une division et le choix de la pièce perd cette pièce (règle Rust) ; si un fil de calcul ne répond plus, le jeu attend encore ce fil à la fermeture ; après une mémoire de menu perdue, « Continuer » ouvre la première lignée des cartes ; un gîte absurde dans le bloc `life` n'est pas refusé.
+- **Vu à la ronde du 01/01, à ne pas ouvrir seul** : la nuit, le repère peut dire « Gîte, 5429 m » avec « Rentre dormir à ton gîte ». Cinq kilomètres à pied de nuit : consigne impossible. Il faut une règle (dormir sur place, ou un gîte de fortune).
+- **Preuve qui mentait** : jusqu'au 01/01, `PAUSE BARE: PASS` du banc complet sautait ses deux dernières étapes (partie non gardée au retour au menu, croix de la fenêtre). Les PASS d'avant ne les couvrent pas. Le verdict dit maintenant combien d'étapes ont tourné.
+- **Limites des sauvegardes** : deux vraies fenêtres sur la même lignée de cellule sont conformes (essai de `dir-technique`, 01/01, `56c3551e`, au clavier) ; pas essayés : la première dans le monde ouvert, deux lignées de front, la manette. Une lignée vue vide, jouée puis fermée ailleurs entre-temps, se recommence sans avis (l'ancienne reste en `.ancienne`).
+- **Strate** : premier gîte, nuit intacte, traces de fuite, et les titres Riveraine et Fuyarde ne se gagnent plus dans le monde ouvert ; lot commun 4 (316). La nuit loin du gîte : lot commun 5.
+- **Limites connues** : quitter entre une division et le choix de la pièce perd cette pièce (règle Rust) ; si un fil de calcul ne répond plus, le jeu attend encore ce fil à la fermeture ; après une mémoire de menu perdue, « Continuer » ouvre la première lignée des cartes.
 - **Images** des cartes et des phrases (« élevé ») : `out/essaim/dir-jeu/cartes/images`.
 - **Petits défauts vus** : une partie de cellule illisible fait paraître sa lignée libre ; les cartes n'écoutent ni Échap ni B ; le son de danger reste figé pendant le Kyste ou la pause ; un doublon de touches déjà enregistré reste jusqu'à « Rétablir par défaut » ; La Trame et le globe ne lisent que la manette 0 ; quitter pendant que l'ouverture se précharge a bloqué le moteur une fois, sans écran.
 

@@ -11,7 +11,7 @@ const TIPS: Array[String] = [
 	"Une cellule plus large que toi peut t’avaler : garde tes distances.",
 	"Divise-toi pour transmettre ta forme : ta lignée la garde si tu meurs.",
 	"Ton Kyste se forme à l’abri. Profites-en pour ranger tes organites.",
-	"Sur la rive, n’attends pas d’avoir très soif pour chercher de l’eau.",
+	"N’attends pas d’avoir très soif pour chercher de l’eau.",
 	"La chasseuse s’annonce avant de charger : file vers l’eau profonde ou vers ton gîte.",
 	"Nager te coûte du souffle. Reste presque immobile pour le reprendre.",
 	"Une plaie se lave à l’eau vive, sinon tu tombes malade.",

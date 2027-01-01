@@ -519,3 +519,30 @@ Ordre de Tom, dans la nuit : chaque direction finit ses lots ouverts, puis tout 
 | `dir-jeu` | trois textes de cartes, gîte absurde (B2), lignes de `game.gd`, G1 après `dir-son` | 9, 17, G5, moitié de G2, zoom à la manette |
 
 Mesures de la campagne à cette heure, « ultra », 1080p : ombre du feuillage entrée (`ccbae507`), forêt 80,1 → 69,5 ms au soleil bas, 68,1 → 63,8 à midi. Tri de l'herbe, pas entré : forêt 81,9 → 57,9, toundra 58,3 → 46,4, plaine 63,0 → 57,3 à l'arrêt. Deux fenêtres de jeu à la fois (308), trois contrôles sans fenêtre et quatre passages Rust hors mesure (307).
+
+### 1/01, 3 h 45 : lot n° 1 fermé, candidats pour la suite
+
+Lot commun n° 1 fermé à 3 h 30 (`7de26a4f` dans la version jouable) : 415 calculs sans type ramenés à 0, contrôle strict dans `verify-commit.sh`, 300 chargements réels sans arrêt, deux rondes passées. Pas prouvé : la cause des quatre arrêts du 31/12 (aucun rapport), et le jeu exporté. Lot n° 2, l'herbe, en cours. Ronde suivante groupée (sauvegardes, lignes de `game.gd`, G1, gîte absurde, bois couchés), 5 h au plus tard.
+
+Candidats pour les lots communs suivants, dans l'ordre que le producteur propose à Tom :
+
+1. Les pièces de tête et de corps qui manquent, puis le corps du joueur, dans cet ordre (remarque de Tom, 3 h 50 : le corps du joueur est fait des mêmes pièces que la faune). D'abord oreilles, crêtes, arcades et joues par famille (L4b), silhouettes faibles (L1b), ailes et leur fourchette de masse (décision 315) ; ensuite le corps du joueur et la bête du film, qui les reprennent. C'est la bête qu'on a à l'écran tout le temps, et c'est la plus laide (capture `out/studio/tour-6f3c5ee8/13-monde-garder.jpg`).
+2. Les espèces voisines (L5).
+3. Les récompenses de la Strate que le monde ouvert ne compte plus : « Le premier gîte », « La nuit intacte », « Les traces de fuite », le titre « Lignée Riveraine », et « Lignée Fuyarde » à vérifier (`shore_stage.gd:1412`, `:1433`, `:1519`). C'est une règle à porter dans le monde ouvert, pas un texte.
+4. La nuit loin du gîte : le jeu dit « Rentre dormir à ton gîte » à 5 429 m ; il faut une règle (dormir sur place, gîte de fortune).
+5. Les troupeaux qui traversent encore les bois couchés.
+6. Suite de l'optimisation après l'herbe : `1-profils`, temps de processeur sans voisin, ombre proche sous les grands arbres.
+
+## 1/01/2027, 6 h : six heures sans Tom (décisions 318 et 319)
+
+Tom dort jusque vers midi et a dit de lancer la suite sans attendre. Personne n'attend le producteur : chaque direction suit sa file, dans l'ordre, et lui écrit une ligne à chaque lot entré.
+
+| Direction | File, dans l'ordre |
+|---|---|
+| `dir-creatures` (mène le lot commun des bêtes) | 1. paupière corrigée, entrée des corps, têtes et robes, planche en jeu ; 2. une vraie tête aux quatre corps de départ du joueur ; 3. oreilles, crêtes, arcades et joues, faune et joueur ; 4. le reste du corps du joueur, puis la bête du film ; 5. silhouettes faibles et ailes |
+| `dir-son` | relecture de chaque entrée des bêtes (trois angles, plus un quatrième sur ce que les trois n'ont pas lu) ; fiches de référence des oreilles et reliefs, puis des ailes ; relecture des lots de `dir-jeu` |
+| `dir-jeu` | 1. les cinq récompenses de la Strate que le monde ouvert ne compte plus ; 2. la nuit loin du gîte (« Gîte, 5429 m ») ; 3. l'interface de l'éditeur quand la tête du joueur et les oreilles sont là |
+| `dir-technique` | 1. la série de l'herbe et son tableau ; 2. le coût des corps neufs et la ronde d'entrée ; 3. une ronde après chaque lot entré ; 4. entre deux, la cause de l'image isolée de 157 à 180 ms en forêt |
+| `dir-monde` | 1. l'herbe sous la neige, puis l'herbe calculée une fois sur la carte (décision 303) et sa ronde ; 2. les bêtes dans leur milieu ; 3. les troupeaux qui traversent les bois couchés, avec l'accord de `dir-creatures` sur les fichiers |
+
+Règles qui ne bougent pas : deux fenêtres de jeu au plus, une mesure seule, `out/studio/MACHINE-DOUCE` au premier signe de gel ; un lot qui se voit passe au `juge` ; rien hors de l'ordre de la décision 316 ; seul le producteur pousse sur `origin`.

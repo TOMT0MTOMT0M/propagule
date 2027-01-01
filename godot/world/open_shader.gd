@@ -77,6 +77,8 @@ const PLAIN := {"ash": 0.0, "frost": 0.0, "band": Vector3.ONE, "ground_kit": {}}
 const OPEN_DRY: Array[String] = [
 	"wx_wetness", "wx_rain", "wx_puddle", "wx_snow", "wx_snow_depth"
 ]
+## Types d'uniforme que le tampon d'un noyau sait porter, et leur alignement (std430, octets).
+const ALIGNED := {"float": 4, "int": 4, "vec2": 8, "vec3": 16, "vec4": 16}
 const Place := preload("res://landscape/place.gd")
 
 var faults := PackedStringArray()
@@ -93,7 +95,7 @@ func build(path: String, patch: String, dry := is_dry()) -> Shader:
 		if Place.get_value(key) != PLAIN[key]:
 			faults.append("the place wants its own '%s', left out of the open ground" % key)
 	var settled := SETTLED + OPEN_DRY if dry else SETTLED
-	return _make(path, FileAccess.get_file_as_string(patch), TUNED, settled)
+	return _shader(_make(path, FileAccess.get_file_as_string(patch), TUNED, settled))
 
 
 ## Le sol du monde ouvert suit le temps qu'il fait, sauf devant un pont qui ne le dit pas, avec `--rain=off`,
@@ -106,15 +108,191 @@ static func is_dry() -> bool:
 
 
 ## L'herbe : les fonctions communes de `patch`, sans ce qui est propre au maillage du sol, et `ours`.
-func build_grass(path: String, patch: String, ours: String) -> Shader:
+## `cooked` : la variante qui lit ses touffes dans les listes de `grass_cook.gd`.
+func build_grass(path: String, patch: String, ours: String, cooked := false) -> Shader:
+	var code := _grass_code(path, patch, ours)
+	if cooked:
+		code = code.replace("#define OPEN_WORLD\n", "#define OPEN_WORLD\n#define GRASS_COOKED\n")
+		# Le nœud ne tourne plus rien : le tour d'une touffe vient de la liste (`turn`, dans `vertex()`).
+		code = code.replace("mat3(MODEL_MATRIX)", "turn")
+	return _shader(code)
+
+
+## Le même texte, pour un noyau de calcul : ce qui, dans une touffe, ne tient qu'à elle (`open_tuft_maps` et
+## `open_tuft`), avec tout ce que ces deux-là et `main` appellent, tiré du shader tel que `build_grass` le
+## rend. Un seul texte pour le brin et pour le noyau : rien n'est réécrit, sauf la déclaration des uniformes.
+##
+## `main` : le reste du noyau (tampons, `void main()`) ; il écrit lui-même les uniformes `given`, qui
+## deviennent des variables. `first` : première liaison (`binding`) libre du groupe 0. Rend :
+## - `code` : le noyau entier, sans `#version` ni taille de groupe si `main` ne les a pas ;
+## - `textures` : à lier dans l'ordre depuis `first`, [nom, filtrée, répétée] ;
+## - `uniforms` : les autres uniformes, [nom, type, nombre (0 : pas un tableau)], dans le tampon qui suit
+##   (`pack`).
+## `roots` : les fonctions du shader dont le noyau part. `copies` : [fonction, {mot: autre mot}], des doubles
+## retouchés d'une fonction du shader, posés dans `main` à `//# copies` : le tri y prend le bruit par son majorant.
+## Vide si le texte touche à l'heure, à la météo ou à la place de l'œil : ce qui en dépend ne se cuit pas.
+func build_cook(
+	path: String,
+	patch: String,
+	ours: String,
+	main: String,
+	given: Array[String] = ["reed"],
+	first := 0,
+	roots: Array[String] = ["open_tuft_maps", "open_tuft"],
+	copies := []
+) -> Dictionary:
+	var code := RegEx.create_from_string("//[^\n]*").sub(_grass_code(path, patch, ours), "", true)
+	for copy: Array in copies:
+		main = main.replace("//# copies\n", _copied(code, copy[0], copy[1]) + "//# copies\n")
+	var body := _reached(code, roots.duplicate(), main)
+	for told in RegEx.create_from_string("\\b(TIME|focus|open_eye|wx_\\w+)\\b|#").search_all(body):
+		faults.append("'%s' has no place in what is cooked" % told.get_string())
+	var text := body + main
+	var head := ""
+	for found in RegEx.create_from_string("(?ms)^struct (\\w+) \\{.*?^\\};").search_all(code):
+		if _says(text, found.get_string(1)):
+			head += found.get_string() + "\n"
+	for found in RegEx.create_from_string("(?m)^varying (\\w+ (\\w+);)").search_all(code):
+		if _says(text, found.get_string(2)):
+			head += found.get_string(1) + "\n"
+	var constants := ""
+	var listed := RegEx.create_from_string("(?m)^const \\w+ (\\w+) = [^;]+;").search_all(code)
+	listed.reverse()
+	for found in listed:
+		if _says(text + constants, found.get_string(1)):
+			constants = found.get_string() + "\n" + constants
+	var textures: Array[Array] = []
+	var values: Array[Array] = []
+	var told_as := ""
+	var finder := RegEx.create_from_string(
+		"(?m)^(global |instance )?uniform (\\w+) (\\w+)(\\[(\\d+)\\])?([^;]*);"
+	)
+	for found in finder.search_all(code):
+		var type := found.get_string(2)
+		var name := found.get_string(3)
+		if not _says(text, name):
+			continue
+		if name in given:
+			head += "%s %s;\n" % [type, name]
+		elif found.get_string(1) != "":
+			faults.append("%s'%s' cannot be cooked" % [found.get_string(1), name])
+		elif type.begins_with("sampler"):
+			var hints := found.get_string(6)
+			head += "layout(set = 0, binding = %d) uniform %s %s;\n" % [first + textures.size(), type, name]
+			textures.append([name, not hints.contains("filter_nearest"), hints.contains("repeat_enable")])
+		elif ALIGNED.has(type):
+			told_as += "\t%s %s%s;\n" % [type, name, found.get_string(4)]
+			values.append([name, type, int(found.get_string(5))])
+		else:
+			faults.append("uniform '%s' of type %s cannot be cooked" % [name, type])
+	if not values.is_empty():
+		head += (
+			"layout(set = 0, binding = %d, std430) restrict readonly buffer Told {\n%s};\n"
+			% [first + textures.size(), told_as]
+		)
+	for fault in faults:
+		push_error("OPEN SHADER: " + fault)
+	if not faults.is_empty():
+		return {}
+	var cut := main.find("//# body")
+	var opening := "" if cut < 0 else main.left(cut)
+	return {
+		"code": opening + constants + head + body + main.substr(maxi(cut, 0)),
+		"textures": textures,
+		"uniforms": values,
+	}
+
+
+## Une fonction du shader, chaque mot de `words` changé ; une faute si l'un d'eux n'y est pas.
+func _copied(code: String, name: String, words: Dictionary) -> String:
+	var place := _find(code, name)
+	if place.x < 0:
+		faults.append("no function " + name)
+		return ""
+	var body := code.substr(place.x, place.y - place.x)
+	for word: String in words:
+		if not body.contains(word):
+			faults.append("'%s' is not in %s" % [word, name])
+		body = body.replace(word, words[word])
+	return body + "\n"
+
+
+## Les valeurs de `build_cook` en octets, rangées comme le tampon `Told` les attend. `read` : nom -> valeur.
+static func pack(values: Array[Array], read: Callable) -> PackedByteArray:
+	var out := PackedByteArray()
+	for entry: Array in values:
+		var align: int = ALIGNED[entry[1]]
+		while out.size() % align != 0:
+			out.append(0)
+		var value: Variant = read.call(entry[0])
+		var parts: Array = []
+		match entry[1]:
+			"vec2":
+				parts = [value.x, value.y]
+			"vec3":
+				parts = [value.x, value.y, value.z]
+			"vec4":
+				parts = [value.x, value.y, value.z, value.w]
+			_:
+				parts = Array(value) if entry[2] > 0 else [value]
+		var at := out.size()
+		out.resize(at + parts.size() * 4)
+		for i in parts.size():
+			if entry[1] == "int":
+				out.encode_s32(at + i * 4, parts[i])
+			else:
+				out.encode_float(at + i * 4, parts[i])
+	# Un tampon vide ou coupé au milieu d'un vecteur est refusé.
+	while out.is_empty() or out.size() % 16 != 0:
+		out.append(0)
+	return out
+
+
+## Les fonctions `names`, celles qu'elles appellent et celles que `main` appelle, dans l'ordre du texte.
+func _reached(code: String, names: Array[String], main: String) -> String:
+	var all := _functions(code)
+	for name in all:
+		if not name in names and _says(main, name + "\\("):
+			names.append(name)
+	var places: Array[Vector2i] = []
+	var i := 0
+	while i < names.size():
+		var place := _find(code, names[i])
+		i += 1
+		if place.x < 0:
+			faults.append("no function " + names[i - 1])
+			continue
+		places.append(place)
+		var body := code.substr(place.x, place.y - place.x)
+		for name in all:
+			if not name in names and _says(body, name + "\\("):
+				names.append(name)
+	places.sort()
+	var out := ""
+	for place in places:
+		out += code.substr(place.x, place.y - place.x) + "\n"
+	return out
+
+
+func _says(text: String, name: String) -> bool:
+	return RegEx.create_from_string("\\b%s" % name + ("" if name.ends_with("(") else "\\b")).search(text) != null
+
+
+func _grass_code(path: String, patch: String, ours: String) -> String:
 	faults.clear()
 	_seen.clear()
 	var common := FileAccess.get_file_as_string(patch).split("//# late")[0]
 	common = RegEx.create_from_string("(?m)^instance uniform .*$").sub(common, "", true)
-	return _make(path, common + FileAccess.get_file_as_string(ours) + "\n//# late\n", GRASS_TUNED)
+	# `//# vertex` : ce qui a besoin du reste du shader et que `vertex()` appelle.
+	var parts := FileAccess.get_file_as_string(ours).split("//# vertex")
+	var code := _make(path, common + parts[0] + "\n//# late\n", GRASS_TUNED)
+	if parts.size() < 2:
+		return code
+	var place := _find(code, "vertex")
+	return code.left(place.x) + parts[1] + "\n" + code.substr(place.x)
 
 
-func _make(path: String, ours: String, tuned: Array, settled: Array[String] = []) -> Shader:
+func _make(path: String, ours: String, tuned: Array, settled: Array[String] = []) -> String:
 	var code := _unfold(path)
 	for name in settled:
 		code = _settle(code, name)
@@ -128,8 +306,12 @@ func _make(path: String, ours: String, tuned: Array, settled: Array[String] = []
 		code = code.replace(read, READS[read])
 	for name in NOISES:
 		code = _reword(code, name)
+	return _insert(code, ours)
+
+
+func _shader(code: String) -> Shader:
 	var shader := Shader.new()
-	shader.code = _insert(code, ours)
+	shader.code = code
 	for fault in faults:
 		push_error("OPEN SHADER: " + fault)
 	return shader

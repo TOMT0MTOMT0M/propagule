@@ -117,7 +117,7 @@ Une mesure à la fois, au calme, par `dir-technique`. Un lot se mesure contre so
 |---|---|---|---|
 | Point de départ du monde ouvert, « ultra » : plaine, prairie, forêt (moyenne, 99e centile, pire image, avec témoin) | producteur, `dir-monde` | avant le premier lot d'herbe | **fait**, ci-dessous |
 | Place du parent de l'herbe réécrite chaque image (`8d2ac3f`) | `dir-jeu` (trouvé), `dir-monde` (corrigé) | plaine, « ultra » et « élevé » | **mesuré, 19 h 39 à 19 h 50 : gardé**, voir « Lots mesurés » |
-| Tri de l'herbe (spec 029) | `dir-monde` | plaine, forêt, toundra, « ultra » | à l'arrêt **fait** : −5,7, −24,0 et −12,0 ms ; en marche à faire après la correction des à-coups |
+| Tri de l'herbe (spec 029) | `dir-monde` | plaine, forêt, toundra, « ultra » | à l'arrêt **fait** : −5,7, −24,0 et −12,0 ms ; en marche, forêt **fait** : −22,3 ms, 99e centile −16,8 ; cumul avec l'ombre, trois lieux, deux réglages **fait** ; reste l'arrêt |
 | Ombre du feuillage | `dir-monde` | forêt à midi et à 14° | **livrée** (`ccbae507`) et mesurée : −10,5 ms à 14°, −4,2 ms à midi |
 | Temps de processeur sans voisin : `8d2ac3f`, scripts des trois lieux ; plaine et prairie à midi | `dir-technique` | après les images de `dir-creatures` | rangé (décision 314), voir le tableau de `dir-technique` |
 | Paquet 1 : ronde, toundra, plaine, forêt et banc des troupeaux | producteur | après « paquet 1 réuni » | **fait** : ronde PASS, pose −1,3 ms, image inchangée ; première ailée +60 ms, corrigée par `4439211` et mesurée |
@@ -182,6 +182,36 @@ Une mesure à la fois, au calme, par `dir-technique`. Un lot se mesure contre so
 - `floor-maps` et `floor` ont une image fausse : ils disent ce que l'étape suivante peut rendre **au mieux** en calculant une fois les valeurs de chaque touffe : 15,4 ms de plus en plaine, 11,3 en toundra, 7,1 en forêt. L'essentiel vient des cartes du sol lues au sommet (9,3, 8,1 et 4,8 ms), le reste des bruits.
 - Même à ce plafond, « ultra » reste loin des 16,7 ms : il faudra d'autres postes, dont l'ombre des bois (21 ms en forêt) et la prépasse.
 - Pas mesuré en marche : des à-coups à la pose sont en correction. Aucune erreur, aucun arrêt net.
+
+**Herbe triée et ombre du feuillage, cumul en marche** (`56c3551e`, version jouable, 330 m, soleil à 14°, 01/01 de 5 h 27 à 6 h 05 ; `h-*-course-*`, 24 passages, machine seule, tous propres). Moyenne et 99e centile, en ms par image.
+
+| Lieu | Réglage | Ni l'une ni l'autre | Ombre seule | **Les deux (le jeu)** | Cumul | Images/s |
+|---|---|---|---|---|---|---|
+| Forêt | « ultra » | 79,5 (90,6) | 70,8 (79,4) | **48,9 (63,5)** | **−30,6** | 12,6 → 20,4 |
+| Plaine | « ultra » | 63,2 (68,0) | 63,1 (67,8) | **55,3 (60,4)** | **−7,9** | 15,8 → 18,1 |
+| Toundra | « ultra » | 60,9 (65,1) | 61,0 (64,9) | **49,5 (53,4)** | **−11,4** | 16,4 → 20,2 |
+| Forêt | « élevé » | 42,5 (49,0) | 41,2 (47,0) | **30,5 (39,8)** | **−12,0** | 23,5 → 32,8 |
+| Plaine | « élevé » | 35,4 (40,0) | 35,2 (40,1) | **32,0 (36,5)** | **−3,4** | 28,2 → 31,3 |
+| Toundra | « élevé » | 38,4 (42,2) | 38,7 (42,4) | **33,0 (36,7)** | **−5,4** | 26,0 → 30,3 |
+
+- « Ni l'une ni l'autre » en « élevé », et « les deux » partout : un seul passage. Les témoins doublés s'accordent à 0,8 ms près.
+- L'ombre du feuillage ne gagne rien sans arbres, comme attendu.
+- « Élevé » passe le plancher de 30 images/s en moyenne, pas encore au 99e centile ; « ultra » reste dessous.
+- Le 99e centile en plaine et en toundra baisse avec le tri : les hausses relevées par `dir-monde` venaient des voisins.
+- À l'arrêt : reporté (ordre du producteur, l'entrée des bêtes d'abord).
+
+**Tri de l'herbe en marche** (spec 029, `6a793cbf`, forêt `44544,21000`, 330 m, « ultra », soleil à 14°, ombre du feuillage présente des deux côtés, 01/01 de 3 h 56 à 4 h 06 ; `tri-*`). Trois passages chacun, en alternance, machine seule, tous propres.
+
+| ms par image | Sans tri | **Avec tri** | Écart |
+|---|---|---|---|
+| Moyenne | 71,0 ; 71,6 ; 71,4 | **49,1 ; 48,8 ; 49,2** | **−22,3** |
+| 99e centile | 80,6 ; 80,5 ; 80,3 | **64,0 ; 63,1 ; 63,7** | **−16,8** |
+| Pire image | 156,8 ; 82,5 ; 82,2 | 65,8 ; 65,4 ; 180,4 | une image isolée de chaque côté |
+
+- Le gain tient sur tout le trajet, par tranche de 30 m : de 17 à 25 ms. Le palier vu par `dir-monde` (46 puis 70 ms) ne revient pas : c'étaient les voisins.
+- Les deux images isolées (156,8 ms sans tri à 100 m, 180,4 ms avec tri à 172 m) n'arrivent qu'une fois sur trois, à des endroits différents. Cause inconnue.
+- Aucun trou dans le sol, aucune tuile en retard. **Sous 25 images/s, le monde ouvert tourne au ralenti** : `open_world.gd` borne chaque pas à 1/25 s, pour la stabilité. Dans cette forêt, le corps avance à 3,7 m/s au lieu de 6,6 sans le tri, à 5,4 avec. Les deux jeux font donc le même chemin en autant d'images, pas dans le même temps ; le ralenti disparaît sous 40 ms par image.
+- **Pas couvert ici** : plaine et toundra en marche, « élevé ». L'image du tri s'écarte encore du témoin en plaine (`dir-monde`, en recherche) ; si la correction change le coût, à remesurer.
 
 **Ombre du feuillage, livrée** (`ccbae507`, forêt, « ultra », 01/01 de 00 h 50 à 01 h 06 ; `liv-*`). Un témoin `--leaf-shade=off` avant et après, tous les passages propres.
 

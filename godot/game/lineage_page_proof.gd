@@ -600,8 +600,10 @@ func _told_within(within: Control, count: int, what: String) -> Array[Button]:
 		for label: Label in _detail(button).get_parent().get_children():
 			var held := label.get_global_rect()
 			var room := "%.0f px left" % (glass.end.x - held.end.x)
-			_check("%s: « %s » is within its glass, %s" % [what, label.text, room],
-				glass.encloses(held) and glass.end.x - held.end.x >= 20.0)
+			_check(
+				"%s: « %s » is within its glass, %s" % [what, label.text, room],
+				glass.encloses(held) and glass.end.x - held.end.x >= 20.0
+			)
 			var tall := label.get_line_count() * label.get_line_height()
 			_check("%s: « %s » is whole" % [what, label.text], label.size.y >= tall - 8.0)
 	_check("%s: %d buttons with a detail" % [what, count], found.size() == count)
@@ -728,12 +730,20 @@ func _way_back() -> void:
 
 ## D'une autre version du monde : le corps et le lieu, pas les jours.
 func _old_lives() -> void:
-	for version: int in [1, 99]:
+	for version: int in [1, OpenWorld.SAVE_VERSION - 1]:
 		await _write(_life({"version": version}), GLEANER)
 		await _open("gleaner")
 		_says(["Ton premier corps", "Ton dernier corps", "Ton lieu : La Saumure"])
 		_check("version %d: no day made up" % version, not _reads("Tes jours"))
 		await _place_can_be_taken("version %d" % version)
+	# Plus récente que ce jeu : la page le dit, et ne propose pas de la laisser.
+	_lay_raw(OpenDoor.beside(GLEANER), 1, _life({"version": 99}))
+	await _open("gleaner")
+	_says([load("res://game/life_cards.gd").NEWER])
+	_check("newer: it cannot be left", not _reads(LEAVE) and not _reads("Tes jours"))
+	_check("newer: the way back is held", root.gui_get_focus_owner().text == "Retour")
+	_check("newer: alone, it is not tall", root.gui_get_focus_owner().size.y < 80.0)
+	await _escape_all()
 	# Avant le monde ouvert : une rive, puis une cellule.
 	_forget(GLEANER)
 	var shore := {"age": "shore", "seed": "5", "site": "red_pit", "day": 3, "body": _pack(_last)}

@@ -54,6 +54,14 @@ func _write(life: Dictionary, slot: String, clear := true) -> void:
 		_check("the trial life is written", false)
 
 
+## Un fichier juste, tel qu'un autre format ou une autre version du jeu l'écrirait.
+func _lay_raw(path: String, format: int, data: Dictionary) -> void:
+	var body := JSON.stringify(data)
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string("propagule %d %s\n%s" % [format, body.sha256_text(), body])
+	file.close()
+
+
 func _forget(slot: String) -> void:
 	for name: String in DirAccess.get_files_at("user://"):
 		if name.begins_with(slot.get_file()):

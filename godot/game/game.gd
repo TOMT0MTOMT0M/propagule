@@ -84,6 +84,8 @@ var _planet_missed := false
 var _world: World
 ## Le monde de la créature, `shore_stage.gd`.
 var _shore: Node
+## La lignée que le bouton « Ancienne rive » nomme ; vide s'il n'est pas montré.
+var _offered := []
 var _save: SaveFile
 ## Lignée de la partie ouverte ; vide pour une partie d'avant les trois lignées.
 var _lineage := ""
@@ -284,6 +286,10 @@ func _open_water() -> void:
 func _open_first_run() -> void:
 	var id: String = Lineages.ALL[0]["id"]
 	_open_slot(id)
+	if not _save.hold():
+		# Un autre jeu commence la même première vie : jouer ici l'effacerait.
+		_open_home()
+		return
 	FirstRun.remember(id)
 	_site = StringName(Sites.ALL[0]["id"])
 	print("GAME: first run, straight into the opening")
@@ -305,14 +311,7 @@ func _open_home() -> void:
 			add_child(_stage)
 			move_child(_stage, 0)
 	)
-	var saved := _latest(_lineage)
-	if saved.is_empty():
-		# La dernière lignée choisie n'a rien écrit : une autre attend peut-être.
-		for entry: Dictionary in Lineages.ALL:
-			saved = _latest(entry["id"])
-			if not saved.is_empty():
-				_open_slot(entry["id"])
-				break
+	var saved := _last_kept()
 	_shoot("00-menu", 2.5)
 	_show_home(saved)
 	_ui.layout_soon()
@@ -327,11 +326,15 @@ func _open_home() -> void:
 
 ## Le menu, avec où en est la lignée ouverte. `saved` : sa partie.
 func _show_home(saved: Dictionary) -> void:
+	_save.release()
 	# Une vie que rien ne peut rouvrir n'a pas la main : « Continuer » ne la rendrait pas.
-	var lost: bool = saved.get("age", "") == "spoiled"
+	var lost: bool = saved.get("age", "") in ["spoiled", "newer"]
 	_ui.home().offer(_describe(saved), OpenDoor.is_waiting(), _shore_words(), lost)
 	# Une perte de jeu s'annonce en rouge, comme une partie non gardée.
 	_ui.tell(_home_words(), not _older_words().is_empty())
+	if _ui.screen == &"home":
+		# Le bouton tenu a pu se cacher : sans cela, ni flèches ni manette n'en prendraient un autre.
+		_ui.home().open()
 	_ui.open(&"home")
 
 
@@ -388,12 +391,26 @@ func _open_last() -> void:
 	_open_slot(FirstRun.last())
 
 
+## Ce que « Continuer » reprendra. La dernière lignée choisie n'a peut-être rien écrit : on ouvre alors
+## la première qui a une partie.
+func _last_kept() -> Dictionary:
+	var saved := _latest(_lineage)
+	for entry: Dictionary in Lineages.ALL:
+		if not saved.is_empty():
+			break
+		saved = _latest(entry["id"])
+		if not saved.is_empty():
+			_open_slot(entry["id"])
+	return saved
+
+
 ## Où en est une lignée : sa vie dans le monde ouvert, sinon sa partie ; vide sans l'une ni l'autre.
-## Âge `busy` : un autre programme tient un de ses fichiers. Âge `spoiled` : sa vie ne se lit plus ;
+## Âge `busy` : un autre programme tient un de ses fichiers ; `newer` : elle vient d'une version plus
+## récente du jeu. Âge `spoiled` : sa vie ne se lit plus ;
 ## `before` est la partie qu'elle avait avant.
 func _latest(id: String) -> Dictionary:
 	if OpenDoor.is_busy(_slot_path(id)):
-		return {"age": "busy"}
+		return {"age": "newer" if OpenDoor.is_newer(_slot_path(id)) else "busy"}
 	var life := OpenDoor.life(_slot_path(id))
 	if not life.is_empty():
 		return life
@@ -414,6 +431,7 @@ func _ashore() -> Array:
 ## « Ancienne rive : La Filante » ; elle peut ne pas être la lignée de « Continuer ».
 func _shore_words() -> String:
 	var ashore := _ashore()
+	_offered = ashore.slice(0, 1)
 	if ashore.is_empty():
 		return ""
 	var title: String = Lineages.find(ashore[0]).get("name", "")
@@ -426,6 +444,8 @@ func _describe(saved: Dictionary) -> String:
 		return ""
 	if saved["age"] == "busy":
 		return LifeCards.BUSY_HERE
+	if saved["age"] == "newer":
+		return LifeCards.NEWER_TITLE
 	if saved["age"] == "spoiled":
 		return LifeCards.SPOILED
 	var words := "Sur la rive, jour %d" % int(str(saved.get("day", 1)))
@@ -447,6 +467,9 @@ func _go_open(resume: bool) -> void:
 	if _changing:
 		return
 	_changing = true
+	if OpenDoor.is_world_newer():
+		_ask(LifeCards.refused(&"newer"))
+		return
 	if resume and OpenDoor.is_world_busy():
 		_tell_busy(_go_open.bind(true))
 		return
@@ -475,11 +498,22 @@ func _go_new_world() -> void:
 ## La rive d'avant, pour la dernière lignée sortie de l'eau : sa partie de rive si elle en a une,
 ## sinon une rive neuve avec le corps qu'elle a composé. Sa vie du monde ouvert n'est pas touchée.
 func _go_old_shore() -> void:
-	var ashore := _ashore()
-	if _changing or ashore.is_empty():
+	if _changing or _offered.is_empty():
 		return
 	_changing = true
-	_open_slot(ashore[0])
+	_open_slot(_offered[0])
+	if not _save.hold():
+		# Un autre jeu vient de la prendre ; « Continuer » reste sur la dernière jouée.
+		_open_last()
+		_last_kept()
+		_tell_busy(_go_old_shore)
+		return
+	if _offered[0] not in _ashore():
+		# L'autre jeu l'a recommencée : elle n'est plus sur la rive.
+		_changing = false
+		_open_last()
+		_show_home(_last_kept())
+		return
 	FirstRun.remember(_lineage)
 	var saved := _save.read()
 	if saved.get("age", "") != "shore":
@@ -513,7 +547,7 @@ func _ask(card: ResultCard, ways := {}) -> void:
 				_ui.open(&"home")
 				ways[id].call()
 			else:
-				_show_home(_latest(_lineage))
+				_show_home(_last_kept())
 	)
 	_ui.present(card)
 	_link_buttons()
@@ -576,6 +610,18 @@ func _on_lineage(id: String, resume: bool) -> void:
 	if _changing:
 		return
 	_open_slot(id)
+	if OpenDoor.is_newer(_save.path):
+		# Rien ne la rouvre, et la recommencer l'écraserait : « Continuer » reste sur la dernière jouée.
+		_open_last()
+		_last_kept()
+		_ask(LifeCards.refused(&"newer"))
+		return
+	if not resume and not _save.hold():
+		# Un autre jeu la tient : on rechoisit, et « Continuer » reste sur la dernière jouée.
+		_open_last()
+		_last_kept()
+		_tell_busy(_start_new)
+		return
 	if resume:
 		FirstRun.remember(id)
 		_resume()
@@ -615,7 +661,10 @@ func _resume() -> void:
 	if _changing:
 		return
 	_changing = true
-	if OpenDoor.is_busy(_save.path):
+	if OpenDoor.is_newer(_save.path):
+		_ask(LifeCards.refused(&"newer"))
+		return
+	if OpenDoor.is_busy(_save.path) or not _save.hold():
 		_tell_busy(_resume)
 		return
 	if OpenDoor.is_spoiled(_save.path):
@@ -625,6 +674,11 @@ func _resume() -> void:
 		OpenDoor.step_through(get_tree(), _save.path)
 		return
 	var saved := _save.read()
+	if saved.is_empty():
+		# L'autre jeu la tenait sans avoir rien écrit : il n'y a rien à reprendre.
+		_changing = false
+		_show_home(_last_kept())
+		return
 	_temper = int(saved.get("temper", 1))
 	_lineage = str(saved.get("lineage", _lineage))
 	await _close_home()

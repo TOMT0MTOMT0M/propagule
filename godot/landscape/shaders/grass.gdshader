@@ -31,14 +31,26 @@ varying float rise; // hauteur au-dessus du pied
 void vertex() {
 	vec3 o = MODEL_MATRIX[3].xyz;
 	vec4 rnd = INSTANCE_CUSTOM;
-	vec2 uv = map_uv(o.xz);
+#ifdef GRASS_COOKED
+	// Le nœud ne porte que le coin de son quart de tuile ; la touffe vient de la liste triée (`grass_cook.gd`).
+	vec3 cook_foot = o;
+	mat3 turn;
+	bool cook_none = !cook_tuft(INSTANCE_ID, o, turn, rnd);
+	VERTEX = turn * (VERTEX - MODEL_MATRIX[3].xyz) + MODEL_MATRIX[3].xyz + (o - cook_foot);
+	// Pas de longueur un : le moteur laisse à la normale la taille de la touffe, et la suite la mélange telle quelle.
+	NORMAL = turn * NORMAL;
+#endif
 	float d = distance(focus.xz, o.xz) * (0.88 + 0.24 * rnd.y);
 	float size = smoothstep(reach.x, reach.y + 0.001, d) * (1.0 - smoothstep(reach.z, reach.w, d));
 	size *= mix(0.25, 1.0, smoothstep(clear * 0.5, clear * 1.6, distance(focus.xz, o.xz)));
-	vec4 a = vec4(0.0);
-	vec4 b = vec4(0.0);
-	float over = 0.0;
+#ifdef GRASS_COOKED
+	size = cook_none ? 0.0 : size;
+#endif
+	// Ce qui ne tient qu'à la touffe : part couverte, hauteur et pente du sol, vigueur.
 	float cover = 0.0;
+	float high = 0.0;
+	vec2 slope = vec2(0.0);
+	float vigor = 0.0;
 #ifdef OPEN_WORLD
 	// Écrits aussi pour une touffe écartée : sans cela le compilateur garde tout leur calcul dans le premier des
 	// deux appels de la passe de mouvement.
@@ -53,30 +65,38 @@ void vertex() {
 	open_soft = 0.0;
 	open_lawn = vec4(0.0);
 	open_spot = vec2(0.0);
-	// Hors de l'anneau de son lit, une touffe ne lit aucune carte.
-	if (size >= 0.02)
-#endif
-	{
-		a = textureLod(map_a, uv, 0.0);
-		b = textureLod(map_b, uv, 0.0);
-		over = a.x - river_level(o.z);
-#ifdef OPEN_WORLD
-		vec4 open_shore = open_wide_read(coast_map, o.xz);
+	OpenTuft tuft = OpenTuft(0.0, 0.0, vec2(0.0), 0.0, 0.0, 0.0, 0.0, 0.0, vec3(0.0));
+	// Hors de l'anneau de son lit, une touffe ne lit aucune carte. Le reste de son sort vient d'`open_tuft`
+	// (`open_grass.gdshaderinc`), que le noyau de calcul lit aussi : rien ne s'y ajoute ici.
+	if (size >= 0.02) {
+		vec4 open_a;
+		vec4 open_b;
+		vec4 open_shore;
 		open_spot = o.xz;
-		open_lawn = open_parched(open_wide_read(lawn_map, o.xz), open_shore, over);
-#endif
-		cover = meadow(a, b, o.z);
-		if (reed > 0.5) {
-			cover = smoothstep(-0.30, -0.05, over) * smoothstep(0.42, 0.12, over) * smoothstep(0.50, 0.62, b.w) * (1.0 - a.w);
-		}
-#ifdef OPEN_WORLD
-		cover = open_cover(cover, b, over, open_shore, reed);
-#else
-		// Clairières, pierres et gîte : la rive seule les pose.
-		cover *= 1.0 - texture(glades, uv).r;
-		cover *= 1.0 - textureLod(footprint, uv, 0.0).r;
-#endif
+		open_lawn = open_tuft_maps(o.xz, open_a, open_b, open_shore);
+		tuft = open_tuft(o.xz, rnd, open_a, open_b, open_shore, open_shade(o.xz));
+		cover = tuft.cover;
+		high = tuft.high;
+		slope = tuft.slope;
+		vigor = tuft.vigor;
 	}
+#else
+	vec2 uv = map_uv(o.xz);
+	vec4 a = textureLod(map_a, uv, 0.0);
+	vec4 b = textureLod(map_b, uv, 0.0);
+	high = a.x;
+	slope = b.xy;
+	vigor = 0.42 + 0.75 * max(a.y, 0.0) + 0.9 * (b.w - 0.4) + 0.35 * rnd.z;
+	cover = meadow(a, b, o.z);
+	if (reed > 0.5) {
+		float wet = a.x - river_level(o.z);
+		cover = smoothstep(-0.30, -0.05, wet) * smoothstep(0.42, 0.12, wet) * smoothstep(0.50, 0.62, b.w) * (1.0 - a.w);
+	}
+	// Clairières, pierres et gîte : la rive seule les pose.
+	cover *= 1.0 - texture(glades, uv).r;
+	cover *= 1.0 - textureLod(footprint, uv, 0.0).r;
+#endif
+	float over = high - river_level(o.z);
 	if (rnd.x > cover || size < 0.02) {
 		VERTEX = o - vec3(0.0, 500.0, 0.0);
 	} else {
@@ -84,17 +104,16 @@ void vertex() {
 #ifdef OPEN_WORLD
 		// Tout près, le maillage porte un brin arrondi (open_cover.gd). Il rejoint l'autre brin, au point près,
 		// avant la distance où l'on change de maillage : rien ne saute.
-		float open_far = distance(focus, vec3(o.x, a.x, o.z));
+		float open_far = distance(focus, vec3(o.x, high, o.z));
 		float open_fine = step(0.5, COLOR.g);
 		float open_flat = open_fine * smoothstep(near_grass.x, near_grass.y + 0.001, open_far);
 		local += mat3(MODEL_MATRIX) * CUSTOM0.xyz * (open_flat * size);
 #endif
-		float vigor = 0.42 + 0.75 * max(a.y, 0.0) + 0.9 * (b.w - 0.4) + 0.35 * rnd.z;
 		local.y *= mix(clamp(vigor, 0.28, 1.4), 1.0, reed) * tall_factor;
 #ifdef OPEN_WORLD
-		local.y *= mix(open_lawn.y, 1.25, reed);
+		local.y *= mix(tuft.tall, 1.25, reed);
 		// Un brin étiré reste une lame : de près, il s'élargit avec sa hauteur.
-		float open_tall = mix(clamp(vigor, 0.28, 1.4) * open_lawn.y, 1.25, reed) * tall_factor;
+		float open_tall = mix(clamp(vigor, 0.28, 1.4) * tuft.tall, 1.25, reed) * tall_factor;
 		local += mat3(MODEL_MATRIX) * vec3(UV2.x, 0.0, UV2.y) * ((sqrt(clamp(open_tall, 1.0, 2.25)) - 1.0) * (open_fine - open_flat) * size);
 #endif
 		float t = UV.y;
@@ -111,14 +130,14 @@ void vertex() {
 #ifdef OPEN_WORLD
 		// Un brin sur cinq en sort presque entier.
 		float open_out = step(0.8, fract(COLOR.r * 9.1 + rnd.w * 5.3));
-		local.y *= 1.0 - mix(0.82, 0.25, open_out) * puddle_at(o.xz, b.xy, over, 0.0) * (1.0 - reed);
+		local.y *= 1.0 - mix(0.82, 0.25, open_out) * puddle_at(o.xz, slope, over, 0.0) * (1.0 - reed);
 #else
-		local.y *= 1.0 - 0.82 * puddle_at(o.xz, b.xy, over, 0.0) * (1.0 - reed);
+		local.y *= 1.0 - 0.82 * puddle_at(o.xz, slope, over, 0.0) * (1.0 - reed);
 #endif
 #ifdef OPEN_WORLD
 		// Devant le corps et tout contre un œil bas, le brin est plus court. L'ombre reste entière.
 		if (near_grass.y > 0.0 && PROJECTION_MATRIX[3][3] < 0.5) {
-			local.y *= open_spare(vec3(o.x, a.x, o.z), focus, open_far, max(local.y, 0.0) / max(t, 0.05), fract(COLOR.r * 7.7 + rnd.y));
+			local.y *= open_spare(vec3(o.x, high, o.z), focus, open_far, max(local.y, 0.0) / max(t, 0.05), fract(COLOR.r * 7.7 + rnd.y));
 		}
 #endif
 		vec4 mark = trail_at(o.xz);
@@ -131,7 +150,7 @@ void vertex() {
 		local.xz += push * tall * 1.6;
 #ifdef OPEN_WORLD
 		open_soft = smoothstep(5.0, 30.0, open_far);
-		local.y *= open_bow(open_far * (0.88 + 0.24 * rnd.w), lens, 0.36 * vigor * open_lawn.y);
+		local.y *= open_bow(open_far * (0.88 + 0.24 * rnd.w), lens, 0.36 * vigor * tuft.tall);
 		tall = max(local.y, 0.0);
 		if (PROJECTION_MATRIX[3][3] < 0.5) {
 			float open_away = distance(CAMERA_POSITION_WORLD, VERTEX);
@@ -157,14 +176,21 @@ void vertex() {
 		float lean = crush * (1.05 + 0.35 * rnd.y);
 		local.xz += mark.ba * tall * sin(lean);
 		local.y = mix(local.y, local.y * cos(lean) + 0.012, step(0.001, crush));
-		VERTEX = vec3(o.x + local.x, a.x + local.y + dot(b.xy, local.xz) - 0.04, o.z + local.z);
-		vec3 ground_n = normalize(vec3(-b.x, 1.0, -b.y));
+		VERTEX = vec3(o.x + local.x, high + local.y + dot(slope, local.xz) - 0.04, o.z + local.z);
+		vec3 ground_n = normalize(vec3(-slope.x, 1.0, -slope.y));
 		NORMAL = normalize(mix(NORMAL, ground_n, 0.5));
+#ifdef OPEN_WORLD
+		// Une touffe partage sa teinte ; le brin n'y ajoute qu'un écart faible.
+		float dry = tuft.dry;
+		float clump = tuft.clump;
+		vec3 field = meadow_tint_burnt(dry, tuft.burnt);
+#else
 		float dry = meadow_dry(a, b, o.xz);
 		// Une touffe partage sa teinte ; le brin n'y ajoute qu'un écart faible.
 		float clump = tone_noise(o.xz * 1.9 + 11.0);
 		// Sécheresse et teinte du pré : une fois par sommet, pas trois (onze bruits de moins).
 		vec3 field = meadow_tint_dry(dry, o.xz);
+#endif
 		float tone = rnd.w;
 #ifdef OPEN_WORLD
 		// Au loin, un brin passe sous le pixel : il prend la moyenne de ses voisins, sinon le pré grouille.
@@ -192,9 +218,9 @@ void vertex() {
 		tint = mix(tint, vec3(0.145, 0.108, 0.062) * (0.7 + 0.6 * rnd.z), dead * 0.9);
 		soil = field * 0.8;
 #ifdef OPEN_WORLD
-		soil = open_foot(field, o.xz);
+		soil = mix(soil, tuft.foot, 0.6);
 #endif
-		snowy = max(snow_cover(o + vec3(local.x, a.x - o.y, local.z), 0.85), frost_at(o + vec3(local.x, 0.0, local.z), 0.86) * 0.8);
+		snowy = max(snow_cover(o + vec3(local.x, high - o.y, local.z), 0.85), frost_at(o + vec3(local.x, 0.0, local.z), 0.86) * 0.8);
 		up_blade = t;
 		rise = local.y;
 		world = VERTEX;
