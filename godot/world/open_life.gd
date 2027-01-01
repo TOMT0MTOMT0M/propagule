@@ -19,8 +19,10 @@ const Den := preload("res://shore/den.gd")
 const Fonts := preload("res://ui/fonts.gd")
 const HerdStance := preload("res://world/herd_stance.gd")
 const Mounds := preload("res://shore/shore_mounds.gd")
+const OpenBite := preload("res://world/open_bite.gd")
 const OpenDen := preload("res://world/open_den.gd")
 const OpenEvening := preload("res://world/open_evening.gd")
+const OpenFlesh := preload("res://world/open_flesh.gd")
 const OpenMark := preload("res://world/open_mark.gd")
 const OpenTable := preload("res://world/open_table.gd")
 const ShoreHud := preload("res://shore/shore_hud.gd")
@@ -196,6 +198,9 @@ var _goal := Vector2i.MAX
 var _den: OpenDen
 var _site := {}
 var _table: OpenTable
+## Manger une carcasse, et mordre ; nuls tant que la vie n'est pas ouverte.
+var _flesh: OpenFlesh
+var _bite: OpenBite
 var _layer := CanvasLayer.new()
 var _root := Control.new()
 var _hud: Stage.KeyHud
@@ -282,6 +287,8 @@ func open(world: Node3D, home: Vector2i, kept: String) -> void:
 	add_child(land)
 	_ambience = world._sound.ambience()
 	_table = OpenTable.new(self)
+	_flesh = OpenFlesh.new(self)
+	_bite = OpenBite.new(self)
 	_den = OpenDen.new(world.land, world._den)
 	add_child(_den)
 	_grow_forms()
@@ -332,6 +339,7 @@ func _body_told(build: Variant = null) -> Dictionary:
 ## Le corps vient d'être reposé ailleurs.
 func settle() -> void:
 	_settled_at = _time + SETTLING
+	_quiet_jaws()
 	# Ce qui entourait l'ancienne place ne sert plus : on cherche dès l'image suivante.
 	_wanted = PackedInt32Array()
 	_since_look = INF
@@ -343,6 +351,8 @@ func wear(fresh: Creature) -> void:
 	if _sim == null:
 		return
 	_table.stop()
+	# Sur l'ancien corps, encore là jusqu'à la fin de l'image.
+	_quiet_jaws()
 	player = fresh
 	_place = _body_told()
 	# L'allure est à la partie, pas au corps : les bêtes ont gardé la leur.
@@ -351,6 +361,10 @@ func wear(fresh: Creature) -> void:
 	var source: RefCounted = _world.land.ground.source
 	_sim.call("open", source, _world.country, _place, _sim.call("save"))
 	_table = OpenTable.new(self)
+	if _flesh != null:
+		_flesh.wear()
+	if _bite != null:
+		_bite.wear()
 	settle()
 	# La règle relue ne connaît plus les plantes déjà dessinées.
 	for square: int in _squares:
@@ -426,14 +440,82 @@ func drive(delta: float) -> void:
 	if now["over"] or (is_lying() and acting()):
 		player.wish = Vector2.ZERO
 		player.wish_speed = 0.0
-		_table.stop()
+		leave_meal()
 		return
 	# Dans l'eau, la touche plonge : elle ne ralentit pas.
 	var wet := player.motor.swimming or player.motor.under
 	if Input.is_action_pressed("creature_crouch") and not wet:
 		player.wish_speed = minf(player.wish_speed, player.motor.walk_speed * LOW_PACE)
 	player.wish_speed *= float(now.get("pace", 1.0))
-	_table.drive(delta, acting(), player.wish)
+	# La bouche peut retenir le corps : la poussée se lit avant elle.
+	var push := player.wish
+	if _bite != null:
+		_bite.drive()
+	_table.drive(delta, acting(), push)
+	if _flesh != null:
+		_flesh.drive(acting(), push)
+
+
+## La mâchoire mord : le corps se jette, le temps de sa pose. Juste avant qu'il avance, puis juste
+## après : la règle ne lit que sa vraie place.
+func lunge(delta: float) -> void:
+	if _bite != null:
+		_bite.jaws.follow(delta)
+
+
+func unlunge() -> void:
+	if _bite != null:
+		_bite.jaws.show()
+
+
+## Le coup de dents, senti dans la caméra : elle vient d'être posée.
+func jolt(camera: Camera3D, delta: float) -> void:
+	if _bite != null:
+		_bite.jolt(camera, delta)
+
+
+## Après les bêtes : leurs plaies, ce que la gueule du joueur tient, et l'invite « Mordre ».
+func dine(delta: float) -> void:
+	if _flesh != null:
+		_flesh.dine(delta)
+	if _bite != null:
+		_bite.teach()
+
+
+func is_biting() -> bool:
+	return _bite != null and _bite.is_biting()
+
+
+## La gueule mord, ou elle est à une carcasse : `open_table.gd` se retire.
+func has_jaws_taken() -> bool:
+	return is_biting() or (_flesh != null and (_flesh.is_on() or _flesh.is_offered()))
+
+
+## Plante, eau ou chair : la bouche s'arrête.
+func leave_meal() -> void:
+	_table.stop()
+	if _flesh != null:
+		_flesh.drop()
+
+
+## Mort, voyage, corps changé : rien de ce que la gueule faisait ne s'entend ni ne se voit après.
+func _quiet_jaws() -> void:
+	if _flesh != null:
+		_flesh.drop()
+		_flesh.hush()
+	if _bite != null:
+		_bite.forget()
+
+
+## Ce que les bêtes font peser, pour le son (`open_world_sound.gd`, `danger`) : 0 rien, 0,5 une
+## menace, 1 une charge ou une chasse.
+func danger() -> float:
+	var safe: bool = now.get("over", false) or now.get("sheltered", false)
+	if _sim == null or safe or is_resting():
+		return 0.0
+	if chased:
+		return 1.0
+	return 0.5 if threatened else 0.0
 
 
 ## Une image, après le corps.
@@ -481,7 +563,8 @@ static func tell_herds(sim: RefCounted, state: Dictionary) -> void:
 func recentre() -> void:
 	if _sim == null:
 		return
-	_table.stop()
+	# Le but de la descente est un point de l'écran, donné une fois : il serait décalé.
+	leave_meal()
 	_den.recentre()
 	_want(_wanted)
 	# Une plante garde sa place dans le monde, donc sa hauteur : seul le repère a glissé.
@@ -565,12 +648,16 @@ func _hear(event: Dictionary) -> void:
 	happened.emit(event)
 	match kind:
 		0:
-			_table.ate()
+			# La chair a ses propres bruits.
+			if event.get("detail", -1) != OpenFlesh.FLESH:
+				_table.ate()
 			_done(EAT)
 		1:
 			_table.drank()
 			_done(DRINK)
 		5:
+			if _flesh != null:
+				_flesh.drop()
 			_hud.hurt()
 			player.cry("pain")
 		6:
@@ -702,6 +789,9 @@ func offered() -> int:
 		return REST
 	if target == REST and now.get("camping_offered", false) and _time < _halt_at:
 		return 0
+	# Une carcasse où la tête n'a pas de place, ou qui tombe encore : rien à proposer.
+	if target == 1 and _flesh != null and _flesh.is_offered() and not _flesh.is_ready():
+		return 0
 	return target
 
 
@@ -747,6 +837,7 @@ func _cause(cause: int, by: int) -> String:
 func _die(cause: int, by: int) -> void:
 	player.cry("pain")
 	_table.stop()
+	_quiet_jaws()
 	_queue.clear()
 	_told_until = 0.0
 	_lead = &""

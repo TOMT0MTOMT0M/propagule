@@ -733,12 +733,15 @@ func _process(delta: float) -> void:
 	_herds.step_aside(step)
 	_moves.meet_ground(step)
 	player.set_night(_light.night)
+	_life.lunge(step)
 	player.advance(step)
+	_life.unlunge()
 	if _trunks != null:
 		_trunks.rest()
 	if _debug != null:
 		_debug.tools.hasten(step)
 	_life.follow(step)
+	_sound.danger(_life.danger())
 	_moves.follow(step)
 	_heed_weather(step)
 	_light.day = _life.now.get("day", 1)
@@ -746,6 +749,7 @@ func _process(delta: float) -> void:
 		_light.country.follow(Vector2(place_mm()) / 1000.0, step)
 	_light.apply(_life.hour())
 	_camera.follow(step, player, _life.is_denned(), false, _pilot != null, _time, 0.0)
+	_life.jolt(land.walker.camera, step)
 	_look_under(step)
 	_blow(player.motor.forward() * player.motor.speed, delta)
 	if land.woods != null:
@@ -754,6 +758,7 @@ func _process(delta: float) -> void:
 			land.woods.understory.clear_view(player, step)
 	_herds.night = _light.night
 	_herds.follow(step)
+	_life.dine(step)
 	OpenNight.hurry(self, step)
 	if _stir != null:
 		_stir.daylight = 1.0 - _light.night

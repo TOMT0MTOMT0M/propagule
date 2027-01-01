@@ -91,10 +91,7 @@ func open(hero: Creature) -> void:
 	if hero.plan.neck.size() > 1:
 		for i in hero.plan.neck:
 			_neck += hero.plan.bones[i].length()
-	_crowned = (
-		hero.plan.neck.is_empty()
-		and Array(hero.plan.carried).any(func(i: int) -> bool: return hero.plan.bones[i].petal)
-	)
+	_crowned = hero.is_crowned()
 	var mouth := hero._skin.mouth_shape()
 	var slit := maxf(mouth.z * sqrt(1.0 + mouth.w * mouth.w), 0.001)
 	var turn := 2.0 * asin(minf(WIDE * hero.plan.hip_height * 0.5 / slit, 1.0))
@@ -220,10 +217,7 @@ func _shift(off: Vector2) -> void:
 
 ## On ne mord pas en mâchant.
 func _hush() -> void:
-	if _hero._feeding != null:
-		_hero._feeding = null
-		_hero._skin.gulp(0.0, 0.0)
-		_hero.rig.mouth_brace = false
+	_hero.hush_feeding()
 
 
 func _inward(at: Vector3) -> Vector3:

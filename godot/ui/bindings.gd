@@ -37,9 +37,7 @@ const GROUPS := {
 ## Gestes que le menu « Touches » ne propose pas : le monde ouvert n'écoute pas encore « Crier ».
 ## L'action, sa touche et le réglage déjà enregistré restent, et l'ancienne rive l'entend. À vider
 ## avec le lot S6 de `docs/specs/041-se-montrer.md`, où le geste devient « Se montrer ».
-## « Mordre » non plus n'est pas encore écouté : retirer `"creature_bite"` avec le lot C de
-## `docs/specs/054-la-carcasse-entamee.md`, le jour où `open_life.gd` lit la touche.
-const UNOFFERED: Array[String] = ["creature_call", "creature_bite"]
+const UNOFFERED: Array[String] = ["creature_call"]
 ## Gestes ajoutés après coup : si le joueur a déjà donné leur touche d'origine à un autre, la sienne
 ## reste, et le geste neuf prend la première libre de ces listes.
 const LATE: Array[String] = ["creature_bite"]
