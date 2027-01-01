@@ -244,7 +244,7 @@ static func plan(emotion: String, size_scale: float, rng: RandomNumberGenerator)
 	var at := 0.02
 	var drift := 1.0
 	for s in count:
-		var length: float = gesture.length * size_scale * rng.randf_range(0.75, 1.3)
+		var length := float(gesture.length) * size_scale * rng.randf_range(0.75, 1.3)
 		var pitch := PackedFloat32Array()
 		for v: float in gesture.pitch:
 			pitch.append(v * drift * rng.randf_range(0.9, 1.1))
@@ -259,7 +259,7 @@ static func plan(emotion: String, size_scale: float, rng: RandomNumberGenerator)
 		out.append(
 			{"at": at, "length": length, "pitch": pitch, "open": open, "amp": amp, "level": level}
 		)
-		at += length + gesture.gap * size_scale * rng.randf_range(0.6, 1.7)
+		at += length + float(gesture.gap) * size_scale * rng.randf_range(0.6, 1.7)
 		drift *= float(gesture.step) * rng.randf_range(0.96, 1.04)
 	return out
 
@@ -270,7 +270,7 @@ static func scored(
 	score: Array, syllables: Array, size_scale: float, rng: RandomNumberGenerator
 ) -> Array:
 	var last: Dictionary = syllables[-1]
-	var stretch := clampf(sqrt((last.at + last.length) / 1.2), 0.75, 1.25)
+	var stretch := clampf(sqrt((float(last.at) + float(last.length)) / 1.2), 0.75, 1.25)
 	stretch *= clampf(sqrt(size_scale), 0.85, 1.15)
 	var out := []
 	for i in score.size():
@@ -281,7 +281,7 @@ static func scored(
 			var x := p / 4.0
 			var felt := lerpf(1.0, sample(mood.pitch, x), 0.5)
 			pitch.append(felt * lerpf(note[3], note[4], x) * rng.randf_range(0.95, 1.05))
-		var at: float = note[0] * stretch * rng.randf_range(0.96, 1.04)
+		var at := float(note[0]) * stretch * rng.randf_range(0.96, 1.04)
 		(
 			out
 			. append(
@@ -329,8 +329,8 @@ static func _sung(gesture: Dictionary) -> Array:
 	var out := []
 	var at := 0.02
 	for note: Array in gesture.notes:
-		var ratio := pow(2.0, note[0] / 12.0)
-		var length: float = note[1] * 0.92
+		var ratio := pow(2.0, float(note[0]) / 12.0)
+		var length := float(note[1]) * 0.92
 		(
 			out
 			. append(
@@ -344,21 +344,23 @@ static func _sung(gesture: Dictionary) -> Array:
 				}
 			)
 		)
-		at += note[1]
+		at += float(note[1])
 	return out
 
 
 ## Le geste teinté par l'état (faim, froid, peur, fatigue) : souffle, rugosité, niveau.
 static func colored(emotion: String, body: RefCounted) -> Dictionary:
 	var gesture: Dictionary = of(emotion).duplicate()
-	gesture.breath = (
-		float(gesture.breath) + 0.3 * body.cold + 0.1 * body.fear + 0.14 * body.fatigue
-	)
-	gesture.rough = float(gesture.rough) + 0.45 * body.fear
-	gesture.level = float(gesture.level) * (1.0 - 0.32 * body.fatigue) * (1.0 - 0.1 * body.hunger)
-	if body.fear > 0.0 and float(gesture.pulse) == 0.0 and not gesture.has("notes"):
+	var hunger: float = body.hunger
+	var cold: float = body.cold
+	var fear: float = body.fear
+	var fatigue: float = body.fatigue
+	gesture.breath = float(gesture.breath) + 0.3 * cold + 0.1 * fear + 0.14 * fatigue
+	gesture.rough = float(gesture.rough) + 0.45 * fear
+	gesture.level = float(gesture.level) * (1.0 - 0.32 * fatigue) * (1.0 - 0.1 * hunger)
+	if fear > 0.0 and float(gesture.pulse) == 0.0 and not gesture.has("notes"):
 		gesture.pulse_hz = 70.0
-		gesture.pulse = 0.4 * body.fear
+		gesture.pulse = 0.4 * fear
 	return gesture
 
 
@@ -366,40 +368,46 @@ static func colored(emotion: String, body: RefCounted) -> Dictionary:
 static func shape(syllables: Array, emotion: String, body: RefCounted) -> Array:
 	if of(emotion).has("notes"):
 		return syllables
-	var stretch: float = (
-		body.tempo
-		* (1.0 - 0.38 * body.cold)
-		* (1.0 - 0.15 * body.fear)
-		* (1.0 + 0.45 * body.fatigue)
-		* (1.0 + 0.2 * body.hunger)
+	var tempo: float = body.tempo
+	var accent: PackedFloat32Array = body.accent
+	var hunger: float = body.hunger
+	var cold: float = body.cold
+	var fear: float = body.fear
+	var fatigue: float = body.fatigue
+	var stretch := (
+		tempo
+		* (1.0 - 0.38 * cold)
+		* (1.0 - 0.15 * fear)
+		* (1.0 + 0.45 * fatigue)
+		* (1.0 + 0.2 * hunger)
 	)
-	var pause: float = (
-		body.tempo * (1.0 + 0.3 * body.cold) * (1.0 - 0.45 * body.fear) * (1.0 + 0.8 * body.fatigue)
-	)
+	var pause := tempo * (1.0 + 0.3 * cold) * (1.0 - 0.45 * fear) * (1.0 + 0.8 * fatigue)
 	var out := []
 	var at := 0.02
 	var before := 0.0
 	for i in syllables.size():
 		var syllable: Dictionary = syllables[i]
+		var from: float = syllable.at
+		var length: float = syllable.length
 		if i > 0:
-			at += maxf(syllable.at - before, 0.02) * pause
-		before = syllable.at + syllable.length
+			at += maxf(from - before, 0.02) * pause
+		before = from + length
 		var pitch: PackedFloat32Array = syllable.pitch.duplicate()
 		for p in pitch.size():
 			var x := float(p) / maxi(pitch.size() - 1, 1)
-			if body.accent.size() > 1 and emotion != "chosen":
-				pitch[p] *= sample(body.accent, x)
-			pitch[p] *= (1.0 + 0.3 * body.fear) * (1.0 - 0.2 * body.fatigue)
-			pitch[p] *= 1.0 - 0.14 * body.fatigue * x
-			pitch[p] *= 1.0 + body.hunger * (0.1 - 0.26 * x)
+			if accent.size() > 1 and emotion != "chosen":
+				pitch[p] *= sample(accent, x)
+			pitch[p] *= (1.0 + 0.3 * fear) * (1.0 - 0.2 * fatigue)
+			pitch[p] *= 1.0 - 0.14 * fatigue * x
+			pitch[p] *= 1.0 + hunger * (0.1 - 0.26 * x)
 		var open: PackedFloat32Array = syllable.open.duplicate()
 		for p in open.size():
-			open[p] *= 1.0 - 0.35 * body.fatigue
+			open[p] *= 1.0 - 0.35 * fatigue
 		var shaped := syllable.duplicate()
 		shaped.at = at
-		shaped.length = syllable.length * stretch
+		shaped.length = length * stretch
 		shaped.pitch = pitch
 		shaped.open = open
 		out.append(shaped)
-		at += shaped.length
+		at += length * stretch
 	return out

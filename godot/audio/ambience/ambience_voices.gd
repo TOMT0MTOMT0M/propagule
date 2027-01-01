@@ -251,8 +251,8 @@ func _heart(variant: int, random_seed: int) -> AudioStreamWAV:
 	var c := Canvas.new(1.4, 22050, random_seed)
 	for hit: Array in [[0.02, 1.0], [0.24, 0.55]]:
 		c.noise(hit[0], 0.6, 95.0 + 6.0 * variant, _pluck(0.012, 0.09, hit[1]), 0.55)
-		c.noise(hit[0], 0.3, 260.0, _pluck(0.004, 0.035, 0.4 * hit[1]), 0.3)
-		c.grind(hit[0], 0.12, 70.0, 0.15 * hit[1], Cell._membrane(150.0))
+		c.noise(hit[0], 0.3, 260.0, _pluck(0.004, 0.035, 0.4 * float(hit[1])), 0.3)
+		c.grind(hit[0], 0.12, 70.0, 0.15 * float(hit[1]), Cell._membrane(150.0))
 	return c.to_stream(false, 0.8, 1.8)
 
 
@@ -427,7 +427,7 @@ func _herbe(_variant: int, random_seed: int) -> AudioStreamWAV:
 		var tone := c.wander(0.4, 0.035, 1900.0, 3300.0)
 		var swell := func(t: float) -> float:
 			var shape := pow(smoothstep(0.0, rise, t), 2.0) * (1.0 - smoothstep(rise, 0.36, t))
-			return 0.55 * shape * crumple.call(t)
+			return 0.55 * shape * float(crumple.call(t))
 		c.noise(0.004, 0.37, tone, swell, 0.7, true, side)
 	var at := c.rng.randf_range(0.07, 0.11)
 	for i in c.rng.randi_range(1, 2):
@@ -669,10 +669,10 @@ func _first_breath(variant: int, random_seed: int) -> AudioStreamWAV:
 	var rasp := c.wander(1.1, 0.09, 38.0, 95.0)
 	# L'air accroche : le souffle n'est jamais lisse.
 	var catch := c.wander(1.1, 0.07, 0.3, 1.0)
-	var hoarse := func(t: float) -> float: return 0.85 * pull.call(t) * catch.call(t)
+	var hoarse := func(t: float) -> float: return 0.85 * float(pull.call(t)) * float(catch.call(t))
 	c.grind(0.06, 1.1, rasp, hoarse, modes, 0.0, 0.8)
 	var open := func(t: float) -> float: return 500.0 + 800.0 * t
-	var air := func(t: float) -> float: return 0.3 * pull.call(t) * catch.call(t)
+	var air := func(t: float) -> float: return 0.3 * float(pull.call(t)) * float(catch.call(t))
 	c.noise(0.06, 1.1, open, air, 0.3)
 	# L'humide : des bulles minuscules dans la gorge, au début surtout.
 	for i in c.rng.randi_range(14, 22):
@@ -701,8 +701,8 @@ func _gust(_variant: int, random_seed: int) -> AudioStreamWAV:
 		return pow(sin(PI * pow(clampf(t / length, 0.0, 1.0), log(0.5) / log(crest))), 2.0)
 	var body := c.wander(length, 0.4, 0.7, 1.2)
 	for side: float in [-0.7, 0.7]:
-		var level := func(t: float) -> float: return push.call(t) * body.call(t)
-		var tone := func(t: float) -> float: return 110.0 + 420.0 * push.call(t)
+		var level := func(t: float) -> float: return float(push.call(t)) * float(body.call(t))
+		var tone := func(t: float) -> float: return 110.0 + 420.0 * float(push.call(t))
 		c.noise(0.0, length, tone, level, 0.3, false, side)
 	var whistle := c.wander(length, 0.3, 420.0, 800.0)
 	var thin := func(t: float) -> float: return 0.14 * pow(push.call(t), 2.0)
@@ -737,7 +737,7 @@ func _meteor(variant: int, random_seed: int) -> AudioStreamWAV:
 	for side: float in [-0.6, 0.6]:
 		var air := c.wander(3.5, 0.12, 0.6, 1.0)
 		var breath := func(t: float) -> float:
-			return METEOR_AIR * (1.0 - exp(-t / 0.05)) * exp(-t / 0.55) * air.call(t)
+			return METEOR_AIR * (1.0 - exp(-t / 0.05)) * exp(-t / 0.55) * float(air.call(t))
 		c.noise(0.015, 3.5, hz * (1.21 if side < 0.0 else 0.79), breath, 0.75, true, side)
 	return c.to_stream(false, 0.4, 1.0, 0.0)
 
@@ -858,7 +858,7 @@ func _cendre(_variant: int, random_seed: int) -> AudioStreamWAV:
 	var settle := func(t: float) -> float: return 350.0 + from * exp(-t * 7.0)
 	var puff := c.wander(0.5, 0.05, 0.6, 1.0)
 	var cloud := func(t: float) -> float:
-		return 0.45 * puff.call(t) * (1.0 - exp(-t / 0.03)) * exp(-t / 0.11)
+		return 0.45 * float(puff.call(t)) * (1.0 - exp(-t / 0.03)) * exp(-t / 0.11)
 	c.noise(0.01, 0.5, settle, cloud, 0.1)
 	for i in c.rng.randi_range(20, 35):
 		var at := c.rng.randf_range(0.02, 0.35)
@@ -913,14 +913,18 @@ func _chew_tendre(_variant: int, random_seed: int) -> AudioStreamWAV:
 	var c := Canvas.new(0.36, 32000, random_seed)
 	for bite: Array in [[0.006, 1.0], [c.rng.randf_range(0.13, 0.18), 0.45]]:
 		c.noise(
-			bite[0], 0.11, c.wander(0.11, 0.025, 500.0, 1300.0), _arc(0.11, 0.35 * bite[1]), 0.4
+			bite[0],
+			0.11,
+			c.wander(0.11, 0.025, 500.0, 1300.0),
+			_arc(0.11, 0.35 * float(bite[1])),
+			0.4
 		)
 		for i in c.rng.randi_range(9, 16):
-			var at: float = bite[0] + c.rng.randf() * 0.08
-			var level: float = 0.3 * pow(c.rng.randf(), 2.0) * bite[1]
+			var at := float(bite[0]) + c.rng.randf() * 0.08
+			var level := 0.3 * pow(c.rng.randf(), 2.0) * float(bite[1])
 			_tick(c, at, c.rng.randf_range(900.0, 3200.0), 0.0016, level)
-		var at: float = bite[0] + c.rng.randf_range(0.02, 0.07)
-		Cell._drop(c, at, c.rng.randf_range(500.0, 1100.0), 0.1 * bite[1], 0.0)
+		var at := float(bite[0]) + c.rng.randf_range(0.02, 0.07)
+		Cell._drop(c, at, c.rng.randf_range(500.0, 1100.0), 0.1 * float(bite[1]), 0.0)
 	_soften(c, 3200.0)
 	_lift(c, 75.0)
 	return c.to_stream(false, 0.48, 1.2, 0.0)
@@ -962,10 +966,10 @@ func _lie_down(_variant: int, random_seed: int) -> AudioStreamWAV:
 	var second := c.rng.randf_range(0.26, 0.38)
 	for hit: Array in [[0.006, 0.7], [second, 1.0]]:
 		var give := c.wander(0.5, 0.03, 0.5, 1.0)
-		var weight := _pluck(0.03, 0.08, 0.7 * hit[1])
-		var press := func(t: float) -> float: return weight.call(t) * give.call(t)
+		var weight := _pluck(0.03, 0.08, 0.7 * float(hit[1]))
+		var press := func(t: float) -> float: return float(weight.call(t)) * float(give.call(t))
 		c.noise(hit[0], 0.5, c.rng.randf_range(300.0, 400.0), press, 0.0)
-		var skin := _pluck(0.02, 0.05, 0.9 * hit[1])
+		var skin := _pluck(0.02, 0.05, 0.9 * float(hit[1]))
 		c.noise(hit[0], 0.3, c.rng.randf_range(420.0, 620.0), skin, 0.1, true)
 	for i in 70:
 		var at := clampf(c.rng.randfn(second, 0.14), 0.01, 0.75)
@@ -1041,7 +1045,7 @@ func _brush(_variant: int, random_seed: int) -> AudioStreamWAV:
 		var level := func(t: float) -> float:
 			var x := t / length
 			var share := 1.0 - x if half == 0 else x
-			return 0.5 * pow(maxf(sin(PI * x), 0.0), 1.5) * grain.call(t) * (0.3 + share)
+			return 0.5 * pow(maxf(sin(PI * x), 0.0), 1.5) * float(grain.call(t)) * (0.3 + share)
 		c.noise(0.006, length, tone, level, 0.6, true, pan)
 	var leaf := c.rng.randf_range(1300.0, 1700.0)
 	var modes := [[leaf, 0.002, 0.6], [leaf * 2.14, 0.001, 0.4]]
@@ -1108,7 +1112,7 @@ func _bite_tendre(variant: int, random_seed: int) -> AudioStreamWAV:
 	var tone := c.rng.randf_range(600.0, 850.0)
 	var grain := c.wander(length, 0.014, 0.1, 1.0)
 	var pull := func(t: float) -> float:
-		return 0.45 * grain.call(t) * smoothstep(0.0, length * 0.8, t)
+		return 0.45 * float(grain.call(t)) * smoothstep(0.0, length * 0.8, t)
 	var rise := func(t: float) -> float: return tone + 800.0 * t / length
 	c.noise(0.008, length, rise, pull, 0.5, true)
 	for i in c.rng.randi_range(10, 18):
@@ -1166,12 +1170,12 @@ func _bite_chair(variant: int, random_seed: int) -> AudioStreamWAV:
 ## L'air dans une gorge : deux résonances qui glissent, jamais un chuintement plat.
 static func _breathe(c: Canvas, length: float, from: float, to: float, envelope: Callable) -> void:
 	var catch := c.wander(length, 0.09, 0.65, 1.0)
-	var level := func(t: float) -> float: return envelope.call(t) * catch.call(t)
+	var level := func(t: float) -> float: return float(envelope.call(t)) * float(catch.call(t))
 	var jig := c.wander(length, 0.14, 0.92, 1.08)
-	var low := func(t: float) -> float: return lerpf(from, to, t / length) * jig.call(t)
-	var high := func(t: float) -> float: return 2.3 * low.call(t)
-	var soft := func(t: float) -> float: return 0.3 * level.call(t)
-	var chest := func(t: float) -> float: return 0.45 * level.call(t)
+	var low := func(t: float) -> float: return lerpf(from, to, t / length) * float(jig.call(t))
+	var high := func(t: float) -> float: return 2.3 * float(low.call(t))
+	var soft := func(t: float) -> float: return 0.3 * float(level.call(t))
+	var chest := func(t: float) -> float: return 0.45 * float(level.call(t))
 	c.noise(0.0, length, low, level, 0.6, true)
 	c.noise(0.0, length, high, soft, 0.65, true)
 	c.noise(0.0, length, 240.0, chest, 0.25)
@@ -1241,7 +1245,11 @@ func _fly_by(_variant: int, random_seed: int) -> AudioStreamWAV:
 	var middle := c.rng.randf_range(0.5, 0.68)
 	var waver := c.wander(1.2, 0.08, 0.95, 1.05)
 	var pitch := func(t: float) -> float:
-		return wing * waver.call(t) * (1.12 - 0.24 * smoothstep(middle - 0.18, middle + 0.18, t))
+		return (
+			wing
+			* float(waver.call(t))
+			* (1.12 - 0.24 * smoothstep(middle - 0.18, middle + 0.18, t))
+		)
 	var swell := func(t: float) -> float:
 		var away := (t - middle) / 0.2
 		return smoothstep(0.0, 0.1, t) * (1.0 - smoothstep(1.0, 1.2, t)) / (1.0 + away * away)
@@ -1312,7 +1320,7 @@ func _life_rustle(variant: int, random_seed: int) -> AudioStreamWAV:
 		var weight := c.rng.randf_range(0.5, 1.0)
 		var grain := c.wander(length, 0.012, 0.0, 1.0)
 		var level := func(t: float) -> float:
-			return 0.35 * weight * pow(maxf(sin(PI * t / length), 0.0), 1.2) * grain.call(t)
+			return 0.35 * weight * pow(maxf(sin(PI * t / length), 0.0), 1.2) * float(grain.call(t))
 		c.noise(at, length, tone * c.rng.randf_range(0.8, 1.25), level, 0.5, true)
 		for k in c.rng.randi_range(5, 12):
 			var when := at + c.rng.randf() * length
@@ -1336,7 +1344,7 @@ func _life_plop(variant: int, random_seed: int) -> AudioStreamWAV:
 		var hz := low * c.rng.randf_range(1.5, 2.8)
 		Cell._drop(c, when, hz, c.rng.randf_range(0.08, 0.2), c.rng.randf_range(-0.3, 0.3))
 	var ripple := c.wander(0.5, 0.05, 0.2, 1.0)
-	var wash := func(t: float) -> float: return 0.1 * ripple.call(t) * exp(-t / 0.16)
+	var wash := func(t: float) -> float: return 0.1 * float(ripple.call(t)) * exp(-t / 0.16)
 	c.noise(0.04, 0.55, c.wander(0.55, 0.07, 450.0, 900.0), wash, 0.5, true)
 	_soften(c, 3200.0)
 	_lift(c, 90.0)
@@ -1386,7 +1394,7 @@ func _wake_land(variant: int, random_seed: int) -> AudioStreamWAV:
 	c.noise(0.012, 0.2, slap, _pluck(0.008, 0.04, 0.45), 0.5, true)
 	Cell._drop(c, 0.03, [260.0, 320.0, 215.0][variant % 3], 0.4, 0.0)
 	var at := 0.16
-	for i in [4, 3, 5][variant % 3]:
+	for i: int in [4, 3, 5][variant % 3]:
 		at += c.rng.randf_range(0.07, 0.16) * (1.0 + 0.3 * i)
 		var hz := c.rng.randf_range(700.0, 1700.0)
 		Cell._drop(c, at, hz, 0.25 * pow(0.7, i), c.rng.randf_range(-0.4, 0.4))

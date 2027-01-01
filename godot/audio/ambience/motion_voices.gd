@@ -41,7 +41,7 @@ func _unearth(variant: int, random_seed: int) -> AudioStreamWAV:
 	var pull := length * 0.45
 	var grain := c.wander(pull, 0.015, 0.1, 1.0)
 	var strain := func(t: float) -> float:
-		return 0.4 * grain.call(t) * smoothstep(0.0, pull * 0.7, t)
+		return 0.4 * float(grain.call(t)) * smoothstep(0.0, pull * 0.7, t)
 	c.noise(0.004, pull, c.wander(pull, 0.03, 420.0, 950.0), strain, 0.55, true)
 	for i in roots:
 		var at := 0.006 + pull * sqrt(c.rng.randf())
@@ -91,7 +91,7 @@ func _scurry(variant: int, random_seed: int) -> AudioStreamWAV:
 	var grain := c.wander(run, 0.016, 0.0, 1.0)
 	var brush := func(t: float) -> float:
 		var x := t / run
-		return 0.3 * grain.call(t) * minf(x * 5.0, 1.0) * pow(maxf(1.0 - x, 0.0), 1.2)
+		return 0.3 * float(grain.call(t)) * minf(x * 5.0, 1.0) * pow(maxf(1.0 - x, 0.0), 1.2)
 	c.noise(0.005, run, c.wander(run, 0.05, leaf * 0.8, leaf * 1.3), brush, 0.45, true)
 	if variant % 4 == 3:
 		# Un couinement soufflé qui glisse : du bruit serré, jamais une note pure.
@@ -112,9 +112,9 @@ static func _rub(
 ) -> void:
 	var swell := func(t: float) -> float: return pow(maxf(sin(PI * t / length), 0.0), 0.25)
 	var rough := c.wander(length, 0.022, 0.55, 1.0)
-	var press := func(t: float) -> float: return 0.6 * swell.call(t) * rough.call(t)
+	var press := func(t: float) -> float: return 0.6 * float(swell.call(t)) * float(rough.call(t))
 	c.grind(0.0, length, c.wander(length, 0.05, speed.x, speed.y), press, modes, 0.0, 0.9)
-	var drag := func(t: float) -> float: return 0.4 * swell.call(t) * rough.call(t)
+	var drag := func(t: float) -> float: return 0.4 * float(swell.call(t)) * float(rough.call(t))
 	c.noise(0.0, length, c.wander(length, 0.04, body.x, body.y), drag, 0.3)
 	for i in int(grit.z):
 		var at := c.rng.randf_range(0.02, length - 0.04)

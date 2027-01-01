@@ -192,7 +192,7 @@ static func _make(index: int, run: int, names: Array) -> void:
 	var stream: AudioStreamWAV
 	if FileAccess.file_exists(path):
 		stream = ResourceLoader.load(path, "AudioStreamWAV", ResourceLoader.CACHE_MODE_IGNORE)
-	if stream == null:
+	if not is_instance_valid(stream):
 		stream = Voices.render(name)
 		_keep(stream, name, path)
 	_mutex.lock()
@@ -209,7 +209,7 @@ static func _keep(stream: AudioStreamWAV, name: String, path: String) -> void:
 		"%s/%s.%d.%d.tmp.res" % [CACHE_DIR, name, OS.get_process_id(), OS.get_thread_caller_id()]
 	)
 	var probe := FileAccess.open(draft, FileAccess.WRITE)
-	if probe == null:
+	if not is_instance_valid(probe):
 		return
 	probe.close()
 	if ResourceSaver.save(stream, draft) != OK or DirAccess.rename_absolute(draft, path) != OK:

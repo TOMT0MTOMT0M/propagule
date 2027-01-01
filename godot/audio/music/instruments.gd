@@ -356,7 +356,7 @@ static func _skin(hz: float, rng: RandomNumberGenerator) -> PackedFloat32Array:
 	var out := PackedFloat32Array()
 	out.resize(int(1.0 * RATE))
 	for mode: Array in [[1.0, 0.2, 1.0], [1.59, 0.1, 0.5], [2.14, 0.07, 0.3], [2.65, 0.05, 0.18]]:
-		_mode(out, hz * mode[0], mode[1], mode[2], 0.1)
+		_mode(out, hz * float(mode[0]), mode[1], mode[2], 0.1)
 	_knock(out, rng, 0.012, 0.35, 900.0)
 	_edges(out, 0.001, 0.15)
 	return out
@@ -427,7 +427,7 @@ static func _body(out: PackedFloat32Array, modes: Array, dry := 1.0) -> void:
 		out[n] *= dry
 	for mode: Array in modes:
 		var w: float = TAU * minf(mode[0], RATE * 0.45) / RATE
-		var alpha: float = sin(w) * mode[1] / (2.0 * mode[0])
+		var alpha := sin(w) * float(mode[1]) / (2.0 * float(mode[0]))
 		var b0 := alpha / (1.0 + alpha)
 		var a1 := -2.0 * cos(w) / (1.0 + alpha)
 		var a2 := (1.0 - alpha) / (1.0 + alpha)
@@ -533,7 +533,7 @@ static func _signature(name: String) -> PackedFloat32Array:
 	for part: Array in SIGNATURES[name]:
 		var piece := note(part[0], Motif.TONIC + int(part[2]), false)
 		var gain := db_to_linear(part[3])
-		var first := int(part[1] * RATE) * 2
+		var first := int(float(part[1]) * RATE) * 2
 		for i in mini(piece.size(), out.size() - first):
 			out[first + i] += piece[i] * gain
 	var tail := int(0.6 * RATE)

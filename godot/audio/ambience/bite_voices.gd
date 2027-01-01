@@ -50,7 +50,7 @@ static func render_bite(name: String, random_seed: int) -> AudioStreamWAV:
 		"chute": _drop_dead,
 	}
 	var recipe: Callable = recipes.get(parts[0], _slide.bind(parts[0]))
-	return recipe.call(parts[1].to_int(), random_seed + DRAWS.get(parts[0], 0))
+	return recipe.call(parts[1].to_int(), random_seed + int(DRAWS.get(parts[0], 0)))
 
 
 static func _lunge_air(variant: int, random_seed: int) -> AudioStreamWAV:
@@ -73,8 +73,8 @@ static func _clack(variant: int, random_seed: int) -> AudioStreamWAV:
 	var ring := c.rng.randf_range(0.93, 1.07)
 	for row: Array in [[0.006, 1.0], [0.006 + gap, 0.6]]:
 		Voices._tick(c, row[0], 2900.0 * ring, 0.0022, row[1], 0.0, 0.7)
-		c.ping(row[0], 1650.0 * ring, 0.005, 0.5 * row[1], 0.0, 0.0, 0.0002)
-		c.ping(row[0], 2650.0 * ring, 0.0035, 0.4 * row[1], 0.0, 0.0, 0.0002)
+		c.ping(row[0], 1650.0 * ring, 0.005, 0.5 * float(row[1]), 0.0, 0.0, 0.0002)
+		c.ping(row[0], 2650.0 * ring, 0.0035, 0.4 * float(row[1]), 0.0, 0.0, 0.0002)
 	var tone := func(t: float) -> float: return ring * (2500.0 - 7500.0 * t)
 	c.noise(0.008, 0.13, tone, Voices._pluck(0.004, puff, 1.05), 0.4, true)
 	Voices._lift(c, 800.0)
@@ -90,8 +90,8 @@ static func _knock(variant: int, random_seed: int) -> AudioStreamWAV:
 	for hit: Array in [[0.006, 1.0, 1.0], [0.006 + again, 0.42, 1.12]]:
 		var at: float = hit[0]
 		var level: float = hit[1]
-		c.ping(at, hz * hit[2], 0.007, 0.8 * level, 0.0, 0.0, 0.0003)
-		c.ping(at, hz * 2.37 * hit[2], 0.004, 0.5 * level, 0.0, 0.0, 0.0002)
+		c.ping(at, hz * float(hit[2]), 0.007, 0.8 * level, 0.0, 0.0, 0.0003)
+		c.ping(at, hz * 2.37 * float(hit[2]), 0.004, 0.5 * level, 0.0, 0.0, 0.0002)
 		Voices._tick(c, at, 1500.0, 0.002, 0.9 * level, 0.0, 0.7)
 		Voices._tick(c, at, 520.0, 0.005, 0.9 * level)
 	Voices._soften(c, 4200.0)
@@ -109,13 +109,13 @@ static func _slither(variant: int, random_seed: int) -> AudioStreamWAV:
 		var x := t / length
 		return smoothstep(0.0, 0.5, x) * (1.0 - smoothstep(0.62, 1.0, x))
 	var climb := func(t: float) -> float: return from + 950.0 * pow(t / length, 1.5)
-	var drag := func(t: float) -> float: return 0.24 * swell.call(t)
+	var drag := func(t: float) -> float: return 0.24 * float(swell.call(t))
 	c.noise(0.004, length, climb, drag, 0.55, true)
 	var at := 0.008
 	while at < length:
 		var hold := c.rng.randf_range(0.009, 0.034)
-		var level: float = swell.call(at) * c.rng.randf_range(0.45, 1.0)
-		var hz: float = climb.call(at) * c.rng.randf_range(0.8, 1.25)
+		var level: float = float(swell.call(at)) * c.rng.randf_range(0.45, 1.0)
+		var hz: float = float(climb.call(at)) * c.rng.randf_range(0.8, 1.25)
 		c.noise(at, hold * 1.5, hz, Voices._pluck(0.001, hold * 0.24, 2.2 * level), 0.4, true)
 		Voices._tick(c, at, hz * 1.3, 0.002, 0.7 * level)
 		at += hold
@@ -197,7 +197,7 @@ static func _drop_dead(variant: int, random_seed: int) -> AudioStreamWAV:
 	for hit: Array in [[0.005, 0.55, 420.0], [trunk, 1.0, 300.0], [limbs, 0.3, 480.0]]:
 		var at: float = hit[0]
 		var level: float = hit[1]
-		_flesh(c, at, hit[2] * c.rng.randf_range(0.9, 1.1), 0.018, level)
+		_flesh(c, at, float(hit[2]) * c.rng.randf_range(0.9, 1.1), 0.018, level)
 	c.noise(limbs + 0.07, 0.15, 300.0, Voices._pluck(0.006, 0.02, 0.22), 0.3)
 	Voices._soften(c, 2200.0)
 	Voices._lift(c, 55.0)
@@ -210,7 +210,9 @@ static func _slide(variant: int, random_seed: int, kind: String) -> AudioStreamW
 	var c := Canvas.new(0.62, 32000, random_seed)
 	var rough := c.wander(length, 0.03, 0.5, 1.0)
 	var brake := func(t: float) -> float:
-		return rough.call(t) * smoothstep(0.0, 0.05, t) * pow(maxf(1.0 - t / length, 0.0), 1.6)
+		return (
+			float(rough.call(t)) * smoothstep(0.0, 0.05, t) * pow(maxf(1.0 - t / length, 0.0), 1.6)
+		)
 	var tone := Vector2(380.0, 800.0)
 	var grit := Vector2(900.0, 2400.0)
 	var count := 40
