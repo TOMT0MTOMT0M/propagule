@@ -742,6 +742,7 @@ func _old_lives() -> void:
 	_says([load("res://game/life_cards.gd").NEWER])
 	_check("newer: it cannot be left", not _reads(LEAVE) and not _reads("Tes jours"))
 	_check("newer: the way back is held", root.gui_get_focus_owner().text == "Retour")
+	_check("newer: alone, it is not tall", root.gui_get_focus_owner().size.y < 80.0)
 	await _escape_all()
 	# Avant le monde ouvert : une rive, puis une cellule.
 	_forget(GLEANER)

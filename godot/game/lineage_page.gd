@@ -32,6 +32,8 @@ const SLOT_HEIGHT := 388.0
 const CAPTION_HEIGHT := 48.0
 ## Assez pour les trois lignes du bouton.
 const BUTTON_HEIGHT := 112.0
+## « Retour » seul, comme sur les autres écrans.
+const BACK_HEIGHT := 60.0
 const CELL_PX := 110.0
 ## La lumière derrière la cellule, comme sous un microscope : elle est faite pour être traversée.
 const LAMP := Color(0.9, 0.97, 0.93, 0.8)
@@ -351,7 +353,8 @@ func _add_buttons(can_leave: bool) -> void:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", GAP)
 	add_child(row)
-	var back := add_button(VesicleButton.new(BACK, &"back", BUTTON_HEIGHT), row)
+	var high := BUTTON_HEIGHT if can_leave else BACK_HEIGHT
+	var back := add_button(VesicleButton.new(BACK, &"back", high), row)
 	back.custom_minimum_size.x = 230.0
 	back.pressed.connect(func() -> void: turned_back.emit())
 	focus_first(back)
