@@ -27,6 +27,8 @@ const FOLDED := 0.12
 const TURNED := 0.75
 ## Ratés avant la première prise, au plus.
 const MISSED := 1
+## La peau vient avec les dents : d'au moins tant de largeurs d'empreinte, au plus fort.
+const DRAWN := 0.15
 ## Une prise commence en moins de tant de secondes.
 const SOON := 25.0
 ## La bouchée suivante est à côté : d'au moins tant de largeurs d'empreinte.
@@ -217,6 +219,8 @@ func _mouthful(name: String, meal: Mouthful, rule: Rule, eater: Creature, dead: 
 	var dropped := -1.0
 	var early := false
 	var worst := 0.0
+	var drawn := 0.0
+	var hangs := 0.0
 	var lean := 0.0
 	var feet := _feet(eater)
 	var planted := _planted(eater)
@@ -266,6 +270,16 @@ func _mouthful(name: String, meal: Mouthful, rule: Rule, eater: Creature, dead: 
 		var mouth := eater.rig.mouth_at
 		if began >= 0.0 and ended < 0.0 and dropped < 0.0 and _clock > began + 0.2:
 			worst = maxf(worst, mouth.distance_to(eater._feeding.mouth_target))
+			# Et la peau telle qu'elle est montrée : `wounds.tug` ne la laisse pas venir plus loin.
+			var skeleton := dead._skeleton.global_transform
+			var told_by := dead.carcass().strain(EATER, skeleton)
+			if not told_by.is_empty():
+				var on: Vector3 = told_by["on"]
+				var far := (skeleton.affine_inverse() * mouth).distance_to(on)
+				drawn = maxf(drawn, far)
+				worst = maxf(worst, far - (rule.size.x + rule.size.y) * 0.00025)
+		if meal._morsel != null and meal._morsel.visible:
+			hangs = maxf(hangs, meal._morsel.hangs())
 		if dropped >= 0.0:
 			flick = maxf(flick, mouth.distance_to(was) / FRAME)
 		was = mouth
@@ -293,12 +307,15 @@ func _mouthful(name: String, meal: Mouthful, rule: Rule, eater: Creature, dead: 
 	var told := PackedStringArray()
 	for step: Array in _steps:
 		told.append("%s %.2f" % step)
-	print("MOUTHFUL: %s | %s | off the skin %.0f mm, lean %.3f hip, feet slide %.0f mm, %d steps, crown folds %.3f, head turns %.2f, flick %.1f m/s, lasts %.2f s" % [
-		name, ", ".join(told), worst * 1000, lean, _most(slid) * 1000, steps, folded / hip, turned, flick, _clock
+	print("MOUTHFUL: %s | %s | off the skin %.0f mm, skin drawn %.0f mm, strip %.0f mm, lean %.3f hip, feet slide %.0f mm, %d steps, crown folds %.3f, head turns %.2f, flick %.1f m/s, lasts %.2f s" % [
+		name, ", ".join(told), worst * 1000, drawn * 1000, hangs * 1000, lean, _most(slid) * 1000, steps, folded / hip, turned, flick, _clock
 	])
 	_check("%s: never bites" % name, began >= 0.0)
 	_check("%s: the grip starts before the teeth touch" % name, not early)
 	_check("%s: teeth %.3f m off the skin" % [name, worst], worst < GLUED)
+	_check("%s: the skin comes %.3f m" % [name, drawn], drawn * 1000.0 > DRAWN * rule.size.x)
+	if ended >= 0.0:
+		_check("%s: a strip of %.3f m hangs" % [name, hangs], hangs * 1000.0 > 0.5 * rule.size.x)
 	_check("%s: leans %.3f hips" % [name, lean], lean <= LEANS)
 	_check("%s: a planted foot slides %.3f m" % [name, _most(slid)], _most(slid) < SLIDES)
 	_check("%s: the crown folds into the body" % name, folded < FOLDED * hip or not eater.is_crowned())
@@ -373,10 +390,14 @@ func _look(name: String, eater: Creature, _dead: Creature, shown: Dictionary, be
 	if ended >= 0.0:
 		wanted["3-break"] = ended + 0.05
 		wanted["4-rise"] = ended + 0.35
+		if eater.jaws_chew() and not shown.has("chew_at"):
+			shown["chew_at"] = _clock
+		if shown.has("chew_at"):
+			# Avant le signal `chew`, qui ne vient qu'au bout de la mastication.
+			var from: float = shown["chew_at"]
+			wanted["5-chew"] = from + 0.05
+			wanted["6-chew"] = from + 0.45
 		for step: Array in _steps:
-			if step[0] == &"chew" and not wanted.has("5-chew"):
-				wanted["5-chew"] = step[1] - 0.15
-				wanted["6-chew"] = step[1] + 0.2
 			if step[0] == &"swallow":
 				wanted["7-swallow"] = step[1] + 0.1
 				wanted["8-gone"] = step[1] + 0.6
@@ -385,16 +406,23 @@ func _look(name: String, eater: Creature, _dead: Creature, shown: Dictionary, be
 		wanted["d2"] = dropped + 0.25
 		wanted["d3"] = dropped + 1.2
 	var near := eater.plan.bones[eater.plan.head].length() * 1.0 + eater._skin.mouth_shape().z
-	var way := Vector3(0.85, 0.30, 0.35).normalized()
+	var flat := eater.motor.forward()
+	var ahead := Vector3(flat.x, 0.0, flat.y)
+	var right := ahead.cross(Vector3.UP)
+	# De profil, puis de face et d'en haut, par-dessus la carcasse : ce qui pend est souvent caché d'un côté.
+	var views := {"side": right + Vector3.UP * 0.18, "front": ahead * 0.75 + Vector3.UP * 0.6 + right * 0.45}
 	_camera.fov = 32.0
-	_camera.position = eater.rig.mouth_at + way * maxf(near * 4.2, 0.9) * float(_options.get("far", "1"))
-	_camera.look_at(eater.rig.mouth_at)
 	for k: String in wanted:
 		if shown.has(k) or _clock < wanted[k]:
 			continue
 		shown[k] = true
-		# L'image se pose sur place : FSR 2 a besoin de quelques trames.
-		for n in 24:
-			await process_frame
-		await _grab("%s-%s" % [name.replace(" ", "-").replace(",", ""), k])
+		for view: String in views:
+			var way: Vector3 = views[view]
+			var at := eater.rig.mouth_at + Vector3.DOWN * near * 0.15
+			_camera.position = at + way.normalized() * maxf(near * 3.0, 0.7) * float(_options.get("far", "1"))
+			_camera.look_at(at)
+			# L'image se pose sur place : FSR 2 a besoin de quelques trames.
+			for n in 24:
+				await process_frame
+			await _grab("%s-%s-%s" % [name.replace(" ", "-").replace(",", ""), k, view])
 	await process_frame

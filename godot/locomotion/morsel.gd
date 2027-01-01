@@ -17,6 +17,7 @@ const LEAP := 3.0
 ## Tombé : secondes avant qu'il ne bouge plus, et hauteur à laquelle il repose (m).
 const SETTLE := 2.0
 const THICK := 0.012
+const REACH := 0.7
 
 var _bones := Skeleton3D.new()
 var _sheet: MeshInstance3D
@@ -29,6 +30,9 @@ var _inside := 0.0
 ## Ce qui est déjà rentré, et ce qui doit l'être (m).
 var _eaten := 0.0
 var _due := 0.0
+## La peau sous lui, depuis le parent, et son dehors ; il s'y couche au lieu d'y entrer, jusqu'à `REACH` mètres.
+var _bed := Vector3.ZERO
+var _bed_up := Vector3.ZERO
 var _loose := false
 var _floor := -INF
 var _since := 0.0
@@ -71,14 +75,17 @@ func setup(sheet: MeshInstance3D) -> void:
 	set_process(false)
 
 
-## La chair vient de céder : `long` mètres, tendus des lèvres vers la plaie (`toward`, dans le monde).
-func tear_off(long: float, toward: Vector3, jaws: Transform3D, inside: float) -> void:
+## La chair vient de céder : `long` mètres, tendus des lèvres vers la plaie (`toward`, dans le monde) ; `away` : le
+## dehors de la peau, là.
+func tear_off(long: float, toward: Vector3, away: Vector3, jaws: Transform3D, inside: float) -> void:
 	_eaten = 0.0
 	_due = 0.0
 	# Plus court que prévu : le surplus est coupé au fond de la gueule, pas au bout, qui est en charpie.
 	_eaten = maxf(_long - inside - long, 0.0)
 	_due = _eaten
 	_parent_at = _home()
+	_bed = toward - _parent_at
+	_bed_up = away
 	_inside = inside
 	var lips := jaws.origin + jaws.basis.z * inside
 	var way := (toward - lips).normalized()
@@ -91,8 +98,14 @@ func tear_off(long: float, toward: Vector3, jaws: Transform3D, inside: float) ->
 	_bend(jaws)
 
 
+## `share` : la part de ce qui dépasse des lèvres qui rentre ; 1 : tout est avalé.
 func chew(share: float) -> void:
-	_due = maxf(_due, lerpf(_eaten, _long, share))
+	_due = maxf(_due, _long if share >= 1.0 else _eaten + hangs() * share)
+
+
+## Ce qui en dépasse des lèvres (m).
+func hangs() -> float:
+	return maxf(_long - _eaten - _inside, 0.0)
 
 
 func is_gone() -> bool:
@@ -104,6 +117,7 @@ func fall(to: Node3D, floor_height: float) -> void:
 	if _loose:
 		return
 	_loose = true
+	_bed_up = Vector3.ZERO
 	_floor = floor_height
 	var from := _home()
 	reparent(to)
@@ -137,6 +151,7 @@ func advance(delta: float, jaws: Transform3D) -> void:
 	var gone := home - _parent_at
 	_parent_at = home
 	if gone.length() < LEAP:
+		_bed -= gone
 		for i in LINKS:
 			_spots[i] -= gone
 			_was[i] -= gone
@@ -178,7 +193,13 @@ func _hold(jaws: Transform3D, home: Vector3) -> void:
 		if not _loose and _arc(i) <= _inside:
 			_spots[i] = _throat(jaws, _arc(i)) - home
 			_was[i] = _spots[i]
-		elif _spots[i].y + home.y < _floor + THICK:
+			continue
+		var off := _spots[i] - _bed
+		var deep := THICK - off.dot(_bed_up)
+		if _bed_up != Vector3.ZERO and deep > 0.0 and off.length() < REACH:
+			_spots[i] += _bed_up * deep
+			_was[i] += _bed_up * deep
+		if _spots[i].y + home.y < _floor + THICK:
 			_spots[i].y = _floor + THICK - home.y
 			# Il colle où il tombe.
 			_was[i] = _spots[i]

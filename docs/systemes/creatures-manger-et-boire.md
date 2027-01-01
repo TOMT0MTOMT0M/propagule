@@ -14,7 +14,7 @@ Spec 015, lot 3. Références : `docs/references/manger-et-boire.md`. La pose (b
 
 ## Manger une carcasse (`godot/locomotion/mouthful.gd`, spec 054)
 
-**Au banc seulement, au 01/01/2027** : un premier tour sur trois mangeurs, aucune image regardée, rien dans le jeu. Les corrections du tour 1 (Dalle, lâcher la bouche pleine) n'ont pas été relancées. La règle (`HerdSim`) décide de tout ; ce fichier la montre. Un `Mouthful` par mangeur, gardé par l'appelant : `setup(corps, numéro)`, 4294967295 pour le joueur.
+**Au banc seulement, au 01/01/2027** : deux tours sur trois mangeurs, images regardées au second, rien dans le jeu. Les corrections du tour 2 (lanière, peau qui vient, gueule entrouverte, placement de la Dalle) n'ont pas été relancées. La règle (`HerdSim`) décide de tout ; ce fichier la montre. Un `Mouthful` par mangeur, gardé par l'appelant : `setup(corps, numéro)`, 4294967295 pour le joueur.
 
 Une image du joueur, touche tenue, dans cet ordre (`meal` : le `Mouthful` ; `dead` : le corps de la carcasse `id`, `day`) :
 
@@ -37,7 +37,7 @@ meal.show(delta)                         # toujours, même touche relâchée
 - **Touche relâchée, coup reçu, stick poussé** : `meal.drop()` puis `herds.let_go()`. La gueule lâche dans l'image, la tête remonte d'où elle est, le morceau tombe.
 - **Mordre en mangeant** : `meal.drop()`, `player.hush_feeding()`, puis la morsure ; `HerdSim.bite` lâche la carcasse dans la règle. `hush_feeding` rend la bouche aussitôt, sans remontée.
 - **Refus** : la tête se relève, sans signal, et cherche à côté. Rien ne s'en entend.
-- **Place** : la peau la plus proche du museau, puis une et deux largeurs de gueule de chaque côté, enfin `any_place`. Retenue seulement si la gueule l'atteint à moins d'une longueur de corps. `seek` faux pendant une demi-seconde : rien n'est à portée, à l'appelant de faire avancer le corps ou de taire l'invite. La bouchée suivante part un cran plus loin.
+- **Place** : la peau la plus proche du museau, puis une et deux largeurs de gueule de chaque côté, enfin `any_place`. Une place à moins de 0,6 largeur d'une bouchée déjà prise ne sert que s'il n'y en a pas d'autre. Retenue seulement si la gueule l'atteint à moins d'une longueur de corps. `seek` faux pendant une demi-seconde : rien n'est à portée, à l'appelant de faire avancer le corps ou de taire l'invite. La bouchée suivante part un cran plus loin.
 - **Deux ratés de suite** : `seek` reste faux et `meal.is_out_of_reach()` devient vrai ; l'invite se tait jusqu'à `drop()` ou une autre carcasse.
 - **Une bête** : la règle prend sans attendre la gueule. `meal.lead(dead, place)` dès que la place est connue ; sinon la tête descend quand `pull` arrive, et la peau ne bouge qu'au contact.
 - `creature.fed` dit `touch` au contact, à la place de `bite` ; puis `lift`, `chew`, `swallow`. Le son de la déchirure vient de la règle, pas d'ici.
@@ -50,11 +50,15 @@ meal.show(delta)                         # toujours, même touche relâchée
 | Lâcher | 0,25 × M^0,17 s (`DROP`) |
 | Règle muette | la tête se relève après 0,5 s (`LOST`) |
 | Recul du corps quand il tire | 14 % de la hanche au plus (`FEED_LEAN`) |
+| Course de la peau | celle du ressort pour une empreinte 1,8 fois plus large (`DRAG`), sans dépasser ce que `wounds.tug` montre |
+| Gueule sur la peau ou le morceau | entrouverte à 0,22 (`BITTEN`) |
+| Lanière | 1,7 fois la demi-largeur de la bouchée (`STRIP`) ; pend d'au moins 1,3 largeur (`HANGS`) ; 30 % rentrent au premier coup de mâchoire, 45 % du reste à chaque mastication |
 | Empreinte | `wide_mm`, `long_mm` de la ligne ; absentes du pont : 0,7 et 0,8 de la fente |
 
 Limites :
 
 - Un corps sans cou à organes en couronne (la Dalle) tourne la tête d'un bloc, couronne comprise, de 0,5 radian au plus (`FEED_TURN`), et son corps s'avance de 14 % de hanche au plus. Une place plus haute ou plus basse lui est refusée. Ses rayons entrent dans la chair qu'il mord : rien ne les écarte.
+- La lanière se couche sur un plan, celui de la peau à l'endroit mordu : loin de la plaie, sur un corps bombé, elle peut flotter ou entrer un peu. Dans un museau bien plus étroit que sa bouchée, elle peut dépasser des joues.
 - La peau d'une carcasse ne montre qu'une prise à la fois ; le corps, lui, est tiré par quatre au plus.
 - Si le mangeur disparaît sans `drop`, la carcasse reste tirée.
 - Une bouche en trou, ou des dents qui marquent sans rien prendre : aucun morceau ne pend.

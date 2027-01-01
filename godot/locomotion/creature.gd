@@ -42,6 +42,10 @@ const FEED_SEEK := 0.04
 ## (à 0,18 une patte reste à côté), et à quelle vitesse il s'y met (1/s).
 const FEED_LEAN := 0.14
 const FEED_LEND := 12.0
+## Une couronne qui tient la peau la suit de plus près (1/s). Et le corps ne se replace, tête descendue, que s'il est
+## mal placé d'autant (hanches).
+const FEED_GRIP := 30.0
+const FEED_OFF := 0.03
 ## Une tête en couronne se tourne d'un bloc vers sa prise, d'autant au plus (radians) : ce qu'elle fait déjà au repos.
 const FEED_TURN := 0.5
 
@@ -508,7 +512,7 @@ func stop_feeding() -> void:
 ## `part` : à quel point on tire, de 0 à 1. La bouche y reste, le corps tire.
 func hold_feeding(tip: Vector3, part: float) -> void:
 	if _feeding != null:
-		_feeding.hold(tip, part)
+		_feeding.hold(_feed_within(tip), part)
 
 
 ## La chair a cédé : la tête part avec le morceau, puis mâche.
@@ -566,6 +570,10 @@ func jaws_on_skin() -> bool:
 	return _feeding != null and _feeding.on_skin()
 
 
+func jaws_chew() -> bool:
+	return _feeding != null and _feeding.chews()
+
+
 ## La chair est en bouche, pas encore avalée.
 func jaws_full() -> bool:
 	return _feeding != null and _feeding.full()
@@ -591,13 +599,33 @@ func flesh_away(at: Vector3) -> float:
 func _feed_tall(at: Vector3) -> float:
 	if not _feeds_whole():
 		return 0.0
+	var band := _head_band()
+	var short := maxf(band.x - at.y, at.y - band.y)
+	return maxf(short - 0.4 * Feeding.contact_of(plan.hip_height), 0.0)
+
+
+## Les hauteurs du monde que touche une bouche en couronne, tête tournée : de la plus basse à la plus haute.
+func _head_band() -> Vector2:
 	var arm := _head_arm()
 	var long := arm.length()
 	var rise := asin(clampf(arm.y / long, -1.0, 1.0))
-	var high := at.y - rig.shown[plan.head].origin.y
-	var short := long * sin(maxf(rise - FEED_TURN, -1.4)) - high
-	short = maxf(short, high - long * sin(minf(rise + FEED_TURN, 1.4)))
-	return maxf(short - 0.4 * Feeding.contact_of(plan.hip_height), 0.0)
+	var neck := rig.shown[plan.head].origin.y
+	return Vector2(
+		neck + long * sin(maxf(rise - FEED_TURN, -1.4)), neck + long * sin(minf(rise + FEED_TURN, 1.4))
+	)
+
+
+## Jusqu'où une tête en couronne suit la peau qu'elle tient : son élan est compté. La peau vient avec les dents.
+func _feed_within(tip: Vector3) -> Vector3:
+	if not _feeds_whole():
+		return tip
+	var neck := rig.shown[plan.head].origin
+	var band := _head_band()
+	var at := Vector3(tip.x, clampf(tip.y, band.x, band.y), tip.z)
+	var mouth := neck + _head_way(neck, at) * _head_arm().length()
+	var need := Vector2(at.x - mouth.x, at.z - mouth.z) + _feed_lent
+	var over := need - need.limit_length(plan.hip_height * FEED_LEAN)
+	return at - Vector3(over.x, 0.0, over.y)
 
 
 ## De l'articulation de la tête à la bouche, au repos.
@@ -726,13 +754,16 @@ func _feed_seek() -> float:
 	if _feed_turning:
 		_feed_for = Vector3.INF
 		return error * plan.hip_height
-	if _feed_for.distance_to(_feed_at) > 0.02 * plan.hip_height:
+	# Une couronne n'a pas de pose à chercher : sa place se relit à chaque image, le dos bouge en s'arrêtant.
+	if _feeds_whole() or _feed_for.distance_to(_feed_at) > 0.02 * plan.hip_height:
 		_feed_for = _feed_at
 		var shift := _feed_shift(_feed_at)
 		# Hors d'atteinte d'où qu'il soit : il se tend quand même vers elle, puis renonce.
 		_feed_place = motor.position + (shift if shift.is_finite() else Vector2.ZERO)
 	var left := _feed_place - motor.position
-	if left.length() < 0.004 * plan.hip_height:
+	var near := 0.004 if _feeding.placing() else FEED_OFF
+	if left.length() < near * plan.hip_height:
+		_feed_place = motor.position
 		return 0.0
 	if not _feed_ground(_feed_place):
 		_feed_left = left.normalized()
@@ -759,7 +790,7 @@ func _feed_ground(to: Vector2) -> bool:
 ## Les petits pas du repas : le corps glisse vers sa place, cap gardé, et ses pieds suivent.
 func _feed_walk(delta: float) -> void:
 	var goal := Vector2.ZERO
-	var own := _feeding != null and _feeding.placing()
+	var own := _feed_steps()
 	own = own and _feed_for.distance_to(_feed_at) <= 0.02 * plan.hip_height
 	if own and wish == Vector2.ZERO and not _feed_turning and _feed_left == Vector2.ZERO:
 		var left := _feed_place - motor.position
@@ -780,10 +811,17 @@ func _feed_walk(delta: float) -> void:
 		body.shift_to(motor.position)
 
 
+## Le corps peut encore gagner sa place ; une couronne, jusqu'au contact : elle n'a pas de cou pour se rattraper.
+func _feed_steps() -> bool:
+	if _feeding == null:
+		return false
+	return _feeding.placing() or (_feeds_whole() and _feeding.reaches())
+
+
 ## Le geste donne à la pose où mettre la bouche.
 func _feed_pose(delta: float) -> void:
 	var center := Vector3(motor.position.x, rig.root_at().y, motor.position.y)
-	var away := _feed_seek() if _feeding.placing() else 0.0
+	var away := _feed_seek() if _feed_steps() else 0.0
 	if _feed_flow != Vector2.ZERO:
 		away = maxf(away, 0.001)
 	var whole := _feeds_whole()
@@ -821,7 +859,8 @@ func _feed_lend(delta: float) -> void:
 		else:
 			goal = -_ahead() * plan.hip_height * FEED_LEAN * _feeding.haul
 	goal = goal.limit_length(plan.hip_height * FEED_LEAN)
-	_feed_lent = _feed_lent.lerp(goal, 1.0 - exp(-FEED_LEND * delta))
+	var follow := FEED_GRIP if jaws_on_skin() and is_crowned() else FEED_LEND
+	_feed_lent = _feed_lent.lerp(goal, 1.0 - exp(-follow * delta))
 	if goal == Vector2.ZERO and _feed_lent.length() < 0.0005 * plan.hip_height:
 		_feed_lent = Vector2.ZERO
 

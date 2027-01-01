@@ -17,15 +17,22 @@ const NEAR := 0.35
 const AGAIN := 0.5
 ## Ratés de suite avant de se taire : mieux vaut ne rien montrer qu'un repas mimé à côté.
 const MISSES := 2
-## La tête tire vers elle, un peu vers le haut, et d'un côté puis de l'autre à chaque reprise.
-const UP := 0.6
+## Deux bouchées ne se touchent pas de plus près, en largeurs d'empreinte, tant qu'il y a une autre place.
+const APART := 0.6
+## La tête tire vers elle et vers le haut, et d'un côté puis de l'autre à chaque reprise. La course du ressort, comme si
+## l'empreinte était plus large d'autant : sinon rien ne se voit venir.
+const UP := 1.0
 const ASIDE := 0.35
+const DRAG := 1.8
 ## Secondes que met la peau à rejoindre les dents, qui la touchaient à deux ou trois centimètres près.
 const PINCHED := 0.12
 ## Où le morceau est tenu, en part de la fente depuis les lèvres ; et sa longueur, en têtes, au plus.
 const DEPTH := 0.55
 const HEADS := 1.5
-## Ce qu'une mastication fait rentrer de ce qui dépasse.
+## Ce qui en pend, en largeurs d'empreinte, au moins.
+const HANGS := 1.3
+## Ce que font rentrer de ce qui dépasse le premier coup de mâchoire, puis chaque mastication finie.
+const TAKEN := 0.3
 const CHEWED := 0.45
 ## L'empreinte, en parts de la fente, tant que `grips` ne rend ni `wide_mm` ni `long_mm`.
 const PRINT := Vector2(0.7, 0.8)
@@ -43,6 +50,8 @@ var _place := {}
 var _tries := 0
 var _probe := 0
 var _best := {}
+var _spare := {}
+var _spare_away := INF
 var _best_away := INF
 var _patience := 0.0
 var _misses := 0
@@ -55,6 +64,7 @@ var _since := 0.0
 var _pulling := false
 var _morsel: Morsel
 var _swallowed := false
+var _chewing := false
 
 
 ## `number` : le mangeur, tel que la règle le nomme (le joueur : 4294967295).
@@ -89,20 +99,26 @@ func seek(dead: Creature, rule: Object, id: int, day: int) -> bool:
 	if _misses >= MISSES:
 		return false
 	var told := {}
+	var side_by := true
 	if _probe < PROBES.size():
 		var under := _under(body, PROBES[(_tries + _probe) % PROBES.size()])
 		if not under.is_empty():
 			told = rule.call(&"aim", id, day, under)
+		side_by = _is_beside(body, told)
 	else:
 		told = rule.call(&"any_place", id, day)
 	_probe += 1
 	var away := _away(body, told)
-	if away < _best_away:
+	if not side_by:
+		if away < _spare_away:
+			_spare_away = away
+			_spare = told
+	elif away < _best_away:
 		_best_away = away
 		_best = told
 	if _best_away > NEAR * _eater.plan.hip_height and _probe <= PROBES.size():
 		return false
-	var place := _best
+	var place := _spare if _best.is_empty() else _best
 	_start_over()
 	if place.is_empty():
 		_patience = AGAIN
@@ -181,6 +197,8 @@ func pull(dead: Creature, row: Dictionary) -> void:
 		return
 	var on: Vector3 = strain["on"]
 	var by: Vector3 = strain["by"]
+	# La peau ne suit pas les dents plus loin (`wounds.tug`, qui compte en demi-mesures).
+	by = by.limit_length((_print.x + _print.y) * 0.25 * 0.95)
 	_eater.hold_feeding(skeleton * (on + by), part * 0.001)
 
 
@@ -210,7 +228,9 @@ func end(row: Dictionary) -> void:
 		return
 	if _morsel != null:
 		var head: float = _eater.plan.bones[_eater.plan.head].length()
-		_morsel.tear_off(clampf(torn_mm * 0.001, 0.02, head * HEADS), at, _jaws(), _depth())
+		var long := clampf(maxf(torn_mm * 0.001, _print.x * HANGS), 0.02, head * HEADS)
+		var shown := body.place_shown(_place)
+		_morsel.tear_off(long, at, shown.get("normal", Vector3.UP), _jaws(), _depth())
 	body.spill(at, _eater.global_position, _print.x * 0.5, _dead.motor.floor_height)
 
 
@@ -242,6 +262,9 @@ func show(delta: float) -> void:
 		if _morsel.visible and not _eater.jaws_full():
 			# Avalé, ou la tête fait autre chose : il ne reste pas pendu.
 			_morsel.chew(1.0)
+		elif _eater.jaws_chew() and not _chewing:
+			_chewing = true
+			_morsel.chew(TAKEN)
 		_morsel.advance(delta, _jaws())
 		if _morsel.visible and _morsel.is_gone():
 			_forget()
@@ -259,6 +282,8 @@ func _start_over() -> void:
 	_probe = 0
 	_best = {}
 	_best_away = INF
+	_spare = {}
+	_spare_away = INF
 
 
 func _turned_down() -> void:
@@ -276,6 +301,19 @@ func _under(body: Carcass, aside: float) -> Dictionary:
 	var wide := maxf(_slit() * 1.5, 0.1 * _eater.plan.hip_height)
 	var space := _eater.get_world_3d().direct_space_state
 	return body.place_under(_eater.rig.mouth_at + side * aside * wide, ahead, side.cross(ahead), space)
+
+
+## Cette place est à côté de toutes les bouchées déjà prises. Lu sur le corps au repos.
+func _is_beside(body: Carcass, told: Dictionary) -> bool:
+	if not told.has("at_mm"):
+		return true
+	var at: Vector3i = told["at_mm"]
+	for bite in body.bites():
+		var was: Vector3i = bite["at_mm"]
+		var wide_mm: float = bite["wide_mm"]
+		if Vector3(was - at).length() < APART * wide_mm:
+			return false
+	return true
 
 
 ## Ce qu'il faut de petits pas pour cette réponse de la règle (m) ; `INF` : refusée, ou hors d'atteinte.
@@ -310,6 +348,7 @@ func _take(dead: Creature, row: Dictionary) -> void:
 	_place = _only(row)
 	_misses = 0
 	_swallowed = false
+	_chewing = false
 	var wide_mm: float = row.get("wide_mm", _slit() * PRINT.x * 1000.0)
 	var long_mm: float = row.get("long_mm", _slit() * PRINT.y * 1000.0)
 	_print = Vector2(wide_mm, long_mm) * 0.001
@@ -335,7 +374,7 @@ func _tug_again(body: Carcass) -> void:
 	var away: Vector3 = shown["normal"]
 	var ahead: Vector3 = shown["ahead"]
 	var side := away.cross(ahead) * (ASIDE if _tug % 2 == 0 else -ASIDE)
-	body.grip(_number, _place, away * UP - ahead + side, _eater.motor.mass, _print.x)
+	body.grip(_number, _place, away * UP - ahead + side, _eater.motor.mass, _print.x * DRAG)
 
 
 ## Des dents marquées, aucune chair prise.
