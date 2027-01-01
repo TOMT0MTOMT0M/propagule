@@ -311,8 +311,10 @@ func _tell_mouth(beast: OpenHerds.Beast) -> void:
 	)
 	print(
 		(
-			"HERD FEAST: grip %d, tug %d of %d, pulls %d of 1000"
-			% [row["grip_no"], row["tug"] + 1, row["tugs"], row["pull_pm"]]
+			(
+				"HERD FEAST: grip %d, tug %d of %d, pulls %d of 1000"
+				% [row["grip_no"], row["tug"] + 1, row["tugs"], row["pull_pm"]]
+			)
 			if not row.is_empty()
 			else "HERD FEAST: the rule holds no grip for it"
 		)
