@@ -55,6 +55,11 @@ const LIFT := 0.25
 ## règle : au-delà, un cou court cogne la tête contre l'épaule.
 const ASIDE := 0.5
 const TALL := 0.5
+## Cible plus près que `REACH` : la gueule s'arrête dessus, et le corps s'élance d'autant moins.
+## Écart de côté toujours permis, et descente au plus (hanches) : le dos d'une bête basse est sous
+## le menton.
+const BESIDE := 0.15
+const DEEP := 1.25
 ## Écart des mâchoires au bout du museau (hanches), et ouverture au plus, en parts de celle du
 ## repas : une petite gueule sur un grand corps s'ouvre plus en mordant qu'en mangeant.
 const WIDE := 0.22
@@ -70,6 +75,11 @@ var _told := true
 var _rest := Vector3.ZERO
 var _yaw := 0.0
 var _rise := 0.0
+## La tête au bout de sa course, comptée de `_rest` ; la part de l'élan que le corps prend ; et si
+## la gueule s'arrête sur une cible, qui ne suit pas la course du corps.
+var _thrown := Vector3.ZERO
+var _share := 1.0
+var _stops := false
 var _neck := 0.0
 ## Sans cou, des organes en couronne autour de la bouche. Une bouche qui vise les rabat en arrière
 ## (`rig.gd`, `_flared`), et ils y restent une seconde : bon au repas, mais ici ils disparaissent
@@ -107,7 +117,6 @@ func is_biting() -> bool:
 func bite(toward := Vector3.INF) -> bool:
 	if _hero == null or is_biting() or _hero.rig.pose.is_empty():
 		return false
-	var motor := _hero.motor
 	var hip: float = _hero.plan.hip_height
 	_hush()
 	_time = 0.0
@@ -115,16 +124,27 @@ func bite(toward := Vector3.INF) -> bool:
 	_told = false
 	_rest = _inward(_hero.rig.mouth_at)
 	_yaw = 0.0
+	_share = 1.0
+	_stops = false
 	var droop := atan(_hero._skin.mouth_shape().w)
 	_rise = lerpf(-DIP, LIFT, smoothstep(DROOP.x, DROOP.y, droop)) * hip
+	_rise = maxf(_rise, _floor())
+	_thrown = Vector3(0.0, _rise, REACH * hip)
 	if toward.is_finite():
-		# Depuis le museau, comme la règle.
-		var to := _inward(toward) - _rest
-		_yaw = clampf(atan2(to.x, to.z), -ASIDE, ASIDE)
-		_rise = clampf(to.y, -TALL * hip, TALL * hip)
-	# Le sol reste sous la bouche.
-	_rise = maxf(_rise, motor.floor_height - motor.height - _rest.y + 0.05 * hip)
+		_aim(toward)
 	return true
+
+
+## La bouche au départ du geste, là où le corps en est : d'où se mesure la cible.
+func muzzle() -> Vector3:
+	return _outward(_rest) if is_biting() else _hero.rig.mouth_at
+
+
+## La cible bouge pendant que la gueule la cherche : à chaque image, avant `follow`. Sans effet hors
+## d'une morsure, ni une fois les dents fermées.
+func track(toward: Vector3) -> void:
+	if is_biting() and toward.is_finite() and _time < minf(_shut, MISSED) + SNAP:
+		_aim(toward)
 
 
 ## L'issue est tombée, touché ou manqué : la gueule claque dès l'image suivante, la tête revient.
@@ -158,9 +178,10 @@ func follow(delta: float) -> void:
 	var quick := clampf(motor.speed / motor.top_speed, 0.0, 1.0)
 	var recoil := lerpf(FOLLOWED.x, FOLLOWED.y, quick) * RECOIL * hip
 	var folded := _rest + way * Vector3(0.0, RAISE * hip, -FOLD * _neck - recoil)
-	var thrown := _rest + way * Vector3(0.0, 0.0, REACH * hip) + Vector3.UP * _rise
-	# Où le corps sera à cette image : lancé, la bouche traînerait sinon d'un pas.
-	var gone := motor.forward() * motor.speed * delta
+	var thrown := _rest + _thrown
+	# Où le corps sera à cette image : lancé, la bouche traînerait sinon d'un pas. Une cible, elle, ne
+	# court pas avec lui.
+	var gone := motor.forward() * motor.speed * delta * (1.0 - out if _stops else 1.0)
 	# Un cou : la bouche est toute au geste, et c'est le but qui part du repos ; prise à moitié, la
 	# tête partait d'abord en avant. Sans cou, c'est le poids qui monte, sinon elle rentre dans le dos.
 	var drawn := smoothstep(0.0, DRAWN, _time)
@@ -174,7 +195,8 @@ func follow(delta: float) -> void:
 		rig.mouth_weight = held * home
 	var search := SEARCH * clampf((minf(_time, back) - OUT) / (MISSED - OUT), 0.0, 1.0)
 	var lunge := LUNGE_WHOLE if _crowned else LUNGE
-	var push := lerpf(-RECOIL * smoothstep(0.0, DRAWN, _time), lunge, out) + search
+	var push := lerpf(-RECOIL * smoothstep(0.0, DRAWN, _time), lunge * _share, out)
+	push += search * _share
 	# Sans la tête pour l'aider, le corps garde tout son élan.
 	if not _crowned:
 		push *= lerpf(1.0, STRIDING, quick)
@@ -194,6 +216,37 @@ func show() -> void:
 	if not _told and closed >= 1.0:
 		_told = true
 		snapped.emit(_hero.rig.mouth_at)
+
+
+## Le but de la tête, compté du museau au repos, comme la règle. Loin : elle se tend vers la cible,
+## hors de portée. Près : elle va dessus et s'y arrête, jamais au-delà.
+func _aim(toward: Vector3) -> void:
+	var hip: float = _hero.plan.hip_height
+	var to := _inward(toward) - _rest
+	var far := Vector2(to.x, to.z).length() / (REACH * hip)
+	_stops = far < 1.0
+	if not _stops:
+		_share = 1.0
+		_yaw = clampf(atan2(to.x, to.z), -ASIDE, ASIDE)
+		_rise = maxf(clampf(to.y, -TALL * hip, TALL * hip), _floor())
+		_thrown = Basis(Vector3.UP, _yaw) * Vector3(0.0, 0.0, REACH * hip) + Vector3.UP * _rise
+		return
+	# Tout contre le museau, le cap d'un point ne veut plus rien dire.
+	_yaw = clampf(atan2(to.x, maxf(to.z, 0.0)), -ASIDE, ASIDE) * smoothstep(0.0, 0.5, far)
+	# Sans la tête pour l'aider, c'est le corps seul qui fait le chemin.
+	_share = clampf(to.z / ((LUNGE_WHOLE if _crowned else REACH) * hip), 0.0, 1.0)
+	var deep := lerpf(DEEP, TALL, smoothstep(0.7, 1.0, far))
+	_rise = maxf(clampf(to.y, -deep * hip, TALL * hip), _floor())
+	# En arrière, pas plus que ne se replie le cou : sinon la tête entre dans le poitrail.
+	var ahead := maxf(to.z, -FOLD * _neck)
+	var side := tan(ASIDE) * maxf(ahead, 0.0) + BESIDE * hip
+	_thrown = Vector3(clampf(to.x, -side, side), _rise, ahead)
+
+
+## Le sol reste sous la bouche : le plus bas où elle descend, compté de sa place au repos.
+func _floor() -> float:
+	var motor := _hero.motor
+	return motor.floor_height - motor.height - _rest.y + 0.05 * _hero.plan.hip_height
 
 
 ## La simulation garde sa place : seule la pose de cette image est décalée. Les pieds restent posés,

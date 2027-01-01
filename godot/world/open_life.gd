@@ -460,7 +460,7 @@ func drive(delta: float) -> void:
 ## après : la règle ne lit que sa vraie place.
 func lunge(delta: float) -> void:
 	if _bite != null:
-		_bite.jaws.follow(delta)
+		_bite.lunge(delta)
 
 
 func unlunge() -> void:

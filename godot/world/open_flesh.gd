@@ -1,7 +1,8 @@
 extends RefCounted
 ## Manger une carcasse dans le monde ouvert (spec 054, morceau C) : la touche tenue, la gueule du
 ## joueur (`mouthful.gd`) descend là où il est, et la règle (`HerdSim`) dit quand elle prend, tire
-## et cède. Ici : viser ou se taire, lâcher, les sons du repas, et les plaies montrées.
+## et cède. Ici : viser ou se taire, lâcher, les sons du repas, les plaies montrées, et ce qui les
+## laisse voir : la caméra du repas (`open_bite_view.gd`) et l'herbe couchée (`trodden_grass.gd`).
 ## Aucune règle ni horloge (`docs/systemes/mordre-et-manger.md`).
 ##
 ## À chaque image : `drive` avant que le corps avance, puis `dine` après les bêtes. `_life` est
@@ -11,6 +12,7 @@ const BiteSound := preload("res://audio/ambience/bite_sound.gd")
 const Creature := preload("res://locomotion/creature.gd")
 const Mouthful := preload("res://locomotion/mouthful.gd")
 const Table := preload("res://shore/shore_feeding.gd")
+const TroddenGrass := preload("res://world/trodden_grass.gd")
 
 ## La sorte de repas d'une carcasse dans `now.meal`, et le détail de l'événement « mangé ».
 const FLESH := 6
@@ -23,6 +25,7 @@ const BESIDE := 0.05
 
 var _life: Node3D
 var _meal: Mouthful
+var _grass: TroddenGrass
 ## Un repas de chair est en cours : la tête descend, tire, mâche ou attend la bouchée suivante.
 var _on := false
 ## Il a renoncé : l'invite se tait jusqu'au relâchement.
@@ -45,6 +48,7 @@ var _shown := {}
 
 func _init(life: Node3D) -> void:
 	_life = life
+	_grass = TroddenGrass.new(life._world.land)
 	wear()
 
 
@@ -90,6 +94,7 @@ func drive(acting: bool, push: Vector2) -> void:
 		if _meal.is_out_of_reach() and not _eats_otherwise():
 			_meal.drop()
 		drop()
+		_life._world._camera.bite_view.end_meal()
 		return
 	var sim := _rule()
 	# La touche reste tenue pendant une morsure : on descendra après.
@@ -110,6 +115,9 @@ func drive(acting: bool, push: Vector2) -> void:
 		_walk(player.feed_step())
 	elif dead != null and _failed > 0 and not _barren and player.jaws_free():
 		_walk(_closer(dead))
+	# Entre deux bouchées la gueule est libre un instant : la vue reste.
+	if _on or (dead != null and not _barren):
+		_life._world._camera.bite_view.keep_meal()
 
 
 ## Lâche tout dans l'image. Sans repas de chair, rien : la gorgée ou la plante en cours continue.
@@ -133,6 +141,7 @@ func dine(delta: float) -> void:
 	if sim == null or not sim.has_method("flesh_count"):
 		return
 	_show_wounds(sim)
+	_lay_grass(delta)
 	for row: Dictionary in sim.call("grips"):
 		if row["eater"] == BiteSound.PLAYER:
 			_hold(row)
@@ -192,6 +201,7 @@ func _seek(sim: RefCounted, dead: Creature) -> void:
 	var player: Creature = _life.player
 	if _meal.seek(dead, sim, _near["id"], _near["day"]):
 		_on = true
+		_life._world._camera.bite_view.eat_at(player._feed_at, dead)
 	elif not _meal.wants_place() and player.jaws_free():
 		_fail()
 
@@ -355,6 +365,21 @@ func _show_wounds(sim: RefCounted) -> void:
 			dead.show_bites(row, was.is_empty() or was[0] != told[0])
 
 
+## Dès que la bête s'abat, avant même qu'elle soit posée.
+func _lay_grass(delta: float) -> void:
+	var herds: Node3D = _life._world._herds
+	var player: Creature = _life.player
+	_grass.follow(delta)
+	for row: Dictionary in _rows:
+		var id: int = row["id"]
+		var dead: Creature = herds.lying_body(id)
+		if dead == null:
+			_grass.forget(id)
+		else:
+			_grass.under(id, dead, player.motor.position, delta)
+	_grass.around(player, _on, delta)
+
+
 func _forget_gone() -> void:
 	var kept := {}
 	for row: Dictionary in _rows:
@@ -362,3 +387,4 @@ func _forget_gone() -> void:
 	for id: int in _shown.keys():
 		if not kept.has(id):
 			_shown.erase(id)
+			_grass.forget(id)

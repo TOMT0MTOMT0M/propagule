@@ -4,11 +4,12 @@ extends RefCounted
 ## fait (`bitten` d'`open_herds.gd`) ; ici, le geste (`open_jaws.gd`), ses sons, la caméra qui part
 ## avec le coup, et l'invite des premières fois. Aucune règle (`docs/systemes/mordre-et-manger.md`).
 ##
-## À chaque image : `drive`, puis `jaws.follow` et `jaws.show` autour de l'avance du corps, `jolt`
-## après la caméra, `teach` après les bêtes. `_life` est `open_life.gd`.
+## À chaque image : `drive`, puis `lunge` et `jaws.show` autour de l'avance du corps, `jolt` après
+## la caméra, `teach` après les bêtes. `_life` est `open_life.gd`.
 
 const BiteSound := preload("res://audio/ambience/bite_sound.gd")
 const Creature := preload("res://locomotion/creature.gd")
+const OpenBodies := preload("res://world/open_bodies.gd")
 const OpenJaws := preload("res://world/open_jaws.gd")
 const Settings := preload("res://ui/settings.gd")
 
@@ -19,8 +20,6 @@ enum { MISSED, SLIPPED, WOUNDED, KILLED, STRUGGLED }
 ## l'invite reste. Pour l'écran seulement : la règle tranche au contact.
 const AHEAD := 0.5
 const STILL_AHEAD := 0.8
-## Le dos d'une bête, en parts de sa hanche.
-const BACK := 0.8
 ## Morsures qui portent avant que l'invite se taise, jusqu'à la fermeture du jeu.
 const LEARNT := 3
 ## Force du son à l'arrêt ; à pleine allure, 1.
@@ -57,6 +56,9 @@ var _shut := false
 var _landed := 0
 ## La pastille « Mordre » est à nous.
 var _ours := false
+## La bête que les dents visent, et celle que la caméra dégage ; -1 : aucune.
+var _prey := -1
+var _seen := -1
 ## Le coup de caméra : secondes depuis l'appui (`INF` : aucun), l'issue (-1 : pas encore), secondes
 ## depuis elle, et où il en était.
 var _kick := INF
@@ -96,10 +98,13 @@ func is_biting() -> bool:
 func forget() -> void:
 	_expect(false)
 	_kick = INF
+	_prey = -1
+	_seen = -1
 
 
 ## Après la poussée du joueur, avant la bouche. Il garde ses pas.
 func drive() -> void:
+	_show_prey()
 	if not Input.is_action_just_pressed("creature_bite"):
 		return
 	var world: Node3D = _life._world
@@ -115,7 +120,15 @@ func drive() -> void:
 	_outcome = -1
 	var player: Creature = _life.player
 	world._sound.bites.lunge(BiteSound.PLAYER, player.motor.mass, player.rig.mouth_at)
+	_prey = herds.nearest_ahead(AHEAD)
 	jaws.bite(_toward(herds))
+
+
+## La mâchoire mord, et la tête suit la bête qui bouge. Juste avant que le corps avance.
+func lunge(delta: float) -> void:
+	if jaws.is_biting() and _prey >= 0:
+		jaws.track(_toward(_life._world._herds))
+	jaws.follow(delta)
 
 
 ## Le coup, senti de derrière : à poser sur la caméra déjà placée, que rien ne relit ensuite.
@@ -156,22 +169,59 @@ func teach() -> void:
 
 func _can_teach() -> bool:
 	var herds: Node3D = _life._world._herds
-	if _landed >= LEARNT or herds._sim == null or not _life._sim.has_method("may_bite"):
-		return false
-	if not _life._sim.call("may_bite"):
+	if _landed >= LEARNT or herds._sim == null or not _may_bite():
 		return false
 	return herds.nearest_ahead(STILL_AHEAD if _ours else AHEAD) >= 0
 
 
-## Le dos de la bête devant la gueule ; `INF` : tout droit.
+func _may_bite() -> bool:
+	return _life._sim.has_method("may_bite") and _life._sim.call("may_bite")
+
+
+## Une bête devant la gueule : la caméra se décale pour montrer la tête et elle
+## (`open_bite_view.gd`). Entre deux morsures la règle dit non un instant : il suffit alors que la
+## bête soit encore là.
+func _show_prey() -> void:
+	var herds: Node3D = _life._world._herds
+	var kept := _seen >= 0
+	if herds._sim == null or not (kept or _may_bite()):
+		_seen = -1
+		return
+	_seen = herds.nearest_ahead(STILL_AHEAD if kept else AHEAD)
+	var body := _body_of(herds, _seen)
+	if body != null:
+		_life._world._camera.bite_view.watch_beast(body)
+
+
+func _body_of(herds: Node3D, id: int) -> Creature:
+	var beast: RefCounted = herds._beasts.get(id)
+	return beast.body if beast != null and is_instance_valid(beast.body) else null
+
+
+## Le point du corps visé le plus proche du museau au repos, à sa vraie hauteur : le dos d'une bête
+## basse, le flanc d'une haute. `INF` sans elle : tout droit.
 func _toward(herds: Node3D) -> Vector3:
-	var id: int = herds.nearest_ahead(AHEAD)
-	if id < 0:
+	var body := _body_of(herds, _prey)
+	if body == null or body.rig.shown.is_empty():
 		return Vector3.INF
-	var body: Creature = herds._beasts[id].body
-	var able := body.motor
-	var high: float = able.height + BACK * body.plan.hip_height
-	return Vector3(able.position.x, high, able.position.y)
+	var from := jaws.muzzle()
+	var plan := body.plan
+	var found := Vector3.INF
+	var least := INF
+	var bones := Array(plan.trunk) + Array(plan.neck) + Array(OpenBodies.welded(plan)) + [plan.head]
+	for i: int in bones:
+		var bone := plan.bones[i]
+		var pose := body.rig.shown[i]
+		# Une pose porte l'orientation de repos de l'os.
+		var tip := pose * (bone.rest.basis.inverse() * (bone.tail - bone.head))
+		var near := Geometry3D.get_closest_point_to_segment(from, pose.origin, tip)
+		var along := pose.origin.distance_to(near) / maxf(pose.origin.distance_to(tip), 0.001)
+		var thick := lerpf(bone.radius_head, bone.radius_tail, along)
+		var gap := near.distance_to(from) - thick
+		if gap < least:
+			least = gap
+			found = near + near.direction_to(from) * thick
+	return found
 
 
 # --- L'issue ---
