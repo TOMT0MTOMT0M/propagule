@@ -1,6 +1,6 @@
 # Mordre et manger, dans le monde ouvert
 
-Jet « geste du joueur » du chantier de la morsure (1/01/2027). Règles : [spec 054](../specs/054-la-carcasse-entamee.md) et [spec 026](../specs/026-vivre-dans-le-monde-ouvert.md). **État : code écrit et branché dans le monde ouvert, rien n'a encore tourné** (voir « Ce qui n'a pas été essayé »).
+Jet « geste du joueur » du chantier de la morsure (1/01/2027). Règles : [spec 054](../specs/054-la-carcasse-entamee.md) et [spec 026](../specs/026-vivre-dans-le-monde-ouvert.md). **État : premier jet essayé dans le monde ouvert (invite, trois morsures, mort, repas, lâcher) ; la caméra du repas et de la proie, la gueule arrêtée sur la bête et l'herbe couchée sont écrites mais pas encore essayées** (voir « Ce qui n'a pas été essayé »).
 
 ## L'intention
 
@@ -33,7 +33,7 @@ Ni jet de sang, ni flaque, ni chiffre, ni barre de vie, ni viseur, ni ralenti. P
 
 ### Les réglages du joueur
 
-La touche « Mordre » se change dans « Touches » (le clic droit reste en plus). « Mouvement réduit » : la caméra ne bouge plus du tout avec la morsure.
+La touche « Mordre » se change dans « Touches » (le clic droit reste en plus). « Mouvement réduit » : la caméra ne part plus avec le coup, et vient plus lentement montrer la gueule.
 
 ## Ce que c'est
 
@@ -42,7 +42,9 @@ Tout est branché dans `open_life.gd`, qui n'a que des appels. Godot ne décide 
 | Fichier | Ce qu'il fait |
 |---|---|
 | `godot/world/open_bite.gd` | la touche « Mordre », les sons de l'issue, le coup de caméra, l'invite des premières fois |
-| `godot/world/open_jaws.gd` | le geste : recul, élan, gueule ouverte, claquement, retour |
+| `godot/world/open_jaws.gd` | le geste : recul, élan, gueule ouverte, claquement, retour ; la gueule s'arrête sur la bête visée |
+| `godot/world/open_bite_view.gd` | la caméra qui montre la gueule : trois quarts avant au repas, décalée d'une épaule devant une proie |
+| `godot/world/trodden_grass.gd` | l'herbe couchée sous une carcasse et autour de celui qui la mange |
 | `godot/world/open_flesh.gd` | la touche « Manger » sur une carcasse : viser, se taire, lâcher ; les sons du repas ; les plaies montrées sur toutes les carcasses |
 | `godot/locomotion/mouthful.gd` | une bouchée, de la place choisie à la déglutition ([creatures-manger-et-boire.md](creatures-manger-et-boire.md)) |
 | `godot/world/open_table.gd` | la bouche pour les plantes et l'eau ; elle se retire quand la gueule mord ou tient de la chair |
@@ -50,6 +52,11 @@ Tout est branché dans `open_life.gd`, qui n'a que des appels. Godot ne décide 
 - **Qui décide** : `WildSim.provoke` (a-t-on le droit de mordre ?), `HerdSim.bite` (la gueule s'ouvre), `bitten` d'`open_herds.gd` (l'issue), `now.target` et `now.meal` (6 : une carcasse à manger), `HerdSim.can_grip`, `grips` et `ends` (la prise). La faim remonte par le pont seul, à chaque morceau cédé.
 - **L'ordre d'une image** (`open_world.gd`) : `drive`, puis `lunge`, l'avance du corps, `unlunge` ; `follow` ; `danger` pour le son ; `jolt` après la caméra ; `dine` après les bêtes. `lunge` et `unlunge` déplacent le corps le temps de sa pose : rien ne doit se glisser entre eux et l'avance.
 - **Dans `dine`** : les plaies d'abord, puis la prise, puis sa fin, puis la peau qui suit les dents. La fin lit la bouchée sur le corps : avant les plaies, le morceau ne se détacherait pas.
+- **La gueule s'arrête sur la bête** : le but de la tête est le point du tronc, du cou ou de la tête de la proie le plus proche du museau, à sa vraie hauteur, relu à chaque image jusqu'au claquement. L'élan du corps baisse avec la distance. Plus loin que `REACH`, ou sans proie, le geste est celui d'avant. Un corps à couronne sans cou ne vise pas : seul son élan se règle sur la distance.
+- **La caméra du repas** : dès que la tête descend, l'œil tourne autour du joueur vers un trois quarts avant, plus bas et plus proche, et y reste d'une bouchée à l'autre. Le côté se choisit une fois, parmi huit : sans tronc, sans talus, sans la morte devant la plaie. Le recul suit les deux corps. Touche relâchée ou manche poussé : elle revient. **Tourner la caméra la rend au joueur**, du côté que l'image montre, jusqu'au prochain repas. L'œil n'entre jamais dans le tronc ni la tête des deux corps.
+- **La caméra devant une proie** : tant qu'une bête est devant la gueule (la condition de l'invite, qu'elle soit encore montrée ou non), l'œil se décale d'une épaule, du côté de la bête, et monte un peu. La vue ne tourne pas : cap, visée et vitesse restent ceux du joueur. Le coup de caméra de la morsure s'y ajoute.
+- **Hors de ces deux moments**, la vue ordinaire (`shore_camera.gd`) n'est pas touchée : `open_bite_view.gd` rend la main avant de l'écrire.
+- **L'herbe couchée** passe par la carte des traces (`landscape/trail.gd`, `body`, [empreintes.md](empreintes.md)), comme le passage d'un corps : des taches rondes tout le long de la morte (`Creature.lying_frame`), dès qu'elle s'abat, et autour du mangeur. La carte relève l'herbe d'elle-même et s'efface en se recentrant : on recouche donc à chaque image à moins de 10 m du joueur, chaque seconde au-delà.
 - **Lâcher** : touche relâchée, manche poussé (0,3), coup reçu, morsure, mort, voyage, origine du monde déplacée. Tout passe par `OpenFlesh.drop`, qui ne fait rien hors d'un repas de chair : sans cette garde, elle couperait une plante ou une gorgée à chaque image.
 - **Se taire** : après trois essais vains de suite (aucune place, ou refus de la règle), ou deux descentes ratées, « Manger » s'efface jusqu'à ce que la touche soit relâchée. Entre deux essais, le corps avance d'un petit pas vers la carcasse.
 - **Le raté claque une fois** : quand l'issue « manqué » et la fermeture des dents sont toutes deux là, dans un ordre ou dans l'autre.
@@ -69,22 +76,40 @@ Valeurs de départ, à régler sur captures.
 | `REBOUND`, `BACK_SLIPPED`, `SETTLED` | 0,2, 0,07 s, 0,12 s | elles glissent : renvoi sec, un peu trop loin |
 | `BACK_MISSED`, `SILENT` | 0,35 s, 0,45 s | elles ratent, ou l'issue ne vient pas : retour mou |
 | `open_flesh.gd` `TRIES` | 3 | essais vains avant de se taire |
+| `open_jaws.gd` `BESIDE`, `DEEP` | 0,15, 1,25 hanche | écart de côté et descente permis vers une bête toute proche |
+| `open_bite_view.gd` `COME`, `BACK`, `AWAY` | 1,2 s, 0,9 s, 0,45 s | la caméra du repas vient, revient, revient quand on part ; × 1,8 (`CALMER`) avec « Réduire les secousses » |
+| `TURNS`, `SLOPE` | 55 à 120°, 0,38 rad | côtés essayés depuis le cap du mangeur ; hauteur de l'œil |
+| `SUBJECT`, `SHARE` | 0,75 et 0,6, 0,5 | ce qui règle le recul : hanche du mangeur et épaisseur de la morte, sur la moitié de la hauteur d'image |
+| `LOW` | 0,3 | la plaie sous le milieu, en part de la demi-hauteur |
+| `GRASPED` | 0,04 rad | ce qu'il faut tourner pour reprendre la caméra |
+| `SIDE`, `UP` | 1,3 et 0,7 hanche | décalage devant une proie ; × 0,6 (`TALLER`) si elle est bien plus haute |
+| `SHOWS`, `LEAVES`, `GONE` | 0,6 s, 0,9 s, 0,9 s | il vient, il revient, et l'attente avant de croire la bête partie |
+| `trodden_grass.gd` `GIRTHS`, `BLADE` | 2, 0,25 m | largeur d'herbe couchée autour de la morte |
+| `STANDS`, `EATS` | 0,75 et 1,2 hanche | la même autour du mangeur et devant sa gueule |
 | `shore_feeding.gd` `CALM`, `STEP_PACE` | 0,3, 35 % de la marche | manche qui reprend le corps ; allure des petits pas |
 
-**« Mouvement réduit »** est le réglage « Réduire les secousses de l'écran » (`calm_shake`, page Confort) : la caméra ne bouge plus avec la morsure. Il se voit maintenant aussi dans la pause du monde ouvert.
+**« Mouvement réduit »** est le réglage « Réduire les secousses de l'écran » (`calm_shake`, page Confort) : la caméra ne part plus avec le coup ; celles du repas et de la proie, qui ne sont pas des secousses, viennent plus lentement. Il se voit maintenant aussi dans la pause du monde ouvert.
 
 ## Les limites
 
 - L'invite « Mordre » repart de zéro à chaque lancement du jeu : le compte n'est pas sauvegardé.
 - Lâcher une prise coûte trois secondes avant la suivante, comme un morceau avalé : c'est la règle.
 - Un recentrage du monde pendant une bouchée la fait lâcher.
-- La bête mordue crie et fuit, mais ne sursaute pas du côté du coup, et sa chute est muette : deux demandes à la session des bêtes.
+- Le sursaut de la bête mordue et le bruit de sa chute sont au jet « les bêtes » ; rien ici ne les joue.
+- L'herbe ne se couche que sous une morte et autour d'un mangeur. Sous une bête debout arrêtée, le même appel marcherait : `trail.gd` n'y marque que les corps qui bougent.
+- L'œil juge la place libre sur le tronc et la tête, pas sur les pattes, les ailes ni la queue : elles peuvent passer devant lui.
 - Les bêtes ne mangent pas encore de carcasse.
 - Un corps à couronne sans cou (la Dalle) tourne la tête de 0,5 radian au plus : une place plus haute ou plus basse lui est refusée, et l'invite peut se taire.
 
 ## Ce qui n'a pas été essayé
 
-**Rien n'a tourné : ni Godot, ni la preuve, ni les prises d'images.** Restent à voir en particulier :
+Le premier jet a tourné une fois dans le vrai monde, avec un corps à tête de varan de 14,5 kg sur une bête de 7,8 kg, et ses preuves passent. **Écrit depuis, et jamais lancé** :
+
+- la caméra du repas et celle de la proie : cadrage, durée, côté choisi en pente ou sous bois, reprise à la souris et au manche ;
+- la gueule arrêtée sur une bête basse ou haute, et la nouvelle épreuve de `open_jaws_proof.gd` ;
+- **l'herbe couchée sous un corps entier** : la carte des traces n'avait servi qu'à des pas et à des corps qui marchent. Ni l'image, ni une carcasse de plusieurs mètres, ni un long repas n'ont été regardés.
+
+Restent aussi à voir :
 
 - si la tête descend bien là où l'on est, sur de vraies espèces, et si `seek` trouve vite sur un grand corps ;
 - si l'arrêt de la caméra se lit, et si ses valeurs ne gênent pas à la longue ;
@@ -93,4 +118,4 @@ Valeurs de départ, à régler sur captures.
 - le changement de corps du menu de debug et le voyage en pleine bouchée ;
 - la faim d'un creux au ventre plein, en secondes.
 
-**Preuve sans fenêtre** : `godot --headless --path godot --script res://world/open_flesh_proof.gd`, `FLESH: PASS`. Elle joue la touche, la prise, le refus, le lâcher, la morsure et la caméra sur une règle d'essai, et vérifie qu'une plante et une gorgée vont à leur bout. **Images** : `res://world/open_bite_shots.gd`, en fenêtre, `BITE SHOTS: PASS`.
+**Preuve sans fenêtre** : `godot --headless --path godot --script res://world/open_flesh_proof.gd`, `FLESH: PASS`. Elle joue la touche, la prise, le refus, le lâcher, la morsure, les deux caméras (sur la vraie, au-dessus d'un sol plat) et l'herbe sur une règle d'essai, et vérifie qu'une plante et une gorgée vont à leur bout. **Images** : `res://world/open_bite_shots.gd`, en fenêtre, `BITE SHOTS: PASS`.
