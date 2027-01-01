@@ -26,10 +26,19 @@ Les six premiers rapports de Windows, dont ceux des deux arrêts réels, donnent
 Dans toute fonction qui peut tourner sur un fil, et dans celles qu'elle appelle :
 
 1. **Typer les termes avant de calculer** : `var high: float = form.high`, puis `low / (thick * high)`. Cela vaut pour `+ - * / %`, les comparaisons, `==`, `not` et les textes collés. Une valeur lue dans un dictionnaire, un tableau sans type, un `Callable` ou un appel dynamique n'a pas de type.
-2. À défaut, **faire le premier appel seul** et attendre sa fin avant de lancer les autres. Cela ne protège que les branches et les types rencontrés ce jour-là : un pis-aller.
-3. Le Rust du pont n'est pas concerné.
+2. **Ne jamais comparer ni nier un objet, même typé** : `noeud == null`, `noeud != null` et `not noeud` passent par le même chemin fautif (essayé : le jeu se ferme). Écrire `is_instance_valid(noeud)`, ou `if noeud:`. `match` sur une valeur sans type est dans le même cas ; `and`, `or` et `if x:` ne le sont pas.
+3. À défaut, **faire le premier appel seul** et attendre sa fin avant de lancer les autres. Cela ne protège que les branches et les types rencontrés ce jour-là : un pis-aller.
+4. Le Rust du pont n'est pas concerné.
 
 Les tâches de groupe (`add_group_task`) d'abord : tous leurs fils entrent dans la même fonction au même instant. Puis les tâches simples lancées à plusieurs, et les fonctions partagées avec le fil principal.
+
+## Le contrôle automatique
+
+`bash scripts/verif-fils.sh` rend `FILS: PASS` ou `FILS: FAIL` avec chaque calcul fautif, sans fenêtre, en 45 secondes plus l'attente d'une place. Godot dit lui-même quels termes n'ont pas de type. Les fonctions lancées sur un fil sont listées dans `scripts/fils.txt` : **un lancement neuf qui n'y est pas fait échouer le contrôle**. Une ligne « un seul fil : raison » signale sans faire échouer.
+
+- `bash scripts/verif-fils.sh godot/x/y.gd` : un seul script. `--notes` : les appels qu'il n'a pas pu suivre. `--essai` : l'outil contre ses 55 cas connus.
+- **Il ne voit pas** : une partie des appels par `Callable` (56 aujourd'hui, surtout dans le son), ni si une mention « un seul fil » est vraie.
+- **À surveiller avant l'export** : une division de deux entiers, même typés, passe par le chemin fautif dans un jeu exporté (lu dans le code de Godot, pas essayé). 184 endroits, listés par `--notes`.
 
 ## Prouver une correction
 

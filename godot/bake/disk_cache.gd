@@ -59,18 +59,25 @@ static func load_bytes(path: String) -> PackedByteArray:
 	if full.is_empty():
 		return PackedByteArray()
 	var file := FileAccess.open(full, FileAccess.READ)
-	if file == null:
+	if not is_instance_valid(file):
 		return PackedByteArray()
 	var header := _read_header(file)
 	var data := PackedByteArray()
 	var valid := not header.is_empty()
+	# Typés avant tout calcul, et pas d'objet comparé à null : docs/technique/gdscript-et-fils.md.
+	var flags := 0
+	var raw := 0
 	if valid:
-		data = file.get_buffer(header.stored)
-		valid = data.size() == header.stored and hash(data) == header.checksum
+		var stored: int = header.stored
+		var checksum: int = header.checksum
+		flags = header.flags
+		raw = header.raw
+		data = file.get_buffer(stored)
+		valid = data.size() == stored and hash(data) == checksum
 	file.close()
-	if valid and (header.flags & _FLAG_ZSTD) != 0:
-		data = data.decompress(header.raw, FileAccess.COMPRESSION_ZSTD)
-		valid = data.size() == header.raw
+	if valid and (flags & _FLAG_ZSTD) != 0:
+		data = data.decompress(raw, FileAccess.COMPRESSION_ZSTD)
+		valid = data.size() == raw
 	if not valid:
 		DirAccess.remove_absolute(full)
 		return PackedByteArray()
@@ -94,7 +101,7 @@ static func store_bytes(path: String, bytes: PackedByteArray, compress: bool = f
 	# Le numéro de fil évite que deux fils écrivant la même clé partagent un .tmp.
 	var tmp := "%s.%d.tmp" % [full, OS.get_thread_caller_id()]
 	var file := FileAccess.open(tmp, FileAccess.WRITE)
-	if file == null:
+	if not is_instance_valid(file):
 		return false
 	file.store_32(_MAGIC)
 	file.store_16(_FORMAT)
@@ -293,7 +300,7 @@ static func _touch_path(full: String) -> void:
 	var mark := _mark_path(segments[1])
 	DirAccess.make_dir_recursive_absolute(mark.get_base_dir())
 	var file := FileAccess.open(mark, FileAccess.WRITE)
-	if file != null:
+	if is_instance_valid(file):
 		# L'heure est écrite dedans : la date de modification n'a qu'une seconde de précision.
 		file.store_double(Time.get_unix_time_from_system())
 		file.close()

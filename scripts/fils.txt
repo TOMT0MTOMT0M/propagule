@@ -1,0 +1,50 @@
+# Les fonctions du jeu qui tournent sur un fil, lues par scripts/verif-fils.sh (docs/technique/gdscript-et-fils.md).
+# Une ligne : le script, puis ses fonctions lancées sur un fil. Leurs appels sont suivis par l'outil, pas écrits ici.
+#   Classe.fonction          une fonction d'une classe interne
+#   fonction/lambda2         la deuxième fonction anonyme écrite dans `fonction` ; l'outil donne le nom exact s'il manque
+#   relais:fonction          `fonction` lance un Callable que l'outil ne sait pas suivre ; écrire à côté ce qu'elle reçoit
+#   … | un seul fil : raison jamais deux fils à la fois dans cette fonction, ni le fil principal pendant ce temps : ses
+#                            défauts sont signalés sans faire échouer. Vaut aussi pour une fonction appelée par une autre
+#                            de la liste. À relire dès qu'un second appel arrive.
+# L'outil échoue si un WorkerThreadPool.add_task, add_group_task ou Thread.new du jeu n'est pas couvert, ou si une ligne est
+# périmée. Hors liste : outils, bancs, preuves et essais (tools/, tests/, addons/, _bench, _proof, _preview).
+
+# Son
+godot/audio/ambience/ambience_bank.gd        _work
+godot/audio/music/music_bank.gd              _make
+godot/audio/sound_bank.gd                    _make
+godot/audio/trame/trame_sound.gd             _make
+godot/audio/voice/creature_voice.gd          _build
+godot/audio/voice/herd_voices.gd             _build
+
+# Créatures
+godot/creature/build/body_job.gd             run
+godot/creature/scripts/living_skin.gd        prepare_ahead/lambda1 _plant/lambda1
+
+# Monde
+godot/globe/weather.gd                       _bake                  | un seul fil : une carte des nuages par monde, `started()` garde l'appel
+godot/landscape/cover.gd                     _sift_job
+godot/landscape/footprints.gd                _draw
+godot/landscape/obstacles.gd                 flush/lambda1 flush/lambda2
+godot/landscape/remains.gd                   _extract
+godot/landscape/trees/open_understory.gd     grow_shapes/lambda3 _cook
+godot/landscape/trees/open_woods.gd          _prepare
+godot/landscape/trees/tree_stock.gd          load_species/lambda3 load_species/lambda4 load_species/lambda6
+godot/props/_sow_bake.gd                     _work
+godot/satellite/planet_data.gd               _draw_early _draw_maps _find_wide _finish_wide
+godot/satellite/planet_data.gd               _trace_streams         | un seul fil : appelée par `_draw_maps` seule, une fois par planète
+godot/satellite/planet_view.gd               WorldMatters._bake
+godot/snow/snow.gd                           _bake_field
+godot/world/open_shade.gd                    _fill
+godot/world/soil_maps.gd                     _bake
+
+# Jeu
+godot/bake/loader.gd                         relais:_run_task       | un seul fil : les étapes passent l'une après l'autre ; aucun écran du jeu ne s'en sert (BakeLoader.add_task)
+godot/game/ebb.gd                            _dig                   | un seul fil : `_job` et `_relief` gardent le lancement, le fil principal attend par `settle()`
+godot/game/photographer.gd                   _save
+godot/shore/den_room.gd                      _sort                  | un seul fil : une tâche par tanière, et une seule tanière se construit à la fois
+
+# Appelées sur un fil par un Callable ou un objet sans type que l'outil ne suit pas (voir ses notes, --notes)
+godot/audio/voice/voice_body.gd              _read _draw
+godot/landscape/obstacles.gd                 _stone _piece _upright
+godot/landscape/trees/understory_forms.gd    fern colony litter trunk stump uprooted branch sapling
