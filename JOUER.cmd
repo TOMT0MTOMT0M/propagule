@@ -7,6 +7,8 @@ set "ROOT=%~dp0"
 set "GODOT=T:\tools\godot\4.8\Godot_v4.8-stable_win64_console.exe"
 if defined PROPAGULE_GODOT set "GODOT=%PROPAGULE_GODOT%"
 set "PROJECT=%ROOT%out\jouable\godot"
+rem Pose coupee juste entre ses deux changements de nom : la version d'avant est entiere a cote.
+if not exist "%PROJECT%\project.godot" if exist "%ROOT%out\jouable-avant\godot\project.godot" set "PROJECT=%ROOT%out\jouable-avant\godot"
 if /i "%~1"=="travail" set "PROJECT=%ROOT%godot"
 if not exist "%PROJECT%\project.godot" set "PROJECT=%ROOT%godot"
 if not exist "%ROOT%out\console" mkdir "%ROOT%out\console"

@@ -55,7 +55,7 @@ Jamais deux auteurs sur le même fichier, hors fichiers carrefours (une ligne de
 
 ## 4. L'essai (5 min, toi)
 
-`/verify` : Godot lit tout (30 s), le monde s'ouvre (1 min), une capture regardée (`/capture`), plus la preuve sans fenêtre du système touché s'il en a une. Pour du Rust : `cargo build`, puis `cargo test -p <crate>`.
+`/verify` : le projet se lit (`lire-tout.sh` puis `verif-fils.sh`, 2 à 3 min), le monde s'ouvre (1 min), une capture regardée (`/capture`), plus la preuve sans fenêtre du système touché s'il en a une. Pour du Rust : `cargo build`, puis `cargo test -p <crate>`.
 
 Une faute de code : corrige-la toi-même si elle tient en quelques lignes, dans un commit à part, et note-la (c'est la mesure de la méthode). Sinon, rends-la à l'auteur.
 
