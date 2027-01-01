@@ -1,8 +1,8 @@
 //! L'allure du joueur n'a pas bougé d'un bit avec la décision 325, qui ne redresse que la faune.
 //! Ses constantes, `Span` et `advance` du commit `4cd4071b`, recopiés tels quels : ne pas les corriger. Une constante
-//! changée dans `gait.rs` seul fait donc tomber l'essai. Restent communs, et se contrôlent ailleurs (pose entière) : `math`,
-//! la lecture du squelette, `phase` et ce qu'en fait `feet.rs`. Le jour où la marche redressée s'ouvre au joueur, ce
-//! fichier se supprime.
+//! changée dans `gait.rs` seul fait donc tomber l'essai. N'y sont pas : `gait.gd`, la copie du jeu, et la levée du pied
+//! (`feet.rs`). Restent communs, et se contrôlent ailleurs (pose entière) : `math`, la lecture du squelette et `phase`. Le
+//! jour où la marche redressée s'ouvre au joueur, ce fichier se supprime.
 
 use super::*;
 use crate::rig::{Ability, BodyPlan, Flesh, Rig};

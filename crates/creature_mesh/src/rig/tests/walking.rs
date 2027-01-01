@@ -1,8 +1,7 @@
 //! Une bête qui marche ne se tapit pas (décision 325) : bassin, épaule, genou à l'appui, assiette et cadence,
 //! à plat, en montée et en descente. Le joueur, lui, garde la loi d'avant : `gait/before.rs`. `--nocapture` imprime la mesure entière.
 //!
-//! Gardent la loi d'avant, d'après leur bâti ([`stands_tall`]) : ce qui marche vraiment plié (félin, tatou, fouisseur), les
-//! colonnes, qui ont leur loi, et les trois bâtis qui trottineraient à plat.
+//! Quel bâti se redresse ([`stands_tall`]) est un choix d'allure, à juger sur image, pas une loi de la nature.
 
 use super::*;
 use crate::fauna::{breed_named, stands_tall};
@@ -14,8 +13,8 @@ const PACES: [f64; 3] = [0.095, 0.2, 0.53];
 /// La plus forte pente du terrain où elle a été filmée, montée puis descendue.
 const SLOPES: [f32; 3] = [0.0, -0.14, 0.14];
 /// Bassin au plus bas, en part de la hauteur debout. Le plancher d'avant, 0,86, tombe en pente ; le nôtre
-/// cède jusque vers 0,91 au trot pour garder sa cadence, et le balancement du corps en prend un peu. Un point de
-/// marge seulement, sur un calcul : à revoir sur la mesure.
+/// cède au trot pour garder sa cadence. Provisoire, jamais essayée : `sloper` au petit trot sur 14 % est calculé à 0,885
+/// à 0,887. À poser sur la mesure, entre elle et la loi d'avant (environ 0,85), qui doit tomber : sans doute 0,875.
 const LEAST_HIP: f64 = 0.885;
 /// Un pied avant, au plus haut, au petit trot à plat, en hauteurs de hanche : 0,15 avant la décision.
 const MOST_LIFT: f64 = 0.135;
@@ -23,7 +22,8 @@ const MOST_LIFT: f64 = 0.135;
 /// Genou arrière le plus fermé, pied posé, à plat, à chacune de ces allures, en degrés (décision 326). Provisoire :
 /// calculé à mi-appui, à 5° près, 104, 97,5 et 93,5, contre 92, 87 et 84 avec le genou d'avant, qui doit tomber ici.
 const LEAST_KNEE: [f64; 3] = [98.0, 92.0, 88.0];
-/// Au-delà, la patte marcherait raide : debout, le genou est à 115°.
+/// Au-delà, la patte marcherait raide : debout, le genou est à 115°. Provisoire et trop large : une patte raide broute vers
+/// 111,5. À poser sur la mesure, vers 109, 103 et 100.
 const MOST_KNEE: [f64; 3] = [114.0, 109.0, 106.0];
 
 /// Les corps de ce bâti, petits puis gros, face à un joueur léger puis à un lourd ; `each` au plus par niveau. Hors de la
@@ -57,8 +57,8 @@ fn one_of(names: &[&'static str]) -> Vec<(&'static str, Recipe)> {
 struct Walk {
     /// Bassin puis épaule, en part de leur hauteur debout.
     hips: [f64; 2],
-    /// Genou arrière le plus fermé, pied posé, en degrés.
-    knee: f64,
+    /// Genou le plus fermé, pied posé, en degrés, de chacune des deux pattes arrière.
+    knees: [f64; 2],
     /// Inclinaison du tronc par rapport au sol, en degrés ; positive : croupe basse.
     pitch: f64,
     /// Foulées par seconde, comptées sur les poses.
@@ -77,7 +77,7 @@ fn walk(recipe: &Recipe, froude: f64, slope: f32, tall: bool) -> (Walk, f64) {
     motion.speed = rig.gait.speed_at(froude);
     go(&mut rig, &mut motion, slope, 240, |_| {});
     let mut seen = Walk {
-        knee: 180.0,
+        knees: [180.0; 2],
         ..Walk::default()
     };
     let mut falls = 0;
@@ -91,13 +91,17 @@ fn walk(recipe: &Recipe, froude: f64, slope: f32, tall: bool) -> (Walk, f64) {
             off[k] = height - girdle.stand;
         }
         seen.pitch += ((off[1] - off[0]) / plan.footing()).atan().to_degrees() / IMAGES as f64;
+        let mut rear = 0;
         for (i, leg) in plan.legs.iter().enumerate() {
             let foot = &rig.feet()[i];
             let [hip, knee, paw] = [leg.upper, leg.lower, leg.paw].map(|b| rig.pose()[b].origin);
-            if let (0, true, Some(shank)) = (leg.girdle, foot.planted, leg.metapod) {
-                let hock = rig.pose()[shank].origin;
-                let bent = math::angle_between(hip - knee, hock - knee).to_degrees();
-                seen.knee = seen.knee.min(bent);
+            if leg.girdle == 0 {
+                if let (true, Some(shank)) = (foot.planted, leg.metapod) {
+                    let hock = rig.pose()[shank].origin;
+                    let bent = math::angle_between(hip - knee, hock - knee).to_degrees();
+                    seen.knees[rear] = seen.knees[rear].min(bent);
+                }
+                rear += 1;
             }
             if leg.girdle > 0 && !foot.planted {
                 let over = f64::from(foot.spot.y + slope * foot.spot.z);
@@ -117,48 +121,63 @@ fn walk(recipe: &Recipe, froude: f64, slope: f32, tall: bool) -> (Walk, f64) {
 /// trottine pas. À l'allure où elle broute, à plat, la loi d'avant est gardée.
 #[test]
 fn a_walking_beast_does_not_crouch() {
+    // Tout est mesuré avant de juger : les bornes se posent sur la mesure entière.
+    let mut wrong = Vec::new();
     for (name, recipe) in one_of(&["camelid", "courser", "sloper"]) {
         let natural = Gait::passage(Ability::of(&Capabilities::of(&recipe)).mass);
+        let (mut least, mut former) = (1.0_f64, 1.0_f64);
         for (k, froude) in PACES.into_iter().enumerate() {
             for slope in SLOPES {
                 let (seen, low) = walk(&recipe, froude, slope, true);
                 let case =
                     format!("{name}, froude {froude}, slope {slope}: low {low:.3}, {seen:.3?}");
                 println!("WALK: {case}, passage {natural:.2}");
-                assert!(seen.hips.iter().all(|h| *h > LEAST_HIP), "{case}");
-                assert!(seen.pitch.abs() < 3.0, "{case}");
-                assert!(seen.cadence < natural, "{case}: {natural:.2} in life");
-                assert!(seen.slip < 0.004, "{case}");
+                let mut hold = |good: bool, what: &str| {
+                    if !good {
+                        wrong.push(format!("{what}: {case}"));
+                    }
+                };
+                let hips = seen.hips[0].min(seen.hips[1]);
+                least = least.min(hips);
+                hold(hips > LEAST_HIP, "crouched");
+                hold(seen.pitch.abs() < 3.0, "pitched");
+                hold(seen.cadence < natural, "hurried");
+                hold(seen.slip < 0.004, "slipped");
                 if (k, slope) == (0, 0.0) {
-                    assert!(low > 0.955, "{case}");
+                    hold(low > 0.955, "low on the flat");
                 }
                 if slope == 0.0 {
-                    // Aucun pied lu laisserait le genou à 180 : le plafond le voit.
+                    // Une patte jamais lue reste à 180 : le plafond la voit.
                     let open = LEAST_KNEE[k]..MOST_KNEE[k];
-                    assert!(open.contains(&seen.knee), "{case}: knee not in {open:?}");
+                    let held = seen.knees.iter().all(|knee| open.contains(knee));
+                    hold(held, &format!("knee not in {open:?}"));
                 }
                 if (k, slope) == (2, 0.0) {
-                    assert!(seen.lift < MOST_LIFT, "{case}");
+                    hold(seen.lift < MOST_LIFT, "forefoot too high");
                 }
                 if (k, slope) == (2, -0.14) {
                     // La loi d'avant, celle que le joueur garde, tombe au même endroit : l'essai voit le défaut.
                     let (crouched, low) = walk(&recipe, froude, slope, false);
                     println!("BEFORE: {name}, froude {froude}, slope {slope}: low {low:.3}, {crouched:.3?}");
-                    assert!(
-                        crouched.hips.iter().any(|h| *h < LEAST_HIP),
-                        "{crouched:.3?}"
-                    );
+                    former = crouched.hips[0].min(crouched.hips[1]);
                 }
             }
         }
+        println!(
+            "BOUND: {name}: hips at least {least:.3}, former law {former:.3}, limit {LEAST_HIP}"
+        );
+        if former >= LEAST_HIP {
+            wrong.push(format!("{name}: the former law passes, {former:.3}"));
+        }
     }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
 /// Arrêtée en pente, une bête n'a pas de foulée à faire : elle se tient aussi haut qu'à plat. Elle garde sa loi
 /// quand on la repose ailleurs.
 #[test]
 fn a_halted_beast_stands_on_a_slope() {
-    for (name, recipe) in one_of(&["camelid", "courser"]) {
+    for (name, recipe) in one_of(&["camelid", "courser", "sloper"]) {
         for slope in [-0.14, 0.14] {
             let halted = |tall: bool| {
                 let (mut rig, mut motion) = settled(&recipe);
@@ -241,8 +260,12 @@ fn standing_tall_changes_four_legged_walks_only() {
         assert_ne!(gait.pairs, 2, "{name}");
         assert_eq!(apart(gait, all.0, all.1), 0, "{name}");
         if gait.pairs == 1 {
-            // Le témoin : les mêmes pattes, à deux paires, changeraient.
             assert!(gait.is_fitted(), "{name}");
+        }
+        if name == "strider" {
+            // Le témoin : les mêmes pattes, à deux paires, changeraient. Lui seul : `loper` ne s'en écarterait jamais, et
+            // `ratite` à peine.
+            assert_eq!(gait.pairs, 1, "{name}");
             let mut four = gait;
             four.pairs = 2;
             assert!(
@@ -271,7 +294,8 @@ fn standing_tall_changes_four_legged_walks_only() {
 }
 
 /// Une bête qui broute en pente, tourne sur place et s'arrête : ce que son bassin monte et descend. En montée la
-/// hanche de marche est plus basse qu'à l'arrêt et en travers. Mesure à lire, avec un garde-fou large.
+/// hanche de marche est plus basse qu'à l'arrêt et en travers. Elle a 4 % de sa hauteur pour cela, entre `HIGHEST` et
+/// `WALKING` : au-delà, elle se tapit.
 #[test]
 fn a_grazing_beast_does_not_bob_on_a_slope() {
     for (name, recipe) in one_of(&["camelid", "courser", "sloper"]) {
@@ -299,7 +323,7 @@ fn a_grazing_beast_does_not_bob_on_a_slope() {
         });
         println!("GRAZE: {name}: hip moves {before:.1?} to {now:.1?} (cm, cm/s)");
         assert!(
-            now[0] < 0.06 * 100.0 * rig_of(&recipe).unwrap().gait().hip_height,
+            now[0] < 0.045 * 100.0 * rig_of(&recipe).unwrap().gait().hip_height,
             "{name}: {now:?}"
         );
     }

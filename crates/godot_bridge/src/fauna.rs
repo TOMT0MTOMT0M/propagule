@@ -457,6 +457,7 @@ mod tests {
     fn every_climate_gives_a_whole_species() {
         let player = Reference::of(&families::slab().unwrap());
         let traits = traits_of(|_| Some(20)).unwrap();
+        let mut walks = [false; 2];
         for code in 0..=12 {
             for level in -1..=1 {
                 let climate = climate_of(|key| Some(if key == "habitat" { code } else { 1 }));
@@ -466,19 +467,16 @@ mod tests {
                 let fields = told(&s);
                 let keys: Vec<_> = fields.iter().map(|(key, _)| *key).collect();
                 for key in [
-                    "number",
-                    "seed",
-                    "level",
-                    "habitat",
-                    "fat",
-                    "fur",
-                    "limbs",
-                    "cover",
-                    "mass_g",
-                    "stands_tall",
+                    "number", "seed", "level", "habitat", "fat", "fur", "limbs", "cover", "mass_g",
                 ] {
                     assert!(keys.contains(&key), "{key}");
                 }
+                let Some((_, Told::Yes(tall))) = fields.iter().find(|f| f.0 == "stands_tall")
+                else {
+                    panic!("no walk");
+                };
+                assert_eq!(*tall, stands_tall(s.breed), "{}", s.breed);
+                walks[usize::from(*tall)] = true;
                 let Some((_, Told::Bytes(recipe))) = fields.iter().find(|f| f.0 == "recipe") else {
                     panic!("no recipe");
                 };
@@ -515,5 +513,6 @@ mod tests {
                 );
             }
         }
+        assert_eq!(walks, [true; 2], "both walks are drawn");
     }
 }

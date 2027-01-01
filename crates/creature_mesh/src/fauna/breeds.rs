@@ -2303,12 +2303,12 @@ pub(super) const BREEDS: &[Breed] = &[
 ];
 
 /// Bâtis qui marchent redressés (décision 325) : le seul endroit qui le dise. Les autres gardent la loi d'avant.
-/// Plient vraiment la patte : le félin `stalker`, les fouisseurs `badger`, `burrower`, `delver` et `tatou`. Ont
-/// leur loi, celle des colonnes : `bulwark`, `wallower`, `tortoise`. Trottineraient à plat, d'après le calcul, et
-/// attendent la mesure : `hound`, `springer`, `rooter`.
-const UPRIGHT: [&str; 11] = [
+/// C'est un choix d'allure, à juger sur image, pas une loi de la nature : un tatou, lui, marche plutôt droit.
+/// Gardés comme avant : le félin `stalker`, les longs `otter` et `weasel`, les fouisseurs `badger`, `burrower`, `delver`
+/// et `tatou` ; les colonnes `bulwark`, `wallower` et `tortoise`, qui ont leur loi ; et, parce que le calcul les fait
+/// trottiner à plat, `hound`, `springer` et `rooter`.
+const UPRIGHT: [&str; 9] = [
     "courser", "camelid", "browser", "sloper", "grazer", "duiker", "hulk", "prowler", "bruin",
-    "otter", "weasel",
 ];
 
 /// Marche-t-il redressé ? Faux pour un nom inconnu.
@@ -2559,8 +2559,8 @@ mod tests {
     #[test]
     fn every_four_legged_breed_has_its_walk() {
         let bent = [
-            "stalker", "badger", "burrower", "delver", "tatou", "bulwark", "wallower", "tortoise",
-            "hound", "springer", "rooter",
+            "stalker", "otter", "weasel", "badger", "burrower", "delver", "tatou", "bulwark",
+            "wallower", "tortoise", "hound", "springer", "rooter",
         ];
         // Pattes étalées ou presque : la marche redressée ne les atteint pas.
         let low = ["hellbender", "monitor", "newt"];
