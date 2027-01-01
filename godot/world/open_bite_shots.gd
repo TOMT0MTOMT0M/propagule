@@ -193,7 +193,7 @@ func _kills(world: Node3D, id: int, body: Node3D) -> bool:
 	var near := await _reach(world, body, func() -> bool: return herds.nearest_ahead(0.25) >= 0)
 	if not _able_to("a bite", near, "the prey is never ahead"):
 		return false
-	# Le temps que la caméra se décale d'une épaule.
+	# Le temps que la caméra montre les deux corps.
 	await _play_on(world, 1.2)
 	_check("« Mordre » shows", world._life._hud._lesson == "bite")
 	await _both(world, "1-invite-mordre")
@@ -237,6 +237,7 @@ func _eats(world: Node3D, id: int) -> void:
 		await _reach(world, dead, ready)
 	if not _able_to("a mouthful", ready.call(), "« Manger » is never offered"):
 		return
+	_check("the view has kept the dead one", world._camera.bite_view._out > 0.5)
 	await _shot("4-invite-manger")
 	var hunger: float = life.now["hunger"]
 	world.player.fed.connect(func(step: StringName, _at: Vector3) -> void: print("BITE SHOTS:   ", step))
@@ -274,7 +275,7 @@ func _eats(world: Node3D, id: int) -> void:
 		await _both(world, "7-relache")
 	_let_go()
 	await _play_on(world, 2.0)
-	_check("the camera is back behind", view._in <= 0.0)
+	_check("the camera has left the jaws", view._in <= 0.0)
 	await _shot("7-revenue")
 	_stand_back(world, dead)
 	await _play_on(world, 1.0)

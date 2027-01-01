@@ -71,6 +71,8 @@ const FOLDED := 0.12
 const LEVEL := 0.45
 ## Écart des lèvres au bout du museau, gueule tenue (hanches) : il se voit, sans se déboîter.
 const PARTED := Vector2(0.06, 0.3)
+## De côté aussi, d'autant.
+const ASIDE_BY := 0.25
 ## Cible tout près : devant le museau, sa hauteur basse, et de combien au-dessus de lui quand elle
 ## est haute (hanches). En claquant, la bouche est à moins de `ON_IT` d'elle, ou d'aussi près, à
 ## `SLACK` de plus, que ce corps l'atteint en s'y prenant sans hâte ; jamais au-delà.
@@ -169,8 +171,9 @@ func _run() -> void:
 		_try(TITLES[k] + " running, closed early", one, two, EARLY, 1.0, 0.0, 60.0)
 		_try(TITLES[k] + " running", one, two, NEVER, 1.0, 0.0, 60.0)
 		_try(TITLES[k] + " never closed, 30 a second", one, two, NEVER, 0.0, 0.0, 30.0)
-		_try_near(TITLES[k] + " near and low", one, false)
-		_try_near(TITLES[k] + " near and high", one, true)
+		_try_near(TITLES[k] + " near and low", one, false, 0.0)
+		_try_near(TITLES[k] + " near and high", one, true, 0.0)
+		_try_near(TITLES[k] + " near and beside", one, false, ASIDE_BY)
 		one.free()
 		two.free()
 	print("JAWS: %s" % ("PASS" if _bad.is_empty() else "FAIL " + ", ".join(_bad)))
@@ -639,7 +642,9 @@ func _try(
 
 
 ## Une bête tout contre le museau : la gueule s'y arrête, et le corps ne la pousse pas au-delà.
-func _try_near(title: String, body: Node3D, high: bool) -> void:
+## La cible se compte du museau à l'instant où l'on mord, comme en jeu : au repos la tête regarde de
+## côté, et la bouche d'un corps sans cou n'est plus où elle était deux secondes avant.
+func _try_near(title: String, body: Node3D, high: bool, beside: float) -> void:
 	const STEP_S := 1.0 / 60.0
 	_place(body, 0.0)
 	for i in 300:
@@ -650,16 +655,7 @@ func _try_near(title: String, body: Node3D, high: bool) -> void:
 	var tall := mouth.y + HIGH * hip
 	if not high:
 		tall = ground + minf(LOW * hip, (mouth.y - ground) * 0.6)
-	var target := Vector3(mouth.x, tall, mouth.z + CLOSE_BY * hip)
-	# Ce que ce corps atteint sans hâte ni élan.
-	body.rig.mouth_target = target
-	body.rig.mouth_weight = 1.0
-	body.advance(STEP_S)
-	var still: float = body.rig.mouth_at.distance_to(target) / hip
-	body.rig.mouth_target = Vector3.INF
-	body.rig.mouth_weight = 0.0
-	for i in 120:
-		body.advance(STEP_S)
+	var target := Vector3(mouth.x + beside * hip, tall, mouth.z + CLOSE_BY * hip)
 	var jaws: RefCounted = _jaws.new()
 	jaws.open(body)
 	jaws.connect("snapped", _on_snapped)
@@ -668,6 +664,7 @@ func _try_near(title: String, body: Node3D, high: bool) -> void:
 	_clock = 0.0
 	var began: bool = jaws.bite(target)
 	var beyond := -INF
+	var when := 0.0
 	while _clock < 1.0:
 		_clock += STEP_S
 		if _clock >= LATE - 0.001:
@@ -676,15 +673,31 @@ func _try_near(title: String, body: Node3D, high: bool) -> void:
 		jaws.follow(STEP_S)
 		body.advance(STEP_S)
 		jaws.show()
-		var at: Vector3 = body.rig.mouth_at
-		beyond = maxf(beyond, (at.z - target.z) / hip)
-	var gap := _snap_mouth.distance_to(target) / hip
+		# Le geste fini, la tête regarde où elle veut.
+		if jaws.is_biting():
+			var at: Vector3 = body.rig.mouth_at
+			if (at.z - target.z) / hip > beyond:
+				beyond = (at.z - target.z) / hip
+				when = _clock
+	# Ce que ce corps atteint sans hâte ni élan, une fois la tête revenue.
+	for i in 120:
+		body.advance(STEP_S)
+	body.rig.mouth_target = target
+	body.rig.mouth_weight = 1.0
+	body.advance(STEP_S)
+	var still: float = body.rig.mouth_at.distance_to(target) / hip
+	body.rig.mouth_target = Vector3.INF
+	body.rig.mouth_weight = 0.0
+	var off := (_snap_mouth - target) / hip
+	var gap := off.length()
 	print(
 		(
-			"JAWS: %s: snaps %.3f hip from it (%.3f at leisure), %.3f beyond at most"
-			% [title, gap, still, beyond]
+			"JAWS: %s: snaps %.3f hip from it (%.3f at leisure), %.3f beyond at most, at %.2f s"
+			% [title, gap, still, beyond, when]
 		)
 	)
+	var glance: float = (mouth.x - body.motor.position.x) / hip
+	print("JAWS:   off by %s hip, the head %.3f aside before" % [off, glance])
 	_check(title + ": no bite", began and _snaps == 1)
 	_check(title + ": it goes past the beast", beyond <= ON_IT)
 	# Une tête à couronne ne vise pas : seul le corps la porte.

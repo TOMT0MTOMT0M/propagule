@@ -482,6 +482,7 @@ func _eats() -> void:
 	_frame()
 	_check("« Manger » is offered", _life.offered() == OpenTable.EAT)
 	_life.held = true
+	_check("the view shows the dead to eat", _field._camera.bite_view._spotted)
 	var held := await _until(func() -> bool: return _count(&"grip") > 0, SOON_HELD)
 	_check("holding the key starts a grip", held)
 	if not held:
@@ -496,6 +497,7 @@ func _eats() -> void:
 	_check("no second sound of a bite", not _life._ambience.heard.has(&"bite_chair"))
 	_check("the view has the place", _field._camera.bite_view._place.is_finite())
 	_check("the grass lies under the dead and before the jaws", _is_trodden())
+	_check("« Manger » is hidden while it eats", _life._flesh.is_eating())
 	var again := await _until(func() -> bool: return _jaws.bites.size() > 1, SOON_HELD)
 	_check("the key still held, a second bite", again)
 	# Assez de temps pour la mâcher.
@@ -534,6 +536,7 @@ func _lets_go() -> void:
 	_frame()
 	_check("released: the grip ends in the frame", _jaws.grips().is_empty())
 	_check("and the view goes back", not _field._camera.bite_view._place.is_finite())
+	_check("« Manger » is back", not _life._flesh.is_eating())
 	_check("and is heard once", _count(&"let_go") == 1 and not _life._flesh.is_on())
 	var free := await _until(func() -> bool: return not _body.is_feeding(), FREED)
 	_check("the head comes back up", free and _count(&"let_go") == 1)
@@ -744,20 +747,60 @@ func _shows_the_meal() -> void:
 	view.end_meal()
 	var back := _look(eye, 2.0)
 	_check("and it goes back behind", back.origin.distance_to(usual.origin) < 0.05)
+	await _keeps_the_dead(eye, wound)
 	eye._land.walker.free()
+	await process_frame
+
+
+## De la bête abattue au repas, puis du repas à elle : jamais par la vue de derrière.
+func _keeps_the_dead(eye: RefCounted, wound: Vector3) -> void:
+	var view: RefCounted = eye.bite_view
+	var watches := func() -> void: view.watch_beast(_dead)
+	var eats := func() -> void:
+		view.watch_beast(_dead)
+		view.keep_meal()
+	var seen := _look(eye, 2.0, watches)
+	view.eat_at(wound, _dead)
+	var least: float = view._out
+	for i in 90:
+		_look(eye, STEP, eats)
+		least = minf(least, view._out)
+	_check("from the shoulder to the meal, never behind (%.2f)" % least, least >= 1.0)
+	_check("the meal has the view", view._in >= 1.0)
+	view.end_meal()
+	var back := _look(eye, 2.0, watches)
+	_check("and back over the shoulder", back.origin.distance_to(seen.origin) < 0.05)
+	view.eat_at(wound, _dead)
+	_look(eye, 2.0, eats)
+	eye.look_mouse(Vector2(40.0, 0.0))
+	_look(eye, 1.0, eats)
+	view.end_meal()
+	_look(eye, 1.0, watches)
+	_check("the hand keeps it before this dead one", view._out <= 0.0)
 	await process_frame
 
 
 func _shows_the_prey() -> void:
 	var eye := _eye()
 	var view: RefCounted = eye.bite_view
+	var course: float = eye.yaw
 	var usual := _look(eye, 1.0)
 	var seen := _look(eye, 2.0, func() -> void: view.watch_beast(_dead))
-	var off := usual.affine_inverse() * seen.origin
-	var hip: float = _body.plan.hip_height
-	var moved := absf(off.x) > 0.5 * hip and off.y > 0.3 * hip
-	_check("a shoulder aside, a little higher (%s)" % off, moved)
-	_check("without turning", seen.basis.is_equal_approx(usual.basis))
+	_check("higher (%.2f m)" % (seen.origin.y - usual.origin.y), seen.origin.y > usual.origin.y)
+	var before := Vector2(usual.basis.z.x, usual.basis.z.z)
+	var turned := absf(before.angle_to(Vector2(seen.basis.z.x, seen.basis.z.z)))
+	_check("hardly turned (%.2f rad)" % turned, turned < 0.35)
+	_check("the course of the hand is its own", is_equal_approx(eye.yaw, course))
+	var half := tan(deg_to_rad(eye._fov) * 0.5)
+	var screen := root.get_visible_rect().size
+	var wide := half * maxf(screen.x / screen.y, 1.0)
+	var out := Vector2.ZERO
+	for bulk: RefCounted in [view._bulk_of(_body), view._beast]:
+		for end: Vector3 in [bulk.nose, bulk.tail]:
+			for high: float in [0.0, bulk.top - end.y]:
+				var at := seen.affine_inverse() * (end + Vector3.UP * high)
+				out = out.max(Vector2(at.x / wide, at.y / half).abs() / maxf(-at.z, 0.01))
+	_check("both bodies whole in the picture (%s)" % out, out.x < 0.9 and out.y < 0.9)
 	var back := _look(eye, 3.0)
 	_check("and back when it is gone", back.origin.distance_to(usual.origin) < 0.01)
 	eye._land.walker.free()
