@@ -1046,12 +1046,17 @@ mod tests {
     #[test]
     fn the_grip_of_a_beast_does_not_feed_the_player() {
         let mut scene = Scene::at(SOUTH);
-        let hunt = scene.herds.hunt_mut();
-        let mut eater = hunt.eater(&scene.me.shape(), 0).unwrap();
-        eater.shape.id = 77;
-        let place = hunt.any_place(&eater, DEAD).unwrap();
-        assert!(hunt.grip(&eater, DEAD, place) > 0);
-        scene.run(4.0);
+        scene.grip();
+        while scene.herds.ends().is_empty() {
+            scene.frame(true);
+        }
+        // La même fin, d'une autre gueule : une bête hors de table aurait lâché prise (`Herds::chew`).
+        let mut end = scene.herds.ends()[0];
+        end.grip_no += 1;
+        end.eater = 77;
+        scene.feast.ends.clear();
+        scene.feast.meals.clear();
+        scene.feast.take(&scene.herds, end);
         assert!(matches!(
             scene.feast.ends[..],
             [Told { end, .. }] if end.eater == 77 && matches!(end.fate, Fate::Gave { .. })
