@@ -3,7 +3,7 @@
 # preuve sans fenêtre), à côté des places Rust : il n'attend plus derrière cargo. Quatre places (trois par la décision 307, quatre depuis le 01/01/2027) ; une direction n'en
 # prend une seconde que si aucune autre n'attend ; dès la deuxième, 12 Go de mémoire libre. Le fichier out/studio/MACHINE-DOUCE
 # ramène à une seule place, ici et dans rust-token.sh (gel, mémoire sous 6 Go). Chacune a ses deux cœurs (LEGER_COEURS, lu par leger-lance.py).
-#   . /t/propagule/scripts/leger-token.sh; leger_token_take "dir-<direction> <lot>"   (le premier mot dit la direction)
+#   . /t/propagule/scripts/leger-token.sh; leger_token_take "<chantier>-<jet> <quoi>"   (le premier mot dit à qui ; sinon le chemin out/essaim/<chantier>/<jet>/tree)
 # Ni cargo, ni fenêtre, ni calcul sur plus de deux cœurs : pour cela, rust-token.sh et window-token.sh. 5 min au plus par passage.
 # Le moteur se lance par scripts/leger-lance.py, qui tient ces deux cœurs et le délai.
 # Ordre d'arrivée, par direction. Rien sous 8 Go de mémoire libre ni pendant une mesure au calme ; REFUSED, code 75, si Tom joue.
@@ -59,6 +59,9 @@ _leger_ready() { # la voie est-elle libre ? sinon _why dit pourquoi
 leger_token_take() {
   local now said=0 _why=""
   _leger_who="${1:-?}"; mkdir -p "$_leger_home/leger.queue"
+  # Appelé par un outil commun (« dir-technique verif-fils ») depuis la copie d'un jet : la place est au jet.
+  case "$_leger_who" in producteur*) ;; *) [[ "$PWD" =~ /out/essaim/([a-z0-9-]+)/([a-z0-9-]+)/tree(/|$) ]] && [[ "${BASH_REMATCH[1]}" != dir-* ]] &&
+    [[ "$_leger_who" != "${BASH_REMATCH[1]}-${BASH_REMATCH[2]} "* ]] && _leger_who="${BASH_REMATCH[1]}-${BASH_REMATCH[2]} $_leger_who" ;; esac
   printf -v _leger_asked '%(%s)T' -1; _leger_ticket="$_leger_home/leger.queue/$_leger_asked-$$-$RANDOM"
   [ -n "$(trap -p EXIT)" ] || trap leger_token_release EXIT
   echo "$_leger_who" > "$_leger_ticket"

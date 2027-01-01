@@ -199,7 +199,7 @@ impl Feast {
         let eater = self.eater(hunt)?;
         let close = |c: &&Carcass| far_mm(self.at, c.at) <= i64::from(within_mm.max(0));
         let fits: Vec<Which> = (hunt.carcasses().filter(close))
-            .filter(|c| hunt.any_place(&eater, c.which()).is_ok())
+            .filter(|c| hunt.has_place(&eater, c.which()))
             .filter(|c| self.is_level(c, terrain))
             .map(Carcass::which)
             .collect();
@@ -379,6 +379,9 @@ impl Feast {
             "pull_pm" => i64::from(grip.pull_pm),
             "layer" => grip.layer as i64,
             "thick" => grip.thick,
+            "wide_mm" => i64::from(grip.wide_mm),
+            "long_mm" => i64::from(grip.long_mm),
+            "mouth" => i64::from(grip.mouth.code()),
             "eater_g" => self.mass_g(herds, grip.eater) as i64,
         };
         write_which(&mut out, grip.on);
@@ -411,6 +414,9 @@ impl Feast {
             "tugs" => i64::from(end.tugs),
             "layer" => end.layer as i64,
             "thick" => end.thick,
+            "wide_mm" => i64::from(end.wide_mm),
+            "long_mm" => i64::from(end.long_mm),
+            "mouth" => i64::from(end.mouth.code()),
             "torn_mm" => i64::from(torn_mm),
             "grams" => grams as i64,
             "meal_ppm" => i64::from(meal_ppm),
@@ -676,9 +682,12 @@ impl HerdSim {
         found.flatten().unwrap_or_default()
     }
 
-    /// Où faire descendre la gueule du joueur : la place visée, glissée si elle est vidée ou contre le sol. Ne
-    /// commence rien et ne regarde ni distance ni cap. `why` à -1 et la place ; sinon la raison seule
-    /// (2 trop haut ou trop bas, 3 vidée, 4 plus de carcasse, 5 corps ou table inconnus, 6 régime, 8 place).
+    /// Où faire descendre la gueule du joueur : la place visée, glissée si elle est vidée ou contre le sol, et
+    /// son `way`, que la tête doit suivre : sur de la peau neuve, il cède vers l'os, de 40° au plus. Ne commence
+    /// rien et ne regarde ni distance ni cap. Une à deux millisecondes : une fois par gueule qui descend, et
+    /// toujours depuis la place visée, pas depuis celle déjà rendue. `why` à -1 et la place ; sinon la raison
+    /// seule (2 trop haut ou trop bas, 3 vidée, 4 plus de carcasse, 5 corps ou table inconnus, 6 régime,
+    /// 8 place).
     #[func]
     fn aim(&self, id: i64, day: i64, place: VarDictionary) -> VarDictionary {
         let place = read_place(&place).ok_or(Why::Place);
@@ -729,8 +738,10 @@ impl HerdSim {
 
     /// Les prises en cours, de tous les mangeurs, à lire à chaque image après `step` : `eater` (le joueur :
     /// 4294967295), `grip_no`, `id` et `day` de la carcasse, la place, `tug` (à partir de 0) sur `tugs`,
-    /// `pull_pm` (0 à 1000 dans l'à-coup), `layer` (0 peau, 1 chair, 2 os) et `thick`, fixés au départ,
-    /// `eater_g`, et `species`, `at`, `carcass_g`.
+    /// `pull_pm` (0 à 1000 dans l'à-coup), et, fixés au départ, `layer` (0 peau, 1 chair, 2 os), `thick`,
+    /// `wide_mm`, `long_mm` et `mouth` : l'empreinte que pose la gueule, bornée par l'os, centrée sur `at_mm`,
+    /// tournée comme `way`, et sa forme, au même code que dans `carcasses`. C'est la peau à étirer. Dans un creux
+    /// ouvert, l'empreinte de cette gueule, pas le creux. Puis `eater_g`, `species`, `at` et `carcass_g`.
     #[func]
     fn grips(&self) -> Array<VarDictionary> {
         let grips = self.world.iter().flat_map(|world| {
@@ -741,11 +752,11 @@ impl HerdSim {
     }
 
     /// Les prises finies depuis le dernier appel, une fois chacune, les 64 dernières au plus. Les clés de
-    /// `grips` sans `pull_pm`, et `refused` (elle n'a jamais commencé : ne rien jouer), `gave` (cédé, sinon
-    /// lâché), `rank` (la bouchée, ou la marque de dents ; -1 : aucune), `torn_mm` (la lanière, 0 pour un
-    /// trou), `grams`, `meal_ppm` et `why` (-1 si elle a cédé ; 0 relâché, 1 mordu, 2 trop loin, 3 vidée,
-    /// 4 plus de carcasse, 5 table inconnue, 6 régime, 7 il avale, 8 place). `species`, `at` et `carcass_g`
-    /// manquent si la carcasse est partie. Le joueur est déjà nourri par `WildSim`.
+    /// `grips` sans `pull_pm`, et `refused` (elle n'a jamais commencé, son empreinte est nulle : ne rien jouer),
+    /// `gave` (cédé, sinon lâché), `rank` (la bouchée, ou la marque de dents ; -1 : aucune), `torn_mm` (la
+    /// lanière, 0 pour un trou), `grams`, `meal_ppm` et `why` (-1 si elle a cédé ; 0 relâché, 1 mordu, 2 trop
+    /// loin, 3 vidée, 4 plus de carcasse, 5 table inconnue, 6 régime, 7 il avale, 8 place). `species`, `at` et
+    /// `carcass_g` manquent si la carcasse est partie. Le joueur est déjà nourri par `WildSim`.
     #[func]
     fn ends(&mut self) -> Array<VarDictionary> {
         let ends = std::mem::take(&mut self.feast.ends);

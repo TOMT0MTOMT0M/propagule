@@ -83,7 +83,7 @@ Règles de la chaîne :
 
 | Contrôle | Commande | Durée | Ce qu'il trouve |
 |---|---|---|---|
-| Le projet se lit-il ? | `godot --headless --path godot --import`, relancé jusqu'à un journal sans `SCRIPT ERROR`, `Parse Error` ni `SHADER ERROR` ; puis `bash scripts/verif-fils.sh` (`FILS: PASS`) | 1 à 2 min | Fautes de type, de nom, de syntaxe ; le calcul sans type qui ferme le jeu net |
+| Le projet se lit-il ? | `bash scripts/lire-tout.sh` (`LECTURE: PASS`) : l'import, puis chaque script chargé pour de bon ; puis `bash scripts/verif-fils.sh` (`FILS: PASS`). Pas `--import` seul : il n'a montré qu'une faute sur 24 plantées | 2 à 3 min | Fautes de type, de nom, de syntaxe dans tous les scripts ; le calcul sans type qui ferme le jeu net |
 | Le monde s'ouvre-t-il ? | `bash scripts/world-check.sh 20` | 1 min | Erreurs au démarrage, shaders qui ne compilent pas |
 | Est-ce ce qu'on voulait ? | une capture ou une courte série, prise **en jouant le chemin du jet**, regardée (`/capture`) | 3 min | Tout ce qui se voit, et les fautes qui ne sortent qu'à l'exécution |
 

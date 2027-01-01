@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Pose rapide de la version jouable de Tom, après chaque entrée (charte du 01/01/2027, décision 349) : dix minutes, pas une ronde.
-# Pont construit si du Rust a changé, lecture du projet par Godot, ouverture du monde, gel de out/jouable.
+# Pont construit si du Rust a changé, lecture de tous les scripts (lire-tout.sh), verif-fils.sh, ouverture du monde, gel de out/jouable.
 # Usage : bash scripts/pose-jouable.sh [commit, HEAD par défaut]      (session d'essai seule)
 # Rend une ligne : « POSE: PASS … », « POSE: FAIL … » (code 1), « POSE: ATTEND … » (code 3, à relancer telle quelle).
 # Rien n'atteint Tom avant que les contrôles soient passés. Ce que la pose ne prouve PAS : règles Rust, sauvegardes, parcours,
@@ -58,22 +58,36 @@ mkdir -p "$TREE/godot/addons/propagule/bin"
 cp -f "$DLL" "$TREE/godot/addons/propagule/bin/godot_bridge.dll" || end 1 "FAIL (DLL de l'arbre d'essai tenue par un jeu ouvert)"
 [ -d "$TREE/godot/.godot" ] || cp -r "$ROOT/godot/.godot" "$TREE/godot/.godot"
 # Un programme à part : la place sans fenêtre se rend dès que la lecture est finie.
-bash -c '. "$1/scripts/leger-token.sh"; leger_token_take "dir-technique pose"; timeout 900 "$2" --headless --path "$3/godot" --import' \
-  pose "$ROOT" "$GODOT" "$TREE" > "$LOGS/import.log" 2>&1
+# lire-tout.sh charge chaque script ; `--import` seul n'avait vu qu'une faute sur 24 plantées (01/01/2027).
+LECTURE_WHO="dir-technique pose" bash "$ROOT/scripts/lire-tout.sh" "$TREE" > "$LOGS/lecture.log" 2>&1
 code=$?
 [ "$code" = 75 ] && end 3 "ATTEND (place sans fenêtre refusée)"
-grep -qE "$FAULT" "$LOGS/import.log" && end 1 "FAIL (lecture par Godot : $(grep -m 1 -E "$FAULT" "$LOGS/import.log" | cut -c1-200) ; out/pose/import.log)"
-[ "$code" = 0 ] || end 1 "FAIL (lecture par Godot arrêtée, code $code ; out/pose/import.log)"
+read_all="$(grep -m 1 '^LECTURE:' "$LOGS/lecture.log")"
+case "$read_all" in *PASS*) ;; *) end 1 "FAIL (${read_all:-lecture arrêtée} : $(grep -m 1 'res://' "$LOGS/lecture.log" | cut -c1-200) ; out/pose/lecture.log)" ;; esac
 
-# 3. Le monde s'ouvre.
+# 3. Le monde s'ouvre ; pendant ce temps, les calculs des scripts qui tournent sur un fil (ils ferment le jeu net, l'import ne les voit pas).
+( cd "$TREE" && bash scripts/verif-fils.sh ) > "$LOGS/fils.log" 2>&1 & threads=$!
 ( cd "$TREE" && bash scripts/world-check.sh 20 ) > "$LOGS/monde.log" 2>&1
 code=$?
+wait "$threads"; wired=$?
 [ "$code" = 75 ] && end 3 "ATTEND (fenêtre refusée : $(tail -n 1 "$LOGS/monde.log"))"
 world="$(grep -E '^WORLD-CHECK:' "$LOGS/monde.log" | tail -n 1)"
 case "$world" in *PASS*) ;; *) end 1 "FAIL (${world:-monde jamais ouvert} ; $(grep -m 1 -E "$FAULT" "$LOGS/monde.log" | cut -c1-200))" ;; esac
 
+[ "$wired" = 75 ] && end 3 "ATTEND (place sans fenêtre refusée à verif-fils)"
+grep -q '^FILS: PASS' "$LOGS/fils.log" || end 1 "FAIL ($(grep -A 1 -m 1 '^FILS:' "$LOGS/fils.log" | tr '\n' ' ' | cut -c1-220) ; out/pose/fils.log)"
+
+# Les sauvegardes de Tom, communes à toutes les versions : copiées avant chaque pose (moins de 100 Ko, sans les caches), vingt gardées.
+saves="${APPDATA:-}/Godot/app_userdata/PROPAGULE"; kept="$ROOT/out/studio/sauvegardes-tom/$(date +%Y%m%d-%H%M%S)-avant-$SHA"
+if [ -d "$saves" ]; then
+  mkdir -p "$kept"
+  find "$saves" -maxdepth 1 -type f ! -name '*.bin' ! -name '*.tmp' -size -1024k -exec cp -p {} "$kept/" \; || end 1 "FAIL (copie des sauvegardes de Tom)"
+  [ -n "$(ls "$kept")" ] || end 1 "FAIL (copie des sauvegardes de Tom vide)"
+  ls -d "$ROOT"/out/studio/sauvegardes-tom/*-avant-* | sort -r | tail -n +21 | while read -r gone; do rm -rf "$gone"; done
+fi
+
 # 4. Tom : le gel d'abord, le pont de l'arbre principal ensuite. Jeu ouvert : rien n'est touché, on relance plus tard.
-frozen="$(FIGER_DLL="$DLL" FIGER_IMPORTED="$TREE/godot/.godot" FIGER_LIGHT="pose rapide : Godot lit tout, le monde s'ouvre" \
+frozen="$(FIGER_DLL="$DLL" FIGER_IMPORTED="$TREE/godot/.godot" FIGER_LIGHT="pose rapide : tous les scripts lus, le monde s'ouvre" \
   bash scripts/figer-jouable.sh "$SHA" 2>&1 | head -n 1)"
 case "$frozen" in
   *FROZEN*) ;;
@@ -81,4 +95,4 @@ case "$frozen" in
   *) end 1 "FAIL ($frozen)" ;;
 esac
 bridge="$(bash scripts/install-bridge.sh "$DLL" 2>&1 | tail -n 1)"
-end 0 "PASS, jouable posée ; $rust ; ${world#WORLD-CHECK: PASS } ; $bridge"
+end 0 "PASS, jouable posée ; $rust ; $read_all ; ${world#WORLD-CHECK: PASS } ; $(grep -m 1 "^FILS:" "$LOGS/fils.log") ; $bridge"

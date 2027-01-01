@@ -23,14 +23,17 @@ if [ "${1:-}" = --suite ]; then
 fi
 
 SHA="$(git rev-parse --short HEAD)"
+STYLE=""
 # La ronde passe devant tout le studio : compilations et fenêtres. Tant qu'elle tourne (ronde.pid), les files laissent un seul
 # autre cargo et deux moteurs sans fenêtre. Ses preuves de sauvegarde, en priorité basse, ont vingt minutes au lieu de dix.
 echo "$$" > "$ROOT/out/studio/ronde.pid"; trap 'rm -f "$ROOT/out/studio/ronde.pid"' EXIT
-HEADLESS_CHECK_SAVES_TIMEOUT=1200 WINDOW_FIRST=1 RUST_FIRST=1 VERIFY_ALONE=1 bash scripts/verify-commit.sh "$SHA" > "$ROOT/out/studio/ronde-verif.log" 2>&1
+HEADLESS_CHECK_SAVES_TIMEOUT=1200 WINDOW_FIRST=1 RUST_FIRST=1 VERIFY_ALONE=1 VERIFY_SOFT=1 bash scripts/verify-commit.sh "$SHA" > "$ROOT/out/studio/ronde-verif.log" 2>&1
 if ! grep -q '^VERIFY: PASS' "$ROOT/out/studio/ronde-verif.log" || grep -q '^VERIFY: FAIL' "$ROOT/out/studio/ronde-verif.log"; then
   note "$SHA VERIFY FAIL : $(grep -E '^VERIFY: (FAIL|REFUSED|UNVERIFIED)|^WORLD-CHECK: FAIL|^SHORE-CHECK: FAIL|^SMOKE: FAIL' "$ROOT/out/studio/ronde-verif.log" | head -2 | tr '\n' ' ')"
   exit 1
 fi
+# Format et lint n'arrêtent pas la ronde (VERIFY_SOFT) : ils se corrigent le matin, sans rien cacher du reste.
+STYLE="$(sed -n 's/^VERIFY: NOTED (\(.*\))$/ ; À CORRIGER : \1/p' "$ROOT/out/studio/ronde-verif.log" | head -1)"
 # Le parcours se joue dans un arbre à lui (out/ronde/tree) : out/verif/tree peut être repris à
 # tout moment par la vérification d'une autre direction. La DLL de ce commit est mise de côté
 # tout de suite ; si l'arbre de vérification a déjà bougé, on la garde seulement si le Rust
@@ -69,7 +72,7 @@ TOUR="$ROOT/out/studio/tour-$SHA"
 ( cd "$TREE" && TOUR_ROUND=1 WINDOW_ROUND_KEEP="${RONDE_RIVE:-1}" TOUR_TIMEOUT=1500 bash scripts/tour.sh "$TOUR" --seed="${RONDE_SEED:-2882}" --robe="${RONDE_ROBE:-3.4.2}" ) > "$ROOT/out/studio/ronde-tour.log" 2>&1
 if ! grep -q '^TOUR: PASS' "$ROOT/out/studio/ronde-tour.log"; then
   rm -f "$ROOT/out/studio/window.round"
-  note "$SHA VERIFY PASS, TOUR FAIL : $(grep -E '^TOUR:' "$ROOT/out/studio/ronde-tour.log" | tr '\n' ' ') (journal $TOUR/run.log)"
+  note "$SHA VERIFY PASS$STYLE, TOUR FAIL : $(grep -E '^TOUR:' "$ROOT/out/studio/ronde-tour.log" | tr '\n' ' ') (journal $TOUR/run.log)"
   exit 1
 fi
 SHORE=""
@@ -90,5 +93,5 @@ else
 fi
 FROZEN="$(FIGER_DLL="$DLL" FIGER_IMPORTED="$TREE/godot/.godot" bash scripts/figer-jouable.sh "$SHA" 2>&1 | head -n 1)"
 MISSED="$(sed -n 's/^TOUR: PASS, \(étapes non vues :.*\)/, \1/p' "$ROOT/out/studio/ronde-tour.log" | tail -n 1)"
-note "$SHA VERIFY PASS, TOUR PASS ($(ls "$TOUR" | grep -Ec '\.(png|jpg)$') captures$MISSED)$SHORE ; $BRIDGE ; $FROZEN"
+note "$SHA VERIFY PASS, TOUR PASS ($(ls "$TOUR" | grep -Ec '\.(png|jpg)$') captures$MISSED)$SHORE$STYLE ; $BRIDGE ; $FROZEN"
 case "$FROZEN" in *FROZEN*) exit 0 ;; *) exit 1 ;; esac
