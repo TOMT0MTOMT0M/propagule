@@ -20,7 +20,7 @@ const OpenHerds := preload("res://world/open_herds.gd")
 const SQUARES := 64
 ## Attente la plus longue des corps pas encore prêts, derrière le rideau (ms) : passé cela, leur
 ## coût revient en jeu, comme avant.
-const PATIENCE := 600
+const PATIENCE := 850
 ## Images dessinées avec les corps devant l'œil ; et leur distance, en hauteurs de hanche.
 const SHOWN := 3
 const AHEAD := 6.0
@@ -32,11 +32,19 @@ var _scout: RefCounted
 ## La place de la naissance, dans le repère de l'écran.
 var _at := Vector2.ZERO
 var _growing: Array[Creature] = []
+## Celui dont la peau est finie, à poser dès que son maillage est prêt. La plus proche espèce n'est
+## pas toujours la première : une peau prend de deux à sept secondes.
+var _ripe: Creature
 var _dressed: Array[Creature] = []
 var _has_furred := false
 var _has_winged := false
 ## Prochaine espèce à regarder, quand aucune de celles des environs n'a d'ailes ; -1 : plus rien.
 var _next := -1
+
+
+## Le moteur rallume `_process` à l'entrée dans l'arbre : c'est donc ici, et pas dans `_init`.
+func _ready() -> void:
+	set_process(false)
 
 
 ## Le sol doit savoir répondre (`is_ready`) et le pays être ouvert ; les autres arguments sont ceux
@@ -68,6 +76,7 @@ func seek(
 		_meet(species)
 	if not _has_winged:
 		_next = 0
+	set_process(true)
 	print("HERDS: warming sought in %.1f ms" % ((Time.get_ticks_usec() - from) * 0.001))
 
 
@@ -99,10 +108,17 @@ func _process(_delta: float) -> void:
 	# La peau du joueur d'abord, puis une à la fois : chaque script fait ainsi son premier passage
 	# sur un seul fil (`docs/technique/gdscript-et-fils.md`).
 	_hero_grown = _hero_grown or _hero.is_grown()
-	if _growing.is_empty() or not _hero_grown or not LivingSkin.down_ready():
+	if not _hero_grown or not LivingSkin.down_ready():
 		return
-	if _growing[0].is_grown():
-		_dress(_growing.pop_front())
+	if _ripe == null:
+		for body in _growing:
+			if body.body.skin_ready():
+				_ripe = body
+				break
+	if _ripe != null and _ripe.is_grown():
+		_growing.erase(_ripe)
+		_dress(_ripe)
+		_ripe = null
 
 
 ## Posé comme en jeu, à la naissance, mais caché et immobile. Son duvet se sème alors dans un fil.

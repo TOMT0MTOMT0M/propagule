@@ -89,7 +89,8 @@ class Beast:
 ## Mesure : durée du dernier pas des règles, et du plus long (µs).
 var spent := 0
 var worst := 0
-## La nuit (0 à 1), donnée par le monde : les contacts s'espacent, les peaux mouillées brillent moins.
+## La nuit (0 à 1), donnée par le monde : les contacts s'espacent, les peaux mouillées brillent
+## moins.
 var night := 0.0
 ## Menu de debug : aucune bête ; bêtes arrêtées ; secondes pendant lesquelles elles peuvent
 ## apparaître sous les yeux du joueur (groupe posé à la demande).
