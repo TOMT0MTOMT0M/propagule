@@ -1,7 +1,7 @@
 extends VBoxContainer
-## Le panneau du visage, au troisième temps de la Trame : quatre onglets (régime, tête, bouche, yeux)
-## et leurs boutons. Un corps hérité sans crâne n'a pas l'onglet « Tête ». Le panneau dit ce que le
-## joueur veut ; l'écran décide et fait changer.
+## Le panneau du visage, au troisième temps de la Trame : quatre onglets (régime, tête, bouche,
+## yeux) et leurs boutons. Un corps hérité sans crâne n'a pas l'onglet « Tête ». Le panneau dit ce
+## que le joueur veut ; l'écran décide et fait changer.
 
 signal picked(gesture: int)
 signal wanted(choices: Dictionary)

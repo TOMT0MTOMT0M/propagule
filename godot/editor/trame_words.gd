@@ -46,7 +46,8 @@ const HEAD := (
 ## Lettres par ligne dans la phrase du haut (`folded`).
 const ACROSS := 44
 const WIDEST := "Gratuit. Bouche : jusqu'à %d %%."
-## À qui la carte de droite compare : au corps hérité, ou, pour une tête, à l'héritée du même régime.
+## À qui la carte de droite compare : au corps hérité ou, pour une tête, à l'héritée du même
+## régime.
 const AGAINST := ["par rapport au corps hérité", "par rapport à la tête héritée"]
 ## Ce que le nouveau corps ne garde pas, par clé du choix.
 const LOST := {

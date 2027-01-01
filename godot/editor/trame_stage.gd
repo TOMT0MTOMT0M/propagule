@@ -166,7 +166,8 @@ func _ready() -> void:
 	back.rotation_degrees = Vector3(-18.0, -150.0, 0.0)
 	back.light_color = Color(0.55, 0.85, 1.0)
 	back.light_energy = 1.1
-	# Sans reflet : sur l'arrière d'une grosse tête, il faisait une bande pâle où les écailles se perdaient.
+	# Sans reflet : sur l'arrière d'une grosse tête, il faisait une bande pâle où les écailles se
+	# perdaient.
 	back.light_specular = 0.0
 	add_child(back)
 	var plane := PlaneMesh.new()

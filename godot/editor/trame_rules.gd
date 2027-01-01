@@ -38,9 +38,9 @@ const FRAME := {
 const DIM_SITES: Array[String] = ["chimneys", "brine", "sunken_marsh"]
 const PREY_SHARE := 25
 const EMBER_NIGHT := 115
-## Les têtes de chaque régime, par code : copie de `creature_core/src/head.rs` (`HeadType`, et `diet`
-## pour le partage). 0, hors table, est la tête héritée. `HEIR`, la roussette, n'y est pas : c'est
-## déjà la tête de la lignée, et un pas de la liste ne changerait rien.
+## Les têtes de chaque régime, par code : copie de `creature_core/src/head.rs` (`HeadType`, et
+## `diet` pour le partage). 0, hors table, est la tête héritée. `HEIR`, la roussette, n'y est pas :
+## c'est déjà la tête de la lignée, et un pas de la liste ne changerait rien.
 const HEADS := {1: [1, 2, 3, 4, 5, 6, 7, 8, 9], 2: [10, 11, 12, 13, 14, 15, 17]}
 const HEIR := 16
 ## Réponses gardées par `_once` : de quoi tenir tout un feuilletage.
@@ -115,8 +115,8 @@ func upkeep(choices: Dictionary) -> int:
 	return _once("upkeep", choices, _upkeep)
 
 
-## Une réponse du pont, demandée une fois par choix : il relit la cellule à chaque appel, et un pas en
-## demande une quarantaine.
+## Une réponse du pont, demandée une fois par choix : il relit la cellule à chaque appel, et un pas
+## en demande une quarantaine.
 func _once(method: String, choices: Dictionary, ask: Callable) -> int:
 	var key := method + str(choices)
 	if not _asked.has(key):
@@ -277,7 +277,7 @@ static func settled(choices: Dictionary, skull: bool) -> Dictionary:
 
 ## La tête d'un pas plus loin (`way` : -1 ou 1), l'héritée comprise ; la liste fait le tour.
 static func next_head(choices: Dictionary, way: int) -> int:
-	var heads: Array = [0] + HEADS[int(choices["diet"])]
+	var heads: Array = [0] + HEADS.get(int(choices["diet"]), [])
 	return heads[posmod(heads.find(int(choices["head"])) + way, heads.size())]
 
 

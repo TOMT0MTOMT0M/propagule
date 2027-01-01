@@ -1351,8 +1351,9 @@ func _overdue(begun: int, what: String) -> bool:
 	return true
 
 
-## L'écran devant un corps de théâtre : les têtes de lièvre et de marmotte (1 et 2) n'y portent qu'une
-## bouche de 120 %, et aucune place choisie ; les autres, tout. Les vraies limites : `_bound_mouths`.
+## L'écran devant un corps de théâtre : les têtes de lièvre et de marmotte (1 et 2) n'y portent
+## qu'une bouche de 120 %, et aucune place choisie ; les autres, 160 % et les places que le vrai
+## crâne admet. Les vraies limites : `_bound_mouths`.
 class Narrow:
 	extends "res://editor/trame.gd"
 

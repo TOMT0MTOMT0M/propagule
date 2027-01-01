@@ -34,8 +34,8 @@ const DIET := FacePanel.DIET
 const HEAD := FacePanel.HEAD
 const MOUTH := FacePanel.MOUTH
 const EYES := FacePanel.EYES
-## Le son et la prise de vue (`trame_stage.gd`, `view`) de chaque geste : une tête se choisit en gros
-## plan, le reste se règle en voyant le corps.
+## Le son et la prise de vue (`trame_stage.gd`, `view`) de chaque geste : une tête se choisit en
+## gros plan, le reste se règle en voyant le corps.
 const SOUNDS: Array[StringName] = [&"diet", &"diet", &"mouth", &"eyes"]
 const VIEWS: Array[int] = [0, Stage.PORTRAIT, 1, 2]
 ## Sortes de pièces rendues par `TrameSim.compose`.
@@ -543,8 +543,8 @@ func _build_left() -> void:
 	_left.add(_hints)
 
 
-## Le haut d'une carte de côté : un peu au-dessus du milieu, entre les temps et l'étoffe tant qu'elle
-## y tient.
+## Le haut d'une carte de côté : un peu au-dessus du milieu, entre les temps et l'étoffe tant
+## qu'elle y tient.
 func _beside(tall: float) -> float:
 	var top := _strip.position.y + _strip.tall() + APART
 	var least := _bottom.position.y - APART - tall if _bottom != null else INF
@@ -627,7 +627,12 @@ func _refresh() -> void:
 func _compared() -> Dictionary:
 	if step != Steps.FACE or gesture != HEAD:
 		return _inherited
-	var made := _compose(_with("head", 0))
+	var same := _with("head", 0)
+	var made := _compose(same)
+	if made.is_empty():
+		# Une place que seule la tête montrée porte : la tête héritée a la sienne d'office.
+		_fit(same)
+		made = _compose(same)
 	return _inherited if made.is_empty() else _senses_of(made)
 
 
