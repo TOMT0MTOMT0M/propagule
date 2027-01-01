@@ -28,7 +28,7 @@ Lu dans le code par `dir-jeu` (`39973f32`), et vu sur une image de l'éditeur po
    | Échasses | gazelle, sur un vrai cou | la longueur des pattes |
    | Chapelet | varan : crâne bas et large | le nombre de pattes |
 
-4. **Le régime choisi dans La Trame donne la famille de tête** (spec 045, règle 17), et l'éditeur la montre avant le clic. Dans cette famille, le joueur choisit son type ; changer de régime le ramène à l'hérité, avec une phrase qui le dit.
+4. **Le régime choisi dans La Trame donne la famille de tête** (spec 045, règle 17), et l'éditeur la montre avant le clic. Dans cette famille, le joueur choisit son type ; changer de régime le ramène à l'hérité, avec une phrase qui le dit. **L'hérité est le type de la règle 3, quel que soit le régime** : la roussette a une tête de renard et mange des fruits, le blaireau et certains varans aussi. Une seule exception : des Échasses de chasseur ont une tête de lévrier, jamais de gazelle.
 
 **B. Ce que l'éditeur ne casse plus**
 
@@ -36,17 +36,17 @@ Lu dans le code par `dir-jeu` (`39973f32`), et vu sur une image de l'éditeur po
 6. **La Trame garde toutes les pièces** qu'elle ne règle pas, à leur place.
 7. **Une clé inconnue envoyée au pont est une erreur dite**, jamais un silence.
 8. **La taille d'une famille n'est écrite qu'une fois**, en Rust, et lue par le pont. Aujourd'hui `HEIR_SIZES` est écrit trois fois, plus `SKIN_SIZE`.
-9. **L'œil qu'on paie se voit.** Sur un crâne, le réglage de taille est un écart à l'œil normal de cette masse, de 80 à 130 % [P] ; le maillage et les sens lisent le même nombre. La première paire n'a plus de réglage de place : elle est dans l'orbite. Une seconde paire se pose toujours.
+9. **L'œil qu'on paie se voit.** Sur un crâne, le réglage de taille est un écart à l'œil normal de cette masse, de 80 à 130 % [P] ; le maillage et les sens lisent le même nombre. La première paire n'a plus de réglage de place : elle est dans l'orbite, et l'écran de La Trame cesse d'envoyer cette place dans le même lot. Une seconde paire se pose toujours.
 
 **C. Ce qui ne doit pas bouger**
 
 10. **La cellule décide toujours de la famille de corps**, par les mêmes seuils.
-11. **Les capacités restent à 10 % près** : masse, course, saut, nage, vol, faim. La hauteur et la portée des yeux changeront, puisqu'ils descendent des tiges : avant et après écrits dans la page, et le plus faible des quatre corps n'y perd pas plus de 20 % de sa vue [P].
+11. **Les capacités restent à 10 % près** : masse, course, saut, nage, vol, faim. La hauteur et la portée des yeux changeront, puisqu'ils descendent des tiges : avant et après écrits dans la page, et le plus faible des quatre corps n'y perd pas plus de 20 % de sa vue [P]. « Vue » = portée de nuit ; champ et hauteur d'œil sont notés à côté.
 12. **Aucune migration** : les vies d'avant la sortie ne comptent pas (Tom). Un corps déjà gardé qui a les proportions d'une tête peut changer de visage ; c'est l'exception connue à la règle 21 de la spec 045.
 
 ## Hors périmètre
 
-Les yeux payés sans effet dans le monde ouvert, où aucune règle ne lit la vue : à `dir-jeu`. Oreilles, crêtes et reliefs (étape 3). Organes hérités, `more_eyes`, robe violette, voiles, queue, pattes du chapelet (étape 4). Bête du film. Interface (`dir-jeu`, étape 6). Équilibrage.
+Les yeux payés sans effet dans le monde ouvert, où aucune règle ne lit la vue : à `dir-jeu`. Oreilles, crêtes et reliefs (étape 3). Organes hérités, `more_eyes`, robe violette, voiles, queue, pattes du chapelet (étape 4) ; seule exception, la taille des antennes et du leurre, qui suit la longueur de la tête, est bornée dès ce lot. Bête du film. Interface (`dir-jeu`, étape 6). Équilibrage.
 
 ## Qui et où
 
