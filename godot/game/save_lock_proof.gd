@@ -7,6 +7,7 @@ extends "res://game/save_safety_proof.gd"
 ## Le second jeu est `save_lock_holder.gd`, qu'elle lance et tue elle-même.
 ## `APPDATA` doit être un dossier d'essai. Rend `SAVE SAFETY: PASS`.
 
+const Profile := preload("res://game/progress/profile.gd")
 const Friends := preload("res://world/open_friends.gd")
 ## Une autre lignée, et ce que le second jeu écrit une fois qu'il tient la première.
 const OTHER := FOLDER + "/partie-autre.sav"
@@ -15,6 +16,7 @@ const HELD := Holder.HELD
 ## Le second jeu démarre en 1 s ; bien plus sur une machine chargée.
 const START_MS := 30000
 const ALIVE := Holder.ALIVE
+const STRATE := FOLDER + "/strate.cfg"
 
 var _alive: SaveFile
 
@@ -159,6 +161,10 @@ func _two_games() -> void:
 	_check("two games: its world stays shut", stage._record.is_empty() and stage._file.locked)
 	_check("two games: nor written", not stage._keep(_life(3)))
 	_drop_world(stage)
+	var strate := Profile.new(STRATE)
+	strate.add("games")
+	strate.save()
+	_check("two games: the profile waits for its turn", not FileAccess.file_exists(STRATE))
 	_check("two games: another lineage plays", SaveFile.new(OTHER).write(_game(1)))
 	DirAccess.remove_absolute(OTHER)
 	_check("two games: nothing has moved", _all() == before)
@@ -187,7 +193,7 @@ func _second_game(slot: String) -> int:
 	_alive.hold()
 	var log_path := ProjectSettings.globalize_path("user://second.log")
 	var script := "res://game/save_lock_holder.gd"
-	var files := ",".join([slot, OpenWorld.SAVE])
+	var files := ",".join([slot, STRATE, OpenWorld.SAVE])
 	var other := OS.create_process(
 		OS.get_executable_path(),
 		(

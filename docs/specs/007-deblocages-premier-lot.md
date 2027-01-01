@@ -37,7 +37,7 @@ Depuis la pause, et sur le globe (bouton, touche C, Select). Carotte à cinq cou
 
 ## Profil
 
-`user://strate.cfg`, texte (`strate 1`, `count`, `unlocked`, `pref`). Écrit par un fichier temporaire, copie `.bak`, lignes inconnues gardées, fichier illisible mis de côté. Écriture à chaque dépôt, division, mort et à la sortie.
+`user://strate.cfg`, écrit par `SaveFile` comme une partie, à l'âge `strate` : somme, relecture, copies `.bak` et `.bak2` ; dedans `counts`, `unlocked`, `prefs`, et ce que cette version ne connaît pas, gardé (spec 046, règles 10 à 13). Un fichier texte d'avant (`strate 1`) est mis de côté sous `.illisible` et le profil repart neuf. Le fichier est commun à toutes les lignées : avant d'écrire, on relit et on réunit avec ce qu'un autre jeu a pu y mettre ; ce qui est compté depuis la dernière écriture s'y ajoute. Une parure portée d'office (`offer`) ne remplace pas un choix écrit par l'autre jeu, et une copie d'avant ne reprend aucun choix. Tenu par un autre programme, il n'est ni mis de côté ni recouvert. Écriture à chaque dépôt, division, mort et à la sortie.
 
 **Écart à la proposition :** le profil est tenu par Godot, pas par le serveur ; à reprendre dans `core_sim` avec les événements `Trace` et `Unlocked`.
 

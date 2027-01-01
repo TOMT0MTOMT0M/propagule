@@ -27,7 +27,7 @@ Un PC qui fige, un disque plein ou deux jeux ouverts ne coûtent ni une partie n
 
 10. Il s'écrit par `SaveFile`, avec sa somme, sa relecture et ses copies. Un ancien `strate.cfg` est mis de côté, et le profil repart neuf : pas de migration.
 11. Un fichier tenu par un autre programme n'est pas un fichier abîmé : on ne le met pas de côté et on ne l'écrase pas. Un fichier qui s'ouvre et ne se lit jamais en entier (secteur mort) est abîmé : il va de côté, et la copie d'avant prend le relais.
-12. Il est commun à toutes les lignées, donc à deux jeux ouverts. Avant d'écrire, on relit et on réunit : un déblocage ne se perd jamais, un compteur ne recule jamais. Deux jeux qui comptent en même temps peuvent compter un peu moins que la somme : admis.
+12. Il est commun à toutes les lignées, donc à deux jeux ouverts. Avant d'écrire, on relit et on réunit : un déblocage ne se perd jamais, un compteur ne recule jamais. Ce que deux jeux comptent en même temps s'additionne ; un record garde le plus haut. Avec un pont d'avant, sans verrou, deux écritures au même instant peuvent encore en perdre un peu.
 13. Ce que cette version ne connaît pas est gardé.
 
 **Le contrôle**
