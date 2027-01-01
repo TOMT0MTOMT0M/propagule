@@ -2,7 +2,7 @@
 
 **Copie locale du dépôt** : `out/studio/depot/propagule.bundle` (autre disque, toutes les branches), refaite après chaque ronde réussie par `bash scripts/copie-depot.sh`. Dernière : 01/01 à 11 h 56, relue.
 
-**Version jouable de Tom** : `fe82f8e2`, ronde du 01/01 à 11 h 55 (vérification et parcours réussis, 933 essais Rust, 21 images regardées, aucune erreur au journal). Elle ajoute le museau corrigé (décision 329) : à la charge, le nez de S15 entre de 2,9 cm dans le joueur au lieu de 7,2, une seule charge filmée ; les antennes du joueur traversent encore sa gueule. Le parcours ne montre aucune bête. Version d'avant : `f957e19c`, 10 h 14 (Strate du monde ouvert, gorgée du nageur, bêtes neuves, broutage).
+**Version jouable de Tom** : `565132aa`, ronde du 01/01 à 16 h 54 (vérification et parcours réussis, 965 essais Rust, 21 images regardées, aucune erreur au journal, pont `07f2d76bb09d`). Elle ajoute la nuit loin du gîte (spec 050) et la première bête posée sans à-coup. Vu dans le parcours : le message de la nuit et l'invite « Te coucher ici ». **Pas joué** : se coucher, puis l'aube. Les sons de la carcasse y sont, mais rien ne les appelle encore. Avant elle : `fe82f8e2`, 11 h 55.
 
 ## Fermeture des lots ouverts (décision 337, depuis le 01/01/2027, 13 h 08)
 
@@ -18,16 +18,16 @@
 | Rondes | une par groupe d'entrées, puis la dernière, qui pose la version à essayer |
 | Copie `out/perf/tree` | à rendre après la dernière mesure |
 
-**Ce qui est entré depuis la version jouable `fe82f8e2`** (pour la fiche d'essai de Tom, tenu à chaque entrée) :
+**Ce qui est entré le 01/01 après 12 h** (pour la fiche d'essai de Tom, tenu à chaque entrée) :
 
 | Lot | Commit | Dans une ronde réussie |
 |---|---|---|
-| La nuit loin du gîte (spec 050) | `80619617`, `0bd60bae` | pas encore |
-| La première bête sans à-coup (`perf/chauffe`) | `cfa88920` | pas encore |
-| Sons de la carcasse, **pas encore appelés par le jeu** | `bccc232c`, `879d6387` | pas encore |
+| La nuit loin du gîte (spec 050) | `80619617`, `0bd60bae` | `565132aa`, 16 h 54 |
+| La première bête sans à-coup (`perf/chauffe`) | `cfa88920` | `565132aa`, 16 h 54 |
+| Sons de la carcasse, **pas encore appelés par le jeu** | `bccc232c`, `879d6387` | `565132aa`, 16 h 54 |
 | 048, lac, herbe, carcasse (D1, C, D2, F1), poitrail, tête de l'Éventail, oreilles, marche | pas entrés | |
 
-**Rondes du 01/01, chiffres à garder pour la suite (décision 342)** : 10 h 14 et 11 h 55 réussies avec 0,6 et 1,0 `cargo` de front en moyenne ; 15 h 45 ratée avec 2,6 (4 au plus) : essais Rust 1 987 s, preuves de sauvegarde au-delà de 600 s, plus une vraie erreur de type. Depuis `fb08f27c`, un seul autre `cargo` pendant une ronde.
+**Rondes du 01/01, chiffres à garder pour la suite (décision 342)** : 10 h 14 et 11 h 55 réussies avec 0,6 et 1,0 `cargo` de front en moyenne ; 15 h 45 ratée avec 2,6 (4 au plus) : essais Rust 1 987 s, preuves de sauvegarde au-delà de 600 s, plus une vraie erreur de type. 16 h 23 ratée : un essai neuf n'attendait que 60 s (10 minutes depuis). 16 h 54 réussie en 29 minutes, dont 24 d'essais Rust (1 413 s ; 11 minutes pour les têtes de `creature_mesh`, 8 pour `core_sim`, au relevé de 16 h 17). Depuis `fb08f27c`, un seul autre `cargo` pendant une ronde.
 
 Rangés, pas ouverts : images isolées de 157 à 328 ms, toundra à 111 m, herbe à l'arrêt ([perf.md](perf.md)).
 
