@@ -1,6 +1,6 @@
 # 052. Choisir sa tête dans La Trame
 
-État : **acceptée** par `dir-jeu` (1/01/2027), rien d'écrit. C'est la part d'écran de la règle 4 de la [spec 047](047-un-crane-pour-les-corps-de-depart.md), dans le lot commun des bêtes (décisions 318 et 327). Décision provisoire 328. **[P]** : à régler en voyant l'image.
+État : **acceptée** par `dir-jeu` (1/01/2027), **écrite**, pas encore essayée sur l'état réuni avec les plaies : voir [la page](../systemes/la-trame.md), « Choisir sa tête ». C'est la part d'écran de la règle 4 de la [spec 047](047-un-crane-pour-les-corps-de-depart.md), dans le lot commun des bêtes (décisions 318 et 327). Décision provisoire 328. **[P]** : à régler en voyant l'image.
 
 ## But
 
