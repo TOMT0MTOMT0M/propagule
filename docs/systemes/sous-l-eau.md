@@ -32,7 +32,7 @@ Spec [032](../specs/032-eau-qui-reagit.md), étape 2 bis, première version. Ren
 
 ## La vue de plongée
 
-**Écrite à l’aveugle le 01/01/2027, essayée une fois par le producteur (lac `10900,14500`, jour et nuit, « élevé », 1080p : ni erreur de script ni de shader, la ligne d’eau à cheval se voit), puis corrigée à l’aveugle d’après ces images et le jeu de Tom. Ces corrections n’ont pas été lancées.** Décision 340, note `docs/idees/plongee-camera-a-dome.md`.
+**Écrite à l’aveugle le 01/01/2027, essayée deux fois par le producteur (lac `10900,14500`, jour et nuit, « élevé », 1080p : ni erreur de script ni de shader). Au second essai, l’entrée, le ménisque et la ligne sont bons ; l’eau qui coule sur l’œil coupait l’image en panneaux et le flou durait trop. Corrigés à l’aveugle dans un troisième tour, qui n’a pas été lancé.** Décision 340, note `docs/idees/plongee-camera-a-dome.md`.
 
 Quand le corps plonge (`player.motor.under`), la vue quitte son dos, passe la surface et reste aux yeux de la créature tant qu'il est sous l'eau. Boire ou nager tête dehors ne change rien. La main garde le regard et la direction d'un bout à l'autre ; l'horizon reste droit.
 
@@ -43,14 +43,14 @@ Quand le corps plonge (`player.motor.under`), la vue quitte son dos, passe la su
 | C | 0,45 s | l'œil rejoint la tête ; champ à 50° |
 | D | 0,50 s (0,25 s d'un bond) | la ligne redescend |
 | E | 0,30 s | l’œil reste ; une couche d’eau coule sur la cornée et dévie l’image, encore floue |
-| F | 0,70 s | l’œil recule derrière le corps, champ rendu, la netteté revient ; le bord de l’image sèche le dernier, 1,8 s après avoir percé |
+| F | 0,70 s | l’œil recule derrière le corps, champ rendu, la netteté achève de revenir ; le bord de l’image sèche le dernier, 1,4 s après avoir percé |
 
 - **Une avancée, pas une scène** : `_near`, `_cross`, `_sit`, de 0 à 1, remontent ou redescendent d'où elles sont. On peut ressortir ou replonger à tout moment. Une chute ou un piqué accélère A et B (`HASTE`). Si l’image d’avant était déjà sous l’eau, pas de surface à passer : la vue rejoint les yeux en 0,12 s (`JOIN`), corps caché dès le départ.
 - **La ligne d'eau est vraie** : l'œil est au centre d'une vitre ronde de 20 à 60 cm de rayon, à sa vraie hauteur sur l'eau ; un pixel est mouillé si son regard perce la vitre sous l'eau. La nappe s’arrête exactement sur cette ligne : vue du côté sec quand l’œil est dessus, du côté mouillé quand il est dessous. Houle de 4 mm, clapot de 22 mm en entrant et 8 mm en sortant, éteint en 0,4 s. La formule est dans `glass_line.gdshaderinc`, et recopiée dans `dive_veil.gd` : **les changer ensemble**.
 - **Qui voile** : tant que la ligne est à l'écran, `_under.split` est vrai, l'air et le soleil restent ceux du dehors et `dive_veil.gd` voile les pixels mouillés. Dès que tout est mouillé, la brume du moteur reprend dans la même image. Jamais les deux, jamais aucune. Si la passe n'a pas pu se préparer, la brume bascule d'un coup, comme avant. Cette passe lit la profondeur de chaque pixel : pendant le passage, les grains écrivent la leur (`water_motes.gd`, `sow`), sinon ils prendraient le voile du fond et disparaîtraient.
 - **La caméra est un œil nu, pas une vitre** (demande de Tom) : aucun motif n’est posé sur l’image, on la lit seulement ailleurs et plus ou moins nette.
   - *Dans l’eau* : la cornée fait près des deux tiers de la mise au point, et l’eau, d’indice presque égal (1,33 contre 1,376), la lui ôte ([Ackerman et Knox](https://profhorn.aos.wisc.edu/wxwise/AckermanKnox/chap5/See_underwater.html)). D’où un flou au passage ; il se dissipe en une seconde, parce qu’on doit voir pour jouer. Le vrai ne se dissiperait pas chez un animal terrestre.
-  - *Dans l’air* : une couche d’eau coule ; sa pente dévie le regard, plus mince en haut qu’en bas, en racine de la distance au haut ([Jeffreys, 1930](https://www.sciencegate.app/document/10.1017/s0305004100015437)). Flou et déviation s’éteignent en une seconde, le bord, côté cils, en 1,8 s.
+  - *Dans l’air* : une couche d’eau coule ; sa pente dévie le regard, plus mince en haut qu’en bas, en racine de la distance au haut ([Jeffreys, 1930](https://www.sciencegate.app/document/10.1017/s0305004100015437)). La pente est une somme de sinus tordus, sans case ni arête ; elle dévie de douze pixels au plus en 1080p, et de rien à la ligne d’eau ni au bord de l’écran. Le flou tombe à un pixel en 0,55 s, la déviation s’éteint en une seconde, le bord, côté cils, en 1,4 s.
   - *L’iris* : les clairs débordent, 0,2 s avant qu’il bouge ([latence de 180 à 230 ms](https://www.wikipedia.org/wiki/Pupillary_light_reflex)), puis il se ferme. Rien la nuit.
 - **Aux yeux** : milieu de la première paire d'yeux (`creature.gd`, `sight_point`), suivi en douceur par rapport au corps ; sans yeux, le bout du museau. Le regard monte à 74° au lieu de 23°, et rien ne le ramène derrière le corps. Le corps est caché mais garde son ombre, sauf ce qui n'en avait pas et les globes des yeux. Flou de mise au point et flou de bougé coupés.
 - **Trop peu d'eau** pour la vitre, moins d'un demi-mètre environ : la vue reste derrière le corps.
@@ -91,8 +91,9 @@ En sortant, la brume volumétrique renaît vide et se remplissait en une demi-se
 - **Grains** : jugés en « élevé », 1080p, lac et mer à 3 m ; jamais vus en « bas », en vasque, au recentrage du monde. Un très gros flocon tout près peut faire penser à un bout de feuille. Coût non mesuré.
 - Pas de rayons ni de taches de lumière au fond : seconde version. Aucune bulle, aucune goutte : retirées, Tom les trouvait « presque cartoon ».
 - L'œil n'est à cheval que pendant le passage de la vue de plongée. Réglage éteint, la caméra saute la surface de 13 cm.
-- **Vue de plongée, pas vérifié** : les corrections du second tour (nappes coupées sur la ligne, ménisque fin, entrée, grains, œil mouillé), la mer, la netteté de la ligne après l’agrandissement de l’image, le coût (une passe de calcul, une copie de l’écran et seize lectures par pixel flou), un très grand ou un très petit corps.
-- **Dosage de l’œil jugé sur aucune image** : flou (`HAZE_WET`, `HAZE_DRY`), eau (`FILM`, `FILM_EDGE`), éblouissement (`GLARE`), en tête d’`open_dive.gd`.
+- **Vue de plongée, pas vérifié** : les corrections du troisième tour (eau qui coule sur l’œil, durée du flou, éblouissement jusqu’à la ligne), la mer, la netteté de la ligne après l’agrandissement de l’image, le coût (une passe de calcul, une copie de l’écran et seize lectures par pixel flou), un très grand ou un très petit corps.
+- **Vu en image, pas corrigé** : en sortant, les grains sous la ligne montrent leur semis de points (`water_motes.gd`, `SOWN_EDGE`) ; le reflet serré dans le ménisque crénelle par endroits devant les arbres.
+- **Dosage de l’œil, à rejuger sur image** : flou (`HAZE_WET`, `HAZE_DRY`), eau (`FILM`, `FILM_EDGE`), éblouissement (`GLARE`), en tête d’`open_dive.gd`.
 - **Sous l'eau, du côté mouillé, le passage garde le soleil du dehors** : sa baisse vient d'un coup, à peine, quand le moteur reprend le voile.
 - **Les prises d’images de la preuve** (`--dive=`, `cross`) gardent trois images avant et après le passage de l’œil, puis trois espacées ; l’approche et la fin du séchage n’y sont pas.
 - **Le corps ne bascule pas avant de descendre** : cette règle vit dans le pont (`walker.rs`) et n'est pas écrite.
