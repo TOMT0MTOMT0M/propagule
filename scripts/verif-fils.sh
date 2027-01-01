@@ -5,8 +5,6 @@
 #   bash scripts/verif-fils.sh godot/x/y.gd         les défauts d'un seul script (mêmes fils, même durée)
 #   bash scripts/verif-fils.sh --notes              en plus : appels non suivis, divisions entières
 #   bash scripts/verif-fils.sh godot/x/y.gd --source <fichier>   le script tel qu'il est dans ce fichier (git show …)
-#   bash scripts/verif-fils.sh --releve             n'échoue que si un script dépasse scripts/fils-releve.txt (verify-commit.sh)
-#   bash scripts/verif-fils.sh --baisser            abaisse ce relevé à ce qui reste ; il ne remonte jamais
 #   bash scripts/verif-fils.sh --essai              l'outil contre ses cas connus (scripts/sonde/fils-cas.gd)
 # Rend « FILS: PASS (<n> scripts, <n> calculs) » ou « FILS: FAIL (<n> calculs sans type) » puis une ligne par défaut :
 # chemin:ligne  terme  dans <expression>. « FILS: REFUSED », code 75, si Tom joue. Un lancement de fil neuf s'ajoute à scripts/fils.txt.

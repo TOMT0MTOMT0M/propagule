@@ -549,8 +549,6 @@ def main():
     p.add_argument("--godot", default=os.environ.get("PROPAGULE_GODOT", "T:/tools/godot/4.8/Godot_v4.8-stable_win64.exe"))
     p.add_argument("--notes", action="store_true", help="écrire aussi les notes en entier")
     p.add_argument("--json", help="ranger les défauts dans ce fichier")
-    p.add_argument("--releve", action="store_true", help="n'échouer que si un script dépasse scripts/fils-releve.txt")
-    p.add_argument("--baisser", action="store_true", help="abaisser scripts/fils-releve.txt à ce qui reste")
     a = p.parse_args()
     keep = a.sortie
     a.sortie = a.sortie or f"{ROOT}/out/verif-fils/{os.getpid()}"
@@ -590,8 +588,6 @@ def main():
     if not odd and not keep:
         shutil.rmtree(a.sortie, ignore_errors=True)
     count = f"{len(counted)} scripts, {sum(counted.values())} calculs"
-    if (a.releve or a.baisser) and not only:
-        return ratchet(bad, wrong + odd, a.baisser)
     if bad or wrong or odd:
         more = f", {len(wrong)} erreurs de liste" if wrong else ""
         more += f", {len(odd)} copies non lues par Godot" if odd else ""
@@ -611,56 +607,6 @@ def main():
           + ("" if a.notes else ", détail avec --notes") + f" ; {count}, {time.time() - began:.0f} s"
           + f" dont {getattr(a, 'spent', 0):.0f} pour Godot et sa place", file=sys.stderr)
     return 1 if bad or wrong or odd else 0
-
-
-RECORD = "scripts/fils-releve.txt"
-
-
-def recorded(text):
-    return {path: int(n) for n, path in (line.split() for line in text.splitlines() if line.strip() and line[0] != "#")}
-
-
-def allowed():
-    """Par script, le plus bas de toutes les versions du relevé : le remonter à la main ne sert donc à rien."""
-    def git(*args):
-        return subprocess.run(["git", "-C", ROOT, *args], capture_output=True, encoding="utf-8", check=True).stdout
-    versions = [git("show", f"{h}:{RECORD}") for h in git("log", "--format=%H", "--", RECORD).split()]
-    if os.path.exists(f"{ROOT}/{RECORD}"):
-        with open(f"{ROOT}/{RECORD}", encoding="utf-8") as f:
-            versions.append(f.read())
-    versions = [recorded(v) for v in versions]
-    return {s: min(v.get(s, 0) for v in versions) for s in versions[0]} if versions else None
-
-
-def ratchet(bad, broken, lower):
-    """Ne pas empirer : échoue si un script a plus de calculs sans type que le relevé, qui ne fait que descendre."""
-    now = {}
-    for r in bad:
-        now[r["script"]] = now.get(r["script"], 0) + 1
-    top = allowed()
-    if top is None and not lower:
-        broken = broken + [f"{RECORD} absent : bash scripts/verif-fils.sh --baisser"]
-    top = dict(now) if top is None else top
-    worse = {s: n for s, n in now.items() if n > top.get(s, 0)}
-    total, most = sum(now.values()), sum(top.values())
-    if lower and not broken:
-        rows = sorted((min(n, top.get(s, 0)), s) for s, n in now.items() if top.get(s, 0))
-        with open(f"{ROOT}/{RECORD}", "w", encoding="utf-8", newline="\n") as f:
-            f.write("# Calculs sans type encore admis dans chaque script à fils (docs/technique/gdscript-et-fils.md). Ne fait que descendre :\n"
-                    "# bash scripts/verif-fils.sh --baisser, jamais à la main. Un script absent d'ici n'a droit à aucun.\n")
-            f.writelines(f"{n} {s}\n" for n, s in reversed(rows))
-    print(f"FILS-CHECK: {'FAIL' if worse or broken else 'PASS'} ({total} calculs sans type, {most} admis"
-          + (f", {len(worse)} scripts au-dessus du relevé" if worse else "") + ")")
-    for line in broken:
-        print(line)
-    for s, n in sorted(worse.items()):
-        print(f"{s} : {n} calculs sans type, {top.get(s, 0)} admis")
-        for r in bad:
-            if r["script"] == s:
-                print(f"  {r['script']}:{r['line']}  {r['terms']}  dans {r['text']}")
-    if total < most and not lower:
-        print("note: le relevé peut descendre : bash scripts/verif-fils.sh --baisser, puis le commiter")
-    return 1 if worse or broken else 0
 
 
 def trial(text, rows):

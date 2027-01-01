@@ -1,2 +1,0 @@
-# Calculs sans type encore admis dans chaque script à fils (docs/technique/gdscript-et-fils.md). Ne fait que descendre :
-# bash scripts/verif-fils.sh --baisser, jamais à la main. Un script absent d'ici n'a droit à aucun.
