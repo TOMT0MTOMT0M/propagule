@@ -30,6 +30,7 @@ const LESSONS := {
 	"stoop": ["Piquer", ["Ctrl", "LT"]],
 	"dive": ["Plonger", ["Ctrl", "LT"]],
 	"under": ["Remonter", ["Espace", "A"]],
+	"bite": ["Mordre", ["F", "RB"]],
 }
 const NEEDS: Array = [[&"hunger", "Ventre"], [&"thirst", "Eau"], [&"heat", "Chaleur"]]
 const RING := 27.0
