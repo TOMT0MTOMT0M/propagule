@@ -7,6 +7,7 @@
 //! les deux robes les plus proches de chaque pays, lues sur les vignettes. Ni poil, ni écailles, ni ombre portée : seulement où va quelle couleur.
 
 use creature_core::SplitMix64;
+use creature_mesh::fauna::Stature;
 use creature_mesh::glam::Vec3;
 use creature_mesh::looks::{deal, Lands, Life};
 use creature_mesh::markings::Marks;
@@ -163,6 +164,7 @@ fn country(first: u64, habitat: Habitat, player: &Reference) -> Vec<(Species, Ma
         habitat,
         lands: Lands::of(habitat),
         scavenges: false,
+        shielded: s.stature == Stature::Armoured,
     };
     let dealt = deal(&all.iter().map(life).collect::<Vec<_>>(), |_, _| true);
     for (s, look) in all.iter_mut().zip(dealt.looks) {

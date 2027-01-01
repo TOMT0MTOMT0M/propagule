@@ -263,7 +263,7 @@ Défauts connus au 27/12 (quatre prises au studio, `R4-cuticule-4.jpg` ; pas vu 
 
 Vu au studio le 27/12 : deux tatous, deux tortues, de profil, de dos et au pas ; pas encore en jeu. Reste : la rangée du bord de la tortue s'interrompt sur les cuisses, son cou et ses pattes sont trop longs pour une tortue (à reprendre au lot des bâtis), le tatou garde la teinte tirée, parfois verte, et l'un des deux (graine 3) a des pointes à la croupe (à reprendre au lot des bâtis).
 
-Rugosité 0,60 à 0,70 ; motif de la robe à 10 % (tatou) et 18 % (tortue). Coût non mesuré : quatre calculs du dessin par pixel, sur ces deux bâtis seulement, et un seul au loin.
+Rugosité 0,60 à 0,70 ; motif de la robe à 65 % sur la tortue depuis le 01/01 (18 % avant, invisible ; pas encore regardé en image). Le tatou est uni, comme le vrai : `deal` ne lui donne que l'une des trois robes unies, et le sert avant les autres bêtes du pays. Coût non mesuré : quatre calculs du dessin par pixel, sur ces deux bâtis seulement, et un seul au loin.
 
 **Au loin**, un dessin plus fin que le pixel scintillerait en marche : écailles, bandes, anneaux de queue et bord de coque se fondent dans leur valeur moyenne. Les bandes du tatou, plus larges, deviennent une onde douce ; les joints de la tortue s'élargissent au pixel et pâlissent d'autant. Pas encore regardé en image.
 

@@ -588,6 +588,7 @@ const COVERS := {
 		"scatter": 0.15,
 		"translucency": 0.15,
 		"dust": 0.16,
+		# Uni dans la nature : `deal` ne lui donne que des robes unies (`looks.rs`, `shielded`).
 		"mark_amount": 0.10,
 		"mark_soft": 0.20,
 		"edge_amount": 0.0,
@@ -608,7 +609,8 @@ const COVERS := {
 		"scatter": 0.15,
 		"translucency": 0.15,
 		"dust": 0.14,
-		"mark_amount": 0.18,
+		# Une tortue d'Hermann est jaune à plaques noires : à 18 %, la robe ne se voyait pas.
+		"mark_amount": 0.65,
 		"mark_soft": 0.16,
 		"edge_amount": 0.0,
 		"mottle": 0.18,
@@ -792,7 +794,7 @@ static func species(species: Dictionary, size: float) -> Dictionary:
 		"warts":
 			skin["wart_density"] = lerpf(0.45, 0.98, density)
 		"banded", "scuted":
-			# Corne mate, à peine marquée par la robe.
+			# Corne mate.
 			skin["dry_roughness"] = lerpf(0.70, 0.60, gloss)
 			look["bands_drawn"] = density
 		"plates":

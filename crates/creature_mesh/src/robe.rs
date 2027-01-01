@@ -724,14 +724,90 @@ mod tests {
     /// Pixels par mètre à cinquante mètres : 1080 lignes, champ de 58° (`walker.gd`), en millièmes.
     const PIXELS: i32 = 19_500;
 
+    /// Une couleur de la fiche en lumière linéaire, comme Godot l'habille : `_coat` (`skin_presets.gd`) relève la
+    /// saturation, puis `lift` (`coat_tones.gd`) éclaircit ce qui serait plus noir que du vrai poil.
+    fn lifted(color: [u8; 3], richest: f32, least: f32) -> [f32; 3] {
+        let color = color.map(|c| f32::from(c) / 255.0);
+        let (top, low) = (
+            color.iter().copied().fold(0.0, f32::max),
+            color.iter().copied().fold(1.0, f32::min),
+        );
+        let rich = (top - low) / top.max(1e-6);
+        let more = (rich * 1.15).min(richest) / rich.max(1e-6);
+        let line = color.map(|c| {
+            let c = top - (top - c) * more;
+            if c <= 0.04045 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
+        });
+        let had = line[0] * 0.2126 + line[1] * 0.7152 + line[2] * 0.0722;
+        if had >= least * 1.5 {
+            return line;
+        }
+        let wanted = least + had / 3.0;
+        let gain = (wanted / had.max(1e-6)).min(4.0);
+        line.map(|c| c * gain + wanted - had * gain)
+    }
+
+    /// Le fond, puis la marque telle que la peau la mêle au fond (`mark_amount` de chaque matière ; les cuirasses
+    /// ont la leur, et aucun compte ne les lit).
+    fn shown(s: &Species) -> [[u8; 3]; 2] {
+        let amount = match s.cover {
+            Cover::Down => 0.92,
+            Cover::Leather => 0.75,
+            Cover::Scales => 1.0,
+            _ => 0.8,
+        };
+        let back = lifted(s.hide.base, 1.0, 0.04);
+        let mark = lifted(s.hide.accent, 0.55, 0.02);
+        let mixed = std::array::from_fn(|k| back[k] + (mark[k] - back[k]) * amount);
+        [back, mixed].map(|color: [f32; 3]| {
+            color.map(|c| {
+                let c = if c <= 0.003_130_8 {
+                    c * 12.92
+                } else {
+                    1.055 * c.powf(1.0 / 2.4) - 0.055
+                };
+                (c * 255.0).round().clamp(0.0, 255.0) as u8
+            })
+        })
+    }
+
+    /// `shown` suit `coat_tones.gd` : ses deux planchers sont ceux de Godot, et les matières aussi.
+    #[test]
+    fn a_shown_color_follows_the_game() {
+        let tones = include_str!("../../../godot/creature/scripts/coat_tones.gd");
+        for line in ["LEAST_COAT := 0.04", "LEAST_MARK := 0.02", "RICHEST := 4.0"] {
+            assert!(tones.contains(line), "{line}");
+        }
+        let looks = include_str!("../../../godot/creature/scripts/skin_presets.gd");
+        let coats = looks.split("const COVERS := {").nth(1).unwrap();
+        for (name, amount) in [("down", "0.92"), ("leather", "0.75"), ("scales", "1.0")] {
+            let own = coats.split(&format!("\"{name}\":")).nth(1).unwrap();
+            let told = own.split("\"mark_amount\": ").nth(1).unwrap();
+            assert!(told.starts_with(amount), "{name}");
+        }
+        // Un noir de fiche devient un brun très sombre ; une couleur claire ne bouge presque pas.
+        let of = |c: [u8; 3]| {
+            let line = lifted(c, 1.0, 0.04);
+            line[0] * 0.2126 + line[1] * 0.7152 + line[2] * 0.0722
+        };
+        assert!((0.04..0.05).contains(&of([30, 30, 30])));
+        assert!((of([150, 150, 150]) - 0.305).abs() < 0.01);
+    }
+
     /// Motif net à cinquante mètres : un élément de deux pixels et demi au moins, ou une seule masse, et
-    /// quarante-cinq points de clarté entre la marque et le fond. La contre-ombre ne compte pas.
+    /// quarante-cinq points de clarté entre la marque et le fond, tels que l'écran les montre. La contre-ombre ne
+    /// compte pas.
     fn is_clear(s: &Species) -> bool {
         let marks = Robe::of(s).marks;
         let trunk_mm = (cube_scale(s.mass_g, 1) / 100 * 21 / 10) as i32;
         let pixels = trunk_mm * marks.scale_pm as i32 / 1_000 * PIXELS / 1_000;
         let seen = marks.plan.is_bold() || pixels >= 2_500;
-        let sharp = (lightness(s.hide.base) - lightness(s.hide.accent)).abs() >= 45;
+        let [back, mark] = shown(s).map(lightness);
+        let sharp = (back - mark).abs() >= 45;
         marks.plan != Plan::Plain && marks.plan != Plan::Raw && seen && sharp
     }
 
@@ -811,7 +887,8 @@ mod tests {
         assert!(worn.len() >= 10, "{worn:?}");
     }
 
-    /// Huit bêtes du pays d'un monde, chacune dans la robe que `deal` lui donne.
+    /// Huit bêtes du pays d'un monde, chacune dans la robe que `deal` lui donne. Comme dans le jeu, deux sur trois
+    /// vivent aussi dans un autre milieu, et quelques mangeuses de chair vivent de charogne.
     fn country(world: u64, player: &Reference) -> (Habitat, Vec<Species>) {
         let habitat = Habitat::LAND[world as usize % Habitat::LAND.len()];
         let first = SplitMix64::new(world ^ 0x5041_5953).next_u64() >> 16;
@@ -822,17 +899,27 @@ mod tests {
             })
             .take(8)
             .collect();
+        let lands = |s: &Species| {
+            let other = Habitat::LAND[(s.seed >> 8) as usize % Habitat::LAND.len()];
+            let home = Lands::of(habitat);
+            if s.seed % 3 == 0 {
+                home
+            } else {
+                home.with(other)
+            }
+        };
         let life = |s: &Species| Life {
             seed: s.seed,
             traits: s.traits,
             habitat,
-            lands: Lands::of(habitat),
-            scavenges: false,
+            lands: lands(s),
+            scavenges: s.traits.flesh >= 17 && s.seed % 6 == 0,
+            shielded: s.stature == Stature::Armoured,
         };
         let dealt = deal(&group.iter().map(life).collect::<Vec<_>>(), |_, _| true);
         assert_eq!(dealt.doubles, 0);
         for (s, look) in group.iter_mut().zip(dealt.looks) {
-            s.wear(look, Lands::of(habitat));
+            s.wear(look, lands(s));
             assert_eq!(s.look(), look);
         }
         (habitat, group)

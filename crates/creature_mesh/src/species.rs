@@ -735,6 +735,18 @@ pub fn species_from(
     born(None, seed, traits, climate, level, player, |_| false)
 }
 
+/// Cette graine donne-t-elle un bâti à boucliers, celui du tatou ? Le même tirage que [`species_from`], sans corps.
+pub fn is_shielded(
+    seed: u64,
+    traits: &SpeciesTraits,
+    habitat: Habitat,
+    level: i32,
+    player: &Reference,
+) -> bool {
+    let niche = Niche::of(traits, habitat, band(player, level.clamp(-1, 1)));
+    breed_of(None, seed, &niche).is_some_and(|breed| breed.stature == Stature::Armoured)
+}
+
 /// Comme [`species_from`], pour un bâti nommé, même fermé au tirage : les bancs, les tests et les prises.
 /// `traits` : `None` les tire de la graine, comme [`species`]. Un arthropode est toujours sous le joueur, à la
 /// masse de son bâti. `None` si le nom est inconnu ou si cette graine ne tient pas.
@@ -961,6 +973,7 @@ fn born(
         habitat: climate.habitat,
         lands,
         scavenges: false,
+        shielded: stature == Stature::Armoured,
     });
     let seen = |covers: &[Cover]| {
         let matter = Matter::of_kin(covers)?;
