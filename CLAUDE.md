@@ -4,7 +4,7 @@ Jeu d'évolution « de la cellule aux étoiles » : le joueur façonne une espè
 
 **Jeu original.** Aucun nom, créature, pièce d'éditeur, écran, texte, niveau, musique ni asset repris d'un jeu existant (Spore, Thrive ou autre). On étudie des mécaniques de genre, on ne recopie pas un jeu. Référence : la science et le monde réel.
 
-Le plan complet et les décisions de départ sont dans `MASTER_PROMPT.md`. L'organisation en directions est dans `docs/studio/README.md` (la charte), le plan de la session en cours dans `docs/studio/session.md`.
+Le plan complet et les décisions de départ sont dans `MASTER_PROMPT.md`. La façon de travailler est dans `docs/studio/README.md` (la charte : un chantier à la fois, écrit d'un trait), le chantier en cours dans `docs/studio/chantier.md`.
 
 ## Carte du dépôt
 
@@ -15,7 +15,7 @@ Le plan complet et les décisions de départ sont dans `MASTER_PROMPT.md`. L'org
 - `crates/protocol`, `crates/server`, `crates/transport` : commandes et états versionnés, boucle autoritaire, canaux. Chantier du producteur depuis le 27/12 (parties entre amis, spec 038).
 - `crates/godot_bridge` : pont gdext. Seule crate qui dépend de Godot.
 - `godot/` : rendu, interface, sons, éditeurs, contrôles. Aucune règle de jeu.
-- `docs/` : `propositions/` (design et `decisions.md`), `specs/` (une spec par chantier), `systemes/` (une page par système : ce qu'il fait, comment le lancer et le régler, ses limites), `technique/`, `optimisation/`, `references/`, `adr/`, `studio/` (charte, plan, un tableau par direction), `CHECKLIST.md`, `ETAT.md`.
+- `docs/` : `propositions/` (design et `decisions.md`), `specs/` (une spec par chantier), `systemes/` (une page par système : ce qu'il fait, comment le lancer et le régler, ses limites), `technique/`, `optimisation/`, `references/`, `adr/`, `studio/` (charte, tableau du chantier en cours, reste à faire), `CHECKLIST.md`, `ETAT.md`.
 - `scripts/` : vérification, parcours, points de vue, mesures (voir « Commandes »).
 - `out/` : tout ce qui est produit et jetable, ignoré par git (captures, arbres de travail, version jouable).
 
@@ -48,15 +48,17 @@ Toutes rendent une ligne de verdict. Un code de sortie 0 de Godot ne prouve rien
 | Besoin | Commande | Durée |
 |---|---|---|
 | Y a-t-il de la place sur la machine ? | `bash scripts/machine.sh` | secondes |
-| Règles Rust | `cargo test -p <crate>` | secondes |
+| Le projet se lit-il ? | `godot --headless --path godot --import`, relancé jusqu'à un journal sans `SCRIPT ERROR`, `Parse Error`, `SHADER ERROR` ; puis `bash scripts/verif-fils.sh` (`FILS: PASS`) | 1 à 2 min |
+| Règles Rust | `cargo fmt --all`, puis `bash scripts/rust.sh clippy -p <crate> --all-targets -- -D warnings` et `bash scripts/rust.sh test -p <crate>` : la seule crate touchée | minutes |
 | Le jeu sans affichage, du menu à la porte du monde ouvert | `bash scripts/headless-check.sh [--start=…]` | 2 min |
 | Le monde ouvert en petite fenêtre | `bash scripts/world-check.sh [secondes]` | 1 min |
 | Un bout du jeu, depuis une étape | `bash scripts/tour.sh <dossier> --start=<étape> --seconds=<120 au plus>` | 2 min |
 | Une image pleine qualité du monde ouvert, à un point de vue nommé | `bash scripts/vue-monde.sh <lieu> <sortie.png> [--hour= --weather= --quality= --cap=]` | 1 min |
 | Un petit objet du monde | `godot --path godot --script res://props/_preview.gd -- <nom>` | secondes |
 | L'état commité entier | `bash scripts/verify-commit.sh [commit]` | 7 à 10 min |
-| Vérification, parcours complet, pose de la DLL, version jouable | `bash scripts/ronde.sh` (`dir-technique` seule) | 15 min |
-| Mesure d'images par seconde | `bash scripts/perf-bench.sh` (`dir-technique` seule, machine au calme) | 10 min |
+| Pose de la version jouable après une entrée | `bash scripts/pose-jouable.sh [commit]` (session d'essai seule) : pont si du Rust a changé, lecture par Godot, ouverture du monde, gel | 10 min |
+| La ronde : tout vérifier, une fois par jour, la nuit | `RONDE_RIVE=0 bash scripts/ronde.sh` (session d'essai seule) | 45 min |
+| Mesure d'images par seconde | seulement si Tom la demande (décision 119) : `bash scripts/perf-bench.sh`, session d'essai seule, machine au calme | 10 min |
 
 **Le monde ouvert d'abord (décision 291, Tom, 31/12/2026)** : toute mesure, toute preuve et toute image se prend dans le monde ouvert. La rive ne sert plus, sauf pour y reprendre des pièces à intégrer au monde ouvert ; `shore-check.sh` et le banc de la rive ne prouvent plus un lot.
 
@@ -66,24 +68,29 @@ Formatage : `cargo fmt --all` ; lint : `cargo clippy --workspace --all-targets -
 
 ## Façon de travailler
 
-1. **Spec d'abord** pour tout chantier nouveau (`/spec`) : but, règles vérifiables, hors périmètre, preuves de fin. Une règle de jeu nouvelle va d'abord dans sa page `docs/systemes/` et dans `docs/propositions/decisions.md` (provisoire), puis dans le code. Décision technique durable : `/adr`.
-2. **Regarder le réel et chercher en ligne** avant de fabriquer (`/reference`, `/emprunt`).
-3. **Mesurer avant d'optimiser** : le coût par passe d'abord, le code ensuite (`/budget-perf`).
-4. **Code par l'agent du projet** qui convient : `sim-dev` (règles), `procgen-dev` (créatures, génération), `render-dev` (image, shaders), `godot-dev` (scènes, déroulement), `hud-dev` (interface). Chaque agent a son arbre de travail et son dossier sous `out/essaim/`.
-5. **Preuve la moins chère qui suffit** (échelle de preuve). Un lot de nuit, d'aube, de portée ou de changement d'âge n'est prouvé que par la ronde.
-6. **Ce qui se voit** : capture regardée (`/capture`), commit, puis le `juge` à côté, sans retenir le lot suivant (`/boucle-qualite`, deux itérations au plus). Règles, sauvegardes, générateur : trois `reviewer` de front (charte, règle 9) ; autre Rust : un seul, contre la spec.
-7. **Fin de lot** (`/fin-de-lot`) : commit, documentation dans le même commit, tableau, une ligne au producteur.
+Le détail est dans la charte (`docs/studio/README.md`, décision 349). En bref :
+
+1. **Un chantier à la fois pour tout le studio**, découpé en jets à fichiers disjoints. Chaque session porte le nom de son jet.
+2. **L'intention d'abord**, en une page, dans les mots de Tom : ce que le joueur voit et fait, ce qu'on ne fait pas. Une règle de jeu nouvelle va aussi dans sa page `docs/systemes/` et dans `docs/propositions/decisions.md` (provisoire). Décision technique durable : `/adr`. On regarde le réel et on cherche en ligne avant de fabriquer (`/reference`, `/emprunt`).
+3. **Un plan de branchement** par un éclaireur, en lecture seule (`/eclaireur`) : où va chaque pièce, signatures recopiées, conventions, pièges.
+4. **Un seul auteur écrit tout le jet, d'un trait, sans rien lancer** : `sim-dev` (règles), `procgen-dev` (créatures, génération), `render-dev` (image, shaders), `godot-dev` (scènes, déroulement), `hud-dev` (interface). Il travaille dans la copie du jet, sous `out/essaim/`.
+5. **L'essai, en cinq minutes** (`/verify`) : le projet se lit (import et contrôle des fils), le monde s'ouvre, une capture est prise en jouant le chemin du jet et regardée (`/capture`). Pour du Rust : format, lint et tests de la crate touchée.
+6. **Les tours sur captures** (`/boucle-qualite`) : le même auteur corrige, sans rien lancer, ce que la session a vu sur ses images. Quatre tours au plus.
+7. **L'entrée** (`/fin-de-lot`), puis **Tom joue** : ses retours font un tour de plus.
+
+On ne fait pas, pour un jet : `juge` d'office, relectures en série, mesure de coût, ronde, suite Rust complète. Un seul `reviewer`, une fois, lancé dès que le jet est écrit, pour ce qui ne se voit pas en jouant : règles du jeu, sauvegardes, générateur, réseau.
 
 ## Définition de « fini »
 
-Un lot est fini quand ces six points sont vrais, pas avant :
+Un jet est **entré** quand ces points sont vrais :
 
-- il est **commité** et sa preuve est écrite (quel barreau, quel verdict) ;
-- il est **branché dans le jeu** : un son, un objet, une règle ou un écran que rien n'appelle n'est pas fini ;
-- s'il se voit ou s'entend : une image regardée, avec le réglage vidéo noté, ou un extrait ; le `juge` l'a vue, ou son passage est lancé et noté au tableau ;
-- sa **documentation** est à jour (page du système, spec si la règle a changé, tableau de la direction) ;
-- ce qui n'a pas été prouvé ou pas essayé en jeu est dit, en clair ;
-- sa **copie de travail est supprimée** : `bash scripts/menage.sh --faire` (décision 143). Un lot fini ne laisse derrière lui que son dossier d'images et de notes.
+- il est **commité** sur la branche de travail, et ses trois contrôles ont passé (lecture par Godot, ouverture du monde, capture regardée ; ou les tests de sa crate) ;
+- il est **branché dans le jeu** : un son, un objet, une règle ou un écran que rien n'appelle n'existe pas ;
+- sa **page `docs/systemes/`** dit ce qu'il fait, ses réglages, ses limites, et en clair **ce qui n'a pas été essayé** ;
+- la **version jouable** est posée, et le tableau du chantier dit à Tom quoi essayer ;
+- sa **copie de travail est supprimée** : `bash scripts/menage.sh --faire <copie>` (décision 143) ; sa branche reste pour les retouches.
+
+Il est **fini** quand Tom l'a essayé et que ses retouches sont entrées. Un chantier se ferme quand tous ses jets sont finis.
 
 ## Commits
 
@@ -91,7 +98,7 @@ Petits, fréquents, entiers. Fichiers nommés (jamais `git add -A` ni `git add .
 
 ## Modèles
 
-- Producteur : Fable 5.2, effort élevé. Directions : Opus 5.6, effort élevé ; elles dirigent et délèguent, elles ne codent pas.
+- Producteur : Fable 5.2, effort élevé. Sessions de jet et session d'essai : Opus 5.6, effort élevé ; elles mènent un jet, l'écriture est faite par un auteur.
 - Tout agent qui écrit, relit, juge ou conseille (code, specs, documents, `juge`, `reviewer`, `eclaireur`) : Opus 5.6 au moins. Sonnet ou Haiku seulement pour trouver un fichier ou lancer une commande (`test-runner`).
 - Effort élevé partout ; `xhigh` au cas par cas, si Tom le demande : il est plus lent, pas plus rapide.
 - Forfait Max à 200 $ (décision 142) : les tokens ne sont plus la première limite. Ce qui limite, c'est le disque, puis la carte graphique (charte, « La machine »).

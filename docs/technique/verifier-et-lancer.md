@@ -2,6 +2,8 @@
 
 État au 22/12/2026. Écrit d'après les scripts de `scripts/`, lus sans les lancer. Toutes les commandes se lancent en Git Bash, depuis la racine du dépôt (`T:\propagule`).
 
+> **Depuis le 1er janvier 2027 (décision 349)** : pour un jet, on ne lance que les trois contrôles de `/verify` (lecture par Godot, ouverture du monde, capture). `verify-commit.sh`, `rust-tests.sh` et la ronde ne tournent qu'une fois par jour, la nuit, par la session d'essai. Les places et les files de la machine : [la-machine.md](la-machine.md).
+
 ## La règle avant tout
 
 **Un code de sortie 0 de Godot ne prouve rien.** Un script ou un shader cassé sort quand même en 0. Seuls comptent :
@@ -19,6 +21,7 @@ Sans fenêtre (`--headless`), Godot ne dessine rien : ni captures, ni shaders co
 | `verify.sh` | l'arbre de travail en cours | non | oui, **et remplace la DLL du jeu** | idem |
 | `smoke.sh` | compilation du pont et scène de fumée | non | oui | `SMOKE: PASS` ou `FAIL` |
 | `tour.sh` | tout le jeu, du menu au monde ouvert ; avec `--start=creature`, l'ancienne rive jusqu'à l'aube | oui | non | `TOUR: PASS` ou `FAIL` |
+| `pose-jouable.sh` | la version jouable de Tom après une entrée : lecture par Godot, monde ouvert 20 s, gel | petite, 1 min | seulement si du Rust a changé | `POSE: PASS`, `FAIL` ou `ATTEND` |
 | `world-check.sh` | le monde ouvert, 12 s sans erreur, en petite fenêtre | oui | non | `WORLD-CHECK: PASS` ou `FAIL` |
 | `vue-monde.sh` | une image du monde ouvert, lieu, heure et temps fixés, comparable d'un lancement à l'autre | oui | non | `VUE-MONDE: PASS <image>` ou `FAIL` |
 | `rust-tests.sh` | tous les tests Rust, une fois chacun, de front | non | non | `RUST-TESTS: PASS` ou `FAIL` |
@@ -65,6 +68,17 @@ Il vérifie **ce qui est commité**. Un fichier à moitié écrit par quelqu'un 
 Il rend le commit vérifié, la ligne de `verify.sh`, puis `verify-commit: commit <sha>, code <n>`.
 
 `verify-commit.sh` ajoute après `verify.sh` un **contrôle court du monde ouvert** (`scripts/world-check.sh`, avec fenêtre) : le vrai jeu, arrêté à la première ligne `ERROR:`, `SCRIPT ERROR` ou `SHADER ERROR`, réussi après 12 s sans erreur. Son échec rend `VERIFY: FAIL` et aucun `pass-<commit>.txt`. Raison : le lot d'herbe `503acc6` passait la fumée et écrivait une erreur par image. `VERIFY_WORLD=0` pour s'en passer. Seul : `bash scripts/world-check.sh [secondes]`, depuis la racine de l'arbre à éprouver. Le contrôle de la rive (`shore-check.sh`), joué là depuis le 22/12, en est retiré (décision 291).
+
+## `pose-jouable.sh` : la version jouable après chaque entrée
+
+`bash scripts/pose-jouable.sh [commit, HEAD par défaut]`, session d'essai seule (décision 349). Dans l'ordre, arrêt au premier échec :
+
+1. le pont : une DLL déjà construite sur le même Rust, sinon une compilation dans `out/verif/tree` ;
+2. `godot --headless --import` dans `out/ronde/tree`, journal sans erreur ;
+3. `world-check.sh 20` dans ce même arbre ;
+4. le gel de `out/jouable` par la voie légère de `figer-jouable.sh`, puis le pont de l'arbre principal.
+
+Rien n'atteint la version de Tom avant l'étape 4. `POSE: ATTEND` (code 3) n'est pas un échec : Tom joue, une ronde tourne, une place est refusée ou la version jouable est ouverte ; on relance la même commande. Elle tient `out/verif/lock`, donc une ronde lancée pendant la pose l'attend. Journaux : `out/pose/`, une ligne par pose dans `out/studio/poses.log`. Écrite le 01/01/2027, pas encore essayée d'un bout à l'autre. **Ne prouve pas** les règles Rust, les sauvegardes, le parcours ni la nuit : c'est la ronde de nuit.
 
 ## `figer-jouable.sh` : la version jouable à part
 
@@ -155,7 +169,7 @@ Fenêtre 1920×1080, pas de temps fixe, `--demo` ajouté. Défauts : graine 7, 1
 
 ## Reconstruire le pont du jeu
 
-Dans le studio, **seule `dir-technique`** le fait (voir la [charte](../studio/README.md)). Les demandes passent par [pont.md](../studio/pont.md).
+Dans le studio, **seule la session d'essai** le fait (voir la [charte](../studio/README.md)). **Depuis la décision 349**, la voie ordinaire est `bash scripts/pose-jouable.sh [commit]` après chaque entrée : pont si du Rust a changé, lecture par Godot, ouverture du monde, gel, sans attendre un `VERIFY: PASS`. La suite ci-dessous reste celle de la ronde de nuit.
 
 **La DLL du jeu vient toujours de `out/verif/tree/target/release/`, après un `VERIFY: PASS`. Jamais de l'arbre en cours.**
 

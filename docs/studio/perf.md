@@ -33,6 +33,8 @@ Le chargement s'allonge de 0 à 2 s, sans plus de précision : une suite Rust to
 
 **048, les bêtes contournent les troncs** (`4482f3c8` contre `7cd40882`, avant ses deux dernières corrections et son allègement) : preuve `--time` de `dir-monde`, 24 bêtes en bois serré, sans affichage, machine calme. Image entière : de +0,67 à +0,97 ms sur les passages 2 et 3, 0,79 en moyenne, **pour 1 ms permise** ; passage 1, +0,83 à +1,47, un tour dérangé. Règle seule : 0,65 à 0,69 ms au milieu, 1,0 à 95 %, 2,1 au pire. En fenêtre, forêt, « élevé » : 29,3 ms avec, 29,6 et 32,6 sans, à l'arrêt ; 28,6 et 28,7 contre 28,5 et 28,9 en course ; la carte graphique y limite l'image, et les bêtes éveillées n'ont pas été comptées.
 
+**048, version finale** (`c0d44881`, corrigée, allégée, rebasée), 16 h 59 à 17 h 02, rien d'autre ne tournait : image entière **+0,99 ms au milieu de douze blocs** (de +0,78 à +1,38), pour 1 ms permise au milieu : dans la limite, sans marge, l'écart entre deux tours identiques va de 0,03 à 0,32 ms. Règle seule : 0,71 à 0,79 ms au milieu, 1,1 à 1,2 à 95 %, **2,35 au pire**. Elle ne coûte pas moins que la version de 14 h (0,65 à 0,69) : les deux corrections ont repris ce que l'allègement a rendu, ou davantage. Les pointes de 18 à 165 ms vues à 15 h 52 venaient d'un `cargo` voisin : aucune au calme.
+
 ## Corps neufs des bêtes, 01/01/2027, 7 h 50 (`a2884538`)
 
 Forêt en marche, « ultra », machine seule, trois passages CLEAN.

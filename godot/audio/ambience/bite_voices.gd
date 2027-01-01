@@ -347,7 +347,8 @@ static func _stretch(variant: int, random_seed: int, tight: int, plated: bool) -
 	# même son : en deux couches, le hasard de leur rencontre effaçait un à-coup sur quatre.
 	var c := Canvas.new(0.68, 32000, random_seed)
 	var length: float = [0.64, 0.61, 0.66][variant]
-	var hz: float = [590.0, 650.0, 725.0][tight] * c.rng.randf_range(0.97, 1.03)
+	var pitch: float = [590.0, 650.0, 725.0][tight]
+	var hz := pitch * c.rng.randf_range(0.97, 1.03)
 	var pace: float = [42.0, 66.0, 100.0][tight]
 	var speed := func(t: float) -> float: return pace * (0.75 + 0.6 * t / length)
 	var modes := [[hz, 0.0019, 1.0], [hz * 1.62, 0.0013, 0.8], [hz * 2.3, 0.0009, 0.4]]

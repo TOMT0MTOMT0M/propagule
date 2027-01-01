@@ -24,6 +24,7 @@ const Looks := preload("res://creature/scripts/skin_presets.gd")
 const OpenBodies := preload("res://world/open_bodies.gd")
 const OpenGround := preload("res://world/open_ground.gd")
 const OpenLand := preload("res://world/open_land.gd")
+const OpenTrunks := preload("res://world/open_trunks.gd")
 const Rebase := preload("res://world/rebase.gd")
 const HerdVoices := preload("res://audio/voice/herd_voices.gd")
 const HerdSteps := preload("res://audio/voice/herd_steps.gd")
@@ -41,6 +42,10 @@ const ASK_EVERY := 1.0
 const STEP_MM := int(OpenGround.STEP) * 1000
 ## Posture que rend `HerdSim.step`.
 const GRAZE := 0
+## Fuite, charge, chasse : elle voit venir un long tronc (`OpenTrunks.lead`).
+const RUSHING: Array[int] = [3, 5, 6]
+## Charge, chasse : elle court sur celui qu'elle regarde.
+const PRESSING: Array[int] = [5, 6]
 ## Une prise d'herbe, puis la suivante un peu plus loin : bouchées avant de changer de touffe.
 const MOUTHFULS := 2
 ## Le sol qui porte s'arrête à une centaine de mètres du joueur : au-delà, on pose une dalle de plus
@@ -56,6 +61,9 @@ const REST := 4.0
 const HURRY := 110.0
 ## Profondeur où l'on tient le joueur pour dans l'eau (m).
 const WET := 0.02
+## Une bête qui n'a trouvé aucune place libre parmi les bois n'en recherche pas avant ce temps (ms)
+## : chaque recherche essaie des centaines de places.
+const CROWDED := 500
 ## Une place par origine d'un corps, `UNKNOWN` en tête.
 const ORIGINS: Array[String] = ["unknown", "drawn", "read again", "replaced", "sheet unusable"]
 
@@ -75,6 +83,10 @@ class Beast:
 	## Sans sol sous ses pieds, ou le temps que son duvet pousse, elle marche sans être dessinée.
 	var unseen := false
 	var downy := false
+	## Pas de nouvelle recherche de place libre avant cette heure (ms).
+	var barred := 0
+	## Seul un bois l'empêche de se montrer là où elle est : ni le regard du joueur, ni un corps.
+	var wooded := false
 	## La touffe visée ; `INF` : elle ne broute pas. Bouchées prises là.
 	var tuft := Vector3.INF
 	var eaten := 0
@@ -108,6 +120,8 @@ var steps: HerdSteps
 var hushed := false
 ## L'eau que les bêtes remuent (`landscape/water_stir.gd`), posée avant `open` ; nul : sans ondes.
 var stir: Node3D
+## Les arbres et les bois couchés, qui arrêtent une bête comme le joueur ; nul : elle les traverse.
+var trunks: OpenTrunks
 ## L'allure choisie pour cette vie (0 calme, 1 vive, 2 rude), posée avant `open`.
 var temper := 1
 
@@ -121,6 +135,9 @@ var _beasts := {}
 var _slabs := {}
 var _spare: Array[StaticBody3D] = []
 var _since_ask := ASK_EVERY
+## L'image de la dernière recherche d'une place parmi les bois : une seule par image, toutes bêtes
+## confondues.
+var _sought_at := -1
 ## Coût de la dernière pose (µs), son heure et son image : la suivante attend (`_is_rested`).
 var _rest := 0.0
 var _set_at := 0
@@ -371,6 +388,8 @@ func _drop(id: int) -> void:
 	var body: Creature = _beasts[id].body
 	if stir != null:
 		stir.remove_body(body)
+	if trunks != null:
+		trunks.forget(body)
 	if body.is_inside_tree():
 		body.queue_free()
 	else:
@@ -554,8 +573,9 @@ func _place(body: Creature, at: Vector2, heading: float) -> void:
 
 
 ## Rien n'apparaît sous les yeux du joueur, ni là où le sol ne porte pas encore.
-func _may_appear(body: Creature, at: Vector2) -> bool:
-	if not _bears(at) or not _bodies.is_free(_hero, body, at):
+## `frame` : ses mesures, si on les a déjà.
+func _may_appear(body: Creature, at: Vector2, frame: OpenBodies.Frame = null) -> bool:
+	if not _bears(at) or not _bodies.is_free(_hero, body, at, frame):
 		return false
 	if at_once > 0.0:
 		return true
@@ -565,6 +585,29 @@ func _may_appear(body: Creature, at: Vector2) -> bool:
 		return true
 	var reach := 3.0 * body.plan.hip_height + 1.0
 	return eye.get_frustum().any(func(side: Plane) -> bool: return side.distance_to(middle) > reach)
+
+
+## Où faire apparaître cette bête attendue en `at`, tout près et hors de tout bois. `INF`
+## si elle ne peut pas se montrer maintenant.
+func _place_to_appear(beast: Beast, at: Vector2, heading: float) -> Vector2:
+	var body := beast.body
+	beast.wooded = false
+	if beast.frame == null:
+		beast.frame = OpenBodies.measure(body)
+	if not _may_appear(body, at, beast.frame):
+		return Vector2.INF
+	if trunks == null:
+		return at
+	beast.wooded = true
+	var image := Engine.get_process_frames()
+	if image == _sought_at or Time.get_ticks_msec() < beast.barred:
+		return Vector2.INF
+	_sought_at = image
+	var spot := trunks.clear_place(body, at, heading)
+	if spot == at or (spot.is_finite() and _may_appear(body, spot, beast.frame)):
+		return spot
+	beast.barred = Time.get_ticks_msec() + CROWDED
+	return Vector2.INF
 
 
 # --- Suivre l'intention ---
@@ -618,8 +661,9 @@ func _bring(waiting: Array[Dictionary]) -> void:
 		var at := _to_local(order["at"])
 		if not _is_rested(at.distance_to(hero)):
 			break
-		if _may_appear(beast.body, at):
-			_settle(beast, order)
+		var spot := _place_to_appear(beast, at, order["heading"])
+		if spot.is_finite():
+			_settle(beast, order, spot)
 			return
 	for order in waiting:
 		if not _beasts.has(order["id"]):
@@ -637,11 +681,10 @@ func _is_rested(away: float) -> bool:
 	return Time.get_ticks_usec() - _set_at >= _rest * lerpf(1.0, REST, share)
 
 
-func _settle(beast: Beast, order: Dictionary) -> void:
+func _settle(beast: Beast, order: Dictionary, at: Vector2) -> void:
 	var from := Time.get_ticks_usec()
 	beast.placed = true
-	beast.frame = OpenBodies.measure(beast.body)
-	_place(beast.body, _to_local(order["at"]), order["heading"])
+	_place(beast.body, at, order["heading"])
 	steps.watch(order["id"], beast.body)
 	if stir != null:
 		stir.add_body(beast.body)
@@ -667,24 +710,33 @@ func _drive(beast: Beast, order: Dictionary, delta: float) -> void:
 	body.wish = Vector2(sin(heading), cos(heading))
 	body.wish_speed = pace * body.motor.top_speed
 	var at := body.motor.position
-	if order["strikes"]:
-		beast.stance.strike()
-		HerdStance.flinch(_hero, at)
-		struck.emit(order["species"], order["id"])
+	var hidden := beast.unseen
 	beast.downy = beast.downy and not LivingSkin.down_ready()
 	if beast.downy or not _bears(at):
 		# Le mouvement seul, et rien à l'écran.
 		beast.unseen = true
 		body.visible = false
-		body.motor.advance(body.wish, body.wish_speed, delta)
+		_walk_unseen(body, order, delta)
 		return
-	if beast.unseen:
-		if not _may_appear(body, at):
+	if hidden:
+		# Elle a marché sans règle : elle a pu entrer dans un bois.
+		var spot := _place_to_appear(beast, at, body.motor.heading)
+		if not spot.is_finite():
+			# Sous les yeux du joueur ou contre un corps, elle attend ; dans un bois, elle va se
+			# montrer plus loin.
+			if beast.wooded:
+				_walk_unseen(body, order, delta)
 			return
+		at = spot
 		beast.unseen = false
 		body.visible = true
 		body.move_to(at, body.motor.heading)
 		beast.stance.fit(body)
+	# Un coup ne part que d'une bête que le joueur a pu voir venir.
+	if order["strikes"] and not hidden:
+		beast.stance.strike()
+		HerdStance.flinch(_hero, at)
+		struck.emit(order["species"], order["id"])
 	var gaze: Variant = order.get("gaze")
 	body.rig.look_target = _face_of(gaze) if gaze != null else Vector3.INF
 	_graze(beast, order["posture"] == GRAZE and pace == 0.0)
@@ -694,8 +746,20 @@ func _drive(beast: Beast, order: Dictionary, delta: float) -> void:
 	body.bed_level = _land.ground.height(at.x, at.y)
 	beast.stance.take(body, order["posture"], _hero, delta)
 	body.set_night(night)
+	if trunks != null:
+		var posture: int = order["posture"]
+		var prey := Vector2.INF
+		if gaze != null and posture in PRESSING:
+			prey = _to_local(gaze)
+		trunks.lead(body, delta, posture in RUSHING, prey)
 	body.advance(delta)
 	beast.stance.show(body)
+
+
+## Un pas de bête cachée ; elle ne s'approche pas du joueur pour l'attaquer.
+func _walk_unseen(body: Creature, order: Dictionary, delta: float) -> void:
+	var fast := 0.0 if order["posture"] in PRESSING else body.wish_speed
+	body.motor.advance(body.wish, fast, delta)
 
 
 ## À hauteur des yeux du joueur, seul être qu'une bête regarde pour l'instant.
@@ -713,7 +777,8 @@ func _graze(beast: Beast, hungry: bool) -> void:
 			body.stop_feeding()
 		return
 	if body.rig.is_unhired():
-		# Chercher sa touffe avant sa première image prendrait jusqu'à 67 ms (spec 051) : à l'image d'après.
+		# Chercher sa touffe avant sa première image prendrait jusqu'à 67 ms (spec 051) : à l'image
+		# d'après.
 		return
 	# Le corps fait seul les petits pas de la prise : aucun ordre de marche pendant ce temps.
 	body.wish = Vector2.ZERO

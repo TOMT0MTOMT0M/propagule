@@ -155,10 +155,15 @@ static func welded(plan: RefCounted) -> PackedInt32Array:
 	return found
 
 
-## La place est libre pour ce corps : il n'y naîtrait pas sur le joueur.
-func is_free(hero: Creature, body: Creature, at: Vector2) -> bool:
+## La place est libre pour ce corps : il n'y naîtrait pas sur le joueur. `frame` : ses mesures, si
+## on les a déjà.
+func is_free(hero: Creature, body: Creature, at: Vector2, frame: Frame = null) -> bool:
 	var gap := hero.motor.position.distance_to(at)
-	return gap > FAR or gap > _frame_of(hero).reach() + measure(body).reach()
+	if gap > FAR:
+		return true
+	if frame == null:
+		frame = measure(body)
+	return gap > _frame_of(hero).reach() + frame.reach()
 
 
 func _frame_of(hero: Creature) -> Frame:

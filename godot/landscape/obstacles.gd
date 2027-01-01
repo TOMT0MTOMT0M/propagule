@@ -45,6 +45,8 @@ class Solid:
 	var open_half := 0.0
 	## Plus grand demi-axe.
 	var reach := 1.0
+	## La première des cases où il est rangé, qui forment un rectangle.
+	var first := Vector2i.ZERO
 	## Objet du décor dont il vient (0 : aucun).
 	var source := 0
 	var circles := PackedVector3Array()
@@ -118,7 +120,9 @@ func _file(solid: Solid, source: int, stops: bool) -> int:
 	solid.id = _next
 	_next += 1
 	_solids[solid.id] = solid
-	for case in _cases_under(solid):
+	var under := _cases_under(solid)
+	solid.first = under[0]
+	for case in under:
 		if _cases.has(case):
 			_cases[case].append(solid)
 		else:
@@ -194,22 +198,21 @@ func near(at: Vector2, reach: float) -> Array[Solid]:
 	if not _jobs.is_empty():
 		flush()
 	var out: Array[Solid] = []
-	var low := ((at - Vector2(reach, reach)) / CASE).floor()
-	var high := ((at + Vector2(reach, reach)) / CASE).floor()
-	var single := low == high
-	for x in range(int(low.x), int(high.x) + 1):
-		for y in range(int(low.y), int(high.y) + 1):
+	var low := Vector2i(((at - Vector2(reach, reach)) / CASE).floor())
+	var high := Vector2i(((at + Vector2(reach, reach)) / CASE).floor())
+	for x in range(low.x, high.x + 1):
+		for y in range(low.y, high.y + 1):
 			var list: Variant = _cases.get(Vector2i(x, y))
 			if list == null:
 				continue
 			for solid: Solid in list:
+				# Rangé dans plusieurs cases, il est rendu par la première que l'on lit.
+				if x != maxi(low.x, solid.first.x) or y != maxi(low.y, solid.first.y):
+					continue
 				var room: float = solid.reach + reach
 				if at.distance_squared_to(solid.at) > room * room:
 					continue
-				if not _touches(solid, at, reach):
-					continue
-				# Rangé dans plusieurs cases, rendu une fois.
-				if single or not out.has(solid):
+				if _touches(solid, at, reach):
 					out.append(solid)
 	return out
 

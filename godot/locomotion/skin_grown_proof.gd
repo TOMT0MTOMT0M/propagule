@@ -4,7 +4,9 @@ extends SceneTree
 ## Rend « SKIN GROWN: PASS » ou « FAIL » ; `headless-check.sh` le lance. Trois lignes « ERROR: » sont
 ## attendues, celles du corps raté : sa peau vide, sa pose refusée, sa mauvaise recette.
 
-const PATIENCE := 60_000
+## Dix minutes : seule, une peau prend quelques secondes ; en priorité basse à côté des essais Rust d'une
+## ronde, plus d'une minute (01/01/2027). Ce qui est jugé est qu'elle arrive, pas en combien de temps.
+const PATIENCE := 600_000
 
 var _faults := 0
 
@@ -56,6 +58,7 @@ func _comes(body: Node3D) -> bool:
 		if Time.get_ticks_msec() - from > PATIENCE:
 			return false
 		await process_frame
+	print("  skin answered after %d ms" % (Time.get_ticks_msec() - from))
 	return true
 
 

@@ -70,8 +70,10 @@ for beast in herds.step(delta, &players, &mut terrain) {
     // beast.comes : elle vient nous voir. Posture::Down : la coucher là, sans Walker, côté et chair
     // dans herds.hunt().carcasses().
 }
-// Manger une carcasse : herds.mouthful_g(masse du mangeur, bouchées par repas), puis
-// herds.hunt_mut().eat(id, grammes) : la bouchée suit l'allure de la partie.
+// Manger une carcasse (spec 054) : set_species et set_player donnent à herds.hunt_mut() la table de chair
+// et la gueule (Feeder::new : la bouchée suit l'allure de la partie). Puis aim corrige la place et grip
+// prend ; pull, une fois par image, fait durer la prise ; take_ends rend ce qui a cédé ou lâché, et
+// Wild::feed_flesh nourrit d'après les grammes. Une carcasse touchée autrement ne nourrit personne.
 // Mordre : herds.can_bite(PLAYER) d'abord, sinon l'appui ne fait rien ; puis finir le répit et relire
 // l'état du joueur (au gîte ou dans l'eau, la morsure manque), puis herds.bite(PLAYER) ; herds.bites() rend ce que chaque gueule a fait.
 // Un numéro absent de la liste s'est endormi : retirer son corps.
@@ -184,9 +186,11 @@ Lu dans le code le 01/01/2027 (`00657a36`), pas essayé. Lots candidats, sans or
 - Une bête contourne ce qu'elle voit devant elle ; elle ne cherche pas de chemin (`slope::path`). Coupée des siennes par un talus, elle fait donc encore des allers et retours avant de renoncer, et recommence à chaque changement de coin : sur cinq minutes, 74 à 104 s à marcher sans rien gagner, seule ou à deux, contre 231 s sans la règle « Renoncer » (essai `beasts_cut_off_by_a_bank`, `5fefceb`). Le va-et-vient est écourté, pas supprimé. Le prix : derrière un mur de 18 m, une bête de taille moyenne rejoint les siennes en 141 s au lieu de 54, car elle renonce une fois en chemin. Quatre blocages dus à la foule valent aussi un renoncement. Au fond d'un relief compliqué, le groupe peut renoncer à rentrer et adopter son nouveau coin.
 - **Au ruban, une petite bête est presque invisible au réveil** : 4 pixels à 130 m, 8 pixels à 86 m. Personne ne la voit apparaître, mais personne ne la voit de loin non plus.
 - Après un voyage, le groupe d'où l'on part est rendu et celui de l'arrivée se pose en une à deux secondes ; à moins de 80 m il attend d'être hors du champ.
-- Les arbres et les solides ne sont pas vus : la bête s'y heurte d'abord, puis contourne. Devant un mur de 28 m, un groupe en fuite perd quelques secondes.
+- Les arbres et les solides ne sont pas vus : la bête s'y heurte d'abord, puis contourne. À moins de 20 à 24 m du joueur, l'affichage l'arrête contre eux et la fait longer ([collisions-du-decor.md](collisions-du-decor.md), « Les bêtes des troupeaux ») ; plus loin, elle les traverse. Cet arrêt se décide côté Godot, avec les bois du joueur local : entre amis, celui qui est loin de l'hôte verrait les bêtes traverser. Devant un mur de 28 m, un groupe en fuite perd quelques secondes.
 - Le cap commun lit un point tous les 2 m : un ruisseau plus étroit peut lui échapper, chaque bête le voit ensuite de près.
 - Un corps bâti trop tard (le joueur est déjà à moins de 90 m) laisse le groupe absent jusqu'à ce qu'on s'éloigne.
+- **Une sociable peut rester de l'autre côté d'un tronc.** Curieuse, elle vient voir un joueur à moins de 25 m ; ensuite le groupe refait son coin là où est sa bête du milieu. Séparée des siennes par un long tronc mais à moins de la distance de rappel (`strayed`, `mind.rs` : 3 demi-longueurs + 6 m, 8,7 m pour l'espèce 7), elle est chez elle pour la règle, qui ne la rappelle pas. C'est la règle des troupeaux, qui ne voit pas les bois, et non celle des bois ([collisions-du-decor.md](collisions-du-decor.md)). Vu dans la preuve, pas encore en jeu.
+- **Une bête cachée ne frappe pas** (`open_herds.gd`, `_drive`) : tant que le joueur ne la voit pas (duvet, sol absent, place refusée), son coup n'est ni montré ni compté, et elle n'approche pas pour charger ou chasser. La règle, elle, croit le coup porté : la bête prend son temps de repos. Cette décision est côté Godot, qui seul sait ce que voit la caméra.
 - Deux groupes voisins s'évitent, mais ne s'alarment pas l'un l'autre.
 - Au plafond de 24 bêtes, un groupe qui s'éveille peut en endormir un autre, mais jamais à moins de 115 m du joueur (sauf à l'arrivée).
 - Hors périmètre : être chassée par une autre espèce, se reproduire, la nuit et le gîte, les nombres d'`eco_sim`, la tenue de la confiance, la sauvegarde des groupes. Les corps des espèces, eux, se gardent avec la partie (`HerdSim.open`, `adopt`, `kept` ; [especes-du-monde.md](especes-du-monde.md#une-partie-garde-ses-espèces)).

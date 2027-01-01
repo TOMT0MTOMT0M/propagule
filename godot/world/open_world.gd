@@ -453,6 +453,7 @@ func _wake(saved: Dictionary) -> void:
 		build = load(PASSAGE).build_of(_record["trame"], senses)
 		build["temper"] = int(_record.get("temper", 1))
 	_herds.stir = _stir
+	_herds.trunks = _trunks
 	_open_herds(born)
 	_herds.steps.setup(_sound.ambience(), _ground_sound)
 	add_child(_life)

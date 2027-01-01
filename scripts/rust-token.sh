@@ -105,6 +105,12 @@ rust_token_cap() {
   if [ -e "$_rust_studio/MACHINE-DOUCE" ] || [ -n "$(find "$_rust_studio"/window*.lock -maxdepth 1 -name seule 2>/dev/null)" ]; then
     _cap=1; _wanted=1
   fi
+  # Une ronde tourne (ronde.sh note son numéro) : elle et un seul autre passage, sans place de plus. Le 01/01/2027, 2,6 passages
+  # de front en moyenne ont allongé ses essais jusqu'à dépasser un délai.
+  local pid=""; read -r pid 2>/dev/null < "$_rust_studio/ronde.pid"
+  if [ "${RUST_FIRST:-0}" != 1 ] && [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+    _wanted=1; [ "$_cap" -le 2 ] || _cap=2
+  fi
 }
 # Places tenues, dans _held.
 _rust_places() {

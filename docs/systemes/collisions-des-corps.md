@@ -89,6 +89,6 @@ Pas prouvé : le coût par image ; le museau d'un corps que le joueur a fait gra
 - Vitesse de debug (×2 à ×10) : au-delà de quatre demi-largeurs par image, un corps mince peut en sauter un autre.
 - Une bête pas encore dessinée n'a pas de corps ici : si elle attaque, elle peut le faire de l'intérieur du nôtre.
 - Qui retombe d'un saut sur une bête est dedans, puis glisse dehors à 1,5 m/s.
-- Une bête marche encore dans un tronc d'elle-même ; seule la poussée est retenue.
+- Une bête marche encore d'elle-même dans un tronc à plus de 20 à 24 m du joueur ; plus près, elle le contourne ([collisions-du-decor.md](collisions-du-decor.md), « Les bêtes des troupeaux »).
 - La portée des coups vient de la recette de naissance du joueur : s'il a beaucoup grandi depuis, son museau peut dépasser sa capsule devant une bête.
 - Pattes étalées : les pieds d'une bête basse passent encore sous un voisin.
