@@ -5,6 +5,7 @@ use creature_core::{Direction, Recipe, SegmentKind};
 use creature_mesh::anatomy::pieces;
 use creature_mesh::fauna::{hunter_body, HunterKind};
 use creature_mesh::glam::Vec3;
+use creature_mesh::heads::Head;
 use creature_mesh::outline::{outline, Outline, Veils};
 use creature_mesh::species::{draw, species_of, Climate, Habitat, Reference};
 use creature_mesh::{families, mammals, samples, Skeleton};
@@ -201,6 +202,9 @@ fn frame(recipe: &Recipe) -> [f32; 2] {
     [high[0] - low[0], high[1] - low[1]]
 }
 
+/// Une tête, en longueurs de son os, au plus : le type le plus long en fait 1,6.
+const LONGEST: f32 = 1.65;
+
 /// Les sphères des formes pleines de la tête : centre, puis rayon vers le haut et vers l'avant.
 fn built_head(skeleton: &Skeleton) -> Vec<(Vec3, [f32; 2])> {
     const STEPS: usize = 12;
@@ -210,6 +214,14 @@ fn built_head(skeleton: &Skeleton) -> Vec<(Vec3, [f32; 2])> {
     let (Some(_), Some(tip)) = (skeleton.head, tip) else {
         return Vec::new();
     };
+    // Le crâne se construit sur les mesures de `Head` : sans ce plafond, une tête deux fois trop longue passerait.
+    let long =
+        (skeleton.head.and_then(|f| Head::of(f, tip, &bones[tip]))).map_or(0.0, |h| h.long());
+    let bone = bones[tip].head.distance(bones[tip].tail);
+    assert!(
+        long <= LONGEST * bone,
+        "a head of {long:.3} on a bone of {bone:.3}"
+    );
     let pieces = pieces(skeleton, 0.0);
     let own = pieces.iter().map(|(shape, _)| shape);
     own.filter(|s| !s.carve && s.bone == tip)

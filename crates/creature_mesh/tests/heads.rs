@@ -529,11 +529,16 @@ fn off_curve(tops: &[f32]) -> f32 {
 const MOST_TURNS: usize = 2;
 const DEEPEST: f32 = 0.08;
 
-/// Un repère qui manque, et de quelle part de sa limite il la dépasse. Dans un compte entier, une part n'a pas de
-/// sens : un de trop vaut 0, deux de trop sont hors de tout.
 /// Saillie de la pommette d'une tête qui mord, en parts de la tête ; c'est aussi l'échelle d'un écart à un seuil nul.
 const PROUD: f32 = 0.012;
 
+/// La pointe la plus vive d'une joue, en parts de la tête : 0,029 sur les aperçus des mille têtes acceptées le 1er
+/// janvier 2027, plus un dixième ; la peau du jeu, plus fine, en montre une à 0,035. La pommette refusée ce jour-là, une
+/// épine derrière l'œil, montait à 0,104 ; sa saillie, elle, restait ordinaire.
+const MOST_SPIKE: f32 = 0.032;
+
+/// Un repère qui manque, et de quelle part de sa limite il la dépasse. Dans un compte entier, une part n'a pas de
+/// sens : un de trop vaut 0, deux de trop sont hors de tout.
 #[derive(Clone)]
 struct Flaw {
     told: String,
@@ -572,6 +577,26 @@ fn tell(flaws: &[Flaw]) -> String {
     told.join(", ")
 }
 
+/// La joue d'un type de tête, d'après la fiche.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Cheek {
+    Bare,
+    Flat,
+    Proud,
+}
+
+impl Cheek {
+    /// De combien la pommette dépasse la tempe, au moins et au plus, en parts de la tête. Les plus : la plus forte des
+    /// mille têtes acceptées le 1er janvier 2027 (0,060 sans saillie, 0,063 saillante), plus un dixième.
+    fn bounds(self) -> (f32, f32) {
+        match self {
+            Self::Bare => (-0.01, 0.066),
+            Self::Flat => (0.0, 0.066),
+            Self::Proud => (PROUD, 0.07),
+        }
+    }
+}
+
 /// Une tête et sa peau, dans son repère : tout se lit en parts de la longueur de la tête, sur les triangles.
 struct Bust {
     told: String,
@@ -597,10 +622,11 @@ struct Bust {
 }
 
 impl Bust {
-    /// La peau d'aperçu suffit presque toujours. Un repère qu'elle perd se cherche sur la peau cuite, celle du jeu.
-    fn of(species: &Species) -> Option<(Self, Vec<Flaw>)> {
+    /// La peau d'aperçu suffit presque toujours. Un repère qu'elle perd se cherche sur la peau cuite, celle du jeu ; `sure`
+    /// y lit aussi une tête que l'aperçu dit saine.
+    fn of(species: &Species, sure: bool) -> Option<(Self, Vec<Flaw>)> {
         let quick = Self::cast(species, Quality::Preview)?;
-        if quick.flaws().is_empty() && quick.bumps().is_empty() {
+        if !sure && quick.flaws().is_empty() && quick.bumps().is_empty() {
             return Some((quick, Vec::new()));
         }
         // Les repères et le profil se lisent sur le maillage du jeu : la grille de l'aperçu les met en escalier.
@@ -759,11 +785,14 @@ impl Bust {
 
     /// Ce que ce profil a de trop.
     fn bumps(&self) -> Vec<Flaw> {
+        let Some(lines) = self.profile() else {
+            return vec![Flaw {
+                told: "no profile".into(),
+                over: f32::INFINITY,
+            }];
+        };
         let mut wrong = Vec::new();
-        for (what, (turns, hollow)) in ["top", "under"]
-            .into_iter()
-            .zip(self.profile().into_iter().flatten())
-        {
+        for (what, (turns, hollow)) in ["top", "under"].into_iter().zip(lines) {
             let turns = (turns > MOST_TURNS).then(|| Flaw {
                 told: format!("{what} turns {turns} times"),
                 over: if turns == MOST_TURNS + 1 {
@@ -791,17 +820,46 @@ impl Bust {
         }
     }
 
-    /// De combien la pommette dépasse la tempe, au moins, d'après `docs/references/arcades-et-joues.md` (§ 1, colonne
-    /// « Joue ») ; rien pour une tête sans pommette.
-    fn least_cheekbone(&self) -> Option<f32> {
+    /// Ce que la fiche `docs/references/arcades-et-joues.md` (§ 1, colonne « Joue », et § 5) donne à ce type.
+    fn cheek(&self) -> Cheek {
         match (self.kind, self.mould) {
-            // Oiseaux, tatou, échidné, varan : la fiche n'y voit aucune pommette.
-            (HeadKind::Beak, _) | (HeadKind::Tube, 1 | 2) | (HeadKind::Long, 3) => None,
-            // Chevaux, bélier, élan, gazelle, bœuf : la fiche leur donne une joue plate, jamais en creux sous la tempe.
-            (HeadKind::Tall, _) => Some(0.0),
+            // Oiseaux, fourmilier, tatou, échidné, varan : aucune pommette.
+            (HeadKind::Beak | HeadKind::Tube, _) | (HeadKind::Long, 3) => Cheek::Bare,
+            // Chevaux, bélier, élan, gazelle, bœuf : une joue plate, jamais en creux sous la tempe.
+            (HeadKind::Tall, _) => Cheek::Flat,
             // Tous les autres mordent ou broient : l'os y sort de la tempe.
-            _ => Some(PROUD),
+            _ => Cheek::Proud,
         }
+    }
+
+    /// De combien la pommette dépasse la tempe, au-dessus d'elle.
+    fn cheekbone(&self) -> f32 {
+        let [ahead, high, _] = self.place(self.marks.cheekbone);
+        let wide = |high: f32| self.skin(self.at(ahead, high), self.side);
+        wide(high) - wide(high + 0.11 * self.bone / self.long)
+    }
+
+    /// La plus forte pointe autour de la pommette : de combien la joue y sort plus que la ligne tendue entre deux points
+    /// pris devant et derrière. Une pommette file en arête vers l'articulation ; une épine monte et retombe aussitôt.
+    fn spike(&self) -> f32 {
+        const AWAY: f32 = 0.05;
+        let [ahead, high, _] = self.place(self.marks.cheekbone);
+        let wide = |x: f32, h: f32| self.skin(self.at(x, h), self.side);
+        let near = (-5..=5).flat_map(|i| (-2..=2).map(move |k| (i, k)));
+        let tips = near.map(|(i, k)| {
+            let (x, h) = (ahead + 0.02 * i as f32, high + 0.025 * k as f32);
+            wide(x, h) - 0.5 * (wide(x - AWAY, h) + wide(x + AWAY, h))
+        });
+        tips.fold(f32::MIN, f32::max)
+    }
+
+    /// Jusqu'où va la peau de cette tête, vers l'avant et vers le haut, en longueurs de son os. Lu sur les triangles,
+    /// jamais sur les mesures de `Head`.
+    fn reach(&self) -> [f32; 2] {
+        [self.axis, self.up].map(|way| {
+            let along = self.own.iter().flatten().map(|p| (*p - self.base).dot(way));
+            along.fold(f32::MIN, f32::max) / self.bone
+        })
     }
 
     /// Les défauts de ce crâne : un par repère qui manque.
@@ -823,13 +881,9 @@ impl Bust {
             .filter(|out| *out < 1.0)
             .fold(f32::MIN, f32::max);
         want("brow", (roof - self.skin(from, way)) / r, self.least_brow());
-        // 2. La pommette sort plus que la tempe, au-dessus d'elle.
-        let [ahead, high, _] = self.place(self.marks.cheekbone);
-        let wide = |high: f32| self.skin(self.at(ahead, high), self.side);
-        if let Some(proud) = self.least_cheekbone() {
-            let out = wide(high) - wide(high + 0.11 * self.bone / self.long);
-            want("cheekbone", out, proud);
-        }
+        // 2. La pommette : assez sortie pour son type, et jamais une épine derrière l'œil.
+        let (least, most) = self.cheek().bounds();
+        want("cheekbone", self.cheekbone(), least);
         // 3. L'angle de la mâchoire est en arrière de l'œil, et la peau le suit.
         let [jaw, low, _] = self.place(self.marks.jaw);
         want("jaw behind the eye", eye[0] - jaw, 0.05);
@@ -867,6 +921,8 @@ impl Bust {
             HeadKind::Tube | HeadKind::Beak => 1.0,
         };
         flaws.extend(bridge);
+        flaws.extend(Flaw::above("cheekbone", self.cheekbone(), most));
+        flaws.extend(Flaw::above("cheek spike", self.spike(), MOST_SPIKE));
         flaws.extend(Flaw::above("mouth too short", corner, farthest));
         flaws
     }
@@ -916,11 +972,14 @@ fn busts(each: usize) -> Vec<(Bust, Vec<Flaw>)> {
             break 'seeds;
         }
     }
+    // Une tête sur dix se lit sur la peau du jeu, même quand l'aperçu la dit saine.
+    let chosen: Vec<(usize, Species)> = chosen.into_iter().enumerate().collect();
     let share = chosen.len().div_ceil(4);
     std::thread::scope(|scope| {
         let work = chosen.chunks(share);
+        let read = |(k, species): &(usize, Species)| Bust::of(species, k % 10 == 0);
         let all: Vec<_> = work
-            .map(|part| scope.spawn(|| part.iter().filter_map(Bust::of).collect::<Vec<_>>()))
+            .map(|part| scope.spawn(move || part.iter().filter_map(read).collect::<Vec<_>>()))
             .collect();
         all.into_iter().flat_map(|w| w.join().unwrap()).collect()
     })
@@ -980,6 +1039,19 @@ fn every_type_keeps_a_clean_profile() {
     );
 }
 
+/// Jusqu'où la peau d'une tête de cette famille va, vers l'avant et vers le haut, en longueurs de son os, au plus : la
+/// plus longue et la plus haute des mille têtes acceptées le 1er janvier 2027, plus un vingtième.
+fn most_reach(kind: HeadKind) -> [f32; 2] {
+    let far = match kind {
+        HeadKind::Short => [1.40, 0.56],
+        HeadKind::Long => [1.48, 0.50],
+        HeadKind::Tube => [1.67, 0.52],
+        HeadKind::Tall => [1.49, 0.42],
+        HeadKind::Beak => [1.70, 0.40],
+    };
+    far.map(|v| v * 1.05)
+}
+
 /// Spec 045, règle 16 : les six repères du crâne se lisent sur la peau, dans chaque famille. Et deux têtes d'une
 /// même famille n'ont pas le même profil.
 ///
@@ -991,7 +1063,18 @@ fn every_skull_shows_its_marks() {
     /// Moins d'une tête sur tant peut manquer un repère, et de cette part de sa limite au plus.
     const ONE_IN: usize = 100;
     const MOST_OVER: f32 = 0.15;
+    /// Et tant pour un même type, au plus : un type haut n'en reçoit qu'une trentaine.
+    const MOST_ALIKE: usize = 2;
     let all = busts(EACH);
+    let spike = all.iter().map(|(b, _)| b.spike()).fold(f32::MIN, f32::max);
+    println!("sharpest cheek {spike:.4}");
+    // Un profil qui ne se lit plus est une faute, jamais un profil sans bosse.
+    let blind = Bust {
+        own: Vec::new(),
+        ..busts(1).remove(0).0
+    };
+    assert!(blind.bumps().iter().any(|f| f.over == f32::INFINITY));
+    let mut alike = std::collections::BTreeMap::<String, usize>::new();
     let mut told: Vec<(f32, String)> = Vec::new();
     let gap = |a: &[f32], b: &[f32]| {
         a.iter().zip(b).map(|(x, y)| (x - y).abs()).sum::<f32>() / a.len() as f32
@@ -1005,8 +1088,23 @@ fn every_skull_shows_its_marks() {
                 let worst = flaws.iter().map(|f| f.over).fold(0.0, f32::max);
                 let line = format!("{kind:?} {}: {} ({worst:.2} over)", bust.told, tell(flaws));
                 told.push((worst, line));
+                let same = format!("{kind:?} {} type {}", bust.hooked, bust.mould);
+                *alike.entry(same).or_default() += 1;
             }
         }
+        // La peau ne dépasse l'os que de ce que les têtes acceptées dépassent.
+        let most = most_reach(kind);
+        let mut far = [f32::MIN; 2];
+        for (bust, _) in &family {
+            let reach = bust.reach();
+            far = [far[0].max(reach[0]), far[1].max(reach[1])];
+            assert!(
+                reach[0] <= most[0] && reach[1] <= most[1],
+                "{}: {reach:.3?} past {most:?}",
+                bust.told
+            );
+        }
+        println!("{kind:?}: {far:.3?} bones ahead and above at most");
         // L'écart moyen d'un profil au profil moyen de sa famille.
         let lines: Vec<Vec<f32>> = family.iter().map(|(b, _)| b.outline()).collect();
         let count = lines.len() as f32;
@@ -1043,6 +1141,8 @@ fn every_skull_shows_its_marks() {
         told.len(),
         all.len()
     );
+    alike.retain(|_, count| *count > MOST_ALIKE);
+    assert!(alike.is_empty(), "too many of one type: {alike:?}");
     let bad = told.iter().filter(|(over, _)| *over > MOST_OVER).count();
     assert!(bad == 0, "{bad} skulls are far off: {:#?}", &lines[..bad]);
     assert!(
