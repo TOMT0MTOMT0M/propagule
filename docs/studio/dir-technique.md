@@ -28,6 +28,15 @@
 | Les bêtes contournent les troncs (spec 048) | `5256fadc`, `64cdb9ae` (tête `9a36527f`) | **à corriger avant toute ronde** (voir dessous) |
 | Lac, herbe, carcasse (D1, C, D2, F1), poitrail, tête de l'Éventail, oreilles, marche | pas entrés | |
 
+**Avant de donner le mot pour entrer** (depuis le 01/01 à 17 h 30 : la 048 est entrée sans le OUI de `dir-son`, que je n'avais pas demandé) : ces cinq points écrits ici, sinon pas de mot.
+
+| Lot | Numéro définitif | OUI de `dir-son`, sur quel numéro | Preuves sur la base du moment | Coût | DLL |
+|---|---|---|---|---|---|
+| Correction de la 048 | attendu avant 18 h 30, sinon retrait | | | à remesurer, 1 ms au plus | sans objet |
+| Tête de l'Éventail | attendu | | | sans objet | à poser |
+| Lac | attendu, pas avant 18 h | | | dire s'il touche la règle des troncs | à poser |
+| Poitrail | en correction (chair sous le cou) | | | triangles des 52 bêtes | à poser |
+
 **Aucune ronde avant la correction de la 048** : relue après son entrée, elle laisse une bête cachée à moins de 80 m avancer et mordre sans être vue, et une bête arrêtée contre un tronc ne fait plus face au joueur. `dir-monde` corrige ; coût à remesurer (limite 1 ms, elle est à 0,99). Si la correction manque quand les autres lots sont prêts, la 048 sort avant la dernière ronde.
 
 **Rondes du 01/01, chiffres à garder pour la suite (décision 342)** : 10 h 14 et 11 h 55 réussies avec 0,6 et 1,0 `cargo` de front en moyenne ; 15 h 45 ratée avec 2,6 (4 au plus) : essais Rust 1 987 s, preuves de sauvegarde au-delà de 600 s, plus une vraie erreur de type. 16 h 23 ratée : un essai neuf n'attendait que 60 s (10 minutes depuis). 16 h 54 réussie en 29 minutes, dont 24 d'essais Rust (1 413 s ; 11 minutes pour les têtes de `creature_mesh`, 8 pour `core_sim`, au relevé de 16 h 17). Depuis `fb08f27c`, un seul autre `cargo` pendant une ronde.
