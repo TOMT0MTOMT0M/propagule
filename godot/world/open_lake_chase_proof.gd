@@ -7,7 +7,8 @@ extends SceneTree
 ##
 ## Au lac : mordu au bord, lâché dès qu'il nage, et pas de va-et-vient quand il ressort. À la
 ## vasque : lâché s'il y nage ou si la chasseuse y perdrait pied, chassé sinon. Puis une image d'une
-## bête qui nage dans le lac. Rend `LAKE CHASE: PASS` ou `LAKE CHASE: FAIL …`. La vie d'essai est `RECORD`.
+## bête qui nage dans le lac. Rend `LAKE CHASE: PASS` ou `LAKE CHASE: FAIL …`. La vie d'essai est
+## `RECORD`.
 
 const OpenHerds := preload("res://world/open_herds.gd")
 const OpenLakes := preload("res://world/open_lakes.gd")

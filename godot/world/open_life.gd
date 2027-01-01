@@ -469,7 +469,8 @@ func follow(delta: float) -> void:
 
 
 ## L'état du joueur que les bêtes retiennent, tel que la vie le rend (`WildSim.tick`) : à l'abri,
-## blessé, hors d'atteinte dans l'eau, et l'eau où il est. Sans vie ouverte, rien n'est dit : il compte pour dehors, entier et au sec.
+## blessé, hors d'atteinte dans l'eau, et l'eau où il est. Sans vie ouverte, rien n'est dit : il compte
+## pour dehors, entier et au sec.
 static func tell_herds(sim: RefCounted, state: Dictionary) -> void:
 	var hurt: bool = state["wounded"] or state["limping"]
 	sim.call("set_prey", state["safe"], hurt, state["in_water"], state["water_mm"])
