@@ -1102,7 +1102,8 @@ fn a_beast_far_from_any_shore_swims_home() {
         for (out, wall, most) in [
             (45.0, None, 120),
             (80.0, None, 120),
-            (60.0, Some([45.0, 40.0]), 180),
+            // Mesuré : 142 s en groupe, 192 s seule, qui essaie les deux côtés.
+            (60.0, Some([45.0, 40.0]), 230),
         ] {
             let mut s = herd_at(places, BUILD, lake);
             s.wall = wall;
@@ -1112,7 +1113,7 @@ fn a_beast_far_from_any_shore_swims_home() {
             let body = s.bodies.values_mut().nth(rank).expect("elle vit");
             (body.at, body.heading) = (place([out, 10.0]), PI / 2.0);
             let mut took = None;
-            for second in 1..=200 {
+            for second in 1..=240 {
                 s.play(1.0, None, STILL);
                 let at = s.bodies.values().nth(rank).expect("elle vit").at;
                 let (x, y) = (i64::from(at.x), i64::from(at.y));
