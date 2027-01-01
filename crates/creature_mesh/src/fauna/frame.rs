@@ -486,7 +486,10 @@ impl Builder<'_> {
         } else {
             (skull, 205)
         };
-        let mouth = self.d.mouth(head, attach, face.mouth.1);
+        let mouth = match face.front.gape().filter(|_| kin.is_none()) {
+            Some(share) => self.d.jaws(head, attach, share),
+            None => self.d.mouth(head, attach, face.mouth.1),
+        };
         self.parts.push(mouth);
         head
     }
