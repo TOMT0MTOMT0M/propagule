@@ -43,13 +43,13 @@ const HAZE_WET := 0.008
 const HAZE_DRY := 0.010
 const FOCUS_WET := 0.40
 const FOCUS_DRY := 0.45
-## La couche d'eau : ce qu'elle dévie, ce qu'il en reste au bord de l'œil, le temps qu'elle s'amincisse, puis que le
-## bord sèche (s).
+## La couche d'eau : ce qu'elle dévie au plus (part de la hauteur d'écran : douze pixels en 1080p, bord compris), ce
+## qu'il en reste au bord de l'œil, le temps qu'elle s'amincisse, puis que le bord sèche (s).
 const FILM := 0.008
-const FILM_EDGE := 0.005
+const FILM_EDGE := 0.003
 const FILM_THIN := 0.45
-const DRY_FROM := 0.5
-const DRY := 1.8
+const DRY_FROM := 0.4
+const DRY := 1.4
 ## L'éblouissement : sa force de jour, l'attente avant que l'iris bouge, puis le temps qu'il se ferme (s).
 const GLARE := 0.28
 const IRIS_WAIT := 0.20

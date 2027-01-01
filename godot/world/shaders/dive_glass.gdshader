@@ -36,31 +36,24 @@ uniform float glare = 0.0;
 const int TAPS = 16;
 const float MAGNIFIED = 1.07; // l'eau derrière une vitre plate grossit d'un tiers ; ici, à peine
 
-float dice(vec2 at) {
-	return fract(sin(dot(at, vec2(127.1, 311.7))) * 43758.5453);
-}
-
 // Mètres au-dessus de l'eau, là où le regard de ce pixel perce la vitre : négatif, il est mouillé.
 float dry_height(vec2 uv) {
 	vec3 ray = normalize(vec3((uv * 2.0 - 1.0) * vec2(1.0, -1.0) * spread, -1.0));
 	return glass_dry(ray, tilt, glass, phase);
 }
 
-// Hasard lisse : ni arête, ni période qu'on reconnaîtrait.
-float drift(vec2 at) {
-	vec2 cell = floor(at);
-	vec2 f = at - cell;
-	f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
-	float low = mix(dice(cell), dice(cell + vec2(1.0, 0.0)), f.x);
-	float high = mix(dice(cell + vec2(0.0, 1.0)), dice(cell + vec2(1.0, 1.0)), f.x);
-	return mix(low, high, f.y);
-}
-
-// Épaisseur relative de la couche d'eau : de larges bosses, étirées vers le bas par l'écoulement.
-float film_height(vec2 at) {
-	vec2 run = vec2(at.x * 2.6, at.y * 1.2 - film_fall * 1.2) + film_seed;
-	run.x += 0.7 * drift(vec2(at.x * 1.5, at.y * 0.8 - film_fall * 0.5) + film_seed + 5.0);
-	return 0.72 * drift(run) + 0.28 * drift(run * 2.3 + 17.0);
+// Pente de la couche d'eau, de longueur 1 au plus : quatre ondulations larges, étirées vers le bas, qui descendent
+// avec l'écoulement. Des sinus et rien d'autre, donc continue partout. Ne pas y remettre de bruit à cases : deux
+// cases voisines n'y trouvaient pas le même tirage à leur coin commun, et l'image se coupait en panneaux.
+vec2 film_lean(vec2 at) {
+	// Chaque onde est tordue par une plus lente : aucune rangée régulière ne se reconnaît.
+	vec2 p = vec2(at.x, at.y - film_fall);
+	p.x += 0.05 * sin(4.1 * p.y + 2.3 * at.x + film_seed) + 0.02 * sin(9.7 * p.y - 3.1 * at.x + 2.7 * film_seed);
+	vec2 lean = 0.40 * vec2(0.962, 0.273) * cos(dot(p, vec2(10.9, 3.1)) + 1.3 * film_seed);
+	lean += 0.28 * vec2(-0.814, 0.581) * cos(dot(p, vec2(-7.3, 5.2)) + 2.1 * film_seed);
+	lean += 0.20 * vec2(0.942, -0.337) * cos(dot(p, vec2(17.9, -6.4)) + 0.7 * film_seed);
+	lean += 0.12 * vec2(-0.921, -0.389) * cos(dot(p, vec2(-23.2, -9.8)) + 3.7 * film_seed);
+	return lean;
 }
 
 // L'image molle : un disque de lectures, chacune prise assez floue pour qu'on ne les compte pas.
@@ -93,29 +86,29 @@ void fragment() {
 	float apart = clamp(here / steep * SCREEN_PIXEL_SIZE.y, -4.0, 4.0);
 	float wet = step(here, 0.0);
 
-	// 1. L'image plus grosse sous l'eau. Près de la ligne, rien ne bouge en hauteur : on lirait du sec.
+	// 1. L'image plus grosse sous l'eau. Près de la ligne, rien ne bouge : on lirait du sec, même de côté, là où la
+	// ligne penche.
 	vec2 seen = uv;
 	float deep = wet * swell_share;
 	vec2 pulled = 0.5 + (uv - 0.5) / MAGNIFIED;
-	seen.x = mix(uv.x, pulled.x, deep);
+	seen.x = mix(uv.x, pulled.x, deep * smoothstep(0.0, 0.06, -apart));
 	seen.y = mix(uv.y, pulled.y, deep * smoothstep(0.03, 0.20, -apart));
 
 	// 2. La couche d'eau sur la cornée : sa pente dévie le regard, comme un prisme mince. Plus mince en haut qu'en
 	// bas, en racine de la distance au haut : un film qui s'égoutte (Jeffreys, « The draining of a vertical plate »,
-	// 1930). Elle s'efface à la ligne, où l'on irait lire du mouillé.
-	float clear_air = (1.0 - wet) * smoothstep(0.0, 0.08, apart);
+	// 1930). Elle s'efface à la ligne et au bord de l'écran ; `film` est le plus grand écart de lecture (part de la
+	// hauteur d'écran), et reste sous le tiers de la distance à la ligne : on ne lit jamais du mouillé.
+	vec2 inner = min(uv, 1.0 - uv) * vec2(aspect, 1.0);
+	float held = smoothstep(0.0, 0.08, apart) * smoothstep(0.0, 0.06, inner.x) * smoothstep(0.0, 0.06, inner.y);
 	float rim = smoothstep(0.34, 0.66, length(uv - 0.5));
-	float film = clear_air * (film_bend * mix(0.6, 1.0, sqrt(uv.y)) + film_rest * rim);
-	if (film > 0.00001) {
-		vec2 at = vec2(uv.x * aspect, uv.y);
-		float tall = film_height(at);
-		vec2 lean = vec2(film_height(at + vec2(0.01, 0.0)) - tall, film_height(at + vec2(0.0, 0.01)) - tall) / 0.01;
-		seen -= lean * film * vec2(1.0 / aspect, 1.0);
-	}
+	float film = (1.0 - wet) * held * (film_bend * mix(0.6, 1.0, sqrt(uv.y)) + film_rest * rim);
+	film = min(film, abs(apart) * 0.3);
+	seen -= film_lean(vec2(uv.x * aspect, uv.y)) * film * vec2(1.0 / aspect, 1.0);
 
-	// 3. Le flou de l'œil. Jamais plus large que l'écart à la ligne : il mêlerait les deux mondes.
-	float wide = mix(haze_dry + film * 0.5, haze_wet, wet);
-	wide = min(wide, abs(apart) * 0.8);
+	// 3. Le flou de l'œil. Jamais plus large que ce qui reste jusqu'à la ligne, une fois la lecture déviée et le grain
+	// de l'image réduite compté : il mêlerait les deux mondes.
+	float wide = mix(haze_dry, haze_wet, wet);
+	wide = min(wide, (abs(apart) - film) * 0.6);
 
 	// 4. Le ménisque : le bord de l'eau grimpe un peu, et montre l'image retournée et serrée. Trois millimètres
 	// en moyenne, soit dix-sept pixels en 1080p ; il s'amincit de moitié par endroits.
@@ -125,8 +118,9 @@ void fragment() {
 	seen = mix(seen, mirrored, band);
 
 	vec3 color = softly(seen, wide, SCREEN_PIXEL_SIZE);
-	// L'iris encore grand ouvert : les clairs débordent, les sombres ne bougent pas.
-	color += color * color * glare * clear_air;
+	// L'iris encore grand ouvert : les clairs débordent, les sombres ne bougent pas. Jusqu'au bord de l'eau, sinon une
+	// bande sombre la suit.
+	color += color * color * glare * (1.0 - wet) * smoothstep(0.0, 0.012, apart);
 	float round_ = clamp((apart + 1.5 * thick) / (2.25 * thick), 0.0, 1.0);
 	vec3 bead = mix(color, body_tint, 0.25) * mix(0.95, 0.66, sin(round_ * PI));
 	color = mix(color, bead, band);
