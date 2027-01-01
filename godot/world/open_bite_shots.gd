@@ -237,7 +237,9 @@ func _eats(world: Node3D, id: int) -> void:
 		return
 	await _shot("4-invite-manger")
 	var hunger: float = life.now["hunger"]
+	world.player.fed.connect(func(step: StringName, _at: Vector3) -> void: print("BITE SHOTS:   ", step))
 	_down("creature_act")
+	_follow_meal(world)
 	var pulls := func() -> bool: return _pull_of(herds) > 1.6
 	await _until(pulls, 40.0)
 	_check("the skin resists", pulls.call())
@@ -261,6 +263,32 @@ func _eats(world: Node3D, id: int) -> void:
 	_let_go()
 	await _play_on(world, 2.0)
 	await _around(world, dead)
+
+
+## Une ligne par seconde de repas : où en sont la tête, la règle et le ventre.
+func _follow_meal(world: Node3D) -> void:
+	while _held.has("creature_act") and is_instance_valid(world):
+		var flesh: RefCounted = world._life._flesh
+		var meal: RefCounted = flesh._meal
+		var now: Dictionary = world._life.now
+		print(
+			(
+				"BITE SHOTS:   on %s barren %s failed %d, misses %d, free %s, offered %d/%d, near %s, pull %.1f, hunger %.2f"
+				% [
+					flesh._on,
+					flesh._barren,
+					flesh._failed,
+					meal._misses,
+					world.player.jaws_free(),
+					now.get("target", 0),
+					now.get("meal", -1),
+					flesh._near.get("id", -1),
+					_pull_of(world._herds),
+					now["hunger"],
+				]
+			)
+		)
+		await _play_on(world, 1.0)
 
 
 func _gripped(herds: Node3D) -> bool:
