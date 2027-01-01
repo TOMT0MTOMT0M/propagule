@@ -97,6 +97,23 @@ impl BodyRig {
         }
     }
 
+    /// Marche redressée (décision 325), entre `setup` et `reset` : `stands_tall` de `creature.gd`. Sans effet hors de
+    /// quatre pattes dressées.
+    #[func]
+    fn stand_tall(&mut self, tall: bool) {
+        if let Some(puppet) = &mut self.puppet {
+            puppet.rig.stand_tall(tall);
+        }
+    }
+
+    /// Genou et jarret arrière pliés ensemble (décision 351), entre `setup` et `reset` : `links_hocks` de `creature.gd`.
+    #[func]
+    fn link_hocks(&mut self, on: bool) {
+        if let Some(puppet) = &mut self.puppet {
+            puppet.rig.link_hocks(on);
+        }
+    }
+
     /// Pour un corps que le script place lui-même (`beast_motor.gd`), sans `CreatureBody.advance` :
     /// le mouvement que liront `reset` et `advance` jusqu'au prochain `lead`. `values` : x et z du
     /// sol, puis les champs `MOTION` de `rig_trace.gd`, dans cet ordre ; cinq de plus, facultatives :

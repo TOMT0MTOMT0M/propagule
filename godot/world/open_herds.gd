@@ -548,7 +548,7 @@ func _grow_kind(species: int) -> void:
 	kind.first = _grow(kind)
 	print(
 		(
-			"HERDS: species %d, %s, seed %d, %s, %s, %d legs, %.0f kg, %s, in %.1f ms"
+			"HERDS: species %d, %s, seed %d, %s, %s, %d legs, %.0f kg, %s, stands_tall %s, in %.1f ms"
 			% [
 				species,
 				ORIGINS[origin],
@@ -558,6 +558,8 @@ func _grow_kind(species: int) -> void:
 				kind.entry["legs"],
 				kind.entry["mass_g"] / 1000.0,
 				kind.entry["cover"],
+				# `absent` : la fiche a perdu sa marche, et la bête garderait la loi d'avant sans rien dire.
+				kind.entry.get("stands_tall", "absent"),
 				(Time.get_ticks_usec() - from) / 1000.0
 			]
 		)
@@ -567,6 +569,9 @@ func _grow_kind(species: int) -> void:
 func _grow(kind: Kind) -> Creature:
 	var body := Creature.new()
 	body.species_seed = kind.entry["seed"]
+	# La règle le dit, par le bâti ; un pont d'avant ne le dit pas.
+	body.stands_tall = kind.entry.get("stands_tall", false)
+	body.links_hocks = true
 	body.grow(kind.entry["recipe"], kind.look)
 	return body
 

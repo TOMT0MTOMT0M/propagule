@@ -44,6 +44,11 @@ const FOLD_FROM := 0.74
 const FOLD := 0.58
 ## Pli du genou, en radians, sous lequel une patte restée en arrière quitte le sol.
 const TOE_OFF := 0.60
+## Bête redressée : de combien on prévoit ce pli, en secondes. Compté en images, le pied partait d'autant plus tôt que le
+## jeu était lent, et manquait des appuis.
+const TAUT_AHEAD := 1.0 / 120.0
+## Plus longue image jouée d'un seul pas pour une bête, en secondes ; au-delà, deux pas.
+const LONGEST := 1.0 / 55.0
 ## Fréquence propre d'un ressort × pas de temps, au plus.
 const STEP_LIMIT := 1.2
 ## Écart d'un os porté à sa pose rigide, en radians, au plus.
@@ -166,6 +171,8 @@ class Foot:
 	var flex_from := 0.0
 	var flex_push := 0.0
 	var duration := 0.3
+	## Ce que dure ce pas, en part d'un pas ordinaire : plus d'un quand le pied a quitté le sol avant l'heure.
+	var stretch := 1.0
 	## Écart qui garde le pied levé hors du tronc, lissé.
 	var aside := Vector3.ZERO
 	## Sol à dégager sous le pied levé.
@@ -286,6 +293,10 @@ var wings := WingPose.new():
 			catch_wings()
 		return wings
 var look_target := Vector3.INF
+## Marche redressée (décision 325), donnée avant `setup` par la créature (`creature.gd`).
+var stands_tall := false
+## Genou et jarret arrière liés (décision 351), donné de même.
+var links_hocks := false
 ## Bouche (spec 015, lot 3) : sa place au repos, l'os qui la porte (-1 : la tête), le point du monde
 ## où elle doit aller et avec quelle force (0 : la pose ordinaire).
 var mouth_rest := Vector3.ZERO
@@ -348,6 +359,9 @@ var _moving := 0.0
 ## Secondes depuis l'arrêt, puis place (x, z) et cap du corps à cet arrêt.
 var _still := 0.0
 var _still_at := Vector3.INF
+## Place du corps et hauteur du sol à l'image d'avant ; `INF` : pas encore d'image d'ici.
+var _came := Vector3.INF
+var _came_floor := 0.0
 var _velocity := Vector3.ZERO
 var _ground_pitch := 0.0
 var _ground_roll := 0.0
@@ -462,6 +476,7 @@ func setup(body: Plan, motor: Motor, world: PhysicsDirectSpaceState3D) -> void:
 	if not plan.shelled:
 		gait.fit(motor.mass, [_span(0), _span(plan.girdles.size() - 1)])
 	_sinuous = 0.3 if motor.swim_mode == "Paddle" else 1.0
+	gait.tall = stands_tall
 	gait.cycle = 0.55
 	pose.resize(plan.bones.size())
 	_turned.resize(plan.bones.size())
@@ -523,6 +538,11 @@ func _hire(motor: Motor) -> void:
 		var made: RefCounted = ClassDB.instantiate("BodyRig")
 		if made.call("setup", motor.body(), flesh.thick, flesh.taper):
 			rust = made
+			# Un pont plus ancien ne connaît que la loi d'avant.
+			if made.has_method(&"stand_tall"):
+				made.call(&"stand_tall", stands_tall)
+			if made.has_method(&"link_hocks"):
+				made.call(&"link_hocks", links_hocks)
 			_lead(motor)
 			made.call("reset", space)
 		else:
@@ -701,8 +721,50 @@ func advance(motor: Motor, delta: float) -> void:
 		if not _frame_rust(motor, delta).is_empty():
 			twin = rust.call(&"pose")
 	elif rust != null and _advance_rust(motor, delta):
+		_came = Vector3.INF
 		Clock.mark(&"rig.rust")
 		return
+	var place := Vector3(motor.position.x, motor.height, motor.position.y)
+	if links_hocks and delta > LONGEST and _came.is_finite():
+		_tick_halfway(motor, delta * 0.5)
+		_tick(motor, delta * 0.5)
+	else:
+		_tick(motor, delta)
+	_came = place
+	_came_floor = motor.floor_height
+	if trace:
+		trace.shown(shown)
+	if not twin.is_empty():
+		_compare(twin, motor, delta)
+	if not _sound():
+		push_warning("Rig: non-finite pose, reset")
+		_recover(motor)
+	_feel_mouth()
+	Clock.mark(&"rig.sound")
+
+
+## Première moitié d'une image longue : le corps à mi-chemin. Le genou arrière s'écrasait à la pose, faute d'un pas entre deux.
+func _tick_halfway(motor: Motor, half: float) -> void:
+	var there := motor.position
+	var heading := motor.heading
+	var height := motor.height
+	var floor_height := motor.floor_height
+	var mid := _came.lerp(Vector3(there.x, height, there.y), 0.5)
+	motor.position = Vector2(mid.x, mid.z)
+	motor.height = mid.y
+	motor.floor_height = lerpf(_came_floor, floor_height, 0.5)
+	motor.heading = heading - motor.turn_rate * half
+	_time -= half
+	_tick(motor, half)
+	_time += half
+	motor.position = there
+	motor.height = height
+	motor.floor_height = floor_height
+	motor.heading = heading
+
+
+## Un pas de temps, d'un seul tenant.
+func _tick(motor: Motor, delta: float) -> void:
 	var flat := motor.forward() * motor.speed + mouth_step
 	_velocity = Vector3(flat.x, _velocity.y, flat.y)
 	var afloat := motor.swimming or motor.under
@@ -752,15 +814,6 @@ func advance(motor: Motor, delta: float) -> void:
 			_load[bone] = feet[i].load
 	shown = drive.resolve(plan, pose, _load, delta)
 	Clock.mark(&"rig.drive")
-	if trace:
-		trace.shown(shown)
-	if not twin.is_empty():
-		_compare(twin, motor, delta)
-	if not _sound():
-		push_warning("Rig: non-finite pose, reset")
-		_recover(motor)
-	_feel_mouth()
-	Clock.mark(&"rig.sound")
 
 
 ## Écart entre la pose d'ici et celle du pont, à la même image (`--rig=both`).
@@ -966,6 +1019,7 @@ func _advance_feet(motor: Motor, walking: bool, delta: float) -> void:
 		airborne += 0 if foot.planted else 1
 	var swing := gait.swing_time()
 	var scale := minf(plan.hip_height, 1.0)
+	var soon_taut := lerpf(2.0 * delta, TAUT_AHEAD, gait.upright_share())
 	_watch_rest(motor, walking, delta)
 	if _flying:
 		_fly_feet(motor, delta)
@@ -991,7 +1045,7 @@ func _advance_feet(motor: Motor, walking: bool, delta: float) -> void:
 					lift
 					or (
 						behind
-						and foot.flex + 2.0 * foot.flex_rate * delta < TOE_OFF
+						and foot.flex + foot.flex_rate * soon_taut < TOE_OFF
 						# Posé un peu tôt, un pied passe derrière la hanche bien avant la fin.
 						and phase > gait.duty * (0.2 if gait.fitted() else 0.55)
 					)
@@ -1003,7 +1057,12 @@ func _advance_feet(motor: Motor, walking: bool, delta: float) -> void:
 			# Retour du vol ou de l'eau : le pied file vers son appui avec sa vitesse acquise.
 			_lift(foot, foot.hang_rate + _velocity)
 		if not foot.planted:
-			_swing(foot, leg, motor, swing if walking else _rest_step(), delta)
+			if foot.progress == 0.0:
+				# Parti avant l'heure, il se pose à l'heure. Au bout d'un pas ordinaire il retomberait dans le temps du
+				# lever, qui le relève aussitôt : l'appui suivant serait sauté.
+				var late := maxf((1.0 - phase) / (1.0 - gait.duty), 1.0)
+				foot.stretch = lerpf(1.0, late, gait.upright_share())
+			_swing(foot, leg, motor, swing * foot.stretch if walking else _rest_step(), delta)
 		_shape_foot(foot, leg, phase, walking, delta)
 
 
@@ -1913,6 +1972,8 @@ func _pose_legs(delta: float) -> void:
 		var ankle := _ankle(leg, foot, hip, ball)
 		if _crouch > 0.0 and foot.planted and not foot.is_spread() and leg.metapod >= 0:
 			ankle = _crouched(leg, hip, ankle, ball, base)
+		var linked := _linked(leg)
+		var plain := ball
 		if not foot.planted and not foot.loose and foot.brief == 0.0:
 			var moved := _planned(foot, leg, hip, ankle, ball)
 			ball += moved - ankle
@@ -1935,6 +1996,16 @@ func _pose_legs(delta: float) -> void:
 		var tucked := _tucked(leg, hip, ankle, ball, base, trailing, foot.normal)
 		ankle = tucked[0]
 		ball = tucked[1]
+		if linked > 0.0:
+			var down := ball
+			if not foot.planted and not foot.loose:
+				down = ball.lerp(plain + foot.aside * free, linked)
+			var shank := _reciprocal(leg, hip, down, base * leg.pole) - down
+			# Arrêtée, la patte déchargée garde son talon levé ; il revient et s'en va avec le pas, sinon la patte saute.
+			var spare := foot.heel * (1.0 - free) * (1.0 - _moving) * (1.0 - _crouch)
+			shank = yaw * (Basis(Vector3.RIGHT, spare) * (yaw.transposed() * shank))
+			ankle = down + (ankle - ball).slerp(shank, linked)
+			ball = down
 		var span := ankle - hip
 		var excess := maxf(span.length() - most, 0.0)
 		foot.excess = excess if foot.planted else 0.0
@@ -2136,6 +2207,50 @@ func _thigh_share(leg: Plan.Leg) -> float:
 		return 0.0
 	var rest := plan.bones[leg.upper].direction()
 	return smoothstep(0.35, 0.75, leg.pole.z) * (1.0 - smoothstep(0.35, 0.60, absf(rest.x)))
+
+
+## Part de `_reciprocal` dans la pose de cette patte : toute patte arrière dressée d'une bête, à l'arrêt, à toute allure et
+## bouche au sol. À la nage et en plané, rien.
+func _linked(leg: Plan.Leg) -> float:
+	if not links_hocks or leg.metapod < 0:
+		return 0.0
+	return _thigh_share(leg) * (1.0 - _wet) * (1.0 - _soaring)
+
+
+## Cheville d'une patte arrière dont le jarret suit le genou, comme les lient les tendons d'un ongulé : le pli du jarret vaut
+## toujours la même part de celui du genou, prise debout. Une seule forme par écart de la hanche au pied : le jarret garde
+## sa pointe en arrière, et rien ne change au moment où le pied touche.
+func _reciprocal(leg: Plan.Leg, hip: Vector3, ball: Vector3, pole: Vector3) -> Vector3:
+	var upper := plan.bones[leg.upper]
+	var lower := plan.bones[leg.lower]
+	var shank := plan.bones[leg.metapod]
+	var a := upper.length()
+	var b := lower.length()
+	var c := shank.length()
+	var knee := maxf(upper.direction().angle_to(lower.direction()), 0.1)
+	var part := clampf(lower.direction().angle_to(shank.direction()) / knee, 0.3, 1.1)
+	var way := ball - hip
+	var square := way.length_squared() - a * a - b * b - c * c
+	var near := 0.0
+	var far := 2.7
+	for _i in 16:
+		var half := 0.5 * (near + far)
+		var long := (
+			a * b * cos(half) + b * c * cos(part * half) + a * c * cos((1.0 - part) * half)
+		)
+		if 2.0 * long > square:
+			near = half
+		else:
+			far = half
+	var bend := 0.5 * (near + far)
+	# Repère de la cuisse : elle à l'angle nul, l'avant positif.
+	var rise := part * bend - bend
+	var out := c * sin(rise) - b * sin(bend)
+	var down := a + b * cos(bend) + c * cos(rise)
+	var line := way.normalized()
+	var ahead := (pole - line * pole.dot(line)).normalized()
+	var shin := rise - atan2(out, down)
+	return ball - (line * cos(shin) + ahead * sin(shin)) * c
 
 
 ## Point à `r` de `p` et à `s` de `q`, le plus proche de `near`. Trop loin ou trop près : sur la

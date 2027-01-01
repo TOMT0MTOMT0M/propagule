@@ -101,6 +101,11 @@ var _stand := Stand.new()
 var _shade := Control.new()
 var _spots := MultiMeshInstance3D.new()
 var _recipe := PackedByteArray()
+## Cette bête marche redressée (décision 325). `show_species` seul le pose : le corps du joueur et celui de l'éditeur
+## gardent leur allure.
+var _tall := false
+## Genou et jarret arrière liés (`links_hocks`) : une bête, pas un corps de joueur.
+var _hocks := false
 var _look := {}
 var _seed := 0
 var _delay := 0.0
@@ -171,6 +176,8 @@ func show_species(entry: Dictionary, player_mass_g: float) -> void:
 		recipe = PackedByteArray()
 	var look := Looks.species(entry, size_of) if not recipe.is_empty() else {}
 	show_body(recipe, look, int(entry.get("seed", 0)))
+	_tall = entry.get("stands_tall", false)
+	_hocks = true
 
 
 ## Montre un corps dont on a déjà l'apparence : celui du joueur, ou celui de l'éditeur.
@@ -211,6 +218,8 @@ func clear() -> void:
 	_stand.player = null
 	_settled.clear()
 	_recipe = PackedByteArray()
+	_tall = false
+	_hocks = false
 	_look = {}
 	outline = {}
 	_goal = []
@@ -383,6 +392,8 @@ func _grow(delta: float) -> void:
 func _start(look: Dictionary) -> Creature:
 	var body := Creature.new()
 	body.species_seed = _seed
+	body.stands_tall = _tall
+	body.links_hocks = _hocks
 	if body.grow(_recipe, look):
 		return body
 	body.free()
