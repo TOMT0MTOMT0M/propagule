@@ -8,7 +8,7 @@ extends "res://ui/cell_ui.gd"
 ## encore dans ce monde.
 const IDLE_ROWS := {
 	&"controls": ["Pointeur, en cellule"],
-	&"comfort": ["Réduire les secousses de l’écran", "Réduire les éclairs"],
+	&"comfort": ["Réduire les éclairs"],
 }
 
 ## Manettes regardées, branchées ou non.

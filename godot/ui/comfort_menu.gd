@@ -32,6 +32,7 @@ func _init() -> void:
 	_switch("Contraste renforcé", "contrast")
 	_switch("Réduire les secousses de l’écran", "calm_shake")
 	_switch("Réduire les éclairs", "calm_flash")
+	_switch("Vue sous l’eau : aux yeux", "dive_eyes")
 	var back := add_button(VesicleButton.new("Retour", &"back"))
 	back.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	back.custom_minimum_size.x = 220.0
