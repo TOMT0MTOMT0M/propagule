@@ -14,10 +14,15 @@ extends RefCounted
 ## Preuve de panne : `save_safety_proof.gd`.
 
 const HEADER := "propagule 1 "
+## Le mot et le nombre de l'en-tête : un nombre plus grand vient d'une version plus récente du jeu.
+const NAME := "propagule "
+const FORMAT := 1
 const AGES: Array[String] = ["cell", "shore"]
 const ASIDE := ".ancienne"
 const COPY := ".bak"
 const OLD_COPY := ".bak2"
+## Une copie d'une version plus récente du jeu, mise à part (`_is_stray`).
+const AHEAD := ".recente"
 ## L'âge où `.bak2` se renouvelle (s).
 const OLD_COPY_LASTS := 600
 ## Le verrou d'une lignée ; sa partie et sa vie du monde ouvert (`BESIDE`) ont le même. Dans un
@@ -52,6 +57,11 @@ var locked := false
 var spoiled := false
 ## Le dernier `read` a rendu une copie d'avant : la dernière écriture ne se lit plus.
 var older := false
+## La plus haute `version` qu'on sait lire ici ; 0 : ce fichier n'en porte pas.
+var version := 0
+## Le dernier fichier lu vient d'une version plus récente du jeu. `locked` est alors vrai aussi : on
+## n'y touche pas, et rien ne s'écrit par-dessus.
+var newer := false
 var _ages: Array[String] = []
 ## La vie dont on sait qu'aucune copie n'en porte une autre.
 var _alone := []
@@ -109,6 +119,7 @@ func release() -> void:
 ## copie d'avant ne prend alors pas sa place en silence.
 func read() -> Dictionary:
 	locked = false
+	newer = false
 	spoiled = false
 	older = false
 	if _is_elsewhere():
@@ -134,6 +145,7 @@ func read() -> Dictionary:
 
 ## Un autre jeu tient cette lignée, ou un autre programme sa partie.
 func is_busy() -> bool:
+	newer = false
 	locked = _is_elsewhere()
 	if locked:
 		return true
@@ -142,6 +154,11 @@ func is_busy() -> bool:
 		if not _parse(place).is_empty() or locked:
 			break
 	return locked
+
+
+## La partie vient d'une version plus récente du jeu : on ne sait pas la lire, et on n'y touche pas.
+func is_newer() -> bool:
+	return is_busy() and newer
 
 
 ## Faux si rien n'a pu être écrit : la partie d'avant est alors toujours là. Tient la lignée.
@@ -208,10 +225,15 @@ func put_aside(suffix := ASIDE, end := "") -> bool:
 ## Le premier de ces fichiers qui se lit.
 func _put_first_aside(places: Array[String], suffix: String) -> bool:
 	locked = false
+	newer = false
 	var from := ""
 	for place in places:
 		if from.is_empty() and not _parse(place).is_empty():
 			from = place
+		if _is_stray(place):
+			locked = false
+			newer = false
+			continue
 		if locked:
 			return _no_copy(place)
 	if from.is_empty():
@@ -287,7 +309,13 @@ func bury() -> bool:
 		return false
 	for from in _places():
 		locked = false
+		newer = false
 		if not FileAccess.file_exists(from) or not _parse(from).is_empty():
+			continue
+		if _is_stray(from):
+			if not _move(from, _free_name(AHEAD)):
+				return false
+			locked = false
 			continue
 		if locked or not _bury(from):
 			return false
@@ -472,11 +500,10 @@ func _told(bytes: PackedByteArray) -> Dictionary:
 	if bytes.has(0):
 		return {}
 	var words := bytes.get_string_from_utf8()
+	if _format(words) > FORMAT:
+		return _refuse_newer()
 	if bare and not words.begins_with(HEADER):
-		# `JSON.parse_string` écrirait une erreur du moteur pour un fichier coupé.
-		var plain := JSON.new()
-		var good := plain.parse(words) == OK and plain.data is Dictionary
-		return plain.data if good else {}
+		return _plain(words)
 	var cut := words.find("\n")
 	if cut < 0 or not words.begins_with(HEADER):
 		return {}
@@ -484,6 +511,47 @@ func _told(bytes: PackedByteArray) -> Dictionary:
 	if words.substr(HEADER.length(), cut - HEADER.length()) != body.sha256_text():
 		return {}
 	var data: Variant = JSON.parse_string(body)
-	if data is not Dictionary or not (bare or _ages.has(data.get("age", ""))):
-		return {}
-	return data
+	if data is Dictionary and _is_ahead(data):
+		return _refuse_newer()
+	var good: bool = data is Dictionary and (bare or _ages.has(data.get("age", "")))
+	return data if good else {}
+
+
+## Du JSON seul, sans en-tête ni somme.
+func _plain(words: String) -> Dictionary:
+	# `JSON.parse_string` écrirait une erreur du moteur pour un fichier coupé.
+	var plain := JSON.new()
+	var good := plain.parse(words) == OK and plain.data is Dictionary
+	if good and _is_ahead(plain.data):
+		return _refuse_newer()
+	return plain.data if good else {}
+
+
+func _is_ahead(data: Dictionary) -> bool:
+	var found: Variant = data.get("version")
+	return version > 0 and (found is float or found is int) and found > version
+
+
+## Le nombre de l'en-tête ; 0 s'il n'y en a pas, ou s'il est abîmé.
+static func _format(words: String) -> int:
+	var number := words.get_slice(" ", 1) if words.begins_with(NAME) else ""
+	return number.to_int() if number.length() < 9 and number.is_valid_int() else 0
+
+
+## Une copie d'une version plus récente, derrière une partie ou une copie qui se lit : elle ne doit ni
+## se perdre, ni empêcher cette partie de s'écrire.
+func _is_stray(from: String) -> bool:
+	if not newer:
+		return false
+	for place in _places():
+		if place == from:
+			break
+		if not _parse(place).is_empty():
+			return true
+	return false
+
+
+func _refuse_newer() -> Dictionary:
+	newer = true
+	locked = true
+	return {}

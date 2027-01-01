@@ -67,13 +67,22 @@ static func set_spoiled_aside(slot: String) -> bool:
 	var world := OpenWorld.book(beside(slot))
 	if not world.put_aside() or not world.put_aside(SaveFile.ASIDE, SaveFile.COPY):
 		return false
-	return world.forget() and world.bury()
+	return world.bury() and world.forget()
 
 
 ## Un autre jeu tient cette lignée, ou un autre programme sa partie ou sa vie : on ne sait pas où
 ## elle en est.
 static func is_busy(slot: String) -> bool:
 	return SaveFile.new(slot).is_busy() or OpenWorld.book(beside(slot)).is_busy()
+
+
+## Sa partie ou sa vie vient d'une version plus récente du jeu : ni l'ouvrir, ni la recommencer.
+static func is_newer(slot: String) -> bool:
+	return SaveFile.new(slot).is_newer() or OpenWorld.book(beside(slot)).is_newer()
+
+
+static func is_world_newer() -> bool:
+	return OpenWorld.plain(OpenWorld.SAVE).is_newer()
 
 
 ## Le fichier de la vie d'une lignée dans le monde ouvert ; `slot` : celui de sa partie.
@@ -90,7 +99,9 @@ static func life(slot: String) -> Dictionary:
 	var cell := SaveFile.new(slot).read()
 	if not cell.is_empty() and int(cell.get("seed", 0)) != int(found["seed"]):
 		# Celle d'avant `start_over`, si elle n'avait pas pu partir ; sans copie de côté, elle reste.
-		OpenWorld.book(beside(slot)).forget()
+		var old := OpenWorld.book(beside(slot))
+		old.bury()
+		old.forget()
 		return {}
 	return found
 
@@ -148,9 +159,10 @@ static func start_over(
 		return false
 	# Sinon l'ancienne vie reviendrait le jour où la neuve ne se lit plus. La partie neuve est
 	# écrite : une vie tenue par un autre programme n'y change rien, `life` la retirera.
-	world.forget()
-	# Ce qui ne se lisait plus n'a pas de copie : à côté aussi, sinon la neuve passerait pour abîmée.
+	# Ce qui ne se lit pas n'a pas de copie : à côté d'abord, tant que la vie dit encore ce qui est à
+	# elle, sinon la neuve passerait pour abîmée, ou pour une version plus récente du jeu.
 	world.bury()
+	world.forget()
 	return true
 
 

@@ -328,7 +328,7 @@ func _open_home() -> void:
 func _show_home(saved: Dictionary) -> void:
 	_save.release()
 	# Une vie que rien ne peut rouvrir n'a pas la main : « Continuer » ne la rendrait pas.
-	var lost: bool = saved.get("age", "") == "spoiled"
+	var lost: bool = saved.get("age", "") in ["spoiled", "newer"]
 	_ui.home().offer(_describe(saved), OpenDoor.is_waiting(), _shore_words(), lost)
 	# Une perte de jeu s'annonce en rouge, comme une partie non gardée.
 	_ui.tell(_home_words(), not _older_words().is_empty())
@@ -405,11 +405,12 @@ func _last_kept() -> Dictionary:
 
 
 ## Où en est une lignée : sa vie dans le monde ouvert, sinon sa partie ; vide sans l'une ni l'autre.
-## Âge `busy` : un autre programme tient un de ses fichiers. Âge `spoiled` : sa vie ne se lit plus ;
+## Âge `busy` : un autre programme tient un de ses fichiers ; `newer` : elle vient d'une version plus
+## récente du jeu. Âge `spoiled` : sa vie ne se lit plus ;
 ## `before` est la partie qu'elle avait avant.
 func _latest(id: String) -> Dictionary:
 	if OpenDoor.is_busy(_slot_path(id)):
-		return {"age": "busy"}
+		return {"age": "newer" if OpenDoor.is_newer(_slot_path(id)) else "busy"}
 	var life := OpenDoor.life(_slot_path(id))
 	if not life.is_empty():
 		return life
@@ -443,6 +444,8 @@ func _describe(saved: Dictionary) -> String:
 		return ""
 	if saved["age"] == "busy":
 		return LifeCards.BUSY_HERE
+	if saved["age"] == "newer":
+		return LifeCards.NEWER_TITLE
 	if saved["age"] == "spoiled":
 		return LifeCards.SPOILED
 	var words := "Sur la rive, jour %d" % int(str(saved.get("day", 1)))
@@ -464,6 +467,9 @@ func _go_open(resume: bool) -> void:
 	if _changing:
 		return
 	_changing = true
+	if OpenDoor.is_world_newer():
+		_ask(LifeCards.refused(&"newer"))
+		return
 	if resume and OpenDoor.is_world_busy():
 		_tell_busy(_go_open.bind(true))
 		return
@@ -499,6 +505,7 @@ func _go_old_shore() -> void:
 	if not _save.hold():
 		# Un autre jeu vient de la prendre ; « Continuer » reste sur la dernière jouée.
 		_open_last()
+		_last_kept()
 		_tell_busy(_go_old_shore)
 		return
 	if _offered[0] not in _ashore():
@@ -603,9 +610,16 @@ func _on_lineage(id: String, resume: bool) -> void:
 	if _changing:
 		return
 	_open_slot(id)
+	if OpenDoor.is_newer(_save.path):
+		# Rien ne la rouvre, et la recommencer l'écraserait : « Continuer » reste sur la dernière jouée.
+		_open_last()
+		_last_kept()
+		_ask(LifeCards.refused(&"newer"))
+		return
 	if not resume and not _save.hold():
 		# Un autre jeu la tient : on rechoisit, et « Continuer » reste sur la dernière jouée.
 		_open_last()
+		_last_kept()
 		_tell_busy(_start_new)
 		return
 	if resume:
@@ -647,6 +661,9 @@ func _resume() -> void:
 	if _changing:
 		return
 	_changing = true
+	if OpenDoor.is_newer(_save.path):
+		_ask(LifeCards.refused(&"newer"))
+		return
 	if OpenDoor.is_busy(_save.path) or not _save.hold():
 		_tell_busy(_resume)
 		return
