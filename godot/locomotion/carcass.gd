@@ -8,6 +8,8 @@ extends RefCounted
 const Motor := preload("motor.gd")
 const Rig := preload("rig.gd")
 const LivingSkin := preload("../creature/scripts/living_skin.gd")
+const Wounds := preload("../creature/scripts/wounds.gd")
+const Spill := preload("../creature/scripts/wound_spill.gd")
 
 ## Paupières et gueule d'un mort, de 0 à 1 [estimé, à régler sur image]. À 0,45 la fente gardait la moitié
 ## de l'œil : il paraissait vivant.
@@ -22,6 +24,12 @@ var _hushed := false
 ## La peau du corps (`feet_mesh`), en lecture seule, et si le pont l'a déjà.
 var _skin := {}
 var _worn := false
+## Les bouchées de la règle, telles quelles ; la plaie et ce qui en tombe, nuls tant que rien n'a mordu.
+var _bites: Array[Dictionary] = []
+var _wounds: Wounds
+var _spill: Spill
+## Celui dont l'image montre la prise : la peau n'en montre qu'une à la fois. -1 : personne.
+var _lifted := -1
 
 
 static func possible() -> bool:
@@ -77,6 +85,9 @@ func lie_dead(
 
 ## Une image. Vrai tant que le corps ou ses voiles bougent : après, il n'y a plus rien à poser.
 func advance(rig: Rig, delta: float, space: PhysicsDirectSpaceState3D) -> bool:
+	if _lifted >= 0 and not is_tugged():
+		# Revenu au calme, ou son mangeur a disparu.
+		_lay_flat()
 	if is_tugged():
 		# Les voiles suivent, puis se reposent.
 		_since = 0.0
@@ -170,6 +181,74 @@ func turns(skeleton: Transform3D) -> Array[Quaternion]:
 	return _made.call("turns", skeleton) if _wear() else none
 
 
+## La plaie, à la première gueule. Faux si le pont n'a pas cette peau.
+func open(skin: LivingSkin, plan: RefCounted, skeleton: Skeleton3D, mesh: Dictionary, number: int, body: RefCounted) -> bool:
+	if _wounds == null and _wear():
+		_wounds = Wounds.new()
+		_wounds.setup(skin, plan, skeleton, mesh, number, body)
+		_spill = Spill.new()
+		skeleton.get_parent().add_child(_spill)
+	return _wounds != null
+
+
+## Rend la peau entière : une gueule l'a pincée, rien n'a cédé, et le corps va resservir.
+func close() -> void:
+	if _wounds != null:
+		_wounds.close()
+		_spill.queue_free()
+		_wounds = null
+		_spill = null
+
+
+func is_bitten() -> bool:
+	return not _bites.is_empty()
+
+
+## Le morceau qu'arrachera cette bouchée (une place et ses mesures) ; nul si la peau ne la porte pas.
+func morsel(bite: Dictionary) -> MeshInstance3D:
+	var hollow := hollow_of(bite)
+	return _wounds.morsel(hollow) if _wounds != null and not hollow.is_empty() else null
+
+
+func bites() -> Array[Dictionary]:
+	return _bites
+
+
+## Une ligne de `HerdSim.carcasses()` : ses `bites`, ce qui a maigri, ce qui reste.
+func mark(row: Dictionary, skeleton: Transform3D, at_once: bool) -> void:
+	_bites.assign(row["bites"])
+	var lean: PackedInt32Array = row.get("lean_pm", PackedInt32Array())
+	var left: int = row.get("left_pm", 1000)
+	_wounds.mark(hollows(_bites), lean, left, at_once)
+	carry(skeleton)
+
+
+## Le corps a bougé : les creux le suivent.
+func carry(skeleton: Transform3D) -> void:
+	if _wounds != null and is_bitten():
+		_wounds.carry(turns(skeleton))
+
+
+## Le creux que fera une bouchée qui n'est pas encore dans la liste ; vide si la peau ne la porte pas.
+func hollow_of(bite: Dictionary) -> Dictionary:
+	var all: Array[Dictionary] = _bites.duplicate()
+	all.append(bite)
+	var found := hollows(all)
+	# Le pont garde la dernière liste pour `turns` : on lui rend la vraie.
+	var known := hollows(_bites).size()
+	if found.size() <= known:
+		return {}
+	return found[-1]
+
+
+## Ce qui tombe à la rupture, et la tache au pied du corps. `at`, `toward` : la gueule et le mangeur, dans le
+## monde ; `wide` : demi-largeur de l'empreinte.
+func spill(at: Vector3, toward: Vector3, wide: float, floor_height: float) -> void:
+	if _spill != null:
+		var foot := _wounds.foot(at, toward)
+		_spill.spill(at, Vector3(foot.x, floor_height, foot.z), wide)
+
+
 ## Le ressort : `grip` à la prise acceptée et à chaque reprise, `pull` à chaque image, `let_go` quand la chair
 ## cède ou que la gueule lâche. `advance` fait le reste, jusqu'au calme. `mass` en kilos, `wide` en mètres.
 func grip(eater: int, place: Dictionary, toward: Vector3, mass: float, wide: float) -> bool:
@@ -194,6 +273,33 @@ func is_tugged() -> bool:
 ## `at`, `on`, `by`, `across`, `turn` de `wounds.tug`, dans le repère du squelette ; vide quand la peau est revenue.
 func strain(eater: int, skeleton: Transform3D) -> Dictionary:
 	return _made.call("strain", eater, skeleton) if _made != null else {}
+
+
+## La peau pincée, à l'image. `teeth` : où sont les dents, dans le monde ; `part` : à quel point elle les a rejointes, de
+## 0 à 1 ; `size` : largeur et longueur de l'empreinte (m). Faux quand elle est revenue.
+func stretch(eater: int, skeleton: Transform3D, teeth: Vector3, part: float, size: Vector2) -> bool:
+	var told := strain(eater, skeleton)
+	if told.is_empty():
+		if _lifted == eater:
+			_lay_flat()
+		return false
+	if _wounds == null or (_lifted >= 0 and _lifted != eater):
+		return true
+	_lifted = eater
+	var on: Vector3 = told["on"]
+	var by: Vector3 = told["by"]
+	var at: Vector3 = told["at"]
+	var across: Vector3 = told["across"]
+	var turn: Quaternion = told["turn"]
+	by = by.lerp(skeleton.affine_inverse() * teeth - on, part)
+	_wounds.tug(at, on, by, size.x * 0.5, size.y * 0.5, across, turn)
+	return true
+
+
+func _lay_flat() -> void:
+	_lifted = -1
+	if _wounds != null:
+		_wounds.tug(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, 0.01, 0.01)
 
 
 ## La peau n'est donnée au pont qu'à la première gueule : la plupart des morts ne sont jamais mordus.
