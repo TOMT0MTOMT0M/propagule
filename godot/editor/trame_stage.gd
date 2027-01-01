@@ -50,6 +50,8 @@ const SPARES := 8
 ## Repos du joueur avant de calculer les peaux des choix voisins, en secondes.
 const IDLE := 0.6
 const AT_ONCE := 3
+## La prise de vue d'une tête seule (`view`).
+const PORTRAIT := 3
 ## Un point de chaque étape de la construction (os, chair, bouche et yeux, peau), pour la chauffe.
 const WARM_STEPS: Array[float] = [0.14, 0.45, 0.66, 0.86]
 
@@ -59,7 +61,8 @@ var camera := Camera3D.new()
 ## Degrés ajoutés par le joueur à la prise de vue.
 var yaw := 0.0
 var pitch := 0.0
-## 0 : corps entier, 1 : la bouche, 2 : les yeux.
+## 0 : corps entier, 1 : la bouche, presque de profil, 2 : les yeux, de dessus, `PORTRAIT` : la tête
+## seule, en gros plan.
 var view := 0
 ## Le côté d'où regarder, +1 ou -1 : celui des lignes de trame.
 var side := 1.0
@@ -163,6 +166,8 @@ func _ready() -> void:
 	back.rotation_degrees = Vector3(-18.0, -150.0, 0.0)
 	back.light_color = Color(0.55, 0.85, 1.0)
 	back.light_energy = 1.1
+	# Sans reflet : sur l'arrière d'une grosse tête, il faisait une bande pâle où les écailles se perdaient.
+	back.light_specular = 0.0
 	add_child(back)
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(60.0, 60.0)
@@ -817,13 +822,17 @@ func _follow(delta: float) -> void:
 		var box := AABB(near_points[0], Vector3.ZERO)
 		for point in near_points:
 			box = box.expand(point)
-		# La tête et le milieu du corps restent entre les cartes : on doit reconnaître la créature.
 		near_points.append(_on_head(_head))
-		near_points.append(on_body(_middle))
+		# La tête et le milieu du corps restent entre les cartes : on doit reconnaître la créature.
+		# Sauf quand on choisit une tête : c'est sa forme qu'on vient voir.
+		if view != PORTRAIT:
+			near_points.append(on_body(_middle))
 		# À deux longueurs de corps, le cadre libre en montre au moins la moitié.
 		var reach := maxf(_span * 2.0, box.get_longest_axis_size() * 2.4)
 		shot = [reach, 62.0, 2.0] if view == 1 else [reach, 44.0, 24.0]
 		target = box.get_center().lerp(near_points[-1], 0.4)
+		if view == PORTRAIT:
+			shot = [_head_size * 5.5, 78.0, 3.0]
 	var blend := 1.0 if Membrane.reduced or _snap else 1.0 - exp(-delta * 7.0)
 	_snap = false
 	# Par le plus court : la rotation lente de la robe fait des tours entiers.
@@ -866,6 +875,12 @@ func _fit(
 	var up := way.cross(right)
 	var far := near
 	var most := near * (1.6 if close else 3.0)
+	if close and view == PORTRAIT:
+		points = PackedVector3Array()
+		# La phrase a deux lignes, et un crâne haut dépasse de ses os.
+		high.y -= 60.0
+		held = held.duplicate()
+		held.append(target + up * _head_size * 0.95)
 	var tall := points.size() if not close else 0
 	points.append_array(held)
 	# Corps cadré et caméra posée : même demande, même réponse.

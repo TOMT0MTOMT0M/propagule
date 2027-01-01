@@ -18,8 +18,39 @@ const CAPTIONS := [
 ]
 ## Une remarque sur la carte de gauche, pour les temps qui en ont une.
 const NOTES := ["", "", "", "La robe ne change ni ses sens ni sa faim."]
+## Le nom d'une tête, rangé par code (`trame_rules.gd`, `HEADS`) : il dit la forme du crâne, pas
+## l'espèce.
+const HEADS := [
+	"Héritée",
+	"Tête de lièvre",
+	"Tête de marmotte",
+	"Tête de gerbille",
+	"Tête de cheval de trait",
+	"Tête de cheval de course",
+	"Tête de bélier",
+	"Tête d'élan",
+	"Tête de gazelle",
+	"Tête de bœuf",
+	"Tête de chat",
+	"Tête d'ours",
+	"Tête de hyène",
+	"Tête de blaireau",
+	"Tête de loup",
+	"Tête de lévrier",
+	"Tête de roussette",
+	"Tête de varan",
+]
+const HEAD := (
+	"Essaie une autre forme de tête : elle décide" + " de la plus grande bouche que tu peux porter."
+)
+## Lettres par ligne dans la phrase du haut (`folded`).
+const ACROSS := 44
+const WIDEST := "Gratuit. Bouche : jusqu'à %d %%."
+## À qui la carte de droite compare : au corps hérité, ou, pour une tête, à l'héritée du même régime.
+const AGAINST := ["par rapport au corps hérité", "par rapport à la tête héritée"]
 ## Ce que le nouveau corps ne garde pas, par clé du choix.
 const LOST := {
+	"head": "Nouveau régime : tu retrouves la tête de ta lignée.",
 	"mouth_size": "Sa bouche est trop grande pour cette tête : elle rétrécit.",
 	"eyes": "Ses yeux n'ont plus leur place sur ce corps : ils en reprennent une d'office.",
 	"second_eyes":
@@ -135,6 +166,24 @@ static func eyes(senses: Dictionary, count: int, free: bool) -> String:
 	if not free:
 		return "Deux yeux dans leurs orbites. Une seconde paire se pose en dehors."
 	return "Fais glisser tes yeux : sur les côtés pour veiller, devant pour viser."
+
+
+## La phrase du haut tient entre les deux cartes, même à 1600 de large : pliée entre deux mots, et
+## jamais juste avant un signe double.
+static func folded(words: String) -> String:
+	var lines: Array[String] = []
+	for part in words.split("\n"):
+		var line := ""
+		for word in part.split(" "):
+			if line == "":
+				line = word
+			elif line.length() + 1 + word.length() > ACROSS and word not in [":", ";", "?", "!"]:
+				lines.append(line)
+				line = word
+			else:
+				line += " " + word
+		lines.append(line)
+	return "\n".join(lines)
 
 
 ## Un texte de l'écran, à l'encre des cartes.

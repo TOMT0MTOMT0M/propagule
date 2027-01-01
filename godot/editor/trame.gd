@@ -31,9 +31,13 @@ const FacePanel := preload("res://editor/trame_face_panel.gd")
 const Sound := preload("res://audio/trame/trame_sound.gd")
 const THEME := preload("res://ui/membrane_theme.tres")
 const DIET := FacePanel.DIET
+const HEAD := FacePanel.HEAD
 const MOUTH := FacePanel.MOUTH
 const EYES := FacePanel.EYES
-const SOUNDS: Array[StringName] = [&"diet", &"mouth", &"eyes"]
+## Le son et la prise de vue (`trame_stage.gd`, `view`) de chaque geste : une tête se choisit en gros
+## plan, le reste se règle en voyant le corps.
+const SOUNDS: Array[StringName] = [&"diet", &"diet", &"mouth", &"eyes"]
+const VIEWS: Array[int] = [0, Stage.PORTRAIT, 1, 2]
 ## Sortes de pièces rendues par `TrameSim.compose`.
 const PART_MOUTH := 1
 const PART_EYES := 2
@@ -44,6 +48,7 @@ const TAP := 0.35
 const REPEAT := 0.14
 const BREATHE := "Inspirer (maintiens)"
 const MARGIN := 40.0
+const APART := 8.0
 ## Force de l'ombre du corps hérité, par temps : sur la chair, elle ne doit pas la voiler.
 const SHADOW: Array[float] = [1.0, 0.5, 0.0, 0.0]
 ## Les touches de déplacement, par leur place sur le clavier.
@@ -96,6 +101,7 @@ var _coat := RobePanel.new()
 ## Les choix des os et de la chair, par temps.
 var _frames: Array = [FramePanel.new(["size", "legs"]), FramePanel.new(["brawn", "flesh"])]
 var _right_title: Label
+var _against: Label
 var _inherited_body := {}
 var _replay: Button
 var _back: Button
@@ -120,6 +126,10 @@ var _breath: Breath
 var _greeted := false
 ## Yeux du corps hérité : il n'en a pas toujours deux.
 var _heir_eyes := 2
+## Les choix d'où part le feuilletage des têtes, ou ceux du régime qu'on vient de quitter : chaque pas
+## en repart, et revenir à ce régime les rend. Tout autre choix du joueur accepte l'état montré
+## (`_remember`).
+var _former := {}
 
 
 func _init() -> void:
@@ -186,6 +196,7 @@ func open(life: Dictionary, site: String) -> void:
 	_rules = Rules.new(life.merged({"cell": _cell}, true), site)
 	_stage.set_cell(_cell)
 	choices = _fresh()
+	_former = choices
 	_body = _compose(choices)
 	if _body.is_empty():
 		push_error("TRAME: the cell was refused")
@@ -237,9 +248,12 @@ func go_to(wanted: int) -> void:
 	_show_step()
 
 
-## Change de geste au temps des yeux et de la bouche : 0 régime, 1 bouche, 2 yeux.
+## Change de geste au temps du visage (`DIET`, `HEAD`, `MOUTH`, `EYES`). Sans crâne, pas de tête à
+## choisir : on passe à la bouche.
 func select_gesture(index: int) -> void:
 	var next := posmod(index, FacePanel.GESTURES.size())
+	if next == HEAD and not _skulled():
+		next = MOUTH
 	if next != gesture and not _done:
 		_sound.gesture(SOUNDS[next], 0.0)
 	gesture = next
@@ -251,7 +265,7 @@ func select_gesture(index: int) -> void:
 
 func _show_step() -> void:
 	var face := step == Steps.FACE
-	_stage.view = gesture if face else DIET
+	_stage.view = VIEWS[gesture] if face else 0
 	_stage.framed = step <= Steps.FLESH
 	if _stage.framed:
 		_hold_frame()
@@ -308,11 +322,13 @@ func _grab_default() -> void:
 ## Vrai quand un point se pose sur la peau : la bouche, ou des yeux. La première paire d'un crâne
 ## est dans ses orbites.
 func _placing() -> bool:
-	return _sizing() and (gesture != EYES or not _skulled() or int(choices["eye_pairs"]) > 1)
+	if gesture == EYES and _skulled() and int(choices["eye_pairs"]) < 2:
+		return false
+	return _stepping() and gesture != HEAD
 
 
-## Vrai quand une taille se règle.
-func _sizing() -> bool:
+## Vrai quand une tête ou une taille se règle par pas.
+func _stepping() -> bool:
 	return step == Steps.FACE and gesture != DIET
 
 
@@ -341,6 +357,15 @@ func try_choices(wanted: Dictionary) -> bool:
 		_show_controls()
 		_say(Words.NOT_UNDERSTOOD)
 		return false
+	var said: Array[String] = []
+	var turned: bool = next["diet"] != choices["diet"] and not wanted.has("head")
+	if turned and int(choices["head"]) != 0:
+		said.append(Words.LOST["head"])
+	for key in lost:
+		# D'une tête étroite à l'autre, la même perte ne se redit pas.
+		if next[key] != choices[key]:
+			said.append(Words.LOST["second_eyes" if key == "eyes" and _skulled() else key])
+	_remember(wanted, next)
 	choices = next
 	_body = made
 	_wear()
@@ -349,9 +374,8 @@ func try_choices(wanted: Dictionary) -> bool:
 	elif step == Steps.FLESH:
 		_breath.change_flesh(_body["recipe"])
 	_refresh()
-	if not lost.is_empty():
-		var second := lost[0] == "eyes" and _skulled()
-		_say(Words.LOST["second_eyes" if second else lost[0]])
+	if not said.is_empty():
+		_say("\n".join(said))
 	var spent := float(_rules.price(choices) - Rules.INHERITED)
 	var kind := SOUNDS[gesture] if step == Steps.FACE else SOUNDS[DIET]
 	_sound.gesture(kind, clampf(spent / _rules.budget(), 0.0, 1.0))
@@ -375,11 +399,34 @@ func prepare(wanted: Dictionary) -> void:
 		_stage.prepare(made["recipe"])
 
 
-## Les choix du joueur avec ceux-là.
+## Les choix du joueur avec ceux-là. Tout changement de régime passe ici : la tête revient à l'héritée
+## dans le même choix (`Rules.settled`), ou à celle qu'il avait sous le régime retrouvé. Un pas de tête
+## repart de `_former` : ce que la tête d'avant a réduit revient.
 func _merged(wanted: Dictionary) -> Dictionary:
 	var next := choices.duplicate(true)
+	var diet: int = wanted.get("diet", choices["diet"])
+	var moves: bool = wanted.has("head") or diet != choices["diet"]
+	if _browses(wanted) and moves and diet == _former["diet"]:
+		next.merge(_former, true)
 	next.merge(wanted, true)
 	return Rules.settled(next, _skulled())
+
+
+## Vrai si le joueur ne fait que passer à une autre tête, ou à un autre régime.
+func _browses(wanted: Dictionary) -> bool:
+	return wanted.keys() in [["head"], ["diet"]]
+
+
+## Met `_former` à jour, juste avant que `next` remplace `choices`.
+func _remember(wanted: Dictionary, next: Dictionary) -> void:
+	if _browses(wanted):
+		if next["diet"] != choices["diet"] or _former["diet"] != choices["diet"]:
+			_former = choices
+	elif wanted.has("diet"):
+		_former = next
+	else:
+		# L'état montré est accepté ; l'autre régime garde seulement sa tête.
+		_former = next.merged({"diet": _former["diet"], "head": _former["head"]}, true)
 
 
 ## Ramène ces choix à ce que leur corps peut porter (`next` est changé), et dit ce qui a cédé : une
@@ -434,12 +481,13 @@ func _wear() -> void:
 ## Ce que le gros plan du geste doit montrer : ses lignes et la pièce portée, du côté regardé.
 func _focus() -> void:
 	var out := PackedVector3Array()
-	var mouth := gesture == MOUTH
+	var mouth := gesture in [HEAD, MOUTH]
+	var eyes := gesture != MOUTH
 	for line: Dictionary in _lines:
-		if line["mouth" if mouth else "eyes"]:
+		if (mouth and line["mouth"]) or (eyes and line["eyes"]):
 			out.append_array(line["positions"])
 	for part: Dictionary in _body.get("parts", []):
-		if part["kind"] == (PART_MOUTH if mouth else PART_EYES):
+		if (mouth and part["kind"] == PART_MOUTH) or (eyes and part["kind"] == PART_EYES):
 			out.append_array(part["positions"])
 	_stage.focus = PackedVector3Array()
 	for point in out:
@@ -467,8 +515,7 @@ func _build_stage() -> void:
 
 func _build_left() -> void:
 	_left = Card.new(430.0, 10)
-	_left.place = func(extent: Vector2) -> Vector2:
-		return Vector2(MARGIN, roundf((size.y - extent.y) * 0.42))
+	_left.place = func(extent: Vector2) -> Vector2: return Vector2(MARGIN, _beside(extent.y))
 	add_child(_left)
 	_left.add(Words.label("La Trame", &"CardTitle"))
 	_heading = Words.label("", &"Value")
@@ -489,20 +536,30 @@ func _build_left() -> void:
 	_face.picked.connect(select_gesture)
 	_face.wanted.connect(try_choices)
 	_face.aimed.connect(prepare)
-	_face.sized.connect(_step_size)
+	_face.stepped.connect(_take_step)
 	_left.add(_face)
 	_left.add(_coat)
 	_left.add(_hints)
 
 
+## Le haut d'une carte de côté : un peu au-dessus du milieu, entre les temps et l'étoffe tant qu'elle
+## y tient.
+func _beside(tall: float) -> float:
+	var top := _strip.position.y + _strip.tall() + APART
+	var least := _bottom.position.y - APART - tall if _bottom != null else INF
+	var wanted := (size.y - tall) * 0.42
+	return roundf(minf(maxf(wanted, top), least) if least >= top else wanted)
+
+
 func _build_right() -> void:
 	_right = Card.new(330.0, 8)
 	_right.place = func(extent: Vector2) -> Vector2:
-		return Vector2(size.x - extent.x - MARGIN, roundf((size.y - extent.y) * 0.42))
+		return Vector2(size.x - extent.x - MARGIN, _beside(extent.y))
 	add_child(_right)
 	_right_title = Words.label("Ses sens", &"CardTitle")
 	_right.add(_right_title)
-	_right.add(Words.label("par rapport au corps hérité", &"Small"))
+	_against = Words.label(Words.AGAINST[0], &"Small")
+	_right.add(_against)
 	_readout.custom_minimum_size.x = 330.0
 	_right.add(_readout)
 
@@ -556,11 +613,21 @@ func _refresh() -> void:
 	if step <= Steps.FLESH:
 		_readout.show_frame(_body["capabilities"], _inherited_body, _rules.upkeep(choices))
 	else:
-		_readout.show_body(senses, _inherited, _rules.upkeep(choices))
+		_readout.show_body(senses, _compared(), _rules.upkeep(choices))
+	_against.text = Words.AGAINST[int(step == Steps.FACE and gesture == HEAD)]
 	_stage.shadow.wanted = SHADOW[step] if _reshaped() else 0.0
 	_show_controls()
 	_say(_sentence(senses))
 	_foresee()
+
+
+## Les sens auxquels ceux du corps montré se comparent. Dans l'onglet « Tête », ceux du même corps
+## sous la tête héritée : sinon l'effet du régime semblerait venir d'elle.
+func _compared() -> Dictionary:
+	if step != Steps.FACE or gesture != HEAD:
+		return _inherited
+	var made := _compose(_with("head", 0))
+	return _inherited if made.is_empty() else _senses_of(made)
 
 
 ## Les corps à un clic de celui-ci au temps de la chair : leur peau se calcule au calme.
@@ -597,7 +664,11 @@ func _with(key: String, value: Variant) -> Dictionary:
 
 ## Les commandes du temps en cours, pour le périphérique en main.
 func _show_hint() -> void:
-	_hints.show_for(_pad, step, _placing(), _sizing())
+	var stepped := ""
+	if _stepping():
+		stepped = "tête" if gesture == HEAD else "taille"
+	var tabs := "régime, tête, bouche, yeux" if _skulled() else "régime, bouche, yeux"
+	_hints.show_for(_pad, step, _placing(), stepped, tabs)
 
 
 func _sentence(senses: Dictionary) -> String:
@@ -607,6 +678,8 @@ func _sentence(senses: Dictionary) -> String:
 		return Words.CAPTIONS[step]
 	if gesture == DIET:
 		return Words.diet(int(choices["diet"]))
+	if gesture == HEAD:
+		return Words.HEAD
 	if gesture == MOUTH:
 		return Words.mouth(senses, _inherited)
 	return Words.eyes(senses, _eyes_of(_body), _placing())
@@ -617,7 +690,8 @@ func _say(words: String) -> void:
 		return
 	_said = words
 	_caption.clear()
-	var label := Words.label(words, &"Lead")
+	var label := Words.label(Words.folded(words), &"Lead")
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_caption.add_line(label)
 
 
@@ -643,10 +717,10 @@ func _process(delta: float) -> void:
 	if step == Steps.COAT and not (_spun or warming or Membrane.reduced):
 		_stage.yaw = wrapf(_stage.yaw + SPIN * delta, -180.0, 180.0)
 	var senses := _senses_of(_body)
-	var living := _sizing() and not _stage.shows_build()
+	var living := _stepping() and not _stage.shows_build()
 	_stage.show_field(senses["field"], senses["overlap"], gesture == EYES and living)
 	_stage.show_reach(senses["mouth_reach"], gesture == MOUTH and living)
-	_stage.look_toward(Vector3.INF if _sizing() else _stage.camera.position)
+	_stage.look_toward(Vector3.INF if _stepping() else _stage.camera.position)
 	if _holding != "":
 		_held += delta
 		# Le remplissage écrit « Inspire… » : les mots du bouton s'effacent dessous.
@@ -672,7 +746,9 @@ func _show_waiting(delta: float) -> void:
 	_waiting_words.text = "La peau se referme " + "·".repeat(dots)
 	_waiting_words.custom_minimum_size.x = 300.0
 	# Sous la phrase du haut : rien ne recouvre le corps.
-	_waiting.position = Vector2(size.x * 0.5, CAPTION_TOP + 100.0)
+	_waiting.position = Vector2(
+		size.x * 0.5, CAPTION_TOP + 100.0 + 36.0 * Words.folded(_said).count("\n")
+	)
 
 
 func _turn(delta: float) -> void:
@@ -817,15 +893,16 @@ func _finish(chosen: Dictionary) -> void:
 	composed.emit(out)
 
 
-func _step_size(way: int) -> void:
-	if not _sizing():
+## Un pas de tête ou de taille, selon le geste ; au bout d'un réglage, il le dit.
+func _take_step(way: int) -> void:
+	if not _stepping():
 		return
-	var size_key: String = FacePanel.SIZES[gesture][0]
-	var size := _face.sized_to(gesture, way)
-	if size == int(choices[size_key]):
+	var wanted := _face.step_of(gesture, way)
+	var key: String = wanted.keys()[0]
+	if gesture != HEAD and int(wanted[key]) == int(choices[key]):
 		_say(Words.SIZE_ENDS[int(way > 0)])
 		return
-	try_choices({size_key: size})
+	try_choices(wanted)
 
 
 # --- Commandes ---
@@ -890,9 +967,9 @@ func _key(event: InputEventKey) -> bool:
 			if not event.echo:
 				revert()
 		KEY_LEFT, KEY_RIGHT:
-			taken = _sizing()
+			taken = _stepping()
 			if taken:
-				_step_size(-1 if code == KEY_LEFT else 1)
+				_take_step(-1 if code == KEY_LEFT else 1)
 		_:
 			taken = WAYS.has(code)
 			if taken and not _placing():
@@ -937,9 +1014,9 @@ func _button(event: InputEventJoypadButton) -> bool:
 				return false
 			select_gesture(gesture + 1)
 		JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT:
-			if not _sizing():
+			if not _stepping():
 				return false
-			_step_size(-1 if event.button_index == JOY_BUTTON_DPAD_LEFT else 1)
+			_take_step(-1 if event.button_index == JOY_BUTTON_DPAD_LEFT else 1)
 		_:
 			return false
 	return true
@@ -957,10 +1034,10 @@ func _gui_input(event: InputEvent) -> void:
 				_spun = true
 			MOUSE_BUTTON_WHEEL_UP:
 				if event.pressed:
-					_step_size(1)
+					_take_step(1)
 			MOUSE_BUTTON_WHEEL_DOWN:
 				if event.pressed:
-					_step_size(-1)
+					_take_step(-1)
 	elif event is InputEventMouseMotion:
 		if _turning:
 			_stage.yaw -= event.relative.x * 0.3

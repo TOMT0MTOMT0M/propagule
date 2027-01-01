@@ -23,7 +23,7 @@ Tout ce qui suit vient d'une lecture du code, sans lancement ni capture. « Supp
 ## 2. Parcours voulu : un écran, quatre temps
 
 ```
-Squelette  ->  Chair et peau  ->  Yeux et bouche  ->  Robe  ->  Inspirer
+Squelette  ->  Chair et peau  ->  Visage  ->  Robe  ->  Inspirer
 ```
 
 Même scène, même créature au centre, même caméra libre. En haut, une frise des quatre temps. À gauche, les choix du temps : une ligne par choix, deux à quatre boutons lisibles, **pas de curseur**. À droite, les conséquences (`trame_readout.gd`). En bas, l'étoffe, « Retour », « Continuer », « Garder le corps hérité ».
@@ -75,7 +75,7 @@ Plus un bouton « Revoir la construction ». Effets : course et saut (muscle), m
 
 Aide : la phrase dit les effets du corps choisi face à l'hérité (« Plus lourde, saute plus haut, plus affamée. »), jamais une règle générale.
 
-### Temps 3 : Yeux et bouche
+### Temps 3 : Visage (régime, tête, bouche, yeux)
 
 Corps fini, caméra rapprochée. Deux sous-outils (Bouche, Yeux) et le régime.
 

@@ -2,6 +2,8 @@ extends Node
 ## La Trame seule, pour les captures et les essais. Arguments après `--` :
 ## `--case=open|side|front|one|mouth|refuse|wait|input|perf|time|lines|setup|build|steps`,
 ## `stranger` (une clé inconnue, refusée et dite ; rend PASS ou FAIL),
+## `head` (choisir sa tête, spec 052 ; rend PASS ou FAIL), `crowns` (l'onglet « Tête », une image par
+## tête de chaque régime, dans `--out`),
 ## `gape` (une bouche ne se paie que jusqu'où la tête la montre ; rend PASS ou FAIL),
 ## `heads`, `frame` (os et chair : temps et images), `choices` (touches des deux premiers temps),
 ## `coats` (planches de robes), `flesh` (délai d'une chair neuve ; `--noahead` : sans préparation),
@@ -16,6 +18,7 @@ const Trame := preload("res://editor/trame.gd")
 const CellRecipe := preload("res://editor/recipe.gd")
 const Steps := preload("res://editor/trame_steps.gd")
 const Words := preload("res://editor/trame_words.gd")
+const Rules := preload("res://editor/trame_rules.gd")
 ## Au-delà, ce qu'on attend ne viendra plus (ms, à l'horloge) : la preuve échoue et dit quoi.
 const WAIT_MS := 300000
 
@@ -48,6 +51,7 @@ func _ready() -> void:
 	_padded = options.has("pad")
 	if options.has("family"):
 		life["cell"] = _cell_of(int(options["family"]))
+	print("TRAME: case %s, window %s" % [_case, get_window().size])
 	add_child(_screen)
 	_screen.composed.connect(_on_composed)
 	_screen.cancelled.connect(get_tree().quit)
@@ -69,6 +73,7 @@ func _ready() -> void:
 		print("TIME: ouverture %d ms" % (Time.get_ticks_msec() - opened))
 	if options.has("pad"):
 		_screen.set("_pad", true)
+	print("TRAME: screen open after %d ms" % (Time.get_ticks_msec() - opened))
 	_play.call_deferred()
 
 
@@ -101,7 +106,21 @@ func _play() -> void:
 	if _case == "input":
 		await _commands()
 		return
-	if _case in ["perf", "heads", "frame", "choices", "coats", "flesh", "stranger", "gape"]:
+	if (
+		_case
+		in [
+			"perf",
+			"heads",
+			"frame",
+			"choices",
+			"coats",
+			"flesh",
+			"stranger",
+			"head",
+			"crowns",
+			"gape"
+		]
+	):
 		await _measured_or_shown()
 		return
 	if _case == "time" or _case == "lines":
@@ -222,6 +241,10 @@ func _measured_or_shown() -> void:
 		await _new_flesh()
 	elif _case == "stranger":
 		await _stranger()
+	elif _case == "head":
+		await _head()
+	elif _case == "crowns":
+		await _crowns()
 	elif _case == "gape":
 		await _mouth_cap()
 	else:
@@ -268,8 +291,9 @@ func _commands() -> void:
 	for i in 2:
 		await _tap_pad(JOY_BUTTON_RIGHT_SHOULDER)
 		print("INPUT: RB -> temps %d" % _screen.step)
-	await _tap_pad(JOY_BUTTON_Y)
-	print("INPUT: Y -> geste %d" % _screen.gesture)
+	while _screen.gesture != Trame.MOUTH:
+		await _tap_pad(JOY_BUTTON_Y)
+		print("INPUT: Y -> geste %d" % _screen.gesture)
 	await _tap_pad(JOY_BUTTON_DPAD_RIGHT)
 	print("INPUT: croix droite -> bouche %d" % _screen.choices["mouth_size"])
 	await _aids("aide_manette")
@@ -704,7 +728,7 @@ func _wheeled() -> void:
 	var longest := 0
 	for i in 5:
 		var start := Time.get_ticks_usec()
-		_screen.call("_step_size", 1)
+		_screen.call("_take_step", 1)
 		called = maxi(called, Time.get_ticks_usec() - start)
 		for k in 3:
 			var last := Time.get_ticks_usec()
@@ -834,7 +858,7 @@ func _mouth_cap() -> void:
 		if step[1] == 140 and _screen.get("_said") != Words.LOST["mouth_size"]:
 			wrong.append("said « %s »" % _screen.get("_said"))
 		for i in 3:
-			_screen.call("_step_size", 1)
+			_screen.call("_take_step", 1)
 		var size: int = _screen.choices["mouth_size"]
 		var due: int = rules.price(_screen.choices) - head_price
 		var least: int = (size - 100) * 16 / 60
@@ -923,6 +947,281 @@ func _stranger() -> void:
 	print("STRANGER: %s" % ("PASS" if wrong.is_empty() else "FAIL " + ", ".join(wrong)))
 
 
+## Choisir sa tête (spec 052), règle par règle.
+func _head() -> void:
+	var wrong: Array[String] = []
+	_screen.go_to(Steps.FACE)
+	_screen.select_gesture(Trame.DIET + 1)
+	if _screen.gesture != Trame.HEAD or not _tab_shown(_screen):
+		wrong.append("a skull without its tab")
+	for diet: int in [1, 2]:
+		await _turn_heads(diet, wrong)
+		_bound_mouths(diet, wrong)
+	_change_diets(wrong)
+	_keep_head(wrong)
+	await _step_heads(wrong)
+	await _lesser_skull(wrong)
+	await _no_skull(wrong)
+	await _settled()
+	print("HEAD: %s" % ("PASS" if wrong.is_empty() else "FAIL " + ", ".join(wrong)))
+
+
+## L'onglet tenu, chaque tête portée : ce que le joueur voit en les parcourant.
+func _crowns() -> void:
+	DirAccess.make_dir_recursive_absolute(_out)
+	_tell_state()
+	# Temps par temps : la peau ne pousse qu'une fois la chair ouverte.
+	for step in [Steps.FLESH, Steps.FACE]:
+		_screen.go_to(step)
+		while _screen.get("_breath").opening:
+			await get_tree().process_frame
+		await _settled()
+		print("TRAME: step %d ready" % step)
+	_screen.select_gesture(Trame.HEAD)
+	for diet: int in [1, 2]:
+		for code: int in [0] + Rules.HEADS[diet]:
+			_screen.try_choices({"diet": diet, "head": code})
+			await _settled()
+			await _seconds(1.2)
+			await _snap("tete_%d_%02d" % [diet, code])
+			print("TRAME: head %d shown" % code)
+	print("TRAME: crowns shown")
+
+
+## Où en est l'écran, toutes les cinq secondes : une planche qui n'avance pas dit pourquoi.
+func _tell_state() -> void:
+	while is_inside_tree():
+		var stage: Node = _screen.get("_stage")
+		var breath: RefCounted = _screen.get("_breath")
+		print(
+			(
+				"TRAME: step %d, opening %s, settled %s, body %s"
+				% [_screen.step, breath.opening, stage.is_settled(), stage.player != null]
+			)
+		)
+		await _seconds(5.0)
+
+
+## Le tour des têtes d'un régime, par pas : chacune donne son corps et son nom, au même prix.
+func _turn_heads(diet: int, wrong: Array[String]) -> void:
+	_screen.try_choices({"diet": diet, "head": 0})
+	var rules: Rules = _screen.get("_rules")
+	var name_label: Label = _screen.get("_face").get("_step_words")[Trame.HEAD]
+	var due := [rules.price(_screen.choices), rules.upkeep(_screen.choices)]
+	var heads: Array = [0] + Rules.HEADS[diet]
+	var names := {}
+	var slowest := 0
+	for code: int in heads:
+		var worn := int(_screen.get("_body")["head"])
+		if int(_screen.choices["head"]) != code or (worn != code if code > 0 else worn == 0):
+			wrong.append("diet %d: head %d worn as %d" % [diet, code, worn])
+		if [rules.price(_screen.choices), rules.upkeep(_screen.choices)] != due:
+			wrong.append("head %d changes the price or the hunger" % code)
+		names[name_label.text] = code
+		var start := Time.get_ticks_usec()
+		_screen.call("_take_step", 1)
+		slowest = maxi(slowest, Time.get_ticks_usec() - start)
+		await _frames(1)
+	if int(_screen.choices["head"]) != 0:
+		wrong.append("diet %d does not come round" % diet)
+	_screen.call("_take_step", -1)
+	if int(_screen.choices["head"]) != heads[-1]:
+		wrong.append("diet %d does not turn back" % diet)
+	# Des repères dans la liste des noms : un nom décalé d'un rang se verrait ici.
+	var known: Array = [["Tête de lièvre", 1], ["Tête de bœuf", 9]]
+	if diet == 2:
+		known = [["Tête de chat", 10], ["Tête de loup", 14], ["Tête de varan", 17]]
+	for pair: Array in known + [["Héritée", 0]]:
+		if names.get(pair[0]) != pair[1]:
+			wrong.append("« %s » is not head %d" % pair)
+	if names.size() != heads.size():
+		wrong.append("diet %d: two heads share a name" % diet)
+	# La table de l'écran contre le pont : il prend ces têtes-là, et aucune autre.
+	for code in range(1, Words.HEADS.size()):
+		var asked: Dictionary = _screen.choices.duplicate(true)
+		asked["head"] = code
+		var worn := code in heads or (diet == 2 and code == Rules.HEIR)
+		if (_screen.call("_compose", asked) as Dictionary).is_empty() == worn:
+			wrong.append("diet %d: the bridge disagrees on head %d" % [diet, code])
+	print("HEAD: diet %d, %d steps, slowest call %d ms" % [diet, heads.size(), slowest / 1000])
+
+
+## La limite du pont : chaque tête dit la plus grande bouche qu'elle montre ; l'écran l'écrit, et ne
+## fait payer rien au-delà.
+func _bound_mouths(diet: int, wrong: Array[String]) -> void:
+	var told := {}
+	for code: int in [0] + Rules.HEADS[diet]:
+		_screen.try_choices({"diet": diet, "head": code, "mouth_size": 160})
+		var body: Dictionary = _screen.get("_body")
+		if not body.has("mouth_most"):
+			wrong.append("head %d: the bridge tells no widest mouth" % code)
+			return
+		var most := maxi(Rules.mouth_most(body), 100)
+		told[code] = int(body["mouth_most"])
+		if int(_screen.choices["mouth_size"]) != mini(most, 160):
+			wrong.append("head %d: pays %d for %d" % [code, _screen.choices["mouth_size"], most])
+		var read: String = _screen.get("_face").get("_step_words")[Trame.MOUTH].text
+		if not read.begins_with("Taille %d %%" % mini(told[code], 160)):
+			wrong.append("head %d: reads « %s », wears %d" % [code, read, told[code]])
+		if _screen.get("_face").get("_widest").text != Words.WIDEST % told[code]:
+			wrong.append("head %d: its tab does not tell %d %%" % [code, told[code]])
+	_screen.try_choices({"head": 0, "mouth_size": 100})
+	print("HEAD: diet %d, widest mouths %s" % [diet, told])
+
+
+## Un autre régime rend la tête héritée, dans le même choix ; y revenir rend la tête.
+func _change_diets(wrong: Array[String]) -> void:
+	var diets: Array = _screen.get("_face").get("_diets")
+	var said: String = Words.LOST["head"]
+	_screen.try_choices({"diet": 1, "head": 3})
+	# [régime demandé, tête attendue, la phrase est dite]
+	for row: Array in [[2, 0, true], [1, 3, false], [2, 0, true]]:
+		(diets[row[0] - 1] as Button).pressed.emit()
+		_expect_head("diet button", row[0], row[1], wrong)
+		if (_screen.get("_said") == said) != row[2]:
+			wrong.append("diet %d: said « %s »" % [row[0], _screen.get("_said")])
+	# Une tête choisie entre-temps : ce n'est plus un retour.
+	_screen.try_choices({"head": 14})
+	(diets[0] as Button).pressed.emit()
+	_expect_head("a new change", 1, 0, wrong)
+
+
+## La tête gardée avec le corps se rouvre ; « R » rend l'héritée.
+func _keep_head(wrong: Array[String]) -> void:
+	_screen.try_choices({"diet": 2, "head": 14})
+	var kept: Dictionary = _screen.get("_body")
+	_screen.revert()
+	_expect_head("R", int(_screen.get("_rules").leanings()["diet"]), 0, wrong)
+	var back: Dictionary = ClassDB.class_call_static("TrameSim", "choices", kept["bytes"])
+	_screen.try_choices(back)
+	_expect_head("reopened", 2, 14, wrong)
+	if _screen.get("_body")["recipe"] != kept["recipe"]:
+		wrong.append("reopened as another body")
+
+
+func _expect_head(title: String, diet: int, head: int, wrong: Array[String]) -> void:
+	var now := [int(_screen.choices["diet"]), int(_screen.choices["head"])]
+	if now != [diet, head] or int(_screen.get("_body")["diet"]) != diet:
+		wrong.append("%s: diet and head %s, not %s" % [title, now, [diet, head]])
+
+
+## Flèche, croix, molette et bouton : un pas chacun.
+func _step_heads(wrong: Array[String]) -> void:
+	_screen.select_gesture(Trame.HEAD)
+	var wheel := InputEventMouseButton.new()
+	wheel.button_index = MOUSE_BUTTON_WHEEL_UP
+	wheel.pressed = true
+	var more: Button = _screen.get("_face").get("_more")[Trame.HEAD]
+	var ways := {
+		"arrow": func() -> void: await _tap_key(KEY_RIGHT),
+		"pad": func() -> void: await _tap_pad(JOY_BUTTON_DPAD_RIGHT),
+		"wheel": func() -> void: _screen._gui_input(wheel),
+		"button": func() -> void: more.pressed.emit(),
+	}
+	for way: String in ways:
+		var due := Rules.next_head(_screen.choices, 1)
+		await ways[way].call()
+		if int(_screen.choices["head"]) != due:
+			wrong.append("no step by the %s" % way)
+
+
+## Une tête qui porte moins : la bouche payée rétrécit, une place choisie se perd, et c'est dit.
+func _lesser_skull(wrong: Array[String]) -> void:
+	var narrow := _another(Narrow.new(), PackedByteArray())
+	var rules: Rules = narrow.get("_rules")
+	narrow.try_choices({"mouth_size": 160})
+	var dear := rules.price(narrow.choices)
+	narrow.select_gesture(Trame.HEAD)
+	narrow.call("_take_step", 1)
+	if int(narrow.choices["mouth_size"]) != 120 or rules.price(narrow.choices) >= dear:
+		wrong.append("a mouth this head cannot show is paid")
+	if narrow.get("_said") != Words.LOST["mouth_size"]:
+		wrong.append("smaller mouth: said « %s »" % narrow.get("_said"))
+	if narrow.get("_face").step_of(Trame.MOUTH, 1) != {"mouth_size": 120}:
+		wrong.append("« + » offers more than this head carries")
+	narrow.call("_take_step", 1)
+	if int(narrow.choices["mouth_size"]) != 120 or narrow.get("_said") != Words.HEAD:
+		wrong.append("the same loss is told twice")
+	narrow.call("_take_step", 1)
+	if int(narrow.choices["mouth_size"]) != 160 or rules.price(narrow.choices) != dear:
+		wrong.append("a wider head does not give the mouth back")
+	narrow.try_choices({"head": 0, "mouth_size": 100, "eye_pairs": 2})
+	for key: String in ["mouth", "eyes"]:
+		if not _take_place(narrow, key):
+			wrong.append("no place taken for the %s" % key)
+	var placed: Dictionary = narrow.choices
+	narrow.call("_take_step", 1)
+	for key: String in ["mouth", "eyes"]:
+		var due: String = Words.LOST["second_eyes" if key == "eyes" else key]
+		if not narrow.choices[key].is_empty() or not due in narrow.get("_said"):
+			wrong.append("the place of the %s is lost in silence" % key)
+	narrow.call("_take_step", 1)
+	narrow.call("_take_step", 1)
+	for key: String in ["mouth", "eyes"]:
+		if narrow.choices[key] != placed[key]:
+			wrong.append("a wider head does not give the %s back" % key)
+	# Régler la bouche sous une tête étroite, c'est accepter ce qu'elle montre.
+	narrow.call("_take_step", -1)
+	narrow.try_choices({"mouth_size": 110})
+	narrow.call("_take_step", 1)
+	var left: Array = [narrow.choices["mouth"], narrow.choices["eyes"]]
+	if int(narrow.choices["mouth_size"]) != 110 or left != [{}, {}]:
+		wrong.append("what the player accepted comes back: %s" % narrow.choices)
+	var kept: Array = []
+	narrow.composed.connect(func(choices: Dictionary) -> void: kept.append(choices))
+	(narrow.get("_keep") as Button).pressed.emit()
+	var heir: Dictionary = narrow.call("_compose", narrow.call("_fresh"))
+	if kept.size() != 1 or int(kept[0]["head"]) != 0 or kept[0]["recipe"] != heir["recipe"]:
+		wrong.append("the inherited body keeps a chosen head")
+	narrow.queue_free()
+	await _frames(2)
+
+
+## Un corps hérité sans crâne : trois onglets, et aucune tête ne passe.
+func _no_skull(wrong: Array[String]) -> void:
+	var plain := _another(Trame.new(), _cell_of(1))
+	if int(plain.get("_body")["head"]) != 0:
+		wrong.append("the slab has a skull now: this proof needs a body without one")
+	if _tab_shown(plain):
+		wrong.append("a tab without a skull")
+	plain.select_gesture(Trame.DIET + 1)
+	if plain.gesture != Trame.MOUTH:
+		wrong.append("without a skull, gesture %d follows the diet" % plain.gesture)
+	plain.try_choices({"head": 3})
+	if int(plain.choices["head"]) != 0:
+		wrong.append("a head without a skull")
+	plain.queue_free()
+	await _frames(2)
+
+
+func _tab_shown(screen: Trame) -> bool:
+	return (screen.get("_face").tabs[Trame.HEAD] as Button).visible
+
+
+## Un second écran, au temps du visage, avec l'étoffe la plus grande.
+func _another(screen: Trame, cell: PackedByteArray) -> Trame:
+	screen.intro = false
+	add_child(screen)
+	screen.open({"tier": 8, "reserves": 100, "surplus": true, "cell": cell}, "")
+	screen.go_to(Steps.FACE)
+	return screen
+
+
+## Prend la première place permise des lignes `key` (`mouth` ou `eyes`).
+func _take_place(screen: Trame, key: String) -> bool:
+	for line: Dictionary in screen.get("_lines"):
+		if not line[key]:
+			continue
+		for i in line["positions"].size():
+			var place := {}
+			for part: String in ["segment", "attach", "angle"]:
+				place[part] = line[part][i]
+			screen.try_choices({key: place})
+			if screen.choices[key] == place:
+				return true
+	return false
+
+
 ## Ce que le pont répond, pour le rapport.
 func _probe() -> void:
 	var bridge: RefCounted = ClassDB.instantiate("PropaguleBridge")
@@ -998,3 +1297,21 @@ func _overdue(begun: int, what: String) -> bool:
 	print("TRAME: FAIL, %s: waited %d s for %s; building, held, body: %s" % waited)
 	get_tree().quit(1)
 	return true
+
+
+## L'écran devant un corps de théâtre : les têtes de lièvre et de marmotte (1 et 2) n'y portent qu'une
+## bouche de 120 %, et aucune place choisie ; les autres, tout. Les vraies limites : `_bound_mouths`.
+class Narrow:
+	extends "res://editor/trame.gd"
+
+	func _compose(wanted: Dictionary) -> Dictionary:
+		var made := super(wanted)
+		if made.is_empty():
+			return made
+		if int(wanted["head"]) not in [1, 2]:
+			made["mouth_most"] = 160
+			return made
+		if not (wanted["mouth"].is_empty() and wanted["eyes"].is_empty()):
+			return {}
+		made["mouth_most"] = 120
+		return made

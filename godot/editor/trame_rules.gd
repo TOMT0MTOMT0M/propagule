@@ -38,6 +38,11 @@ const FRAME := {
 const DIM_SITES: Array[String] = ["chimneys", "brine", "sunken_marsh"]
 const PREY_SHARE := 25
 const EMBER_NIGHT := 115
+## Les têtes de chaque régime, par code : copie de `creature_core/src/head.rs` (`HeadType`, et `diet`
+## pour le partage). 0, hors table, est la tête héritée. `HEIR`, la roussette, n'y est pas : c'est
+## déjà la tête de la lignée, et un pas de la liste ne changerait rien.
+const HEADS := {1: [1, 2, 3, 4, 5, 6, 7, 8, 9], 2: [10, 11, 12, 13, 14, 15, 17]}
+const HEIR := 16
 
 ## Méthode -> vrai si le pont compte déjà le squelette et la chair : demandé une fois.
 static var _framed := {}
@@ -224,6 +229,7 @@ func fresh_choices() -> Dictionary:
 		"eyes": {},
 		"eyes_size": 100,
 		"eye_pairs": 1,
+		"head": 0,
 		"size": 0,
 		"legs": 0,
 		"brawn": 0,
@@ -233,14 +239,23 @@ func fresh_choices() -> Dictionary:
 
 
 ## Les choix tels que le pont les prend : la seule paire d'yeux d'un crâne (`skull`) est dans ses
-## orbites, sans place à elle, et leur taille tient dans ses bornes.
+## orbites, sans place à elle, et leur taille tient dans ses bornes. Une tête d'un autre régime, ou
+## sur un corps sans crâne, redevient l'héritée : le pont refuserait le corps.
 static func settled(choices: Dictionary, skull: bool) -> Dictionary:
 	var out := choices.duplicate(true)
 	if skull and int(out.get("eye_pairs", 1)) < 2:
 		out["eyes"] = {}
+	if not skull or int(out.get("head", 0)) not in HEADS.get(int(out.get("diet", 0)), []):
+		out["head"] = 0
 	var eyes := range_of("eyes_size")
 	out["eyes_size"] = clampi(int(out.get("eyes_size", 100)), eyes[0], eyes[1])
 	return out
+
+
+## La tête d'un pas plus loin (`way` : -1 ou 1), l'héritée comprise ; la liste fait le tour.
+static func next_head(choices: Dictionary, way: int) -> int:
+	var heads: Array = [0] + HEADS[int(choices["diet"])]
+	return heads[posmod(heads.find(int(choices["head"])) + way, heads.size())]
 
 
 ## Les choix du squelette et de la chair seuls, parmi `choices`.

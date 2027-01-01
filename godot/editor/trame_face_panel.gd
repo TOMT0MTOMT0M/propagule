@@ -1,23 +1,25 @@
 extends VBoxContainer
-## Le panneau des yeux et de la bouche, au troisième temps de la Trame : trois onglets (régime,
-## bouche, yeux) et leurs boutons. Il dit ce que le joueur veut ; l'écran décide et fait changer.
+## Le panneau du visage, au troisième temps de la Trame : quatre onglets (régime, tête, bouche, yeux)
+## et leurs boutons. Un corps hérité sans crâne n'a pas l'onglet « Tête ». Le panneau dit ce que le
+## joueur veut ; l'écran décide et fait changer.
 
 signal picked(gesture: int)
 signal wanted(choices: Dictionary)
 ## Survol ou focus d'un bouton : ce qu'il donnerait.
 signal aimed(choices: Dictionary)
-## « − » ou « + » sur la taille du geste en cours.
-signal sized(way: int)
+## « − » ou « + » sur la taille, « ‹ » ou « › » sur la tête du geste en cours.
+signal stepped(way: int)
 
 const Membrane := preload("res://ui/membrane.gd")
 const Chip := preload("res://editor/trame_chip.gd")
 const Cloth := preload("res://editor/trame_cloth.gd")
 const Rules := preload("res://editor/trame_rules.gd")
 const Words := preload("res://editor/trame_words.gd")
-const GESTURES := ["Régime", "Bouche", "Yeux"]
+const GESTURES := ["Régime", "Tête", "Bouche", "Yeux"]
 const DIET := 0
-const MOUTH := 1
-const EYES := 2
+const HEAD := 1
+const MOUTH := 2
+const EYES := 3
 ## Clé de la taille de chaque geste.
 const SIZES := {MOUTH: ["mouth_size"], EYES: ["eyes_size"]}
 
@@ -32,8 +34,11 @@ var _mouth_most := 0
 var _pages: Array[VBoxContainer] = []
 var _diets: Array[Button] = []
 var _pairs: Array[Button] = []
-var _size_words := {}
+## Par geste : ce qui s'écrit entre les deux boutons de pas.
+var _step_words := {}
 var _more := {}
+## Ce qu'une tête décide, sous son nom.
+var _widest: Label
 var _place_words := {}
 var _extra_words := {}
 var _backs := {}
@@ -46,6 +51,9 @@ func _init() -> void:
 	for i in GESTURES.size():
 		var tab := Chip.make(GESTURES[i], true)
 		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		# Quatre onglets de front dans la largeur de la carte.
+		Chip.tighten(tab, 6.0)
+		tab.add_theme_font_size_override("font_size", Words.SMALL_PX - 2)
 		tab.pressed.connect(func() -> void: picked.emit(i))
 		row.add_child(tab)
 		tabs.append(tab)
@@ -60,6 +68,9 @@ func _init() -> void:
 		_offers(button, func() -> Dictionary: return {"diet": diet})
 		_pages[DIET].add_child(button)
 		_diets.append(button)
+	_build_steps(HEAD, "‹", "›", 44.0)
+	_widest = Words.label("", &"Small")
+	_pages[HEAD].add_child(_widest)
 	_build_part(MOUTH, "mouth", "Reprendre la place héritée")
 	_build_part(EYES, "eyes", "Reprendre la place d'office")
 	for count: int in [1, 2]:
@@ -81,6 +92,13 @@ func show_gesture(gesture: int) -> void:
 ## Le bouton que la manette et le clavier trouvent en arrivant sur ce geste.
 func first_of(gesture: int) -> Button:
 	return _diets[int(_choices["diet"]) - 1] if gesture == DIET else tabs[gesture]
+
+
+## Le choix d'un pas de plus ou de moins : la tête voisine, ou une taille.
+func step_of(gesture: int, way: int) -> Dictionary:
+	if gesture == HEAD:
+		return {"head": Rules.next_head(_choices, way)}
+	return {SIZES[gesture][0]: sized_to(gesture, way)}
 
 
 ## La dizaine voisine, dans les bornes : une bouche part de celle que le corps montre, et 100 %
@@ -120,6 +138,9 @@ func show_choices(
 	_choices = choices
 	_skull = skull
 	_mouth_most = mouth_most
+	tabs[HEAD].visible = skull
+	_step_words[HEAD].text = Words.HEADS[int(choices["head"])]
+	_widest.text = Words.WIDEST % mouth_most
 	var leaning: int = rules.leanings()["diet"]
 	var names := ["Brouteur", "Mêle-tout"]
 	for i in 2:
@@ -138,7 +159,7 @@ func show_choices(
 		var cost := rules.price(choices) - rules.price(_with(key, 100))
 		var shown: int = choices[key] if which == EYES else mini(choices[key], mouth_most)
 		var words := "Taille %d %%" % shown
-		_size_words[which].text = words + (" · étoffe %d" % cost if cost > 0 else "")
+		_step_words[which].text = words + (" · étoffe %d" % cost if cost > 0 else "")
 	_place_words[MOUTH].text = (
 		"Place : héritée" if choices["mouth"].is_empty() else "Place : choisie"
 	)
@@ -197,27 +218,31 @@ func _build_part(which: int, key: String, back_words: String) -> void:
 	_offers(back, func() -> Dictionary: return {key: {}})
 	page.add_child(back)
 	_backs[which] = back
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	var less := Chip.make("−", false)
-	var words := Words.label("", &"Value")
-	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	words.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var more := Chip.make("+", false)
-	for pair: Array in [[less, -1], [more, 1]]:
-		var button: Button = pair[0]
-		button.custom_minimum_size.x = 76.0
-		button.pressed.connect(func() -> void: sized.emit(pair[1]))
-		var size_key: String = SIZES[which][0]
-		_foresees(button, func() -> Dictionary: return {size_key: sized_to(which, pair[1])})
-	row.add_child(less)
-	row.add_child(words)
-	row.add_child(more)
-	_more[which] = more
-	page.add_child(row)
-	_size_words[which] = words
+	_build_steps(which, "−", "+", 76.0)
 	var extra := Words.label("", &"Small")
 	extra.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	extra.custom_minimum_size.x = 430.0
 	page.add_child(extra)
 	_extra_words[which] = extra
+
+
+## Deux boutons qui font un pas, et entre eux ce qui est choisi.
+func _build_steps(which: int, back: String, on: String, wide: float) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	var less := Chip.make(back, false)
+	var words := Words.label("", &"Value")
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	words.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var more := Chip.make(on, false)
+	for pair: Array in [[less, -1], [more, 1]]:
+		var button: Button = pair[0]
+		button.custom_minimum_size.x = wide
+		button.pressed.connect(func() -> void: stepped.emit(pair[1]))
+		_foresees(button, func() -> Dictionary: return step_of(which, pair[1]))
+	row.add_child(less)
+	row.add_child(words)
+	row.add_child(more)
+	_more[which] = more
+	_pages[which].add_child(row)
+	_step_words[which] = words
