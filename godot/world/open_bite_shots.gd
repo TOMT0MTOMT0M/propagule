@@ -233,14 +233,17 @@ func _eats(world: Node3D, id: int) -> void:
 	var life: Node3D = world._life
 	var dead: Node3D = herds.lying_body(id)
 	var ready := func() -> bool: return life.offered() == 1
+	# Elle vient de se poser, et aucune image du jeu n'a passé depuis : il faut la laisser passer.
+	await _play_on(world, 0.5)
+	print("BITE SHOTS: « Manger » offered where it was killed: %s" % ready.call())
 	if not ready.call():
-		await _reach(world, dead, ready)
+		await _reach(world, dead, ready, true)
 	if not _able_to("a mouthful", ready.call(), "« Manger » is never offered"):
 		return
 	_check("the view has kept the dead one", world._camera.bite_view._out > 0.5)
 	await _shot("4-invite-manger")
 	var hunger: float = life.now["hunger"]
-	world.player.fed.connect(func(step: StringName, _at: Vector3) -> void: print("BITE SHOTS:   ", step))
+	world.player.fed.connect(_say_step.bind(world.player))
 	_down("creature_act")
 	_follow_meal(world)
 	var view: RefCounted = world._camera.bite_view
@@ -277,9 +280,20 @@ func _eats(world: Node3D, id: int) -> void:
 	await _play_on(world, 2.0)
 	_check("the camera has left the jaws", view._in <= 0.0)
 	await _shot("7-revenue")
+	await _steps_aside(world)
 	_stand_back(world, dead)
 	await _play_on(world, 1.0)
 	await _around(world, dead)
+
+
+## Un pas de côté, plus long que ce que la vue met à croire une bête partie.
+func _steps_aside(world: Node3D) -> void:
+	var view: RefCounted = world._camera.bite_view
+	_down("swim_left")
+	await _play_on(world, 0.25)
+	_let_go()
+	await _play_on(world, 1.2)
+	_check("and keeps it after a step aside", view._out > 0.5)
 
 
 ## Les morceaux partis de cette carcasse ; des dents marquées n'en sont pas.
@@ -303,9 +317,26 @@ func _stand_back(world: Node3D, dead: Node3D) -> void:
 	world._camera.snap()
 
 
+## Un raté dit de combien, en hauteurs de hanche, et où est la bouche par rapport à la place visée.
+func _say_step(step: StringName, at: Vector3, player: Node3D) -> void:
+	var line := "BITE SHOTS:   %s" % step
+	if step == &"miss" and player._feeding != null:
+		var hip: float = player.plan.hip_height
+		var mouth: Vector3 = player.rig.mouth_at
+		var off := (at - mouth) * Basis(Vector3.UP, player.motor.heading) / hip
+		var by: float = player._feeding.lost_by / hip
+		line += ": %s by %.3f hip (%.2f m), target from the mouth: " % [player._feeding.lost_at, by, hip]
+		line += "%.3f aside, %.3f up, %.3f ahead" % [off.x, off.y, off.z]
+	print(line)
+
+
 ## Une ligne par seconde de repas : où en sont la tête, la règle et le ventre.
 func _follow_meal(world: Node3D) -> void:
 	while _held.has("creature_act") and is_instance_valid(world):
+		if not Input.is_action_pressed("creature_act"):
+			# Une autre fenêtre a pris le focus : Godot relâche tout, et le repas s'arrêtait là.
+			print("BITE SHOTS:   the key was lost to another window, held again")
+			_send("creature_act", true)
 		var flesh: RefCounted = world._life._flesh
 		var meal: RefCounted = flesh._meal
 		var now: Dictionary = world._life.now
@@ -326,7 +357,33 @@ func _follow_meal(world: Node3D) -> void:
 				]
 			)
 		)
+		_say_steps(world)
 		await _play_on(world, 1.0)
+
+
+## Le corps cherche sa place : ce qui lui reste, le pas qu'il tente, et ce qui le retient.
+func _say_steps(world: Node3D) -> void:
+	var player: Node3D = world.player
+	if player._feeding == null or not player._feeding.placing():
+		return
+	var bodies: RefCounted = world._herds._bodies
+	var hip: float = player.plan.hip_height
+	var left: Vector2 = (player._feed_place - player.motor.position) / hip
+	var frame: RefCounted = bodies._frame_of(player)
+	print(
+		(
+			"BITE SHOTS:     left %.3f hip, flow %.3f m/s, asks to be led %s, held back %.2f, deep %.3f m, crossing %d, front %.2f hip"
+			% [
+				left.length(),
+				player._feed_flow.length(),
+				player._feed_left != Vector2.ZERO,
+				bodies.against.length(),
+				bodies.depth,
+				bodies.crossing,
+				frame.front / hip,
+			]
+		)
+	)
 
 
 func _gripped(herds: Node3D) -> bool:
@@ -342,12 +399,17 @@ func _pull_of(herds: Node3D) -> float:
 	return -1.0
 
 
-## Marche vers ce corps jusqu'à ce que ce soit bon.
-func _reach(world: Node3D, body: Node3D, done: Callable) -> bool:
+## Marche vers ce corps jusqu'à ce que ce soit bon. `by_hand` : la vue tourne comme sous la main ;
+## sinon elle repart de derrière le joueur à chaque image (`shore_camera.gd`, `face`).
+func _reach(world: Node3D, body: Node3D, done: Callable, by_hand := false) -> bool:
 	var since: float = world._time
 	_down("swim_up")
 	while not done.call() and world._time - since < 15.0:
-		_aim(world, body)
+		if by_hand:
+			var to: Vector2 = body.motor.position - world.player.motor.position
+			world._camera.yaw = atan2(to.x, to.y) + PI
+		else:
+			_aim(world, body)
 		await process_frame
 	_let_go()
 	if not done.call():

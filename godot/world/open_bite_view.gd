@@ -50,11 +50,13 @@ const GRASPED := 0.04
 const FORGOTTEN := 0.05
 const GIVEN := 0.6
 
-## Devant une proie, ou la morte qu'on peut manger : l'œil un peu de côté (radians), et d'assez
-## haut pour qu'elle dépasse devant la tête du joueur (pente vers le sol, radians : de, à). La main
-## penche la vue en plus, comme d'habitude.
-const SIDE := 0.2
-const OVER := Vector2(0.45, 0.85)
+## Devant une proie, ou la morte qu'on peut manger : de combien l'œil se met de côté, et sa pente
+## vers le sol (radians : de, à). Un corps bas laisse voir la bête par-dessus son dos : l'œil reste
+## presque derrière. Un corps haut la cache : plutôt que de plonger sur son dos, l'œil passe de
+## trois quarts, tout à fait quand il faudrait plonger de `HIDES`. La main penche la vue en plus.
+const SIDE := Vector2(0.2, 0.75)
+const OVER := Vector2(0.45, 0.52)
+const HIDES := 1.0
 const LEAST_OVER := 0.05
 const MOST_OVER := 1.3
 ## Les deux corps entiers tiennent dans cette part de la demi-image (largeur, hauteur). L'œil ne
@@ -133,9 +135,10 @@ var _since := INF
 var _out := 0.0
 var _own := false
 var _beast: Bulk
-## Son cadre : le côté de l'œil, le milieu des deux corps compté du joueur, le recul, la pente ; et
-## ce que troncs et talus en changent.
+## Son cadre : le côté de l'œil (1, à droite ; -1) et son écart, le milieu des deux corps compté du
+## joueur, le recul, la pente ; et ce que troncs et talus en changent.
 var _side := 0.0
+var _aside := 0.2
 var _middle := Vector3.ZERO
 var _arm := 1.0
 var _over := 0.5
@@ -393,8 +396,8 @@ func _at_table(
 # --- Devant une proie ---
 
 
-## Les deux corps entiers, par-dessus le dos du joueur, le regard entre eux. Le cap des commandes
-## reste `eye.yaw` : seule l'image penche et se décale.
+## Les deux corps entiers, de trois quarts arrière, le regard entre eux. Le cap des commandes reste
+## `eye.yaw` : seule l'image penche et se décale.
 func _shoulder(
 	eye: RefCounted, player: Creature, view: Transform3D, delta: float
 ) -> Transform3D:
@@ -409,7 +412,7 @@ func _shoulder(
 		_frame_both(eye, player, body, fresh, delta)
 	var nod: float = eye.PITCH_REST - eye.pitch
 	var rise := clampf(_over + nod, LEAST_OVER, MOST_OVER)
-	var course := yaw + _side * SIDE
+	var course := yaw + _side * _aside
 	var out := Vector3(sin(course) * cos(rise), sin(rise), cos(course) * cos(rise))
 	var anchor: Vector3 = eye._anchor
 	var focus := anchor + _middle
@@ -432,7 +435,7 @@ func _shoulder(
 	return Transform3D(Basis.looking_at(way), view.origin.lerp(spot, part))
 
 
-## Le milieu, la pente et le recul qui montrent les deux corps, des pattes au dos.
+## Le milieu, la pente, le côté et le recul qui montrent les deux corps, des pattes au dos.
 func _frame_both(
 	eye: RefCounted, player: Creature, body: Vector3, fresh: bool, delta: float
 ) -> void:
@@ -444,9 +447,12 @@ func _frame_both(
 	if fresh:
 		# Du côté où est la bête : elle s'écarte d'autant plus de lui à l'image.
 		_side = 1.0 if Vector3(cos(yaw), 0.0, -sin(yaw)).dot(between) >= 0.0 else -1.0
-	# La ligne qui passe sur sa tête tombe au milieu de la bête.
+	# De derrière, la ligne qui passe sur sa tête et tombe au milieu de la bête : ce qu'elle a de
+	# trop raide, l'œil le prend de côté.
 	var drop := mine.top - (_beast.front.y + _beast.top) * 0.5
-	var over := clampf(atan2(drop, maxf(between.dot(far), 0.3 * hip)), OVER.x, OVER.y)
+	var steep := atan2(drop, maxf(between.dot(far), 0.3 * hip))
+	var over := clampf(steep, OVER.x, OVER.y)
+	var aside := lerpf(SIDE.x, SIDE.y, smoothstep(OVER.x, HIDES, steep))
 	var long := mine.nose.distance_to(mine.tail) * BIGGEST
 	var points := PackedVector3Array()
 	for bulk: Bulk in [mine, _beast]:
@@ -459,7 +465,7 @@ func _frame_both(
 	for point in points:
 		box = box.expand(point)
 	var middle := box.get_center()
-	var course := yaw + _side * SIDE
+	var course := yaw + _side * aside
 	var out := Vector3(sin(course) * cos(over), sin(over), cos(course) * cos(over))
 	var look := Basis.looking_at(-out).inverse()
 	var fov: float = eye._fov
@@ -477,6 +483,7 @@ func _frame_both(
 	var follow := 1.0 if fresh else _ease(KEEPS, delta)
 	_middle = _middle.lerp(middle - body, follow)
 	_over = lerpf(_over, over, follow)
+	_aside = lerpf(_aside, aside, follow)
 	_arm = lerpf(_arm, arm, follow)
 
 
