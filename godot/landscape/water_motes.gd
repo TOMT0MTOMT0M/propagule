@@ -108,14 +108,27 @@ void fragment() {
 }
 """
 
+## Pendant le passage de la surface, c'est `dive_veil.gd` qui voile, d'après la profondeur de chaque pixel : un grain
+## qui n'écrit pas la sienne prenait le voile du fond, et disparaissait. Il l'écrit donc, et son bord mou devient un
+## semis de points pleins, que la reconstruction de l'image lisse.
+const SOFT_EDGE := "ALPHA = 0.9 * shown * pow(max(1.0 - edge * edge, 0.0), 0.6 + 1.4 * soft);"
+const SOWN_EDGE := """float kept = 0.9 * shown * pow(max(1.0 - edge * edge, 0.0), 0.6 + 1.4 * soft);
+	if (kept < 0.02 + 0.9 * fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))))) {
+		discard;
+	}
+	ALPHA = 1.0;"""
+
 var _matter := ShaderMaterial.new()
+var _plain := Shader.new()
+## La variante qui écrit sa profondeur ; `under_water.gd` la prépare au chargement.
+var sown := Shader.new()
 var _eye := Vector3.ZERO
 
 
 func _init() -> void:
-	var shader := Shader.new()
-	shader.code = CODE
-	_matter.shader = shader
+	_plain.code = CODE
+	sown.code = CODE.replace("depth_draw_never", "depth_draw_always").replace(SOFT_EDGE, SOWN_EDGE)
+	_matter.shader = _plain
 	# Après la nappe vue d'en dessous, qui sinon les recouvrirait.
 	_matter.render_priority = 1
 	material_override = _matter
@@ -132,6 +145,13 @@ func _init() -> void:
 	# Le shader les pose autour de l'œil : où que soit ce nœud, on les voit.
 	custom_aabb = AABB(Vector3.ONE * -1e5, Vector3.ONE * 2e5)
 	visible = false
+
+
+## Vrai : l'œil passe la surface, et le voile vient de `dive_veil.gd`.
+func sow(split: bool) -> void:
+	var wanted := sown if split else _plain
+	if _matter.shader != wanted:
+		_matter.shader = wanted
 
 
 ## Une image sous l'eau. `water` : la couleur de l'eau, lumière comprise (linéaire) ; `low` : réglage « bas ».

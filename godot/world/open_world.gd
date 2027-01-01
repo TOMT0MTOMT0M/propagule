@@ -54,6 +54,7 @@ const RibbonLake := preload("res://world/ribbon_lake.gd")
 const OpenTrunks := preload("res://world/open_trunks.gd")
 const RibbonTrunk := preload("res://world/ribbon_trunk.gd")
 const UnderWater := preload("res://landscape/under_water.gd")
+const OpenDive := preload("res://world/open_dive.gd")
 
 const SAVE := "user://partie-monde.sav"
 ## 4 : le monde et les vies sont à part (`open_save.gd`).
@@ -145,6 +146,8 @@ var _lakes: OpenLakes
 var _stir: WaterStir
 ## L'eau devant l'œil, quand il est dessous (`docs/systemes/sous-l-eau.md`).
 var _under := UnderWater.new()
+## La vue aux yeux de la créature, et le passage de la surface.
+var _dive := OpenDive.new()
 ## Ce qui arrête le corps et l'œil ; nul devant un pilote qui veut un terrain nu.
 var _trunks: OpenTrunks
 var _den := Den.new()
@@ -398,6 +401,11 @@ func _wake(saved: Dictionary) -> void:
 	add_child(_under)
 	_enter("the shaders under water", STAGE_PATIENCE)
 	await _under.warm()
+	_dive.setup(self)
+	add_child(_dive)
+	_camera.dive = _dive
+	_enter("the shader of the dive", STAGE_PATIENCE)
+	await _dive.warm()
 	_enter("the shaders of the water", STAGE_PATIENCE)
 	await _warm_waters()
 	if options.get("rain", "") != "off":
@@ -567,6 +575,7 @@ func _tread() -> void:
 func travel(at: Vector2, heading: float) -> void:
 	is_open = false
 	_shut_for = 0.0
+	_dive.reset()
 	_under.clear()
 	_sound.quiet()
 	if _stir != null:
@@ -593,6 +602,7 @@ func travel(at: Vector2, heading: float) -> void:
 
 ## Debug : met à la place du joueur un corps déjà bâti (`is_grown`).
 func swap_body(fresh: Creature) -> void:
+	_dive.reset()
 	var at := player.motor.position
 	var heading := player.motor.heading
 	var old := player
@@ -700,6 +710,8 @@ func _exit_tree() -> void:
 		_sea.free()
 	if not _under.is_inside_tree():
 		_under.free()
+	if not _dive.is_inside_tree():
+		_dive.free()
 	if not player.is_inside_tree():
 		player.free()
 	if _herds.get_parent() == null:
@@ -716,6 +728,7 @@ func _process(delta: float) -> void:
 	_time += step
 	_recentre()
 	if _debug != null and _debug.tools.flying():
+		_dive.reset()
 		_debug.tools.fly(step)
 		if land.woods != null and land.woods.understory != null:
 			land.woods.understory.clear_view(null, step)
@@ -754,7 +767,9 @@ func _process(delta: float) -> void:
 	if land.woods != null:
 		land.woods.follow(land.walker.camera.global_position)
 		if land.woods.understory != null:
-			land.woods.understory.clear_view(player, step)
+			# Aux yeux, aucun corps devant la vue : rien à écarter.
+			var seen: Creature = null if _dive.hidden else player
+			land.woods.understory.clear_view(seen, step)
 	_herds.night = _light.night
 	_herds.follow(step)
 	_life.dine(step)
@@ -993,11 +1008,12 @@ func _wade() -> void:
 func _look_under(delta: float) -> void:
 	var camera: Camera3D = land.walker.camera
 	_under.follow(camera, player.global_position, delta, _light.night)
+	_dive.paint(_light.night)
 	if not _under.under:
 		return
 	var balls := PackedVector4Array([Vector4.ZERO])
 	var panels := PackedVector3Array([Vector3.ZERO])
-	if player.visible and not player.rig.pose.is_empty():
+	if player.visible and not _dive.hidden and not player.rig.pose.is_empty():
 		balls.clear()
 		panels.clear()
 		_lakes._stand_panel(player, camera.global_position, balls, panels)
