@@ -3,9 +3,12 @@ extends Node
 ## et rester aux yeux de la créature tant qu'elle est sous l'eau. Page : `docs/systemes/sous-l-eau.md`.
 ##
 ## Une entrée : A, l'œil passe au-dessus du dos jusqu'aux yeux ; B, la ligne d'eau monte à l'écran ; C, l'œil
-## rejoint la tête. Une sortie : D, la ligne descend ; E, un film d'eau coule ; F, l'œil recule. Ce ne sont pas des
+## rejoint la tête. Une sortie : D, la ligne descend ; E, l'eau coule sur l'œil ; F, l'œil recule. Ce ne sont pas des
 ## scènes jouées : trois avancées de 0 à 1 (`_near`, `_cross`, `_sit`), que l'on remonte ou redescend de là où l'on
 ## est. La main garde le regard et la direction d'un bout à l'autre.
+##
+## La vue est celle d'un œil nu, pas d'une caméra : flou dès que l'eau le touche, il s'y fait ; ressorti, l'eau coule
+## sur la cornée, la netteté revient, l'iris se ferme, le bord sèche le dernier.
 ##
 ## Ce nœud ne garde aucune place du monde d'une image à l'autre, hors le niveau de l'eau : le recentrage ne le
 ## connaît pas.
@@ -24,7 +27,7 @@ const CROSS := 0.70
 const SETTLE := 0.45
 const LEAVE := 0.50
 const LEAP := 0.25
-const FILM_HOLD := 0.30
+const HOLD := 0.30
 const RETREAT := 0.70
 ## En sortant, l'œil lâche la tête pour la surface en ce temps-là (s).
 const UNSETTLE := 0.15
@@ -32,11 +35,25 @@ const UNSETTLE := 0.15
 const HASTE := 2.2
 const FALL := 4.0
 const SUNK := 1.5
-## Le film finit de couler, puis s'efface ; vie des gouttes et des bulles (s).
-const FILM_RUN := 0.45
-const FILM_FADE := 0.15
-const DROPS := 2.5
-const BUBBLES := 1.6
+## Flou de l'œil nu, rayon en part de la hauteur d'écran : l'eau sur la cornée, puis l'air à travers l'eau qui reste.
+## Bien moins que le vrai, qui ne laisserait rien voir ; et le temps que la netteté met à revenir (s).
+const HAZE_WET := 0.008
+const HAZE_DRY := 0.010
+const FOCUS_WET := 0.40
+const FOCUS_DRY := 0.45
+## La couche d'eau : ce qu'elle dévie, ce qu'il en reste au bord de l'œil, le temps qu'elle s'amincisse, puis que le
+## bord sèche (s).
+const FILM := 0.008
+const FILM_EDGE := 0.005
+const FILM_THIN := 0.45
+const DRY_FROM := 0.5
+const DRY := 1.8
+## L'éblouissement : sa force de jour, l'attente avant que l'iris bouge, puis le temps qu'il se ferme (s).
+const GLARE := 0.28
+const IRIS_WAIT := 0.20
+const IRIS := 0.35
+## Ce qui reste avec « Réduire les secousses » : du flou, de l'eau qui dévie, de l'éblouissement.
+const CALM := Vector3(0.5, 0.35, 0.3)
 ## Rayon de la vitre (m), et au moins tant de plans proches.
 const GLASS_LEAST := 0.20
 const GLASS_MOST := 0.60
@@ -84,13 +101,15 @@ var _zoom := 0.0
 var _inside := false
 var _leapt := false
 var _haste := 1.0
-## La vitre a été mouillée : elle aura son film et ses gouttes. Les bulles de cette entrée sont parties.
+## L'œil a été mouillé : en sortant, l'eau coulera dessus. Le flou de cette entrée est parti.
 var _soaked := false
-var _bubbled := false
-## Secondes depuis chaque début ; négatif : rien.
-var _film := -1.0
-var _drop := -1.0
-var _bubble := -1.0
+var _plunged := false
+## Secondes depuis que l'œil est passé dans l'eau, puis dans l'air ; négatif : rien.
+var _plunge := -1.0
+var _air := -1.0
+## Chemin coulé par la couche d'eau (hauteurs d'écran), et part de nuit de la dernière image.
+var _fall := 0.0
+var _night := 0.0
 var _chop := 1.0
 var _phase := 0.0
 ## Niveau de l'eau où l'on plonge (m), et la tête par rapport au corps, lissée.
@@ -207,6 +226,7 @@ func follow(delta: float, player: Creature, camera: Camera3D, yaw: float, pitch:
 func paint(night: float) -> void:
 	if _world == null:
 		return
+	_night = night
 	var split := _under.split
 	if _veil != null:
 		_veil.enabled = split
@@ -250,10 +270,9 @@ func reset() -> void:
 	_zoom = 0.0
 	_leapt = false
 	_soaked = false
-	_bubbled = false
-	_film = -1.0
-	_drop = -1.0
-	_bubble = -1.0
+	_plunged = false
+	_plunge = -1.0
+	_air = -1.0
 	at_eyes = false
 	wet = 0.0
 	_show_body()
@@ -272,7 +291,7 @@ func _process(_delta: float) -> void:
 
 ## Quelque chose reste à montrer ou à rendre.
 func _is_busy() -> bool:
-	return _near > 0.0 or _film >= 0.0 or _drop >= 0.0 or _bubble >= 0.0 or _layer.visible
+	return _near > 0.0 or _plunge >= 0.0 or _air >= 0.0 or _layer.visible
 
 
 ## Assez d'eau sous la surface pour y tenir la vitre ; sinon, on reste derrière le corps.
@@ -286,14 +305,12 @@ func _begin(eye: float, fall: float, head: float) -> void:
 	var drowned := eye < _level - 0.02
 	_cross = 1.0 if drowned else 0.0
 	_sit = _cross
-	_bubbled = drowned
 	_haste = HASTE if fall < -FALL or _level - head > SUNK else 1.0
 
 
 func _advance(delta: float, inside: bool) -> void:
 	if inside:
 		_leapt = false
-		_film = -1.0
 		if _near < 1.0:
 			_near = minf(_near + delta * _haste / APPROACH, 1.0)
 		elif _cross < 1.0:
@@ -310,36 +327,36 @@ func _advance(delta: float, inside: bool) -> void:
 		_cross = 0.0
 		_soaked = false
 	elif _cross > 0.0:
-		_cross = maxf(_cross - delta / (LEAP if _leapt else LEAVE), 0.0)
-		if _cross <= 0.0 and _soaked:
+		if _soaked:
 			_soaked = false
-			_film = 0.0
-			_drop = 0.0
-			_glass.set_shader_parameter("drop_seed", randf() * 50.0)
-	elif _near > 0.0 and (_leapt or _film < 0.0 or _film >= FILM_HOLD):
+			_air = 0.0
+			_fall = 0.0
+			_glass.set_shader_parameter("film_seed", randf() * 50.0)
+		_cross = maxf(_cross - delta / (LEAP if _leapt else LEAVE), 0.0)
+	# L'œil perce au milieu de D : le temps de l'air part de là.
+	elif _near > 0.0 and (_leapt or _air < 0.0 or _air >= LEAVE * 0.5 + HOLD):
 		_near = maxf(_near - delta / RETREAT, 0.0)
 	if _cross <= 0.0:
-		_bubbled = false
+		_plunged = false
 
 
 func _age(delta: float, inside: bool) -> void:
 	_chop += delta
 	_phase = fmod(_phase + delta * 4.0, TAU * 10.0)
-	if inside and not _bubbled and _cross > 0.2:
-		_bubbled = true
-		_bubble = 0.0
-	elif _bubble >= 0.0:
-		_bubble += delta
-		if _bubble > BUBBLES:
-			_bubble = -1.0
-	if _film >= 0.0:
-		_film += delta
-		if _film > FILM_RUN + FILM_FADE:
-			_film = -1.0
-	if _drop >= 0.0:
-		_drop += delta
-		if _drop > DROPS:
-			_drop = -1.0
+	if inside and not _plunged and _cross > 0.5:
+		_plunged = true
+		_plunge = 0.0
+	elif _plunge >= 0.0:
+		_plunge += delta
+		if _plunge > FOCUS_WET * 2.6:
+			_plunge = -1.0
+	if _air >= 0.0:
+		# Elle coule vite, puis de moins en moins : elle s'amincit.
+		_fall += delta * lerpf(0.15, 1.1, exp(-_air / FILM_THIN))
+		if inside or _cross <= 0.5:
+			_air += delta
+		if _air > DRY:
+			_air = -1.0
 
 
 # --- L'œil ---
@@ -419,16 +436,27 @@ func _shape_glass(camera: Camera3D, radius: float, calm: bool) -> void:
 	_under.split_level = _level
 	_under.set_glass(_shape, _phase)
 
+	var soft: float = CALM.x if calm else 1.0
+	# Sous l'eau : plein flou tant que l'eau monte sur l'œil, puis il s'y fait.
+	var haze_wet := 0.0
+	if _plunge >= 0.0:
+		haze_wet = HAZE_WET * soft * _fading(_plunge, FOCUS_WET)
+	elif _inside and not _plunged and _cross > 0.0:
+		haze_wet = HAZE_WET * soft
+	# Dans l'air : flou, eau qui coule et clarté, chacun à son pas.
+	var haze_dry := 0.0
 	var film := 0.0
-	if _film >= 0.0:
-		film = 1.0 - smoothstep(FILM_RUN, FILM_RUN + FILM_FADE, _film)
-	elif _soaked and not _inside:
-		film = smoothstep(0.0, 0.3, 1.0 - _cross)
-	var drops := clampf(_drop / 0.12, 0.0, 1.0) if _drop >= 0.0 else 0.0
-	var bubbles := pow(1.0 - _bubble / BUBBLES, 1.5) if _bubble >= 0.0 and _bubble < BUBBLES else 0.0
+	var edge := 0.0
+	var glare := 0.0
+	if _air >= 0.0:
+		var bent: float = CALM.y if calm else 1.0
+		haze_dry = HAZE_DRY * soft * _fading(_air, FOCUS_DRY)
+		film = FILM * bent * _fading(_air, FILM_THIN)
+		edge = FILM_EDGE * bent * (1.0 - smoothstep(DRY_FROM, DRY, _air))
+		glare = GLARE * (CALM.z if calm else 1.0) * (1.0 - _night) * exp(-maxf(_air - IRIS_WAIT, 0.0) / IRIS)
 	# Le côté mouillé paraît plus gros le temps du passage, puis le champ resserré prend le relais.
 	var bigger := clampf(_cross * 6.0, 0.0, 1.0) * (1.0 - _sit) if _near >= 1.0 else 0.0
-	_layer.visible = crossing or film > 0.0 or drops > 0.0 or bubbles > 0.0 or bigger > 0.0
+	_layer.visible = crossing or haze_wet > 0.0 or _air >= 0.0 or bigger > 0.0
 	if not _layer.visible:
 		return
 	_glass.set_shader_parameter("tilt", Vector3(view.x.y, view.y.y, view.z.y))
@@ -437,12 +465,17 @@ func _shape_glass(camera: Camera3D, radius: float, calm: bool) -> void:
 	_glass.set_shader_parameter("phase", _phase)
 	_glass.set_shader_parameter("line_share", 1.0 if crossing else 0.0)
 	_glass.set_shader_parameter("swell_share", bigger)
-	_glass.set_shader_parameter("bubble_age", maxf(_bubble, 0.0))
-	_glass.set_shader_parameter("bubble_share", bubbles)
-	_glass.set_shader_parameter("film_run", clampf(_film / FILM_RUN, 0.0, 1.0))
-	_glass.set_shader_parameter("film_share", film)
-	_glass.set_shader_parameter("drop_age", maxf(_drop, 0.0))
-	_glass.set_shader_parameter("drop_share", drops)
+	_glass.set_shader_parameter("haze_wet", haze_wet)
+	_glass.set_shader_parameter("haze_dry", haze_dry)
+	_glass.set_shader_parameter("film_bend", film)
+	_glass.set_shader_parameter("film_rest", edge)
+	_glass.set_shader_parameter("film_fall", _fall)
+	_glass.set_shader_parameter("glare", glare)
+
+
+## Ce qu'il reste à `since` secondes : d'abord presque tout, puis plus rien, sans à-coup.
+func _fading(since: float, span: float) -> float:
+	return exp(-(since / span) * (since / span))
 
 
 ## Hauteur sur l'eau du point le plus bas puis du plus haut de la vitre à l'écran, et part mouillée de l'image.

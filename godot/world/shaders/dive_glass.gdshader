@@ -1,6 +1,8 @@
 shader_type canvas_item;
-// Ce que l'eau fait sur la vitre bombée devant l'œil, quand il passe la surface : le ménisque le long de la ligne
-// d'eau, l'image plus grosse du côté mouillé, les bulles de l'entrée, le film et les gouttes de la sortie.
+// Ce que l'eau fait à un œil nu qui passe la surface. Dessous, la cornée ne fait presque plus le point : flou, puis
+// l'œil s'y fait. En sortant, une couche d'eau coule sur la cornée et dévie l'image, la netteté revient, l'iris se
+// ferme ; l'eau qui reste au bord, côté cils, sèche la dernière. Aucun motif n'est posé sur l'image : on la lit
+// ailleurs, et plus ou moins nette. Seul le bord de l'eau (le ménisque) a sa propre couleur.
 // Après la courbe de tons : des couleurs d'écran, pas de lumière. Réglé par `open_dive.gd`, jamais par `TIME` :
 // en pause, rien ne coule. Page : `docs/systemes/sous-l-eau.md`.
 
@@ -17,18 +19,19 @@ uniform float swell_share = 0.0;
 // Couleurs d'écran : l'eau dans le ménisque, et le filet de ciel sur son bord.
 uniform vec3 body_tint = vec3(0.10, 0.20, 0.18);
 uniform vec3 rim_light = vec3(0.85, 0.95, 1.0);
-// Secondes depuis l'entrée, et part des bulles.
-uniform float bubble_age = 0.0;
-uniform float bubble_share = 0.0;
-// Le film : 0, tout l'écran en est couvert ; 1, il a fini de couler. Puis sa part.
-uniform float film_run = 0.0;
-uniform float film_share = 0.0;
-// Secondes depuis la sortie, part des gouttes, et leur tirage.
-uniform float drop_age = 0.0;
-uniform float drop_share = 0.0;
-uniform float drop_seed = 0.0;
+// Rayon du flou, en part de la hauteur d'écran : côté mouillé, côté sec.
+uniform float haze_wet = 0.0;
+uniform float haze_dry = 0.0;
+// La couche d'eau sur la cornée : ce qu'elle dévie sur toute l'image, ce qu'il en reste au bord, le chemin qu'elle
+// a coulé (hauteurs d'écran) et son tirage.
+uniform float film_bend = 0.0;
+uniform float film_rest = 0.0;
+uniform float film_fall = 0.0;
+uniform float film_seed = 0.0;
+// L'éblouissement, le temps que l'iris se ferme.
+uniform float glare = 0.0;
 
-const int DROPS = 12;
+const int TAPS = 16;
 const float MAGNIFIED = 1.07; // l'eau derrière une vitre plate grossit d'un tiers ; ici, à peine
 
 float dice(vec2 at) {
@@ -47,21 +50,38 @@ float dry_height(vec2 uv) {
 	return glass.x + glass.y * dot(ray, tilt) - glass_wave(ray.x);
 }
 
-// Une nappe de bulles : rend le décalage de l'image (xy), ce qu'on éclaire (z) et la part couverte (w).
-vec4 bubble_layer(vec2 at, float cells, float pace, float salt) {
-	vec2 spot = at * cells;
-	spot.x += 0.25 * sin(bubble_age * 5.0 + at.y * 6.0 + salt);
-	spot.y += bubble_age * pace * cells;
-	vec2 cell = floor(spot);
-	float drawn = dice(cell + salt);
-	vec2 middle = 0.5 + 0.3 * (vec2(dice(cell + salt + 3.1), dice(cell + salt + 7.7)) - 0.5);
-	float wide = mix(0.08, 0.30, dice(cell + salt + 11.3));
-	vec2 off = (spot - cell - middle) / wide;
-	float far = length(off);
-	float inside = (1.0 - smoothstep(0.88, 1.0, far)) * step(drawn, 0.55 * bubble_share);
-	// Un anneau sombre, un cœur clair, un éclat en haut à gauche.
-	float gleam = 0.55 * (1.0 - smoothstep(0.0, 0.35, length(off - vec2(-0.35, -0.45)))) - 0.35 * smoothstep(0.55, 0.95, far);
-	return vec4(-off * wide / cells * 1.4, gleam, inside);
+// Hasard lisse : ni arête, ni période qu'on reconnaîtrait.
+float drift(vec2 at) {
+	vec2 cell = floor(at);
+	vec2 f = at - cell;
+	f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+	float low = mix(dice(cell), dice(cell + vec2(1.0, 0.0)), f.x);
+	float high = mix(dice(cell + vec2(0.0, 1.0)), dice(cell + vec2(1.0, 1.0)), f.x);
+	return mix(low, high, f.y);
+}
+
+// Épaisseur relative de la couche d'eau : de larges bosses, étirées vers le bas par l'écoulement.
+float film_height(vec2 at) {
+	vec2 run = vec2(at.x * 2.6, at.y * 1.2 - film_fall * 1.2) + film_seed;
+	run.x += 0.7 * drift(vec2(at.x * 1.5, at.y * 0.8 - film_fall * 0.5) + film_seed + 5.0);
+	return 0.72 * drift(run) + 0.28 * drift(run * 2.3 + 17.0);
+}
+
+// L'image molle : un disque de lectures, chacune prise assez floue pour qu'on ne les compte pas.
+// `wide` : rayon, en part de la hauteur d'écran ; `grid` : côtés d'un pixel.
+vec3 softly(vec2 at, float wide, vec2 grid) {
+	float pixels = wide / max(grid.y, 1e-6);
+	if (pixels < 0.5) {
+		return textureLod(screen, clamp(at, vec2(0.001), vec2(0.999)), 0.0).rgb;
+	}
+	float level = max(log2(pixels * 0.5), 0.0);
+	vec3 total = vec3(0.0);
+	for (int i = 0; i < TAPS; i++) {
+		float turn = float(i) * 2.39996;
+		vec2 off = vec2(cos(turn), sin(turn)) * sqrt((float(i) + 0.5) / float(TAPS)) * pixels * grid;
+		total += textureLod(screen, clamp(at + off, vec2(0.001), vec2(0.999)), level).rgb;
+	}
+	return total / float(TAPS);
 }
 
 void fragment() {
@@ -84,63 +104,32 @@ void fragment() {
 	seen.x = mix(uv.x, pulled.x, deep);
 	seen.y = mix(uv.y, pulled.y, deep * smoothstep(0.03, 0.20, -apart));
 
-	// 2. Le film qui coule après la sortie : il couvre le côté sec, et se retire par le haut.
-	float gleam = 0.0;
-	float frill = 0.030 * sin(uv.x * 9.0 + drop_seed) + 0.018 * sin(uv.x * 23.0 - drop_seed * 2.0) + 0.010 * sin(uv.x * 51.0);
-	float brim = film_run * 1.3 - 0.12 + frill * (1.0 + 2.0 * film_run);
-	float film = film_share * (1.0 - wet) * smoothstep(0.0, 0.10, uv.y - brim);
-	vec2 sheet = vec2(
-		sin(uv.x * 31.0 + 2.0 * sin(uv.y * 5.0 - film_run * 9.0)) + 0.6 * sin(uv.x * 67.0 + uv.y * 7.0 - film_run * 14.0),
-		sin(uv.y * 13.0 - film_run * 16.0 + 2.0 * sin(uv.x * 11.0))
-	);
-	seen += sheet * vec2(0.0045, 0.0070) * film;
-	gleam += film_share * (1.0 - wet) * 0.16 * (1.0 - smoothstep(0.0, 0.016, abs(uv.y - brim - 0.02)));
-
-	// 3. Les bulles de l'entrée, sous la ligne seulement.
-	float shade = 1.0;
-	if (bubble_share > 0.001) {
+	// 2. La couche d'eau sur la cornée : sa pente dévie le regard, comme un prisme mince. Plus mince en haut qu'en
+	// bas, en racine de la distance au haut : un film qui s'égoutte (Jeffreys, « The draining of a vertical plate »,
+	// 1930). Elle s'efface à la ligne, où l'on irait lire du mouillé.
+	float clear_air = (1.0 - wet) * smoothstep(0.0, 0.08, apart);
+	float rim = smoothstep(0.34, 0.66, length(uv - 0.5));
+	float film = clear_air * (film_bend * mix(0.6, 1.0, sqrt(uv.y)) + film_rest * rim);
+	if (film > 0.00001) {
 		vec2 at = vec2(uv.x * aspect, uv.y);
-		vec4 small = bubble_layer(at, 26.0, 0.55, 1.0);
-		vec4 medium = bubble_layer(at, 13.0, 0.80, 17.0);
-		vec4 large = bubble_layer(at, 6.0, 1.05, 41.0);
-		float below = smoothstep(0.0, 0.02, -apart) * wet;
-		vec4 front = mix(mix(small, medium, medium.w), large, large.w);
-		float cover = max(small.w, max(medium.w, large.w)) * below * smoothstep(0.0, 0.4, bubble_share);
-		seen += front.xy * vec2(1.0 / aspect, 1.0) * cover;
-		gleam += front.z * cover * 0.55;
+		float tall = film_height(at);
+		vec2 lean = vec2(film_height(at + vec2(0.01, 0.0)) - tall, film_height(at + vec2(0.0, 0.01)) - tall) / 0.01;
+		seen -= lean * film * vec2(1.0 / aspect, 1.0);
 	}
 
-	// 4. Les gouttes, au bord de l'image, jamais au milieu. Chacune montre le monde à l'envers.
-	if (drop_share > 0.001) {
-		for (int i = 0; i < DROPS; i++) {
-			vec2 key = vec2(float(i) * 1.7 + 0.3, drop_seed);
-			float turn = (float(i) + dice(key)) / float(DROPS) * TAU;
-			vec2 toward = vec2(cos(turn), sin(turn));
-			toward /= max(abs(toward.x), abs(toward.y));
-			vec2 place = 0.5 + toward * 0.5 * mix(0.80, 0.97, dice(key + 5.0));
-			float life = mix(1.3, 2.5, dice(key + 9.0));
-			float old = drop_age / life;
-			place.y += 0.10 * dice(key + 13.0) * old * old;
-			float size = mix(0.010, 0.030, dice(key + 21.0));
-			vec2 off = (uv - place) * vec2(aspect, 1.0) / size;
-			off.y *= off.y < 0.0 ? 0.72 : 1.0; // plus longue vers le haut : elle coule
-			float far = length(off);
-			float there = drop_share * (1.0 - smoothstep(0.75, 1.0, old)) * (1.0 - smoothstep(0.82, 1.0, far)) * (1.0 - wet);
-			vec2 turned = place - off * size * vec2(1.0 / aspect, 1.0) * 2.6;
-			seen = mix(seen, turned, there);
-			shade *= 1.0 - 0.45 * there * smoothstep(0.45, 1.0, far);
-			gleam += 0.35 * there * (1.0 - smoothstep(0.0, 0.30, length(off - vec2(-0.3, -0.4))));
-		}
-	}
+	// 3. Le flou de l'œil. Jamais plus large que l'écart à la ligne : il mêlerait les deux mondes.
+	float wide = mix(haze_dry + film * 0.5, haze_wet, wet);
+	wide = min(wide, abs(apart) * 0.8);
 
-	// 5. Le ménisque : l'eau grimpe sur la vitre en un bourrelet qui montre l'image retournée et serrée.
+	// 4. Le ménisque : l'eau grimpe sur la vitre en un bourrelet qui montre l'image retournée et serrée.
 	float thick = 0.016 * (1.0 + 0.30 * sin(uv.x * 7.0 + phase * 0.5) + 0.18 * sin(uv.x * 17.0 - phase * 0.8));
 	float band = smoothstep(-1.5 * thick, -0.9 * thick, apart) * (1.0 - smoothstep(0.55 * thick, 0.75 * thick, apart)) * line_share;
 	vec2 mirrored = uv - way * apart * 3.4 * vec2(1.0 / aspect, 1.0);
 	seen = mix(seen, mirrored, band);
 
-	vec3 color = textureLod(screen, clamp(seen, vec2(0.001), vec2(0.999)), 0.0).rgb * shade;
-	color += rim_light * gleam;
+	vec3 color = softly(seen, wide, SCREEN_PIXEL_SIZE);
+	// L'iris encore grand ouvert : les clairs débordent, les sombres ne bougent pas.
+	color += color * color * glare * clear_air;
 	float round_ = clamp((apart + 1.5 * thick) / (2.25 * thick), 0.0, 1.0);
 	vec3 bead = mix(color, body_tint, 0.45) * mix(0.70, 0.30, sin(round_ * PI));
 	color = mix(color, bead, band);
