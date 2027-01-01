@@ -537,6 +537,8 @@ func _scene(scene: Dictionary) -> void:
 			if not placed.is_empty():
 				bites.append(placed)
 		_facts["S%02d%s" % [one["number"], part.get("tag", "")]] = bites.map(_told)
+		if _options.has("dump"):
+			_dump(one, bites, "%s/S%02d%s.json" % [_options["dump"], one["number"], part.get("tag", "")])
 		if _options.has("shots") and _camera != null and not bites.is_empty():
 			var merged := scene.duplicate()
 			merged.merge(part, true)
@@ -544,6 +546,28 @@ func _scene(scene: Dictionary) -> void:
 			await _shoot(merged, one, bites)
 	body.queue_free()
 	await process_frame
+
+
+## Les creux et la peau au repos, pour mesurer hors du jeu ce que l'image enlève (`ecart.py` du dossier de la carcasse).
+func _dump(one: Dictionary, bites: Array[Dictionary], path: String) -> void:
+	var flat := func(v: Vector3) -> Array: return [v.x, v.y, v.z]
+	var holes := []
+	for bite in bites:
+		var told := {}
+		for key: String in ["at", "away", "ahead", "sag"]:
+			told[key] = flat.call(bite[key])
+		for key: String in ["wide", "long", "deep", "tear", "thick", "layer", "mouth", "name"]:
+			told[key] = bite[key]
+		holes.append(told)
+	var skin: Dictionary = one["skin"]
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string(JSON.stringify({
+		"holes": holes,
+		"mass": one["mass"],
+		"points": (skin["vertices"] as PackedVector3Array).to_byte_array().hex_encode(),
+		"normals": (skin["normals"] as PackedVector3Array).to_byte_array().hex_encode(),
+		"indices": (skin["indices"] as PackedInt32Array).to_byte_array().hex_encode(),
+	}))
 
 
 ## La tête de celui qui mord, de profil.

@@ -195,10 +195,14 @@ static func _under(one: Shape, holes: Array) -> PackedInt32Array:
 	var inside := PackedByteArray()
 	inside.resize(one.points.size())
 	for hole: Object in holes:
-		if hole.layer < 2:
+		var layer: int = hole.layer
+		if layer < 2:
 			continue
 		for v in one.points.size():
-			if inside[v] == 0 and hole.depth(one.points[v]) > 0.0:
+			if inside[v] != 0:
+				continue
+			var depth: float = hole.depth(one.points[v])
+			if depth > 0.0:
 				inside[v] = 1
 	var out := PackedInt32Array()
 	var index: PackedInt32Array = one.piece.arrays[Mesh.ARRAY_INDEX]
@@ -220,7 +224,8 @@ static func bared(shapes: Array[Shape], holes: Array) -> PackedInt32Array:
 		var under_it := 0
 		for hole: Object in holes:
 			var deep: float = hole.deep
-			if deep <= 0.0 or hole.layer < 2: # il y reste de la viande : aucun éclat blanc n'y pointe
+			var layer: int = hole.layer
+			if deep <= 0.0 or layer < 2: # il y reste de la viande : aucun éclat blanc n'y pointe
 				continue
 			var at: Vector3 = hole.at
 			var long: float = hole.long
