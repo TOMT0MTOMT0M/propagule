@@ -46,7 +46,7 @@ static func warm() -> void:
 	_bit.rings = 1
 	var meat := StandardMaterial3D.new()
 	# Entre `meat_red` et `meat_dark` de `skin_bitten.gdshader`.
-	meat.albedo_color = Color(0.29, 0.105, 0.126)
+	meat.albedo_color = Color(0.29, 0.105, 0.119)
 	meat.roughness = 0.75
 	meat.metallic_specular = 0.25
 	_meat = meat

@@ -46,6 +46,8 @@
 		// tranchée ; laissée en peau étirée, elle fait des éclats noirs.
 		bool wall = bite_in <= 0.0 && bite_sunk > 0.006 && !bite_hung;
 		float rim_slope = 0.0; // pente de la peau au bord : elle se relève, puis tombe
+		// La lèvre : une peau épaisse, vue en tranche, ici et pas là. Partout, elle fait un ourlet.
+		float lip_b = smoothstep(0.04, 0.20, noise_d(whole / (min(bite_ahead[bite_held].w, bite_wide[bite_held].x) * 0.85) + 83.0).x);
 		mat3 rest_to_view = mat3(VIEW_MATRIX) * mat3(MODEL_MATRIX);
 		vec3 away = bite_out[bite_held].xyz;
 		vec3 up_out = rest_to_view * bite_posed(bite_held, away);
@@ -64,12 +66,13 @@
 			}
 			// Brun au loin, bordeaux contre la plaie. Remplacer la teinte, pas l'assombrir : une raie claire multipliée
 			// redevient du pelage brun, et ne dit rien.
-			float lock_b = clamp(1.0 + 1.1 * strands + 0.6 * clump, 0.45, 1.6);
-			vec3 coat_b = mix(ALBEDO, (hair_brown + ALBEDO * 0.16) * lock_b, taken.y * 0.82);
+			float lock_b = clamp(1.0 + 0.8 * strands + 0.4 * clump, 0.55, 1.25);
+			float hair_b = clamp(0.85 + 0.9 * strands, 0.35, 1.15); // poil à poil, pas en plaques
+			vec3 coat_b = mix(ALBEDO, (hair_brown + ALBEDO * 0.35) * lock_b, clamp(taken.y * hair_b * 0.72, 0.0, 1.0));
 			coat_b = mix(coat_b, (hair_wet + ALBEDO * 0.04) * lock_b, taken.x * 0.94);
 			ALBEDO = clamp(coat_b, vec3(0.003), vec3(0.9));
 			ROUGHNESS = mix(ROUGHNESS, 0.50, max(taken.x, taken.y * 0.3) * 0.8);
-			rim_slope = 0.45 * smoothstep(-0.0060, -0.0010, bite_in);
+			rim_slope = 0.45 * lip_b * smoothstep(-0.0060, -0.0010, bite_in);
 			if (bite_hung && bite_sunk > 0.0) {
 				// Une langue rabattue sur la paroi : sa maille est étirée, sa normale et son ombre sont celles de la chair.
 				vec3 n_hung = rest_to_view * bite_posed(bite_held, bite_wall(bite_held, bite_q));
@@ -81,6 +84,9 @@
 			// Sous le liseré, la maille plonge déjà vers le fond : c'est la tranche du muscle, pas une chair à fleur de peau.
 			float sunk_here = wall ? bite_sunk : max(bite_gone, bite_sunk * 0.8);
 			vec3 floor_n = wall ? bite_wall(bite_held, bite_q) : bite_floor(bite_held, bite_q);
+			// Là où la maille n'a pas suivi le creux, une pente peinte tourne le dos au soleil et fait un trou noir : on l'adoucit.
+			float missed = wall ? 0.0 : smoothstep(0.004, 0.022, bite_gone - bite_sunk);
+			floor_n = normalize(mix(floor_n, away, 0.55 * missed));
 			vec3 p = whole - away * sunk_here;
 			float least_b = min(bite_ahead[bite_held].w, bite_wide[bite_held].x);
 			vec4 patchy = noise_d(p / 0.045 + 21.0);
@@ -106,15 +112,15 @@
 			float sink_k = max(smoothstep(0.008, 0.060, sunk_here), 0.85 * smoothstep(0.45, 1.0, down_to) * smoothstep(0.004, 0.018, sunk_here));
 
 			vec3 meat = mix(meat_red, meat_dark, clamp(0.12 + 0.55 * sink_k + belly_of.x * 0.8, 0.0, 1.0));
-			meat *= clamp(1.0 + bundle.x * 0.65 + thread_b.x * 0.45, 0.60, 1.35);
+			meat *= clamp(1.0 + bundle.x * 0.65 + thread_b.x * 0.45, 0.60, 1.22);
 			// Entre deux muscles, entre deux nappes, une cloison pâle ; par places, l'aponévrose reste collée, en voile nacré.
 			float seam = (1.0 - smoothstep(0.0, 0.040, abs(belly_of.x))) * smoothstep(0.0, 0.3, patchy.x);
 			seam = max(seam, (1.0 - smoothstep(0.0003, 0.0014, abs(past_sheet))) * smoothstep(-0.15, 0.15, shreds + patchy.y * 0.2));
 			seam *= 1.0 - smoothstep(0.35, 0.9, bite_px / 0.006);
 			float shallow = 1.0 - smoothstep(0.003, 0.014, sunk_here);
 			float veil = smoothstep(0.17 - 0.05 * shallow, 0.40, patchy.x + 0.22 * bundle.x + 0.15 * shreds);
-			veil *= mix(0.16, 0.44, shallow);
-			meat = mix(meat, fascia * (1.0 + thread_b.x * 0.5), max(seam * 0.24, veil));
+			veil *= mix(0.14, 0.32, shallow);
+			meat = mix(meat, fascia * (1.0 + thread_b.x * 0.5), max(seam * 0.18, veil));
 			// La traction : des sillons qui filent vers le mangeur, sous les dents et le long de la lanière ; jamais sur la paroi.
 			float pulled = (smoothstep(-0.1, 0.15, bite_torn) * 0.9 + 0.25) * (wall ? 0.0 : 1.0) * smoothstep(0.12, 0.40, bite_in / least_b);
 			pulled *= smoothstep(-0.15, 0.20, patchy.z * 0.25) * (1.0 - smoothstep(0.35, 0.9, bite_px / 0.011));
@@ -124,7 +130,7 @@
 			float thick_fat = (0.6 + 1.9 * patchy.y + 1.2 * shreds) * min(0.0085, bite_at[bite_held].w * 0.13);
 			float fat = (1.0 - smoothstep(thick_fat * 0.6, max(thick_fat, 0.001) + 0.003, sunk_here)) * smoothstep(0.0, 0.006, thick_fat);
 			fat *= smoothstep(0.02, 0.24, noise_d(whole / 0.040 + 44.0).x + shreds * 0.30);
-			meat = mix(meat, suet * (1.0 + bundle.x * 0.6 + thread_b.x * 0.4), fat * 0.45);
+			meat = mix(meat, suet * (1.0 + bundle.x * 0.6 + thread_b.x * 0.4), fat * 0.38);
 			// Le sang resté dans les creux : plus sombre, plus lisse.
 			float pool_b = smoothstep(0.08, 0.34, -belly_of.x * 0.6 - bundle.x * 0.5 + sink_k * 0.10 - patchy.x * 0.3);
 			meat = mix(meat, meat * 0.78, pool_b);
@@ -138,9 +144,9 @@
 			// reste par-dessus : elles en sortent à demi.
 			vec4 cage_b = bite_rib[bite_held];
 			vec4 cage_at = bite_rib_at[bite_held];
-			float rib_thick = cage_b.w * 0.15; // demi-épaisseur : une lame, deux fois plus large
-			float web_at = cage_at.y + rib_thick * 0.95;
-			float caged = cage_b.w > 0.0 && !wall ? smoothstep(cage_at.y * 0.90, web_at + 0.002, bite_gone) * step(0.0, bite_bed) : 0.0;
+			float rib_thick = cage_b.w * 0.22; // demi-épaisseur : presque ronde, pour que la lumière tourne dessus
+			float web_at = cage_at.y + rib_thick * 0.85;
+			float caged = cage_b.w > 0.0 && !wall ? smoothstep(cage_at.y * 0.90, web_at + 0.002, bite_gone) * smoothstep(0.0, 0.010, bite_bed) : 0.0;
 			bare = max(bare, caged);
 			// Sans fibres : rayée le long de l'os, cette membrane se lisait comme de l'écorce.
 			vec4 crust = noise_d(p / 0.021 + 61.0) * (1.0 - smoothstep(0.35, 0.9, bite_px / 0.021));
@@ -159,10 +165,12 @@
 			float nook = (1.0 - smoothstep(0.0, least_b * 0.45, bite_in)) * smoothstep(0.010, 0.040, sunk_here); // le pied des parois
 			float gloom = 1.0 - 0.20 * nook;
 			if (!wall) {
-				gloom *= 1.0 - 0.30 * smoothstep(0.45, 1.0, down_to);
-				gloom *= 1.0 - 0.25 * smoothstep(0.004, 0.030, bite_gone - bite_sunk); // ce que la maille n'a pas pu suivre
+				gloom *= 1.0 - 0.24 * smoothstep(0.45, 1.0, down_to);
+				gloom *= 1.0 - 0.10 * missed;
 			}
-			meat *= max(gloom, 0.58);
+			meat *= max(gloom, 0.64);
+			// Jamais plus noir que la viande sombre elle-même : ses faisceaux se lisent jusqu'au fond.
+			meat = max(meat, mix(meat_dark, dry_dark, bare) * clamp(0.85 + 0.55 * bundle.x + 0.5 * belly_of.x, 0.55, 1.2));
 
 			vec3 grain_n = bundle.yzw * 0.15 + thread_b.yzw * 0.11;
 			grain_n -= f * dot(grain_n, f) * 0.85; // une fibre est lisse dans sa longueur
@@ -192,25 +200,34 @@
 				float to_rib = (cage_at.y + rib_thick - eye_b.y) / go_b.y;
 				high_b += dot(look_b, rib_up) * to_rib;
 				float u_b = eye_b.x + go_b.x * to_rib;
-				u_b += pitch_b * 0.10 * sin(high_b / pitch_b * 0.9);
+				u_b += pitch_b * 0.16 * sin(high_b / (pitch_b * 4.0)); // elles cintrent ensemble
 				eye_b.x = u_b - go_b.x * to_rib;
 				// Le bas et le haut des côtes s'enfoncent dans la chair.
-				float ending = (1.0 - smoothstep(cage_at.z, cage_at.z + pitch_b, high_b)) + smoothstep(cage_at.w - pitch_b, cage_at.w, high_b);
-				float t_rib = (min(web_at, bite_gone) - eye_b.y) / go_b.y;
+				float ending = (1.0 - smoothstep(cage_at.z, cage_at.z + pitch_b * 1.5, high_b)) + smoothstep(cage_at.w - pitch_b * 1.5, cage_at.w, high_b);
+				float floor_b = min(web_at, bite_gone);
+				float t_rib = (floor_b - eye_b.y) / go_b.y;
 				float near_rib = 1.0;
+				float rib_rank = 0.0; // celle que le regard touche, ou la plus proche
+				bool rib_met = false;
 				vec2 rib_out = vec2(0.0, -1.0);
 				float rib_toss = 0.5;
 				for (int k = -1; k <= 2; k++) {
 					int nth = int(floor(u_b / pitch_b)) + k;
 					vec3 toss = hash3(ivec3(nth, 7, 3));
-					float at_u = (float(nth) + 0.22 * (toss.z - 0.5)) * pitch_b;
-					if (at_u < cage_span.y || at_u > cage_span.z) {
+					float rank = (float(nth) + 0.24 * (toss.z - 0.5)) * pitch_b;
+					if (rank < cage_span.y || rank > cage_span.z) {
 						continue;
 					}
-					vec2 size_b = vec2(pitch_b * mix(0.21, 0.28, toss.y), rib_thick);
-					// À demi noyée : la chair monte sur elle par endroits.
-					float drowned = rib_thick * (0.5 * toss.x + 1.6 * max(patchy.y * 0.4 + crust.x * 0.5, 0.0) + 3.0 * ending);
-					near_rib = min(near_rib, abs(u_b - at_u) / pitch_b);
+					// Chacune a sa courbe, sa largeur et sa hauteur, et les garde d'un bout à l'autre : un tirage au pixel la coupe en
+					// gouttes.
+					float at_u = rank + pitch_b * 0.11 * sin(high_b / (pitch_b * 3.0) + toss.x * 6.2832);
+					vec2 size_b = vec2(pitch_b * mix(0.24, 0.33, toss.y), rib_thick);
+					float drowned = rib_thick * (0.40 * toss.x + 3.0 * ending);
+					float aside_b = abs(u_b - at_u) / pitch_b;
+					if (aside_b < near_rib) {
+						near_rib = aside_b;
+						rib_rank = rib_met ? rib_rank : rank;
+					}
 					vec2 start_b = (eye_b - vec2(at_u, cage_at.y + rib_thick + drowned)) / size_b;
 					vec2 way_b = go_b / size_b;
 					float aa = dot(way_b, way_b), bb = dot(start_b, way_b);
@@ -221,39 +238,45 @@
 					float t_hit = (-bb - sqrt(disc_b)) / aa;
 					if (t_hit < t_rib) {
 						t_rib = t_hit;
-						rib_seen = 1.0;
+						rib_met = true;
+						rib_rank = rank;
 						rib_out = (start_b + way_b * t_hit) / size_b;
 						rib_toss = toss.x;
 					}
 				}
+				// Elle sort de la membrane en fondu, et s'y perd à ses deux bouts.
+				rib_seen = rib_met ? smoothstep(0.0, 0.30, (floor_b - eye_b.y - go_b.y * t_rib) / rib_thick) : 0.0;
+				float whole_rib = smoothstep(1.5, 2.3, bite_rib_run(bite_held, rib_rank) / pitch_b);
 				// Une côte plus mince que trois pixels se fond dans la membrane au lieu de clignoter.
-				float told_b = caged * (1.0 - smoothstep(0.16, 0.40, bite_px / pitch_b));
-				// La membrane : rosée au milieu, sombre contre l'os.
+				float told_b = caged * (1.0 - smoothstep(0.10, 0.34, bite_px / pitch_b));
+				rib_seen *= told_b * whole_rib;
+				// La membrane : rosée au milieu, dans l'ombre des côtes contre elles.
 				vec3 web = mix(dry_film, dry_dark, clamp(0.35 + 0.7 * patchy.x + 0.6 * crust.x, 0.0, 1.0)) * (1.0 + 0.5 * shreds);
 				web = mix(web, mix(blood_dry, meat_dark, 0.6), 0.45 * dregs);
-				web *= mix(0.50, 1.0, smoothstep(0.22, 0.48, near_rib));
-				vec3 rib_c = rib_bone * (1.0 + 0.30 * shreds + 0.25 * crust.x + 0.20 * (rib_toss - 0.5));
-				float flank_b = 1.0 - clamp(-normalize(rib_out).y, 0.0, 1.0);
-				float film_b = smoothstep(-0.10, 0.35, patchy.y * 0.5 + 0.6 * crust.x + 0.4 * shreds + (flank_b - 0.25) * 0.8);
-				rib_c = mix(rib_c, mix(dry_film, meat_dark, 0.5) * (1.0 + 0.6 * shreds), film_b * 0.78);
-				rib_seen *= told_b;
+				web *= mix(1.0, mix(0.48, 1.0, smoothstep(0.25, 0.50, near_rib)), whole_rib);
+				// L'os : ivoire rosé, sali partout ; certaines restent presque sous leur film. Le flanc est dans l'ombre du creux.
+				vec2 out_b = normalize(rib_out);
+				float crest = clamp(-out_b.y, 0.0, 1.0);
+				vec3 rib_c = rib_bone * (1.0 + 0.30 * shreds + 0.30 * crust.x);
+				float film_b = clamp(0.22 + 0.45 * rib_toss + 0.35 * patchy.y * 0.5 + 0.55 * crust.x + 0.30 * shreds + 0.45 * (1.0 - crest), 0.25, 0.95);
+				rib_c = mix(rib_c, mix(dry_film, meat_dark, 0.45) * (1.0 + 0.6 * shreds), film_b);
+				rib_c *= mix(0.38, 1.0, crest * crest);
 				meat = mix(meat, web, told_b * 0.85);
 				meat = mix(meat, rib_c, rib_seen);
-				vec2 out_b = normalize(rib_out);
-				vec3 n_rib = normalize((cage_b.xyz - rib_up * RIB_SLANT) * out_b.x - skin_up * out_b.y + crust.yzw * 0.06);
+				vec3 n_rib = normalize((cage_b.xyz - rib_up * RIB_SLANT) * out_b.x - skin_up * out_b.y + crust.yzw * 0.10);
 				n_rest = normalize(mix(n_rest, n_rib, rib_seen));
 			}
-			// Le bord : la peau vue en tranche, pâle, d'épaisseur inégale ; par places décollée, une ombre dessous.
+			// Le bord : par places la peau vue en tranche, d'épaisseur inégale, ou décollée avec une ombre dessous ; ailleurs, rien.
 			float skin_cut = 0.0;
 			if (!wall) {
-				float cut_w = clamp(0.0030 + 0.0060 * shreds + 0.0012 * patchy.z, 0.0010, 0.0080) * clamp(least_b / 0.050, 0.5, 1.4);
+				float cut_w = clamp(0.0015 + 0.0050 * lip_b + 0.0050 * shreds, 0.0010, 0.0085) * clamp(least_b / 0.050, 0.5, 1.4);
 				skin_cut = 1.0 - smoothstep(cut_w * 0.70, cut_w, bite_in);
-				skin_cut *= smoothstep(-0.22, 0.02, patchy.y * 0.6 + shreds * 0.3) * (1.0 - 0.7 * smoothstep(0.7, 2.0, bite_px / cut_w));
+				skin_cut *= lip_b * (1.0 - 0.7 * smoothstep(0.7, 2.0, bite_px / cut_w));
 				float gap_b = smoothstep(cut_w * 0.90, cut_w * 1.15, bite_in) * (1.0 - smoothstep(cut_w * 1.3, cut_w * 1.3 + 0.0060, bite_in));
 				meat *= 1.0 - 0.50 * gap_b * smoothstep(-0.10, 0.25, patchy.w * 0.25 + shreds * 0.3);
-				meat = mix(meat, dermis * (0.82 + 0.7 * shreds + 0.3 * thread_b.x), skin_cut * 0.80);
+				meat = mix(meat, dermis * (0.80 + 0.8 * shreds + 0.3 * thread_b.x), skin_cut * 0.66);
 				pool_b *= 1.0 - skin_cut;
-				rim_slope = -0.9 * (1.0 - smoothstep(cut_w * 0.60, cut_w * 1.2, bite_in));
+				rim_slope = -0.9 * lip_b * (1.0 - smoothstep(cut_w * 0.60, cut_w * 1.2, bite_in));
 			}
 			vec3 n_wound = normalize(rest_to_view * bite_posed(bite_held, n_rest));
 			n_wound = normalize(n_wound + VIEW * max(0.0, 0.04 - dot(n_wound, VIEW)));
@@ -263,10 +286,10 @@
 			}
 			ALBEDO = clamp(meat, vec3(0.003), vec3(0.9));
 			NORMAL = n_wound;
-			ROUGHNESS = mix(mix(0.64 + 0.12 * patchy.x, 0.44, pool_b) + skin_cut * 0.12, 0.78, bare * (1.0 - 0.4 * rib_seen));
+			ROUGHNESS = mix(mix(0.70 + 0.12 * patchy.x, 0.52, pool_b) + skin_cut * 0.12, 0.78, bare * (1.0 - 0.4 * rib_seen));
 			// À l'ombre, le reflet du ciel bleuit la viande : il baisse au fond, sans s'éteindre, sinon le fond est un trou.
-			SPECULAR = 0.27 * (1.0 - 0.60 * sink_k);
-			CLEARCOAT = (0.01 + 0.07 * pool_b) * (1.0 - sink_k);
+			SPECULAR = 0.25 * (1.0 - 0.60 * sink_k) * (wall ? 0.35 : 1.0);
+			CLEARCOAT = 0.04 * pool_b * (1.0 - sink_k);
 			CLEARCOAT_ROUGHNESS = 0.36;
 			AO = 1.0 - 0.10 * nook;
 			AO_LIGHT_AFFECT = 0.0;
@@ -276,7 +299,7 @@
 			EMISSION = vec3(0.0);
 			// L'ombre se lit plus près de la peau que du fond : les parois éclairées se renvoient le jour. Rien n'est
 			// ajouté, donc rien ne luit la nuit.
-			LIGHT_VERTEX = VERTEX + up_out * max(bite_sunk, 0.0) * mix(0.74, 0.90, bare);
+			LIGHT_VERTEX = VERTEX + up_out * max(bite_sunk, 0.0) * mix(mix(0.78, 0.95, missed), 0.90, bare);
 		}
 		rim_slope *= 1.0 - smoothstep(0.0008, 0.0030, bite_px);
 		if (rim_slope != 0.0 && !bite_hung) {

@@ -35,8 +35,8 @@ const LEAN_SHOWN := 0.0
 
 ## Jusqu'où le poil est souillé, en plus petites demi-mesures de la plus grande bouche, et en mètres au plus ; moitié plus
 ## loin vers le sol.
-const STAIN := 1.9
-const STAIN_MOST := 0.14
+const STAIN := 1.3
+const STAIN_MOST := 0.10
 
 ## Arrivé à l'os, le creux descend un peu plus à l'image, pour que l'os en sorte à moitié : part du creux, et mètres au plus.
 const PROUD := 0.40

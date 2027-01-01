@@ -10,10 +10,10 @@ uniform vec4 mouth = vec4(0.0);
 
 uniform vec2 span = vec2(0.10, 0.25); // largeur et longueur, en mètres : le grain ne s'étire pas
 // La chair des plaies : mêmes teintes que `skin_bitten.gdshader`, même recette que `bite_pixel.gdshaderinc`.
-uniform vec3 meat_red : source_color = vec3(0.332, 0.128, 0.147);
-uniform vec3 meat_dark : source_color = vec3(0.215, 0.068, 0.094);
-uniform vec3 fascia : source_color = vec3(0.50, 0.435, 0.445);
-uniform vec3 suet : source_color = vec3(0.56, 0.48, 0.43);
+uniform vec3 meat_red : source_color = vec3(0.332, 0.128, 0.141);
+uniform vec3 meat_dark : source_color = vec3(0.215, 0.068, 0.085);
+uniform vec3 fascia : source_color = vec3(0.42, 0.345, 0.345);
+uniform vec3 suet : source_color = vec3(0.46, 0.380, 0.335);
 
 varying vec3 own;
 varying vec4 coat; // place au repos, motif
@@ -47,10 +47,10 @@ void fragment() {
 		vec4 patchy = noise_d(own / 0.045 + 21.0);
 		// Arrachée du fond : la teinte d'une plaie à mi-profondeur.
 		vec3 meat = mix(meat_red, meat_dark, clamp(0.45 + belly_of.x * 0.9, 0.0, 1.0));
-		meat *= clamp(1.0 + bundle.x * 0.65 + thread_b.x * 0.45, 0.60, 1.35);
+		meat *= clamp(1.0 + bundle.x * 0.65 + thread_b.x * 0.45, 0.60, 1.22);
 		float seam = (1.0 - smoothstep(0.0, 0.040, abs(belly_of.x))) * smoothstep(0.0, 0.3, patchy.x);
-		float veil = smoothstep(0.14, 0.40, patchy.x + 0.22 * bundle.x) * 0.32;
-		meat = mix(meat, fascia * (1.0 + thread_b.x * 0.5), max(seam * 0.24, veil));
+		float veil = smoothstep(0.14, 0.40, patchy.x + 0.22 * bundle.x) * 0.26;
+		meat = mix(meat, fascia * (1.0 + thread_b.x * 0.5), max(seam * 0.18, veil));
 		float pool_b = smoothstep(0.08, 0.34, 0.07 - belly_of.x * 0.6 - bundle.x * 0.5 - patchy.x * 0.3);
 		meat *= 1.0 - 0.22 * pool_b;
 		if (kind > 0.5) {

@@ -7,7 +7,8 @@ render_mode unshaded, blend_mul, depth_draw_never, depth_test_disabled, cull_fro
 #include "organic.gdshaderinc"
 
 uniform sampler2D depth_drawn : hint_depth_texture, repeat_disable, filter_nearest;
-uniform vec3 soaked : source_color = vec3(0.62, 0.35, 0.30); // ce qui reste de la lumière du sol
+// Ce qui reste de la lumière du sol. Plus de bleu que de vert : sur la paille jaune, l'inverse donne de l'orange vif.
+uniform vec3 soaked : source_color = vec3(0.40, 0.29, 0.325);
 uniform float number = 0.0;
 
 void fragment() {

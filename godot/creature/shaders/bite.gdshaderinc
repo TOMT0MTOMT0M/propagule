@@ -18,6 +18,10 @@ uniform vec4 bite_sag[24]; // galbe de la peau au repos : chute sous le plan en 
 uniform vec4 bite_rib[24]; // sens du tronc à plat sur la peau ; d'une côte à l'autre, 0 : aucune côte ici
 uniform vec4 bite_rib_at[24]; // place du centre le long du tronc, pente ôtée ; dessus des côtes ; leur bas, leur haut
 const float RIB_SLANT = 0.35; // elles se couchent vers l'arrière en descendant ; le même dans `wounds.gd`
+// Le poil collé contre la plaie, et le poil souillé plus loin : la peau et le duvet prennent les mêmes. Sombres : au soleil
+// du jeu, un bordeaux de tissu se lit comme de la peinture fraîche.
+uniform vec3 hair_wet : source_color = vec3(0.165, 0.066, 0.062);
+uniform vec3 hair_brown : source_color = vec3(0.175, 0.125, 0.108);
 
 uniform float bite_stain = 0.0; // jusqu'où le poil est souillé, en mètres, selon la plus grande bouche (`docs/references/carcasse-mangee.md`)
 uniform float bite_spent = 0.0; // part de la chair de toute la carcasse qui est partie
@@ -325,7 +329,7 @@ float bite_edge(vec3 p, vec3 n, out int which, out float gone, out vec2 flat_q, 
 		float walk = kind < 0.5 ? atan(q.x / w, max(q.y / l + 1.0, 0.0) * 0.5) * 5.5 : q.x / w * (kind < 1.5 ? 4.0 : 9.4);
 		// Par places et de pas inégal : d'un bout à l'autre, elles font des ciseaux à cranter.
 		float teeth = kind > 2.5 ? 0.0 : abs(cos(walk + broad.y * 1.6)) - 0.6;
-		edge += least * 0.065 * teeth * close_to * smoothstep(-0.2, 0.4, q.y / l) * smoothstep(-0.10, 0.25, mid.x);
+		edge += least * 0.045 * teeth * close_to * smoothstep(-0.2, 0.4, q.y / l) * smoothstep(-0.10, 0.25, mid.x);
 		// La peau tranchée se retire : elle découvre un liseré de chair, large ici, presque nul là.
 		float bared = clamp(least * (0.17 + 0.34 * back_off), 0.0015, 0.022) * (kind > 2.5 && kind < 3.5 ? 0.5 : 1.0);
 		edge += bared;
@@ -390,13 +394,14 @@ float bite_fringe(vec3 p, int i, vec2 q, float edge, float px, out bool hung) {
 	}
 	float seed = bite_out[i].w;
 	float kind = bite_wide[i].w;
-	float wild = smoothstep(-0.15, 0.28, noise_d(p / (least * 0.90) + seed + 19.0).x);
+	float wild = smoothstep(-0.02, 0.30, noise_d(p / (least * 0.90) + seed + 19.0).x);
 	wild *= kind > 2.5 && kind < 3.5 ? 0.35 : 1.0; // un bec tranche net
 	float wave = noise_d(p / (least * 0.23) + seed * 3.1).x * (1.0 - smoothstep(0.3, 0.9, px / (least * 0.23)));
 	float fray = noise_d(p / (least * 0.085) + seed * 2.3).x * (1.0 - smoothstep(0.3, 0.9, px / (least * 0.085)));
 	float nick = noise_d(p / 0.0021 + 15.0).x * (1.0 - smoothstep(0.3, 0.9, px / 0.0021));
-	edge += least * (0.11 * wave * mix(0.5, 1.3, wild) + 0.040 * fray * mix(0.3, 1.4, wild)) * (1.0 - smoothstep(0.15, 0.45, off_by));
-	edge += 0.0009 * nick * (1.0 - smoothstep(0.02, 0.10, off_by));
+	// Calme presque partout, déchiré par places : partout la même frange, le bord fronce comme une pâte.
+	edge += least * (0.12 * wave * mix(0.12, 1.2, wild) + 0.040 * fray * mix(0.15, 1.3, wild)) * (1.0 - smoothstep(0.15, 0.45, off_by));
+	edge += 0.0008 * nick * mix(0.4, 1.0, wild) * (1.0 - smoothstep(0.02, 0.10, off_by));
 	// Une langue suit la ligne où un bruit s'annule : elle part du bord, et s'effile en entrant dans la plaie.
 	float vein = abs(noise_d(p / (least * 0.62) + seed * 1.3 + 7.0).x);
 	float twig = abs(noise_d(p / (least * 0.27) + seed * 1.9 + 71.0).x);
@@ -406,6 +411,27 @@ float bite_fringe(vec3 p, int i, vec2 q, float edge, float px, out bool hung) {
 	tongue *= least * mix(0.45, 1.0, wild) * (1.0 - smoothstep(0.24, 0.50, off_by));
 	hung = edge > 0.0 && edge < tongue;
 	return edge - tongue;
+}
+
+// La longueur, en mètres, qu'un creux découvre de la côte de rang `at_u` : la même pour tous ses pixels, si bien qu'une côte
+// se montre entière ou pas du tout.
+float bite_rib_run(int i, float at_u) {
+	vec3 away = bite_out[i].xyz, ahead = bite_ahead[i].xyz, along = bite_rib[i].xyz;
+	vec3 upward = cross(away, along);
+	upward *= upward.y < 0.0 ? -1.0 : 1.0;
+	float gap = (max(bite_ahead[i].w, bite_wide[i].x) + bite_wide[i].z) / 6.0;
+	float found = 0.0;
+	for (int k = -6; k <= 6; k++) {
+		float high = float(k) * gap;
+		if (high < bite_rib_at[i].z || high > bite_rib_at[i].w) {
+			continue;
+		}
+		vec3 spot = along * (at_u - bite_rib_at[i].x + RIB_SLANT * high) + upward * high;
+		float deep, torn;
+		bite_shape(i, vec2(dot(spot, cross(away, ahead)), dot(spot, ahead)), deep, torn);
+		found += gap * smoothstep(0.85, 1.15, deep / max(bite_rib_at[i].y, 1e-4));
+	}
+	return found;
 }
 
 // La normale de la paroi, au repos : elle regarde le milieu de la plaie et le dehors.
@@ -537,15 +563,7 @@ vec2 bite_soak(vec3 p, vec3 n, int which, float edge, float wick) {
 	// La mèche en change la portée, sans la pousser hors de la boule : elle finit en fondu.
 	float reach_by = clamp(1.0 - 0.9 * noise_d(p / (stain_w * 0.9) + 29.0).x - 0.4 * broad - 0.5 * wick, 0.68, 2.2);
 	float stain = smoothstep(-1.0, -0.10, edge * reach_by / max(stain_w, 0.001));
-	stain = smoothstep(0.15, 0.60, stain + 0.5 * wick) * smoothstep(0.0, 0.15, stain);
-	return vec2(wet, stain);
-}
-
-// La même, pour le duvet, en un nombre : chaque touffe est prise d'une pièce, avec ses voisines.
-float bite_halo(vec3 p, vec3 n, int which, float edge) {
-	if (which < 0) {
-		return 0.0;
-	}
-	vec2 taken = bite_soak(p, n, which, edge, noise_d(p / 0.013 + 63.0).x * 1.2);
-	return max(taken.x, taken.y * 0.85);
+	// La mèche la module, sans la trancher : des écailles brunes à bord net font un camouflage.
+	stain *= clamp(0.72 + 0.9 * wick, 0.20, 1.25);
+	return vec2(wet, clamp(stain, 0.0, 1.0));
 }
