@@ -43,7 +43,7 @@ video="$(nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits 2>/dev
 room="$(df -BG "$main/out" 2>/dev/null | awk 'NR==2{print $4}' | tr -dc 0-9)"
 echo "MACHINE: $cargo passage(s) Rust sur $_cap (dont $_raw sans jeton), ${ram:-?} Go de mémoire libre, ${_promised:-?} Go promis sur ${_limit:-?} (marge ${_margin:-?}), ${room:-?} Go libres pour out/, disque de out/ (C:) occupé à ${disk:-?} %, ${video:-?} Mo de mémoire vidéo libre, fenêtres pleines : $windows sur $most (petites : $((_open - _large))), Tom joue : $play"
 [ -z "$alarm" ] || echo "ALERTE: une seule fenêtre, $alarm"
-soft=; most_light=3; [ -e "$main/out/studio/MACHINE-DOUCE" ] && { soft=" (MACHINE-DOUCE : une seule de chaque)"; most_light=1; }
+soft=; most_light=4; [ -e "$main/out/studio/MACHINE-DOUCE" ] && { soft=" (MACHINE-DOUCE : une seule de chaque)"; most_light=1; }
 light=0; for f in "$main"/out/studio/leger-*.lock/pid; do pid=; read -r pid 2>/dev/null < "$f"; [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && light=$((light + 1)); done
 echo "SANS FENÊTRE: $light place(s) prise(s) sur $most_light$soft"
 [ -n "${ram:-}" ] && [ "$ram" -lt 6 ] && echo "MÉMOIRE: sous 6 Go libres, prévenir dir-technique (décision 307)"
@@ -51,7 +51,9 @@ echo "SANS FENÊTRE: $light place(s) prise(s) sur $most_light$soft"
 if [ -z "${ram:-}" ]; then echo "RUST: NON (état de la machine illisible)"
 elif [ "$play" = oui ]; then echo "RUST: NON (Tom joue : ni compilation, ni test, ni Godot, même sans affichage)"
 elif [ "$_cap" = 0 ]; then echo "RUST: NON (mode doux : une fenêtre est ouverte ou attend)"
-elif [ "$cargo" -ge "$_cap" ]; then echo "RUST: NON ($cargo passages déjà en cours)"
+elif [ "$cargo" -ge "$_cap" ]; then if [ "$_wanted" = 0 ] && [ "$cargo" -lt "$RUST_MAX" ] && [ $((cargo - _cap)) -lt "$RUST_EXTRA" ] && [ "$ram" -ge "$RUST_RAM_MORE" ]; then
+    echo "RUST: OUI, place de plus si rien ne compile et le processeur est sous $RUST_CPU_MORE % (la file décide)"
+  else echo "RUST: NON ($cargo passages déjà en cours)"; fi
 elif [ "$ram" -lt "$RAM_MIN" ]; then echo "RUST: NON (moins de $RAM_MIN Go de mémoire libre)"
 elif ! promise_allow "$main/out/studio" "$PROMISE_RUST" "" "$(date +%s)"; then echo "RUST: NON ($_why)"
 elif [ -n "$room" ] && [ "$room" -lt "$DISK_MIN" ]; then echo "RUST: NON (moins de $DISK_MIN Go libres sur le disque de out/ : bash scripts/menage.sh --faire, puis le producteur)"
