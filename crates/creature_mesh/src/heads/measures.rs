@@ -24,6 +24,34 @@ pub(super) struct Bill {
     pub hook: Knob,
 }
 
+/// Ce qui finit le museau, au-delà de sa boule.
+#[derive(Clone, Copy)]
+pub(super) enum Tip {
+    /// La boule seule, ou la truffe étroite d'un chasseur.
+    Round,
+    /// Les lèvres larges et carrées d'un brouteur d'herbe : un bourrelet en travers, et son écart au plan médian.
+    Square(Knob, f32),
+    /// La lèvre pointue d'un mangeur de feuilles, de sa racine à sa pointe.
+    Point(Knob, Knob),
+    /// Le bout plat d'un fouisseur : le disque, sa largeur, où il est coupé.
+    Disc(Knob, f32, f32),
+}
+
+impl Tip {
+    /// Le même, plus bas : il suit la chute du nez.
+    pub fn fallen(mut self, fall: f32) -> Self {
+        match &mut self {
+            Self::Round => {}
+            Self::Square(at, _) | Self::Disc(at, ..) => at[1] -= fall,
+            Self::Point(root, end) => {
+                root[1] -= fall;
+                end[1] -= fall;
+            }
+        }
+        self
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct Spec {
     /// Rayon de la nuque pour lequel ces mesures sont écrites : une nuque plus forte grossit la tête.
@@ -59,6 +87,7 @@ pub(super) struct Spec {
     pub hollows: [f32; 2],
     /// La lèvre du haut, qui déborde : rayon à la commissure et au bout. Nul : pas de lèvre.
     pub lips: [f32; 2],
+    pub tip: Tip,
     /// Truffe : avancée, hauteur, rayon, largeur. Rayon nul : aucune.
     pub pad: [f32; 4],
     pub bill: Option<Bill>,
@@ -71,6 +100,9 @@ pub(super) struct Spec {
     pub least_eye: f32,
     /// Épaisseur de l'arcade et ce qui en dépasse, en rayons de l'œil.
     pub brow: [f32; 2],
+    /// L'orbite, en rayons de l'œil : sa profondeur, puis celle du larmier qui la prolonge vers l'avant et le bas.
+    /// Un chasseur a l'œil plus enfoncé qu'une proie.
+    pub socket: [f32; 2],
     /// Commissure et lèvre du bout : avancée, hauteur.
     pub mouth: [[f32; 2]; 2],
     /// Demi-hauteur de la fente à la lèvre.
@@ -89,24 +121,26 @@ pub(super) const SHORT: Spec = Spec {
     flat: 1.0,
     poll: [0.1, 0.09, 0.165],
     bridge: [0.66, 0.02, 0.158],
-    nose: [0.89, -0.005, 0.112],
+    nose: [0.89, -0.005, 0.104],
     muzzle_width: [0.95, 1.08],
     hump: 0.0,
     jowl: [0.36, -0.12, 0.13],
-    chin: [0.85, -0.148, 0.072],
+    chin: [0.84, -0.138, 0.064],
     jaw_width: [1.1, 1.1],
     angle: [0.27, -0.2, 0.12, 0.06],
     cheek: [0.36, -0.09, 0.145, 0.14, 0.75],
     zygoma: [0.18, -0.01, 0.028, 0.06],
     hollows: [0.009, 0.009],
     lips: [0.035, 0.05],
+    tip: Tip::Round,
     pad: [0.965, 0.045, 0.043, 1.35],
     bill: None,
     eye: [0.53, 0.72, 0.55, 0.45, 1.0],
     gaze: 0.0,
     least_eye: 0.05,
     brow: [0.9, 0.7],
-    mouth: [[0.6, -0.1], [0.955, -0.1]],
+    socket: [0.42, 0.22],
+    mouth: [[0.54, -0.095], [0.955, -0.1]],
     slit: 0.013,
     nostril: [1.0, 0.04, 0.95, 0.013],
 };
@@ -132,13 +166,15 @@ pub(super) const GNAW: Spec = Spec {
     zygoma: [0.18, -0.01, 0.028, 0.06],
     hollows: [0.009, 0.009],
     lips: [0.03, 0.042],
+    tip: Tip::Round,
     pad: [0.985, 0.025, 0.028, 1.25],
     bill: None,
     eye: [0.5, 0.92, 0.45, 0.12, 1.2],
     gaze: 0.0,
     least_eye: 0.07,
     brow: [0.75, 0.5],
-    mouth: [[0.68, -0.095], [0.955, -0.1]],
+    socket: [0.3, 0.1],
+    mouth: [[0.66, -0.094], [0.955, -0.1]],
     slit: 0.013,
     nostril: [1.0, 0.025, 0.7, 0.01],
 };
@@ -164,12 +200,14 @@ pub(super) const LONG: Spec = Spec {
     zygoma: [0.14, -0.01, 0.037, 0.05],
     hollows: [0.009, 0.008],
     lips: [0.025, 0.033],
+    tip: Tip::Round,
     pad: [0.985, 0.022, 0.037, 1.3],
     bill: None,
     eye: [0.46, 0.75, 0.55, 0.36, 1.0],
     gaze: 0.0,
     least_eye: 0.046,
     brow: [0.85, 0.65],
+    socket: [0.42, 0.22],
     mouth: [[0.47, -0.065], [0.965, -0.075]],
     slit: 0.011,
     nostril: [1.0, 0.022, 0.9, 0.012],
@@ -196,13 +234,15 @@ pub(super) const TALL: Spec = Spec {
     zygoma: [0.13, 0.01, 0.022, 0.056],
     hollows: [0.008, 0.007],
     lips: [0.035, 0.045],
+    tip: Tip::Square([0.93, -0.085, 0.07], 0.085),
     pad: [0.945, -0.03, 0.085, 1.0],
     bill: None,
     eye: [0.4, 0.9, 0.5, 0.08, 1.05],
     gaze: 0.0,
     least_eye: 0.05,
     brow: [0.85, 0.65],
-    mouth: [[0.72, -0.12], [0.985, -0.14]],
+    socket: [0.3, 0.14],
+    mouth: [[0.66, -0.116], [0.985, -0.14]],
     slit: 0.013,
     nostril: [0.96, 0.0, 0.95, 0.025],
 };
@@ -228,12 +268,14 @@ pub(super) const TUBE: Spec = Spec {
     zygoma: [0.1, -0.005, 0.02, 0.04],
     hollows: [0.006, 0.0],
     lips: [0.0, 0.014],
+    tip: Tip::Round,
     pad: [1.0, -0.018, 0.042, 1.15],
     bill: None,
     eye: [0.37, 0.85, 0.5, 0.15, 0.75],
     gaze: 0.1,
     least_eye: 0.04,
     brow: [0.62, 0.4],
+    socket: [0.3, 0.08],
     mouth: [[0.8, -0.05], [1.0, -0.052]],
     slit: 0.011,
     nostril: [1.0, -0.015, 0.6, 0.01],
@@ -260,6 +302,7 @@ pub(super) const BEAK: Spec = Spec {
     zygoma: [0.15, -0.01, 0.01, 0.04],
     hollows: [0.005, 0.0],
     lips: [0.0; 2],
+    tip: Tip::Round,
     pad: [0.0; 4],
     bill: Some(Bill {
         upper: [[0.5, 0.0, 0.078], [0.98, -0.02, 0.026]],
@@ -274,6 +317,7 @@ pub(super) const BEAK: Spec = Spec {
     gaze: 0.0,
     least_eye: 0.055,
     brow: [0.9, 0.4],
+    socket: [0.3, 0.0],
     mouth: [[0.4, -0.05], [0.98, -0.043]],
     slit: 0.009,
     nostril: [0.73, 0.005, 1.2, 0.013],
@@ -300,6 +344,7 @@ pub(super) const RAPTOR: Spec = Spec {
     zygoma: [0.13, -0.01, 0.012, 0.045],
     hollows: [0.006, 0.0],
     lips: [0.0; 2],
+    tip: Tip::Round,
     pad: [0.0; 4],
     bill: Some(Bill {
         upper: [[0.48, 0.03, 0.125], [0.9, 0.0, 0.085]],
@@ -314,6 +359,7 @@ pub(super) const RAPTOR: Spec = Spec {
     gaze: 0.0,
     least_eye: 0.055,
     brow: [1.05, 0.6],
+    socket: [0.38, 0.0],
     mouth: [[0.38, -0.075], [0.87, -0.085]],
     slit: 0.011,
     nostril: [0.73, 0.045, 1.2, 0.013],
@@ -340,6 +386,7 @@ pub(super) const STUB: Spec = Spec {
     zygoma: [0.17, 0.0, 0.028, 0.075],
     hollows: [0.008, 0.0],
     lips: [0.0; 2],
+    tip: Tip::Round,
     pad: [0.0; 4],
     bill: Some(Bill {
         upper: [[0.64, 0.035, 0.165], [0.88, 0.0, 0.125]],
@@ -354,6 +401,7 @@ pub(super) const STUB: Spec = Spec {
     gaze: 0.0,
     least_eye: 0.04,
     brow: [0.8, 0.5],
+    socket: [0.3, 0.0],
     mouth: [[0.48, -0.125], [0.87, -0.14]],
     slit: 0.016,
     nostril: [0.85, 0.055, 1.2, 0.013],
@@ -381,12 +429,14 @@ pub(super) const TRUNK: Spec = Spec {
     zygoma: [0.16, 0.02, 0.028, 0.085],
     hollows: [0.009, 0.007],
     lips: [0.0, 0.0],
+    tip: Tip::Round,
     pad: [0.0; 4],
     bill: None,
     eye: [0.44, 0.9, 0.45, 0.15, 1.0],
     gaze: 0.0,
     least_eye: 0.045,
     brow: [1.05, 0.55],
+    socket: [0.32, 0.12],
     mouth: [[0.68, -0.14], [0.98, -0.155]],
     slit: 0.018,
     nostril: [1.0, 0.0, 0.5, 0.02],
@@ -413,12 +463,14 @@ pub(super) const STAR: Spec = Spec {
     zygoma: [0.17, 0.0, 0.025, 0.065],
     hollows: [0.008, 0.0],
     lips: [0.0; 2],
+    tip: Tip::Round,
     pad: [0.0; 4],
     bill: None,
     eye: [0.42, 0.85, 0.5, 0.2, 0.75],
     gaze: 0.0,
     least_eye: 0.03,
     brow: [0.7, 0.4],
+    socket: [0.3, 0.0],
     mouth: [[0.9, -0.03], [1.0, -0.03]],
     slit: 0.0,
     nostril: [1.0, 0.0, 0.5, 0.0],
@@ -446,12 +498,14 @@ pub(super) const GAPE: Spec = Spec {
     zygoma: [0.0; 4],
     hollows: [0.0; 2],
     lips: [0.0; 2],
+    tip: Tip::Round,
     pad: [0.0; 4],
     bill: None,
     eye: [0.66, 0.6, 0.85, 0.2, 0.7],
     gaze: 0.0,
     least_eye: 0.03,
     brow: [0.0; 2],
+    socket: [0.3, 0.0],
     mouth: [[0.6, -0.12], [1.15, -0.12]],
     slit: 0.03,
     nostril: [0.98, 0.02, 0.3, 0.02],
@@ -463,6 +517,7 @@ pub(super) const TALLS: [Spec; 6] = [
     TALL,
     // Cheval arabe : museau affiné en coin, chanfrein à peine creux, œil haut.
     Spec {
+        tip: Tip::Square([0.955, -0.062, 0.042], 0.045),
         brow: [0.55, 0.35],
         bulk: 1.05,
         reach: 1.3,
@@ -470,18 +525,19 @@ pub(super) const TALLS: [Spec; 6] = [
         nostril: [0.97, -0.02, 0.95, 0.02],
         skull: [0.26, 0.05, 0.19],
         bridge: [0.56, -0.01, 0.13],
-        nose: [0.92, -0.04, 0.08],
+        nose: [0.9, -0.01, 0.12],
         hump: 0.0,
         jowl: [0.31, -0.106, 0.16],
-        chin: [0.9, -0.118, 0.05],
+        chin: [0.85, -0.135, 0.072],
         cheek: [0.31, -0.1, 0.085, 0.165, 0.6],
         gaze: -0.12,
         pad: [0.975, -0.035, 0.05, 1.0],
-        mouth: [[0.72, -0.085], [0.985, -0.09]],
+        mouth: [[0.62, -0.096], [0.965, -0.1]],
         ..TALL
     },
     // Bélier : gros chanfrein busqué d'un seul arc, front effacé, bout tombant.
     Spec {
+        tip: Tip::Square([0.93, -0.12, 0.07], 0.05),
         bulk: 1.28,
         reach: 1.0,
         skull: [0.25, 0.045, 0.195],
@@ -496,12 +552,14 @@ pub(super) const TALLS: [Spec; 6] = [
         pad: [0.93, -0.075, 0.08, 1.0],
         eye: [0.38, 0.9, 0.5, 0.05, 1.0],
         gaze: -0.12,
-        mouth: [[0.72, -0.165], [0.975, -0.18]],
+        mouth: [[0.65, -0.161], [0.975, -0.18]],
         nostril: [0.95, -0.05, 0.95, 0.022],
         ..TALL
     },
     // Élan : museau deux fois plus long que le crâne, haut et carré au bout, œil loin en arrière.
     Spec {
+        least_eye: 0.06,
+        tip: Tip::Point([0.92, -0.045, 0.12], [1.03, -0.108, 0.042]),
         lips: [0.028, 0.034],
         bulk: 1.1,
         reach: 1.4,
@@ -516,13 +574,14 @@ pub(super) const TALLS: [Spec; 6] = [
         angle: [0.17, -0.165, 0.05, 0.065],
         cheek: [0.26, -0.085, 0.08, 0.14, 0.6],
         pad: [0.93, -0.02, 0.125, 0.95],
-        eye: [0.32, 0.9, 0.5, 0.05, 0.9],
-        mouth: [[0.66, -0.13], [0.975, -0.15]],
+        eye: [0.32, 0.9, 0.5, 0.05, 1.2],
+        mouth: [[0.61, -0.124], [0.975, -0.15]],
         nostril: [0.96, 0.0, 0.95, 0.03],
         ..TALL
     },
     // Gazelle : museau court et fin, grand œil, crâne rond, mâchoire légère.
     Spec {
+        tip: Tip::Point([0.93, -0.045, 0.06], [1.02, -0.07, 0.026]),
         bulk: 0.98,
         reach: 1.0,
         skull: [0.3, 0.08, 0.21],
@@ -540,12 +599,13 @@ pub(super) const TALLS: [Spec; 6] = [
         lips: [0.025, 0.032],
         pad: [0.97, -0.045, 0.055, 1.05],
         eye: [0.42, 0.9, 0.5, 0.1, 1.2],
-        mouth: [[0.76, -0.085], [0.985, -0.095]],
+        mouth: [[0.67, -0.081], [0.985, -0.095]],
         nostril: [0.97, -0.03, 0.95, 0.016],
         ..TALL
     },
     // Bœuf : front large et plat, museau court, haut et carré, œil à mi-hauteur.
     Spec {
+        tip: Tip::Square([0.935, -0.06, 0.085], 0.12),
         bulk: 1.45,
         reach: 1.0,
         zygoma: [0.16, 0.0, 0.05, 0.06],
@@ -564,7 +624,7 @@ pub(super) const TALLS: [Spec; 6] = [
         pad: [0.94, 0.005, 0.105, 1.15],
         eye: [0.43, 0.95, 0.3, 0.12, 0.95],
         gaze: 0.2,
-        mouth: [[0.7, -0.125], [0.985, -0.135]],
+        mouth: [[0.67, -0.124], [0.985, -0.135]],
         nostril: [0.96, 0.03, 0.85, 0.026],
         ..TALL
     },
@@ -595,12 +655,12 @@ pub(super) const SHORTS: [Spec; 4] = [
         skull: [0.31, 0.085, 0.225],
         skull_width: 1.0,
         bridge: [0.6, -0.02, 0.128],
-        nose: [0.91, -0.03, 0.095],
-        muzzle_width: [0.95, 1.0],
+        nose: [0.91, -0.03, 0.088],
+        muzzle_width: [0.95, 0.9],
         jowl: [0.35, -0.11, 0.14],
-        chin: [0.87, -0.135, 0.058],
+        chin: [0.86, -0.125, 0.05],
         eye: [0.48, 0.72, 0.55, 0.45, 0.8],
-        mouth: [[0.58, -0.09], [0.965, -0.1]],
+        mouth: [[0.49, -0.088], [0.965, -0.1]],
         nostril: [1.0, 0.01, 0.95, 0.013],
         pad: [0.975, 0.01, 0.042, 1.35],
         ..SHORT
@@ -619,12 +679,14 @@ pub(super) const SHORTS: [Spec; 4] = [
         chin: [0.85, -0.16, 0.085],
         angle: [0.27, -0.215, 0.11, 0.07],
         cheek: [0.36, -0.09, 0.135, 0.15, 0.75],
-        mouth: [[0.66, -0.11], [0.955, -0.11]],
+        mouth: [[0.54, -0.108], [0.955, -0.11]],
         ..SHORT
     },
-    // Loutre : crâne plat et large, museau court, mâchoire mince, œil en avant.
+    // Blaireau : crâne plat et large, museau court, bout plat de fouisseur, œil en avant.
     Spec {
-        lips: [0.028, 0.038],
+        pad: [0.0; 4],
+        tip: Tip::Disc([0.985, 0.01, 0.085], 1.2, 1.03),
+        lips: [0.022, 0.028],
         bulk: 1.0,
         reach: 1.0,
         skull: [0.33, 0.025, 0.19],
@@ -634,12 +696,12 @@ pub(super) const SHORTS: [Spec; 4] = [
         nose: [0.89, -0.008, 0.112],
         muzzle_width: [1.15, 1.2],
         jowl: [0.36, -0.08, 0.115],
-        chin: [0.86, -0.095, 0.056],
+        chin: [0.83, -0.09, 0.05],
         angle: [0.27, -0.145, 0.13, 0.055],
         cheek: [0.36, -0.05, 0.16, 0.11, 0.8],
         eye: [0.56, 0.72, 0.55, 0.45, 1.0],
-        mouth: [[0.66, -0.075], [0.955, -0.08]],
-        nostril: [1.0, 0.03, 0.95, 0.013],
+        mouth: [[0.57, -0.073], [0.955, -0.08]],
+        nostril: [1.0, 0.012, 0.4, 0.016],
         ..SHORT
     },
 ];
@@ -664,7 +726,7 @@ pub(super) const GNAWS: [Spec; 3] = [
         pad: [0.975, 0.045, 0.032, 1.3],
         eye: [0.5, 0.92, 0.45, 0.12, 0.9],
         least_eye: 0.045,
-        mouth: [[0.68, -0.105], [0.955, -0.11]],
+        mouth: [[0.66, -0.104], [0.955, -0.11]],
         nostril: [1.0, 0.045, 0.7, 0.01],
         ..GNAW
     },
@@ -687,7 +749,7 @@ pub(super) const GNAWS: [Spec; 3] = [
         pad: [0.995, -0.03, 0.026, 1.2],
         eye: [0.61, 0.92, 0.45, 0.15, 1.5],
         least_eye: 0.065,
-        mouth: [[0.77, -0.09], [0.965, -0.095]],
+        mouth: [[0.75, -0.089], [0.965, -0.095]],
         nostril: [1.0, -0.025, 0.7, 0.01],
         ..GNAW
     },
@@ -698,6 +760,7 @@ pub(super) const LONGS: [Spec; 4] = [
     LONG,
     // Lévrier : tout en longueur, plat, étroit, sans cassure du front.
     Spec {
+        mouth: [[0.44, -0.065], [0.965, -0.075]],
         zygoma: [0.14, -0.01, 0.037, 0.038],
         gaze: 0.15,
         brow: [0.6, 0.36],
@@ -728,12 +791,13 @@ pub(super) const LONGS: [Spec; 4] = [
         chin: [0.89, -0.095, 0.046],
         pad: [0.99, -0.005, 0.03, 1.25],
         eye: [0.5, 0.75, 0.55, 0.36, 1.2],
-        mouth: [[0.53, -0.07], [0.965, -0.078]],
+        mouth: [[0.5, -0.069], [0.965, -0.078]],
         nostril: [1.0, -0.003, 0.9, 0.01],
         ..LONG
     },
     // Varan : crâne bas et large, museau épais jusqu'au bout, œil haut.
     Spec {
+        lips: [0.018, 0.022],
         bulk: 1.75,
         reach: 1.15,
         hollows: [0.015, 0.004],
@@ -741,16 +805,16 @@ pub(super) const LONGS: [Spec; 4] = [
         skull_width: 0.86,
         poll: [0.09, 0.055, 0.145],
         bridge: [0.58, 0.02, 0.135],
-        nose: [0.89, 0.0, 0.105],
-        muzzle_width: [1.05, 1.1],
+        nose: [0.9, -0.004, 0.084],
+        muzzle_width: [1.05, 0.92],
         jowl: [0.34, -0.085, 0.115],
-        chin: [0.87, -0.115, 0.055],
+        chin: [0.85, -0.103, 0.044],
         angle: [0.22, -0.155, 0.11, 0.05],
         eye: [0.5, 0.8, 0.6, 0.25, 0.9],
         gaze: -0.1,
-        pad: [0.985, 0.03, 0.032, 1.3],
+        pad: [0.99, 0.0, 0.03, 1.0],
         mouth: [[0.47, -0.075], [0.965, -0.085]],
-        nostril: [1.0, 0.035, 0.9, 0.012],
+        nostril: [0.97, 0.03, 1.15, 0.012],
         ..LONG
     },
 ];
@@ -849,6 +913,7 @@ pub(super) const RAPTORS: [Spec; 3] = [
     RAPTOR,
     // Vautour : crâne bas et long, bec long et mince avant son crochet.
     Spec {
+        least_eye: 0.065,
         gaze: 0.3,
         bulk: 1.05,
         reach: 1.35,

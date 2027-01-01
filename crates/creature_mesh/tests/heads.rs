@@ -772,6 +772,14 @@ impl Bust {
         );
         want("mouth before the joint", corner - joint, 0.1);
         want("mouth under the eye", corner - eye[0], -0.08);
+        // Un long museau s'ouvre jusque sous l'œil, un brouteur au moins à mi-chemin.
+        let lip = self.place(self.head.mouth()[0])[0];
+        let farthest = match self.kind {
+            HeadKind::Long => eye[0] + 0.06,
+            HeadKind::Tall | HeadKind::Short => 0.5 * (eye[0] + lip),
+            HeadKind::Tube | HeadKind::Beak => 1.0,
+        };
+        want("mouth long enough", farthest - corner, 0.0);
         flaws
     }
 

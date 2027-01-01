@@ -19,7 +19,8 @@ use creature_core::tissue::Foot;
 use creature_core::{Body, Diet, PartKind, Recipe, SegmentKind, Side};
 use fast_surface_nets::glam::Vec3;
 use measures::{
-    Bill, Knob, Spec, BEAKS, GAPE, GNAWS, LONGS, RAPTORS, SHORTS, STAR, STUB, TALLS, TRUNK, TUBES,
+    Bill, Knob, Spec, Tip, BEAKS, GAPE, GNAWS, LONGS, RAPTORS, SHORTS, STAR, STUB, TALLS, TRUNK,
+    TUBES,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -200,7 +201,10 @@ const SEEN_EYE: f32 = 0.023;
 const HIGHEST_EYE: f32 = 0.85;
 
 /// Le plus gros globe, en part du rayon du crâne : au-delà, une tête fine n'est plus que deux yeux.
-const MOST_EYE: f32 = 0.36;
+const MOST_EYE: f32 = 0.46;
+
+/// Le rayon de l'orbite à fleur de peau, en rayons de l'œil.
+const OPEN: f32 = 1.15;
 
 /// Le creux d'un profil sous sa corde, au plus, en parts de la tête.
 const DISH: f32 = 0.004;
@@ -446,6 +450,7 @@ fn varied(family: &Spec, face: &Face, stub: bool) -> Spec {
             *high -= fall;
         }
         s.nostril[1] -= fall;
+        s.tip = s.tip.fallen(fall);
         s.mouth[1][1] -= fall;
         s.mouth[0][1] -= 0.4 * fall;
     }
@@ -809,6 +814,7 @@ impl Head {
             pad.sections = [oval(wide, 1.0); 2];
             pieces.push((pad, None));
         }
+        self.tip(&s.tip, &mut pieces);
         if let Some(bill) = &s.bill {
             self.bill(bill, &mut pieces);
         }
@@ -828,6 +834,32 @@ impl Head {
     }
 
     /// Deux mandibules posées sur la face sans s'y fondre : la base du bec est une marche.
+    /// Le bout du museau, qui dit ce que la bête mange.
+    fn tip(&self, tip: &Tip, pieces: &mut Vec<Piece>) {
+        match *tip {
+            Tip::Round => {}
+            Tip::Square([ahead, high, r], out) => pieces.push(self.pair(|side| {
+                let (a, b) = (self.at(ahead, high, 0.0), self.at(ahead, high, side * out));
+                let r = self.thick(r);
+                Shape::cone(self.bone, a, b, (r, r), self.up, 0.5 * r)
+            })),
+            Tip::Point(root, end) => pieces.push((self.between(root, end, 0.03), None)),
+            Tip::Disc([ahead, high, r], wide, cut) => {
+                let mut disc = self.between([ahead - 0.05, high, r], [ahead, high, r], 0.03);
+                disc.sections = [oval(wide, 1.0); 2];
+                pieces.push((disc, None));
+                // Une sphère bien plus grosse que lui le coupe presque à plat.
+                let big = self.thick(8.0 * r);
+                let from = self.at(cut, high, 0.0) + self.axis * big;
+                let to = from + self.axis * (0.2 * big);
+                let blend = self.thick(0.25 * r);
+                let mut flat = Shape::cone(self.bone, from, to, (big, big), self.up, blend);
+                flat.carve = true;
+                pieces.push((flat, None));
+            }
+        }
+    }
+
     fn bill(&self, bill: &Bill, pieces: &mut Vec<Piece>) {
         let edge = 0.022;
         let [root, tip] = bill.upper;
@@ -1022,13 +1054,23 @@ impl Head {
         pieces
     }
 
+    /// Le rayon d'une narine que la grille montre, sans percer le dessus d'un bout fin.
+    fn hole(&self, r: f32, finest: f32) -> f32 {
+        let r = r.max((2.6 * finest).min(self.widest_nostril() * r));
+        if self.links.is_empty() && !self.is_shovel() && self.spec.bill.is_none() {
+            r.min(self.thick(0.34 * self.spec.nose[2]))
+        } else {
+            r
+        }
+    }
+
     /// Le bord du naseau, un bourrelet que le trou perce.
     fn nostril_rim(&self, solid: &Field, finest: f32) -> Option<Piece> {
         if self.has_trunk() || self.is_shovel() || self.spec.bill.is_some() {
             return None;
         }
         let (nostril, r) = self.nostril_on(solid);
-        let r = 1.7 * r.max((2.6 * finest).min(self.widest_nostril() * r));
+        let r = 1.7 * self.hole(r, finest);
         let turn = self.spec.nostril[2];
         let way = self.axis * turn.cos() + self.side * turn.sin();
         let (a, b) = (nostril - way * (0.9 * r), nostril - way * (0.72 * r));
@@ -1037,11 +1079,7 @@ impl Head {
 
     fn nostril_hole(&self, solid: &Field, finest: f32) -> Piece {
         let (nostril, r) = self.nostril_on(solid);
-        let mut r = r.max((2.6 * finest).min(self.widest_nostril() * r));
-        if self.links.is_empty() && !self.is_shovel() && self.spec.bill.is_none() {
-            // Plus gros, il percerait le dessus d'un bout fin.
-            r = r.min(self.thick(0.34 * self.spec.nose[2]));
-        }
+        let r = self.hole(r, finest);
         let (bone, way) = match self.links.last() {
             Some(link) => (link.bone, self.link_face(link)),
             None => (self.bone, self.axis),
@@ -1099,7 +1137,7 @@ impl Head {
         // La tempe se creuse derrière l'œil, la joue devant son muscle.
         let [temple, cheek] = s.hollows;
         if temple > 0.0 {
-            let from = hit - ahead * (2.5 * e) + up * (0.9 * e);
+            let from = hit - ahead * (3.0 * e) + up * (0.9 * e);
             let to = hit - ahead * (4.2 * e) + up * (1.1 * e);
             pieces.push(self.dent(solid, [from, to], way, 1.9 * e, temple));
         }
@@ -1137,19 +1175,32 @@ impl Head {
         let rise = up * (2.2 * r) + way * (0.6 * e);
         brow.bend = [rise, -rise].map(|b| b - brow.axis * b.dot(brow.axis));
         pieces.push(self.both(brow));
-        // La paupière du bas, un bourrelet entre le globe et la pommette.
+        // La joue remplit le bas et l'arrière de l'orbite ; devant, le larmier reste ouvert.
         if s.bill.is_none() {
             let under = |along: f32| {
                 let inside = hit - up * (1.5 * r) + ahead * (along * r) - way * (2.0 * r);
                 self.skin(solid, inside, way) - way * (0.42 * r)
             };
-            let (a, b) = (under(0.8), under(-0.8));
+            let (a, b) = (under(0.1), under(-1.3));
             let lid = Shape::cone(self.bone, a, b, (0.5 * r, 0.5 * r), self.up, 0.9 * r);
             pieces.push(self.both(lid));
         }
-        // L'orbite : le globe s'y enfonce, l'arcade le couvre.
-        let (inner, outer) = (hit + way * (0.75 * r), hit + way * (1.9 * r));
-        let radii = (1.42 * r, 1.7 * r);
+        let [deep, tear] = s.socket;
+        if tear > 0.0 {
+            let ends = [(1.2, 0.9), (2.6, 1.9)];
+            let ends = ends.map(|(a, low)| hit + ahead * (a * r) - up * (low * r));
+            let deep = tear * r / self.thick(1.0);
+            pieces.push(self.dent(solid, ends, way, 0.8 * r, deep));
+        }
+        // L'orbite : le globe s'y enfonce, l'arcade le couvre. Une sphère large la garde peu profonde ; décalée vers
+        // l'avant et le bas, elle n'entame pas l'arcade et ne fait plus un rond autour de l'œil.
+        let big = (OPEN * OPEN + deep * deep) / (2.0 * deep);
+        let middle = hit + ahead * (0.25 * r) - up * (0.35 * r);
+        let (inner, outer) = (
+            middle + way * ((big - deep) * r),
+            middle + way * ((big - deep + 0.8) * r),
+        );
+        let radii = (big * r, 1.1 * big * r);
         let mut orbit = Shape::cone(self.bone, inner, outer, radii, self.up, 0.4 * r);
         orbit.carve = true;
         pieces.push(self.both(orbit));
