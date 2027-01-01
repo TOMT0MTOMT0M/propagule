@@ -10,6 +10,21 @@
 		ALBEDO = mix(ALBEDO * (1.0 - 0.28 * marks.y), blood_dry * 0.35, marks.x * 0.9);
 		ROUGHNESS = mix(ROUGHNESS, 0.45, marks.x);
 	}
+	float pressed = bite_pressed(whole);
+	if (pressed > 0.0) {
+		// Le poil mouillé par la gueule : sombre, par mèches.
+		pressed *= smoothstep(-0.25, 0.20, noise_d(whole / 0.012 + 51.0).x);
+		ALBEDO *= mix(vec3(1.0), vec3(0.50, 0.43, 0.40), pressed);
+		ROUGHNESS = mix(ROUGHNESS, 0.50, pressed * 0.7);
+	}
+	if (tug_at.w > 0.0) {
+		float high = tug_folds(whole);
+		vec3 by_x = dFdx(VERTEX), by_y = dFdy(VERTEX);
+		vec3 r_x = cross(by_y, NORMAL), r_y = cross(NORMAL, by_x);
+		float det = dot(by_x, r_x);
+		NORMAL = normalize(abs(det) * NORMAL - sign(det) * (dFdx(high) * r_x + dFdy(high) * r_y));
+		ALBEDO *= 1.0 - 0.45 * smoothstep(0.0, 0.012, -high);
+	}
 	int bite_held;
 	float bite_gone, bite_torn, bite_bed;
 	vec2 bite_q;

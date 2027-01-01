@@ -169,6 +169,7 @@ void vertex() {
 	float gory = bite_halo(root, hide, bite_held, bite_in);
 	// En mèches : chaque touffe est prise ou ne l'est pas.
 	gory = gory > 0.0 ? smoothstep(0.30, 0.55, gory + (fract(shade * 613.7) - 0.5) * 0.8) : 0.0;
+	gory = max(gory, 0.75 * step(0.25 + 0.5 * fract(shade * 311.3), bite_pressed(root)));
 	// Le duvet suit la peau qui maigrit, et se couche dessus.
 	vec3 dip;
 	float lean_by = lean_sink(root, ivec4(held, held.x), vec4(pull, 0.0), dip);
@@ -179,6 +180,7 @@ void vertex() {
 	// La touffe monte avec la peau qu'on tire.
 	vec3 pull_slope;
 	VERTEX += bite_pull(root, VERTEX, hide, pull_slope);
+	hide = normalize(hide - pull_slope);
 	damp_here = max(damp_here, gory * 0.8);
 #endif
 	VERTEX -= (axis * 0.15 + hide * 0.03 * up) * len * up * wet;

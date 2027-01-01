@@ -6,6 +6,7 @@ Un corps tiré meurt, tombe et gît. Règles : [spec 034](../specs/034-corps-mor
 
 - **Pose couchée** (`crates/creature_mesh/src/rig/fallen.rs`, `lay`) : du tronc vers les bouts. Le tronc descend sur deux appuis, puis chaque os tombe autour de son articulation jusqu'au sol, à un os déjà posé ou à sa butée. Ni moteur physique, ni hasard : les mêmes entrées donnent la même pose. La grille de sol a un pas d'un nombre entier de 1 024es de mètre : loin de l'origine, le même corps se pose de même (avant, un corps sur 160 se posait à 2 ou 3 cm près).
 - **Trois lits** : sur le flanc (pattes sous le tronc), sur le ventre (corps large et bas), refermé (arthropode, **provisoire** jusqu'au lot R11).
+- **Corps ramassé** (`squat` : ce que la patte doit contourner, rayon du tronc et écart de la hanche, dépasse 0,75 de sa longueur ; tatou, petit cochon ; jamais une bête ailée) : à un quart de tour il tiendrait sur sa tranche, pattes du dessus pendues contre le ventre, et paraîtrait accroupi. Il verse à 115, 123 ou 135° et garde la bascule où son tronc pèse le plus bas. Si aucune ne tient, il se couche comme les autres.
 - **Sur le ventre**, l'arc du dos d'une échine de plus de trois os se perd (`SAG`), et une cuisse trop raide pour que son tibia touche le sol se garde plus haute.
 - **Mât d'yeux** (`BodyPlan::mast`) : il pend comme un cou au lieu de rester dressé sur le dos.
 - **Ailes** : la toile suit ses rayons couchés (`DEAD_FAN`) et reste derrière le dos d'un corps sur le flanc ; le repère de l'aile (`Fold::frame`) tourne pour cela pendant la chute.
@@ -31,6 +32,7 @@ cargo test --release -p creature_mesh --lib rig::fallen_tests -- --nocapture
 |---|---|---|
 | `HIP`, `KNEE`, `NECK`, `HEAD`, `TAIL`… | `fallen.rs` | butée de chaque articulation depuis le repos [estimé] + 15° |
 | `GIVE`, `MOST_GIVE` | `fallen.rs` | ce que la chair s'écrase au sol |
+| `SQUAT`, `SQUAT_ROLLS` | `fallen.rs` | à partir de quand un corps est ramassé, et ses bascules (rad) |
 | `SAG` | `fallen.rs` | part de l'arc du dos que perd une échine morte |
 | `DEAD_FAN` | `carcass.rs` | repli de l'éventail ; au-delà de 0,2, l'étoffe range l'aile en lame dressée |
 | `SHORTEST`, `LONGEST`, `spans` | `fall.rs` | durée de la chute, moment de chaque partie |
@@ -74,7 +76,14 @@ Une carcasse mordue le montre ([spec 054](../specs/054-la-carcasse-entamee.md), 
 - **La peau s'enfonce, elle n'est pas trouée** : les sommets descendent dans le shader, la chair se peint au pixel. Ni `discard`, ni maillage refait, puisque le maillage est partagé par toute l'espèce.
 - **Une bête vivante ne paie rien** : les variantes `skin_bitten.gdshader` et `down_bitten.gdshader` (le corps commun sous `#define SKIN_BITTEN`) ne se posent qu'à la première prise.
 - **Un creux** : l'empreinte de la bouche, puis la lanière derrière elle, qui ne remonte jamais le fond de l'empreinte. Même formule dans `bite_shape` (`bite.gdshaderinc`) et dans `Hole.hollow` (`wounds.gd`) : les changer ensemble, ainsi que les facteurs de volume de la règle.
-- **Une seule plaie** : les creux voisins se fondent, bord et fond (`bite_edge`) ; à moins d'une demi-gueule, aucun îlot de peau ne reste entre eux. Le volume compté par la règle, lui, reste creux par creux. L'image en montre donc plus de parti que la règle n'en compte (calcul hors du jeu, sur la peau au repos, même bruit en moyenne) : un creux seul, +4 % ; à huit bouchées, la réunion seule donne +8 % sur S31 et +20 % sur S15, et +32 % et +42 % avec le fond abaissé sous les os pour qu'ils ressortent (`PROUD`). La règle fait foi pour la nourriture ; sur S31, l'écart fait 3 litres.
+- **Une seule plaie** : les creux voisins se fondent, bord et fond (`bite_edge`) ; à moins d'une demi-gueule, aucun îlot de peau ne reste entre eux. Le volume compté par la règle, lui, reste creux par creux. **L'image montre 30 à 40 % de chair partie en plus ; seule la règle compte la nourriture**, et rien ne se déduit de l'image.
+
+  | À 8 bouchées (calcul hors du jeu, à quelques points près) | Règle | Réunion des creux | Avec le fond abaissé sous les os |
+  |---|---|---|---|
+  | S31 | 9,2 l | +8 % | +32 % |
+  | S15 | 4,1 l | +20 % | +42 % |
+
+  Réglage : `PROUD` (0,40 du creux, 34 mm au plus), qui fait ressortir les côtes. Le baisser réduit l'écart, et les côtes se lisent moins.
 - **Rien hors du corps** : aucun sommet ne dépasse la peau saine ; près de l'échine, `thick` (de la peau à l'axe) borne le fond, et la peau qui regarde ailleurs n'est pas mordue.
 - **Lanière** : de la longueur que dit la règle ; son sens tourne vers le long de l'os, de 40° au plus [P], pour que la peau la porte. Au-delà elle est plus courte.
 - **Poil souillé** : jusqu'à 1,3 fois la demi-gueule (`STAIN`), 100 mm au plus, moitié plus loin vers le sol, en fondu.
@@ -83,7 +92,10 @@ Une carcasse mordue le montre ([spec 054](../specs/054-la-carcasse-entamee.md), 
 - **Maigreur** : la peau se rabat vers l'os, par os, mêlée par les poids ; jamais sous une côte, presque pas aux articulations, pas du tout à la tête. **Borne actuelle** : `LEAN_SHOWN` 0, l'image n'en montre rien ; une carcasse très mangée garde l'aspect « entamée, os visibles » tant que le lot F2 (ventre affaissé, peau tendue entre les os) n'est pas prêt. 0,5 est le plus que les os supportent.
 - **Os** : ceux de `bone_view.gd`, côtes ouvertes à `RIB_UNDER` (0,84 de l'axe à la peau, `RIB_ROOT` 0,62 près de l'échine), comme `rig/flesh_table.rs` ; en lames couchées vers l'arrière, inégales, deux paires par vertèbre dessinée, aucune aux lombes. Calculés dans un fil ; seuls ceux qu'un creux arrivé à l'os découvre vraiment sont posés, et réduits à ce qui passe dessous : aucun éclat ne perce la viande.
 - **Brins, crêtes, poches** : ce dont la racine est partie se replie ou se cache ; une pièce dont l'attache est saine reste entière. Le moteur ne refait pas la maille d'un corps immobile : `prune` la repose exprès. Sans retour : un corps entamé se jette, il ne ressert pas.
-- **Au sol** (`wound_spill.gd`) : cinq fragments sombres, une tache de 70 cm au plus. Aucun jet.
+- **Marque de dents** (creux nul) : des trous le long de l'arcade, le poil autour mouillé et sombre. Rien n'est ouvert.
+- **La peau qu'on tire** (`bite_pull`, `tug_folds`) : une pointe sous la gueule, la peau d'alentour qui vient vers elle, des plis en rayons. Haut de la moyenne des deux demi-mesures de l'empreinte, au plus.
+- **Le morceau** (`flap.gd` pour la forme, `flap.gdshader` pour la matière) : épais, cuir d'un côté, chair de l'autre, le bout en charpie.
+- **Au sol** (`wound_spill.gd`) : sept fragments lâchés vers le mangeur, une tache de 70 cm au plus. Aucun jet. La tache se pose au pied de la carcasse : sous la plaie, le corps la cacherait.
 
 | Appel de `wounds.gd` | Quand |
 |---|---|
@@ -91,11 +103,14 @@ Une carcasse mordue le montre ([spec 054](../specs/054-la-carcasse-entamee.md), 
 | `tug(at, on, by, wide, long)` | à chaque image d'une prise ; `by` nul quand la peau est revenue |
 | `mark(list, lean_pm, left_pm, at_once)` | quand le compteur de la règle bouge ; `at_once` pour une carcasse retrouvée |
 | `carry(turns)` | quand le corps bouge, et une fois après `mark` |
-| `flap(span)` | la matière du lambeau |
+| `flap(span)` | la matière du morceau ; sa forme : `flap.gd`, `strip(span, numéro)` |
+| `spill(at, ground, wide)` de `wound_spill.gd` | une fois, quand la bouchée cède ; `ground` : le sol sous la gueule du mangeur |
 | `close()` | une prise qui n'a rien laissé |
 
 Réglages : `KEEP_*` (chair qui reste par partie), `LEAN_SHOWN`, `PROUD`, `STAIN`, `GLIDE`, `SHRINK`, `STRETCH` dans `wounds.gd` ; couleurs de la chair dans `skin_bitten.gdshader`.
 
-Limites : sous l'aisselle d'un corps couché, la peau suit l'épaule et la côte reste avec le tronc, si bien que le fond n'y montre pas d'os ; une bouche plus petite que la maille n'a pas de relief ; l'ombre portée est celle de la maille ; les voiles ne s'entament pas.
+Coût, **non mesuré**, lu dans le code : rien pour une bête vivante, aucune texture en plus. Sur une carcasse mordue, au pixel : trois bruits par creux proche (24 creux au plus, écartés d'abord par une boule), une dizaine dans la chair, trois dans le poil souillé. Et un maillage à part par os découvert.
+
+Limites : sous l'aisselle d'un corps couché, la peau suit l'épaule et la côte reste avec le tronc, si bien que le fond n'y montre pas d'os ; une bouche plus petite que la maille n'a pas de relief ; l'ombre portée est celle de la maille ; les voiles ne s'entament pas ; les fragments ne se voient qu'un quart de seconde ; à l'ombre, le cuir du morceau est presque noir.
 
 Banc : `locomotion/carcass_bites_bench.gd`, verdict `BITES: PASS`, refusé à la moindre erreur du moteur ou de script (`-- --bodies=<recettes> --plan=<json> --shots=<dossier>`).

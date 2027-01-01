@@ -77,8 +77,27 @@ vec3 bite_pull(vec3 p, vec3 posed, vec3 n, out vec3 slope) {
 		return vec3(0.0);
 	}
 	float k = 1.0 - x / r_sq;
-	slope = (posed - tug_on) * (-4.0 * k / r_sq) * dot(tug_by, n);
-	return tug_by * k * k;
+	// Une tente : une pointe sous les dents, un large pied. Une cloche seule est une bosse que rien ne dit tirée.
+	float k_sq = k * k;
+	float k_six = k_sq * k_sq * k_sq;
+	slope = (posed - tug_on) * (-2.0 / r_sq) * (0.56 * k + 8.64 * k_six * k_sq * k_sq * k) * dot(tug_by, n);
+	// La peau vient vers la gueule de tous les côtés : les rayures se resserrent.
+	float drawn = min(length(tug_by) * 2.2 / tug_at.w, 1.0);
+	return tug_by * (0.28 * k_sq + 0.72 * k_six * k_six) - (posed - tug_on) * 0.30 * drawn * k_sq * k;
+}
+
+// Les plis que la traction fait autour de la gueule, en rayons : hauteur en mètres. Un bruit lu dans la seule direction
+// est constant le long de chaque rayon.
+float tug_folds(vec3 p) {
+	vec3 off = p - tug_at.xyz;
+	float far = length(off);
+	if (far >= tug_at.w) {
+		return 0.0;
+	}
+	float most = tug_at.w / 2.2; // BELL de wounds.gd
+	float band = smoothstep(0.30 * most, 0.80 * most, far) * (1.0 - smoothstep(0.9 * most, tug_at.w, far));
+	float fold = noise_d(off / max(far, 1e-4) * 4.2 + 11.0).x;
+	return (fold - 0.5 * abs(fold)) * band * 0.45 * length(tug_by);
 }
 
 vec3 bite_posed(int i, vec3 v) {
@@ -297,6 +316,32 @@ vec3 bite_floor(int i, vec2 q) {
 
 // Les marques de dents (creux nul) : deux rangées de points le long de l'arcade, et la peau froissée entre elles.
 // `x` : le trou d'une dent, `y` : la peau meurtrie ; de 0 à 1. Au pixel seulement.
+// Le poil le long des dents d'une prise qui n'a rien ouvert : mouillé, collé, à peine sali. 0 à 1.
+float bite_pressed(vec3 p) {
+	float found = 0.0;
+	if (bite_count == 0 || distance(p, bite_hull.xyz) > bite_hull.w) {
+		return found;
+	}
+	for (int i = 0; i < bite_count; i++) {
+		float l = bite_ahead[i].w, w = bite_wide[i].x;
+		vec3 away = bite_out[i].xyz, ahead = bite_ahead[i].xyz;
+		vec3 off = p - bite_at[i].xyz;
+		float ball = (l + w) * 1.2;
+		if (bite_at[i].w > 0.0 || dot(off, off) > ball * ball) {
+			continue;
+		}
+		vec2 q = vec2(dot(off, cross(away, ahead)), dot(off, ahead));
+		if (abs(dot(off, away) + bite_fall(i, q)) > min(l, w) * 0.6 + 0.02) {
+			continue;
+		}
+		float deep, far;
+		float edge = bite_shape(i, q, deep, far);
+		float band = 1.0 - smoothstep(0.06, 0.26, abs(edge / min(l, w) - 0.10));
+		found = max(found, band * smoothstep(-0.7 * l, 0.1 * l, q.y));
+	}
+	return found;
+}
+
 vec2 bite_marks(vec3 p) {
 	vec2 found = vec2(0.0);
 	if (bite_count == 0 || distance(p, bite_hull.xyz) > bite_hull.w) {
@@ -318,12 +363,14 @@ vec2 bite_marks(vec3 p) {
 		float edge = bite_shape(i, q, deep, far);
 		// Une dent tous les quarts de la demi-largeur ; un bec n'en a pas, il pince.
 		float gap = w * 0.27;
-		float size = clamp(w * 0.055, 0.0012, 0.0045);
-		float walk = (abs(q.x) > w * 0.75 ? q.y : q.x) / gap;
+		float size = clamp(w * 0.070, 0.0014, 0.0065);
+		// Le long de l'arcade, vu du fond de la gueule : compté en travers ou en long, les trous d'un côté font un trait.
+		float span_by = (2.7 * l + 2.0 * w) / 1.74;
+		float walk = atan(q.x / w, max(q.y / l + 1.2, 0.05)) * span_by / gap;
 		float each = hash3(ivec3(int(floor(walk)), i, int(bite_out[i].w * 7.0))).x;
 		vec2 tooth = vec2((fract(walk) - 0.5) * gap, edge - size * (2.0 + 2.5 * each));
 		tooth.y *= 0.6;
-		float hole = (1.0 - smoothstep(size * 0.55, size * 1.1, length(tooth))) * step(0.25, each) * step(-0.35 * l, q.y);
+		float hole = (1.0 - smoothstep(size * 0.55, size * 1.1, length(tooth))) * step(0.12, each) * step(-0.35 * l, q.y);
 		float bruise = smoothstep(-size * 3.0, size * 2.0, edge) * (0.55 + 0.9 * noise_d(p / (size * 6.0) + 13.0).x);
 		found = max(found, vec2(hole, clamp(bruise, 0.0, 1.0)));
 	}

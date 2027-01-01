@@ -23,7 +23,10 @@ var _looks: GDScript = load("res://creature/scripts/skin_presets.gd")
 var _skin_script: GDScript = load("res://creature/scripts/living_skin.gd")
 var _bone_view: GDScript = load("res://creature/build/bone_view.gd")
 var _wounds: GDScript = load("res://creature/scripts/wounds.gd")
+var _spill: GDScript = load("res://creature/scripts/wound_spill.gd")
+var _flap: GDScript = load("res://creature/scripts/flap.gd")
 var _options := {}
+var _done := {}
 var _species := {}
 var _bad: Array[String] = []
 var _camera: Camera3D
@@ -543,7 +546,10 @@ func _scene(scene: Dictionary) -> void:
 			var merged := scene.duplicate()
 			merged.merge(part, true)
 			_lean = merged.get("lean", 0) / 1000.0
-			await _shoot(merged, one, bites)
+			if merged.has("story"):
+				await _story(merged, one, bites)
+			else:
+				await _shoot(merged, one, bites)
 	body.queue_free()
 	await process_frame
 
@@ -602,18 +608,9 @@ func _wear(one: Dictionary, bites: Array[Dictionary]) -> void:
 	if bites.is_empty():
 		return
 	var body: Node3D = one["body"]
-	var wounds: Node = _wounds.new()
-	wounds.setup(body._skin, body.plan, body._skeleton, body.feet_mesh, int(one["number"]))
-	one["wounds"] = wounds
-	var list: Array[Dictionary] = []
-	var turns: Array[Quaternion] = []
-	for bite in bites:
-		var made := bite.duplicate()
-		made["fibre"] = bite["grain"]
-		made["edge"] = bite["edge_mm"] / 1000.0
-		list.append(made)
-		var q: Vector4 = bite["turn"][0]
-		turns.append(Quaternion(q.x, q.y, q.z, q.w))
+	var wounds := _open(one)
+	var list := _rule_list(bites)
+	var turns := _turns(bites)
 	var lean := PackedInt32Array()
 	lean.resize(80)
 	lean.fill(roundi(_lean * 1000.0))
@@ -631,6 +628,161 @@ func _wear(one: Dictionary, bites: Array[Dictionary]) -> void:
 			cut += sown[2].size()
 			all += (sown[1].size() - 2) / 2
 		print("ORGANS S%02d: %d strands cut of %d" % [one["number"], cut, all])
+
+
+func _open(one: Dictionary) -> Node:
+	var body: Node3D = one["body"]
+	var wounds: Node = _wounds.new()
+	wounds.setup(body._skin, body.plan, body._skeleton, body.feet_mesh, int(one["number"]))
+	one["wounds"] = wounds
+	return wounds
+
+
+## Ces bouchées comme la règle les donne à `mark`. `bare` : des marques de dents, rien d'ouvert.
+func _rule_list(bites: Array, bare := false) -> Array[Dictionary]:
+	var list: Array[Dictionary] = []
+	for bite: Dictionary in bites:
+		var made := bite.duplicate()
+		made["fibre"] = bite["grain"]
+		made["edge"] = bite["edge_mm"] / 1000.0
+		if bare:
+			made["deep"] = 0.0
+			made["tear"] = 0.0
+		list.append(made)
+	return list
+
+
+func _turns(bites: Array) -> Array[Quaternion]:
+	var turns: Array[Quaternion] = []
+	for bite: Dictionary in bites:
+		var q: Vector4 = bite["turn"][0]
+		turns.append(Quaternion(q.x, q.y, q.z, q.w))
+	return turns
+
+
+# --- Les gestes : ce qui bouge, image par image ---
+
+
+## Un geste vu du même endroit, dans l'ordre : `marks`, `tug`, `gave`, `stain`, `flap` ou `merge`.
+func _story(scene: Dictionary, one: Dictionary, bites: Array[Dictionary]) -> void:
+	var body: Node3D = one["body"]
+	var skeleton: Skeleton3D = body._skeleton
+	var first := bites[0]
+	var tag: String = "S%02d-%s%s" % [one["number"], scene["story"], scene.get("tag2", "")]
+	while not _skin_script.down_ready():
+		await process_frame
+	if one.has("wounds"):
+		one["wounds"].close()
+		one.erase("wounds")
+	var at: Vector3 = skeleton.global_transform * first["turn"][1]
+	var out := _world_way(one, first)
+	var q: Vector4 = first["turn"][0]
+	var ahead: Vector3 = skeleton.global_basis * (Quaternion(q.x, q.y, q.z, q.w) * first["ahead"])
+	var lie := Vector3(out.x, 0.0, out.z).normalized() if Vector2(out.x, out.z).length() > 0.3 else Vector3.BACK
+	var way := (lie * 0.75 + Vector3(0, 0.66, 0)).normalized()
+	if scene.get("low", false):
+		way = (lie.rotated(Vector3.UP, 1.1) + Vector3(0, 0.22, 0)).normalized() # de profil : ce qui dépasse du corps
+	var far: float = scene.get("far_mm", 2000) / 1000.0
+	var aim := at + Vector3(0, scene.get("lift_mm", 0) / 1000.0, 0)
+	var foot := _foot(one, at, lie)
+	if scene["story"] == "stain":
+		aim = foot + Vector3(0, 0.25, 0)
+	_sun.rotation_degrees.y = scene.get("sun", 35.0)
+	_done.clear()
+	await _snap(tag + "-0", aim, way, far, 32.0)
+	_done[tag + "-0"] = true
+	var wounds := _open(one)
+	var none: PackedInt32Array = []
+	match scene["story"]:
+		"marks":
+			for k in bites.size():
+				var bite := bites[k]
+				var here: Vector3 = skeleton.global_transform * bite["turn"][1]
+				wounds.mark(_rule_list([bite], true), none)
+				wounds.carry(_turns([bite]))
+				await _snap("%s-%d" % [tag, k * 2 + 1], here, way, far, 32.0)
+				await _snap("%s-%d" % [tag, k * 2 + 2], here, way, 0.7, 32.0)
+			wounds.mark(_rule_list([first]), none)
+			wounds.carry(_turns([first]))
+			await _snap("%s-%d" % [tag, bites.size() * 2 + 1], aim, way, far, 32.0)
+		"tug":
+			if scene.get("opened", false):
+				wounds.mark(_rule_list(bites), none)
+				wounds.carry(_turns(bites))
+			var back := skeleton.global_basis.inverse() * (out * 0.8 - ahead * 0.6).normalized()
+			for k: int in [1, 2, 3, 4, 2, 0]:
+				wounds.tug(first["at"], first["turn"][1], back * (first["wide"] + first["long"]) * 0.5 * k / 4.0, first["wide"], first["long"])
+				await _snap("%s-%d%s" % [tag, k, "b" if k < 3 and _done.has(tag + "-%d" % k) else ""], aim, way, far, 32.0)
+				_done[tag + "-%d" % k] = true
+		"gave", "stain":
+			var spill: Node3D = _spill.new()
+			body.add_child(spill)
+			wounds.mark(_rule_list([first]), none)
+			wounds.carry(_turns([first]))
+			spill.spill(at, foot, first["wide"])
+			# En images de 1/60 s.
+			var times: Array = scene["at_frames"]
+			_camera.position = aim + way * far
+			_camera.look_at(aim)
+			var now := 0
+			for k in times.size():
+				if k == scene.get("again", -1):
+					spill.spill(at, foot, first["wide"])
+				while now < int(times[k]):
+					await process_frame
+					now += 1
+				await _grab("%s-%d" % [tag, k + 1])
+			spill.queue_free()
+		"flap":
+			wounds.mark(_rule_list([first]), none)
+			wounds.carry(_turns([first]))
+			var span := Vector2(first["wide"] * 1.5, maxf(first["tear"], first["long"]))
+			var strip := MeshInstance3D.new()
+			strip.mesh = _flap.strip(span, SEED)
+			strip.material_override = wounds.flap(span)
+			root.add_child(strip)
+			for k in 5:
+				# Tenu au-dessus de la plaie, puis tourné : cuir, tranche, chair.
+				var turned := Basis(Vector3.UP, lie.signed_angle_to(Vector3.BACK, Vector3.DOWN) + PI * k / 4.0)
+				strip.global_transform = Transform3D(turned, at + Vector3(0, 0.12 + span.y, 0))
+				await _snap("%s-%d" % [tag, k + 1], aim, way, far, 32.0)
+			await _snap(tag + "-6", strip.global_position - Vector3(0, span.y * 0.5, 0), way, 0.9, 32.0)
+			strip.queue_free()
+		"merge":
+			wounds.mark(_rule_list([first]), none)
+			wounds.carry(_turns([first]))
+			while wounds.is_processing():
+				await process_frame
+			await _snap(tag + "-1", aim, way, far, 32.0)
+			wounds.mark(_rule_list([bites[1]]), none)
+			wounds.carry(_turns([bites[1]]))
+			for k in 6:
+				await _grab("%s-%d" % [tag, k + 2])
+				for i in 6:
+					await process_frame
+	wounds.close()
+	one.erase("wounds")
+	for k in 3:
+		await process_frame
+
+
+## Le sol au pied du tronc, du côté `lie` : où se tient la gueule de qui mange là.
+func _foot(one: Dictionary, at: Vector3, lie: Vector3) -> Vector3:
+	var skeleton: Skeleton3D = one["body"]._skeleton
+	var far := 0.0
+	for i: int in one["body"].plan.trunk:
+		var bone: RefCounted = one["body"].plan.bones[i]
+		var spot: Vector3 = skeleton.global_transform * skeleton.get_bone_global_pose(i).origin
+		if Vector2(spot.x - at.x, spot.z - at.z).length() < 0.8:
+			far = maxf(far, (spot - at).dot(lie) + maxf(bone.radius_head, bone.radius_tail))
+	var foot := at + lie * (far + 0.18)
+	return Vector3(foot.x, 0.0, foot.z)
+
+
+## L'image telle qu'elle est maintenant, sans attendre que tout se pose.
+func _grab(name: String) -> void:
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png("%s/%s.png" % [_options["shots"], name])
 
 
 ## Ce que chaque creux arrivé à l'os a sous lui : un fond nu se lit comme une poche.

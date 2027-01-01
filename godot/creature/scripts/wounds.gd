@@ -17,7 +17,7 @@ const BONES := 80
 ## Secondes qu'un creux met à rejoindre sa nouvelle forme, et la peau à se rabattre de toute sa maigreur.
 const GLIDE := 0.5
 const SHRINK := 1.5
-## Étirement de la peau, au plus, en demi-largeurs d'empreinte (règle 19), et rayon de la cloche, en plus grandes moitiés.
+## Étirement de la peau, au plus, en rayons moyens d'empreinte (règle 19), et rayon de la cloche, en plus grandes moitiés.
 const STRETCH := 1.0
 const BELL := 2.2
 
@@ -227,7 +227,7 @@ func tug(at: Vector3, on: Vector3, by: Vector3, wide: float, long: float) -> voi
 	var ball := maxf(wide, long) * BELL if held else 0.0
 	_say(&"tug_at", Vector4(at.x, at.y, at.z, ball))
 	_say(&"tug_on", on)
-	_say(&"tug_by", by.limit_length(wide * STRETCH))
+	_say(&"tug_by", by.limit_length((wide + long) * 0.5 * STRETCH))
 
 
 ## Tourne tant que quelque chose change, puis s'arrête.
