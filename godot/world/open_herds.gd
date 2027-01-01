@@ -45,6 +45,8 @@ const LEAP := 30.0
 const ASK_EVERY := 1.0
 ## Numéro du joueur pour la règle (`core_sim::herds::PLAYER`).
 const PLAYER := 0xFFFFFFFF
+## Issues d'une morsure que le corps mordu montre : blessée, et elle se débat (`bitten`).
+const WINCES: Array[int] = [2, 4]
 ## Ce que l'image lit d'une carcasse ; le reste va tel quel à qui le demande (`carcass`). Ni place
 ## ni cap : la fiche les a.
 const LAID: Array[String] = ["day", "side", "seed"]
@@ -134,6 +136,8 @@ var steps: HerdSteps
 var lakes: OpenLakes
 ## Une image de règles que personne ne voit (`open_night.gd`) : ni son, ni bête nouvelle.
 var hushed := false
+## Le bruit des coups et des chutes (`bite_sound.gd`), pris au monde ; nul : muet.
+var bites: Node
 ## L'eau que les bêtes remuent (`landscape/water_stir.gd`), posée avant `open` ; nul : sans ondes.
 var stir: Node3D
 ## Les arbres et les bois couchés, qui arrêtent une bête comme le joueur ; nul : elle les traverse.
@@ -166,6 +170,13 @@ var _dead_count := -1
 var _table := HerdTable.new()
 var _voices: HerdVoices
 var _bodies: OpenLyingBodies
+
+
+func _ready() -> void:
+	# Le monde a ses sons avant ses bêtes ; un banc n'en a pas.
+	var sound: Variant = get_parent().get("_sound")
+	if sound != null:
+		bites = sound.get("bites")
 
 
 ## `country` : le pays de la partie (`CountrySim`), déjà ouvert, où la règle lit la graine, le jour
@@ -384,6 +395,10 @@ func _tell_bites() -> void:
 		var by: int = one.get("by", -1)
 		_voices.bitten(by, one["on"], one["outcome"])
 		if by == PLAYER:
+			var hurt: Beast = _beasts.get(one["on"])
+			var shown := hurt != null and hurt.placed and not hurt.unseen
+			if shown and not _is_down(hurt.told) and one["outcome"] in WINCES:
+				HerdStance.flinch(hurt.body, _hero.motor.position)
 			bitten.emit(one["outcome"], one["species"], one["on"])
 
 
@@ -916,6 +931,7 @@ func _fell(beast: Beast, order: Dictionary) -> bool:
 	if beast.unseen or beast.refused or not _bears(at):
 		return false
 	var body := beast.body
+	var glide := body.motor.speed
 	# Le cap de la carcasse : elle se retrouvera comme elle est tombée.
 	body.motor.heading = order["heading"]
 	var rest := Vector3(at.x, _land.ground.height(at.x, at.y), at.y)
@@ -927,6 +943,10 @@ func _fell(beast: Beast, order: Dictionary) -> bool:
 	# Ses os ont leurs places du monde : ne change que le point d'où on les compte.
 	body.motor.position = at
 	_give_up(beast, order)
+	if bites != null and not hushed:
+		var ground: String = steps._surface.call(rest)
+		var after := HerdStance.lands_in(body)
+		bites.call("fall", order["id"], body.motor.mass, ground, glide, rest, after)
 	return true
 
 

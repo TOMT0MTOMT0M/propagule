@@ -14,7 +14,7 @@ Spec 015, lot 3. Références : `docs/references/manger-et-boire.md`. La pose (b
 
 ## Manger une carcasse (`godot/locomotion/mouthful.gd`, spec 054)
 
-**Au banc seulement, au 01/01/2027** : trois tours sur trois mangeurs, images regardées aux deux derniers, rien dans le jeu. Les corrections du tour 3 (placement de la Dalle, traction qui cède quand la bouche ne suit plus, tête levée d'un petit mangeur) n'ont pas été relancées. La règle (`HerdSim`) décide de tout ; ce fichier la montre. Un `Mouthful` par mangeur, gardé par l'appelant : `setup(corps, numéro)`, 4294967295 pour le joueur.
+**Au banc seulement, au 01/01/2027** : quatre tours sur trois mangeurs ; rien dans le jeu tant que le geste du joueur (spec 054, pièce C) et celui des bêtes ne l'appellent pas. Les numéros 15 et 46 passent leurs huit cas et ont été regardés. La Dalle mange d'une traite, et c'est bon à l'image ; trois de ses quatre cas gardent un défaut, dit dans les limites. Pas essayé : dans le monde ouvert, en pente, deux mangeurs sur un corps. La règle (`HerdSim`) décide de tout ; ce fichier la montre. Un `Mouthful` par mangeur, gardé par l'appelant : `setup(corps, numéro)`, 4294967295 pour le joueur.
 
 Une image du joueur, touche tenue, dans cet ordre (`meal` : le `Mouthful` ; `dead` : le corps de la carcasse `id`, `day`) :
 
@@ -59,7 +59,7 @@ meal.show(delta)                         # toujours, même touche relâchée
 
 Limites :
 
-- Un corps sans cou à organes en couronne (la Dalle) tourne la tête d'un bloc, couronne comprise, de 0,5 radian au plus (`FEED_TURN`), et son corps s'avance de 14 % de hanche au plus. Une place plus haute ou plus basse lui est refusée. Arrivé, il relit sa place une fois, et fait un pas de plus s'il est à plus de 5 % de hanche (`FEED_OFF`). Ses rayons entrent dans la chair qu'il mord : rien ne les écarte.
+- Un corps sans cou à organes en couronne (la Dalle) tourne la tête d'un bloc, couronne comprise, de 0,5 radian au plus (`FEED_TURN`), et son corps s'avance de 14 % de hanche au plus. Une place plus haute ou plus basse lui est refusée. Sa place se compte corps d'aplomb (à 3 % de hanche près, `FEED_OFF`) : debout, son poids passe d'une patte à l'autre et promène sa tête de côté, ce que la tête tournée et le buste rattrapent. Il ne tire la peau que jusqu'où sa bouche arrive : moins loin qu'une bête à cou, presque pas s'il a mordu au bord de son atteinte. Ses rayons entrent dans la chair qu'il mord : rien ne les écarte. **Défaut connu, `MOUTHFUL: FAIL` au banc** : ce balancement promène sa tête de 15 à 18 cm. Lâchée au milieu ou gueule pleine, ses dents restent à 35 à 39 mm de la peau, sous la couronne ; après une prise refusée, elle peut rater deux fois et renoncer (`is_out_of_reach`). Remède à faire : calmer le passage du poids (`trunk.rs`) tant qu'un corps sans cou mange.
 - La lanière se couche sur un plan, celui de la peau à l'endroit mordu : loin de la plaie, sur un corps bombé, elle peut flotter ou entrer un peu. Dans un museau bien plus étroit que sa bouchée, elle peut dépasser des joues.
 - La peau d'une carcasse ne montre qu'une prise à la fois ; le corps, lui, est tiré par quatre au plus.
 - Si le mangeur disparaît sans `drop`, la carcasse reste tirée.

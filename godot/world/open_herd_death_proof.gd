@@ -11,7 +11,8 @@ extends "res://world/open_herd_death_stage.gd"
 ## Rend `HERD DEATH: PASS` ou `HERD DEATH: FAIL …`. `--part=` : `fall` (une légère, une moyenne, une
 ## de plus d'une tonne, à plat et sur 15 à 25° : chute, repos, éloignement, retour ; `--only=0,2` :
 ## celles-là), `origin` (l'origine bouge pendant la chute, puis après), `again` (tuée un autre jour,
-## puis revenue vivante), `asked` (mordre, qui est devant, quelle carcasse ; sur un faux pont),
+## puis revenue vivante), `asked` (mordre, qui tressaille, qui est devant, quelle carcasse ; sur un
+## faux pont),
 ## `solid` (le joueur au sprint, puis une bête vivante, lancés droit sur une morte de chaque taille,
 ## de flanc et de bout, puis menés autour ; `--only=` comme `fall`), `seam` (sa carcasse est donnée
 ## dans l'autre tour du monde ; la liste n'est relue que si le compteur a bougé, ou si le pont est
@@ -115,6 +116,7 @@ func _slay(species: int, masses: Vector2, slopes: Vector2, side: int) -> void:
 	var took := await _until_settled(body)
 	var fell := "falls in %.2f s" % took if body.is_settled() else "still up after %.0f s" % GIVEN
 	_check("%s: %s" % [title, fell], _is_in(took, FALL))
+	_one_thud(id, body, speed, rest, took, title)
 	# Ses voiles finissent de se poser.
 	for i in int(2.5 / FRAME):
 		_turn()
@@ -138,6 +140,30 @@ func _slay(species: int, masses: Vector2, slopes: Vector2, side: int) -> void:
 	_check("%s: among the bodies shown" % title, _herds._beasts.has(id) and body.visible)
 	_check("%s: this body is the one to eat" % title, _lying(id) == body)
 	await _leave(species, id, lain, body.motor.heading, title)
+
+
+## Le bruit de sa chute, demandé une fois, pour l'instant où le tronc touche.
+func _one_thud(
+	id: int, body: Creature, speed: float, rest: Vector2, took: float, title: String
+) -> void:
+	var falls := _thuds.falls
+	_check("%s: %d thud asked" % [title, falls.size()], falls.size() == 1)
+	if falls.is_empty():
+		return
+	var one := falls[0]
+	var at: Vector3 = one["at"]
+	_check(
+		"%s: the thud is hers: %s" % [title, one],
+		(
+			one["id"] == id
+			and is_equal_approx(one["kg"], body.motor.mass)
+			and absf(one["glide"] - speed) < 0.05
+			and one["ground"] == "sable"
+			and Vector2(at.x, at.z).distance_to(rest) < STIR
+		)
+	)
+	var share: float = one["after"] / took
+	_check("%s: heard at %.2f of the fall" % [title, share], _is_in(share, Vector2(0.4, 0.6)))
 
 
 ## Le joueur s'en va à 250 m, l'image oublie tout ; il revient.
@@ -171,6 +197,7 @@ func _leave(species: int, id: int, lain: PackedVector3Array, heading: float, tit
 			_ends_in_place(body, _herds._to_local(again.told["at"]), title + ", found")
 		stir = maxf(stir, _apart(now, _bones(body)))
 	_check("%s: does not fall again, %.2f mm in 2 s" % [title, stir * 1000.0], stir < STIR)
+	_check("%s: found without a thud" % title, _thuds.falls.size() == 1)
 
 
 # --- Retrouvée sous les yeux du joueur, ou tuée contre un bois ---
@@ -494,8 +521,20 @@ func _asked_for() -> void:
 	_herds.call("_tell_bites")
 	_herds._sim = real
 	_check("asked: the player's two bites, once: %s" % [heard], heard == [[2, 5, id], [0, -1, -1]])
+	for outcome in 5:
+		var winced := _winces(beast, outcome)
+		_check("asked: outcome %d, winces: %s" % [outcome, winced], winced == (outcome in [2, 4]))
+	beast.unseen = true
+	_check("asked: a hidden one does not wince", not _winces(beast, 2))
+	beast.unseen = false
+	# Blessée, puis tuée au même pas : la chute l'emporte.
+	_winces(beast, 2)
 	_kill(beast, 1, 3)
+	_herds.hushed = true
 	_turn()
+	_herds.hushed = false
+	_check("asked: no thud in a night slept through", _thuds.falls.is_empty())
+	_check("asked: a dead one does not wince", not _winces(beast, 2))
 	_check("asked: a dead one is not to bite", _herds.call("nearest_ahead", 3.0) == -1)
 	_check("asked: its carcass, as the rule tells it", _herds.call("carcass", id) == _carcasses[id])
 	_check("asked: no carcass for another", _herds.call("carcass", id + 1).is_empty())

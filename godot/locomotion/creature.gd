@@ -42,10 +42,11 @@ const FEED_SEEK := 0.04
 ## (à 0,18 une patte reste à côté), et à quelle vitesse il s'y met (1/s).
 const FEED_LEAN := 0.14
 const FEED_LEND := 12.0
-## Une couronne qui tient la peau la suit de plus près (1/s). Arrivé, son corps se replace une fois, s'il est mal placé
-## d'autant (hanches).
+## Une couronne qui tient la peau la suit de plus près (1/s). Son corps est à sa place à tant près (hanches), penché
+## d'avance de tant vers sa prise (hanches) : il lui reste de quoi reculer en tirant.
 const FEED_GRIP := 30.0
-const FEED_OFF := 0.05
+const FEED_OFF := 0.03
+const FEED_FORE := 0.035
 ## La bouche ne suit plus la peau qu'elle tient (en part du contact) : il se penche moins, puis tire moins loin,
 ## jusqu'à la fin de la prise, à cette vitesse (1/s).
 const FEED_SLIP := 0.3
@@ -144,8 +145,7 @@ var _was_turning := false
 ## Chair ou non, et l'élan prêté au corps pour sa pose (x, z du monde) : la simulation garde sa place.
 var _feed_meat := false
 var _feed_lent := Vector2.ZERO
-## Ce corps s'est déjà replacé ; ce qu'il garde de sa traction ; la hauteur de sa bouche, debout (m).
-var _feed_again := false
+## Ce que ce corps garde de sa traction ; la hauteur de sa bouche, debout (m).
 var _feed_ease := 1.0
 var _feed_stands := 0.0
 var _head_turned := false
@@ -629,15 +629,34 @@ func _head_band() -> Vector2:
 	)
 
 
-## Jusqu'où une tête en couronne suit la peau qu'elle tient : son élan est compté. La peau vient avec les dents.
+## Jusqu'où une tête en couronne suit la peau qu'elle tient : la plus grande part de la traction que sa bouche atteint.
 func _feed_within(tip: Vector3) -> Vector3:
-	var neck := rig.shown[plan.head].origin
-	var band := _head_band()
-	var at := Vector3(tip.x, clampf(tip.y, band.x, band.y), tip.z)
-	var mouth := neck + _head_way(neck, at) * _head_arm().length()
-	var need := Vector2(at.x - mouth.x, at.z - mouth.z) + _feed_lent
-	var over := need - need.limit_length(plan.hip_height * FEED_LEAN)
-	return at - Vector3(over.x, 0.0, over.y)
+	var most := maxf(_feed_lacks(_feed_at), FEED_SLIP * Feeding.contact_of(plan.hip_height))
+	if _feed_lacks(tip) <= most:
+		return tip
+	var good := 0.0
+	var bad := 1.0
+	for k in 8:
+		var middle := (good + bad) * 0.5
+		if _feed_lacks(_feed_at.lerp(tip, middle)) <= most:
+			good = middle
+		else:
+			bad = middle
+	return _feed_at.lerp(tip, good)
+
+
+## Ce qui manque à une bouche en couronne pour toucher `at` sans bouger les pieds, tête tournée et buste penché au
+## mieux (m).
+func _feed_lacks(at: Vector3) -> float:
+	var long := _head_arm().length()
+	var neck := rig.shown[plan.head].origin - Vector3(_feed_lent.x, 0.0, _feed_lent.y)
+	var lean := _feed_lent
+	var off := Vector3.ZERO
+	for k in 8:
+		var from := neck + Vector3(lean.x, 0.0, lean.y)
+		off = at - from - _head_way(from, at) * long
+		lean = (lean + Vector2(off.x, off.z)).limit_length(plan.hip_height * FEED_LEAN)
+	return off.length()
 
 
 ## De l'articulation de la tête à la bouche, au repos.
@@ -705,11 +724,14 @@ func feed_spot(near: Vector3) -> Vector3:
 func _feed_shift(at: Vector3) -> Vector2:
 	var hip := plan.hip_height
 	if _feeds_whole():
-		# La tête tournée à la hauteur voulue, la bouche s'arrête devant ; l'élan fait le reste.
-		var short := at - rig.shown[plan.head].origin
+		# La tête tournée à la hauteur voulue, la bouche s'arrête devant ; l'élan fait le reste. Compté depuis le corps
+		# d'aplomb : au repos son poids passe d'une patte à l'autre, et la tête va de côté avec lui. Une place lue
+		# pendant qu'il penche d'un côté est fausse du double quand il penche de l'autre.
+		var high := at.y - rig.shown[plan.head].origin.y
 		var long := _head_arm().length()
-		var flat := maxf(sqrt(maxf(long * long - short.y * short.y, 0.0)), 0.5 * long)
-		return Vector2(short.x, short.z) + _feed_lent - _ahead() * (flat + FEED_LEAN * 0.5 * hip)
+		var flat := maxf(sqrt(maxf(long * long - high * high, 0.0)), 0.5 * long)
+		flat += plan.bones[plan.head].head.z - plan.center.z + FEED_FORE * hip
+		return Vector2(at.x, at.z) - motor.position - _ahead() * flat
 	var spot := at - Vector3(motor.position.x, 0.0, motor.position.y)
 	spot = spot * Basis(Vector3.UP, motor.heading)
 	var front := rig.mouth_rest.z - plan.center.z + 0.6 * hip
@@ -768,26 +790,22 @@ func _feed_seek() -> float:
 		return error * plan.hip_height
 	if _feed_for.distance_to(_feed_at) > 0.02 * plan.hip_height:
 		_feed_for = _feed_at
-		_feed_again = false
 		var shift := _feed_shift(_feed_at)
 		# Hors d'atteinte d'où qu'il soit : il se tend quand même vers elle, puis renonce.
 		_feed_place = motor.position + (shift if shift.is_finite() else Vector2.ZERO)
 	var left := _feed_place - motor.position
-	if left.length() < 0.004 * plan.hip_height:
-		if not _feeds_whole() or _feed_again or _feed_flow != Vector2.ZERO:
-			return 0.0
-		# Le dos d'une couronne a bougé pendant les petits pas : sa place se relit une fois, arrêtée. À chaque image,
-		# elle fuirait devant lui et il renoncerait.
-		_feed_again = true
-		left = _feed_shift(_feed_at)
-		if left.length() < FEED_OFF * plan.hip_height:
-			return 0.0
-		_feed_place = motor.position + left
+	if left.length() < _feed_near():
+		return 0.0
 	if not _feed_ground(_feed_place):
 		_feed_left = left.normalized()
 		# L'appelant mène le corps : la place se cherche de nouveau à mesure.
 		_feed_for = Vector3.INF
 	return left.length()
+
+
+## À combien de sa place le corps y est (m). La tête d'une couronne rattrape un centimètre.
+func _feed_near() -> float:
+	return (FEED_OFF if _feeds_whole() else 0.004) * plan.hip_height
 
 
 ## Le corps va seul jusqu'à `to` : moins d'une longueur de corps depuis le début de la prise, sur un
@@ -815,7 +833,7 @@ func _feed_walk(delta: float) -> void:
 		var pace := FEED_PACE * motor.walk_speed
 		goal = left.limit_length(1.0) * 4.0
 		goal = goal.limit_length(pace)
-		if left.length() < 0.004 * plan.hip_height:
+		if left.length() < _feed_near():
 			goal = Vector2.ZERO
 		elif goal.length() < 0.15:
 			# Plus lent, les pieds ne suivraient plus.

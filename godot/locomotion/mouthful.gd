@@ -35,7 +35,7 @@ const HANGS := 1.3
 ## Ce que font rentrer de ce qui dépasse le premier coup de mâchoire, puis chaque mastication finie.
 const TAKEN := 0.3
 const CHEWED := 0.45
-## L'empreinte, en parts de la fente, tant que `grips` ne rend ni `wide_mm` ni `long_mm`.
+## L'empreinte, en parts de la fente, si la ligne de `grips` ne dit ni `wide_mm` ni `long_mm` (banc).
 const PRINT := Vector2(0.7, 0.8)
 ## Ce que la règle lit d'une place.
 const PLACE: Array[String] = ["bone", "along_pm", "turn_pm", "at_mm", "way"]
@@ -367,7 +367,7 @@ func _take(dead: Creature, row: Dictionary) -> void:
 	# Le morceau se calcule pendant qu'on tire, pas à la rupture.
 	var bite := _place.duplicate()
 	bite.merge({"wide_mm": roundi(wide_mm), "long_mm": roundi(long_mm), "tear_mm": roundi(long_mm)})
-	bite.merge({"deep_mm": 20, "mouth": 4, "layer": 1})
+	bite.merge({"deep_mm": 20, "mouth": int(row.get("mouth", 4)), "layer": 1})
 	var sheet := dead.carcass().morsel(bite)
 	if sheet != null:
 		_morsel = Morsel.new()

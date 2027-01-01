@@ -227,6 +227,7 @@ func _mouthful(name: String, meal: Mouthful, rule: Rule, eater: Creature, dead: 
 	var worst := 0.0
 	var drawn := 0.0
 	var hangs := 0.0
+	var strays := 0.0
 	var lean := 0.0
 	var feet := _feet(eater)
 	var planted := _planted(eater)
@@ -302,6 +303,7 @@ func _mouthful(name: String, meal: Mouthful, rule: Rule, eater: Creature, dead: 
 			feet = now
 			planted = down
 		if eater.is_crowned():
+			strays = maxf(strays, _stray(eater))
 			folded = maxf(folded, _folds(eater))
 			turned = maxf(turned, _head_turn(eater))
 		if _options.has("shots") and cut in _options.get("cuts", "").split("+"):
@@ -313,8 +315,8 @@ func _mouthful(name: String, meal: Mouthful, rule: Rule, eater: Creature, dead: 
 	var told := PackedStringArray()
 	for step: Array in _steps:
 		told.append("%s %.2f" % step)
-	print("MOUTHFUL: %s | %s | off the skin %.0f mm, skin drawn %.0f mm, strip %.0f mm, lean %.3f hip, feet slide %.0f mm, %d steps, crown folds %.3f, head turns %.2f, flick %.1f m/s, lasts %.2f s" % [
-		name, ", ".join(told), worst * 1000, drawn * 1000, hangs * 1000, lean, _most(slid) * 1000, steps, folded / hip, turned, flick, _clock
+	print("MOUTHFUL: %s | %s | off the skin %.0f mm, skin drawn %.0f mm, strip %.0f mm, lean %.3f hip, feet slide %.0f mm, %d steps, crown folds %.3f, head turns %.2f, neck strays %.0f mm, flick %.1f m/s, lasts %.2f s" % [
+		name, ", ".join(told), worst * 1000, drawn * 1000, hangs * 1000, lean, _most(slid) * 1000, steps, folded / hip, turned, strays * 1000, flick, _clock
 	])
 	_check("%s: never bites" % name, began >= 0.0)
 	_check("%s: the grip starts before the teeth touch" % name, not early)
@@ -343,9 +345,9 @@ func _tell_miss(eater: Creature, where: Vector3) -> void:
 	var hip := eater.plan.hip_height
 	var off := where - eater.rig.mouth_at
 	var shift := eater._feed_shift(where)
-	print("MOUTHFUL: miss at %.2f | gave up on %s, %.0f mm short | teeth %.0f mm off the skin (%.0f mm up) | body still %.0f mm from its place, lent %.3f hip, flow %.2f m/s, head turns %.2f, turning %s, led %s" % [
+	print("MOUTHFUL: miss at %.2f | gave up on %s, %.0f mm short | teeth %.0f mm off the skin (%.0f mm up) | body still %.0f mm from its place, lent %.3f hip, flow %.2f m/s, head turns %.2f, neck strays %.0f mm, turning %s, led %s" % [
 		_clock, eater._feeding.lost_at, eater._feeding.lost_by * 1000, off.length() * 1000, off.y * 1000, shift.length() * 1000,
-		eater._feed_lent.length() / hip, eater._feed_flow.length(), _head_turn(eater), eater._feed_turning, eater._feed_left != Vector2.ZERO
+		eater._feed_lent.length() / hip, eater._feed_flow.length(), _head_turn(eater), _stray(eater) * 1000, eater._feed_turning, eater._feed_left != Vector2.ZERO
 	])
 
 
@@ -386,6 +388,14 @@ func _folds(eater: Creature) -> float:
 			var tip: Vector3 = eater.rig.shown[i] * (bone.rest.affine_inverse() * bone.tail)
 			most = maxf(most, (carry * bone.tail).distance_to(heart) - tip.distance_to(heart))
 	return most
+
+
+## De combien l'articulation de la tête est à côté de sa place, corps d'aplomb, sans l'élan prêté (m, à plat).
+func _stray(eater: Creature) -> float:
+	var plan := eater.plan
+	var neck := eater.rig.shown[plan.head].origin
+	var straight := eater.motor.position + eater.motor.forward() * (plan.bones[plan.head].head.z - plan.center.z)
+	return (Vector2(neck.x, neck.z) - eater._feed_lent - straight).length()
 
 
 ## De combien la tête est tournée depuis l'avant du corps (radians).

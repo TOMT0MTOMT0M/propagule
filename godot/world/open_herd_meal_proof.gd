@@ -37,7 +37,7 @@ class Table:
 		return answers.size()
 
 
-var _table: Table
+var _dining: Table
 
 
 func _initialize() -> void:
@@ -65,9 +65,9 @@ func _dine(k: int) -> void:
 	_kept.clear()
 	_target = Vector2.INF
 	_populate(BEASTS[k][0])
-	_table = Table.new(_relay.real)
-	_relay = _table
-	_herds._sim = _table
+	_dining = Table.new(_relay.real)
+	_relay = _dining
+	_herds._sim = _dining
 	var killed := await _bring_one(_pick(BEASTS[k][1]), GENTLE, 5.0)
 	if killed == null:
 		return
@@ -88,13 +88,13 @@ func _dine(k: int) -> void:
 	_kept.append(id)
 	var title := "meal, %.1f kg on %.1f kg" % [eater.body.motor.mass, dead.motor.mass]
 	await _sit(eater, dead, MOUTHFUL)
-	_table.plate = {"id": dead_id, "day": 3, "asks": true, "grips": false}
+	_dining.plate = {"id": dead_id, "day": 3, "asks": true, "grips": false}
 	await _bites(eater, dead, title)
 	# Avalé : elle redemande, et recommence.
 	await _pause(4.0)
-	_check("%s: does not eat unasked" % title, _table.answers.size() == 1)
-	_table.plate["asks"] = true
-	_table.plate["grips"] = false
+	_check("%s: does not eat unasked" % title, _dining.answers.size() == 1)
+	_dining.plate["asks"] = true
+	_dining.plate["grips"] = false
 	await _bites(eater, dead, title + ", again")
 	await _disturb(eater, dead, title)
 	await _far_off(eater, dead, title)
@@ -125,12 +125,12 @@ func _pause(seconds: float) -> void:
 
 ## Attend une réponse de plus ; rend le temps que cela prend, `INF` sans elle.
 func _await_answer(most: float) -> float:
-	var had := _table.answers.size()
+	var had := _dining.answers.size()
 	var took := 0.0
 	while took < most:
 		_turn()
 		took += FRAME
-		if _table.answers.size() > had:
+		if _dining.answers.size() > had:
 			return took
 		if roundi(took / FRAME) % 10 == 0:
 			await process_frame
@@ -143,7 +143,7 @@ func _bites(eater: OpenHerds.Beast, dead: Creature, title: String) -> void:
 	if not is_finite(took):
 		return
 	var id: int = eater.told["id"]
-	_check("%s: her teeth touch" % title, _table.answers[-1] == [id, true, {}])
+	_check("%s: her teeth touch" % title, _dining.answers[-1] == [id, true, {}])
 	var mouth := eater.body.rig.mouth_at
 	var gap := _from_trunk(Vector2(mouth.x, mouth.z), dead)
 	_check("%s: her mouth %.1f cm from the trunk shown" % [title, gap * 100.0], gap < MOUTHFUL)
@@ -152,9 +152,9 @@ func _bites(eater: OpenHerds.Beast, dead: Creature, title: String) -> void:
 ## Dérangée en pleine prise : elle lâche à l'image même, et sa tête remonte sans saut.
 func _disturb(eater: OpenHerds.Beast, _dead: Creature, title: String) -> void:
 	var body := eater.body
-	var had := _table.answers.size()
-	var plate := _table.plate
-	_table.plate = {}
+	var had := _dining.answers.size()
+	var plate := _dining.plate
+	_dining.plate = {}
 	_orders[eater.told["id"]]["posture"] = WALK
 	var hip: float = body.plan.hip_height
 	var before := body.rig.mouth_at
@@ -165,19 +165,19 @@ func _disturb(eater: OpenHerds.Beast, _dead: Creature, title: String) -> void:
 		before = body.rig.mouth_at
 	_check("%s: disturbed, %.3f m in a frame" % [title, jump], jump < JUMP * hip)
 	_check("%s: disturbed, her head is up" % title, body.rig.mouth_weight <= 0.0)
-	_check("%s: disturbed, nothing more answered" % title, _table.answers.size() == had)
+	_check("%s: disturbed, nothing more answered" % title, _dining.answers.size() == had)
 	_orders[eater.told["id"]]["posture"] = OpenHerds.HerdTable.FEED
-	_table.plate = plate
+	_dining.plate = plate
 
 
 ## Trop loin : elle ne mord pas dans le vide, et le dit une fois.
 func _far_off(eater: OpenHerds.Beast, dead: Creature, title: String) -> void:
 	await _sit(eater, dead, eater.body._length() * 2.0 + 2.0)
-	_table.plate["asks"] = true
-	_table.plate["grips"] = false
-	var had := _table.answers.size()
+	_dining.plate["asks"] = true
+	_dining.plate["grips"] = false
+	var had := _dining.answers.size()
 	await _pause(PATIENCE_AT_TABLE)
-	var more := _table.answers.slice(had)
+	var more := _dining.answers.slice(had)
 	_check(
 		"%s: too far, missed once: %s" % [title, more],
 		more.size() == 1 and more[0] == [eater.told["id"], false, {}]
@@ -189,9 +189,9 @@ func _unseen(eater: OpenHerds.Beast, killed: OpenHerds.Beast, title: String) -> 
 	await _pause(3.0)
 	killed.shapeless = true
 	_turn()
-	_table.plate["asks"] = true
-	_table.plate["grips"] = false
+	_dining.plate["asks"] = true
+	_dining.plate["grips"] = false
 	var took: float = await _await_answer(1.0)
 	_check("%s: unseen, answered in %.2f s" % [title, took], took < 0.1)
-	_check("%s: unseen, any place" % title, _table.answers[-1] == [eater.told["id"], true, {}])
+	_check("%s: unseen, any place" % title, _dining.answers[-1] == [eater.told["id"], true, {}])
 	killed.shapeless = false
