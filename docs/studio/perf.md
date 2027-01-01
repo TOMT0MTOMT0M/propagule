@@ -283,7 +283,7 @@ Une mesure à la fois, au calme, par `dir-technique`. Un lot se mesure contre so
 | Pose, processeur | 6,97 | 4,61 | 6,88 | 4,55 |
 
 - **Les bêtes neuves ne coûtent rien de plus à l'image** : 0,2 à 0,5 ms de moins au banc, rien en prairie. La carte graphique limite toujours (45 ms sur 46). Écart entre deux passages identiques : 0,3 ms au plus.
-- Triangles en « ultra » : 13,1 → 12,0 M. Pose par corps : 278 → 184 µs, dont 71 de `veil.solve`, qui n'apparaît plus. **Ce n'est pas un calcul plus rapide** : avant, une espèce ailée sur huit (n° 26, trois bêtes) ; après, aucune au banc. Ces voiles coûtaient 1,8 ms par image, soit environ 0,6 ms par bête ailée. **Les huit espèces ne sont pas les mêmes avant et après** (la faune a été retirée au sort) : le banc compare deux faunes, pas un même corps.
+- Triangles en « ultra » : 13,1 → 12,0 M. Pose par corps : 278 → 184 µs, dont 71 de `veil.solve`, qui n'apparaît plus. **Ce n'est pas un calcul plus rapide** : avant, une espèce ailée sur huit (n° 26, trois bêtes) ; après, aucune au banc. Ces voiles coûtaient 1,8 ms par image, soit environ 0,6 ms par bête ailée. Voulu : pas d'ailée au-dessus de 20 kg, donc aucune autour d'un joueur lourd (décision 315). Une part des triangles en moins vient aussi de là. Le lot des ailes se comparera aux colonnes « avant ». **Les huit espèces ne sont pas les mêmes avant et après** (la faune a été retirée au sort) : le banc compare deux faunes, pas un même corps.
 - Ce banc ne mesure ni l'arrivée d'une bête neuve (`perf/chauffe`), ni la charge, ni des bêtes qui contournent des troncs (048).
 
 **Paquet 1, monde ouvert** (même avant et même après, 31/12 de 21 h 20 à 21 h 44 ; `out/perf/open/p1-*`) : quinze passages propres, aucun arrêt net.
