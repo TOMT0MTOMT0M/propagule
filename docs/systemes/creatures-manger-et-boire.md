@@ -104,7 +104,8 @@ Preuves : `mouthful_proof.gd` (une règle jouée : repas, refus, lâcher en tira
 - Barbillons et poche à la gorge ne suivent ni la mâchoire ni le renflement.
 - Échasses : pattes avant écartées, genoux au-dessus des épaules, la silhouette tient plus de l'araignée que de la girafe (cou trop court). En chemin la cuisse passe par l'horizontale ; pour une prise à mi-hauteur (chair) elle y reste. La cheville est à 21 % de la hanche : c'est la longueur de son métapode.
 - Dalle : tête basse avant la descente, un rayon au repos peut frôler ou piquer une pente (4 cm) ; ouvert, jamais.
-- Les petits pas ne connaissent que le sol et l'eau : ni obstacle ni autre corps. Bloqué, le corps renonce.
+- Les petits pas ne connaissent que le sol et l'eau : ni obstacle ni autre corps. Bloqué, le joueur renonce ; une bête mange d'où elle est, ou cherche plus près ([troupeaux.md](troupeaux.md), `herd_meal.gd`).
+- Le dernier petit pas s'arrête exactement à la place, sans la dépasser. Preuve écrite, pas encore jouée : `feed_steps_proof.gd` (60, 20 et 10 images/s).
 - Le siphon n'a été vu sur aucun corps.
 
 ## Sur la rive (`godot/shore/shore_feeding.gd`)

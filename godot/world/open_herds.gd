@@ -805,12 +805,12 @@ func _drive(beast: Beast, order: Dictionary, delta: float) -> void:
 	body.set_night(night)
 	if trunks != null:
 		var posture: int = order["posture"]
-		var prey := Vector2.INF
-		if gaze != null and posture in PRESSING:
-			prey = _to_local(gaze)
+		var chases: bool = gaze != null and posture in PRESSING
+		var prey: Vector2 = _to_local(gaze) if chases else Vector2.INF
 		trunks.lead(body, delta, posture in RUSHING, prey)
 	body.advance(delta)
 	beast.stance.show(body)
+	_table.show(order["id"], delta)
 
 
 ## Le corps couché de cette mort-là, s'il se voit.

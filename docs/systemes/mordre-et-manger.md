@@ -64,7 +64,7 @@ Tout est branché dans `open_life.gd`, qui n'a que des appels. Godot ne décide 
 - **Lâcher** : touche relâchée, manche poussé (0,3), coup reçu, morsure, mort, voyage, origine du monde déplacée. Tout passe par `OpenFlesh.drop`, qui ne fait rien hors d'un repas de chair : sans cette garde, elle couperait une plante ou une gorgée à chaque image.
 - **Se taire** : après trois essais vains de suite (aucune place, ou refus de la règle), ou deux descentes ratées, « Manger » s'efface jusqu'à ce que la touche soit relâchée. Entre deux essais, le corps avance d'un petit pas vers la carcasse.
 - **Le raté claque une fois** : quand l'issue « manqué » et la fermeture des dents sont toutes deux là, dans un ordre ou dans l'autre.
-- **Seul lecteur** : `open_flesh.gd` lit `HerdSim.ends()`, qui se vide à la lecture. Le jour où une bête mange, c'est lui qui devra passer les lignes des autres mangeurs.
+- **Seul lecteur** : `open_flesh.gd` lit `HerdSim.ends()`, qui se vide à la lecture. Il garde les lignes du joueur et rend les autres à `herd_table.gd`, qui mène le geste des bêtes ([troupeaux.md](troupeaux.md)).
 
 ## Les réglages
 
@@ -105,7 +105,8 @@ Valeurs de départ, à régler sur captures.
 - Le sursaut de la bête mordue et le bruit de sa chute sont au jet « les bêtes » ; rien ici ne les joue.
 - Une bête debout qui n'est pas devant la gueule du joueur ne couche l'herbe qu'en marchant.
 - L'œil juge la place libre sur le tronc et la tête, pas sur les pattes, les ailes ni la queue : elles peuvent passer devant lui.
-- Les bêtes ne mangent pas encore de carcasse.
+- Les prises des bêtes ne s'entendent pas.
+- L'herbe couchée sous une morte ne tient qu'à moins de 21 m du joueur, là où s'arrête la carte des traces ; plus loin elle se relève, et se recouche en une seconde quand il revient.
 - Un corps à couronne sans cou (la Dalle) tourne la tête de 0,5 radian au plus : une place plus haute ou plus basse lui est refusée, et l'invite peut se taire.
 
 ## Ce qui n'a pas été essayé

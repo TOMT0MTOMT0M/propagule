@@ -7,6 +7,7 @@ extends RefCounted
 ##
 ## À chaque image : `drive` avant que le corps avance, puis `dine` après les bêtes. `_life` est
 ## `open_life.gd`. Seul ce script lit `HerdSim.ends()` : la liste se vide à la lecture.
+## Les lignes des bêtes, il les rend à `herd_table.gd`, qui mène leur geste.
 
 const BiteSound := preload("res://audio/ambience/bite_sound.gd")
 const Creature := preload("res://locomotion/creature.gd")
@@ -181,6 +182,8 @@ func dine(delta: float) -> void:
 	for row: Dictionary in sim.call("ends"):
 		if row["eater"] == BiteSound.PLAYER:
 			_end(row)
+		else:
+			_life._world._herds._table.end(row)
 	_meal.show(delta)
 
 

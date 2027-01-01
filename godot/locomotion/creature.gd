@@ -856,9 +856,17 @@ func _feed_walk(delta: float) -> void:
 	if goal == Vector2.ZERO and _feed_flow.length() < 0.15:
 		_feed_flow = Vector2.ZERO
 	rig.mouth_step = _feed_flow
-	if _feed_flow != Vector2.ZERO:
-		motor.position += _feed_flow * delta
-		body.shift_to(motor.position)
+	if _feed_flow == Vector2.ZERO:
+		return
+	var step := _feed_flow * delta
+	var rest := _feed_place - motor.position
+	if goal != Vector2.ZERO and step.dot(rest) >= rest.length_squared():
+		# Ce pas atteindrait sa place ou la dépasserait : il s'y arrête, sans élan.
+		step = rest
+		rig.mouth_step = rest / delta
+		_feed_flow = Vector2.ZERO
+	motor.position += step
+	body.shift_to(motor.position)
 
 
 ## Le geste donne à la pose où mettre la bouche.

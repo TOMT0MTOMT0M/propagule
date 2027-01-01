@@ -5,8 +5,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use core_sim::fauna::Diet;
-use core_sim::herds::{apart, Body, Herds, Terrain, PLAYER};
+use core_sim::herds::{apart, eats_flesh, Body, Herds, Terrain, PLAYER};
 use core_sim::hunt::grip::GIVE_UP;
 use core_sim::hunt::{
     Carcass, Eater, End, Fate, Feeder, Found, Grip, Hunt, Outcome, Place, Which, Why,
@@ -27,12 +26,6 @@ const STEP: f32 = 0.3;
 /// Fins et repas gardés pour qui ne les lit pas : les derniers.
 const MOST_ENDS: usize = 64;
 const MOST_MEALS: usize = 8;
-
-/// Les régimes d'une bête qui prennent la chair. La seule liste, à remplacer par celle de `core_sim::herds`
-/// quand les mangeuses entrent.
-fn eats_flesh(diet: Diet) -> bool {
-    matches!(diet, Diet::Hunter | Diet::Scavenger | Diet::Omnivore)
-}
 
 /// La même place, dans le tour du joueur : l'est rejoint l'ouest.
 fn beside(player: Vec2, at: Vec2) -> Vec2 {
@@ -323,7 +316,8 @@ fn place_of([bone, along, turn]: [i64; 3], at: [i32; 3], way: [i32; 3]) -> Optio
     })
 }
 
-fn read_place(told: &VarDictionary) -> Option<Place> {
+/// La place que Godot rend ; rien si un nombre manque ou sort de ses bornes.
+pub(super) fn read_place(told: &VarDictionary) -> Option<Place> {
     let whole = |key: &str| told.get(key)?.try_to::<i64>().ok();
     let three = |key: &str| {
         let v = told.get(key)?.try_to::<Vector3i>().ok()?;
@@ -1052,12 +1046,17 @@ mod tests {
     #[test]
     fn the_grip_of_a_beast_does_not_feed_the_player() {
         let mut scene = Scene::at(SOUTH);
-        let hunt = scene.herds.hunt_mut();
-        let mut eater = hunt.eater(&scene.me.shape(), 0).unwrap();
-        eater.shape.id = 77;
-        let place = hunt.any_place(&eater, DEAD).unwrap();
-        assert!(hunt.grip(&eater, DEAD, place) > 0);
-        scene.run(4.0);
+        scene.grip();
+        while scene.herds.ends().is_empty() {
+            scene.frame(true);
+        }
+        // La même fin, d'une autre gueule : une bête hors de table aurait lâché prise (`Herds::chew`).
+        let mut end = scene.herds.ends()[0];
+        end.grip_no += 1;
+        end.eater = 77;
+        scene.feast.ends.clear();
+        scene.feast.meals.clear();
+        scene.feast.take(&scene.herds, end);
         assert!(matches!(
             scene.feast.ends[..],
             [Told { end, .. }] if end.eater == 77 && matches!(end.fate, Fate::Gave { .. })

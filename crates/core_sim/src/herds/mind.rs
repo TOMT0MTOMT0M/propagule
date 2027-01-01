@@ -11,7 +11,12 @@ use crate::shore::{Pressure, Temper};
 use crate::{Rng, Vec2, TICK_HZ};
 use std::f32::consts::{FRAC_PI_2, PI};
 
-/// Réglages, provisoires. Mètres, secondes, ou parts du rayon de bruit du joueur.
+pub mod feast;
+
+use feast::Errand;
+
+/// Réglages, provisoires. Mètres, secondes, ou parts du rayon de bruit du joueur. Ceux d'une sortie vers
+/// une carcasse sont dans [`feast::tuning`].
 mod tuning {
     /// Une bête paisible lève la tête à tant de rayons de bruit du joueur, et s'écarte à tant ;
     /// bornes en mètres. Au-dessous d'un rayon, `react` la fait fuir.
@@ -96,9 +101,13 @@ mod tuning {
     /// l'attirance d'un but et le recul s'annulent.
     pub const ROOM: f32 = 1.5;
     pub const YIELD: f32 = 3.0;
+    /// D'aussi loin, une bête en sortie fait le tour d'un joueur en travers de son chemin.
+    pub const SKIRT: f32 = 8.0;
     /// Entre deux déplacements du groupe, et leur longueur.
     pub const STAY: (f32, f32) = (35.0, 80.0);
     pub const SHIFT: (f32, f32) = (12.0, 24.0);
+    /// Un déplacement s'arrête là, fini ou non ; le retour d'une carcasse a le sien, selon la distance.
+    pub const TREK: f32 = 45.0;
     /// Au-delà, le groupe rentre vers sa place.
     pub const ROAM: f32 = 35.0;
     /// Freinage sur lequel une bête compte, en m/s².
@@ -189,6 +198,8 @@ enum Mood {
     Curious,
     Ease,
     Flight,
+    /// En route vers une carcasse, ou autour d'elle ([`feast`]).
+    Feed,
 }
 
 /// Ce qu'une bête regarde.
@@ -348,6 +359,8 @@ pub struct Herd {
     leaving: bool,
     /// Rentrée d'un siège, elle ne renonce pas à sa place, même le groupe calmé.
     homing: bool,
+    /// Sortie vers une carcasse, retour compris.
+    errand: Option<Errand>,
     minds: Vec<Mind>,
 }
 
@@ -683,6 +696,8 @@ impl Mind {
         eyes: &mut Eyes<T>,
         delta: f32,
     ) -> bool {
+        let people = around.iter().filter(|near| near.person);
+        let wish = people.fold(wish, |wish, near| skirt(self.at, wish, near));
         // Les voisines d'abord : on s'en écarte avant de regarder le sol.
         let mut way = unit(wish);
         for near in around {
@@ -779,6 +794,23 @@ impl Mind {
     }
 }
 
+/// Ce cap, détourné de quelqu'un qui se tient en travers : du côté où la bête passe déjà, et au large.
+fn skirt(from: V2, wish: V2, near: &Around) -> V2 {
+    let (ahead, far) = (unit(wish), length(wish));
+    let aside = [ahead[1], -ahead[0]];
+    let to = sub(near.at, from);
+    let (along, off) = (dot(to, ahead), dot(to, aside));
+    let clear = near.reach + ROOM;
+    // S'il est contre le but, en faire le tour n'y mènerait pas : elle y va, et cède en arrivant.
+    let waits = length(sub(near.at, add(from, wish, 1.0))) < clear;
+    if along <= 0.0 || along > SKIRT.min(far) || off.abs() >= clear || waits {
+        return wish;
+    }
+    let past = ahead.map(|v| v * along.max(1.0));
+    let way = unit(add(past, aside, off - clear.copysign(off)));
+    way.map(|v| v * far)
+}
+
 /// L'espèce nous tolère : même une craintive ne fuirait plus. Lu dans `react`, pour ne pas recopier
 /// ses paliers.
 fn at_peace(kind: &Kind) -> bool {
@@ -804,6 +836,8 @@ struct Around {
     at: V2,
     velocity: V2,
     reach: f32,
+    /// Un joueur : il ne cède pas la place, on passe à côté de lui.
+    person: bool,
 }
 
 /// La foule d'un pas, et de quoi la trier. Les listes gardent leur place d'un pas à l'autre, jamais
@@ -868,6 +902,7 @@ impl Herd {
             bored: 0.0,
             leaving: false,
             homing: false,
+            errand: None,
             minds: (places.iter().enumerate())
                 .map(|(rank, at)| {
                     let (id, seed) = group.beast(rank);
@@ -940,6 +975,7 @@ impl Herd {
     /// Mordue par ce joueur : elle répond, et ses voisines qui ne nous craignent pas aussi (spec 026,
     /// règles 23 et 24). `react` dit comment.
     pub fn answer(&mut self, id: u32, kind: &Kind, by: u32, hunt: &Hunt) {
+        self.break_truce();
         let brave = kind.temperament != Temperament::Fearful && kind.gap >= 0;
         self.call(id, if brave { HELP } else { 0.0 }, by, kind.gap);
         let species = self.species;
@@ -954,6 +990,9 @@ impl Herd {
     /// place de la bête qui l'a tuée ; c'est elle que l'on fuit alors, toutes, et le joueur n'y est pour
     /// rien.
     pub fn lose(&mut self, id: u32, kind: &Kind, by: u32, killer: Option<Vec2>) {
+        if killer.is_none() {
+            self.break_truce();
+        }
         if killer.is_none() && kind.temperament != Temperament::Fearful && kind.gap > 0 {
             return self.call(id, HELP, by, kind.gap);
         }
@@ -991,6 +1030,9 @@ impl Herd {
 
     /// Le joueur qu'elle regarde est-il trop haut ? `shapes` : les corps de l'image ; sans eux, non.
     pub fn look_up(&mut self, shapes: &[Shape]) {
+        if let Some(errand) = &mut self.errand {
+            errand.measure(shapes);
+        }
         let find = |id: u32| shapes.iter().find(|shape| shape.id == id);
         for mind in self.up_mut() {
             let both = find(mind.id).zip(find(mind.foe_id));
@@ -1062,6 +1104,22 @@ impl Herd {
             .collect();
         let was = (self.foe, self.far);
         self.far = f32::MAX;
+        let struck = |p: &Player| {
+            p.struck
+                .is_some_and(|id| id / MOST == self.group && self.stands(id))
+        };
+        if players.iter().any(struck) {
+            self.break_truce();
+        }
+        let many = self.up().count() >= 2;
+        let mut errand = self.errand.take();
+        if let Some(errand) = &mut errand {
+            let threatened = self.up().any(|m| m.warned > 0.0);
+            let eating = self.up().filter(|m| m.posture == Posture::Feed);
+            let eating: Vec<V2> = eating.map(|m| m.at).collect();
+            errand.watch(delta, &seen, threatened, &eating, hunt);
+            errand.keep_off(self.ease(kind));
+        }
         let mut closest = 0;
         for mind in self.minds.iter_mut().filter(|m| m.is_up()) {
             mind.shunned.iter_mut().for_each(|s| s.1 -= delta);
@@ -1095,7 +1153,10 @@ impl Herd {
             }
             let faced = seen.iter().map(|(id, at, player, zeal)| {
                 let far = length(sub(*at, mind.at));
-                let reaction = mind.meet(kind, zeal, *id, far, player, soured);
+                let mut reaction = mind.meet(kind, zeal, *id, far, player, soured);
+                if let Some(errand) = &errand {
+                    reaction = errand.verdict(mind, kind, many, far, player, reaction);
+                }
                 // À égalité, celui qui vient de la mordre, puis celui qu'elle menace déjà, puis le plus proche.
                 let kept = mind.foe_id == *id && (mind.warned > 0.0 || mind.pressing > 0.0);
                 let first = (mind.resents(*id), kept);
@@ -1138,6 +1199,11 @@ impl Herd {
                 mind.besieged = 0.0;
             }
         }
+        self.errand = errand;
+        if self.errand.is_some() {
+            self.vow(kind, players);
+            self.hold_back(temper);
+        }
         // Sa vitesse vers le groupe, lissée ; un saut de place (réveil, voyage) ne compte pas.
         let by = sub(self.foe, was.0);
         let toward_us = dot(by, unit(sub(self.center(), self.foe))) / delta.max(1e-3);
@@ -1172,6 +1238,8 @@ impl Herd {
         terrain: &mut T,
     ) {
         if self.up().next().is_none() {
+            // Tué en entier : plus personne n'est en sortie.
+            self.errand = None;
             return;
         }
         let mut eyes = Eyes {
@@ -1187,7 +1255,11 @@ impl Herd {
                 (mind.charged, mind.reaction) = (true, Reaction::Flee);
             }
         }
-        self.feel(delta, kind);
+        let mut errand = self.errand.take();
+        match &mut errand {
+            Some(errand) => self.follow_errand(delta, build, errand),
+            None => self.feel(delta, kind),
+        }
         match self.mood {
             Mood::Flight | Mood::Ease => self.review_way(delta, &mut eyes),
             Mood::Calm => self.plan_shift(delta, build, &mut eyes),
@@ -1201,15 +1273,22 @@ impl Herd {
                 at: self.rel(n.at),
                 velocity: n.velocity,
                 reach: n.radius + build.radius,
+                person: false,
             };
             (n.id, around)
         }));
         let center = self.center();
         let mut minds = std::mem::take(&mut self.minds);
         for mind in minds.iter_mut().filter(|m| m.is_up()) {
-            let close = |n: &&(u32, Around)| n.0 != mind.id && length(sub(n.1.at, mind.at)) < 14.0;
+            let overlooked = |id: u32| errand.as_ref().is_some_and(|e| e.overlooks(mind, id));
+            let close = |n: &&(u32, Around)| {
+                n.0 != mind.id && length(sub(n.1.at, mind.at)) < 14.0 && !overlooked(n.0)
+            };
             near.clear();
             near.extend(seen.iter().filter(close).map(|(_, around)| *around));
+            if let Some(errand) = &errand {
+                near.extend(errand.people(mind, build.radius));
+            }
             mind.since_look += delta;
             let mut on = Turn {
                 delta,
@@ -1222,7 +1301,10 @@ impl Herd {
                 press(mind, kind, allowed, &mut on);
             } else {
                 mind.break_off();
-                self.behave(mind, center, kind, &mut on);
+                match &mut errand {
+                    Some(errand) if self.mood == Mood::Feed => self.dine(mind, errand, &mut on),
+                    _ => self.behave(mind, center, kind, &mut on),
+                }
             }
             if mind.posture != Posture::Threaten {
                 // Une annonce ne vaut que pour ce qui la suit aussitôt (règle 25).
@@ -1230,14 +1312,17 @@ impl Herd {
             }
         }
         self.minds = minds;
-        if self.minds.iter().any(|m| m.besieged > SIEGE) {
+        if let Some(errand) = &mut errand {
+            self.judge_errand(delta, build, errand);
+        } else if self.minds.iter().any(|m| m.besieged > SIEGE) {
             self.go_home(build);
         }
         self.warn_of_a_wall();
         self.post_a_lookout();
         if self.mood == Mood::Shift && self.clock > 1.0 {
             let there = self.minds.iter().all(|m| m.posture != Posture::Walk);
-            if there || self.clock > 45.0 {
+            let longest = errand.as_ref().map_or(TREK, Errand::trek);
+            if there || self.clock > longest {
                 let forsook =
                     |(rank, m): &(usize, &Mind)| m.is_up() && m.forsook(self.slot(*rank, build));
                 let lost = self.minds.iter().enumerate().filter(forsook).count();
@@ -1246,8 +1331,12 @@ impl Herd {
                     self.corner = self.inmost();
                 }
                 self.enter(Mood::Calm);
+                if errand.as_mut().is_some_and(|errand| self.is_back(errand)) {
+                    errand = None;
+                }
             }
         }
+        self.errand = errand.filter(|errand| !errand.is_spent());
     }
 
     /// Quand un tiers du groupe s'est heurté à un solide que le sol ne montre pas, tout le groupe
@@ -1318,17 +1407,16 @@ impl Herd {
         self.scan = Scan::default();
     }
 
-    /// L'humeur du groupe, d'après ce que ses bêtes perçoivent.
-    fn feel(&mut self, delta: f32, kind: &Kind) {
-        self.bored = (self.bored - delta).max(0.0);
-        let any = |r: Reaction| self.minds.iter().any(|m| m.reaction == r);
-        if any(Reaction::Flee) {
+    /// Il fuit, ou se remet à peine de sa fuite. Faux : rien ne presse.
+    fn flees(&mut self, delta: f32) -> bool {
+        if self.minds.iter().any(|m| m.reaction == Reaction::Flee) {
             // On fuit le plus proche des deux : la bête qui vient de tuer, ou le joueur.
             let center = self.center();
             self.killer = (self.killer).filter(|at| length(sub(*at, center)) < self.far);
             self.quiet = 0.0;
             self.used = f32::MAX;
-            return self.enter(Mood::Flight);
+            self.enter(Mood::Flight);
+            return true;
         }
         self.quiet += delta;
         if self.mood == Mood::Flight {
@@ -1341,15 +1429,15 @@ impl Herd {
             if far || spent {
                 self.enter(Mood::Wary);
             }
-            return;
+            return true;
         }
-        self.leaving &= self.mood == Mood::Shift;
-        if self.leaving {
-            return;
-        }
-        let peace = at_peace(kind);
+        false
+    }
+
+    /// Distance où il s'écarte du joueur ; rien pour une espèce qui ne s'écarte pas.
+    fn ease(&self, kind: &Kind) -> Option<f32> {
         let sociable = kind.temperament == Temperament::Sociable;
-        let shy = !peace
+        let shy = !at_peace(kind)
             && match kind.temperament {
                 Temperament::Fearful | Temperament::Sociable => true,
                 Temperament::Hunting => kind.gap < 0,
@@ -1366,14 +1454,27 @@ impl Herd {
         } else {
             EASE * self.noise
         };
-        let ease = ease.clamp(EASE_WITHIN.0, EASE_WITHIN.1);
+        shy.then_some(ease.clamp(EASE_WITHIN.0, EASE_WITHIN.1))
+    }
+
+    /// L'humeur du groupe, d'après ce que ses bêtes perçoivent.
+    fn feel(&mut self, delta: f32, kind: &Kind) {
+        self.bored = (self.bored - delta).max(0.0);
+        if self.flees(delta) {
+            return;
+        }
+        self.leaving &= self.mood == Mood::Shift;
+        if self.leaving {
+            return;
+        }
         // Une fois en route, on s'écarte un peu plus loin que le seuil.
-        let ease = ease * if self.mood == Mood::Ease { 1.3 } else { 1.0 };
-        if shy && self.far < ease {
+        let more = if self.mood == Mood::Ease { 1.3 } else { 1.0 };
+        if self.ease(kind).is_some_and(|ease| self.far < ease * more) {
             self.used = f32::MAX;
             return self.enter(Mood::Ease);
         }
-        if any(Reaction::Approach) && (self.bored <= 0.0 || follows(kind)) {
+        let comes = self.minds.iter().any(|m| m.reaction == Reaction::Approach);
+        if comes && (self.bored <= 0.0 || follows(kind)) {
             if self.mood == Mood::Curious && self.clock > CURIOUS_FOR {
                 self.bored = CURIOUS_REST;
                 self.used = self.far;

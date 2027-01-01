@@ -16,14 +16,17 @@ pub(crate) mod way;
 
 pub(crate) use bodies::{blow_caps, closest};
 pub use bodies::{is_player, Bodies, Body, Stride, PLAYER};
+pub use mind::feast::{eats_flesh, Meal, Serve};
 pub use sow::{squares_around, Group, Sowing, HERDS_VERSION, MOST, SIDE_MM};
 
 use crate::fauna::{gap_at, may_press, Diet, Fauna, Temperament};
 use crate::hunt::grip::End;
-use crate::hunt::{Bite, Carcass, Hunt, Outcome, Quarry, Shape, Sight};
+use crate::hunt::{Bite, Carcass, Eater, Hunt, Outcome, Quarry, Shape, Sight};
 use crate::planet::WIDTH_MM;
 use crate::shore::{plenty, Temper};
 use crate::{Vec2, TICK_HZ};
+use mind::feast::tuning::{COMES_FROM_MM, FRESH};
+use mind::feast::Errand;
 use mind::{Crowd, Herd};
 use std::collections::BTreeMap;
 
@@ -33,6 +36,8 @@ pub const FARTHEST_MM: i32 = 500_000;
 pub(crate) const LONGEST: f32 = 0.2;
 /// Avance d'un groupe éveillé sur un groupe endormi, dans l'ordre des plus proches (mm).
 const HELD_MM: i32 = 25_000;
+/// Et celle d'un groupe venu pour une carcasse : il ne s'efface pas à mi-chemin devant un plus proche.
+const HELD_OUT_MM: i32 = 50_000;
 /// Une arrivée prend fin quand tout est prêt autour du joueur, ou après tant de secondes.
 const ARRIVING: f32 = 60.0;
 
@@ -152,6 +157,8 @@ pub enum Posture {
     /// Morte, couchée : sa place et son cap ne changent plus ; le côté est dans sa carcasse
     /// ([`Hunt::carcasses`]).
     Down = 7,
+    /// À table, contre une carcasse, tête basse ([`Herds::meal`]). Pas un danger, malgré son numéro.
+    Feed = 8,
 }
 
 /// Ce qu'une bête veut, à ce pas.
@@ -260,6 +267,10 @@ pub struct Herds {
     /// Les groupes dont un joueur a blessé ou tué une bête, et le jour : jusqu'à l'aube, ils ne
     /// viennent plus voir personne. Le sommeil du groupe n'y change rien.
     soured: BTreeMap<u32, u32>,
+    /// Les groupes partis pour une carcasse, et le jour : une sortie par jour, réussie ou non.
+    fetched: BTreeMap<u32, u32>,
+    /// Espèce et sortie d'un groupe qui s'est endormi avant d'être rentré.
+    paused: BTreeMap<u32, (u32, Errand)>,
     /// Temps des plaies qui ne fait pas encore un pas, en millionièmes de pas.
     spent: u64,
 }
@@ -299,6 +310,8 @@ impl Herds {
             bites: Vec::new(),
             ends: Vec::new(),
             soured: BTreeMap::new(),
+            fetched: BTreeMap::new(),
+            paused: BTreeMap::new(),
             spent: 0,
         }
     }
@@ -335,6 +348,52 @@ impl Herds {
     /// Les morsures finies depuis le dernier appel, manquées comprises ; les 64 dernières au plus.
     pub fn bites(&mut self) -> Vec<Bite> {
         std::mem::take(&mut self.bites)
+    }
+
+    /// Ce que cette bête mange, et si sa gueule attend une place ; rien si elle n'est pas à table.
+    pub fn meal(&self, id: u32) -> Option<Meal> {
+        self.awake.get(&(id / sow::MOST))?.meal(id)
+    }
+
+    /// Ce groupe est en sortie vers une carcasse, retour compris, même endormi.
+    pub fn is_out(&self, group: u32) -> bool {
+        self.awake.get(&group).is_some_and(Herd::is_out) || self.paused.contains_key(&group)
+    }
+
+    /// Ce corps en mangeur, tel qu'il était au dernier pas, pour `Hunt::aim` et `Hunt::grip` : une bête
+    /// éveillée ou un joueur. Rien tant que `Hunt` n'a pas reçu sa bouche.
+    pub fn eater(&self, id: u32) -> Option<Eater> {
+        let species = if is_player(id) {
+            0
+        } else {
+            self.species_of(id)?
+        };
+        eater_of(&self.hunt, &self.shapes, id, species)
+    }
+
+    /// La réponse à [`Meal::asks`], quand les dents touchent ; sans réponse, elle renonce au bout d'un moment.
+    /// Une bête sans corps dans [`Herds::see`] ne demande rien : la règle l'a déjà servie.
+    /// Rend le numéro de la prise, même refusée (`End::is_refusal`, et sa fin dit pourquoi : ni geste ni son, et
+    /// elle demande encore) ;
+    /// rien si cette bête ne demandait rien, ou si elle renonce.
+    pub fn serve(&mut self, id: u32, serve: Serve) -> Option<u32> {
+        let meal = self.meal(id)?;
+        let eater = self.eater(id);
+        let herd = self.awake.get_mut(&(id / sow::MOST))?;
+        let place = match serve {
+            Serve::Missed => {
+                herd.served(id, None);
+                return None;
+            }
+            _ if !meal.asks => return None,
+            Serve::At(place) => place,
+            Serve::Any => self.hunt.any_place(&eater?, meal.on).ok()?,
+        };
+        let grip_no = self.hunt.grip(&eater?, meal.on, place);
+        if self.hunt.grip_of(id).is_some() {
+            herd.served(id, Some(grip_no));
+        }
+        Some(grip_no)
     }
 
     /// Dans l'eau où il est, ce joueur et une bête de cette espèce peuvent-ils s'atteindre ? Sinon, elle ne
@@ -411,6 +470,7 @@ impl Herds {
     pub fn summon(&mut self, group: Group) {
         self.awake.remove(&group.id);
         self.left.remove(&group.id);
+        self.paused.remove(&group.id);
         self.laid.insert(group.id, Some(group));
         self.arrive();
     }
@@ -491,6 +551,7 @@ impl Herds {
         };
         self.hunt.dawn(self.day, sight);
         self.soured.retain(|_, day| *day == self.day);
+        self.fetched.retain(|_, day| *day == self.day);
         for herd in self.awake.values_mut() {
             herd.settle(&self.hunt);
         }
@@ -498,6 +559,7 @@ impl Herds {
         let delta = delta.clamp(0.0, LONGEST);
         self.arrived(delta, players);
         self.snap(delta, players, sight, terrain);
+        self.call_to_table();
 
         for (id, herd) in &mut self.awake {
             let kind = &self.kinds[herd.species()];
@@ -534,14 +596,92 @@ impl Herds {
             herd.note_charges(kind.gap, &mut self.hunt);
             herd.tell(&build, players, &self.hunt, &mut self.beasts);
         }
+        self.chew(delta);
         &self.beasts
+    }
+
+    /// Les carcasses vidées renvoient leur groupe, les fraîches en appellent un (spec 054, règle 12) : le plus
+    /// proche d'abord, un seul à la fois par carcasse.
+    fn call_to_table(&mut self) {
+        let hunt = &self.hunt;
+        let mut taken = Vec::new();
+        for herd in self.awake.values_mut() {
+            taken.extend(herd.target());
+            herd.refresh(hunt);
+        }
+        if hunt.carcasses().all(|c| c.grams == 0) {
+            return;
+        }
+        let least = (FRESH * TICK_HZ as f32) as u32;
+        loop {
+            let calls = self.awake.iter().filter_map(|(id, herd)| {
+                let stays = self.fetched.contains_key(id) || self.soured.contains_key(id);
+                if stays || !eats_flesh(self.kinds[herd.species()].diet) || !herd.is_free() {
+                    return None;
+                }
+                // Ni les siens, ni une morte de sa propre espèce.
+                let fits = |c: &Carcass| {
+                    c.species != herd.species() as u32
+                        && c.id / sow::MOST != *id
+                        && !taken.contains(&c.which())
+                        && hunt.flesh(c.which()).is_some_and(|f| f.age() >= least)
+                };
+                let (far, found) = herd.nearest_flesh(hunt, COMES_FROM_MM, fits)?;
+                Some((far, *id, found))
+            });
+            let Some((_, id, found)) = calls.min_by_key(|(far, id, _)| (*far, *id)) else {
+                return;
+            };
+            if let Some(herd) = self.awake.get_mut(&id) {
+                herd.set_out(found);
+            }
+            self.fetched.insert(id, self.day);
+            taken.push(found.carcass.which());
+        }
+    }
+
+    /// Toute bête qui n'est plus à table lâche ; les autres avalent, ou attendent leur prise.
+    fn chew(&mut self, delta: f32) {
+        let beasts = &self.beasts;
+        let eats = |id: u32| {
+            let found = beasts.binary_search_by_key(&id, |b| b.id);
+            found.is_ok_and(|k| beasts[k].posture == Posture::Feed)
+        };
+        let eaters = self.hunt.grips().map(|grip| grip.eater);
+        let away: Vec<u32> = eaters.filter(|id| !is_player(*id) && !eats(*id)).collect();
+        for id in away {
+            self.hunt.let_go(id);
+        }
+        let mut unposed = Vec::new();
+        for herd in self.awake.values().filter(|herd| herd.is_out()) {
+            if let Some(build) = &self.kinds[herd.species()].build {
+                unposed.extend(herd.unposed(&self.shapes, build));
+            }
+        }
+        // Lus comme les autres jusqu'au prochain pas, qui refait la liste.
+        self.shapes.extend_from_slice(&unposed);
+        let (hunt, ends, shapes) = (&self.hunt, &self.ends, &self.shapes);
+        for herd in self.awake.values_mut().filter(|herd| herd.is_out()) {
+            let species = herd.species() as u32;
+            herd.chew(delta, hunt, ends, |id| eater_of(hunt, shapes, id, species));
+        }
+        // Personne à l'écran ne posera leur gueule (spec 054, règle 12 quater) : la règle la sert, une fois.
+        for id in unposed.iter().map(|shape| shape.id) {
+            if self.meal(id).is_some_and(|meal| meal.asks) {
+                self.serve(id, Serve::Any);
+                if self.hunt.grip_of(id).is_none() {
+                    self.serve(id, Serve::Missed);
+                }
+            }
+        }
     }
 
     /// Les morsures de l'image, et ce qu'elles font : une plaie, une réponse, une chute (spec 026,
     /// règles 21 à 24 et 27). Laisse dans `shapes` les corps, tels qu'une gueule les lit.
     fn snap(&mut self, delta: f32, players: &[Player], sight: Sight, terrain: &mut impl Terrain) {
         self.spent += (f64::from(delta) * 1e6).round() as u64 * u64::from(TICK_HZ);
-        self.hunt.advance((self.spent / 1_000_000) as u32);
+        let ticks = (self.spent / 1_000_000) as u32;
+        self.hunt.advance(ticks);
         self.spent %= 1_000_000;
 
         let bodies = std::mem::take(&mut self.bodies);
@@ -709,8 +849,12 @@ impl Herds {
         });
         // Un éveillé garde de l'avance.
         near.sort_by_key(|(far, group)| {
-            let awake = self.awake.contains_key(&group.id);
-            (far - if awake { HELD_MM } else { 0 }, group.id)
+            let held = match self.awake.get(&group.id) {
+                Some(herd) if herd.is_out() => HELD_OUT_MM,
+                Some(_) => HELD_MM,
+                None => 0,
+            };
+            (far - held, group.id)
         });
         for (_, group) in near {
             let new = !species.contains(&group.species);
@@ -726,11 +870,19 @@ impl Herds {
                 woken.push(group.clone());
             }
         }
-        let left = &mut self.left;
+        let (left, paused, hunt) = (&mut self.left, &mut self.paused, &mut self.hunt);
         self.awake.retain(|id, herd| {
             let stays = chosen.contains(id);
             if !stays {
-                left.insert(*id, (herd.species() as u32, herd.places()));
+                let species = herd.species() as u32;
+                left.insert(*id, (species, herd.places()));
+                // Endormie, elle n'a plus de corps : la règle de la prise ne la lâcherait pas.
+                for beast in id * sow::MOST..(id + 1) * sow::MOST {
+                    hunt.let_go(beast);
+                }
+                if let Some(errand) = herd.pause() {
+                    paused.insert(*id, (species, errand));
+                }
             }
             stays
         });
@@ -740,6 +892,17 @@ impl Herds {
                 let places = left.and_then(|(s, places)| (s == group.species).then_some(places));
                 let mut herd = Herd::new(&group, places, &build, terrain);
                 herd.settle(&self.hunt);
+                // Il reprend où il en était : vers la carcasse s'il y reste de la chair, sinon chez lui.
+                let paused = self.paused.remove(&group.id);
+                let same = paused.filter(|(species, _)| *species == group.species);
+                if let Some((_, mut errand)) = same {
+                    // Un autre groupe a pu prendre sa place entre-temps. Sur le retour, il n'en a plus.
+                    let target = errand.target();
+                    if target.is_some() && self.awake.values().any(|h| h.target() == target) {
+                        errand.turn_back();
+                    }
+                    herd.resume(errand);
+                }
                 self.awake.insert(group.id, herd);
             }
         }
@@ -754,7 +917,14 @@ impl Herds {
             .retain(|square, _| kept.contains(square) || awake.contains_key(square));
         let laid = &self.laid;
         self.left.retain(|square, _| laid.contains_key(square));
+        (self.paused).retain(|square, _| laid.contains_key(square));
     }
+}
+
+/// Ce corps de l'image, en mangeur.
+fn eater_of(hunt: &Hunt, shapes: &[Shape], id: u32, species: u32) -> Option<Eater> {
+    let shape = shapes.iter().find(|shape| shape.id == id)?;
+    hunt.eater(shape, species)
 }
 
 /// Le corps couché de cette bête, s'il est encore là.

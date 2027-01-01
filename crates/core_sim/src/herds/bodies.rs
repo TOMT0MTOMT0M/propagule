@@ -36,6 +36,8 @@ const LEAST: f32 = 0.001;
 const TOUCH: f32 = 0.02;
 /// Part du plus petit des deux corps qui doit se recouvrir en hauteur.
 const LEVEL: f32 = 0.2;
+/// Une morte pas plus haute que cette part de sa patte s'enjambe, au lieu d'arrêter.
+const OVER: f32 = 0.5;
 /// Secondes sans issue avant de passer à travers, et part de son pas sous laquelle on n'avance pas.
 const PINNED: f32 = 0.7;
 const HELD: f32 = 0.25;
@@ -105,7 +107,7 @@ pub struct Body {
     pub wall: [f32; 2],
     /// Il vole : rien ne le touche.
     pub aloft: bool,
-    /// Couché ou figé : il arrête les autres et ne bouge pas.
+    /// Couché ou figé : il arrête les autres et ne bouge pas. Un corps bien plus haut l'enjambe.
     pub fixed: bool,
     /// Au gîte : arrêté par une bête, il n'a pas d'autre issue.
     pub housed: bool,
@@ -454,7 +456,11 @@ impl Bodies {
         let (one, two) = (&self.sorted[a], &self.sorted[b]);
         let (m, n) = (&self.moving[a], &self.moving[b]);
         let near = m.reach + n.reach + length(m.own) + length(n.own) + 0.2;
-        !one.aloft && !two.aloft && level(one, two) && length(sub(m.at, n.at)) <= near
+        !one.aloft
+            && !two.aloft
+            && level(one, two)
+            && !is_stepped_over(one, two)
+            && length(sub(m.at, n.at)) <= near
     }
 
     fn pair_up(&mut self, delta: f32) {
@@ -790,6 +796,14 @@ fn level(a: &Body, b: &Body) -> bool {
     };
     let shared = (one + a.tall).min(two + b.tall) - one.max(two);
     shared > LEVEL * a.tall.min(b.tall)
+}
+
+/// L'un des deux est une bête couchée ou figée, assez basse pour que l'autre passe au-dessus.
+fn is_stepped_over(a: &Body, b: &Body) -> bool {
+    let under = |low: &Body, high: &Body| {
+        low.fixed && !high.fixed && !is_player(low.id) && low.tall <= OVER * high.leg
+    };
+    under(a, b) || under(b, a)
 }
 
 /// Arrêté par `normal`, un corps qui longe ce qui l'arrête bute sur `other`, ou l'a dans le dos.
@@ -1391,6 +1405,35 @@ mod tests {
         run(&mut Bodies::default(), &mut all, 1e6, 180);
         assert_eq!(all[1].at, STAGE);
         assert!(east(&all[0]) < -1.0);
+    }
+
+    /// Une grande passe au-dessus d'une petite morte ; une bête de la même taille y bute, et une petite
+    /// vivante l'arrête toujours.
+    #[test]
+    fn a_tall_one_steps_over_a_small_carcass() {
+        let past = |tall: f32, fixed: bool| {
+            let mut giant = walks(body(1, -4.0, 0.0, 900.0), 2.0);
+            (giant.leg, giant.tall, giant.girth) = (1.6, 2.4, 0.6);
+            let mut small = body(2, 0.0, 0.0, 4.0);
+            (small.tall, small.fixed) = (tall, fixed);
+            let mut bodies = [giant, small];
+            run(&mut Bodies::default(), &mut bodies, 1e6, 240);
+            (east(&bodies[0]), east(&bodies[1]))
+        };
+        let (giant, small) = past(0.3, true);
+        assert!(giant > 3.5 && small == 0.0, "{giant} {small}");
+        let (giant, small) = past(1.0, true);
+        assert!(giant < 0.0 && small == 0.0, "{giant} {small}");
+        let (_, small) = past(0.3, false);
+        assert!(small > 0.1, "{small}");
+        // Un joueur de 118 kg et une morte de 3,7 kg.
+        let mut hero = walks(body(PLAYER, -2.0, 0.0, 118.0), 2.0);
+        (hero.leg, hero.tall) = (0.8, 1.2);
+        let mut small = body(2, 0.0, 0.0, 3.7);
+        (small.tall, small.fixed) = (0.2, true);
+        let mut bodies = [hero, small];
+        run(&mut Bodies::default(), &mut bodies, 1e6, 180);
+        assert!(east(&bodies[0]) > 2.0, "{}", east(&bodies[0]));
     }
 
     #[test]

@@ -11,8 +11,8 @@ use core_sim::fauna::{
     self as rules, births, gap_at, province_at, provinces, Diet, Fauna, Temperament, PROVINCES,
 };
 use core_sim::herds::{
-    squares_around, Beast, Bodies, Body, Build, Group, Herds, Load, Player, Sowing, Terrain, MOST,
-    PLAYER, SIDE_MM,
+    squares_around, Beast, Bodies, Body, Build, Group, Herds, Load, Player, Serve, Sowing, Terrain,
+    MOST, PLAYER, SIDE_MM,
 };
 use core_sim::planet::grid::CELL_MM;
 use core_sim::planet::height::Ground;
@@ -30,7 +30,7 @@ use crate::country::{CountrySim, Land};
 use crate::deal::temper_of;
 use crate::fauna::{species_dictionary, standing_species};
 use crate::world_ground::{Seen, WorldGround};
-use feast::Feast;
+use feast::{read_place, Feast};
 
 /// Cran du joueur : le ruban n'en donne pas encore.
 const RUNG: u32 = 0;
@@ -604,6 +604,55 @@ impl HerdSim {
         };
     }
 
+    /// Ce que mange cette bête, à lire après `step` : `id` et `day` de la carcasse, comme dans `carcasses`,
+    /// `asks` (sa gueule attend une place : mener le geste, puis `serve`) et `grips` (ses dents tiennent ; la
+    /// prise est dans `grips`). Vide si elle n'est pas à table.
+    #[func]
+    fn meal(&self, beast: i64) -> VarDictionary {
+        let (Some(world), Ok(beast)) = (&self.world, u32::try_from(beast)) else {
+            return VarDictionary::new();
+        };
+        let Some(meal) = world.herds.meal(beast) else {
+            return VarDictionary::new();
+        };
+        vdict! {
+            "id" => i64::from(meal.on.id),
+            "day" => i64::from(meal.on.day),
+            "asks" => meal.asks,
+            "grips" => meal.grips,
+        }
+    }
+
+    /// Ce groupe (`group` de `step`) est en sortie vers une carcasse, retour compris, même endormi.
+    #[func]
+    fn is_out(&self, group: i64) -> bool {
+        let (Some(world), Ok(group)) = (&self.world, u32::try_from(group)) else {
+            return false;
+        };
+        world.herds.is_out(group)
+    }
+
+    /// La réponse à `asks`, quand les dents touchent. `touched` faux : le geste a manqué, elle renonce. `place` :
+    /// une place comme celles d'`aim` ; vide, sans corps montré, la règle prend la plus charnue de son côté.
+    /// Rend le numéro de la prise ; un refus a aussi le sien, il vient par `ends` et elle demande encore. 0 :
+    /// rien n'est parti (elle ne demandait rien, elle renonce, ou place illisible).
+    #[func]
+    fn serve(&mut self, beast: i64, touched: bool, place: VarDictionary) -> i64 {
+        let answer = if !touched {
+            Some(Serve::Missed)
+        } else if place.is_empty() {
+            Some(Serve::Any)
+        } else {
+            read_place(&place).map(Serve::At)
+        };
+        let (Some(world), Ok(beast), Some(answer)) =
+            (&mut self.world, u32::try_from(beast), answer)
+        else {
+            return 0;
+        };
+        world.herds.serve(beast, answer).map_or(0, i64::from)
+    }
+
     /// Dans l'eau dite par `set_prey`, le joueur et une bête de cette espèce peuvent-ils s'atteindre ? Sinon
     /// elle ne l'attaque pas, et la morsure du joueur sur elle manque. Le gîte n'est pas compté.
     #[func]
@@ -788,7 +837,7 @@ impl HerdSim {
     /// `crouching` : ce que le joueur laisse percevoir. Une fiche par bête éveillée : `id` (stable), `group`, `species`, `seed`, `at` (où poser son corps quand elle
     /// apparaît), `heading` (cap voulu, donné même à l'arrêt), `pace` (allure voulue, de 0 à 1, en
     /// part de sa pointe), `posture` (0 broute, 1 guette, 2 marche, 3 fuit, 4 menace, 5 charge,
-    /// 6 chasse), `strikes` (son coup porte, à ce pas seulement), `wary` (elle regarde le joueur parce
+    /// 6 chasse, 7 morte, 8 mange : `meal`), `strikes` (son coup porte, à ce pas seulement), `wary` (elle regarde le joueur parce
     /// qu'elle l'a perçu ; faux quand elle lève la tête d'elle-même) et, si elle regarde quelque chose,
     /// `gaze` (sa place). Une bête absente s'est endormie.
     #[func]
