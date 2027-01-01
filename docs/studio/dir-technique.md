@@ -34,6 +34,8 @@ Reprise sur ordre de Tom, **pour l'optimisation seulement** ; arrêt complet qua
 
 - **Garde-fou dans les files depuis 11 h 09 (`9bff0728`)** : 8 Go de marge pour une fenêtre, 5 pour cargo, 1 pour un moteur sans fenêtre ; après 20 minutes de refus, `REFUSED` (75), qui n'accuse pas le commit. Six essais simulés et une vraie prise dans chaque file ; joué dans une ronde entière à 11 h 30, sans refus, pic à 55,3 Go sur 56,9 (la ronde n'a donc pas essayé le cas d'un refus). Reste ouvert : un moteur sans fenêtre parti au même instant qu'une fenêtre peut dépasser de 1 à 3 Go, et un cargo lancé sans jeton échappe à tout.
 
+- **Les 30 Go sans propriétaire, piste très probable (12 h 30)** : le service Windows `RunSwUSB` (`C:\Windows\runSW.exe`, signé Realtek, même jour que le pilote de la clé Wi-Fi TP-Link Archer T3U Plus, 19/07/2021 ; aucune carte Wi-Fi USB présente) garde 230 712 prises ouvertes et en ajoute 26,5 par minute depuis le démarrage. Windows compte 243 989 zones de mémoire partagée en tout. À 140 Ko chacune, cela ferait les 31 Go manquants, et environ 5 Go de plus par jour. **Pas prouvé** : seul l'arrêt du service le dira. C'est à Tom ; rien n'a été touché.
+
 ### Avant et après un redémarrage (décidé par Tom)
 
 1. **Avant** : aucune ronde, mesure, compilation ni copie du dépôt en cours (`bash scripts/machine.sh` : 0 passage Rust, 0 fenêtre, 0 place sans fenêtre ; dernière ligne de `out/studio/rondes.log` terminée).
