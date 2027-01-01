@@ -36,6 +36,7 @@ mod soft;
 #[cfg(test)]
 mod tests;
 mod trunk;
+mod tug;
 mod wings;
 mod world;
 
@@ -52,6 +53,7 @@ pub use mouth::Reach;
 pub use place::{Hide, Maw, Place, Ring};
 pub use plan::{BodyPlan, Girdle, Leg, PlanBone, Wing};
 pub use soft::SoftFlesh;
+pub use tug::{Hold, Strain, Tug};
 pub use wings::{Fold, Wings};
 pub use world::{Ability, Air, Glance, Ground, Motion, Whim};
 

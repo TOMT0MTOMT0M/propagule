@@ -1,6 +1,7 @@
 //! Ce qu'une gueule trouve sur un corps mort (spec 054) : la table, la place, le ressort. Les corps du joueur et
 //! quelques bêtes, peau d'aperçu ; les 52 espèces passent par l'exemple `carrion`.
 
+use super::tug::{Hold, Tug};
 use super::{
     body_flesh, eater_mouth, BodyPlan, Capsule, Carcass, Flesh, Hide, Maw, Print, Rest, Ring, Touch,
 };
@@ -183,4 +184,58 @@ fn a_hollow_follows_the_skin() {
             )
             .is_none());
     }
+}
+
+#[test]
+fn a_tugged_body_stirs_then_lies_as_before() {
+    const FRAME: f64 = 1.0 / 60.0;
+    let mut stirred = 0;
+    for (n, (recipe, skin)) in bodies().iter().enumerate() {
+        let mut dead = dead(recipe, skin, 1.0);
+        let laid = dead.laid().pose.clone();
+        let plan = BodyPlan::read(recipe, &skin.mesh.skeleton).unwrap();
+        let bitten = [plan.head, plan.legs[0].lower, plan.trunk[0]];
+        for bone in bitten {
+            let mut tug = Tug::default();
+            let at = laid[bone].origin + laid[bone].basis.y_axis * plan.bones[bone].length as f32;
+            let hold = Hold {
+                eater: 1,
+                bone,
+                at_rest: plan.bones[bone].tail,
+                at,
+                toward: Vec3::new(0.3, 0.4, 1.0),
+                mass: 60.0,
+                wide: 0.12,
+            };
+            assert!(tug.grip(&dead, hold));
+            tug.pull(1, 1.0);
+            let mut far = 0.0_f32;
+            for _ in 0..50 {
+                let pose = dead.stir(&mut tug, FRAME, &mut flat);
+                let gaps = pose
+                    .iter()
+                    .zip(&laid)
+                    .map(|(a, b)| a.origin.distance(b.origin));
+                far = gaps.fold(far, f32::max);
+                assert!(pose.iter().all(super::Frame::is_finite));
+                // La racine porte le corps.
+                let root = plan.trunk[0];
+                assert_eq!(pose[root], laid[root], "body {n}: the root moved");
+            }
+            let strain = tug.strain(1, &super::Frame::IDENTITY).unwrap();
+            assert!(strain.by.length() < 0.15, "{strain:?}");
+            assert!(tug.strain(2, &super::Frame::IDENTITY).is_none());
+            stirred += usize::from(far > 0.002);
+            tug.let_go(1);
+            let mut frames = 0;
+            while !tug.is_still() {
+                dead.stir(&mut tug, FRAME, &mut flat);
+                frames += 1;
+                assert!(frames < 180, "body {n}, bone {bone}: never still");
+            }
+            assert_eq!(dead.pose(), laid.as_slice());
+            println!("body {n} bone {bone}: {far:.4} m, still after {frames} frames");
+        }
+    }
+    assert!(stirred > 8, "only {stirred} tugs moved a body");
 }
