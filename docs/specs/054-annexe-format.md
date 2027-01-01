@@ -41,6 +41,7 @@ Une gueule de 320 g ne montre pas 2 500 g partis. Un prédateur n'emporte pas le
 
 - **Le rang est une case, de 0 à 23, pas un âge.** Remplacée ou fondue, une bouchée l'est sur place.
 - **Mordre dans un creux l'agrandit, sans prendre de place** : il reçoit le volume de la prise, donc descend, puis se prolonge, puis s'élargit. « Dans un creux » : le centre de la prise est dans l'empreinte ou dans sa lanière, écarts lus le long de `way` et en travers.
+- **Un creux garde le `way` de sa première prise** : remordu ou fondu, il s'allonge dans ce sens-là, et la plaie ne tourne jamais sous les yeux du joueur. La prise, elle, a son propre `way` : c'est celui que la tête suit [P, avec dir-jeu].
 - **Ailleurs, une bouchée neuve s'ajoute.** Liste pleine, elle remplace la plus ancienne marque de dents (plus petit `grip_no`) ; sans marque, les deux vraies bouchées les plus proches entre elles, sur le même os et à moins d'un quart de tour, se fondent (à défaut, les deux plus proches), et la neuve prend la case libérée. Le creux est donc toujours sous la gueule.
 - **Fondre** : la plus lourde garde place, direction et forme, dans le plus petit rang, et reçoit le volume de l'autre. À égalité, les plus petits rangs.
 - **Une marque de dents** ne prend jamais la place d'une vraie bouchée ; liste pleine, elle n'est pas gardée. Elle a la largeur, la longueur et la direction de la gueule.
