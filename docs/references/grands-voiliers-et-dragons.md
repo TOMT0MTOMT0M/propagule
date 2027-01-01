@@ -26,7 +26,7 @@ Masse, envergure b, surface S, charge Q et allongement viennent du tableau de Go
 | *Argentavis* | 70 | 7,0 | 8,1 | 85 | 6,0 | 1,7 | 10 | ascendances, pente |
 | *Quetzalcoatlus northropi* | 259 | 9,64 | 11,4 | 224 | 8,2 | 1,5 | 16 | débattu |
 
-La grande outarde mâle va de 5,8 à 18 kg pour 2,1 à 2,7 m ; record vérifié vers 21 kg [M, S2]. Les plus grandes chauves-souris : 1,4 à 1,6 kg pour 1,5 à 1,7 m [M, S3] ; allongement de 6 à 9 pour l'ensemble des chauves-souris [M, R1]. **Aucune chauve-souris connue ici ne dépasse 2 kg** : une aile de chauve-souris sur une bête de 100 kg est une invention.
+La grande outarde mâle va de 5,8 à 18 kg pour 2,1 à 2,7 m ; record vérifié vers 21 kg [M, S2]. Les plus grandes chauves-souris : 1,4 à 1,6 kg pour 1,5 à 1,7 m [M, S3] ; allongement de 6 à 9 pour l'ensemble des chauves-souris [M, R1] (corrigé le 01/01/2027 : de 4,4 à 14,3 sur 146 espèces, neuf sur dix sous 8,1, voir [ailes et masses](ailes-et-masses.md) §2). **Aucune chauve-souris connue ici ne dépasse 2 kg** : une aile de chauve-souris sur une bête de 100 kg est une invention.
 
 **Battre ou planer.**
 - Condor des Andes (9,5 à 13,9 kg) : bat des ailes **1 % du temps de vol** ; plus de 75 % de ce battement sert au décollage ; un vol de plus de 5 h et 172 km sans un battement [M, S4].
