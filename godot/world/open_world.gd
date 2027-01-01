@@ -729,9 +729,8 @@ func _enter(stage: String) -> void:
 	_stage_from = Time.get_ticks_msec()
 
 
-## Au journal, une fois par étape : laquelle traîne. Une fenêtre réduite ne dessine plus, et la
-## chauffe des shaders l'attend. Aucune ligne dans un monde resté fermé : c'est le fil
-## principal qui est arrêté.
+## Au journal, une fois par étape : laquelle traîne, et si la fenêtre pouvait dessiner. Aucune ligne
+## dans un monde resté fermé : c'est le fil principal qui est arrêté.
 func _tell_slow_stage() -> void:
 	if _stage.is_empty() or Time.get_ticks_msec() - _stage_from < SLOW_STAGE:
 		return
