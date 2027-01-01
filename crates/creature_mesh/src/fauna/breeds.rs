@@ -9,6 +9,10 @@
 //! Aucun n'est la copie d'un animal : [`super::frame::Frame::vary`] écarte chaque espèce de son
 //! bâti. Photos et proportions lues : `docs/systemes/creatures-faune.md`.
 
+use super::niche::{
+    Life, ASH, COLD, DESERT, DIGS_UP, DRY, FORAGES, FOREST, GRASS, GRAZES, HUNTS, ICE, JUNGLE,
+    MAQUIS, MARSH, NIBBLES, NOWHERE, OPEN, SAVANNA, SHORE, TAIGA, TUNDRA, WATER, WET, WOODS,
+};
 use super::{HunterKind, Posture, Stature, Trunk};
 use crate::fronts::Front;
 use crate::species::Cover;
@@ -67,9 +71,25 @@ const fn on(at: i32, (hip, out): (i32, i32), thick: i32, limb: &'static Limb) ->
     }
 }
 
+/// Régimes, milieux attendus, milieux exclus, vitesses ordinaires, masses en grammes.
+const fn life(
+    fare: [u32; 3],
+    (home, never): (u16, u16),
+    pace: (u8, u8),
+    mass_g: (u64, u64),
+) -> Life {
+    Life {
+        fare,
+        home,
+        never,
+        pace,
+        mass_g,
+    }
+}
+
 pub(crate) struct Breed {
     pub name: &'static str,
-    /// Admis au tirage des espèces. Une stature dont aucun bâti n'est admis ne se tire plus. Faux : seul
+    /// Admis au tirage des espèces ([`super::niche::offered`]). Faux : seul
     /// [`crate::species::species_of`] le bâtit, ou [`hunting`] pour ceux de l'Affût.
     ///
     /// Le rouvrir se fait par ce mot, mais change presque toutes les bêtes du niveau −1 : il faut alors
@@ -77,6 +97,8 @@ pub(crate) struct Breed {
     /// retirer le nom de `CLOSED`.
     pub drawn: bool,
     pub stature: Stature,
+    /// Régimes, milieux, allure et masses, lus sur ses animaux ([`super::niche`]).
+    pub life: Life,
     /// De la croupe à la base du cou.
     pub spine: &'static [Knot],
     /// De la base du cou à la nuque. Vide : la tête tient au corps.
@@ -134,20 +156,56 @@ const MUCUS: &[Cover] = &[Cover::Slick];
 /// Triton, crapaud : la même, lisse ou à verrues.
 const MUCUS_OR_WARTS: &[Cover] = &[Cover::Slick, Cover::Warts];
 
-/// Antilope : métatarse aussi long que le tibia, sabot.
+/// Antilope, cerf : un pied (tarse et métatarse) de 1,2 fémur, le jarret aux deux cinquièmes de la hanche.
+/// Mesuré : métatarse seul de 0,78 à 1,14 fémur chez les cerfs et les antilopes, plus 0,2 pour le tarse
+/// (spec 045, règle 1).
 const HOOF_HIND: &Limb = &[
+    ([0, 1_000, 19], (125, 125)),
+    ([8, 705, 199], (120, 74)),
+    ([-18, 440, -91], (72, 31)),
+    ([-22, 32, -50], (31, 29)),
+    ([-20, 25, 37], (31, 22)),
+];
+/// Bison, buffle : cuisse longue, jarret plus bas, pied court et plus fort, de 0,85 fémur. Mesuré : 0,57 à
+/// 0,81 sans le tarse.
+const HEAVY_HOOF_HIND: &Limb = &[
+    ([0, 1_000, 19], (125, 125)),
+    ([8, 650, 209], (122, 78)),
+    ([-18, 370, -91], (76, 37)),
+    ([-22, 34, -50], (36, 34)),
+    ([-20, 26, 40], (36, 26)),
+];
+/// La patte à sabot d'avant la spec 045, un pied de 1,65 fémur. La Coureuse de la rive seule la garde : ses
+/// corps sont dans des parties et ne changent pas.
+const SHORE_HOOF_HIND: &Limb = &[
     ([0, 1_000, 19], (125, 125)),
     ([8, 772, 194], (120, 74)),
     ([-18, 506, -88], (72, 31)),
     ([-22, 32, -50], (31, 29)),
     ([-20, 25, 37], (31, 22)),
 ];
+/// Avant-bras de 1,1 humérus : 0,98 à 1,16 chez un daguet et un dik-dik (`docs/references/bornes-des-vertebres`).
 const HOOF_FORE: &Limb = &[
+    ([0, 1_000, 195], (124, 110)),
+    ([8, 792, -12], (106, 64)),
+    ([-14, 469, 0], (60, 34)),
+    ([-18, 35, 8], (33, 31)),
+    ([-16, 27, 101], (33, 23)),
+];
+/// Les deux pattes avant d'avant cette mesure, coude trop haut : les chasseurs de la rive les gardent.
+const SHORE_HOOF_FORE: &Limb = &[
     ([0, 1_000, 157], (120, 104)),
     ([8, 853, 11], (92, 60)),
     ([-14, 469, 3], (58, 33)),
     ([-18, 35, 8], (33, 31)),
     ([-16, 27, 101], (33, 23)),
+];
+const SHORE_PAW_FORE: &Limb = &[
+    ([0, 1_000, 150], (122, 106)),
+    ([10, 780, 0], (108, 72)),
+    ([-15, 235, 12], (70, 42)),
+    ([-20, 52, 40], (45, 44)),
+    ([-15, 38, 160], (50, 34)),
 ];
 /// Chien, chat, hyène : sur les doigts, le talon au quart de la hauteur.
 const PAW_HIND: &Limb = &[
@@ -157,12 +215,13 @@ const PAW_HIND: &Limb = &[
     ([-20, 48, -62], (40, 40)),
     ([-15, 36, 70], (46, 32)),
 ];
+/// Avant-bras de la longueur de l'humérus, comme chez le loup et les hyènes : le bras est pris dans l'épaule.
 const PAW_FORE: &Limb = &[
-    ([0, 1_000, 150], (122, 106)),
-    ([10, 780, 0], (108, 72)),
-    ([-15, 235, 12], (70, 42)),
-    ([-20, 52, 40], (45, 44)),
-    ([-15, 38, 160], (50, 34)),
+    ([0, 1_000, 200], (126, 114)),
+    ([10, 654, -25], (124, 76)),
+    ([-15, 235, 0], (72, 42)),
+    ([-20, 52, 36], (45, 44)),
+    ([-15, 38, 156], (50, 34)),
 ];
 /// Rhinocéros : cuisse large, pied court et rond.
 const PILLAR_HIND: &Limb = &[
@@ -171,6 +230,14 @@ const PILLAR_HIND: &Limb = &[
     ([-15, 305, 130], (150, 108)),
     ([-18, 110, 160], (106, 106)),
     ([-12, 94, 270], (108, 92)),
+];
+/// Tapir, sanglier : un sabot sous un pied court, de 0,51 fémur. Mesuré chez le tapir : 0,31 sans le tarse.
+const SWINE_HIND: &Limb = &[
+    ([0, 1_000, 64], (222, 214)),
+    ([20, 590, 280], (204, 142)),
+    ([-15, 330, 116], (142, 88)),
+    ([-18, 98, 176], (86, 80)),
+    ([-12, 84, 280], (84, 70)),
 ];
 const PILLAR_FORE: &Limb = &[
     ([0, 1_000, 290], (250, 225)),
@@ -187,10 +254,11 @@ const DIG_HIND: &Limb = &[
     ([0, 82, 160], (84, 80)),
     ([10, 62, 310], (80, 56)),
 ];
+/// Avant-bras de 0,86 humérus : 0,76 à 0,93 chez l'ours, le blaireau et le wombat.
 const DIG_FORE: &Limb = &[
-    ([0, 1_000, 170], (195, 185)),
-    ([20, 690, -30], (205, 150)),
-    ([-15, 190, 40], (152, 108)),
+    ([0, 1_000, 200], (198, 190)),
+    ([20, 590, -50], (212, 150)),
+    ([-15, 190, 40], (150, 108)),
     ([-5, 95, 110], (104, 96)),
     ([5, 72, 290], (98, 62)),
 ];
@@ -209,6 +277,23 @@ const BIRD: &Limb = &[
     ([-20, 450, -60], (106, 44)),
     ([-40, 38, 110], (46, 40)),
     ([-30, 28, 330], (42, 24)),
+];
+/// Dromæosaure : cuisse longue, jambe de 1,1 fémur, pied court. Mesuré chez Deinonychus et le vélociraptor.
+const RAPTOR: &Limb = &[
+    ([0, 1_000, 0], (190, 180)),
+    ([20, 650, 330], (156, 116)),
+    ([-20, 270, -31], (106, 48)),
+    ([-40, 38, 31], (50, 42)),
+    ([-30, 28, 250], (44, 24)),
+];
+/// Marcheur sur deux pattes, entre le pangolin (jambe de 0,85 fémur) et le kangourou à face courte (plus de
+/// 1,2) : un compromis, pas une mesure. [E]
+const STRIDE: &Limb = &[
+    ([0, 1_000, 0], (190, 180)),
+    ([20, 690, 330], (150, 114)),
+    ([-20, 300, -80], (106, 52)),
+    ([-40, 38, 54], (56, 48)),
+    ([-30, 28, 270], (50, 28)),
 ];
 /// Sauteur : cuisse courte, jambe longue, pied immense.
 const HOP: &Limb = &[
@@ -232,6 +317,22 @@ const CRAWL_FORE: &Limb = &[
     ([640, 240, 20], (150, 102)),
     ([740, 90, 170], (96, 90)),
     ([920, 70, 420], (88, 46)),
+];
+/// Salamandre : la jambe de 0,6 fémur, la hanche basse dans le flanc. Mesuré chez la salamandre tachetée et
+/// *Eryops*.
+const NEWT_HIND: &Limb = &[
+    ([0, 1_000, 0], (330, 316)),
+    ([980, 960, 500], (330, 226)),
+    ([1_010, 330, 330], (220, 146)),
+    ([1_180, 110, 650], (136, 125)),
+    ([1_400, 84, 1_050], (122, 63)),
+];
+const NEWT_FORE: &Limb = &[
+    ([0, 1_000, 50], (314, 293)),
+    ([780, 960, -440], (293, 204)),
+    ([830, 330, -20], (204, 139)),
+    ([1_000, 110, 190], (131, 122)),
+    ([1_240, 84, 520], (120, 63)),
 ];
 /// Scorpion : la patte monte, passe le genou au-dessus du dos et redescend loin du corps, sur une pointe
 /// courte : la pose a besoin d'un pied, si petit soit-il.
@@ -323,21 +424,9 @@ impl Breed {
 
     /// Masses, en grammes, d'un corps articulé. Elles ne suivent pas le joueur : la mue, le souffle et la
     /// cuticule bornent un arthropode, quelle que soit la taille de ses voisins. `None` : tout autre bâti,
-    /// dont la masse vient du niveau.
+    /// dont la masse est aussi celle de son niveau.
     pub(crate) fn mass_g(&self) -> Option<(u64, u64)> {
-        let (low, high) = match self.name {
-            "spider" => (1_000, 12_000),
-            "scorpion" => (1_000, 15_000),
-            "ant" => (1_000, 8_000),
-            // Plus légère, sa tête tombe à la taille du plus petit os, 20 mm, et prend un crâne de vertébré.
-            "mantis" => (1_500, 10_000),
-            "scarab" => (2_000, 20_000),
-            "scolopendra" => (3_000, 30_000),
-            "trundler" => (3_000, MOST_JOINTED_G),
-            // Aucun autre bâti n'est articulé : `every_jointed_breed_has_a_family` le vérifie.
-            _ => return None,
-        };
-        Some((low, high))
+        self.is_pointed().then_some(self.life.mass_g)
     }
 
     /// Cuirasse en plus, en millièmes du rayon du corps : le test du tatou, la carapace de la tortue, la
@@ -360,15 +449,23 @@ pub(super) const BREEDS: &[Breed] = &[
         name: "courser",
         drawn: true,
         stature: Runner,
+        // Dorcas 15 à 20 kg, springbok 27 à 42, impala 40 à 65.
+        life: life(
+            GRAZES,
+            (OPEN | DESERT | TUNDRA, ICE | JUNGLE | WATER),
+            (34, 63),
+            (7_500, 130_000),
+        ),
         spine: &[
-            (850, -420, 82),
-            (856, -250, 116),
-            (848, -20, 122),
-            (824, 200, 141),
-            (848, 372, 114),
+            // Une gazelle : dos droit, ventre rentré, encolure fine et haute.
+            (850, -420, 78),
+            (858, -250, 106),
+            (850, -20, 110),
+            (818, 200, 146),
+            (848, 372, 108),
         ],
-        neck: &[(948, 474, 86), (1_082, 556, 62), (1_200, 612, 54)],
-        skull: 60,
+        neck: &[(958, 462, 76), (1_105, 542, 53), (1_230, 602, 47)],
+        skull: 55,
         droop: -420,
         tail: SCUT,
         legs: &[
@@ -392,21 +489,29 @@ pub(super) const BREEDS: &[Breed] = &[
         name: "hound",
         drawn: true,
         stature: Runner,
+        // Renard 3 à 10 kg, lévrier 27 à 40, loup 30 à 60.
+        life: life(
+            HUNTS,
+            (OPEN | COLD | FOREST | MAQUIS, WATER),
+            (30, 63),
+            (2_000, 120_000),
+        ),
         spine: &[
-            (880, -430, 78),
-            (885, -250, 104),
-            (862, 0, 118),
-            (815, 230, 152),
-            (845, 400, 118),
+            // Un lévrier : coffre profond, taille très rentrée, reins voûtés, tête portée en avant.
+            (840, -430, 74),
+            (905, -260, 98),
+            (890, 0, 100),
+            (800, 230, 162),
+            (842, 400, 114),
         ],
-        neck: &[(950, 510, 88), (1_050, 600, 74)],
-        skull: 80,
+        neck: &[(930, 520, 80), (1_015, 635, 62)],
+        skull: 70,
         droop: -180,
         tail: &[
-            (850, -520, 34),
-            (720, -610, 30),
-            (560, -660, 24),
-            (420, -700, 13),
+            (800, -520, 30),
+            (640, -620, 24),
+            (480, -720, 18),
+            (380, -830, 10),
         ],
         legs: &[
             on(-380, (800, 92), 100, PAW_HIND),
@@ -429,6 +534,14 @@ pub(super) const BREEDS: &[Breed] = &[
         name: "stalker",
         drawn: true,
         stature: Runner,
+        // Chat sauvage 3 à 6 kg, lynx 18 à 30, guépard 35 à 65, panthère jusqu'à 90 ; Smilodon populator,
+        // fossile : 220 à 360, les plus grands plus de 400 (Christiansen et Harris 2005). Doublé (décision 309).
+        life: life(
+            HUNTS,
+            (WOODS | SAVANNA | MAQUIS, WATER),
+            (30, 63),
+            (2_000, 800_000),
+        ),
         spine: &[
             (820, -560, 92),
             (840, -340, 116),
@@ -468,6 +581,13 @@ pub(super) const BREEDS: &[Breed] = &[
         name: "camelid",
         drawn: true,
         stature: Tall,
+        // Vigogne 35 à 55 kg, guanaco 90 à 140, chameau 400 à 600.
+        life: life(
+            GRAZES,
+            (GRASS | DESERT | MAQUIS | TUNDRA, JUNGLE | MARSH | WATER),
+            (15, 48),
+            (18_000, 1_000_000),
+        ),
         spine: &[
             (880, -390, 104),
             (895, -210, 146),
@@ -505,6 +625,13 @@ pub(super) const BREEDS: &[Breed] = &[
         name: "browser",
         drawn: true,
         stature: Tall,
+        // Chevreuil 15 à 30 kg, cerf 100 à 240, élan 270 à 600.
+        life: life(
+            GRAZES,
+            (TAIGA | FOREST | TUNDRA | MARSH, DESERT | WATER),
+            (15, 48),
+            (8_000, 1_000_000),
+        ),
         spine: &[
             (820, -420, 108),
             (850, -230, 146),
@@ -537,6 +664,13 @@ pub(super) const BREEDS: &[Breed] = &[
         name: "sloper",
         drawn: true,
         stature: Tall,
+        // Gérénuk 28 à 52 kg, okapi 200 à 350, girafe 800 à 1 200.
+        life: life(
+            GRAZES,
+            (SAVANNA | JUNGLE | FOREST | MAQUIS, ICE | WATER),
+            (12, 45),
+            (15_000, 2_400_000),
+        ),
         spine: &[
             (770, -370, 108),
             (815, -200, 138),
@@ -544,8 +678,9 @@ pub(super) const BREEDS: &[Breed] = &[
             (915, 210, 160),
             (970, 350, 122),
         ],
-        neck: &[(1_120, 445, 88), (1_290, 530, 66), (1_440, 600, 56)],
-        skull: 62,
+        // Girafe, gérénuk : un cou aussi long que le tronc.
+        neck: &[(1_200, 420, 78), (1_480, 492, 52), (1_750, 550, 42)],
+        skull: 49,
         droop: -380,
         tail: &[
             (720, -440, 30),
@@ -575,6 +710,13 @@ pub(super) const BREEDS: &[Breed] = &[
         name: "bulwark",
         drawn: true,
         stature: Massive,
+        // Rhinocéros : de Sumatra 500 à 800 kg, blanc jusqu'à 2 300.
+        life: life(
+            GRAZES,
+            (OPEN | JUNGLE | TUNDRA | ASH, WATER),
+            (10, 40),
+            (250_000, 4_600_000),
+        ),
         spine: &[
             (755, -510, 150),
             (718, -340, 218),
@@ -607,6 +749,13 @@ pub(super) const BREEDS: &[Breed] = &[
         name: "wallower",
         drawn: true,
         stature: Massive,
+        // Hippopotame nain 160 à 275 kg, commun 1 300 à 3 000.
+        life: life(
+            GRAZES,
+            (MARSH | WATER | JUNGLE | SAVANNA, COLD | DESERT),
+            (8, 34),
+            (80_000, 6_000_000),
+        ),
         spine: &[
             (650, -540, 190),
             (640, -320, 262),
@@ -639,6 +788,13 @@ pub(super) const BREEDS: &[Breed] = &[
         name: "rooter",
         drawn: true,
         stature: Massive,
+        // Pécari 15 à 30 kg, sanglier 50 à 100, tapir 150 à 300.
+        life: life(
+            [70, 100, 4],
+            (WOODS | MARSH | SAVANNA, ICE | DESERT),
+            (12, 42),
+            (8_000, 600_000),
+        ),
         spine: &[
             (770, -480, 126),
             (790, -270, 182),
@@ -651,7 +807,7 @@ pub(super) const BREEDS: &[Breed] = &[
         droop: -360,
         tail: &[(700, -570, 26), (600, -600, 20), (500, -600, 12)],
         legs: &[
-            on(-390, (700, 130), 72, PILLAR_HIND),
+            on(-390, (700, 130), 72, SWINE_HIND),
             on(310, (660, 140), 74, PILLAR_FORE),
         ],
         arms: false,
@@ -672,6 +828,14 @@ pub(super) const BREEDS: &[Breed] = &[
         name: "strider",
         drawn: true,
         stature: Biped,
+        // Vélociraptor environ 15 kg, Deinonychus 60 à 100, Utahraptor 300 à 500 : fossiles, masses
+        // estimées. Au-delà de 400 kg, ses os demandent des cuisses qui ne sont plus les siennes.
+        life: life(
+            HUNTS,
+            (OPEN | DRY | JUNGLE | ASH, NOWHERE),
+            (28, 63),
+            (7_500, 400_000),
+        ),
         spine: &[
             (800, -220, 132),
             (830, -20, 164),
@@ -688,7 +852,7 @@ pub(super) const BREEDS: &[Breed] = &[
             (700, -1_000, 32),
             (700, -1_200, 16),
         ],
-        legs: &[on(-60, (840, 104), 104, BIRD)],
+        legs: &[on(-60, (840, 104), 104, RAPTOR)],
         arms: false,
         foot: Foot::Digitigrade,
         posture: Zigzag,
@@ -706,6 +870,13 @@ pub(super) const BREEDS: &[Breed] = &[
         name: "ratite",
         drawn: true,
         stature: Biped,
+        // Nandou 20 à 40 kg, casoar 30 à 60, autruche 90 à 150.
+        life: life(
+            [70, 100, 15],
+            (OPEN | DRY | JUNGLE, WATER | ICE),
+            (34, 63),
+            (10_000, 160_000),
+        ),
         spine: &[
             (818, -330, 96),
             (826, -180, 150),
@@ -739,6 +910,13 @@ pub(super) const BREEDS: &[Breed] = &[
         name: "loper",
         drawn: true,
         stature: Biped,
+        // Pangolin géant 30 kg, kangourou marcheur à face courte (fossile) jusqu'à 230.
+        life: life(
+            FORAGES,
+            (OPEN | DRY | FOREST | JUNGLE, WATER | ICE),
+            (10, 42),
+            (12_000, 160_000),
+        ),
         spine: &[
             (700, -200, 118),
             (780, -80, 150),
@@ -754,7 +932,7 @@ pub(super) const BREEDS: &[Breed] = &[
             (400, -730, 42),
             (360, -930, 18),
         ],
-        legs: &[on(-70, (840, 92), 84, BIRD)],
+        legs: &[on(-70, (840, 92), 84, STRIDE)],
         arms: false,
         foot: Foot::Plantigrade,
         posture: Zigzag,
@@ -773,6 +951,13 @@ pub(super) const BREEDS: &[Breed] = &[
         name: "wader",
         drawn: true,
         stature: Wader,
+        // Héron 1 à 2 kg, jabiru 5 à 9, grue 4 à 12.
+        life: life(
+            [8, 60, 100],
+            (WET | OPEN, ICE | DESERT),
+            (15, 46),
+            (600, 20_000),
+        ),
         spine: &[
             (850, -250, 56),
             (852, -120, 98),
@@ -806,6 +991,13 @@ pub(super) const BREEDS: &[Breed] = &[
         name: "stilt",
         drawn: true,
         stature: Wader,
+        // Échasse 0,2 kg, ibis 1 à 2, flamant 2 à 4.
+        life: life(
+            [60, 100, 40],
+            (WET | JUNGLE | SAVANNA, ICE | DESERT),
+            (15, 46),
+            (400, 8_000),
+        ),
         spine: &[
             (870, -230, 60),
             (862, -100, 106),
@@ -835,6 +1027,14 @@ pub(super) const BREEDS: &[Breed] = &[
         name: "prowler",
         drawn: true,
         stature: Withers,
+        // Protèle 8 à 12 kg, hyène rayée 25 à 45, tachetée 45 à 80 ; Dinocrocuta, fossile de la même forme : 200 à
+        // 380 selon les auteurs [E]. Le double du plus bas (décision 309).
+        life: life(
+            HUNTS,
+            (OPEN | DRY | TUNDRA, WATER),
+            (20, 55),
+            (5_000, 400_000),
+        ),
         spine: &[
             (730, -420, 88),
             (775, -240, 122),
@@ -867,6 +1067,13 @@ pub(super) const BREEDS: &[Breed] = &[
         name: "grazer",
         drawn: true,
         stature: Withers,
+        // Tahr 35 à 100 kg, bubale 100 à 200, gnou 120 à 270.
+        life: life(
+            GRAZES,
+            (OPEN | TUNDRA | MAQUIS, WATER),
+            (20, 55),
+            (18_000, 540_000),
+        ),
         spine: &[
             (790, -430, 94),
             (815, -250, 134),
@@ -905,6 +1112,13 @@ pub(super) const BREEDS: &[Breed] = &[
         name: "springer",
         drawn: true,
         stature: Rump,
+        // Agouti 2 à 4 kg, mara 8 à 16, capybara 35 à 65.
+        life: life(
+            NIBBLES,
+            (JUNGLE | GRASS | MARSH | FOREST, ICE),
+            (24, 56),
+            (1_000, 130_000),
+        ),
         spine: &[
             (640, -400, 150),
             (715, -230, 182),
@@ -937,6 +1151,13 @@ pub(super) const BREEDS: &[Breed] = &[
         name: "duiker",
         drawn: true,
         stature: Rump,
+        // Dik-dik 3 à 6 kg, céphalophe bleu 4, à dos jaune 45 à 80.
+        life: life(
+            GRAZES,
+            (WOODS | SAVANNA | MAQUIS, ICE | WATER),
+            (24, 58),
+            (1_500, 160_000),
+        ),
         spine: &[
             (820, -390, 112),
             (860, -210, 142),
@@ -970,6 +1191,13 @@ pub(super) const BREEDS: &[Breed] = &[
         name: "hulk",
         drawn: true,
         stature: Hump,
+        // Anoa 150 à 300 kg, bœuf musqué 180 à 400, bison 300 à 1 000.
+        life: life(
+            GRAZES,
+            (GRASS | TUNDRA | TAIGA | FOREST | ICE, DESERT | WATER),
+            (10, 42),
+            (75_000, 2_000_000),
+        ),
         spine: &[
             (700, -440, 96),
             (735, -250, 136),
@@ -982,7 +1210,7 @@ pub(super) const BREEDS: &[Breed] = &[
         droop: -820,
         tail: &[(640, -520, 26), (500, -545, 20), (380, -550, 24)],
         legs: &[
-            on(-370, (670, 100), 128, HOOF_HIND),
+            on(-370, (670, 100), 128, HEAVY_HOOF_HIND),
             on(280, (640, 122), 136, HOOF_FORE),
         ],
         arms: false,
@@ -1002,6 +1230,13 @@ pub(super) const BREEDS: &[Breed] = &[
         name: "bruin",
         drawn: true,
         stature: Hump,
+        // Ours malais 25 à 65 kg, brun 100 à 600, blanc 350 à 600. L'ours de Gobi vit au désert.
+        life: life(
+            [25, 100, 80],
+            (COLD | WOODS | SHORE, NOWHERE),
+            (12, 48),
+            (13_000, 1_200_000),
+        ),
         spine: &[
             (760, -450, 142),
             (755, -260, 184),
@@ -1035,6 +1270,8 @@ pub(super) const BREEDS: &[Breed] = &[
         name: "otter",
         drawn: true,
         stature: Long,
+        // Loutre d'Europe 5 à 12 kg, géante 22 à 32, de mer 14 à 45.
+        life: life(HUNTS, (WET | FOREST, DESERT), (20, 52), (2_500, 90_000)),
         spine: &[
             (330, -800, 118),
             (380, -580, 150),
@@ -1073,6 +1310,13 @@ pub(super) const BREEDS: &[Breed] = &[
         name: "weasel",
         drawn: true,
         stature: Long,
+        // Martre 1 à 2 kg, fossa 6 à 9, glouton 10 à 25.
+        life: life(
+            HUNTS,
+            (COLD | WOODS | GRASS | MAQUIS, WATER),
+            (28, 60),
+            (500, 50_000),
+        ),
         spine: &[
             (430, -700, 92),
             (490, -500, 118),
@@ -1112,6 +1356,13 @@ pub(super) const BREEDS: &[Breed] = &[
         name: "badger",
         drawn: true,
         stature: Digger,
+        // Ratel 6 à 14 kg, blaireau 8 à 18.
+        life: life(
+            DIGS_UP,
+            (FOREST | TAIGA | GRASS | SAVANNA | MAQUIS, WATER),
+            (10, 40),
+            (3_000, 36_000),
+        ),
         spine: &[
             (540, -580, 140),
             (575, -370, 200),
@@ -1144,6 +1395,13 @@ pub(super) const BREEDS: &[Breed] = &[
         name: "burrower",
         drawn: true,
         stature: Digger,
+        // Marmotte 3 à 7 kg, wombat 20 à 35.
+        life: life(
+            NIBBLES,
+            (TUNDRA | TAIGA | GRASS | MAQUIS | DESERT, MARSH | WATER),
+            (8, 36),
+            (1_500, 70_000),
+        ),
         spine: &[
             (560, -430, 190),
             (610, -230, 262),
@@ -1176,6 +1434,13 @@ pub(super) const BREEDS: &[Breed] = &[
         name: "delver",
         drawn: true,
         stature: Digger,
+        // Pangolin 2 à 12 kg, oryctérope 40 à 80 : le plus gros fouisseur vivant, d'où le plafond.
+        life: life(
+            DIGS_UP,
+            (DRY | GRASS | JUNGLE, ICE | WATER),
+            (8, 38),
+            (2_000, 80_000),
+        ),
         spine: &[
             (580, -470, 176),
             (680, -270, 216),
@@ -1214,6 +1479,13 @@ pub(super) const BREEDS: &[Breed] = &[
         name: "bounder",
         drawn: true,
         stature: Hopper,
+        // Pademelon 4 à 9 kg, wallaby 11 à 24, kangourou roux 20 à 90.
+        life: life(
+            NIBBLES,
+            (OPEN | DRY | FOREST, ICE | WATER),
+            (30, 63),
+            (2_500, 160_000),
+        ),
         spine: &[
             (530, -190, 162),
             (640, -40, 186),
@@ -1248,6 +1520,13 @@ pub(super) const BREEDS: &[Breed] = &[
         name: "jerboa",
         drawn: true,
         stature: Hopper,
+        // Lièvre sauteur 2 à 4 kg, bettongie 1 à 3 ; la gerboise, bien plus légère, donne la forme.
+        life: life(
+            NIBBLES,
+            (DRY | GRASS | TUNDRA, WATER | ICE),
+            (30, 63),
+            (500, 8_000),
+        ),
         spine: &[
             (560, -200, 150),
             (610, -50, 200),
@@ -1283,6 +1562,13 @@ pub(super) const BREEDS: &[Breed] = &[
         name: "tatou",
         drawn: true,
         stature: Armoured,
+        // Tatou à neuf bandes 3 à 6 kg, géant 19 à 54.
+        life: life(
+            FORAGES,
+            (OPEN | DRY | JUNGLE | ASH | SHORE, ICE),
+            (8, 38),
+            (1_500, 100_000),
+        ),
         spine: &[
             (430, -580, 150),
             (510, -360, 236),
@@ -1321,6 +1607,8 @@ pub(super) const BREEDS: &[Breed] = &[
         name: "spider",
         drawn: false,
         stature: Crown,
+        // Décision 200.
+        life: life(HUNTS, (DRY | JUNGLE, ICE), (20, 60), (1_000, 12_000)),
         spine: &[
             (235, -420, 56),
             (262, -320, 132),
@@ -1369,6 +1657,8 @@ pub(super) const BREEDS: &[Breed] = &[
         name: "scorpion",
         drawn: false,
         stature: Crown,
+        // Décision 200 ; Pulmonoscorpius, fossile.
+        life: life(HUNTS, (DRY | JUNGLE, ICE), (10, 45), (1_000, 15_000)),
         spine: &[
             (200, -250, 58),
             (208, -110, 84),
@@ -1430,6 +1720,8 @@ pub(super) const BREEDS: &[Breed] = &[
         name: "scarab",
         drawn: false,
         stature: Hexapod,
+        // Décision 200.
+        life: life(FORAGES, (WOODS | SAVANNA, ICE), (8, 40), (2_000, 20_000)),
         spine: &[
             // Des élytres larges d'un bout à l'autre, une croupe ronde, un pronotum presque aussi large.
             (202, -285, 94),
@@ -1479,6 +1771,13 @@ pub(super) const BREEDS: &[Breed] = &[
         name: "ant",
         drawn: false,
         stature: Hexapod,
+        // Décision 200.
+        life: life(
+            DIGS_UP,
+            (OPEN | JUNGLE | DESERT, ICE),
+            (20, 60),
+            (1_000, 8_000),
+        ),
         spine: &[
             (240, -440, 36),
             (262, -350, 112),
@@ -1523,6 +1822,14 @@ pub(super) const BREEDS: &[Breed] = &[
         name: "mantis",
         drawn: false,
         stature: Hexapod,
+        // Décision 200. Plus légère, sa tête tombe à la taille du plus petit os, 20 mm, et prend un crâne de
+        // vertébré.
+        life: life(
+            HUNTS,
+            (JUNGLE | GRASS | MAQUIS, ICE),
+            (20, 60),
+            (1_500, 10_000),
+        ),
         spine: &[
             (286, -560, 26),
             (290, -430, 68),
@@ -1565,6 +1872,8 @@ pub(super) const BREEDS: &[Breed] = &[
         name: "scolopendra",
         drawn: false,
         stature: Myriapod,
+        // Décision 200.
+        life: life(HUNTS, (JUNGLE | DRY, ICE), (20, 60), (3_000, 30_000)),
         spine: &[
             (104, -512, 56),
             (104, -256, 68),
@@ -1623,6 +1932,13 @@ pub(super) const BREEDS: &[Breed] = &[
         name: "trundler",
         drawn: false,
         stature: Myriapod,
+        // Décision 200 ; Arthropleura, fossile d'environ 50 kg.
+        life: life(
+            NIBBLES,
+            (WOODS | MARSH, ICE | DESERT),
+            (4, 30),
+            (3_000, MOST_JOINTED_G),
+        ),
         spine: &[
             (118, -336, 66),
             (126, -168, 100),
@@ -1687,6 +2003,14 @@ pub(super) const BREEDS: &[Breed] = &[
         name: "hellbender",
         drawn: true,
         stature: Squat,
+        // Ménopome 1,5 à 2,5 kg, salamandre géante jusqu'à 50. Au-delà de 12, ses os à terre demanderaient
+        // des cuisses hors de son bâti : les plus grandes ne quittent guère l'eau.
+        life: life(
+            HUNTS,
+            (WET | JUNGLE | FOREST, ICE | TUNDRA | DRY | ASH),
+            (0, 34),
+            (750, 12_000),
+        ),
         spine: &[
             (128, -430, 72),
             (140, -250, 96),
@@ -1729,6 +2053,13 @@ pub(super) const BREEDS: &[Breed] = &[
         name: "tortoise",
         drawn: true,
         stature: Squat,
+        // Tortue grecque 1 à 3 kg, sillonnée 40 à 100, géante 150 à 250.
+        life: life(
+            NIBBLES,
+            (DRY | SHORE | ASH | JUNGLE, COLD),
+            (0, 24),
+            (500, 500_000),
+        ),
         spine: &[
             (250, -400, 100),
             (320, -280, 196),
@@ -1768,6 +2099,13 @@ pub(super) const BREEDS: &[Breed] = &[
         name: "monitor",
         drawn: true,
         stature: Sprawled,
+        // Varan malais 5 à 25 kg, dragon de Komodo 70 à 90.
+        life: life(
+            HUNTS,
+            (DRY | JUNGLE | SHORE | ASH | MARSH, COLD),
+            (20, 55),
+            (2_500, 100_000),
+        ),
         spine: &[
             (270, -560, 96),
             (285, -320, 132),
@@ -1806,6 +2144,13 @@ pub(super) const BREEDS: &[Breed] = &[
         name: "newt",
         drawn: true,
         stature: Sprawled,
+        // Forme de salamandre ; masse d'Eryops, amphibien fossile d'environ 90 kg, et de ses parents plus petits. [E]
+        life: life(
+            HUNTS,
+            (WET | JUNGLE | FOREST, ICE | TUNDRA | DRY | ASH),
+            (8, 42),
+            (1_000, 100_000),
+        ),
         spine: &[
             (230, -480, 96),
             (240, -260, 128),
@@ -1823,8 +2168,8 @@ pub(super) const BREEDS: &[Breed] = &[
             (175, -1_340, 18),
         ],
         legs: &[
-            on(-390, (225, 96), 104, CRAWL_HIND),
-            on(310, (225, 104), 104, CRAWL_FORE),
+            on(-390, (165, 96), 104, NEWT_HIND),
+            on(310, (165, 104), 104, NEWT_FORE),
         ],
         arms: false,
         foot: Foot::Plantigrade,
@@ -1842,8 +2187,16 @@ pub(super) const BREEDS: &[Breed] = &[
     // Ailées : planeur à quatre pattes, coureur ailé, long bec.
     Breed {
         name: "glider",
-        drawn: true,
+        // Six membres : aucun vertébré n'en a (décision 301).
+        drawn: false,
         stature: Winged,
+        // Colugo 1 à 2 kg ; aucun animal n'a quatre pattes et des ailes. Plafond : le plus lourd oiseau volant. [E]
+        life: life(
+            FORAGES,
+            (WOODS | MAQUIS | ASH, NOWHERE),
+            (24, 60),
+            (600, 20_000),
+        ),
         spine: &[
             (760, -420, 80),
             (775, -240, 108),
@@ -1881,6 +2234,13 @@ pub(super) const BREEDS: &[Breed] = &[
         name: "soarer",
         drawn: true,
         stature: Winged,
+        // Aigle royal 3 à 6 kg, condor 8 à 15, outarde 5 à 18.
+        life: life(
+            [2, 60, 100],
+            (OPEN | DRY | COLD | ASH, NOWHERE),
+            (28, 63),
+            (1_500, 20_000),
+        ),
         spine: &[
             (770, -300, 76),
             (800, -130, 118),
@@ -1909,6 +2269,8 @@ pub(super) const BREEDS: &[Breed] = &[
         name: "pelican",
         drawn: true,
         stature: Winged,
+        // Pélicans 4 à 13 kg.
+        life: life([2, 60, 100], (WET, DESERT), (15, 50), (2_000, 20_000)),
         spine: &[
             (700, -300, 90),
             (770, -120, 134),
@@ -1919,7 +2281,8 @@ pub(super) const BREEDS: &[Breed] = &[
         skull: 62,
         droop: -320,
         tail: &[(650, -420, 60), (610, -540, 20)],
-        legs: &[on(-60, (760, 84), 92, BIRD)],
+        // Des pattes écartées : un pélican se dandine.
+        legs: &[on(-60, (760, 100), 92, BIRD)],
         arms: false,
         foot: Foot::Digitigrade,
         posture: Zigzag,
@@ -1935,12 +2298,6 @@ pub(super) const BREEDS: &[Breed] = &[
     },
 ];
 
-/// Les bâtis d'une stature admis au tirage.
-pub(super) fn of(stature: Stature) -> Vec<&'static Breed> {
-    let own = |b: &&Breed| b.drawn && b.stature == stature;
-    BREEDS.iter().filter(own).collect()
-}
-
 /// Le bâti de ce nom, admis au tirage ou non.
 pub(super) fn named(name: &str) -> Option<&'static Breed> {
     BREEDS.iter().find(|b| b.name == name)
@@ -1953,6 +2310,13 @@ const LURKERS: &[Breed] = &[
         name: "lurker",
         drawn: false,
         stature: Sprawled,
+        // Crocodiles 20 à 500 kg.
+        life: life(
+            HUNTS,
+            (WET | JUNGLE, COLD | DESERT),
+            (20, 55),
+            (10_000, 1_000_000),
+        ),
         spine: &[
             (255, -560, 104),
             (270, -330, 140),
@@ -1990,6 +2354,13 @@ const LURKERS: &[Breed] = &[
         name: "gulper",
         drawn: false,
         stature: Sprawled,
+        // Crapaud 0,5 à 2 kg ; Beelzebufo, fossile d'environ 4.
+        life: life(
+            HUNTS,
+            (MARSH | JUNGLE, COLD | DESERT),
+            (10, 45),
+            (500, 8_000),
+        ),
         spine: &[
             (215, -330, 96),
             (250, -170, 142),
@@ -2021,6 +2392,8 @@ const LURKERS: &[Breed] = &[
         name: "creeper",
         drawn: false,
         stature: Sprawled,
+        // Monstre de Gila 0,5 à 2 kg.
+        life: life(HUNTS, (DRY, COLD), (8, 40), (500, 5_000)),
         spine: &[
             (245, -450, 108),
             (255, -250, 136),
@@ -2056,12 +2429,125 @@ const LURKERS: &[Breed] = &[
     },
 ];
 
+/// La bête à sabots de la Coureuse, telle qu'avant la spec 045.
+const SHORE_COURSER: &Breed = &Breed {
+    spine: &[
+        (850, -420, 82),
+        (856, -250, 116),
+        (848, -20, 122),
+        (824, 200, 141),
+        (848, 372, 114),
+    ],
+    neck: &[(948, 474, 86), (1_082, 556, 62), (1_200, 612, 54)],
+    skull: 60,
+    legs: &[
+        on(-360, (800, 98), 100, SHORE_HOOF_HIND),
+        on(300, (750, 92), 100, SHORE_HOOF_FORE),
+    ],
+    ..BREEDS[0]
+};
+
+/// Le chien de la Coureuse, tel qu'avant la spec 045, pour la même raison.
+const SHORE_HOUND: &Breed = &Breed {
+    spine: &[
+        (880, -430, 78),
+        (885, -250, 104),
+        (862, 0, 118),
+        (815, 230, 152),
+        (845, 400, 118),
+    ],
+    neck: &[(950, 510, 88), (1_050, 600, 74)],
+    skull: 80,
+    tail: &[
+        (850, -520, 34),
+        (720, -610, 30),
+        (560, -660, 24),
+        (420, -700, 13),
+    ],
+    legs: &[
+        on(-380, (800, 92), 100, PAW_HIND),
+        on(300, (760, 96), 100, SHORE_PAW_FORE),
+    ],
+    ..BREEDS[1]
+};
+
+/// Le félin, la hyène et le planeur des chasseurs, avec leur ancienne patte avant.
+const SHORE_STALKER: &Breed = &Breed {
+    legs: &[
+        on(-500, (750, 96), 112, PAW_HIND),
+        on(340, (730, 100), 112, SHORE_PAW_FORE),
+    ],
+    ..BREEDS[2]
+};
+const SHORE_PROWLER: &Breed = &Breed {
+    legs: &[
+        on(-370, (670, 98), 116, PAW_HIND),
+        on(290, (780, 106), 112, SHORE_PAW_FORE),
+    ],
+    ..BREEDS[14]
+};
+const SHORE_GLIDER: &Breed = &Breed {
+    legs: &[
+        on(-360, (700, 86), 96, PAW_HIND),
+        on(270, (720, 90), 92, SHORE_PAW_FORE),
+    ],
+    ..BREEDS[BREEDS.len() - 3]
+};
+
+/// Le pélican du chasseur volant, tel qu'avant la spec 045 : pattes moins écartées.
+const SHORE_PELICAN: &Breed = &Breed {
+    legs: &[on(-60, (760, 84), 92, BIRD)],
+    ..BREEDS[BREEDS.len() - 1]
+};
+
 /// Les bâtis d'un chasseur de la rive : ceux du monde qui vont à son genre.
 pub(super) fn hunting(kind: HunterKind) -> Vec<&'static Breed> {
-    let named = |names: &[&str]| BREEDS.iter().filter(|b| names.contains(&b.name)).collect();
     match kind {
-        HunterKind::Runner => named(&["courser", "hound", "stalker", "prowler"]),
+        HunterKind::Runner => vec![SHORE_COURSER, SHORE_HOUND, SHORE_STALKER, SHORE_PROWLER],
         HunterKind::Ambush => LURKERS.iter().collect(),
-        HunterKind::Sky => named(&["glider", "soarer", "pelican"]),
+        HunterKind::Sky => vec![SHORE_GLIDER, &BREEDS[BREEDS.len() - 2], SHORE_PELICAN],
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::breed_as_read;
+    use super::*;
+
+    /// Les pattes mesurées (`docs/references/bornes-des-vertebres`) : jambe et pied sur la cuisse, avant-bras sur
+    /// l'humérus, et les chasseurs de la rive nommés comme leur bâti.
+    #[test]
+    fn measured_legs_stay_measured() {
+        for (breed, shank, foot) in [("strider", 1_090, 500), ("loper", 1_250, 650)] {
+            let [femur, tibia, sole] = breed_as_read(breed).unwrap().hind;
+            assert!((tibia * 1_000 / femur - shank).abs() < 40, "{breed}");
+            assert!((sole * 1_000 / femur - foot).abs() < 40, "{breed}");
+        }
+        let [femur, tibia, _] = breed_as_read("newt").unwrap().hind;
+        assert!((560..=640).contains(&(tibia * 1_000 / femur)));
+        for (breed, wanted) in [("hound", 1_000), ("courser", 1_100), ("bruin", 840)] {
+            let [humerus, radius] = breed_as_read(breed).unwrap().fore;
+            assert!((radius * 1_000 / humerus - wanted).abs() < 40, "{breed}");
+        }
+        let names = |kind| hunting(kind).iter().map(|b| b.name).collect::<Vec<_>>();
+        assert_eq!(
+            names(HunterKind::Runner),
+            ["courser", "hound", "stalker", "prowler"]
+        );
+        assert_eq!(names(HunterKind::Sky), ["glider", "soarer", "pelican"]);
+    }
+
+    /// Spec 045, règle 1 : le pied sur le fémur, tarse compris, d'un sabot léger, puis lourd, puis d'un tapir.
+    #[test]
+    fn a_hoofed_foot_has_a_real_length() {
+        let slender = [
+            "courser", "camelid", "browser", "sloper", "grazer", "duiker",
+        ];
+        let light = slender.map(|b| (b, 1_100..=1_350)).into_iter();
+        for (breed, wanted) in light.chain([("hulk", 750..=1_000), ("rooter", 470..=550)]) {
+            let [femur, _, foot] = breed_as_read(breed).unwrap().hind;
+            let share = foot * 1_000 / femur;
+            assert!(wanted.contains(&share), "{breed}: {share}");
+        }
     }
 }

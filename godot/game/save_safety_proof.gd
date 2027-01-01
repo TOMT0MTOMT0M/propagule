@@ -75,11 +75,13 @@ func _initialize() -> void:
 	for bare: bool in [false, true]:
 		_writes(bare)
 		_torn(bare)
+		_all_torn(bare)
 		_held(bare)
 		_asides(bare)
 	_old_format()
 	_restarts()
 	_restarts_cut()
+	_spoiled_lives()
 	_settles_cut()
 	_locked()
 	_really_locked()
@@ -125,8 +127,11 @@ func _torn(bare: bool) -> void:
 	for with_bak: bool in [false, true]:
 		_lay(bare, with_bak)
 		_halve(SLOT)
+		var torn := FileAccess.get_file_as_bytes(SLOT)
 		_check("torn main, bak %s" % with_bak, _tier(bare) == (1 if with_bak else 0))
-		_check("torn main kept aside", FileAccess.file_exists(SLOT + ".illisible"))
+		# Sans copie saine, il attend à sa place que le jeu le dise ; une écriture le mettra à côté.
+		var place := SLOT + (".illisible" if with_bak else "")
+		_check("torn main kept", FileAccess.get_file_as_bytes(place) == torn)
 		_lay(bare, with_bak)
 		_halve(SLOT)
 		_check("torn main, a write works", _file(bare).write(_game(3)) and _tier(bare) == 3)
@@ -139,6 +144,72 @@ func _torn(bare: bool) -> void:
 		_check("full disk: the game before", _tier(bare) == 2)
 		var before: int = 1 if with_bak else 0
 		_check("full disk: the copy too", _file(bare, ".bak").read().get("tier", 0) == before)
+
+
+## La copie d'avant ne se lit plus, seule ou avec la partie : rien ne la détruit, où que l'écriture
+## soit coupée, ni celles qui suivent ; et la lecture dit que tout est abîmé, ou que c'est la copie.
+func _all_torn(bare: bool) -> void:
+	for both: bool in [false, true]:
+		for left: int in range(MOST) + [1000]:
+			_lay(bare, true)
+			_halve(SLOT + ".bak")
+			if both:
+				_halve(SLOT)
+			var before := _all()
+			var file := _cut(bare, left)
+			_check("torn copy, both %s: read" % both, file.read().is_empty() == both)
+			_check("torn copy, both %s: said so" % both, file.spoiled == both and not file.older)
+			_check("torn copy, both %s: nothing moved" % both, _all() == before)
+			var said := file.write(_game(3))
+			_check("torn copy, whole, it writes", said or left < 1000)
+			for tier in [4, 5]:
+				_check("torn copy, then it writes", _file(bare).write(_game(tier)))
+			_check("torn copy, and reads", _tier(bare) == 5)
+			for name: String in before:
+				var good: bool = name == SLOT.get_file() and not both
+				var kept: bool = good or _all().values().has(before[name])
+				_check("torn copy, both %s, cut at %d: %s is kept" % [both, left, name], kept)
+	_lay(bare, true)
+	_halve(SLOT)
+	var sound := _file(bare)
+	for again in 2:
+		_check("the copy says it is one", sound.read()["tier"] == 1 and sound.older)
+	sound.write(_game(3))
+	_check("no more, once written", sound.read()["tier"] == 3 and not sound.older)
+
+
+## Une vie de lignée dont rien ne se lit plus : dite telle, puis mise à côté par le joueur qui
+## reprend sa cellule, ou par la lignée qui recommence.
+func _spoiled_lives() -> void:
+	for way: String in ["cell", "restart"]:
+		for torn: bool in [true, false]:
+			_lay(false, false)
+			var world := OpenWorld.book(OpenDoor.beside(SLOT))
+			for day in [1, 2]:
+				var life := _life(day)
+				if not torn:
+					life.erase("born")
+				_put(world, life)
+			_check("%s: a whole life is not spoiled" % way, OpenDoor.is_spoiled(SLOT) != torn)
+			if torn:
+				_halve(world.path)
+				_halve(world.path + ".bak")
+			var before := _all()
+			for again in 2:
+				_check("%s: spoiled, and no life" % way, OpenDoor.is_spoiled(SLOT))
+				_check("%s: no life made up" % way, OpenDoor.life(SLOT).is_empty())
+			_check("%s: looking moves nothing" % way, _all() == before)
+			if way == "cell":
+				_check("%s: its files leave" % way, OpenDoor.set_spoiled_aside(SLOT))
+				_check("%s: the cell is there" % way, _tier(false) == 2)
+			else:
+				_check("%s: it restarts" % way, OpenDoor.start_over(SLOT, _game(3, 9)))
+				_check("%s: the new game" % way, _tier(false) == 3)
+			_check("%s: no longer spoiled" % way, not OpenDoor.is_spoiled(SLOT))
+			for name: String in before:
+				_check("%s: %s is kept" % [way, name], _all().values().has(before[name]))
+			_check("%s: a new life can come" % way, _put(world, _life(1)))
+			_check("%s: and reads" % way, OpenWorld.lineage_life(world.path).get("day", 0) == 1)
 
 
 ## Un autre programme tient un des fichiers ouverts : Windows refuse alors de le renommer.

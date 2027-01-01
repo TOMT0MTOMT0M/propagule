@@ -4,29 +4,29 @@ Décision : [ADR 0007](../adr/0007-herbe-triee-et-cuite.md). Agent : `render-dev
 
 **Fichiers et directions.** `world/open_cover.gd` : `dir-monde`, mais `dir-technique` vient d'y livrer T3, la prévenir. `open_shader.gd` : partagé avec M1. `open_grass.gdshaderinc` : attendu aussi par `herbe-touffes` et `rives-lacs` ; **le lot 0 passe avant eux**, ils écriront ensuite dans la fonction qu'il crée. `open_ground.gd` et `open_shade.gd` (`dir-technique`) sont lus, jamais modifiés.
 
-**Correction de lieu (31/12/2026)** : le point `24,23784`, appelé « toundra » jusqu'ici, est de la prairie à 100 % (la naissance ; vérifié par `dir-technique`). Il est renommé partout ci-dessous, les chiffres restent bons. Aucune vraie toundra (herbe rase, neige) n'a été mesurée.
+**Correction de lieu (31/12/2026)** : le point `24,23784`, appelé « toundra » jusqu'ici, est de la prairie à hautes herbes ; il s'appelle désormais « plaine » (nom de `perf-open.sh` et `vue-monde.sh`), et les chiffres restent bons. La vraie toundra est à la naissance de la graine 1, `48408,27096` ; elle n'a pas encore été mesurée.
 
-**Témoin commun.** `--grass-cook=off` rend l'image d'aujourd'hui. Lieux, graine 1, « élevé » : naissance `24,23784`, prairie `41472,25500`, forêt `44544,21000` ; plus un marais (roseaux) et une plage.
+**Témoin commun.** `--grass-cook=off` rend l'image d'aujourd'hui. Lieux, graine 1, « élevé » : plaine `24,23784`, prairie `41472,25500`, forêt `44544,21000` ; plus un marais (roseaux) et une plage.
 
 | Lot | Donne | Dépend de |
 |---|---|---|
 | 0. Même texte, même touffe | le majorant confirmé sur la carte ; aucune image changée | la carte |
 | 1. Anneau | **en réserve** : 0,8 ms au plus en passe de mouvement depuis `394539c` [C] ; code gardé, pas branché | - |
 | 2. Cuisson sans dessin | l'atlas vérifié, rien de branché | code : rien ; commit : 0 |
-| 3. Tri branché | 3,5 à 4,7 ms à la naissance, 3,9 à 5,2 en forêt, 1 en prairie, avant son coût [S] | 0 et 2 |
+| 3. Tri branché | 3,5 à 4,7 ms en plaine, 3,9 à 5,2 en forêt, 1 en prairie, avant son coût [S] | 0 et 2 |
 | 4. Mesure | garde ou retire le tri, décide du lot 5 | 3 |
 | 5. Valeurs sans bruit | la prairie, surtout ; gain inconnu avant le lot 4 | 4 |
 
 **À coder dès maintenant, sans attendre la carte** (dans l'arbre de l'agent, sans commit avant le verdict du lot 0) : tout le lot 2 ; le relevé de la pose ci-dessous ; les arguments `--grass-cook=off` et `check` ; l'énumération hors ligne de tous les coins. **À ne pas commencer** : le branchement du lot 3 et le lot 5.
 
-**Conditions du producteur (26/12), pour chaque lot commité.** L'image ne change pas : mêmes films à la naissance, en prairie, au marais et sur une plage, vus par le `juge`. Le coût de la pose est relevé au recentrage, à l'arrivée et en course : pas une image longue de plus, sinon on rend en gels ce qu'on gagne en images par seconde.
+**Conditions du producteur (26/12), pour chaque lot commité.** L'image ne change pas : mêmes films en plaine, en prairie, au marais et sur une plage, vus par le `juge`. Le coût de la pose est relevé au recentrage, à l'arrivée et en course : pas une image longue de plus, sinon on rend en gels ce qu'on gagne en images par seconde.
 
 ### Le coût de la pose : où on le relève, quand on retire
 
 - **Où.** `open_cover.gd` tient `spent` (µs de l'image, dans `follow`) et son pire par cas (`arrival`, `recentre`, `run`), comme `open_ground.gd` tient `worst`. Le noyau est encadré par `capture_timestamp("Grass Cook")` : `--ribbon-passes` le relève alors tout seul. `ribbon_pilot.gd` (`dir-technique`, la prévenir) reçoit une colonne `grass_us` et imprime ces pires.
 - **Course et recentrage** : `--ribbon=run` aux deux allures, 4 km, donc des recentrages compris (colonne `moved`). **Arrivée et voyage** : le pilote n'y compte rien ; `open_cover.gd` écrit une ligne `GRASS-COOK: arrival …` avec les quarts posés, le processeur, la carte et l'image la plus longue des deux secondes qui suivent.
 - **Trois passages** : `--grass-cook=off`, tri, `off` de nouveau. L'écart entre les deux témoins est le bruit.
-- **Compter les gels, pas seulement les images de plus de 33,3 ms** : la naissance est à 32,1 ms de médiane, et le tri, en abaissant tout, cacherait ses propres à-coups. Un gel : une image qui dépasse la **médiane de son passage de plus de 8 ms**.
+- **Compter les gels, pas seulement les images de plus de 33,3 ms** : la plaine est à 32,1 ms de médiane, et le tri, en abaissant tout, cacherait ses propres à-coups. Un gel : une image qui dépasse la **médiane de son passage de plus de 8 ms**.
 - **Le lot est retiré** si, après cinq essais, un seul de ces cas reste vrai : plus de gels ou plus d'images de plus de 33,3 ms que le pire témoin ; image de recentrage, d'arrivée ou de voyage plus longue que le pire témoin de plus de 2 ms (ou de plus que le bruit, s'il est plus grand) ; en course, `spent` au-dessus de `BUDGET` (1 ms) là où le témoin tenait, ou noyau au-dessus de 1 ms de carte.
 - Ces seuils sont choisis, pas mesurés. Le recentrage coûte déjà environ 12 ms à cause de SDFGI : il est dans le témoin.
 
@@ -39,7 +39,7 @@ Décision : [ADR 0007](../adr/0007-herbe-triee-et-cuite.md). Agent : `render-dev
 - **Réussite, pour le tri** : aucun coin au-dessus de son majorant ; écart ordinaire au plus à la moitié de `e` ; **zéro touffe poussée par le témoin et absente de la liste** sur les cinq lieux ; hauteur à 1 mm ; paires d'images avant et après l'extraction, écart au niveau de témoin contre témoin.
 - **Seulement notés, pour le lot 5** : part des touffes au sort différent et à la teinte différente (0,06 et 0,9 % attendus). L'ancien seuil de 0,1 % ne décide plus de rien.
 - Écart ordinaire plus grand que la moitié de `e` : ne pas élargir `e`, prendre pour chaque coin la plus haute de ses variantes (`precise`, `fma()`). S'il reste une oubliée : s'arrêter et revenir à l'architecte.
-- Le prix du calcul au sommet est mesuré à la naissance : 7,2 ms ([mesures.md](../optimisation/mesures.md)).
+- Le prix du calcul au sommet est mesuré en plaine : 7,2 ms ([mesures.md](../optimisation/mesures.md)).
 - Fichiers : `grass.gdshader`, `open_grass.gdshaderinc`, `open_shader.gd`, l'outil.
 
 ## Lot 1. Anneau (en réserve)
@@ -68,14 +68,14 @@ Décision : [ADR 0007](../adr/0007-herbe-triee-et-cuite.md). Agent : `render-dev
 - `grass.gdshader`, sous `GRASS_COOKED` : numéro par `INSTANCE_ID` et case, place et rotation lues dans la texture de base. Tourner aussi `NORMAL` et `UV2`, que le moteur tournait. Le reste inchangé, test final compris.
 - Recuire quand `open_fine_at` ou `open_shade._held` changent.
 - Adapter `open_shader.gd::GRASS_TUNED` (`open_fold`), `open_tri_count.gd --tufts`.
-- **Preuve** : `--grass-cook=check` sans oubliée sur les cinq lieux ; les coins du nouveau `vertex()` égaux au bit près à ceux du témoin (un autre texte peut être arrondi autrement) ; comptes sur les trois lieux ; paires d'images, écart au niveau de témoin contre témoin ; puis film à la naissance, prairie, marais et plage : course de 600 m, recentrage, voyage, arrivée au chargement, changement de qualité et de taille en marche. Seuils de « Le coût de la pose » tenus. `juge` sur le film.
+- **Preuve** : `--grass-cook=check` sans oubliée sur les cinq lieux ; les coins du nouveau `vertex()` égaux au bit près à ceux du témoin (un autre texte peut être arrondi autrement) ; comptes sur les trois lieux ; paires d'images, écart au niveau de témoin contre témoin ; puis film en plaine, prairie, marais et plage : course de 600 m, recentrage, voyage, arrivée au chargement, changement de qualité et de taille en marche. Seuils de « Le coût de la pose » tenus. `juge` sur le film.
 - Peut se couper en deux : `far` et `sweep` d'abord, le reste ensuite.
 
 ## Lot 4. Mesure (`dir-technique`, 10 minutes)
 
-**Accord du producteur (26/12)** : sept passages au plus, par `dir-technique`, un à la fois, sur l'arbre du lot, une fois le tri branché et son image tenue : naissance et prairie avec et sans tri (quatre), puis trois en course. **Le tri n'entre pas dans la branche sans ces chiffres.** Il est retiré sous 2 ms rendues à la naissance, ou si la course montre un gel de plus de 50 ms dû à sa pose ; les seuils plus fins de « Le coût de la pose » restent ceux que le lot vise. Les trois variantes d'essai en prairie, ci-dessous, ne sont pas comprises dans ces sept passages.
+**Accord du producteur (26/12)** : sept passages au plus, par `dir-technique`, un à la fois, sur l'arbre du lot, une fois le tri branché et son image tenue : plaine et prairie avec et sans tri (quatre), puis trois en course. **Le tri n'entre pas dans la branche sans ces chiffres.** Il est retiré sous 2 ms rendues en plaine, ou si la course montre un gel de plus de 50 ms dû à sa pose ; les seuils plus fins de « Le coût de la pose » restent ceux que le lot vise. Les trois variantes d'essai en prairie, ci-dessous, ne sont pas comprises dans ces sept passages.
 
-- Naissance et prairie (forêt si le temps le permet) : `--grass-cook=off` puis tri, par passe. **Moins de 2 ms rendues à la naissance : retirer le tri.**
+- Plaine et prairie (forêt si le temps le permet) : `--grass-cook=off` puis tri, par passe. **Moins de 2 ms rendues en plaine : retirer le tri.**
 - Prairie, tri branché, trois variantes d'essai : sommet écrasé en tête, écrasé à la fin, et sommet complet avec les cartes lues mais les bruits remplacés par une constante. La première paire donne le calcul restant, la troisième la part des bruits.
 - **Faire le lot 5 si le calcul restant dépasse 4 ms quelque part et que les cartes en font au moins la moitié.** S'il dépasse 4 ms mais tient aux bruits, revenir à l'architecte : il faudrait changer l'image une fois, et c'est au producteur d'en décider. Sinon, s'arrêter là.
 

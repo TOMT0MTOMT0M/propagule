@@ -48,6 +48,24 @@ impl std::fmt::Debug for Frame {
     }
 }
 
+/// Un bâti tel qu'il a été lu sur son animal, avant toute variation : ce à quoi se mesure un corps fini.
+/// Longueurs et rayons en millièmes du plus fort rayon du tronc. Le contrôle d'anatomie
+/// (`anatomy.rs`) y compare chaque corps tiré ; les relevés aussi ([`super::breed_as_read`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AsRead {
+    /// Os du tronc, puis du cou.
+    pub bones: (usize, usize),
+    pub trunk: i32,
+    pub neck: i32,
+    /// Patte arrière : fémur, tibia, métatarse.
+    pub hind: [i32; 3],
+    /// Patte avant : humérus, avant-bras. Zéros chez un bipède.
+    pub fore: [i32; 2],
+    /// Rayon moyen de la cuisse arrière.
+    pub thigh: i32,
+    pub foot: Foot,
+}
+
 fn norm(v: [i32; 3]) -> i32 {
     let square = v.iter().map(|c| i64::from(*c).pow(2)).sum::<i64>();
     square.isqrt() as i32
@@ -86,6 +104,24 @@ impl Frame {
             tail: links(tail.collect()),
             legs: breed.legs.iter().map(|s| limb(breed, s, most)).collect(),
             clearance: belly * 100 / most,
+        }
+    }
+
+    pub(super) fn as_read(&self) -> AsRead {
+        let whole = |links: &[Link]| links.iter().map(|l| l.length).sum();
+        // Le premier os d'une patte est la hanche ([`limb`]).
+        let bones = &self.legs[0].bones;
+        let (_, (from, to)) = bones[1];
+        AsRead {
+            bones: (self.spine.len(), self.neck.len()),
+            trunk: whole(&self.spine),
+            neck: whole(&self.neck),
+            hind: [1, 2, 3].map(|k| bones.get(k).map_or(0, |(way, _)| norm(*way))),
+            fore: self.legs.get(1).map_or([0; 2], |limb| {
+                [1, 2].map(|k| limb.bones.get(k).map_or(0, |(way, _)| norm(*way)))
+            }),
+            thigh: (from + to) / 2,
+            foot: self.breed.foot,
         }
     }
 
@@ -159,6 +195,31 @@ impl Frame {
                 if i == toe {
                     way.iter_mut().for_each(|c| by(c, foot));
                 }
+            }
+        }
+    }
+
+    /// Les proportions propres de cette bête ramenées vers celles de `other`, le même bâti sans variation, en %
+    /// du chemin.
+    pub fn toward(&mut self, other: &Self, percent: i32) {
+        let near = |own: &mut i32, other: i32| *own += (other - *own) * percent / 100;
+        let links = |own: &mut [Link], other: &[Link]| {
+            for (own, other) in own.iter_mut().zip(other) {
+                near(&mut own.length, other.length);
+                near(&mut own.radii.0, other.radii.0);
+                near(&mut own.radii.1, other.radii.1);
+            }
+        };
+        links(&mut self.spine, &other.spine);
+        links(&mut self.neck, &other.neck);
+        links(&mut self.tail, &other.tail);
+        near(&mut self.skull, other.skull);
+        near(&mut self.face, other.face);
+        for (own, other) in self.legs.iter_mut().zip(&other.legs) {
+            for ((way, radii), (to, wide)) in own.bones.iter_mut().zip(&other.bones) {
+                way.iter_mut().zip(to).for_each(|(c, to)| near(c, *to));
+                near(&mut radii.0, wide.0);
+                near(&mut radii.1, wide.1);
             }
         }
     }

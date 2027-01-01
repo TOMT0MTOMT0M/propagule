@@ -26,13 +26,51 @@ const PATIENCE := 240.0
 const ARRIVAL := 30.0
 
 
-## Y a-t-il une vie à reprendre là-bas ? Un fichier tenu par un autre programme en est une.
+## Y a-t-il une vie à reprendre là-bas ? Un fichier tenu par un autre programme en est une, et une
+## vie qui ne se lit plus aussi : le menu le dit au lieu de se taire.
 static func is_waiting() -> bool:
-	return is_world_busy() or not OpenWorld.kept().is_empty()
+	return is_world_busy() or is_world_spoiled() or not OpenWorld.kept().is_empty()
 
 
 static func is_world_busy() -> bool:
 	return OpenWorld.plain(OpenWorld.SAVE).is_busy()
+
+
+## La vie sans lignée est là, mais ni elle ni sa copie d'avant ne se lisent.
+static func is_world_spoiled() -> bool:
+	var file := OpenWorld.plain(OpenWorld.SAVE)
+	file.read()
+	return file.spoiled
+
+
+## La même chose pour la vie d'une lignée, ou ce qui fait sa naissance y manque.
+static func is_spoiled(slot: String) -> bool:
+	var file := OpenWorld.book(beside(slot))
+	var found := OpenWorld.OpenSave.joined(file.read())
+	return file.spoiled or not (found.is_empty() or found.has_all(OpenWorld.BIRTH))
+
+
+## Ce que « Continuer » rouvrira est la copie d'avant : la dernière sauvegarde ne se lit plus.
+static func is_older(slot: String) -> bool:
+	for file: SaveFile in [OpenWorld.book(beside(slot)), SaveFile.new(slot)]:
+		if not file.read().is_empty():
+			return file.older
+	return false
+
+
+static func is_world_older() -> bool:
+	var file := OpenWorld.plain(OpenWorld.SAVE)
+	return not file.read().is_empty() and file.older
+
+
+## Le joueur reprend ce qu'il avait avant une vie qui ne se lit plus : elle laisse sa place, et ses
+## fichiers restent à côté. Faux si l'un d'eux n'a pas pu bouger.
+static func set_spoiled_aside(slot: String) -> bool:
+	var world := OpenWorld.book(beside(slot))
+	if not world.put_aside() or not world.put_aside(SaveFile.ASIDE, ".bak"):
+		return false
+	world.forget()
+	return world.bury()
 
 
 ## Un autre programme tient la partie de cette lignée, ou sa vie : on ne sait pas où elle en est.
@@ -106,6 +144,8 @@ static func start_over(
 	if not world.put_aside(SaveFile.ASIDE, ".bak") or not game.write(data):
 		return false
 	world.forget()
+	# Ce qui ne se lisait plus n'a pas de copie : à côté aussi, sinon la neuve passerait pour abîmée.
+	world.bury()
 	return true
 
 

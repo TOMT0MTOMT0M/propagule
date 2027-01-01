@@ -62,8 +62,11 @@ const SAVE_EVERY := 45.0
 ## L'âge écrit dans la vie d'une lignée.
 const AGE := "world"
 ## Ce qu'une naissance porte toujours (`game/open_door.gd`, `settle`).
-## Options qui jouent à la place du joueur.
-const PILOTED: Array[String] = ["ribbon", "autoplay", "shots", "life", "debug-shots", "debug-keys"]
+## Options qui jouent à la place du joueur ; `quality` : un contrôle en petite fenêtre, sans personne
+## devant (`scripts/world-check.sh`).
+const PILOTED: Array[String] = [
+	"ribbon", "autoplay", "shots", "life", "debug-shots", "debug-keys", "quality"
+]
 const LOST := "La partie n'a pas pu être gardée."
 const BIRTH: Array[String] = ["seed", "site", "cell", "born", "body", "trame"]
 const GAME := "res://scenes/game.tscn"
@@ -96,6 +99,9 @@ const RAIN_LEAD := 20
 static var launch := {}
 ## Ce qui passe devant la ligne de commande au prochain chargement (changement de graine du debug).
 static var again := {}
+## Pourquoi ce monde vient de rendre la place au menu sans s'ouvrir : `busy`, `spoiled` ou `blind`.
+## Le menu le dit, puis l'oublie (`game/life_cards.gd`).
+static var refusal: StringName = &""
 ## La version de la planète (`PLANET_VERSION`), lue du pont à la première demande ; 0 avant.
 static var planet_now := 0
 
@@ -210,6 +216,7 @@ func _ready() -> void:
 		_open_record(options["record"])
 		if _record.is_empty():
 			push_error("OPEN WORLD: no life to read in " + _save)
+			refusal = &"busy" if _file.locked else &"spoiled"
 			get_tree().change_scene_to_file.call_deferred(GAME)
 			return
 		saved = _record
@@ -218,6 +225,7 @@ func _ready() -> void:
 	elif _pilot == null and not options.has("fresh"):
 		if options.has("menu") and _file.is_busy():
 			push_error("OPEN WORLD: another program holds " + _save)
+			refusal = &"busy"
 			get_tree().change_scene_to_file.call_deferred(GAME)
 			return
 		saved = kept(_save)
@@ -238,7 +246,7 @@ func _ready() -> void:
 	loader.queue_free()
 	if land.is_blind():
 		print("OPEN WORLD: no compute device or no WorldGround, nothing to draw")
-		if not _record.is_empty():
+		if not _record.is_empty() or options.has("menu"):
 			_leave_blind()
 		return
 	await _wake(saved)
@@ -270,6 +278,7 @@ func _leave_blind() -> void:
 		get_tree().quit()
 		return
 	push_error("OPEN WORLD: this machine cannot draw the open world")
+	refusal = &"blind"
 	get_tree().change_scene_to_file(GAME)
 
 
@@ -486,6 +495,8 @@ func travel(at: Vector2, heading: float) -> void:
 	_life.settle()
 	_read_weather(true)
 	is_open = true
+	# Plus tard dans l'image : qui se relève est encore mort ici, et la mort n'admet pas de pause.
+	_heed_window.call_deferred()
 
 
 ## Debug : met à la place du joueur un corps déjà bâti (`is_grown`).
@@ -525,6 +536,17 @@ func _add_pause() -> void:
 		if child is Conductor:
 			# La musique baisse sans se couper.
 			child.process_mode = PROCESS_MODE_ALWAYS
+	_heed_window()
+
+
+## La main est partie ailleurs pendant l'attente ou un voyage, quand rien ne l'écoutait : la pause.
+func _heed_window() -> void:
+	if watched and _pause != null and can_pause() and _is_left():
+		_pause.show_pause()
+
+
+func _is_left() -> bool:
+	return not get_window().has_focus()
 
 
 ## Le menu peut s'ouvrir : ni pendant un voyage, ni sous le menu de debug, qu'Échap ferme d'abord.
@@ -916,6 +938,9 @@ func _drive(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	# Pendant la mort, le menu n'arrête pas le monde : la souris est au menu quand même.
+	if in_menu:
+		return
 	if not is_open or _pilot != null or (_debug != null and _debug.is_menu_open()):
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:

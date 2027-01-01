@@ -3,6 +3,7 @@
 use creature_core::tissue::{Veil, VeilKind};
 use creature_core::{Direction, Recipe, SegmentKind};
 use creature_mesh::fauna::{hunter_body, HunterKind};
+use creature_mesh::glam::Vec3;
 use creature_mesh::outline::{outline, Outline, Veils};
 use creature_mesh::species::{draw, species_of, Climate, Habitat, Reference};
 use creature_mesh::{families, mammals, samples, Skeleton};
@@ -190,20 +191,45 @@ fn frame(recipe: &Recipe) -> [f32; 2] {
     [high[0] - low[0], high[1] - low[1]]
 }
 
-/// Le rayon de l'axe à son point le plus haut : la vertèbre du garrot, ou l'os de la tête.
-fn summit(recipe: &Recipe) -> f32 {
+/// Le plus gros rayon de l'axe là où la chair peut le dépasser : à son point le plus haut, ou sous le plus haut
+/// du contour (le garrot, la croupe, la tête).
+fn summit(recipe: &Recipe, shape: &Outline) -> f32 {
     let bones = Skeleton::of(recipe).bones;
     let axis = bones.iter().filter(|b| b.kind == SegmentKind::Axis);
-    axis.flat_map(|b| [(b.head.y, b.radius_head), (b.tail.y, b.radius_tail)])
-        .max_by(|a, b| (a.0 + a.1).total_cmp(&(b.0 + b.1)))
-        .map_or(0.0, |(_, radius)| radius)
+    let ends: Vec<(Vec3, f32)> = axis
+        .flat_map(|b| [(b.head, b.radius_head), (b.tail, b.radius_tail)])
+        .collect();
+    let top = shape.rings.iter().flatten();
+    let top = top.max_by(|a, b| a[1].total_cmp(&b[1])).unwrap()[0];
+    let high = ends.iter().map(|(p, r)| p.y + r).fold(f32::MIN, f32::max);
+    let near = ends
+        .iter()
+        .map(|(p, _)| (p.z - top).abs())
+        .fold(f32::MAX, f32::min);
+    let at_top = |(p, r): &&(Vec3, f32)| p.y + r >= high || (p.z - top).abs() <= near;
+    ends.iter()
+        .filter(at_top)
+        .map(|(_, r)| *r)
+        .fold(0.0, f32::max)
+}
+
+/// Épaisseur du tronc d'une bête basse, sur sa hauteur.
+const DEEP: f32 = 0.3;
+
+/// La plus forte épaisseur du tronc.
+fn depth(recipe: &Recipe) -> f32 {
+    let bones = Skeleton::of(recipe).bones;
+    let axis = bones.iter().filter(|b| b.kind == SegmentKind::Axis);
+    axis.map(|b| 2.0 * b.radius_head.max(b.radius_tail))
+        .fold(0.0, f32::max)
 }
 
 /// Chaque bête a un contour fermé, sans croisement, rempli juste ; et ses mesures sont celles de ses os, à
 /// 5 % : sa hauteur contre leur hauteur, sa longueur contre leur longueur.
 ///
-/// Une exception, le garrot : la chair du dos passe au-dessus de la plus haute vertèbre, d'une demi-épaisseur
-/// de cet os au plus. Chez une bête basse et massive, cela fait plus de 5 % de sa hauteur.
+/// Une exception, le garrot et la croupe d'une bête basse, dont le tronc fait au moins trois dixièmes de la hauteur
+/// ([`DEEP`]) : la chair du dos passe au-dessus de la vertèbre qu'elle couvre, d'une demi-épaisseur de cet os au
+/// plus. Deux contours sur cinq au plus en ont besoin.
 #[test]
 fn every_beast_has_a_sound_outline_at_its_own_size() {
     let all = everyone();
@@ -218,15 +244,20 @@ fn every_beast_has_a_sound_outline_at_its_own_size() {
             if along.abs() > 0.05 * length {
                 wrong.push(format!("{name}: length {} for {length}", shape.length));
             }
-            if up > 0.05 * height && up < 0.5 * summit(recipe) {
+            let deep = depth(recipe) >= DEEP * height;
+            if deep && up > 0.05 * height && up < 0.5 * summit(recipe, &shape) {
                 withers += 1;
             } else if up.abs() > 0.05 * height {
-                wrong.push(format!("{name}: height {} for {height}", shape.height));
+                wrong.push(format!(
+                    "{name}: height {} for {height}, length {length}",
+                    shape.height
+                ));
             }
         }
     }
     let count = 2 * all.len();
     println!("{count} outlines, {withers} with withers past 5 %");
+    assert!(withers * 5 <= 2 * count, "{withers} of {count} past 5 %");
     assert!(wrong.is_empty(), "off their bones:\n{}", wrong.join("\n"));
 }
 

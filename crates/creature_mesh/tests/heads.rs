@@ -169,12 +169,13 @@ fn a_player_body_never_wears_a_head() {
     );
 }
 
-/// Les bêtes d'un bâti nommé.
+/// Les bêtes d'un bâti nommé, de la taille du joueur ; la salamandre géante est toujours plus petite que lui.
 fn named(breed: &str, seeds: u64) -> Vec<Species> {
+    let level = if breed == "hellbender" { -1 } else { 0 };
     let player = Reference::of(&families::fan_wing().unwrap());
     let made = (0..seeds).filter_map(|seed| {
         let climate = Climate::draw(Habitat::Savanna, &mut SplitMix64::new(seed));
-        species_of(breed, seed, None, climate, 0, &player)
+        species_of(breed, seed, None, climate, level, &player)
     });
     made.collect()
 }
@@ -183,7 +184,12 @@ fn named(breed: &str, seeds: u64) -> Vec<Species> {
 #[test]
 fn each_front_gives_its_own_head() {
     let mut all = world_species();
-    for (breed, seeds) in [("newt", 500), ("hellbender", 120), ("burrower", 60)] {
+    for (breed, seeds) in [
+        ("newt", 500),
+        ("hellbender", 120),
+        ("burrower", 60),
+        ("hound", 120),
+    ] {
         all.extend(named(breed, seeds));
     }
     let mut seen = std::collections::HashMap::<&str, usize>::new();
@@ -295,7 +301,7 @@ fn the_head_follows_the_plan() {
     ];
     for breed in hoofs.into_iter().chain(clawed) {
         let hoof = hoofs.contains(&breed);
-        let seeds = if hoof { 60 } else { 300 };
+        let seeds = if hoof { 60 } else { 400 };
         for species in named(breed, seeds).iter().filter(|s| s.front.is_skull()) {
             let kind = face(&species.recipe).unwrap().kind;
             let cat = !hoof
@@ -330,11 +336,16 @@ fn the_head_follows_the_plan() {
     );
 }
 
-/// Un monde ne montre pas vingt fois la même tête.
+/// Mondes regardés, et combien peuvent répéter une famille plus de sept fois : un de plus que mesuré.
+const WORLDS: u64 = 24;
+const CROWDED: usize = 5;
+
+/// Un monde ne montre pas vingt fois la même tête : la plus grande famille en a sept en moyenne, au plus.
 #[test]
 fn each_world_shows_several_families() {
     let player = Reference::of(&families::fan_wing().unwrap());
-    for world in (0..6).chain([2312, 7841]) {
+    let (mut whole, mut crowded) = (0, 0);
+    for world in 0..WORLDS {
         let mut count = std::collections::HashMap::<HeadKind, usize>::new();
         for species in draw(world, 20, &player) {
             if let Some(face) = face(&species.recipe) {
@@ -342,13 +353,15 @@ fn each_world_shows_several_families() {
             }
         }
         let most = count.values().copied().max().unwrap_or(0);
-        // Les deux mondes que Tom regarde, puis les autres : le hasard peut y répéter une famille.
-        let limit = if world > 1_000 { 7 } else { 10 };
-        assert!(
-            count.len() >= 4 && most <= limit,
-            "world {world}: {count:?}"
-        );
+        whole += most;
+        crowded += usize::from(most > 7);
+        // Le hasard peut répéter une famille.
+        assert!(count.len() >= 4 && most <= 10, "world {world}: {count:?}");
     }
+    let mean = whole as f64 / WORLDS as f64;
+    println!("HEADS: largest family {mean:.2} on average, {crowded} of {WORLDS} worlds over 7");
+    assert!(mean <= 7.0, "{mean:.2} on average");
+    assert!(crowded <= CROWDED, "{crowded} worlds over 7");
 }
 
 /// Le globe est dans l'orbite creusée, même sur une tête fine que la grille grossière voit à peine.

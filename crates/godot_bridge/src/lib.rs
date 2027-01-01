@@ -7,6 +7,7 @@
 mod aloft;
 mod banks;
 mod body_rig;
+mod bone_room;
 mod carcass;
 mod country;
 mod creature;

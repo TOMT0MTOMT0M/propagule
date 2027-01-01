@@ -22,6 +22,7 @@ const FirstRun := preload("res://game/first_run.gd")
 const Comfort := preload("res://game/comfort.gd")
 const GameUi := preload("res://game/game_ui.gd")
 const Guide := preload("res://game/guide.gd")
+const LifeCards := preload("res://game/life_cards.gd")
 const OpenDoor := preload("res://game/open_door.gd")
 const Passage := preload("res://game/passage.gd")
 const Photographer := preload("res://game/photographer.gd")
@@ -56,7 +57,10 @@ const SIZE := Vector2i(1920, 1080)
 const AFTER_WATER := [
 	"Des milliers de générations plus tard,", "ses filles marchent sur la terre ferme."
 ]
-const UNSAVED := "La partie n'a pas pu être gardée. Réessaie, ou pars sans elle."
+const LOST := "La partie n'a pas pu être gardée."
+const UNSAVED := LOST + " Ouvre la pause pour réessayer."
+## Devant une carte ou un passage, où la pause ne s'ouvre pas : le second essai part.
+const UNSAVED_HERE := LOST + " Au prochain essai, tu pars sans elle."
 const UNSAVED_MS := 7000
 const AFTER_SHORE := [
 	"Ta lignée quitte la rive et entre dans le monde ouvert.", "Sa rive reste au menu."
@@ -82,10 +86,12 @@ var _save: SaveFile
 var _lineage := ""
 ## Une vie neuve pas encore écrite : à sa première écriture, l'ancienne est rangée à côté.
 var _fresh := false
-## Le joueur sait que sa partie n'a pas pu être écrite : il peut partir quand même.
+## Un départ a été retenu une fois, la partie n'ayant pas pu être écrite : le suivant part.
 var _warned := false
 ## Tant que ces mots-là sont à l'écran, ni le guide ni la rive ne passent dessus (ms).
 var _unsaved_until := 0
+## Le joueur vient de se servir de la manette : l'invite du Kyste la nomme.
+var _by_pad := false
 ## Allure de la lignée ouverte (règle `Temper` : 0 calme, 1 vive, 2 rude), gardée avec la partie.
 var _temper := 1
 ## Organites rangés par le Kyste, et palier où il a servi (un par transmission).
@@ -132,9 +138,7 @@ func _ready() -> void:
 	add_child(_progress)
 	# La musique lit l'état du jeu et ne le modifie pas (audio/music/conductor.gd).
 	add_child(preload("res://audio/music/conductor.gd").new(self))
-	var memory := ConfigFile.new()
-	memory.load(MEMORY)
-	_open_slot(str(memory.get_value("lineage", "last", "")))
+	_open_last()
 	_ui.quit_wanted.connect(_quit)
 	_ui.home().resumed.connect(_resume)
 	_ui.home().started.connect(_start_new)
@@ -142,6 +146,7 @@ func _ready() -> void:
 	_ui.home().world_wanted.connect(_go_open)
 	_ui.home().shore_wanted.connect(_go_old_shore)
 	_ui.pause_menu().home_wanted.connect(_go_home)
+	_ui.pause_menu().retry_wanted.connect(_keep_again)
 	_ui.pause_menu().leave_wanted.connect(_leave_water)
 	_ui.screen_changed.connect(_on_screen_changed)
 	_ui.draft_chosen.connect(func(index: int) -> void: _world.choose(index))
@@ -217,22 +222,30 @@ func _wake_sound() -> void:
 
 
 func _quit() -> void:
-	if _may_leave():
+	if _may_leave(_ui.pause_menu().lost):
 		_leave_game()
 
 
-## Garde la partie avant de partir. Si elle ne s'écrit pas, le dire et rester, une fois.
-func _may_leave() -> bool:
-	if _store() or _warned:
+## Garde la partie avant de partir. Si elle ne s'écrit pas, on reste et la pause le dit, sauf si le
+## bouton pressé annonçait un départ sans garder (`anyway`). Comme dans le monde ouvert.
+func _may_leave(anyway := false) -> bool:
+	if _store() or anyway or _warned:
 		return true
 	_warned = true
-	if _changing or _ui.screen == &"result":
+	if _changing or _kyste != null or _ui.screen == &"result":
 		# Une carte ou un passage en cours reste là ; les mots passent devant.
+		_ui.tell(UNSAVED_HERE, true)
 		_ui._notice.show()
 		_ui.root().move_child(_ui._notice, -1)
 	else:
-		_ui.open(&"hud" if _world != null else &"shore")
+		_ui.open(&"pause")
 	return false
+
+
+## Réécrit, et reste en pause. Raté, `_store` l'a déjà dit au menu.
+func _keep_again() -> void:
+	if _store():
+		_ui.pause_menu().tell_kept()
 
 
 func _leave_game() -> void:
@@ -292,14 +305,30 @@ func _open_home() -> void:
 			if not saved.is_empty():
 				_open_slot(entry["id"])
 				break
-	_ui.home().offer(_describe(saved), OpenDoor.is_waiting(), _shore_words())
 	_shoot("00-menu", 2.5)
-	_ui.open(&"home")
+	_show_home(saved)
 	_ui.layout_soon()
 	_link_buttons()
 	veil.lift()
 	if _options.has("autoplay"):
 		_demo_home(saved)
+	elif not OpenDoor.OpenWorld.refusal.is_empty():
+		_ask(LifeCards.refused(OpenDoor.OpenWorld.refusal))
+	OpenDoor.OpenWorld.refusal = &""
+
+
+## Le menu, avec où en est la lignée ouverte. `saved` : sa partie.
+func _show_home(saved: Dictionary) -> void:
+	_ui.home().offer(_describe(saved), OpenDoor.is_waiting(), _shore_words())
+	_ui.tell(_older_words())
+	_ui.open(&"home")
+
+
+## La copie d'avant va s'ouvrir à la place de la dernière sauvegarde : le joueur le sait d'avance.
+func _older_words() -> String:
+	if OpenDoor.is_older(_save.path):
+		return LifeCards.OLDER
+	return LifeCards.OLDER_WORLD if OpenDoor.is_world_older() else ""
 
 
 func _demo_home(saved: Dictionary) -> void:
@@ -328,13 +357,24 @@ func _open_slot(id: String) -> void:
 	_warned = false
 
 
+## La dernière lignée jouée.
+func _open_last() -> void:
+	var memory := ConfigFile.new()
+	memory.load(MEMORY)
+	_open_slot(str(memory.get_value("lineage", "last", "")))
+
+
 ## Où en est une lignée : sa vie dans le monde ouvert, sinon sa partie ; vide sans l'une ni l'autre.
-## Âge `busy` : un autre programme tient un de ses fichiers.
+## Âge `busy` : un autre programme tient un de ses fichiers. Âge `spoiled` : sa vie ne se lit plus ;
+## `before` est la partie qu'elle avait avant.
 func _latest(id: String) -> Dictionary:
 	if OpenDoor.is_busy(_slot_path(id)):
 		return {"age": "busy"}
 	var life := OpenDoor.life(_slot_path(id))
-	return life if not life.is_empty() else SaveFile.new(_slot_path(id)).read()
+	if not life.is_empty():
+		return life
+	var before := SaveFile.new(_slot_path(id)).read()
+	return {"age": "spoiled", "before": before} if OpenDoor.is_spoiled(_slot_path(id)) else before
 
 
 ## Les lignées sorties de l'eau, la dernière jouée d'abord.
@@ -342,7 +382,8 @@ func _ashore() -> Array:
 	var all := [_lineage] + Lineages.ALL.map(func(e: Dictionary) -> String: return e["id"])
 	return all.filter(
 		func(id: String) -> bool:
-			return _latest(id).get("age", "") in ["shore", OpenDoor.OpenWorld.AGE]
+			var found := _latest(id)
+			return found.get("before", found).get("age", "") in ["shore", OpenDoor.OpenWorld.AGE]
 	)
 
 
@@ -361,6 +402,8 @@ func _describe(saved: Dictionary) -> String:
 		return ""
 	if saved["age"] == "busy":
 		return "Occupée par un autre programme"
+	if saved["age"] == "spoiled":
+		return LifeCards.SPOILED
 	var words := "Sur la rive, jour %d" % int(str(saved.get("day", 1)))
 	if saved["age"] == "cell":
 		words = "Cellule, palier %s" % GameUi.TierLens.numeral(int(str(saved.get("tier", 1))))
@@ -383,9 +426,22 @@ func _go_open(resume: bool) -> void:
 	if resume and OpenDoor.is_world_busy():
 		_tell_busy(_go_open.bind(true))
 		return
+	if resume and OpenDoor.is_world_spoiled():
+		_ask(LifeCards.spoiled_world())
+		return
 	if resume:
 		OpenDoor.pass_through(get_tree(), {})
 		return
+	if OpenDoor.is_waiting() and not OpenDoor.is_world_spoiled():
+		var day := int(OpenDoor.OpenWorld.kept().get("day", 0))
+		_ask(LifeCards.replaced(day), {&"fresh": _go_new_world})
+		return
+	_go_new_world()
+
+
+## Une vie sans lignée : le globe, puis le monde ouvert. Celle d'avant sera copiée à côté.
+func _go_new_world() -> void:
+	_changing = true
 	_to_open = true
 	await _close_home()
 	await _choose_site()
@@ -415,24 +471,41 @@ func _go_old_shore() -> void:
 
 ## Un autre programme tient la partie : ni l'ouvrir, ni en reprendre une plus vieille sans le dire.
 func _tell_busy(again: Callable) -> void:
-	_changing = false
 	var card := ResultCard.new(
 		"Partie occupée",
-		"Un autre programme tient le fichier de cette partie. Rien n'est perdu : réessaie bientôt.",
+		LifeCards.BUSY,
 		[],
 		[[&"again", "Réessayer", &"resume"], [&"home", "Menu principal", &"back"]]
 	)
+	_ask(card, {&"again": again})
+
+
+## Une carte devant le menu, qui revient ensuite. `ways` : ce que fait chaque choix, s'il fait plus.
+func _ask(card: ResultCard, ways := {}) -> void:
+	_changing = false
 	card.chosen.connect(
 		func(id: StringName) -> void:
-			_ui.open(&"home")
-			if id == &"again":
-				again.call()
+			if ways.has(id):
+				_ui.open(&"home")
+				ways[id].call()
+			else:
+				_show_home(_latest(_lineage))
 	)
 	_ui.present(card)
 	_link_buttons()
 
 
+## La vie de cette lignée ne se lit plus : ne rien ouvrir à sa place sans le dire.
+func _tell_spoiled() -> void:
+	var slot := _save.path
+	var back := func() -> void:
+		OpenDoor.set_spoiled_aside(slot)
+		_resume()
+	_ask(LifeCards.spoiled_life(_save.read()), {&"before": back})
+
+
 func _close_home() -> void:
+	_ui.tell("")
 	_ui.open(&"none")
 	await _draw_curtain(1.0, 0.5)
 	_stage.queue_free()
@@ -479,8 +552,8 @@ func _on_lineage(id: String, resume: bool) -> void:
 	if _changing:
 		return
 	_open_slot(id)
-	FirstRun.remember(MEMORY, id)
 	if resume:
+		FirstRun.remember(MEMORY, id)
 		_resume()
 		return
 	_changing = true
@@ -521,6 +594,9 @@ func _resume() -> void:
 	if OpenDoor.is_busy(_save.path):
 		_tell_busy(_resume)
 		return
+	if OpenDoor.is_spoiled(_save.path):
+		_tell_spoiled()
+		return
 	if not OpenDoor.life(_save.path).is_empty():
 		OpenDoor.step_through(get_tree(), _save.path)
 		return
@@ -549,7 +625,7 @@ func _resume() -> void:
 
 
 func _go_home() -> void:
-	if _changing or not _may_leave():
+	if _changing or not _may_leave(_ui.pause_menu().lost):
 		return
 	_changing = true
 	_ui.open(&"none")
@@ -562,6 +638,8 @@ func _go_home() -> void:
 ## Retire l'âge en cours, quel qu'il soit, et tout ce qui le suivait.
 func _clear_age() -> void:
 	_warned = false
+	_unsaved_until = 0
+	_ui.pause_menu().settle()
 	_progress.leave()
 	_ui.close_drafts()
 	_ui.pause_menu().leave.hide()
@@ -600,6 +678,7 @@ func _choose_site() -> void:
 			if "world_seed" in _stage:
 				_stage.world_seed = int(_seed)
 			_stage.site_chosen.connect(_on_site_chosen)
+			_stage.cancelled.connect(_leave_globe)
 			add_child(_stage)
 	)
 	# La planète se calcule en une dizaine de secondes : le voile attend qu'elle soit là.
@@ -644,12 +723,32 @@ func _on_site_chosen(id: StringName) -> void:
 	if _to_open:
 		OpenDoor.pass_through(get_tree(), {"seed": _seed, "site": str(id), "fresh": ""})
 		return
+	if not _lineage.is_empty():
+		# Pas avant : on pouvait renoncer, et « Continuer » reste à la dernière lignée jouée.
+		FirstRun.remember(MEMORY, _lineage)
 	await _draw_curtain(1.0, 0.6)
 	_stage.queue_free()
 	_stage = null
 	# Une image d'écart : le globe rend sa mémoire avant que l'ouverture prenne la sienne.
 	await get_tree().process_frame
 	await _open_story()
+	_changing = false
+
+
+## Renoncer à choisir un lieu : le menu, comme avant « Nouvelle lignée » ou « Monde ouvert ». Rien
+## n'est encore écrit.
+func _leave_globe() -> void:
+	if _changing:
+		return
+	_changing = true
+	_to_open = false
+	_fresh = false
+	await _draw_curtain(1.0, 0.4)
+	_stage.queue_free()
+	_stage = null
+	await get_tree().process_frame
+	_open_last()
+	await _open_home()
 	_changing = false
 
 
@@ -728,6 +827,15 @@ func _welcome() -> void:
 # --- Le Kyste ---
 
 
+func _input(event: InputEvent) -> void:
+	if event is InputEventJoypadButton:
+		_by_pad = true
+	elif event is InputEventJoypadMotion:
+		_by_pad = _by_pad or absf(event.axis_value) > 0.5
+	elif event is InputEventKey or event is InputEventMouseButton:
+		_by_pad = false
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if _world == null or _ui.screen != &"hud" or _kyste != null or _changing:
 		return
@@ -750,10 +858,11 @@ func _open_kyste() -> void:
 	if not why.is_empty():
 		_ui.tell(why)
 		return
+	_ui.close_drafts()
+	# D'abord : changer d'écran remet l'eau et le guide en marche (`_on_screen_changed`).
+	_ui.open(&"none")
 	_world.process_mode = PROCESS_MODE_DISABLED
 	_guide.process_mode = PROCESS_MODE_DISABLED
-	_ui.close_drafts()
-	_ui.open(&"none")
 	_kyste = Kyste.new(_world, lineage["recipe"], _pocket)
 	_kyste.closed.connect(_close_kyste)
 	_kyste.applied.connect(_reshape)
@@ -819,7 +928,7 @@ static func _whole(items: Array) -> Array:
 
 
 ## Écrit la partie en cours. Appelé aux moments sûrs : transmission, bilan, menu, sortie. Faux si
-## elle n'a pas pu l'être ; le joueur le lit, et la prochaine fois réessaie.
+## elle n'a pas pu l'être : le joueur le lit, et la pause propose de réessayer tant que c'est vrai.
 func _store() -> bool:
 	var data := {}
 	if _world != null:
@@ -851,12 +960,22 @@ func _store() -> bool:
 	if done:
 		_fresh = false
 		_warned = false
+		if _ui.pause_menu().lost:
+			_ui.pause_menu().settle()
 	else:
 		push_error("GAME: the game could not be saved")
+		_ui.pause_menu().tell(LOST)
 		_ui.tell(UNSAVED, true)
 		_unsaved_until = Time.get_ticks_msec() + UNSAVED_MS
-		get_tree().create_timer(UNSAVED_MS / 1000.0).timeout.connect(_ui.tell.bind(""))
+		var wait := get_tree().create_timer(UNSAVED_MS / 1000.0)
+		wait.timeout.connect(_hush_unsaved.bind(_unsaved_until))
 	return done
+
+
+## Le temps de l'avis est passé, sauf si un autre l'a remplacé ou si la partie est quittée.
+func _hush_unsaved(until: int) -> void:
+	if until == _unsaved_until:
+		_ui.tell("")
 
 
 ## Les mots du guide et de la rive.
@@ -1142,7 +1261,8 @@ func _on_event(event: Dictionary) -> void:
 			_sound.play_event("draft_pick")
 			_ui.close_drafts()
 			if not _world.complete:
-				_ui.tell("%s : former un Kyste et placer tes organites" % Bindings.key_name("cyst"))
+				var way := Bindings.pad_name("cyst") if _by_pad else Bindings.key_name("cyst")
+				_ui.tell("%s : former un Kyste et placer tes organites" % way)
 			_store()
 		World.DIED:
 			_sound.play_event("death")

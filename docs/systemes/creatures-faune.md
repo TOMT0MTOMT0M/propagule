@@ -202,11 +202,50 @@ Les trois corps fixes (`families::hunter`, `ambusher`, `plunger`) servent quand 
 
 Limites : en partie normale les chasseurs sont tirés par la Donne, ces corps ne se voient donc que sans tirage ; jamais vus chasser sur la rive ; la simulation (`ShoreSim`, dans la DLL) garde les chiffres des anciens corps fixes. Planches : `out/essaim/dir-creatures/lot-s1/planche.png`, `planche-aplomb.png` (au sol et en vol).
 
-## Ce qui va changer : une bête juste, un seul écart (spec 045, 31/12)
+## Une bête juste (spec 045, lot L1, 31/12)
 
-**Rien de codé.** Règles et ordre des lots : [spec 045](../specs/045-allure-des-betes.md). Relevé du 31/12 sur 2 033 espèces du jeu : 39 % seulement des corps restent à un tiers près des proportions de leur bâti, 22,9 % des chasseurs et charognards sont sur un plan à sabots, et la patte à sabot a un pied 1,65 fois plus long que le fémur (réel, tarse compris : 0,75 à 1,35 environ).
+**Codé** : règles 1 à 8 de la [spec 045](../specs/045-allure-des-betes.md). Code : `src/fauna/breeds.rs` (la table), `niche.rs` (le choix du bâti), `anatomy.rs` (le contrôle).
 
-À venir : bâti choisi par la niche, masse propre à chaque bâti, hauteur libre (décision 298), refus des corps mal proportionnés, un seul écart par espèce (299), une forme de mythe sur huit (300), têtes construites, corps du joueur compris.
+- **Bâti choisi par la niche.** Chaque bâti déclare régimes, milieux attendus et exclus, vitesses ordinaires et masses, lus sur ses animaux (`Life`). La graine tire parmi ceux dont la masse touche celle du niveau (`Niche::breed`). À contre-emploi (chasseur sur sabots, brouteur sur un plan de chasseur) : une bête sur cinquante, au plus. Moins de six bâtis possibles : les plus proches s'y ajoutent (`LEAST_BREEDS`).
+- **La masse seule dit le niveau** (décision 298). Le corps est mis à sa masse d'une pièce (`Sketch::weighed`) ; hauteur et carrure viennent du bâti. Le milieu change encore la garde au sol, de 14 % au plus autour de celle du bâti (`LEG_SWING`, gardé par un essai).
+- **Une masse demandée hors de portée.** Les traits demandent parfois une masse que le bâti n'atteint pas à ce niveau. La graine choisit alors une place dans la part commune au bâti et au niveau, régulière en proportion et non en kilos (`between` dans `niche.rs`). Avant, tout finissait au bord : 72 `strider` sur 73 pesaient 383 à 386 kg.
+- **Condition des 1,35.** Un bâti n'est offert à un niveau que si le haut de leur part commune fait au moins 1,35 fois son bas (`LEAST_SHARED_PC`). En dessous, le bâti est au bout de sa plage : presque toutes ses bêtes seraient trop faibles ou trop fortes pour le niveau.
+- **Pattes mesurées** : l'avant-bras fait la longueur de l'humérus (chien, félin, hyène), 1,1 fois (sabots), 0,86 (ours, fouisseurs) ; il en faisait 1,4 à 2 fois. `strider`, `loper` et `newt` ont leur patte à eux, au lieu de celle de l'autruche ou du varan. Les chasseurs de la rive gardent les anciennes (`SHORE_…` dans `breeds.rs`).
+- **Contrôle d'anatomie**, en entiers, sur le corps fini : patte, tronc, cuisse, patte sur tronc et avant-bras sur humérus entre 0,75 et 1,33 fois le bâti, puis les bornes des vertébrés ([bornes-des-vertebres.md](../references/bornes-des-vertebres.md), sources et jugements séparés : longueur de patte pour la masse, os, cou, charge de la nuque, ailes, fouisseur, pattes écartées, bipède). Refusé, il perd son trait franc et revient à mi-chemin de son bâti, puis tout à fait, puis la graine suivante prend la place. Les arthropodes n'y passent pas.
+- **Exceptions, écrites dans `anatomy.rs`** : `otter`, `tatou` et `wallower` ont une patte plus courte que tout mammifère mesuré (5 au lieu de 7 ou 8) ; `tortoise` n'a pas de minimum ; `strider` peut dépasser 160 kg sur deux pattes, sa queue raide fait balancier ; au-delà de 400 kg, ses os demandent des cuisses hors de son bâti ; `sloper` garde des pattes de girafe au-delà d'une tonne (la girafe réelle fait 15,6, la borne des géants est 13).
+- **Limites**
+  - *Ce que « 100 % » veut dire* : les quatre rapports se lisent **contre nos bâtis, pas contre des animaux**. Un bâti mal dessiné donne des bêtes fidèles et fausses.
+  - *Longueur de patte pour la masse* : bipèdes, oiseaux et bêtes aux pattes écartées n'ont pas cette borne, aucune mesure ne la donne pour eux. Un joueur lourd ou ailé n'y change rien. `otter`, `tatou`, `wallower` et `tortoise` ont la leur, un jugement et non une mesure.
+  - *Volants* : trop lourds au-delà de 20 kg, ils disparaissent quand le joueur grossit. Aucun volant plus fort que lui dès qu'il pèse 6 kg ; plus aucun volant du tout au-delà de 74 kg.
+  - *Six bâtis par niveau* : ce minimum (`LEAST_BREEDS`) est compté avant le milieu et le régime. Dans un milieu difficile, il en reste parfois moins.
+  - *Étirement* : l'essai compte en millièmes entiers ; un corps lu à 1,331 en flottants a passé à 1,330.
+  - *Essais perdus* : le rapprochement va de moitié en moitié ; une fois le bâti retrouvé (`calm` à 100), les essais qui restent ne changent plus que le port et la masse. Et `is_doomed`, qui écarte une graine avant de la bâtir, ne sait pas qu'un corps rapproché perd son trait : il peut écarter une graine qui aurait tenu.
+- **Donne des planches** (`species::draw`) : une stature ne va qu'à un milieu où l'un de ses bâtis vit (`Niche::houses`), et quatorze bêtes sur vingt gardent un crâne.
+- **`glider` est fermé au tirage** (décision 301) : six membres. Les deux oiseaux pèsent 20 kg au plus ; un niveau plus lourd n'a pas de volant.
+- **La Coureuse de la rive ne change pas** : elle garde ses anciens bâtis (`SHORE_COURSER`, `SHORE_HOUND`, `SHORE_STALKER`, `SHORE_PROWLER`) ; le chasseur volant aussi (`SHORE_GLIDER`, `SHORE_PELICAN`).
+
+Relevé sur les mêmes demandes (2 033 sur 40 mondes, 1 209 pour `dalle`), avant puis après :
+
+| Mesure | 15 kg avant | 15 kg après | 6 kg avant | 6 kg après | 99 kg avant | 99 kg après | `dalle` avant | `dalle` après |
+|---|---|---|---|---|---|---|---|---|
+| Quatre rapports entre 0,75 et 1,33 fois le bâti | 39,4 % | 100 % | 39,4 % | 100 % | 39,7 % | 100 % | 38,0 % | 100 % |
+| Hors des bornes du vivant, règle stricte | 22,4 % | 9,2 % | 18,7 % | 9,5 % | 28,6 % | 7,3 % | 32,3 % | 7,4 % |
+| Hors des bornes, avec les cinq exceptions nommées | 13,0 % | 0 % | 9,4 % | 0 % | 18,1 % | 0 % | 19,9 % | 0 % |
+| Avant-bras hors de 0,55 à 1,35 humérus, à quatre pattes | 78,0 % | 0 % | 77,6 % | 0 % | 80,1 % | 0,1 % | 79,1 % | 0 % |
+| Chasseurs et charognards sur sabots | 22,9 % | 0,5 % | 22,9 % | 0,8 % | 23,1 % | 0,6 % | 23,1 % | 1,0 % |
+| Brouteurs sur plan de chasseur, oiseaux compris | 25,1 % | 1,2 % | 25,0 % | 1,1 % | 25,5 % | 0,7 % | 24,0 % | 0,9 % |
+| Bâtis par monde, min / moyenne / max | 21 / 25,5 / 30 | 20 / 24,2 / 28 | 21 / 25,5 / 30 | 20 / 22,9 / 26 | 21 / 25,3 / 30 | 17 / 21,7 / 26 | 21 / 25,2 / 29 | 18 / 20,8 / 25 |
+| Graines sautées, moyenne / pire | 0,02 / 2 | 0,00 / 1 | 0,02 / 2 | 0,02 / 1 | 0,04 / 2 | 0,01 / 1 | 0,09 / 3 | 0,01 / 1 |
+
+Avant et après sont mesurés par le même outil et la même règle. La règle stricte applique 8 (7 chez un fouisseur ou un cuirassé) et 13 à tous ; l'autre retire `otter`, `tatou`, `wallower`, `tortoise` et `sloper`, les exceptions d'`anatomy.rs`. Le métatarse n'y compte pas. À 99 kg, l'avant-bras restant fait 1,35 à l'arrondi près.
+
+Temps de tirage des corps d'un monde (une cinquantaine d'espèces, médiane des mondes du relevé, `bilan-final.txt`) : 65 ms avant, 38 après face à un joueur de 15 kg ; 344 avant, 49 après face à la dalle.
+
+Chasseurs plus forts que le joueur (niveau +1), à 99 kg : 72 `stalker` (jusqu'à 768 kg), 53 `prowler` (384), 46 `strider` (384), 33 `bruin` (754). Face à la dalle : 49, 29, 26 et 18. Les `strider` et les `prowler` de niveau +1 y pèsent presque tous 377 à 386 kg : ils sont arrêtés à leur plafond (384 kg = 400 × 0,96), ce n'est pas un besoin de masse.
+
+Relevé rejoué sur les mêmes demandes par une sonde ; à 15 kg, elle redonne corps pour corps l'outil officiel `examples/allure`. Joueur lourd : `wader`, `stilt`, `jerboa`, `hellbender`, `soarer` et `pelican` n'existent plus, trop légers pour ses niveaux ; `bulwark` n'existe que chez lui. Joueur de 6 kg : ni `hulk` ni `wallower`.
+
+À venir : un seul écart par espèce (299), une forme de mythe sur huit (300), têtes construites, corps du joueur compris, voisines distinctes.
 
 ## Les espèces du monde (spec 018, lot E2, 23/12)
 
@@ -223,54 +262,42 @@ Code : `crates/creature_mesh/src/species.rs` et `habitat.rs`. En entiers ; même
 | `Reference::of(&recipe)` | masse, menace, hauteur et carrure du joueur. **À figer et à sauvegarder avec l'espèce** (graine, traits, climat, niveau, référence) : sinon la faune change dès que le joueur change de corps |
 
 - **Niveau** (−1, 0, +1) : présence, griffes, crochets, pointes, cuirasse ; une menace calculée sur le corps classe les trois niveaux. Les corps hors de leur bande sont écartés.
-- **Présence** (`fauna::Presence`) : la taille qu'on voit. Hauteur : du sol au point haut du dos ou de la tête. Carrure : aire de profil de la chair. Ni voile, ni queue, ni pointe, ni antenne. L'échelle donne la carrure, les pattes donnent la hauteur, la masse suit. En % du joueur, bornes puis valeurs médianes sur 100 mondes :
-
-| Niveau | Carrure | Hauteur | Masse |
-|---|---|---|---|
-| −1 | 25 à 60 (42) | 90 au plus (63) | 20 à 60 (31) |
-| 0 | 95 à 130 (113) | 86 à 128, ou 71 et plus si la carrure atteint 116 (100) | 70 à 180 (149) |
-| +1 | 185 et plus (256) | 132 et plus, ou 102 et plus si la carrure atteint 242 (152) | 250 à 800 (613) |
-
-- **Corps du joueur** : ces hauteurs et ces masses sont celles de `fan_wing`. Les autres corps n'ont pas ses proportions : à carrure égale, `slab` pèse deux fois plus et fait 0,6 fois sa hauteur, `stilts` fait 1,7 fois sa hauteur. La carrure commande donc toujours ; le reste se mesure à un corps ordinaire de même carrure.
-  - Masse : de la plus basse à la plus haute des deux bornes, celle du joueur et celle de ce corps ordinaire (`Reference::built_g`).
-  - Hauteur : on essaie d'abord les bornes du tableau. Si la stature n'y entre pas, elle garde sa hauteur propre, à mi-chemin entre celle du joueur et celle d'un corps ordinaire (`Reference::stature_mm`).
-  - Menace : même écart entre les niveaux, pris sur une menace corrigée de la densité (`Reference::met_menace`).
-- **Hauteur du niveau** : les bâtis hauts sur pattes (`Stature::is_lofty`) raccourcissent leurs pattes jusqu'à la moitié et leur cou d'un tiers pour tenir dans la hauteur de leur niveau ; les autres gardent 80 % de leur garde au sol. Sur deux pattes, jamais moins de 64 % : au-delà, le tronc s'allonge et s'amincit, sinon la bête fait une barque sur des moignons. Un cou raccourci s'amincit aussi vers la tête.
+- **Présence** (`fauna::Presence`) : la taille qu'on voit. Hauteur : du sol au point haut du dos ou de la tête. Carrure : aire de profil de la chair. Ni voile, ni queue, ni pointe, ni antenne. Le tirage ne l'impose plus (décision 298) : une bête faible peut être haute, une forte peut être basse.
+- **Masse**, en % du joueur (`species::band`) : 20 à 60 au niveau −1, 70 à 180 au niveau 0, 250 à 800 au niveau +1, coupée à la plage du bâti. Un joueur très dense ou très creux n'impose pas sa densité : la bande va de sa masse à celle d'un corps ordinaire de sa carrure (`Reference::built_g`). Même correction pour l'écart de menace entre niveaux (`Reference::met_menace`).
 - **Tête** : un crâne est un os long de quatre à cinq fois sa nuque et nettement effilé (`head_of`, `src/fauna/frame.rs`) : `heads.rs` relit l'avant tiré sur ces proportions, puis les pattes et le régime, et y pose une des cinq familles de têtes ([creatures-chair.md](creatures-chair.md), « Les têtes »). Le cou finit plus fin que la nuque, sinon il avale la tête. Trompe, étoile, bouclier et salamandre géante ont leur propre tête ; mât, dôme et tiges gardent leur forme.
 - **Pieds** : le bâti choisit selon l'allure (sabot des coureurs de plaine et des brouteurs, doigts des chasseurs et des oiseaux, plante des fouisseurs, des rampants et des massifs), la masse fait la colonne (`feet.rs`, environ 400 kg). Sur un sol mou (glace, toundra, taïga, désert, marais), une bête lente à doigts pose toute la plante. Sur 100 mondes, le 25/12, avant les arthropodes : 35 % de plantes, 40 % de doigts, 26 % de sabots.
 - **Pattes écartées** : sous le genou, l'axe de chaque jambe reste à un rayon et demi du plan médian, au moins ; la cuisse écarte le genou au plus juste, le tibia fait le reste. L'ancien tirage (`species_body`) écarte une graine dont les pattes se traversent. `tests/legs.rs` : aucune patte croisée sur 132 corps.
-- **Joueur plat** (la dalle, 0,60 m de haut pour 230 kg) : une haute essaie d'abord sa hauteur propre, à la carrure de son niveau, avant celle du joueur. Elle peut donc le dépasser au niveau −1 : l'échassier de toundra du monde 2 passe de 0,59 à 0,80 m pour la même masse.
 - **Clarté** : fond, motif et ventre ne dépassent pas 205 sur 255 (`LIGHTEST`, provisoire, choisi à l'œil). Là où le plafond rognerait l'écart entre fond et motif, le motif part vers le sombre. Un fond trop clair se retire dans la palette plutôt que d'être rogné : sinon tous les pâles se ressemblent.
 - **Os et voiles** : plus lourd, un corps a besoin de pieds, de cuisses et de voiles plus grands à proportion. `Sketch::strengthened` les agrandit au lieu de refuser la graine, et remet les pattes sous le poids.
-- **Force** : une bête plus forte a la cuisse, la nuque et le poitrail épais ; une plus faible est gracile (`Fit::at_level`).
+- **Force** : une bête plus forte a la cuisse, la nuque et le poitrail un peu plus épais ; une plus faible est un peu plus gracile (`Fit::at_level`). Jamais au point de quitter son bâti.
 - **Palettes** (`habitat.rs`) : six à huit fonds par milieu, clairs et sombres. Forêt humide : que des fonds sombres. Le fond ne dépend que de la graine et du milieu : `draw` écarte une couleur prise avant de bâtir le corps.
-- **Stature** (`fauna::Stature`) : le plan d'ensemble. Elle choisit un bâti parmi les siens (voir « Les bâtis ») ; la graine varie à l'intérieur.
+- **Stature** (`fauna::Stature`) : le plan d'ensemble. Elle vient du bâti ; la graine varie à l'intérieur. Aucune n'est plus liée à un niveau : seule la masse de l'animal compte.
 
-| Stature | Ce qu'on voit | Bâtis | Niveaux |
-|---|---|---|---|
-| `runner` | coureur à quatre pattes | `courser`, `hound`, `stalker` | tous |
-| `tall` | longues pattes, cou ou garrot haut | `camelid`, `browser`, `sloper` | 0, +1 |
-| `massive` | tonneau sur quatre piliers | `bulwark`, `wallower`, `rooter` | 0, +1 |
-| `biped` | tronc incliné, queue en balancier | `strider`, `ratite`, `loper` | tous |
-| `wader` | petit corps perché sur deux pattes fines | `wader`, `stilt` | −1 |
-| `withers` | avant haut, arrière bas | `prowler`, `grazer` | tous |
-| `rump` | croupe haute, prête à bondir | `springer`, `duiker` | tous |
-| `hump` | bosse sur les épaules, tête basse | `hulk`, `bruin` | 0, +1 |
-| `long` | long tronc au ras du sol | `otter`, `weasel` | −1, 0 |
-| `digger` | basse, avant-bras puissants | `badger`, `burrower`, `delver` | tous |
-| `hopper` | deux grandes pattes, longue queue, petits bras | `bounder`, `jerboa` | tous |
-| `armoured` | dôme cuirassé, pattes courtes | `tatou` | tous |
-| `crown` | huit pattes en éventail, corps en deux parties | `spider`, `scorpion` | −1 |
-| `hexapod` | six pattes, corps en trois parties | `scarab`, `ant`, `mantis` (quatre pattes au sol, deux bras) | −1 |
-| `myriapod` | long corps d'anneaux, sept paires de pattes | `scolopendra`, `trundler` | −1 |
-| `squat` | sans cou, large, au ras du sol | `hellbender`, `tortoise` | −1 |
-| `sprawled` | pattes écartées | `monitor`, `newt` | −1 |
-| `winged` | voiles | `glider`, `soarer`, `pelican` | tous |
+| Stature | Ce qu'on voit | Bâtis et leurs masses, en kg |
+|---|---|---|
+| `runner` | coureur à quatre pattes | `courser` 7,5 à 130, `hound` 2 à 120, `stalker` 2 à 800 |
+| `tall` | longues pattes, cou ou garrot haut | `camelid` 18 à 1 000, `browser` 8 à 1 000, `sloper` 15 à 2 400 |
+| `massive` | tonneau sur quatre piliers | `bulwark` 250 à 4 600, `wallower` 80 à 6 000, `rooter` 8 à 600 |
+| `biped` | tronc incliné, queue en balancier | `strider` 7,5 à 400, `ratite` 10 à 160, `loper` 12 à 160 |
+| `wader` | petit corps perché sur deux pattes fines | `wader` 0,6 à 20, `stilt` 0,4 à 8 |
+| `withers` | avant haut, arrière bas | `prowler` 5 à 400, `grazer` 18 à 540 |
+| `rump` | croupe haute, prête à bondir | `springer` 1 à 130, `duiker` 1,5 à 160 |
+| `hump` | bosse sur les épaules, tête basse | `hulk` 75 à 2 000, `bruin` 13 à 1 200 |
+| `long` | long tronc au ras du sol | `otter` 2,5 à 90, `weasel` 0,5 à 50 |
+| `digger` | basse, avant-bras puissants | `badger` 3 à 36, `burrower` 1,5 à 70, `delver` 2 à 80 |
+| `hopper` | deux grandes pattes, longue queue, petits bras | `bounder` 2,5 à 160, `jerboa` 0,5 à 8 |
+| `armoured` | dôme cuirassé, pattes courtes | `tatou` 1,5 à 100 |
+| `crown` | huit pattes en éventail, corps en deux parties | `spider`, `scorpion` (fermés, voir plus bas) |
+| `hexapod` | six pattes, corps en trois parties | `scarab`, `ant`, `mantis` (fermés) |
+| `myriapod` | long corps d'anneaux, sept paires de pattes | `scolopendra`, `trundler` (fermés) |
+| `squat` | sans cou, large, au ras du sol | `hellbender` 0,75 à 12, `tortoise` 0,5 à 500 |
+| `sprawled` | pattes écartées | `monitor` 2,5 à 100, `newt` 1 à 100 |
+| `winged` | voiles | `soarer` 1,5 à 20, `pelican` 2 à 20 ; `glider` fermé |
 
   `reared` (arrière posé, avant dressé) est retirée le 25/12 : aucun animal ne se tient ainsi.
   `scarab` est le nom du bâti dans le code ; vu de près, c'est un **coléoptère allongé, proche d'un staphylin**, pas un scarabée.
-- **Ni mammifère ni oiseau** (`Stature::STRANGE`) : `armoured`, `crown`, `sprawled`, `hexapod`, `myriapod`, `squat`. Une faune de vingt compte tous ceux qui sont ouverts au tirage, un de chaque, quatre au plus : `armoured` à 0 ou à +1, au hasard du monde, seule à y tenir la carrure demandée ; jusqu'à trois à −1. Aujourd'hui trois, `armoured`, `sprawled` et `squat` : les statures d'arthropodes sont fermées. Elles étaient cinq jusqu'au 26/12 au soir.
-- **Bâtis fermés au tirage** (décision 202, `Breed::drawn`, `src/fauna/breeds.rs`) : `spider`, `scorpion`, `scarab`, `ant`, `mantis`, `scolopendra`, `trundler`, tant que le juge les refuse. Une stature dont aucun bâti n'est ouvert ne se tire plus, ni dans une faune de vingt ni dans le monde ouvert. Rouvrir un bâti : passer son `drawn` à `true`, ce qui change presque toutes les bêtes du niveau −1 ; il faut donc monter `SPECIES_VERSION`, refaire l'empreinte et retirer le nom de `CLOSED` (`tests/species.rs`). Essayé une fois pour de vrai avec `spider` le 26/12 : tous les tests passent sauf l'empreinte. Un bâti fermé se construit toujours si on le nomme : `FaunaSim.species_of(nom, graine, traits, climat, niveau, joueur)` depuis Godot, même dictionnaire que `species` ; `creature_mesh::species::species_of` en Rust ; `cargo run --release -p creature_mesh --example species -- bati <nom> <graine> <dossier> [obj]` pour les planches. Une telle bête ne se refait qu'avec son nom et sa graine.
+- **Ni mammifère ni oiseau** (`Stature::STRANGE`) : `armoured`, `crown`, `sprawled`, `hexapod`, `myriapod`, `squat`. Une faune de vingt compte tous ceux qui sont ouverts au tirage, un de chaque, quatre au plus : un au plus à 0 ou à +1, au hasard du monde ; jusqu'à trois à −1. Aujourd'hui trois, `armoured`, `sprawled` et `squat` : les statures d'arthropodes sont fermées. Elles étaient cinq jusqu'au 26/12 au soir.
+- **Bâtis fermés au tirage** (décision 202, `Breed::drawn`, `src/fauna/breeds.rs`) : `glider` (décision 301) et `spider`, `scorpion`, `scarab`, `ant`, `mantis`, `scolopendra`, `trundler`, tant que le juge les refuse. Une stature dont aucun bâti n'est ouvert ne se tire plus, ni dans une faune de vingt ni dans le monde ouvert. Rouvrir un bâti : passer son `drawn` à `true`, ce qui change presque toutes les bêtes du niveau −1 ; il faut donc monter `SPECIES_VERSION`, refaire l'empreinte et retirer le nom de `CLOSED` (`tests/species.rs`). Essayé une fois pour de vrai avec `spider` le 26/12 : tous les tests passent sauf l'empreinte. Un bâti fermé se construit toujours si on le nomme : `FaunaSim.species_of(nom, graine, traits, climat, niveau, joueur)` depuis Godot, même dictionnaire que `species` ; `creature_mesh::species::species_of` en Rust ; `cargo run --release -p creature_mesh --example species -- bati <nom> <graine> <dossier> [obj]` pour les planches. Une telle bête ne se refait qu'avec son nom et sa graine.
 - **Masse d'un arthropode** (décision 200) : une plage en grammes par bâti (`Breed::mass_g`, `src/fauna/breeds.rs`), jamais une part du joueur : `spider` 1 à 12 kg, `scorpion` 1 à 15, `ant` 1 à 8, `mantis` 1,5 à 10, `scarab` 2 à 20, `scolopendra` 3 à 30, `trundler` 3 à 50. Plafond commun : 50 kg, le plus gros fossile terrestre (`docs/references/plans-de-corps.md`). La graine choisit, les petites plus souvent (carré du tirage). Face à un joueur léger, la plage est coupée à 60 % de sa masse ; si ce plafond passe sous le bas de la plage, la bête pèse entre la moitié du plafond et lui. Le corps vise cette masse et la tient à 12 % près, sans la dépasser ni sortir de la plage ; carrure, hauteur et menace plancher du niveau ne s'appliquent pas à lui, la menace plafond si. La taille que l'écosystème lui donne (`SpeciesTraits::size`) ne sert donc plus à son corps.
 - **Pattes articulées** : hanche soudée, fémur qui monte au genou, tibia qui redescend presque au sol, tarse court posé à plat, deux crochets au bout. Le dernier os est le pied : sa descente ne compte pas dans la hauteur, le tibia doit donc arriver en bas. Chaque bâti a ses longueurs (troisième patte courte chez l'araignée, première courte chez le scorpion) et chaque espèce son port (écart de 76 à 116 %, genou de 70 à 126 %).
 - **Tête d'arthropode** (`src/fauna/arthropods.rs`, lot du 26/12) : la famille du bâti décide, pas le tirage. Trois choses communes : la couverture est toujours `plates`, jamais duvet ni peau nue ; la cuticule fait 55 ‰ du rayon du corps, comme le tatou, et 30 ‰ chez les `myriapod` (réglage, voir plus bas) ; aucun crâne de `heads.rs`.
@@ -316,7 +343,7 @@ Code : `crates/creature_mesh/src/species.rs` et `habitat.rs`. En entiers ; même
 - **Pattes** : la cuisse n'est jamais plus épaisse qu'un tiers de son os environ, et le pied suit la cuisse montrée. Au-delà, on voit une boule. Si la patte ne porte pas, la graine est refusée.
 - **Yeux** (`gaze` dans `fauna.rs`, sauf les arthropodes) : une paire, parfois une seconde plus petite. Diamètre d'un sixième de la largeur de la tête au moins, sur la tête et non sur le tronc : la graisse ne les noie plus. Un chasseur regarde devant lui, une proie sur les côtés. Les yeux sur tige et sur mât gardent leur dessin.
 
-- **Quotas** : `draw` distribue les statures par paquet de vingt et par niveau (`Stature::pool`). Toujours là : à −1 `winged`, `wader` ; à 0 `tall`, `massive`, `biped` ; à +1 les trois mêmes et `winged`. Puis les plans ni mammifère ni oiseau qui sont ouverts. Le reste se tire sans remise. Donc au moins huit statures, deux hautes, deux massives, deux bipèdes ; au plus quatre bêtes à pattes écartées. Plus aucune à six ou huit pattes tant que les arthropodes sont fermés, trois au plus sinon. Un même bâti ne revient dans une faune que faute de place. Une seule graine refait l'espèce : `Stature::of(graine, niveau)`. Passé la vingtième espèce, celle qui ne trouve pas sa place peut prendre une autre stature de son niveau. Dans les vingt premières aussi, mais seulement au dernier quart des essais : plutôt une stature de moins qu'une espèce manquante. Une espèce qui ne trouve pas sa place échange d'abord sa carte de stature avec une suivante du même paquet (quatre essais, `SWAPS`) : les statures sûres et les plans étranges restent au complet dans le paquet, mais l'échange peut les changer de niveau. En dernier recours, jamais un plan étrange autre que celui de sa propre carte.
+- **Quotas** : `draw` distribue les statures par paquet de vingt et par niveau (`Stature::pool`). Toujours là : parmi les statures que la masse du niveau offre à ce joueur, à −1 `winged` et `wader` ; à 0 et à +1 `tall`, `massive` et `biped`. Puis les plans ni mammifère ni oiseau qui sont ouverts. Le reste se tire sans remise. Donc au moins huit statures, deux hautes, deux massives, deux bipèdes ; au plus quatre bêtes à pattes écartées. Plus aucune à six ou huit pattes tant que les arthropodes sont fermés, trois au plus sinon. Un même bâti ne revient dans une faune que faute de place. Une seule graine refait l'espèce, à demande égale (joueur, niveau, milieu, traits) : c'est la niche qui en tire le bâti (`Niche::breed`), et le bâti porte sa stature. Passé la vingtième espèce, celle qui ne trouve pas sa place peut prendre une autre stature de son niveau. Dans les vingt premières aussi, mais seulement au dernier quart des essais : plutôt une stature de moins qu'une espèce manquante. Une espèce qui ne trouve pas sa place échange d'abord sa carte de stature avec une suivante du même paquet (quatre essais, `SWAPS`) : les statures sûres et les plans étranges restent au complet dans le paquet, mais l'échange peut les changer de niveau. En dernier recours, jamais un plan étrange autre que celui de sa propre carte.
 - **Matière** (`Breed::covers`, `Milieu::cover`, lot R4) : chaque bâti déclare les matières que porte son animal, avec la fiche en commentaire. Le milieu choisit parmi elles ; la fourrure du froid met du duvet à qui peut en porter. Si le milieu n'en admet aucune, la bête garde sa matière ordinaire (la première de la liste) et aucune graine n'est refusée : une tortue des glaces a ses écussons, et un hippopotame (`wallower`) des glaces reste nu, faute de règle qui l'écarterait d'un milieu. Le rhinocéros (`bulwark`) n'est en poil qu'au froid (fourrure 2 ou 3). Au désert, en savane et en prairie, un triton a des verrues. Donc jamais de poil sur une tortue ou un arthropode, et toujours une peau humide sur `hellbender`. La matière se tire avant la cuirasse : ni le poil ni le mucus n'en cachent une ; si elle dépasse 4 % de la masse et que le bâti a des plaques ou des écailles, elles se voient. Sous un cuir, elle en est l'épaisseur. Les trois bâtis de l'Affût (`lurker`, `creeper`, `gulper`) déclarent aussi une matière, mais personne ne la lit : la peau d'un chasseur vient de ses propres réglages.
 
 | Matières | Bâtis |
@@ -354,17 +381,15 @@ Code : `crates/creature_mesh/src/species.rs` et `habitat.rs`. En entiers ; même
 **Limites**
 - Faune de vingt : complète sur 100 graines face à `fan_wing`, et sur 12 graines face à chacun des quatre corps, brut ou à la taille d'une héritière. Mesuré le 26/12 face à `fan_wing` : aucune manquante sur 60 mondes de vingt ; sur douze mondes, 4 sur 480 à quarante espèces, 12 sur 576 à quarante-huit, 21 sur 624 à cinquante-deux (avant les nouveaux plans : 3, 10 et 20).
 - Traits francs : le contrôleur du corps tient sur 200 espèces (arrêt, marche, virage, course), sans os perdu ; pas encore vus en mouvement dans Godot.
-- **Hauteur face à un corps hors norme.** Face à un corps très plat ou très perché, une stature ne peut pas toujours tenir à la fois la carrure et la hauteur du tableau : à niveau égal, face aux échasses, une longue devrait faire 1,4 m de haut pour 0,85 m² de profil. Part des espèces qui tiennent quand même les deux, sur 720 graines par case, à −1, 0, +1 (compte du 25/12, avant les arthropodes, pas refait) : `fan_wing` 100, 100, 100 % ; `beads` 77, 68, 100 % ; `slab` 55, 41, 100 % ; `stilts` 100, 63, 88 %. Les autres gardent la carrure et la menace de leur niveau. Face à `slab`, une égale fait donc 0,9 à 2 fois sa hauteur (médiane 1,5) ; face à `stilts`, une plus forte peut être plus basse que lui (0,7 à 1,6 fois).
-- Une haute de niveau 0 reste modeste : sa carrure et sa hauteur (128 % au plus) sont celles du niveau.
-- Une bipède ou une ailée de niveau +1 reste ronde sur ses deux pattes : la carrure du niveau l'exige.
+- **Hauteur et carrure ne viennent plus du niveau** (décision 298) : elles sont celles du bâti à sa masse. Une haute de niveau 0, une bipède de niveau +1 dépassent donc le joueur, ou non, selon leur animal. Les parts mesurées le 25/12 (qui tenait à la fois sa carrure et sa hauteur) n'ont plus d'objet.
 - Les bâtis n'ont pas encore été vus dans Godot. En mouvement, au banc hors du jeu (26/12, pas à vitesse de croisière, 19 corps) : trépied à six pattes, glissade moyenne de 0 à 3 % du pas ; pire pied 43 % chez la scolopendre, 33 % chez une petite fourmi, 21 % chez une araignée. Deux pattes voisines se croisent par moments (araignée, scarabée, fourmi) : le rig ne connaît pas la place des pattes voisines.
 - **Même défaut de pente dans l'ancien tirage** : ses corps à pattes en éventail (écart des pieds jusqu'à 6,9 fois celui des hanches) et, à moindre degré, les corps du joueur à pattes écartées (1,4 à 1,6 fois) se cabrent encore ; leur pose est gardée telle quelle.
-- **Au désert, ni cloporte ni `wader`** à −1. Cloporte : là où les extrémités sont les plus longues (désert, une partie de la savane), le milieu porte le ventre si haut que ses pattes devraient s'allonger de plus de 2,2 fois ; `settled` (`frame.rs`) refuse. Sa masse n'y est pour rien. `wader` : aucun ne tient sa carrure. Une autre graine les remplace.
+- **Au désert, ni `wader` ni `stilt`**, à aucun niveau : leurs animaux n'y vivent pas, la table l'écrit (`never` dans `breeds.rs`). Ni `newt`, ni `hellbender`, ni `pelican`. Le cloporte n'y vit pas non plus, et il est fermé au tirage.
 - `monitor`, `newt` et `hellbender` prennent toujours le galop du rig à pleine vitesse.
 - Hors du lot, pas corrigé : la profondeur d'eau où une bête à pattes en arche a pied ; la voix de grillon des araignées ; la queue d'une bête à queue propre (scorpion, salamandre), remplacée en milieu amphibie.
 - **Parties déjà commencées** : une partie garde la fiche des espèces déjà bâties ([especes-du-monde.md](especes-du-monde.md#une-partie-garde-ses-espèces)) : leur corps et leur robe ne changent plus quand la façon de bâtir les corps change. Les autres se refont de leur graine. La province et les traits viennent de `core_sim` : si ses tables changent les traits demandés, l'espèce est redessinée, fiche ou pas. `SPECIES_VERSION` (`species.rs`) monte à chaque changement de corps, avec une empreinte figée dans `tests/species.rs` ; elle ne touche pas `SAVE_VERSION`. Au 26/12, sur 561 graines comparées avant et après les nouveaux plans, 490 changent de stature et 501 de corps.
 - **Coût du tirage** (26/12, avant la fermeture des arthropodes ; à refaire ; 600 graines, puis 12 mondes de vingt) : 22 graines refusées, comme avant ; 131 corps retirés parce que trop proches contre 355 ; aucune espèce manquante.
-- **Le monde ouvert ne passe pas par `draw`** : `standing_species` tire la stature de chaque graine, à parts égales (`Stature::of`). Les quotas ci-dessus (plans ni mammifère ni oiseau, deux avants rares) ne valent que pour les planches et les faunes de vingt ; au niveau −1, trois statures sur douze sont de ces plans.
+- **Le monde ouvert ne passe pas par `draw`** : `standing_species` laisse la niche choisir le bâti de chaque graine (régime, milieu, vitesse, défense, masse ; `Niche::breed`), et ces poids ne sont pas égaux. Les quotas ci-dessus (plans ni mammifère ni oiseau, deux avants rares) ne valent que pour les planches et les faunes de vingt.
 - Têtes d'arthropode (bâtis fermés au tirage) : la bouche reste une fente sous la tête, et mandibules, crochets et pinces (deux mors qui reviennent l'un vers l'autre) sont des formes portées par la tête : elles la suivent, mais ne s'ouvrent ni ne se ferment. Les yeux composés ont le globe et l'iris d'un vertébré, sans facettes. La tête du scarabée n'a ni pelle ni dents, celle de la scolopendre n'est pas aplatie en bouclier, l'araignée n'a pas ses soies.
 - **Coléoptère et scorpion trop étroits**, vus de dessus, une des raisons de leur fermeture au tirage : le tronc du coléoptère fait un cinquième environ de sa longueur (il faudrait 45 % au moins), celui du scorpion est une tige à peine plus large que sa queue. Ils n'ont plus de carrure à tenir depuis qu'ils ont leur propre masse, mais le dessin du bâti n'a pas changé. Des flancs portés plus loin (essai du 26/12) donnent des palettes séparées chez l'un, des bosses chez l'autre : il faut une vraie carapace d'un seul tenant. Celle de la tortue, en volume, part dans un correctif à part ; celle des arthropodes ira au lot R11. Le cloporte, lui, est ovale : ses quatre flancs suivent la longueur du tronc.
 - **Sept paires de pattes chez la scolopendre**, accepté : une vraie en a 21 ou 23, mais une recette ne porte que 80 os.
