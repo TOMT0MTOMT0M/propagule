@@ -79,6 +79,7 @@ for beast in herds.step(delta, &players, &mut terrain) {
 // Un numéro absent de la liste s'est endormi : retirer son corps.
 ```
 
+- **Les mortes** données à `Bodies` avec `fixed` arrêtent les autres, sauf un corps dont la patte fait plus de deux fois leur hauteur couchée : il les enjambe.
 - **Règle 23** : l'appelant pose tous les groupes que rend `sow`, forts compris ; `Herds` choisit qui s'éveille selon le jour de la plus jeune vie présente (`Player::day`). Sans `around_birth`, rien n'est protégé.
 - `Terrain` : `height_mm(x, y)` et `depth_mm(x, y)`, en millimètres du monde, `x` ramené dans un tour. Dans le ruban, l'eau est la mer ou un lac de la carte : le plus haut niveau parmi la case de 48 m et ses huit voisines (`Water`, dans le pont), moins la hauteur du sol. La règle ne suppose rien d'autre sur l'eau.
 - `Terrain::depth_over(x, y, hauteur)` (facultatif) : la profondeur là où `height_mm` vient de répondre, sans relire le sol. Par défaut, elle appelle `depth_mm`. Qui la redéfinit doit rendre `depth_mm` au millimètre près ; le pont le fait (niveau de l'eau moins cette hauteur).
@@ -100,6 +101,7 @@ for beast in herds.step(delta, &players, &mut terrain) {
 | Distances d'attention, d'écart, de fuite ; durées ; annonce | `herds/mind.rs`, module `tuning` |
 | Vue d'une chasseuse, de jour et de nuit | `fauna/react.rs`, `SIGHT_MM`, `NIGHT_SIGHT_MM` |
 | Rancune et entraide après une morsure | `herds/mind.rs`, `PROVOKED`, `HELP` |
+| Qui enjambe une morte | `herds/bodies.rs`, `OVER` |
 | Glissade d'une bête tuée, recherche d'une place | `herds/bodies.rs`, `SLIDE`, `RINGS`, `RING`, `CLIMB` |
 | Portée, durée et fenêtre d'une morsure | `hunt.rs`, en tête |
 | Eau et pente refusées | `herds/way.rs` (`WADE`, `TUNING.perch`) |
