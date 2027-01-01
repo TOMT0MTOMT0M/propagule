@@ -1,6 +1,6 @@
 # 048. Les troupeaux et les bois couchés
 
-État : **proposée**, rien d'écrit. Attend l'accord de `dir-creatures` sur `open_herds.gd`. Décision 319, point 3.
+État : **acceptée** par `dir-creatures` (1/01/2027), rien d'écrit. `open_herds.gd` est à ce lot ; `perf/chauffe` y change l'ouverture et `_grow_kind`, pas `_drive`. Décision 319, point 3.
 
 ## Le défaut
 
@@ -14,10 +14,10 @@ Une bête de troupeau marche à travers les troncs couchés, les souches et les 
 
 ## Règles
 
-1. Une bête posée et visible à moins de 24 m du joueur passe par la même règle que lui : un bois trop haut pour elle l'arrête et elle le longe ; un bois assez bas se franchit. Aucune liste d'espèces : sa taille décide.
+1. Une bête posée et visible à moins de 24 m du joueur passe par la même règle que lui : un bois trop haut pour elle l'arrête et elle le longe ; un bois assez bas se franchit. Aucune liste d'espèces : son propre gabarit décide (`walk_of` le mesure sur son corps), de 3 à 400 kg, jamais celui du joueur.
 2. Les arbres debout suivent la même règle.
-3. Une bête ne reste pas coincée : arrêtée, elle repart par le contournement qui existe déjà.
-4. Une bête posée ou réveillée dans un bois en sort sans saut visible.
+3. Une bête ne reste pas coincée, au calme, en charge ou en fuite : elle contourne ou saute, elle ne court jamais sur place contre un tronc.
+4. Une bête n'apparaît jamais dans un tronc ni dans un arbre : `_may_appear` vérifie la place. Pas encore visible, elle avance sans règle (`motor.advance` seul) ; sa place est donc corrigée avant qu'elle se montre.
 5. Le joueur ne voit aucun changement pour son propre corps.
 
 ## Hors périmètre
@@ -32,5 +32,7 @@ Dans le monde ouvert, en forêt (`44544,21000`), graine 1 :
 
 1. Sans fenêtre : une petite et une grande bête, menées droit sur un tronc couché, une souche et un arbre, au pas et en fuite. Aucun point du corps n'entre de plus de 5 cm dans un bois qui doit l'arrêter ; chacune est de l'autre côté ou a renoncé en moins de 20 s. **Le même essai sans la correction doit échouer.**
 2. Les preuves existantes passent toujours : `open_fallen_wood_proof.gd` (quatre parties) et `open_bodies_proof.gd`.
-3. Coût : un troupeau de huit bêtes en bois serré ajoute au plus 0,5 ms par image au milieu [provisoire], mesuré avec et sans.
-4. Une image en jeu, en « ultra » : une bête qui longe un tronc.
+3. Apparition : sur cent bêtes réveillées en forêt, aucune ne se montre dans un solide.
+4. Un film en jeu, en « ultra », d'un troupeau entier qui fuit puis charge dans un bois : aucune bête collée à un tronc ni qui court sur place.
+5. Coût avec 24 bêtes éveillées en forêt, mesuré par `dir-technique` avant l'entrée : au plus 1 ms par image au milieu [provisoire].
+6. Une image en jeu : une bête qui longe un tronc.
