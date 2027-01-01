@@ -195,11 +195,20 @@ fn parts_are_canonical_and_checked() {
     assert_eq!(make(vec![mouth, mouth]), Err(RecipeError::SeveralMouths));
 }
 
-/// Format 4 : la tête écrite revient à l'identique ; sans elle, les octets restent ceux du format 3.
+/// Format 4 : la tête écrite revient à l'identique, avec ses pièces et son régime ; sans elle, les octets restent ceux
+/// du format 3. Coupée n'importe où, elle est refusée.
 #[test]
 fn a_written_head_takes_the_newer_format() {
     let kinds = HeadType::ALL.iter().cycle();
-    for (i, (recipe, kind)) in corpus().zip(kinds).enumerate() {
+    for (i, (bare, kind)) in corpus().zip(kinds).enumerate() {
+        let mut parts = vec![
+            part(PartKind::Mouth, 0, (200, 128), 30 + i as u16),
+            part(PartKind::Eye, 0, (i as u8, 1 + i as u8 % 120), 2),
+            part(PartKind::Ear, 0, (90, 0), 12),
+        ];
+        parts.truncate(i % 4);
+        let diet = [None, Some(Diet::Grazer), Some(Diet::Omnivore)][i % 3];
+        let recipe = Recipe::with_parts(bare.segments().to_vec(), parts, diet).unwrap();
         let plain = encode(&recipe);
         assert_eq!(plain[4], 3);
         let gene = HeadGene {
@@ -210,6 +219,9 @@ fn a_written_head_takes_the_newer_format() {
         let bytes = encode(&crowned);
         assert!(bytes[4] == FORMAT_VERSION && bytes.len() <= MAX_ENCODED_BYTES);
         assert_eq!(decode(&bytes), Ok(crowned.clone()));
+        for end in 0..bytes.len() {
+            assert!(decode(&bytes[..end]).is_err(), "cut at {end}");
+        }
         assert_ne!(crowned, recipe);
         // Le corps, ses pièces et son régime ne savent rien de la tête.
         let again = crowned.remade(recipe.segments().to_vec(), recipe.parts().to_vec());
@@ -226,7 +238,9 @@ fn a_format_4_has_one_writing_and_no_unknown() {
         kind: HeadType::Fox,
         nuance: 7,
     };
-    let good = encode(&recipe.with_head(Some(gene)));
+    let recipe = recipe.with_head(Some(gene));
+    let good = encode(&recipe);
+    assert_eq!(decode(&good), Ok(recipe));
     // Régime, type, nuance, nombre de pièces, puis une pièce de douze octets.
     let trailer = 6 + 3 * 37;
     assert_eq!(good.len(), trailer + 4 + 12);
@@ -494,7 +508,8 @@ fn hostile_bytes_never_panic() {
             }
         } else {
             // Recette valide abîmée en quelques octets.
-            let head = HeadType::from_code((i % 24) as u8).map(|kind| HeadGene { kind, nuance: 9 });
+            let head =
+                HeadType::from_code((i / 2 % 18) as u8).map(|kind| HeadGene { kind, nuance: 9 });
             let mut b = encode(&random_recipe(i, Profile::Extreme).with_head(head));
             for _ in 0..rng.range(1, 3) {
                 let at = rng.range(0, b.len() as i32 - 1) as usize;

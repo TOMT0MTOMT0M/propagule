@@ -25,19 +25,27 @@ fn skulled(cells: impl IntoIterator<Item = CellRecipe>) -> Vec<CellRecipe> {
     all
 }
 
-/// Empreinte des héritières, pièces comprises : elle ne bouge que si l'on change un plan exprès.
+/// Empreinte des héritières, pièces comprises, plan par plan : elle ne bouge que si l'on change ce plan exprès.
+/// Aucune de ces cellules ne mène au chapelet, dont l'empreinte reste celle d'une suite vide.
 #[test]
 fn inherited_bodies_are_pinned() {
-    let mut hash = 0xcbf2_9ce4_8422_2325u64;
+    let mut hashes = [0xcbf2_9ce4_8422_2325u64; 4];
     for cell in cells() {
-        let heir = families::heir(&cell).unwrap().1;
+        let (plan, heir) = families::heir(&cell).unwrap();
+        let hash = &mut hashes[plan];
         assert_eq!(compose(&cell, &TrameChoices::default()).unwrap(), heir);
         let bytes = encode(&heir);
         for byte in &bytes[5..] {
-            hash = (hash ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3);
+            *hash = (*hash ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3);
         }
     }
-    assert_eq!(hash, 0x5b41_59d7_11ba_d448, "{hash:#018x}");
+    let pinned = [
+        0x2f2c_9dd7_6d89_fbdb,
+        0xff5e_d767_77cc_ec48,
+        0x73ac_cbbf_b7fc_bf43,
+        0xcbf2_9ce4_8422_2325,
+    ];
+    assert_eq!(hashes, pinned, "{hashes:#018x?}");
 }
 
 /// Point d'une ligne, de 0 (arrière) à 1000 (avant) ; celle que l'orbite coupe se compte d'un bout à l'autre.

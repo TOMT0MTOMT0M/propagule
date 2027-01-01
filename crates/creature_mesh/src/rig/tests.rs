@@ -689,7 +689,7 @@ fn a_body_without_a_skull_ends_with_its_bone() {
 /// La première bête de ce bâti à tête ordinaire : ni trompe, ni étoile, ni avant trop trapu pour un vrai type.
 fn plain_headed(name: &str) -> Recipe {
     use crate::species::{species_of, Climate, Habitat, Reference};
-    let own = Reference::of(&families::fan_wing().unwrap());
+    let own = Reference::ORDINARY;
     let found = (0..200).find_map(|seed| {
         let climate = Climate::draw(Habitat::Savanna, &mut SplitMix64::new(seed));
         let recipe = species_of(name, seed, None, climate, 0, &own)?.recipe;

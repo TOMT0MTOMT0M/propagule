@@ -1159,7 +1159,7 @@ mod tests {
     use super::*;
     use crate::shape::shaped;
     use crate::{build, compose, families, Legs, Quality, Shape, Size, TrameChoices};
-    use creature_core::cell::presets;
+    use creature_core::cell::{presets, random_cell, CellRecipe};
     use creature_core::trame_spots;
 
     const PATTERN: Pattern = Pattern {
@@ -1199,21 +1199,25 @@ mod tests {
     /// Un nouveau visage sur un corps gardé vaut le corps refait en entier.
     #[test]
     fn a_kept_body_wears_a_new_face_exactly() {
-        let choices = TrameChoices {
-            // Pas la taille des yeux : elle change l'orbite, donc la tête, et le corps se refait.
-            eye_pairs: 2,
-            mouth_size: 140,
-            ..TrameChoices::default()
-        };
-        let cell = presets::player();
-        let first = compose(&cell, &TrameChoices::default()).unwrap();
-        let second = compose(&cell, &choices).unwrap();
-        assert_eq!(first.segments(), second.segments());
-        let kept = grow(build(&first, Quality::Preview).unwrap(), &PATTERN);
-        let whole = dress(build(&second, Quality::Preview).unwrap(), &PATTERN);
-        let told = format!("{:?}", kept.wear(second.parts()));
-        assert!(told == format!("{whole:?}"));
-        assert!(told != format!("{:?}", kept.wear(first.parts())));
+        let family = |cell: &CellRecipe| families::heir(cell).unwrap().0;
+        let bare = (0..60).map(random_cell).find(|c| family(c) == 1).unwrap();
+        for cell in [presets::player(), bare] {
+            let first = compose(&cell, &TrameChoices::default()).unwrap();
+            let choices = TrameChoices {
+                // Sur un crâne, la taille des yeux change l'orbite, donc la tête : le corps se refait.
+                eyes_size: if first.head().is_some() { 100 } else { 130 },
+                eye_pairs: 2,
+                mouth_size: 140,
+                ..TrameChoices::default()
+            };
+            let second = compose(&cell, &choices).unwrap();
+            assert_eq!(first.segments(), second.segments());
+            let kept = grow(build(&first, Quality::Preview).unwrap(), &PATTERN);
+            let whole = dress(build(&second, Quality::Preview).unwrap(), &PATTERN);
+            let told = format!("{:?}", kept.wear(second.parts()));
+            assert!(told == format!("{whole:?}"));
+            assert!(told != format!("{:?}", kept.wear(first.parts())));
+        }
     }
 
     /// Un œil se pose à la place montrée, à moins de 5 mm et 10°, même derrière une patte.

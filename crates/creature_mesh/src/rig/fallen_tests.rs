@@ -192,7 +192,7 @@ const DEEPEST: f32 = 0.022;
 /// la capsule de ses os.
 #[test]
 fn a_long_muzzle_lies_on_the_ground() {
-    let own = Reference::of(&families::fan_wing().unwrap());
+    let own = Reference::ORDINARY;
     let mut seen = 0;
     let mut worst = (f32::MAX, String::new());
     for (breed, seed) in ["courser", "hound", "tatou"]
@@ -291,6 +291,24 @@ fn a_hundred_bodies_lie_down() {
     assert!(ours * 20 <= LAID.0, "{ours} bodies refused");
 }
 
+/// Du sol à la peau du tronc : sur son os le plus bas, puis sur le plus haut.
+fn trunk_gap(plan: &BodyPlan, flesh: &[Capsule], laid: &Lying, hill: Hill) -> [f32; 2] {
+    let up = Vec3::new(0.0, 1.0, hill.tan).normalize();
+    let low = |i: usize| {
+        let bone = &plan.bones[i];
+        let gaps = [0.0, 0.5, 1.0].map(|t| {
+            let at = laid.pose[i].origin + laid.turned[i] * (bone.tail - bone.head) * t;
+            (at.y - hill.height(at)) * up.y - flesh[i].thick - flesh[i].taper * t
+        });
+        gaps.into_iter().fold(f32::MAX, f32::min)
+    };
+    let gaps = || plan.trunk.iter().map(|i| low(*i));
+    [
+        gaps().fold(f32::MAX, f32::min),
+        gaps().fold(f32::MIN, f32::max),
+    ]
+}
+
 /// Ceux de `CreatureBody.sample`, dont les corps de départ du joueur, avec leur mât d'yeux.
 #[test]
 fn the_bodies_of_the_editor_lie_down() {
@@ -302,7 +320,7 @@ fn the_bodies_of_the_editor_lie_down() {
         steps: 1,
         seed: 1,
     };
-    let (mut known, mut held) = (0, 0);
+    let (mut known, mut held, mut highest) = (0, 0, 0.0f32);
     for (n, recipe) in all.chain(families::all().unwrap()).enumerate() {
         let mut plan = BodyPlan::read(&recipe, &Skeleton::of(&recipe)).unwrap();
         let skin = build(&recipe, Quality::Preview).unwrap();
@@ -326,6 +344,10 @@ fn the_bodies_of_the_editor_lie_down() {
                     let all = found.len();
                     found.retain(|f| f != "the trunk rests on 1 points");
                     held += all - found.len();
+                    let [near, far] =
+                        trunk_gap(&plan, &flesh, &laid, hill).map(|gap| 1_000.0 * gap);
+                    println!("FALLEN: fan trunk, slope {slope}, side {side}: {near:.1} to {far:.1} mm up");
+                    highest = highest.max(near);
                 }
                 // Le corps à longues pattes reste versé, porté par ses cuisses : défaut connu, compté.
                 if n == 5 {
@@ -340,6 +362,8 @@ fn the_bodies_of_the_editor_lie_down() {
         }
     }
     println!("FALLEN: long-legged body, {known} poses of 6 refused, known defect; fan on its head, {held} of 6");
+    // Porté par l'épaule, la tête et la queue, le tronc frôle le sol. À régler.
+    assert!(highest < 30.0, "the trunk of the fan is {highest} mm up");
 }
 
 /// Règles 9 et 10 bis : même entrée, même pose ; ailleurs dans le monde, la même, décalée.
