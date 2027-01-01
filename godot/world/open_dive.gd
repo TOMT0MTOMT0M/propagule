@@ -507,7 +507,7 @@ func _find_parts(player: Creature) -> void:
 	for node: GeometryInstance3D in player.find_children("*", "GeometryInstance3D", true, false):
 		var id := node.get_instance_id()
 		if not _parts.has(id):
-			_parts[id] = [node, node in globes, false, -1]
+			_parts[id] = [node, node is MeshInstance3D and globes.has(node), false, -1]
 
 
 func _show_body() -> void:
