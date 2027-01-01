@@ -222,10 +222,16 @@ _window_full() {
 }
 # Pleine de plus : les passages Rust doivent tenir dans quatre (RUST_MAX de rust-token.sh) moins les pleines, elle comprise (les deux gels du 26/12
 # mêlaient grandes fenêtres et compilations). Un cargo lancé sans jeton n'est pas vu ici.
+# En mode doux (MACHINE-DOUCE), une fenêtre et un cargo s'excluent, petites fenêtres comprises : la mémoire promise ne tient
+# pas les deux (01/01/2027). La place Rust du script appelant ne compte pas.
 _window_rust_ok() {
   local dir pid held=0 most="${1:-$((4 - ${_large:-0} - 1))}" # $1 : une autre limite
+  local own=""; [ -e "$_window_studio/MACHINE-DOUCE" ] && { own="${PROPAGULE_RUST_PLACE:-}"; own="${own%|*}"; }
   [ "$most" -ge 1 ] || most=1
+  [ -e "$_window_studio/MACHINE-DOUCE" ] && most=0
   for dir in "$_window_studio"/rust-[0-9].lock; do
+    [ -n "$own" ] && [ "${dir##*/}" = "${own##*/}" ] && continue
+    _window_stale "$dir" 3 && continue # sans battement : script mort, son numéro repris par un autre
     pid=""; read -r pid 2>/dev/null < "$dir/pid"
     [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && held=$((held + 1))
   done
@@ -341,22 +347,32 @@ _window_maybe_free() {
   done
   return 1
 }
+# Une petite fenêtre n'attend pas cargo, sauf en mode doux.
+_window_rust_free() { { [ "$1" = legere ] && [ ! -e "$_window_studio/MACHINE-DOUCE" ]; } || _window_rust_ok; }
 _window_gate() {
   _window_maybe_free "$3" || return 1
   local class=longue; case "$3" in small*) class=legere ;; photo*) class=photo ;; esac
   _window_full $class && return 1
-  [ $class = legere ] || _window_rust_ok || return 1
+  _window_rust_free $class || return 1
   _window_signs
   local gate="$_window_studio/window.gate" _dir
   _window_stale "$gate" 1 && rmdir "$gate" 2>/dev/null
   mkdir "$gate" 2>/dev/null || return 1
-  local got=1 k
-  if ! _window_round_on && ! _window_token_announced && ! _window_full $class && { [ $class = legere ] || _window_rust_ok; } && _window_photo_room; then
+  # Mode doux : le verrou de prise de cargo aussi, sinon une fenêtre et un cargo partis au même instant ne se voient pas.
+  local got=1 k rust=""
+  if [ -e "$_window_studio/MACHINE-DOUCE" ]; then
+    rust="$_window_studio/rust.gate"
+    _window_stale "$rust" 1 && { rm -f "$rust/pid"; rmdir "$rust" 2>/dev/null; }
+    mkdir "$rust" 2>/dev/null || { rmdir "$gate" 2>/dev/null; return 1; }
+    echo "$$" > "$rust/pid"
+  fi
+  if ! _window_round_on && ! _window_token_announced && ! _window_full $class && _window_rust_free $class && _window_photo_room; then
     for k in $3; do
       _window_dir $k
       if _window_token_try "$_dir" "$1" "$2"; then WINDOW_TOKEN_SLOT="${k#photo}"; got=0; break; fi
     done
   fi
+  [ -z "$rust" ] || { rm -f "$rust/pid"; rmdir "$rust" 2>/dev/null; }
   rmdir "$gate" 2>/dev/null
   return $got
 }
@@ -446,8 +462,9 @@ window_token_take_all() {
   # Une mesure est seule, sans légère non plus : on attend la fin de celles qui tournent, sans limite de temps.
   while ! _window_play_clear || _window_full toutes || ! _window_photo_room; do touch -c "$wanted"; sleep 2; done
   # Ni à côté de plusieurs compilations : aucune ne part plus (rust-token.sh), une au plus finit à côté, cinq minutes au plus.
-  waited=0
-  while [ "$waited" -lt 300 ] && ! _window_rust_ok 1; do touch -c "$wanted" "$_window_studio"/window.lock "$_window_studio"/window2.lock; sleep 5; waited=$((waited + 5)); done
+  # En mode doux, aucune à côté : sa fin est attendue, une demi-heure au plus (les tests d'une ronde durent 20 min).
+  waited=0; slot=300; [ -e "$_window_studio/MACHINE-DOUCE" ] && slot=1800
+  while [ "$waited" -lt "$slot" ] && { ! _window_play_clear || ! _window_rust_ok 1; }; do touch -c "$wanted" "$_window_studio"/window.lock "$_window_studio"/window2.lock; sleep 5; waited=$((waited + 5)); done
   # La place est prise avant que les voisins aient fini : cette ligne dit quand la mesure commence.
   _window_note "= ${1:-?} : seule, la mesure commence"
   # L'annonce reste : tant que la mesure tourne, aucune capture ne part (240 s au plus).

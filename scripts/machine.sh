@@ -50,6 +50,7 @@ echo "SANS FENÊTRE: $light place(s) prise(s) sur $most_light$soft"
 [ "$play" = non ] && ( bash "$(dirname "$0")/menage.sh" --auto >/dev/null 2>&1 & )
 if [ -z "${ram:-}" ]; then echo "RUST: NON (état de la machine illisible)"
 elif [ "$play" = oui ]; then echo "RUST: NON (Tom joue : ni compilation, ni test, ni Godot, même sans affichage)"
+elif [ "$_cap" = 0 ]; then echo "RUST: NON (mode doux : une fenêtre est ouverte ou attend)"
 elif [ "$cargo" -ge "$_cap" ]; then echo "RUST: NON ($cargo passages déjà en cours)"
 elif [ "$ram" -lt "$RAM_MIN" ]; then echo "RUST: NON (moins de $RAM_MIN Go de mémoire libre)"
 elif ! promise_room "$PROMISE_RUST"; then echo "RUST: NON ($_why)"
@@ -60,6 +61,7 @@ elif [ -n "${ram:-}" ] && [ "$ram" -lt "$RAM_MIN" ]; then echo "IMAGE: NON (moin
 elif [ -z "$video" ]; then echo "IMAGE: NON (mémoire vidéo illisible)"
 elif [ "$video" -lt "$VIDEO_MIN" ]; then echo "IMAGE: NON (moins de $VIDEO_MIN Mo de mémoire vidéo libre)"
 elif [ "$windows" -ge "$most" ] || { [ "$full" = 1 ] && [ "$windows" -gt 0 ]; }; then echo "IMAGE: ATTENTE ($windows fenêtre(s) ouverte(s) sur $most : le jeton fait patienter)"
+elif [ -n "$soft" ] && [ "$cargo" -gt 0 ]; then echo "IMAGE: ATTENTE (mode doux : un passage Rust tourne)"
 elif ! promise_room "$PROMISE_WINDOW"; then echo "IMAGE: NON ($_why)"
 else echo "IMAGE: OUI"; fi
 # Copies de travail par direction : « monde 14, son 11 ».
