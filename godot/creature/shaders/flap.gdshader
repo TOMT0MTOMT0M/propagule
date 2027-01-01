@@ -9,11 +9,11 @@ uniform vec4 mouth = vec4(0.0);
 #include "pigment.gdshaderinc"
 
 uniform vec2 span = vec2(0.10, 0.25); // largeur et longueur, en mètres : le grain ne s'étire pas
-// La chair du fond des plaies : mêmes teintes, même recette que `bite_pixel.gdshaderinc`.
-uniform vec3 meat_red : source_color = vec3(0.415, 0.145, 0.115);
-uniform vec3 meat_dark : source_color = vec3(0.265, 0.060, 0.049);
-uniform vec3 fascia : source_color = vec3(0.58, 0.45, 0.41);
-uniform vec3 suet : source_color = vec3(0.62, 0.51, 0.42);
+// La chair des plaies : mêmes teintes que `skin_bitten.gdshader`, même recette que `bite_pixel.gdshaderinc`.
+uniform vec3 meat_red : source_color = vec3(0.332, 0.128, 0.147);
+uniform vec3 meat_dark : source_color = vec3(0.215, 0.068, 0.094);
+uniform vec3 fascia : source_color = vec3(0.50, 0.435, 0.445);
+uniform vec3 suet : source_color = vec3(0.56, 0.48, 0.43);
 
 varying vec3 own;
 varying vec4 coat; // place au repos, motif
@@ -47,12 +47,12 @@ void fragment() {
 		vec4 patchy = noise_d(own / 0.045 + 21.0);
 		// Arrachée du fond : la teinte d'une plaie à mi-profondeur.
 		vec3 meat = mix(meat_red, meat_dark, clamp(0.45 + belly_of.x * 0.9, 0.0, 1.0));
-		meat *= max(1.0 + bundle.x * 0.70 + thread_b.x * 0.50, 0.62);
-		float seam = (1.0 - smoothstep(0.0, 0.050, abs(belly_of.x))) * smoothstep(-0.25, 0.2, patchy.x);
-		float veil = smoothstep(0.06, 0.36, patchy.x + 0.25 * bundle.x) * 0.35;
-		meat = mix(meat, fascia * (1.0 + thread_b.x * 0.5), max(seam * 0.30, veil));
+		meat *= clamp(1.0 + bundle.x * 0.65 + thread_b.x * 0.45, 0.60, 1.35);
+		float seam = (1.0 - smoothstep(0.0, 0.040, abs(belly_of.x))) * smoothstep(0.0, 0.3, patchy.x);
+		float veil = smoothstep(0.14, 0.40, patchy.x + 0.22 * bundle.x) * 0.32;
+		meat = mix(meat, fascia * (1.0 + thread_b.x * 0.5), max(seam * 0.24, veil));
 		float pool_b = smoothstep(0.08, 0.34, 0.07 - belly_of.x * 0.6 - bundle.x * 0.5 - patchy.x * 0.3);
-		meat *= 1.0 - 0.28 * pool_b;
+		meat *= 1.0 - 0.22 * pool_b;
 		if (kind > 0.5) {
 			// Un fil : viande ou tendon.
 			meat = mix(meat, fascia * 0.9, step(0.5, fract(floor(UV.y) * 0.618)) * 0.7);
@@ -62,15 +62,15 @@ void fragment() {
 		float hide = kind > 0.5 ? -1.0 : min(side, (0.88 - UV.y) * 1.3) + 0.05 * belly_of.x + 0.04 * bundle.x;
 		vec3 leather = tint * (0.94 + 0.14 * thread_b.x + 0.08 * bundle.x);
 		leather = mix(leather, leather * vec3(0.62, 0.46, 0.41), soiled);
-		meat *= 0.80; // mince et pleine de jour, elle paraîtrait plus vive que la plaie
+		meat *= 0.85; // mince et pleine de jour, elle paraîtrait plus vive que la plaie
 		float skin_side = smoothstep(0.025, 0.045, hide);
-		vec3 col = mix(meat, suet * (0.9 + 0.5 * thread_b.x), smoothstep(-0.045, -0.01, hide) * 0.75);
+		vec3 col = mix(meat, suet * (0.9 + 0.5 * thread_b.x), smoothstep(-0.045, -0.01, hide) * 0.60);
 		ALBEDO = clamp(mix(col, leather, skin_side), vec3(0.003), vec3(0.9));
 		vec3 grain = bundle.yzw * 0.17 + thread_b.yzw * 0.10 + belly_of.yzw * 0.12;
 		NORMAL = bump(VERTEX, normalize(NORMAL), own, grain * mix(1.0, 0.4, skin_side), 1.0);
-		ROUGHNESS = mix(mix(0.60, 0.40, pool_b), 0.78, skin_side);
-		SPECULAR = mix(0.32, 0.15, skin_side);
+		ROUGHNESS = mix(mix(0.64, 0.44, pool_b), 0.78, skin_side);
+		SPECULAR = mix(0.27, 0.15, skin_side);
 		// Mince et mouillée, la chair prend la lumière des deux faces.
-		BACKLIGHT = mix(meat * 0.12, tint * 0.10, skin_side);
+		BACKLIGHT = mix(meat * 0.07, tint * 0.10, skin_side);
 	}
 }

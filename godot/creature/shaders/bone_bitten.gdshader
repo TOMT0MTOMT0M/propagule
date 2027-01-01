@@ -3,8 +3,8 @@ shader_type spatial;
 
 #include "organic.gdshaderinc"
 
-uniform vec3 ivory : source_color = vec3(0.56, 0.455, 0.35);
-uniform vec3 film_tone : source_color = vec3(0.27, 0.105, 0.078);
+uniform vec3 ivory : source_color = vec3(0.58, 0.49, 0.435);
+uniform vec3 film_tone : source_color = vec3(0.235, 0.095, 0.100);
 
 varying vec3 local;
 
