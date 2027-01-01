@@ -198,6 +198,7 @@ func _push_picture() -> void:
 	land._cover.follow(camera.global_position)
 	# Grain, bords, franges, teinte, reflets du soleil ; le temps de la dernière image, pas un de plus.
 	_regrade()
+	_world._dive.hold()
 	var lens: RefCounted = land._focus
 	if lens._power <= 0.0:
 		# La mise au point se rallume en douceur, donc jamais sans temps : on la prend d'un coup.
