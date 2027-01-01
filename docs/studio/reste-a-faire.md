@@ -200,6 +200,7 @@ Multijoueur entre amis (décisions 211 à 213). Les cinq directions n'y prennent
 | 2 | **[PRÉALABLE]** Socle : lien, hôte et invités en processus séparés, rencontre (M1 à M3) | 🟧 | essais Rust lancés à 2 h 10 ; `NET-AMIS` de bout en bout, relecture, commit avec la spec 038 | |
 | 2 | Le corps d'un ami dans le monde ouvert (M4) | ⬜ | premier pas visible ; une visite n'écrit rien | M1 à M3 |
 | 2 | Écran « Héberger, Rejoindre » (M5) | ⬜ | tout | M4 |
+| 2 | Manger une carcasse à plusieurs | ⬜ | le pont (`godot_bridge/src/herds/feast.rs`, `Feast`) ne garde que la prise d'un joueur, l'hôte | M4 |
 | 2 | Transport Steam, salon entre amis (M7) | ⬜ | derrière l'option `steam`, éteinte par défaut | P18 |
 | 3 | Bêtes, coups et sauvegarde partagés | ⬜ | une spec et un ADR ; 58 appels directs à sortir | P3, P4, E7-1b |
 | 2 | Second temps du débranchement de la rive | ⬜ | déménager ce que le monde ouvert lui emprunte, puis supprimer | choix 10 de Tom |

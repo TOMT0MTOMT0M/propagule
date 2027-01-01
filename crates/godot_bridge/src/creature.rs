@@ -2,9 +2,11 @@
 //! Longueurs en mètres, secondes, radians ; Y vers le haut, Z vers l'avant, pieds à `y = 0`.
 
 use std::collections::VecDeque;
+use std::ops::Deref;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::thread::JoinHandle;
 
+use creature_core::carrion::{FleshTable, Mouth};
 use creature_core::{
     cell, decode, encode, Capabilities, Diet, Recipe, Segment, SegmentKind, Senses, Side,
 };
@@ -20,7 +22,66 @@ use crate::walker::{Limits, Slope, Walker};
 use crate::wing_bones::{for_shader, share_out, Ray};
 use crate::world_ground::WorldGround;
 
-type Skin = Option<Arc<Dressed>>;
+type Skin = Option<Arc<Kept>>;
+
+/// Une peau, et ce que la règle de la chair en lit (spec 054, annexe, § 2).
+struct Kept {
+    dressed: Dressed,
+    /// Absente d'une ébauche.
+    mouth: Option<Mouth>,
+    /// Environ 70 ms : calculée une fois, dans le fil d'une peau de bête. Vide dedans : ce corps n'en a pas.
+    flesh: OnceLock<Option<Arc<FleshTable>>>,
+}
+
+impl Kept {
+    fn whole(dressed: Dressed) -> Self {
+        Self {
+            mouth: Some(rig::eater_mouth(&dressed)),
+            dressed,
+            flesh: OnceLock::new(),
+        }
+    }
+
+    fn draft(dressed: Dressed) -> Self {
+        Self {
+            dressed,
+            mouth: None,
+            flesh: OnceLock::new(),
+        }
+    }
+
+    /// Calcule la table de ce corps, si personne ne l'a fait. `recipe` : la sienne. Un calcul arrêté ne
+    /// laisse rien : la prochaine bête de l'espèce le refait.
+    fn read_flesh(&self, recipe: &Recipe, stop: &Stop) {
+        if self.flesh.get().is_some() {
+            return;
+        }
+        // Les écailles ne se lisent pas dans la recette : `HerdSim.set_body` les ajoute.
+        let table = rig::body_flesh(recipe, &self.dressed, false, stop);
+        if !stop.raised() {
+            let _ = self.flesh.set(table.map(Arc::new));
+        }
+    }
+}
+
+impl Deref for Kept {
+    type Target = Dressed;
+
+    fn deref(&self) -> &Dressed {
+        &self.dressed
+    }
+}
+
+/// Ce qu'un corps donne à la règle de la chair.
+#[derive(Clone)]
+pub(crate) struct Carrion {
+    pub mouth: Mouth,
+    pub mass_g: u64,
+    pub hip_mm: u16,
+    pub senses: Senses,
+    /// Rien pour le joueur : son corps ne se mange pas.
+    pub flesh: Option<Arc<FleshTable>>,
+}
 
 /// Peaux gardées en mémoire : 9 espèces à portée au pire (`Herds::in_reach`, 6 000 lieux tirés sur
 /// quatre mondes), le joueur, l'éditeur, et cinq de marge. Une peau et ses niveaux prennent 4,9 Mo en
@@ -139,15 +200,41 @@ impl<K: PartialEq, V> Cache<K, V> {
 
 /// Avec `levels`, la peau porte ses niveaux de détail. Rien n'est rendu ni gardé si `stop` est levé.
 fn skin_of(recipe: &Recipe, pattern: &Worn, levels: bool, stop: &Stop) -> Skin {
-    static SKINS: OnceLock<Cache<SkinKey, Dressed>> = OnceLock::new();
+    static SKINS: OnceLock<Cache<SkinKey, Kept>> = OnceLock::new();
     let skins = SKINS.get_or_init(|| Cache::new(SKINS_KEPT));
     skins.get_or_compute(SkinKey::of(recipe, pattern, levels), || {
         let skin = body_of(recipe, pattern, stop)?.wear(recipe.parts());
-        if levels {
-            skin.levelled_until(stop)
+        let skin = if levels {
+            skin.levelled_until(stop)?
         } else {
-            Some(skin)
-        }
+            skin
+        };
+        Some(Kept::whole(skin))
+    })
+}
+
+/// Ce que [`CreatureBody::carrion`] rendrait d'une bête, sans moteur.
+#[cfg(test)]
+pub(crate) fn carrion_of(recipe: &Recipe) -> Option<Carrion> {
+    let pattern = Pattern {
+        feed: 0.037,
+        kill: 0.0605,
+        axis: 1.0,
+        steps: 40,
+        seed: 7,
+    };
+    let stop = Stop::default();
+    let skin = skin_of(recipe, &(pattern, Marks::default()), false, &stop)?;
+    skin.read_flesh(recipe, &stop);
+    let skeleton = Skeleton::of(recipe);
+    let able = Capabilities::of(recipe);
+    let plan = rig::BodyPlan::read(recipe, &skeleton).ok()?;
+    Some(Carrion {
+        mouth: skin.mouth?,
+        mass_g: able.mass_g,
+        hip_mm: (plan.hip_height * 1_000.0).round() as u16,
+        senses: able.senses,
+        flesh: skin.flesh.get()?.clone(),
     })
 }
 
@@ -155,7 +242,7 @@ fn skin_of(recipe: &Recipe, pattern: &Worn, levels: bool, stop: &Stop) -> Skin {
 fn draft_of(recipe: &Recipe, pattern: &Worn, stop: &Stop) -> Skin {
     let mesh = build_until(recipe, Quality::Preview, stop).ok()?;
     let body = grow_marked(mesh, &pattern.0, pattern.1, stop)?;
-    Some(Arc::new(body.wear(recipe.parts())))
+    Some(Arc::new(Kept::draft(body.wear(recipe.parts()))))
 }
 
 /// Ce corps a-t-il des ailes ? Leurs os de rendu réécrivent des sommets de la peau après coup
@@ -251,6 +338,9 @@ pub(crate) struct CreatureBody {
     stop: Stop,
     /// Os de chaque œil de la dernière peau prise.
     eyes: Vec<usize>,
+    /// La dernière peau complète prise : sa bouche et sa chair ([`Self::carrion`]).
+    mouth: Option<Mouth>,
+    flesh: Option<Arc<FleshTable>>,
     /// État rendu par le dernier `advance`, ou corps immobile depuis `place_at` : pour `BodyRig`.
     motion: rig::Motion,
 }
@@ -283,6 +373,20 @@ impl CreatureBody {
 
     pub(crate) fn eye_bones(&self) -> &[usize] {
         &self.eyes
+    }
+
+    /// Ce que la règle de la chair lit de ce corps. Rien avant une peau complète (`take_skin`) : une ébauche
+    /// n'en dit rien.
+    pub(crate) fn carrion(&self) -> Option<Carrion> {
+        let (recipe, skeleton, able) = self.anatomy()?;
+        let hip = rig::BodyPlan::read(recipe, skeleton).map_or(0.0, |plan| plan.hip_height);
+        Some(Carrion {
+            mouth: self.mouth?,
+            mass_g: able.mass_g,
+            hip_mm: (hip * 1_000.0).round() as u16,
+            senses: able.senses,
+            flesh: self.flesh.clone(),
+        })
     }
 
     pub(crate) fn motion(&self) -> rig::Motion {
@@ -437,6 +541,7 @@ impl CreatureBody {
         self.capabilities = Some(capabilities);
         self.recipe = Some(recipe);
         self.eyes.clear();
+        (self.mouth, self.flesh) = (None, None);
         self.motion = body_rig::standing([0.0; 2], 0.0);
         true
     }
@@ -513,7 +618,8 @@ impl CreatureBody {
     /// vite, jamais gardée en mémoire) à montrer en attendant ; rappeler ensuite sans `draft` pour
     /// le corps complet. Mêmes os dans les deux cas. Avec `levels` vrai, `take_skin` rend aussi des
     /// niveaux de détail (`lods`), pour un corps vu de loin ; jamais sur une ébauche ni sur un corps
-    /// ailé. Un calcul encore en cours est abandonné.
+    /// ailé. `levels` demande aussi la table de chair de ce corps, ailé ou non (`HerdSim.set_body`) :
+    /// dans le même fil, une fois par peau gardée. Un calcul encore en cours est abandonné.
     #[func]
     fn grow_skin(&mut self, pattern: VarDictionary) {
         let Some(recipe) = self.recipe.clone() else {
@@ -545,7 +651,11 @@ impl CreatureBody {
             if draft {
                 draft_of(&recipe, &pattern, &stop)
             } else {
-                skin_of(&recipe, &pattern, levels, &stop)
+                let skin = skin_of(&recipe, &pattern, levels, &stop)?;
+                if asked {
+                    skin.read_flesh(&recipe, &stop);
+                }
+                Some(skin)
             }
         }));
     }
@@ -598,6 +708,10 @@ impl CreatureBody {
             return VarDictionary::new();
         };
         self.eyes = skin.eyes.iter().map(|eye| eye.bone).collect();
+        if skin.mouth.is_some() {
+            self.mouth = skin.mouth;
+            self.flesh = skin.flesh.get().cloned().flatten();
+        }
         self.skin_dictionary(&skin)
     }
 
@@ -1152,6 +1266,39 @@ mod tests {
             ..SensesValues::of(&Senses::default())
         };
         assert!(broken.senses().is_none());
+    }
+
+    /// La bouche vient avec toute peau complète ; la table, une fois par peau gardée, et jamais d'un calcul
+    /// arrêté. Une ébauche n'a ni l'une ni l'autre.
+    #[test]
+    fn a_whole_skin_brings_its_mouth_and_its_flesh_once() {
+        let pattern = Pattern {
+            feed: 0.037,
+            kill: 0.0605,
+            axis: 1.0,
+            steps: 40,
+            seed: 9,
+        };
+        let worn = (pattern, Marks::default());
+        let recipe =
+            creature_mesh::fauna::hunter_body(creature_mesh::fauna::HunterKind::Runner, 4, 0, 0);
+        let (go, halt) = (Stop::default(), Stop::default());
+        halt.raise();
+        assert!(draft_of(&recipe, &worn, &go).unwrap().mouth.is_none());
+        let skin = skin_of(&recipe, &worn, false, &go).unwrap();
+        assert!(skin.mouth.is_some() && skin.flesh.get().is_none());
+        skin.read_flesh(&recipe, &halt);
+        assert!(skin.flesh.get().is_none(), "a stopped table is not kept");
+        skin.read_flesh(&recipe, &go);
+        let table = skin.flesh.get().unwrap().clone().expect("a table");
+        assert!(table.is_sound());
+        // La même peau pour la bête suivante : la même table.
+        let again = skin_of(&recipe, &worn, false, &go).unwrap();
+        again.read_flesh(&recipe, &go);
+        assert!(Arc::ptr_eq(
+            &table,
+            again.flesh.get().unwrap().as_ref().unwrap()
+        ));
     }
 
     #[test]

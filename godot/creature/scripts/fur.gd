@@ -4,8 +4,7 @@ extends RefCounted
 ## semées dans un fil par `living_skin.gd` et portées par les os.
 ##
 ##   Fur.worn(look)                                     la peau d'un corps à poil
-##   Fur.sow(data, Fur.regions(plan), longest)          les tableaux des touffes, dans un fil
-##   Fur.woven(tableaux)                                leur maillage, sur le fil principal
+##   Fur.sow(data, Fur.regions(plan), longest)          le maillage des touffes
 ##   Fur.tint(material, look, data)                     la robe, reprise de la peau
 ##   Fur.comb(material, map, longest)                   le sens du poil, pour la peau
 ##
@@ -354,9 +353,9 @@ static func _tuft_image() -> Texture2D:
 ## Sème les touffes ; `longest` : le poil le plus long, en mètres. Chacune est plantée dans son
 ## triangle
 ## (point, normale et attributs interpolés) et pondérée comme le sommet le plus proche. Peut tourner
-## dans un fil : ne lit que ses arguments, et ne demande rien au rendu. Rend les tableaux du
-## maillage (`woven`), vide si rien ne pousse.
-static func sow(data: Dictionary, map: Dictionary, longest: float) -> Array:
+## dans un fil : ne lit que ses arguments.
+static func sow(data: Dictionary, map: Dictionary, longest: float) -> ArrayMesh:
+	var fluff := ArrayMesh.new()
 	var points: PackedVector3Array = data["vertices"]
 	var normals: PackedVector3Array = data["normals"]
 	var coat: PackedFloat32Array = data["coat"]
@@ -372,7 +371,7 @@ static func sow(data: Dictionary, map: Dictionary, longest: float) -> Array:
 	var reach := _reach(data, map)
 	var table := _table(points, triangles, reach, longest)
 	if closing or table.is_empty() or table[-1] <= 0.0:
-		return []
+		return fluff
 	var wanted := table[-1]
 	var most := MOST / ((STEPS_SHORT if longest < STUBBLE else STEPS) * 2 + 2)
 	var count := mini(ceili(wanted), most)
@@ -503,7 +502,7 @@ static func sow(data: Dictionary, map: Dictionary, longest: float) -> Array:
 				var i := first + k * 2
 				indices.append_array([i, i + 1, i + 2, i + 1, i + 3, i + 2])
 	if closing or place.is_empty():
-		return []
+		return fluff
 
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
@@ -518,16 +517,6 @@ static func sow(data: Dictionary, map: Dictionary, longest: float) -> Array:
 	arrays[Mesh.ARRAY_BONES] = bones
 	arrays[Mesh.ARRAY_WEIGHTS] = weights
 	arrays[Mesh.ARRAY_INDEX] = indices
-	return arrays
-
-
-## Le maillage des touffes rendues par `sow`, sans surface si rien n'a poussé. Sur le fil principal
-## seul : il parle au rendu, et un fil qui l'attend pendant que `LivingSkin._close` attend ce fil
-## figerait la fermeture.
-static func woven(arrays: Array) -> ArrayMesh:
-	var fluff := ArrayMesh.new()
-	if arrays.is_empty():
-		return fluff
 	var format := (
 		(Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
 		| (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)

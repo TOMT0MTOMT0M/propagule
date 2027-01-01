@@ -10,6 +10,16 @@ const Creature := preload("res://locomotion/creature.gd")
 const THREATEN := 4
 const CHARGE := 5
 const HUNT := 6
+## Morte : `open_herds.gd` la couche, rien ici ne la mène.
+const DOWN := 7
+## Celles qui nous menacent. Leur numéro ne suffit pas : la morte et la mangeuse viennent après.
+const DANGERS: Array[int] = [THREATEN, CHARGE, HUNT]
+## La chute telle que la calcule `creature_mesh/src/rig/fall.rs` (`length`, `SHORTEST`, `LONGEST`,
+## `spans`) : sa durée (s) et ses bornes, la part où le tronc touche ; l'épaule, tant avant lui.
+const FALL_TIME := Vector2(0.75, 0.65)
+const FALL_SPAN := Vector2(0.8, 2.0)
+const TRUNK_DOWN := 0.6
+const SHOULDER := 0.09
 ## `temperament` de `HerdSim.body`.
 const HUNTING := 2
 
@@ -98,14 +108,15 @@ func strike() -> void:
 
 ## Avant `Creature.advance`.
 func take(body: Creature, posture: int, hero: Creature, delta: float) -> void:
-	if posture >= THREATEN and _was < THREATEN:
+	var danger := posture in DANGERS
+	if danger and not _was in DANGERS:
 		# La peau et les organes s'alarment ; ce qu'elle mâchait attendra.
 		body._skin.call_out()
 		body._feeding = null
 		_clock = 0.0
 	_was = posture
 	_blow += delta
-	_since = 0.0 if posture >= THREATEN else _since + delta
+	_since = 0.0 if danger else _since + delta
 	_clock += delta
 	body.brake = body.wish_speed == 0.0 and _since < SKID
 	var hip: float = body.plan.hip_height
@@ -175,8 +186,16 @@ func _air_of(posture: int, away: float) -> Air:
 	return Air.new()
 
 
-## Le corps du joueur encaisse un coup venu de `from` : il plie, bascule du côté opposé, et ses
-## chairs tremblent. Il ne change pas de place : le recul et la blessure sont à la règle (spec 026).
+## Secondes entre le coup qui tue et l'épaule au sol, quand le bruit de la chute commence.
+static func lands_in(body: Creature) -> float:
+	var hip: float = maxf(body.plan.hip_height, 0.0)
+	var lasts := clampf(FALL_TIME.x + FALL_TIME.y * sqrt(hip), FALL_SPAN.x, FALL_SPAN.y)
+	return TRUNK_DOWN * lasts - SHOULDER
+
+
+## Un corps, le joueur ou une bête mordue, encaisse un coup venu de `from` : il plie, bascule
+## du côté opposé, et ses chairs tremblent. Il ne change pas de place : le recul et la blessure
+## sont à la règle (spec 026).
 static func flinch(hero: Creature, from: Vector2) -> void:
 	var hip: float = hero.plan.hip_height
 	var push := (hero.motor.position - from).normalized().rotated(hero.motor.heading)
