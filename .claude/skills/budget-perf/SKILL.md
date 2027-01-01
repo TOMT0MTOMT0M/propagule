@@ -1,6 +1,6 @@
 ---
 name: budget-perf
-description: Mesure une scène ou un calcul de PROPAGULE contre son budget, et dit où est le coût avant qu'on optimise. Utiliser avant tout lot d'optimisation, avant d'ajouter un effet coûteux, et après tout changement de rendu, de maillage ou de simulation.
+description: Mesure une scène ou un calcul de PROPAGULE contre son budget, et dit où est le coût avant qu'on optimise. Utiliser seulement si Tom demande une mesure (décision 119 : aucune mesure de coût ni optimisation d'office).
 ---
 
 **Seulement si Tom le demande.** Ordre de Tom (décision 119, rappelé par la décision 349) : aucune mesure de coût ni lot d'optimisation avant la fin du projet. Un jet n'est ni mesuré ni retenu pour son coût. Cette page sert le jour où Tom sent un ralentissement en jouant et demande une mesure ; elle est alors faite par la session d'essai, machine au calme.

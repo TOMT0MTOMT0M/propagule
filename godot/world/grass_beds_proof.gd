@@ -412,8 +412,18 @@ func _cases() -> void:
 			_fault("quelque chose attend encore, %s" % waits)
 		# Là-bas, presque rien ne pousse : retour dans l'herbe.
 		eye -= Vector3(5000.0, 0.0, 3000.0)
-		await _walk("retour", 120, Vector3.ZERO)
-		_refuse()
+		# Le sol ne se colle qu'au temps libre de l'image : sur une machine chargée, il n'était pas encore là, rien ne
+		# poussait, et `_refuse` prenait ce vide pour une faute.
+		await _walk("retour", source.wait + 60, Vector3.ZERO)
+		for n in 30:
+			if ground.is_whole():
+				break
+			await _walk("retour", 30, Vector3.ZERO)
+		if ground.is_whole():
+			await _walk("retour", 60, Vector3.ZERO)
+			_refuse()
+		else:
+			_fault("le sol n'est pas revenu en mille images")
 
 
 ## La carte refuse un atlas.

@@ -36,10 +36,23 @@ Presque tout est déjà écrit, à l'ancienne façon, et attend dans des copies.
 
 Chaque session donne, dans l'heure qui suit l'ouverture, un verdict par lot ouvert qui n'est pas dans le tableau ci-dessus : **« entre tel quel »** (les trois contrôles passent aujourd'hui) ou **« rangé »** (une ligne dans [reste-a-faire.md](reste-a-faire.md) avec la branche et ce qui manque). Rien ne se supprime. Concernés : marche et genoux (`dbe6ce8f`, `7a735e90`, pied avant à 12 cm choisi par Tom), oreilles `64c1823c`, ours `b880e924`, poitrail `c9b41d78`, petits corps ronds couchés, herbe, nuit de la carte.
 
+### À essayer par Tom
+
+Une ligne par entrée posée dans la version jouable : ce qui est neuf, comment y aller, ce qu'on n'a pas pu regarder. Ses retours s'écrivent dessous, dans ses mots, datés ; on coche quand la retouche est entrée.
+
+| Dans la version | Ce qui est neuf | Comment l'essayer | Pas regardé par nous | Retour de Tom |
+|---|---|---|---|---|
+| `0fe14a08`, 20 h 15 | Les bêtes contournent les troncs et les bois couchés (048 corrigée) : plus de coup d'une bête qu'on ne voit pas, et une bête arrêtée contre un tronc te fait face | `JOUER.cmd`, monde ouvert ; s'approcher d'un troupeau près d'un bois serré et se faire charger | Aucune image : la capture revient à « les bêtes ». La règle de la bouchée est dedans, rien ne l'appelle encore | |
+
 ### Journal du chantier
 
 Une ligne par étape franchie, la plus récente en haut : `heure · session · jet · étape · commit · ce que Tom peut essayer · ce qui n'est pas essayé`.
 
+- 20 h 16 · essai · **version jouable posée** · `0fe14a08` (avant : `565132aa`) · 048 corrigée, règle de la bouchée · pose en 6 min 24 : pont reconstruit, Godot lit tout, `FILS: PASS`, monde 20 s ; pas joués : règles Rust, sauvegardes, parcours, nuit (ronde de ce soir) · **pont du jour** : `T:/propagule/out/ronde/dll-0fe14a08.dll` (`38d9403bbc87`), à copier dans sa copie sous `godot/addons/propagule/bin/godot_bridge.dll`
+- 20 h 20 · producteur · **ordre des entrées changé** : la table de chair de « gueule, plaies, carcasse » (`1fcee977`) passe avant le pont B, qui l'appelle · ordre : pose seule, lac, table de chair (avec les plaies si prêtes), B, D1, D2, tête et onglet, E5, C, sons, carte et plongée · relectures rendues : A sans défaut ; lac sans bloquant, 5 points ; B un bloquant (`open_bodies.gd:195`, avant C)
+- 20 h 08 · producteur · **reprise sur ordre de Tom**, charte complétée après contre-lecture (`0441cf08`), drapeau retiré · d'abord la pose seule de « essai » sur la tête (règle A et 048 corrigée jamais contrôlées ensemble) ; aucune autre entrée avant son verdict · rien de neuf à essayer encore
+- 19 h 40 · producteur · **PAUSE sur ordre de Tom (19 h 25), confirmée par les cinq sessions** · entrés avant l'arrêt : la règle de la bouchée `b85b6f09`, la 048 corrigée `e8434241` (ni monde ouvert ni capture : le drapeau les refusait), la pose rapide `e5e6c9bd` (jamais essayée) · **à la reprise, d'abord** : construire le pont sur la tête, Godot lit tout, `world-check.sh 20`, puis essayer `pose-jouable.sh` ; aucune version jouable avant · version de Tom intacte : `565132aa` · le drapeau `out/studio/TOM-JOUE` reste posé, la reprise ne vient que d'un message du producteur
+- 19 h 45 · les bêtes · **pause** · rien de neuf entré · lac reposé sur la branche, pas essayé (`jet/morsure-lac`, `e3391d21`) : `core_sim`, pont dans la copie, puis les trois contrôles ; mangeuses v6 reposées dessus, pas compilées, v7 pas écrite (`jet/morsure-mangeuses`, `4a30dafa`) ; mort affichée pas encore reposée (`jet/morsure-mort`, `2f78096d`)
 - 19 h 40 · les bêtes · troupeaux et bois corrigés (048) · **entré** · `e8434241`, pas de Rust · près d'un bois serré, s'approcher d'un troupeau et se faire charger : plus de coup d'une bête qu'on ne voit pas, et une bête arrêtée contre un tronc te fait face · Godot lit tout, le monde s'ouvre (sur `f1075142`) ; **capture pas prise**, Tom jouait : preuve du branchement et film d'une bête contre un arbre à jouer dès qu'il a fini ; coût environ 1 ms, machine occupée, pas tranché
 - 19 h 35 · règle, pont, geste · règle de la bouchée (A) · **entrée** · `b85b6f09` · rien à essayer seule : le jeu l'appelle avec le pont (B) · essais de `core_sim` verts ; ceux de `creature_core` (la table, un fichier neuf) n'ont pas tourné, refusés parce que Tom joue : à lancer dès qu'il a fini
 - 19 h 25 · producteur · chantier ouvert, cinq sessions renommées, charte neuve `b58cbdef` · rien de neuf à essayer encore · première entrée attendue : la 048 corrigée
