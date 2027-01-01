@@ -43,7 +43,7 @@ Tout est branché dans `open_life.gd`, qui n'a que des appels. Godot ne décide 
 |---|---|
 | `godot/world/open_bite.gd` | la touche « Mordre », les sons de l'issue, le coup de caméra, l'invite des premières fois |
 | `godot/world/open_jaws.gd` | le geste : recul, élan, gueule ouverte, claquement, retour ; la gueule s'arrête sur la bête visée |
-| `godot/world/open_bite_view.gd` | la caméra qui montre la gueule : trois quarts avant au repas ; les deux corps, par-dessus le dos, devant une proie ou une morte à manger |
+| `godot/world/open_bite_view.gd` | la caméra qui montre la gueule : trois quarts avant au repas ; les deux corps, de trois quarts arrière, devant une proie ou auprès d'une morte |
 | `godot/world/trodden_grass.gd` | l'herbe couchée sous une carcasse, autour de celui qui la mange, et entre deux corps face à face |
 | `godot/world/open_flesh.gd` | la touche « Manger » sur une carcasse : viser, se taire, lâcher ; les sons du repas ; les plaies montrées sur toutes les carcasses |
 | `godot/locomotion/mouthful.gd` | une bouchée, de la place choisie à la déglutition ([creatures-manger-et-boire.md](creatures-manger-et-boire.md)) |
@@ -54,7 +54,7 @@ Tout est branché dans `open_life.gd`, qui n'a que des appels. Godot ne décide 
 - **Dans `dine`** : les plaies d'abord, puis la prise, puis sa fin, puis la peau qui suit les dents. La fin lit la bouchée sur le corps : avant les plaies, le morceau ne se détacherait pas.
 - **La gueule s'arrête sur la bête** : le but de la tête est le point du tronc, du cou ou de la tête de la proie le plus proche du museau, à sa vraie hauteur, relu à chaque image jusqu'au claquement. L'élan du corps baisse avec la distance. Plus loin que `REACH`, ou sans proie, le geste est celui d'avant. Un corps à couronne sans cou ne vise pas : seul son élan se règle sur la distance. L'écart de côté se compte de la base du cou : au repos la tête regarde de côté, et une tête sans cou emmène la bouche loin de l'axe. Les dents fermées, la tête se retire tout droit avant de reprendre sa pose.
 - **La caméra du repas** : dès que la tête descend, l'œil tourne autour du joueur vers un trois quarts avant, plus bas et plus proche, et y reste d'une bouchée à l'autre. Le côté se choisit une fois, parmi huit : sans tronc, sans talus, sans la morte devant la plaie. Le recul suit les deux corps. Touche relâchée ou manche poussé : elle revient. **Tourner la caméra la rend au joueur**, du côté que l'image montre, jusqu'au prochain repas. L'œil n'entre jamais dans le tronc ni la tête des deux corps.
-- **La caméra devant une proie** : tant qu'une bête est devant la gueule (la condition de l'invite, qu'elle soit encore montrée ou non), l'œil monte et se recentre : les deux corps entiers, par-dessus le dos du joueur, le regard entre eux. Elle suit la bête abattue pendant sa chute, puis la tient tant que le joueur reste auprès d'elle (`BESIDE`), qu'il marche ou non et que « Manger » soit offert ou pas ; une vivante devant la gueule passe avant. Le repas part de cette vue et y revient. Le cap, la visée et la vitesse de la caméra restent ceux du joueur : seule l'image penche, et sa main la penche en plus. S'il a pris la caméra pendant le repas, elle ne revient pas devant cette morte. Le coup de caméra de la morsure s'y ajoute.
+- **La caméra devant une proie** : tant qu'une bête est devant la gueule (la condition de l'invite, qu'elle soit encore montrée ou non), l'œil monte et se recentre : les deux corps entiers, le regard entre eux. Sa pente reste douce (30° au plus). Un corps bas laisse voir la bête par-dessus son dos : l'œil reste presque derrière. Un corps haut la cacherait : l'œil passe de trois quarts, jusqu'à 43°. Elle suit la bête abattue pendant sa chute, puis la tient tant que le joueur reste auprès d'elle (`BESIDE`), qu'il marche ou non et que « Manger » soit offert ou pas ; une vivante devant la gueule passe avant. Le repas part de cette vue et y revient. Le cap, la visée et la vitesse de la caméra restent ceux du joueur : seule l'image penche, et sa main la penche en plus. S'il a pris la caméra pendant le repas, elle ne revient pas devant cette morte. Le coup de caméra de la morsure s'y ajoute.
 - **Un corps sans cou** (la Dalle) ne se penche pas : tant qu'il mange, touche tenue, son museau avance sur cette morte, et le poitrail reste dehors ([collisions-des-corps.md](collisions-des-corps.md), règle 11). `open_flesh.gd` le dit à chaque image par `HerdSim.lean_over`.
 - **Là où la bête ne peut pas venir chercher le joueur** (dans l'eau), ni « Mordre » ni cette vue : `HerdSim.can_reach(species)`, si le pont l'a. La touche, elle, mord toujours.
 - **« Manger » s'efface pendant le repas**, touche tenue : elle couvrait la plaie. L'action reste offerte pour le reste du jeu (`offered`), seule l'image change.
@@ -86,7 +86,7 @@ Valeurs de départ, à régler sur captures.
 | `SUBJECT`, `SHARE` | 0,75 et 0,6, 0,5 | ce qui règle le recul : hanche du mangeur et épaisseur de la morte, sur la moitié de la hauteur d'image |
 | `LOW` | 0,3 | la plaie sous le milieu, en part de la demi-hauteur |
 | `GRASPED` | 0,04 rad | ce qu'il faut tourner pour reprendre la caméra |
-| `SIDE`, `OVER` | 0,2 rad, 0,45 à 0,85 rad | devant une proie : l'œil de côté, et sa pente, réglée pour que la bête dépasse devant la tête du joueur |
+| `SIDE`, `OVER`, `HIDES` | 0,2 à 0,75 rad, 0,45 à 0,52 rad, 1 rad | devant une proie : l'œil de côté, et sa pente ; il est tout à fait de trois quarts quand, de derrière, il faudrait plonger de `HIDES` pour voir la bête |
 | `ROOM`, `FARTHEST` | 0,6 et 0,68, 1,6 bras | part de la demi-image que remplissent les deux corps ; recul au plus |
 | `BIGGEST`, `KEEPS` | 2 longueurs du joueur, 4 par seconde | ce qui compte d'une bête immense ; vitesse à laquelle le cadre suit |
 | `SHOWS`, `LEAVES`, `GONE` | 0,6 s, 0,9 s, 0,9 s | il vient, il revient, et l'attente avant de croire la bête partie |
@@ -109,7 +109,7 @@ Valeurs de départ, à régler sur captures.
 
 ## Ce qui n'a pas été essayé
 
-Essayés dans le vrai monde, avec un corps à tête de varan de 14,5 kg sur une bête de 7,8 kg : les morsures, la mort, le repas et sa caméra, les plaies, l'herbe couchée sous la morte. La vue des deux corps devant une proie et pendant sa chute aussi : ils sont entiers, mais elle plonge beaucoup.
+Essayés dans le vrai monde, avec un corps à tête de varan de 14,5 kg sur une bête de 7,8 kg : les morsures, la mort, le repas et sa caméra, les plaies, l'herbe couchée sous la morte. La vue des deux corps devant une proie et pendant sa chute aussi : ils étaient entiers, mais elle plongeait sur le dos de l'Éventail et cachait la proie ; repris au tour 3, **pas encore essayé**.
 
 Défauts vus, à reprendre :
 
@@ -120,6 +120,7 @@ Défauts vus, à reprendre :
 **Jamais essayé** :
 
 - le museau d'un corps sans cou sur sa morte, et son retrait quand la touche se relâche (écrit au tour 3 : la Dalle mordait et tuait, mais ne mangeait jamais) ;
+- diriger le joueur quand l'œil est de trois quarts : le cap des commandes reste derrière lui, l'image non ;
 - cette vue sous bois, en côte, ou devant une bête bien plus grande que soi ;
 - la caméra du repas en pente ou sous bois, et sa reprise à la souris et au manche ;
 - l'herbe couchée entre deux corps debout, sous une carcasse de plusieurs mètres, et au bout d'un long repas ;

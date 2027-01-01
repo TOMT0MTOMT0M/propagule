@@ -812,11 +812,16 @@ func _shows_the_prey() -> void:
 	var view: RefCounted = eye.bite_view
 	var course: float = eye.yaw
 	var usual := _look(eye, 1.0)
+	_body.wish = Vector2.ZERO
 	var seen := _look(eye, 2.0, func() -> void: view.watch_beast(_dead))
 	_check("higher (%.2f m)" % (seen.origin.y - usual.origin.y), seen.origin.y > usual.origin.y)
 	var before := Vector2(usual.basis.z.x, usual.basis.z.z)
 	var turned := absf(before.angle_to(Vector2(seen.basis.z.x, seen.basis.z.z)))
-	_check("hardly turned (%.2f rad)" % turned, turned < 0.35)
+	_check("at most a three-quarter view (%.2f rad)" % turned, turned < BiteView.SIDE.y + 0.05)
+	var dive := asin(clampf(seen.basis.z.y, -1.0, 1.0))
+	_check("it does not dive on its back (%.2f rad)" % dive, dive < 0.65)
+	var clear := _part_seen(seen.origin, view)
+	_check("the prey shows beside or over it (%.2f)" % clear, clear >= 0.4)
 	_check("the course of the hand is its own", is_equal_approx(eye.yaw, course))
 	var half := tan(deg_to_rad(eye._fov) * 0.5)
 	var screen := root.get_visible_rect().size
@@ -832,6 +837,27 @@ func _shows_the_prey() -> void:
 	_check("and back when it is gone", back.origin.distance_to(usual.origin) < 0.01)
 	eye._land.walker.free()
 	await process_frame
+
+
+## Part de la bête, du museau à la croupe, à mi-hauteur, que le tronc du joueur ne cache pas.
+func _part_seen(from: Vector3, view: RefCounted) -> float:
+	var mine: RefCounted = view._bulk_of(_body)
+	var its: RefCounted = view._beast
+	var back := 0.0
+	for i: int in _body.plan.trunk:
+		var bone := _body.plan.bones[i]
+		back = maxf(back, maxf(bone.head.y + bone.radius_head, bone.tail.y + bone.radius_tail))
+	back += _body.motor.floor_height
+	var clear := 0
+	for k in 9:
+		var spot: Vector3 = its.tail.lerp(its.nose, k / 8.0)
+		spot.y = (spot.y + its.top) * 0.5
+		var hidden := false
+		for j in range(1, 40):
+			var on := from.lerp(spot, j / 40.0)
+			hidden = hidden or (on.y < back and view._gap(on, mine) < 0.0)
+		clear += int(not hidden)
+	return clear / 9.0
 
 
 func _check(what: String, good: bool) -> void:
