@@ -44,13 +44,15 @@ if wild.provoke():      # le répit finit, et HerdSim le sait déjà
 `tick` rend en plus `meal` : 6 une carcasse à portée, sinon la sorte de plante, -1 rien. On mange une carcasse quand **`target == 1` (manger) et `meal == 6`**. Tenir la touche ne nourrit pas : il faut une prise.
 
 1. `HerdSim.nearest_flesh(within: m) -> Dictionary`, vide sinon. Celle à portée d'abord, puis la plus proche. `id`, `day`, `species`, `at`, `heading` (rad), `side` (flanc au sol, -1 gauche, 1 droit), `carcass_g`, `gap` (m jusqu'au bord du corps couché, négatif dessus), `in_reach` (on peut prendre d'ici), `age` (s), `lying_mm` (12 distances, tous les 30° depuis le cap, vers la gauche d'animal debout). Jamais une carcasse trop haut, trop bas, vidée ou sans place.
-2. `HerdSim.aim(id, day, place) -> Dictionary` : `why` à -1 et la place corrigée ; sinon `why` seul. Ne commence rien. La gueule descend là.
+2. `HerdSim.aim(id, day, place) -> Dictionary` : `why` à -1 et la place corrigée ; sinon `why` seul. Ne commence rien. La gueule descend là, **tournée comme `way`** : sur de la peau neuve, il a cédé vers le long de l'os, de 40° au plus, pour que la lanière tienne sur le corps. Dans un creux ouvert, il ne change pas.
+   **Une fois par gueule qui descend, pas à chaque image** (1 à 2 ms) : garder la réponse jusqu'à `grip`. Et toujours depuis la place visée ; redonner à `aim` la place qu'il a rendue la ferait tourner encore. `any_place` coûte autant.
    Raté : `HerdSim.any_place(id, day)`, même réponse.
    `HerdSim.can_grip() -> bool` : il a fini de mordre, de mâcher et d'avaler. À attendre avant de faire descendre la gueule : **juste après la morsure qui tue, elle est encore occupée**, et une prise serait refusée (`why` 7).
-3. `HerdSim.grip(id, day, place) -> int`, **quand les dents touchent** : le numéro de la prise (celui de la prise en cours si l'on tient déjà). 0 : rien n'est parti, et aucune fin ne viendra.
-4. `HerdSim.grips() -> Array`, tous les mangeurs : `eater`, `grip_no`, `id`, `day`, la place, `tug` (à partir de 0) sur `tugs` (1 à 4), `pull_pm` (0 à 1000), `layer` (0 peau, 1 chair, 2 os) et `thick`, fixés au départ, `eater_g`, `species`, `at`, `carcass_g`.
+3. `HerdSim.grip(id, day, place) -> int`, **quand les dents touchent** : le numéro de la prise (celui de la prise en cours si l'on tient déjà). Lui donner la place d'`aim` telle quelle : il ne la tourne plus. 0 : rien n'est parti, et aucune fin ne viendra.
+4. `HerdSim.grips() -> Array`, tous les mangeurs : `eater`, `grip_no`, `id`, `day`, la place, `tug` (à partir de 0) sur `tugs` (1 à 4), `pull_pm` (0 à 1000), `layer` (0 peau, 1 chair, 2 os) et `thick`, `eater_g`, `species`, `at`, `carcass_g`.
+   **La peau à étirer** : `wide_mm`, `long_mm` et `mouth` (même code que dans `carcasses().bites`), l'empreinte que pose la gueule, centrée sur `at_mm` et tournée comme `way`. Déjà bornée par l'os, jamais la mâchoire brute ; c'est celle de la bouchée neuve ou de la marque qui restera. Dans un creux ouvert, l'empreinte de cette gueule, pas le creux. Tout cela est fixé au départ, sauf `tug` et `pull_pm`.
 5. `HerdSim.ends() -> Array`, vidée à la lecture, chaque prise une seule fois : les clés de `grips` sans `pull_pm`, et
-   - **`refused`** : elle n'a jamais commencé (`tugs` 0). Ne rien jouer, ne rien montrer ;
+   - **`refused`** : elle n'a jamais commencé (`tugs`, `wide_mm` et `long_mm` à 0). Ne rien jouer, ne rien montrer ;
    - `gave` : vrai cédé, faux lâché ;
    - `rank` : la bouchée dans `carcasses().bites`, ou la marque de dents ; -1 aucune ;
    - `torn_mm` : la lanière, 0 pour une bouche en trou. Le son et le lambeau la lisent ici ;
@@ -93,5 +95,8 @@ Cette preuve existe : `godot --headless --path godot --script res://world/open_c
 - Un seul joueur mange : `Feast` ne garde que le sien (spec 038, parties entre amis).
 - Une seconde prise au même endroit tombe presque toujours sur de la peau neuve, à côté : 93 % des creux sont pleins dès la première (mesuré le 1/01/2027 sur 21 mangeurs et 6 carcasses).
 - Un saut, une soif plus pressante ou l'heure de se coucher font lâcher la carcasse.
+- La lanière d'une bouchée posée en travers peut être plus courte que ce que la peau porte, d'un huitième au plus : la table est lue quatre fois au plus, quand la prise cède, soit quelques millisecondes dans cette image.
+- Une bouchée posée de biais sur un os fin peut s'élargir en cédant : sa largeur dépasse alors un peu celle que `grips` a dite.
+- Un creux commencé par une petite gueule ne s'allonge plus sous une grande : il descend et s'élargit.
 - Pendant la prise, la hauteur entre la gueule et la carcasse n'est plus vérifiée.
-- **Pas essayé** : le coût d'une image près d'une carcasse ; une vraie corniche du monde.
+- **Pas essayé** : la tête qui cède et l'empreinte de la prise, à l'écran ; le coût d'une image près d'une carcasse ; une vraie corniche du monde.
