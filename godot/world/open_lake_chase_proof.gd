@@ -26,6 +26,8 @@ const NIGHT := 23.0
 const PATIENCE := 200.0
 ## Le temps laissé à la chasseuse pour partir, puis pour mordre ; et au joueur pour rejoindre l'eau.
 const STARTS := 40.0
+## La nuit, une chasseuse ne voit qu'à 17,5 m, et n'entend qu'à 4 m un joueur immobile.
+const APART := 12.0
 const BITES := 25.0
 const REACHES := 15.0
 ## Ce que l'on regarde une fois à l'eau, puis une fois ressorti (s).
@@ -161,8 +163,10 @@ func _is_hunted(bank: WaterBanks.Bank) -> bool:
 	return _check("a hunter starts", _chaser >= 0)
 
 
+## Le carré peut déjà porter un groupe éveillé : ses corps, d'une autre espèce, sont rendus d'abord.
 func _call_up(bank: WaterBanks.Bank) -> void:
-	var at := Vector2i((bank.dry + bank.inland * 18.0) * 1000.0)
+	_world._herds.clear()
+	var at := Vector2i((bank.dry + bank.inland * APART) * 1000.0)
 	_check("the group is called up", _world._herds._sim.call("summon", _species, at, 1))
 	_world._herds.at_once = 60.0
 
