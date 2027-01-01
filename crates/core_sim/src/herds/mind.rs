@@ -67,6 +67,9 @@ mod tuning {
     pub const HELP: f32 = 15.0;
     /// Devant un joueur à l'abri, une menace dure tant, puis le groupe rentre chez lui.
     pub const SIEGE: f32 = 12.0;
+    /// L'eau ne met le joueur à l'abri de qui court déjà après lui qu'après tant de secondes de suite : un
+    /// trou ou une vague n'arrête rien.
+    pub const DIP: f32 = 0.5;
     /// Jeu laissé entre deux corps qui se touchent.
     pub const TOUCH: f32 = 0.3;
     /// Un cap où l'on n'avance pas s'évite, à tant de radians près, le temps de faire tant de
@@ -293,6 +296,8 @@ struct Mind {
     /// Le joueur est là où elle ne peut pas le charger, et le temps passé à l'y menacer.
     refuge: bool,
     besieged: f32,
+    /// Depuis combien de secondes de suite il est dans une eau où elle ne vient pas.
+    dipped: f32,
 }
 
 pub struct Herd {
@@ -425,6 +430,7 @@ impl Mind {
             above: false,
             refuge: false,
             besieged: 0.0,
+            dipped: 0.0,
             rng,
         }
     }
@@ -462,6 +468,12 @@ impl Mind {
         self.struck > 0.0 && self.struck_by == id
     }
 
+    /// L'eau le met-elle à l'abri d'elle ? Lancée après lui, pas avant [`DIP`].
+    fn is_held_by_water(&self, kind: &Kind, id: u32, player: &Player) -> bool {
+        let runs = self.pressing > 0.0 && self.foe_id == id;
+        kind.is_out_of_reach(player) && !(runs && self.dipped < DIP)
+    }
+
     /// Ce qu'elle ferait face à ce joueur, seul.
     fn meet(
         &self,
@@ -486,7 +498,7 @@ impl Mind {
                 heard: distance_mm <= player.noise_mm,
                 wounded: player.wounded,
                 sheltered: player.sheltered,
-                in_water: kind.is_out_of_reach(player),
+                in_water: self.is_held_by_water(kind, id, player),
                 night: player.night,
                 crouching: player.crouched(),
                 chasing: self.pressing > 0.0 && self.foe_id == id,
@@ -996,7 +1008,11 @@ impl Herd {
             mind.rest = (mind.rest - delta).max(0.0);
             mind.struck = (mind.struck - delta).max(0.0);
             let mut nearest = f32::MAX;
+            let mut dipped = 0.0;
             for (id, at, player, _) in &seen {
+                if *id == mind.foe_id && kind.is_out_of_reach(player) {
+                    dipped = mind.dipped + delta;
+                }
                 if player.struck == Some(mind.id) {
                     mind.provoke(*id, kind.gap);
                 }
@@ -1008,6 +1024,7 @@ impl Herd {
                     self.noise = player.noise_mm as f32 / 1_000.0;
                 }
             }
+            mind.dipped = dipped;
             mind.hurt = hunt.is_wounded(mind.id, self.species);
             mind.cowed = mind.hurt && kind.gap <= 0;
             if mind.hurt && kind.gap <= 0 {
@@ -1049,7 +1066,7 @@ impl Herd {
             mind.zeal = zeal;
             mind.foe_radius = player.radius_mm as f32 / 1_000.0;
             // Les mêmes refuges que `react`. En sortir redonne droit à une annonce entière.
-            let refuge = player.sheltered || kind.is_out_of_reach(player);
+            let refuge = player.sheltered || mind.is_held_by_water(kind, id, player);
             if mind.refuge && !refuge {
                 mind.warned = 0.0;
             }
@@ -1786,7 +1803,7 @@ fn press<T: Terrain>(m: &mut Mind, kind: &Kind, allowed: &[u32], on: &mut Turn<T
         Posture::Charge
     };
     let near = m.far < on.build.radius + m.foe_radius + TOUCH;
-    if near && !m.above {
+    if near && !m.above && m.dipped <= 0.0 {
         // Le coup porte, même si elle n'avait pas à courir.
         m.stand(posture);
         m.course = heading_of(to);
@@ -1803,7 +1820,7 @@ fn press<T: Terrain>(m: &mut Mind, kind: &Kind, allowed: &[u32], on: &mut Turn<T
         return;
     }
     if near {
-        // Juste au-dessous de lui : elle l'attend.
+        // Juste au-dessous de lui, ou devant l'eau où il vient d'entrer : elle l'attend.
         m.stand(posture);
         m.course = heading_of(to);
         m.gaze = Gaze::Player(m.foe);

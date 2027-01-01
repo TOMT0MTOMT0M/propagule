@@ -1028,7 +1028,8 @@ fn a_hunt_that_started_is_always_followed_by_its_rest() {
         }
         assert_eq!(s.beasts[0].posture, Posture::Hunt);
         stop(&mut s);
-        s.play(0.5);
+        // L'eau n'arrête une chasse qu'au bout d'une demi-seconde.
+        s.play(0.6);
         (s.player.in_water, s.player.sheltered) = (false, false);
         for _ in 0..28 {
             s.stand_off(0, 39.0);

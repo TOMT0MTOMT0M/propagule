@@ -696,6 +696,43 @@ fn a_short_legged_one_gives_up_where_she_would_lose_her_footing() {
     }
 }
 
+/// Lancée, une chasseuse ne renonce qu'après une demi-seconde d'eau de suite : ni une image, ni dix vagues
+/// n'arrêtent sa chasse. Dans l'eau, son coup ne part pas.
+#[test]
+fn a_single_wave_stops_no_hunt() {
+    // Images dans l'eau, puis au sec ; combien de fois ; chasse-t-elle encore ?
+    for (wet, dry, times, goes_on) in [(1, 1, 1, true), (12, 1, 4, true), (18, 0, 1, false)] {
+        let mut s = scene(Temperament::Hunting, 1, 1, meadow, [30.0, 0.0]);
+        while s.count(Posture::Hunt) == 0 {
+            s.tick();
+            assert!(s.time < 4.0, "elle ne part pas");
+        }
+        for _ in 0..times {
+            for (frames, in_water) in [(wet, true), (dry, false)] {
+                s.player.in_water = in_water;
+                for _ in 0..frames {
+                    // Il reste hors de portée.
+                    let at = s.bodies.values().next().expect("elle vit").at;
+                    s.player.at.x = at.x + 15_000;
+                    s.tick();
+                }
+            }
+        }
+        assert_eq!(s.count(Posture::Hunt) > 0, goes_on, "{wet} {dry} {times}");
+    }
+    let mut s = scene(Temperament::Hunting, 1, 1, meadow, [12.0, 0.0]);
+    while s.nearest() > 2.5 {
+        s.tick();
+        assert!(s.time < 8.0, "elle ne vient pas");
+    }
+    s.player.in_water = true;
+    for _ in 0..30 {
+        s.tick();
+        assert!(!s.beasts[0].strikes, "un coup dans l'eau");
+    }
+    assert_eq!(s.count(Posture::Hunt), 0);
+}
+
 #[test]
 fn an_even_territorial_one_charges_once_and_a_sociable_one_comes_to_see() {
     let mut s = scene(Temperament::Territorial, 0, 1, meadow, [5.0, 0.0]);
@@ -847,6 +884,10 @@ fn a_siege_ends_and_never_pays_for_the_next_charge() {
         };
         hide(&mut s, true);
         assert!(s.nearest() < 15.0, "{what} : elle l'a suivi");
+        if water {
+            // Lancée, elle lui laisse une demi-seconde d'eau.
+            s.play(0.6, None, STILL);
+        }
         let (mut threat, mut longest) = (0.0_f32, 0.0_f32);
         for _ in 0..(if patient { 60.0 / DT } else { 6.0 / DT }) as u32 {
             s.play(DT * 1.5, None, STILL);
