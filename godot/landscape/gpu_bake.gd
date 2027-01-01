@@ -31,7 +31,7 @@ func device_mark() -> String:
 
 
 func dispose() -> void:
-	if _rd == null:
+	if not is_instance_valid(_rd):
 		return
 	for index in range(_owned.size() - 1, -1, -1):
 		if _owned[index].is_valid():
@@ -112,7 +112,7 @@ func texture_arrays(first_kind: int, count: int, res: int, prefix: String, scans
 		images = _bake_images(first_kind, count, res, prefix, scans)
 		_forget("_%d_%d_%d.bin" % [first_kind, count, res])
 		var file := FileAccess.open(name, FileAccess.WRITE)
-		if file != null:
+		if is_instance_valid(file):
 			for image in images:
 				file.store_buffer(image.get_data())
 	var out: Array[Texture2DArray] = [Texture2DArray.new(), Texture2DArray.new()]
@@ -208,7 +208,7 @@ func clouds(res: int, sun: Vector3, soft := false) -> ImageTexture:
 func _load_images(path: String, count: int, res: int) -> Array[Image]:
 	var images: Array[Image] = []
 	var file := FileAccess.open(path, FileAccess.READ)
-	if file == null:
+	if not is_instance_valid(file):
 		return images
 	var size := Image.create_empty(res, res, true, Image.FORMAT_RGBA8).get_data().size()
 	if file.get_length() != size * count:

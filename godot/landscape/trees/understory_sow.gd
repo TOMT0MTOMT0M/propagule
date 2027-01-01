@@ -1,6 +1,7 @@
 extends RefCounted
 ## Decides what grows and lies on one block of the forest floor (spec 027). Runs on a worker thread:
-## reads its tables and what `Block` was given, writes only in that block. Everything comes from the
+## reads its tables and what `Block` was given, writes only in that block; what comes out of a table gets
+## its type before any sum or test (docs/technique/gdscript-et-fils.md). Everything comes from the
 ## trees, the heights, the soils and draws tied to a cell of the world (grids of 1.5, 3 and 12 m,
 ## all repeating every 1,536 m): never from the order of the blocks. `open_understory.gd` calls it.
 ##
@@ -358,8 +359,11 @@ func _sow_timber(block: Block, s: Shelter) -> void:
 		var z := (n / CELLS + _draw(cell, 2)) * CELL
 		var wood := _wood_at(s, x, z)
 		var rates: Array = PER_HA[int(wood.y)]
+		var trunks: float = rates[0]
+		var stumps: float = rates[1]
+		var plates: float = rates[2]
 		var draw := _draw(cell, 3) / maxf(share * wood.x, 1e-6)
-		if draw > rates[0] + rates[1] + rates[2] or _barren(block, x, z) > BARREN:
+		if draw > trunks + stumps + plates or _barren(block, x, z) > BARREN:
 			continue
 		var row := _neighbour(s, x, z)
 		if row < 0:
@@ -371,12 +375,12 @@ func _sow_timber(block: Block, s: Shelter) -> void:
 		if int(wood.y) == DRY:
 			worn = lerpf(0.75, 1.1, worn)
 		var look := Color(_bark[row], damp, lerpf(0.05, 0.95, worn), _draw(cell, 6))
-		if draw < rates[1]:
+		if draw < stumps:
 			var title := &"stump_a" if _draw(cell, 7) < 0.55 else &"stump_b"
 			_add_stump(
 				block, s, title, x, z, _draw(cell, 8), lerpf(0.8, 1.35, _draw(cell, 9)), look
 			)
-		elif draw < rates[1] + rates[2]:
+		elif draw < stumps + plates:
 			look.b *= 0.4
 			_add_lying(block, s, &"plate", cell, x, z, lerpf(0.85, 1.15, _draw(cell, 9)), look, 2)
 		else:
@@ -398,10 +402,11 @@ func _add_stump(
 	var slope := _slope(block, x, z)
 	if slope.length() > STEEP or s.room(x, z) < 0.5 * size:
 		return
+	var room: Vector2 = sizes[title]
 	var place := Transform3D(Basis(Vector3.UP, turn * TAU).scaled(Vector3.ONE * size), Vector3.ZERO)
 	place.origin = Vector3(x, _height(block, x, z) - 0.03 - slope.length() * 0.18 * size, z)
 	_add(block, title, place, look)
-	block.big.append(Vector3(x, z, sizes[title].y * size))
+	block.big.append(Vector3(x, z, room.y * size))
 	_stand(s, Vector4(x, z, 0.4 * size, -1))
 	block.counts[1] += 1
 
@@ -419,8 +424,9 @@ func _add_lying(
 	look: Color,
 	count: int
 ) -> void:
-	var half: float = sizes[title].x * size
-	var thick: float = sizes[title].y * size
+	var room: Vector2 = sizes[title]
+	var half := room.x * size
+	var thick := room.y * size
 	var slope := _slope(block, x, z)
 	if slope.length() > STEEP:
 		return
@@ -484,7 +490,8 @@ func _sow_branches(block: Block, s: Shelter) -> void:
 		var wood := _wood_at(s, x, z)
 		var family := int(wood.y)
 		var draw := _draw(cell, 33)
-		var chance: float = PER_HA[family][3] * CELL * CELL / 1.0e4 * LOST * wood.x
+		var rate: float = PER_HA[family][3]
+		var chance := rate * CELL * CELL / 1.0e4 * LOST * wood.x
 		var twigs := 0.0
 		if family == COLD:
 			twigs = 0.40 * wood.x * smoothstep(0.42, 0.62, _noise(block, x, z, 8.0, 34))
@@ -532,7 +539,8 @@ func _sow_young(block: Block, s: Shelter) -> void:
 		var light := smoothstep(0.92, 0.45, s.read(s.cover, x, z))
 		var patch := _noise(block, x, z, 12.0, 54) * 0.7 + _noise(block, x, z, 4.0, 55) * 0.3
 		var edge: Vector2 = YOUNG_PATCH[family]
-		var chance: float = [0.20, 0.24, 0.09][family] * wood.x * light
+		var most: float = [0.20, 0.24, 0.09][family]
+		var chance := most * wood.x * light
 		chance *= smoothstep(edge.x, edge.y, patch) * _path(block, x, z)
 		if draw > chance or _barren(block, x, z) > BARREN or s.room(x, z) < 0.5:
 			continue

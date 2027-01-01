@@ -49,6 +49,13 @@ LEGER_COEURS=FFFF python scripts/leger-lance.py 150 <journal> <godot> --headless
 
 Après `leger_token_take`, et en remettant `LEGER_COEURS=FFFF` **après** la prise. Une minute environ par lancement. Avant correction, 2 sur 3 cassent : il en faut **six réussis de suite** (moins d'une chance sur cent de se tromper, si ce taux est juste). Sur deux cœurs, la panne ne sort presque jamais : ne prouve rien. Un cas de plus : une ligne dans `FILES`, une branche dans `_calls`.
 
+Un seul cas fait preuve : `arbres`. Le cas `sous-bois` (jeunes arbres, troncs couchés) est écrit, mais la panne n'en est pas encore sortie sur l'ancien code : l'essai s'est arrêté au délai. Il ne prouve donc rien pour l'instant. `--source=<dossier godot>` lit les scripts d'une version d'avant, pour vérifier qu'un cas sait casser. Essayés et retirés, sans panne sur l'ancien code : l'ombre du feuillage et les grands morceaux de bois ; les semis, arrêtés au délai. Là, c'est le contrôle automatique qui fait foi. Machine chargée : compter les tours (1 500 au total, par passages de 120), pas les lancements.
+
+## Corrigé dans le décor
+
+- 01/01/2027, premier morceau : tout `landscape/trees/` (arbres, ombre du feuillage, sous-bois, semis), `shapes`, `bake_cache`, `gpu_bake`. Maillages et semis identiques à l'octet, 512 empreintes avant et après.
+- À faire, second morceau : `obstacles`, `cover`, `footprints`, `world/open_ground` (hauteur du sol, lue par les fils).
+
 ## Quand un jeu se ferme net
 
 Les lanceurs communs (`headless-check`, `world-check`, `tour`, `vue`, `vue-monde`, `leger-lance.py`, `perf-open`) laissent Windows écrire son rapport et ajoutent une ligne à `out/studio/arrets.log`. `python scripts/lit-rapport.py` lit le dernier et reconnaît ce défaut-ci.

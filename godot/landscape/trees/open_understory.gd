@@ -218,20 +218,20 @@ func grow_shapes() -> void:
 				return Forms.sapling(id, size, rank, made)
 			work.append([StringName("%s_%d" % [id, size]), SAPLINGS, make, 551 + size])
 	var ranks := func(entry: Array) -> int:
-		return (
-			2
-			if entry[1] == PLANTS and entry[0] != &"litter" or Forms.SAPLINGS.has(_kind(entry[0]))
-			else 1
-		)
+		var title: StringName = entry[0]
+		var layer: int = entry[1]
+		var leafy := layer == PLANTS and title != &"litter"
+		return 2 if leafy or Forms.SAPLINGS.has(_kind(title)) else 1
 	var done: Array = []
 	done.resize(work.size())
 	var shape := func(n: int) -> void:
 		var entry: Array = work[n]
-		var made: int = entry[3] + 1009 * _seed
+		var number: int = entry[3]
+		var made := number + 1009 * _seed
 		var out: Array[Mesh] = []
-		for rank: int in ranks.call(entry):
-			var two: bool = ranks.call(entry) == 2
-			out.append(entry[2].call(made, rank) if two else entry[2].call(made))
+		var count: int = ranks.call(entry)
+		for rank in count:
+			out.append(entry[2].call(made, rank) if count == 2 else entry[2].call(made))
 		done[n] = out
 	var group := WorkerThreadPool.add_group_task(shape, work.size())
 	while not WorkerThreadPool.is_group_task_completed(group):
@@ -680,7 +680,7 @@ func _cut(block: Sower.Block, title: StringName, rank: int, known: Dictionary) -
 		var spot := Vector2i((flat / side).floor()).clamp(Vector2i.ZERO, last)
 		var key := [band, spot]
 		var square: Square = known.get(key)
-		if square == null:
+		if not known.has(key):
 			square = Square.new()
 			square.block = block.index
 			square.band = band
@@ -689,7 +689,7 @@ func _cut(block: Sower.Block, title: StringName, rank: int, known: Dictionary) -
 			square.feet = Rect2(flat, Vector2.ZERO)
 			known[key] = square
 		var lot: Lot = lots.get(spot)
-		if lot == null:
+		if not lots.has(spot):
 			lot = Lot.new()
 			lot.form = form
 			lot.rank = rank

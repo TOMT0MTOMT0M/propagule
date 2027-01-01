@@ -473,14 +473,17 @@ static func keep_main(b: Builder) -> void:
 			root[y] = x
 	var count := {}
 	var best := -1
+	var most := 0
 	for i in root.size():
 		var x := i
 		while root[x] != x:
 			x = root[x]
 		root[i] = x
-		count[x] = count.get(x, 0) + 1
-		if best < 0 or count[x] > count[best]:
+		var held: int = count.get(x, 0)
+		count[x] = held + 1
+		if held + 1 > most:
 			best = x
+			most = held + 1
 	var keep := PackedInt32Array()
 	for t in range(0, b.indices.size(), 3):
 		if root[b.indices[t]] == best:
