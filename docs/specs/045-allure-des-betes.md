@@ -58,7 +58,7 @@ Lecture : la hauteur imposée par le niveau (`Stature::height`) raccourcit ou é
 15. **Le dragon vient en dernier**, comme bâti : quatre membres, l'aile est la patte avant, avant massif, 250 kg au plus en vol ([fiche](../references/grands-voiliers-et-dragons.md)). Il entre fermé au tirage (décision 209).
 
 **E. La tête**
-16. **Toute tête de vertébré est construite** : arcade, pommette, angle de mâchoire derrière l'œil, chanfrein d'une seule courbe, nuque, oreille derrière l'articulation de la mâchoire. L'œil suit la masse (14,7·M^0,16 mm).
+16. **Toute tête de vertébré est construite** : arcade, pommette, angle de mâchoire derrière l'œil, chanfrein d'une seule courbe, nuque, oreille derrière l'articulation de la mâchoire. L'œil suit la masse (14,7·M^0,16 mm). L'arcade surplombe le fond de l'orbite d'au moins **0,6 rayon d'œil** chez un rapace ou un chasseur à dents, **0,45** chez les autres mammifères, **0,35** sur un bec qui n'est pas celui d'un rapace. Ces trois minimums sont des choix d'image, pas des mesures publiées ; une tête qui passe dessous se corrige dans sa forme.
 17. **La famille de tête vient du régime et du bâti**, jamais du seul pied : un chasseur n'a plus une tête d'antilope.
 18. **Oreilles chez les plans de mammifères**, 0,25 à 0,35 de la tête, nulles chez un fouisseur. Cornes chez les seuls plans qui en portent. L'avant s'écrit dans la recette (ADR à faire).
 

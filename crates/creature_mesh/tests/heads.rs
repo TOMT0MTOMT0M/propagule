@@ -516,6 +516,8 @@ const DEEPEST: f32 = 0.08;
 struct Bust {
     told: String,
     kind: HeadKind,
+    /// La tête d'un chasseur.
+    hooked: bool,
     head: Head,
     marks: Marks,
     base: Vec3,
@@ -578,6 +580,7 @@ impl Bust {
         Some(Self {
             told: format!("{told} type {}", worn.mould % worn.types()),
             kind: worn.kind,
+            hooked: worn.hooked,
             marks: head.marks(),
             head,
             base,
@@ -708,6 +711,19 @@ impl Bust {
         wrong
     }
 
+    /// De combien l'arcade surplombe au moins le fond de l'orbite, en rayons de l'œil. Des choix d'image, pas des
+    /// mesures publiées (spec 045, règle 16).
+    fn least_brow(&self) -> f32 {
+        match (self.kind, self.hooked) {
+            // Un rapace, un chasseur à dents : le regard sort de sous l'arcade.
+            (HeadKind::Beak | HeadKind::Short | HeadKind::Long, true) => 0.6,
+            // Une oie, un héron, une autruche : le sourcil est presque plat.
+            (HeadKind::Beak, false) => 0.35,
+            // Un brouteur, un omnivore, une petite proie : l'œil affleure, l'arcade reste lisible.
+            _ => 0.45,
+        }
+    }
+
     /// Les défauts de ce crâne : un par repère qui manque.
     fn flaws(&self) -> Vec<String> {
         let mut flaws = Vec::new();
@@ -728,7 +744,7 @@ impl Bust {
             // Au-dessus d'un crâne étroit, le rayon part déjà de l'air.
             .filter(|out| *out < 1.0)
             .fold(f32::MIN, f32::max);
-        want("brow", (roof - self.skin(from, way)) / r, 0.6);
+        want("brow", (roof - self.skin(from, way)) / r, self.least_brow());
         // 2. La pommette sort plus que la tempe, au-dessus d'elle.
         let [ahead, high, _] = self.place(self.marks.cheekbone);
         let wide = |high: f32| self.skin(self.at(ahead, high), self.side);
