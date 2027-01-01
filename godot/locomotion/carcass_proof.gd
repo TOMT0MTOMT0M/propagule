@@ -7,7 +7,7 @@ extends SceneTree
 ## `--only=0,3` : ces corps seulement.
 ##
 ## Chaque corps marche, meurt, tombe, se couche ; un jumeau retrouvé mort doit avoir la même
-## pose ; un recentrage du monde ne le déplace pas ; réemployé, il revit et marche.
+## pose ; mordu et tiré, il bouge et revient ; un recentrage du monde ne le déplace pas ; réemployé, il revit et marche.
 ## Rend `CARCASS: PASS`.
 
 const FRAME := 1.0 / 60.0
@@ -21,6 +21,8 @@ const FALLEN := 3.0
 ## Le jumeau retrouvé mort, au pire (m) ; un os sous le sol, au pire, en part de la hanche.
 const ALIKE := 0.002
 const SUNK := 0.25
+## Ce qu'une gueule de 9 cm fait bouger un os, au pire (m).
+const WHIP := 0.12
 
 var _creature: GDScript = load("res://locomotion/creature.gd")
 var _looks: GDScript = load("res://creature/scripts/skin_presets.gd")
@@ -124,6 +126,7 @@ func _one(number: int) -> void:
 		apart = maxf(apart, body.rig.shown[i].origin.distance_to(twin.rig.shown[i].origin))
 	_check("%s: the found one lies %.4f m apart" % [name, apart], apart < ALIKE)
 	twin.queue_free()
+	_bitten(body, name)
 	if not _shots.is_empty():
 		await _shoot(body, number, rest)
 	# L'origine du monde bouge : la carcasse suit d'un bloc.
@@ -143,6 +146,45 @@ func _one(number: int) -> void:
 	body.queue_free()
 	await process_frame
 	_done += 1
+
+
+## Une gueule mord ce corps, tire, lâche (spec 054) : la place va et vient, le corps bouge et revient au bit.
+func _bitten(body: Node3D, name: String) -> void:
+	var dead: RefCounted = body.carcass()
+	var space: PhysicsDirectSpaceState3D = root.get_world_3d().direct_space_state
+	var laid: Array[Transform3D] = body.rig.shown.duplicate()
+	var middle: Vector3 = laid[body.plan.trunk[0]].origin
+	var frame: Dictionary = body.lying_frame()
+	var beside := Vector3(0, frame["tall"] + 0.3, 0.2)
+	var place: Dictionary = dead.place_under(middle + beside, Vector3(0.3, -1, 0), Vector3(1, 0, 0), space)
+	_check("%s: a place under the jaws" % name, place.has("at_mm") and place["bone"] < body.plan.bones.size())
+	if not place.has("at_mm"):
+		return
+	var shown: Dictionary = dead.place_shown(place)
+	var off: float = shown["point"].distance_to(place["point"])
+	_check("%s: the place comes back %.3f m off" % [name, off], off < 0.02)
+	_check("%s: the head lies flat on the skin" % name, absf(shown["ahead"].dot(shown["normal"])) < 0.2)
+	var bite := place.merged({"wide_mm": 90, "long_mm": 70, "tear_mm": 40, "deep_mm": 30, "mouth": 4, "layer": 1})
+	var bites: Array[Dictionary] = [bite]
+	var holes: Array[Dictionary] = dead.hollows(bites)
+	_check("%s: one hollow for one bite" % name, holes.size() == 1 and is_equal_approx(holes[0]["wide"], 0.045))
+	_check("%s: one turn for one hollow" % name, dead.turns(body._skeleton.global_transform).size() == holes.size())
+	_check("%s: nothing pulls yet" % name, not dead.is_tugged())
+	_check("%s: the grip holds" % name, dead.grip(7, place, place["normal"], 60.0, 0.09))
+	dead.pull(7, 1000)
+	_live(body, 1.0, 0.0)
+	var strain: Dictionary = dead.strain(7, body._skeleton.global_transform)
+	_check("%s: the skin comes to the jaws" % name, strain.has("turn") and strain["by"].length() > 0.001)
+	var most := 0.0
+	for i in laid.size():
+		most = maxf(most, laid[i].origin.distance_to(body.rig.shown[i].origin))
+	_check("%s: no limb whips, %.2f m" % [name, most], most < WHIP)
+	dead.let_go(7)
+	_live(body, 6.0, 0.0)
+	_check("%s: still again" % name, not dead.is_tugged() and body.rig.shown == laid)
+	print("CARCASS: %s bitten on bone %d, %.0f mm off, skin up %.0f mm, bones %.0f mm" % [
+		name, place["bone"], off * 1000, strain.get("by", Vector3.ZERO).length() * 1000, most * 1000
+	])
 
 
 func _light() -> void:

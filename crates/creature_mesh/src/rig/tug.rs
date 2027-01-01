@@ -205,6 +205,9 @@ impl Carcass {
                 is.origin + is.basis * (was.basis.transpose() * (pull.hold.at - was.origin));
             pull.stretch = pull.hold.at + pull.off - pull.posed;
         }
+        if !self.folds.is_empty() {
+            self.folds = self.dead_folds(1.0);
+        }
         &self.pose
     }
 
@@ -214,7 +217,9 @@ impl Carcass {
         for pull in &tug.0 {
             for (&i, share) in pull.chain.iter().zip(SHARES) {
                 let lever = pull.hold.at - self.laid.pose[i].origin;
-                let square = lever.length_squared().max(1e-6);
+                // Mordu près de son articulation, un os ne fouette pas : au plus la course, à son bout.
+                let long = self.plan.bones[i].length as f32;
+                let square = lever.length_squared().max(long * long).max(1e-6);
                 turns[i] += lever.cross(pull.off * share) / square;
             }
         }

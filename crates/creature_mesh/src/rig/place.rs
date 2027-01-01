@@ -6,6 +6,7 @@ use super::{BodyPlan, Frame};
 use crate::{CreatureMesh, SkinWeights};
 use fast_surface_nets::glam::{Mat3, Vec3};
 use std::f32::consts::{FRAC_1_SQRT_2, TAU};
+use std::ops::Range;
 
 /// Bornes de `along_pm` et de `at_mm`.
 pub(super) const MOST_ALONG: f32 = 8_000.0;
@@ -116,22 +117,42 @@ pub struct Hide {
 impl Hide {
     pub fn of(mesh: &CreatureMesh) -> Self {
         let lift = Vec3::Y * mesh.skeleton.ground_lift();
-        let points: Vec<Vec3> = mesh.positions.iter().map(|p| *p + lift).collect();
-        let faces = mesh.indices.as_chunks::<3>().0.iter().filter_map(|t| {
-            let corners = *t;
+        Self::worn(
+            mesh.positions.iter().map(|p| *p + lift).collect(),
+            mesh.normals.clone(),
+            mesh.weights.clone(),
+            mesh.indices.as_chunks::<3>().0.iter().copied(),
+            mesh.horn.clone(),
+        )
+    }
+
+    /// La même, d'un corps déjà dessiné : ses points ont les pieds sur `y = 0`. Un triangle de corne (`horn`),
+    /// sans étendue ou qui sort de la liste des points n'en est pas.
+    pub fn worn(
+        points: Vec<Vec3>,
+        normals: Vec<Vec3>,
+        weights: Vec<SkinWeights>,
+        triangles: impl Iterator<Item = [u32; 3]>,
+        horn: Range<usize>,
+    ) -> Self {
+        let known = points.len().min(normals.len()).min(weights.len());
+        let faces = triangles.filter_map(|corners| {
+            let skin = |i: &u32| (*i as usize) < known && !horn.contains(&(*i as usize));
+            if !corners.iter().all(skin) {
+                return None;
+            }
             let [a, b, c] = corners.map(|i| points[i as usize]);
-            let horny = corners.iter().any(|i| mesh.horn.contains(&(*i as usize)));
             let flat = (b - a).cross(c - a).length_squared() < 1e-16;
-            (!horny && !flat).then(|| Face {
+            (!flat).then(|| Face {
                 corners,
-                bone: heaviest(&mesh.weights, corners, [1.0; 3]) as u32,
+                bone: heaviest(&weights, corners, [1.0; 3]) as u32,
             })
         });
         Self {
             faces: faces.collect(),
             points,
-            normals: mesh.normals.clone(),
-            weights: mesh.weights.clone(),
+            normals,
+            weights,
         }
     }
 

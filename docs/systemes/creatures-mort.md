@@ -49,6 +49,7 @@ cargo test --release -p creature_mesh --lib rig::fallen_tests -- --nocapture
 | `lying_frame()` | `front`, `back`, `girth`, `tall` en mètres, depuis `rest` ; vide sur un vivant |
 
 - Le pont ne lit que la peau (`feet_mesh` avant `web_from`) : la toile des ailes, cousue au dos, porterait le corps.
+| `carcass()` | le mort, pour qui le mord et le tire (« Mordre et tirer ») ; nul sur un vivant |
 - La graine est un entier de 64 bits ; au-dessus de 2^63 elle arrive négative de GDScript, le pont la reprend bit à bit.
 - Un mort ne saute, ne crie et ne mange plus. Une fois posé, il ne coûte plus que le choix de son niveau de détail.
 - Si le pont refuse le corps, il reste en vie.
@@ -59,6 +60,26 @@ cargo test --release -p creature_mesh --lib rig::fallen_tests -- --nocapture
 Preuve : `godot --headless --path godot --script res://locomotion/carcass_proof.gd`, verdict `CARCASS: PASS` ; avec `-- --shots=<dossier>` et une fenêtre, elle prend chaque corps sous trois angles ; `--only=0,3` choisit les corps. Les sept prennent deux minutes.
 
 ## Limites
+
+### Mordre et tirer
+
+Une carcasse couchée se mord et se tire (spec 054, morceau E3). Le pont est `BodyCarcass` ; `body.carcass()` rend l'objet de `carcass.gd`, nul sur un vivant. **Le jeu ne l'appelle pas encore** : ce sera le geste (E5). La règle est chez `HerdSim` ; rien ici ne compte la chair. Une place a les mêmes clés des deux côtés (`bone`, `along_pm`, `turn_pm`, `at_mm`, `way`).
+
+| Appel de `carcass.gd` | Quand, et ce qu'il rend |
+|---|---|
+| `place_under(at, ahead, up, space)` | au geste : la place de peau sous la gueule, à donner à `HerdSim.aim`, et `point`, `normal`. Jamais contre le sol. Balaie toute la peau : pas à chaque image |
+| `place_shown(place)` | après `aim` : `point`, `normal`, `ahead`. La gueule descend là, la tête suit `ahead` |
+| `grip(eater, place, toward, mass, wide)` | à la prise acceptée et à chaque reprise ; `toward` : vers où l'on tire, dans le monde |
+| `pull(eater, pull_pm)` | à chaque image de la prise |
+| `strain(eater, skeleton)` | à chaque image tant que `is_tugged()` : `at`, `on`, `by`, `across`, `turn` de `wounds.tug` ; vide quand la peau est revenue |
+| `let_go(eater)` | la chair cède, la gueule lâche, le mangeur meurt ou s'enfuit |
+| `hollows(bites)` puis `turns(skeleton)` | quand le compteur de la carcasse bouge : la liste pour `wounds.mark` et ses rotations pour `wounds.carry`. `turns` seul quand le corps bouge |
+
+- `advance` avance le ressort tant que `is_tugged()`, puis rend la pose couchée au bit près ; les voiles se reposent ensuite.
+- La peau n'est donnée au pont qu'à la première gueule : la plupart des morts ne sont jamais mordus.
+- Le ventre et les côtes : `BodyCarcass.ribbed(body)`, statique, rend les os du tronc qui portent des côtes, tels que la table de chair les compte. `wounds.gd` et `bone_view.gd` en gardent encore une copie.
+- Quatre gueules tirent ensemble, au plus ; la cinquième mange sans que le corps bouge.
+- Preuve : `carcass_proof.gd` mord, tire et lâche chacun des sept corps.
 
 - Un corps à hanches larges (bipède) garde la croupe haute et le ventre en l'air : l'affaissement de l'échine a été essayé et retiré, il enfonçait le tronc d'autres corps.
 - Les butées sont estimées : la plage des corps vivants n'a pas été mesurée.

@@ -921,6 +921,10 @@ impl CreatureBody {
         }
         let [snout, slit, length, slope] = skin.mouth;
         let [x, y, z, r] = skin.nostril;
+        let horn = match &mesh.horn {
+            horn if horn.is_empty() => mesh.positions.len(),
+            horn => horn.start,
+        };
         // Une tête modelée par la faune : sa bouche est dans le maillage.
         let face = self.recipe.as_ref().and_then(creature_mesh::face);
         let beaked = face.is_some_and(|f| f.kind == creature_mesh::HeadKind::Beak);
@@ -938,6 +942,8 @@ impl CreatureBody {
             "life" => &life,
             "muscle" => &muscle,
             "indices" => &indices,
+            // Le premier sommet de corne : la corne finit la liste (`BodyCarcass.wear`).
+            "horn" => horn as i64,
             "lods" => &lods,
             "head" => skin.head as i64,
             "eyes" => &eyes,
