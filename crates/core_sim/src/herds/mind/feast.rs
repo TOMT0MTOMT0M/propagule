@@ -633,9 +633,10 @@ impl Herd {
         self.homing = false;
     }
 
-    /// Sa carcasse est vidée, ou n'est plus là : il rentre.
+    /// Sa carcasse est vidée, ou n'est plus là : il rentre. Sur le retour, elle ne compte plus : revenir encore
+    /// sur ses pas remettrait ses essais à zéro, et la sortie ne finirait jamais.
     pub fn refresh(&mut self, hunt: &Hunt) {
-        if let Some(errand) = &mut self.errand {
+        if let Some(errand) = self.errand.as_mut().filter(|errand| errand.is_out()) {
             let old = errand.flesh.carcass;
             let same = |c: &Carcass| c.which() == old.which();
             if hunt.nearest_flesh(old.at, 0, same).is_none() {

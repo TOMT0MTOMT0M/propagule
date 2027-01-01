@@ -1371,25 +1371,54 @@ fn a_herd_that_flees_does_not_come_back() {
 }
 
 /// Un joueur bruyant reste sur le chemin du retour d'un groupe craintif : au troisième essai au plus, il y
-/// renonce. Pas d'allers et retours sans fin.
+/// renonce. Pas d'allers et retours sans fin, même si la carcasse est vide.
 #[test]
 fn a_shy_herd_gives_up_going_home_past_who_stays() {
-    let mut s = Stage::new(Fearful, 0, &THREE);
+    for emptied in [false, true] {
+        let mut s = Stage::new(Fearful, 0, &THREE);
+        s.kill_at(TABLE);
+        s.until(60.0, "à table", Stage::eats);
+        if emptied {
+            s.empty();
+        }
+        (s.players[0].at, s.players[0].noise_mm) = (place([30.0, 0.0]), 9_000);
+        let (mut flights, mut fled) = (0, false);
+        for _ in 0..(400.0 / DT) as u32 {
+            s.tick();
+            let flees = s.count(Posture::Flee) > 0;
+            flights += u32::from(flees && !fled);
+            fled = flees;
+            if !s.is_out() {
+                break;
+            }
+        }
+        let told = format!("vidée : {emptied}, {flights} fuites");
+        assert!(!s.is_out(), "{told}, toujours dehors");
+        assert!((1..=3).contains(&flights), "{told}");
+    }
+}
+
+/// Carcasse vidée, et le chemin du retour coupé (ici, des corps qui n'avancent pas) : après trois essais, la
+/// sortie d'un groupe plus fort finit là où il est, et la trêve avec elle.
+#[test]
+fn a_herd_cut_off_from_home_ends_its_truce() {
+    let mut s = Stage::new(Hunting, 1, &PAIR);
     s.kill_at(TABLE);
     s.until(60.0, "à table", Stage::eats);
-    (s.players[0].at, s.players[0].noise_mm) = (place([30.0, 0.0]), 9_000);
-    let (mut flights, mut fled) = (0, false);
-    for _ in 0..(400.0 / DT) as u32 {
-        s.tick();
-        let flees = s.count(Posture::Flee) > 0;
-        flights += u32::from(flees && !fled);
-        fled = flees;
+    s.empty();
+    s.play(1.0);
+    let stuck: Vec<(u32, Vec2)> = s.bodies.iter().map(|(id, b)| (*id, b.at)).collect();
+    for _ in 0..(500.0 / DT) as u32 {
         if !s.is_out() {
             break;
         }
+        s.tick();
+        for (id, at) in &stuck {
+            s.bodies.get_mut(id).expect("éveillée").at = *at;
+        }
     }
-    assert!(!s.is_out(), "toujours dehors après {flights} fuites");
-    assert!((1..=3).contains(&flights), "{flights} fuites");
+    assert!(!s.is_out(), "toujours en trêve");
+    assert!(s.nearest(STAGE) > 40.0, "rentrées : l'essai ne prouve rien");
 }
 
 /// Un joueur immobile en travers du chemin, à l'aller puis au retour : chacune le contourne.
