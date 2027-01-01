@@ -314,8 +314,7 @@ impl Stage {
     }
 
     fn tick(&mut self) {
-        let posed = self.bodies.iter().filter(|_| !self.unposed);
-        let mut all: Vec<Body> = posed.map(|(id, b)| b.body(*id)).collect();
+        let mut all: Vec<Body> = self.bodies.iter().map(|(id, b)| b.body(*id)).collect();
         for player in &self.players {
             all.push(Puppet::new(player.at, 0.0).body(player.id));
         }
@@ -333,7 +332,15 @@ impl Stage {
                 body.at = shifted(body.at, stride.by);
             }
         }
-        self.herds.see(&self.rule);
+        if self.unposed {
+            // Elles avancent, mais la règle ne voit que nous et la morte.
+            all.retain(|body| !self.bodies.contains_key(&body.id));
+            let mut shown = Bodies::default();
+            shown.part(self.dt, &all, &mut Flat);
+            self.herds.see(&shown);
+        } else {
+            self.herds.see(&self.rule);
+        }
         for (id, body) in &self.bodies {
             (self.herds).moved(*id, body.at, body.heading, body.speed);
         }
