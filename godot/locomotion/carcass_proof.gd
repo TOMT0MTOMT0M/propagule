@@ -7,7 +7,8 @@ extends SceneTree
 ## `--only=0,3` : ces corps seulement.
 ##
 ## Chaque corps marche, meurt, tombe, se couche ; un jumeau retrouvé mort doit avoir la même
-## pose ; mordu et tiré, il bouge et revient ; un recentrage du monde ne le déplace pas ; réemployé, il revit et marche.
+## pose ; mordu et tiré, il bouge et revient ; un recentrage du monde ne le déplace pas ; réemployé, il revit et marche,
+## sauf s'il est entamé.
 ## Rend `CARCASS: PASS`.
 
 const FRAME := 1.0 / 60.0
@@ -125,8 +126,10 @@ func _one(number: int) -> void:
 	for i: int in body.rig.shown.size():
 		apart = maxf(apart, body.rig.shown[i].origin.distance_to(twin.rig.shown[i].origin))
 	_check("%s: the found one lies %.4f m apart" % [name, apart], apart < ALIKE)
+	var bite := _bitten(body, name)
+	if not bite.is_empty():
+		_eaten(twin, bite, name)
 	twin.queue_free()
-	_bitten(body, name)
 	if not _shots.is_empty():
 		await _shoot(body, number, rest)
 	# L'origine du monde bouge : la carcasse suit d'un bloc.
@@ -138,9 +141,10 @@ func _one(number: int) -> void:
 	_check("%s: shifted by %s" % [name, moved], moved.distance_to(Vector3(STEP, 0, 0)) < 0.01)
 	var fed: Vector3 = meal - body.feeding_point(rest - Vector3(STEP, 0, 0))
 	_check("%s: meal shifted by %s" % [name, fed], fed.distance_to(Vector3(STEP, 0, 0)) < 0.01)
-	# Réemployé, il revit.
-	body.move_to(Vector2(8, 8), 0.0)
-	_check("%s: lives again" % name, not body.is_settled())
+	# Réemployé, il revit, même pincé si rien n'a cédé.
+	_check("%s: its skin opens" % name, body.open_wounds(5))
+	var back: bool = body.move_to(Vector2(8, 8), 0.0)
+	_check("%s: lives again" % name, back and not body.is_settled())
 	_live(body, 2.0, body.motor.walk_speed)
 	_check("%s: walks again" % name, body.motor.position.distance_to(Vector2(8, 8)) > 0.3)
 	body.queue_free()
@@ -149,7 +153,8 @@ func _one(number: int) -> void:
 
 
 ## Une gueule mord ce corps, tire, lâche (spec 054) : la place va et vient, le corps bouge et revient au bit.
-func _bitten(body: Node3D, name: String) -> void:
+## Rend la bouchée, vide s'il n'y a pas de place.
+func _bitten(body: Node3D, name: String) -> Dictionary:
 	var dead: RefCounted = body.carcass()
 	var space: PhysicsDirectSpaceState3D = root.get_world_3d().direct_space_state
 	var laid: Array[Transform3D] = body.rig.shown.duplicate()
@@ -159,7 +164,7 @@ func _bitten(body: Node3D, name: String) -> void:
 	var place: Dictionary = dead.place_under(middle + beside, Vector3(0.3, -1, 0), Vector3(1, 0, 0), space)
 	_check("%s: a place under the jaws" % name, place.has("at_mm") and place["bone"] < body.plan.bones.size())
 	if not place.has("at_mm"):
-		return
+		return {}
 	var shown: Dictionary = dead.place_shown(place)
 	var off: float = shown["point"].distance_to(place["point"])
 	_check("%s: the place comes back %.3f m off" % [name, off], off < 0.02)
@@ -185,6 +190,16 @@ func _bitten(body: Node3D, name: String) -> void:
 	print("CARCASS: %s bitten on bone %d, %.0f mm off, skin up %.0f mm, bones %.0f mm" % [
 		name, place["bone"], off * 1000, strain.get("by", Vector3.ZERO).length() * 1000, most * 1000
 	])
+	return bite
+
+
+## Une fois entamé, un corps ne resservira pas : ses plaies ne se referment pas.
+func _eaten(body: Node3D, bite: Dictionary, name: String) -> void:
+	var bites: Array[Dictionary] = [bite]
+	body.show_bites({"id": 5, "bites": bites, "left_pm": 980})
+	_check("%s: the wound is worn" % name, body.carcass().is_bitten())
+	var back: bool = body.move_to(Vector2(20, 20), 0.0)
+	_check("%s: a bitten body lives again" % name, not back and body.is_settled())
 
 
 func _light() -> void:

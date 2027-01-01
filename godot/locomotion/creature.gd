@@ -42,6 +42,8 @@ const FEED_SEEK := 0.04
 ## (à 0,18 une patte reste à côté), et à quelle vitesse il s'y met (1/s).
 const FEED_LEAN := 0.14
 const FEED_LEND := 12.0
+## Une tête qui ne vise pas prend ce qui est à sa hauteur, à tant près (hanches).
+const FEED_TALL := 0.15
 
 ## `--unseen=all` : un corps hors de l'écran est calculé comme s'il y était (pour comparer).
 static var skip_unseen := true
@@ -412,6 +414,8 @@ func veil_crossings() -> int:
 func move_to(at: Vector2, heading: float) -> bool:
 	if _carcass != null and _carcass.is_bitten():
 		return false
+	if _carcass != null:
+		_carcass.close()
 	var fresh := Rig.new()
 	for link: Dictionary in rig.footfall.get_connections():
 		fresh.footfall.connect(link["callable"])
@@ -450,6 +454,16 @@ func _fit_mouth() -> void:
 ## À appeler à chaque image tant que le corps mange ou boit : `kind` parmi `&"tendre"`, `&"dur"`,
 ## `&"chair"`, `&"eau"` ; `at` : le point visé dans le monde.
 func feed(kind: StringName, at: Vector3) -> void:
+	_feed(kind, at, false)
+
+
+## Une bouchée de carcasse que mène la règle (`mouthful.gd`) : la gueule descend en `at`, dit `touch` quand les dents
+## touchent, puis attend `hold_feeding`, `give_feeding` ou `refuse_feeding`. Elle ne mime rien d'elle-même.
+func feed_flesh(at: Vector3) -> void:
+	_feed(&"chair", at, true)
+
+
+func _feed(kind: StringName, at: Vector3, ruled: bool) -> void:
 	if _carcass != null:
 		return
 	if _feeding == null:
@@ -469,7 +483,7 @@ func feed(kind: StringName, at: Vector3) -> void:
 	if not _feeding.active():
 		_feed_from = motor.position
 		_feed_for = Vector3.INF
-	_feeding.feed(kind, at)
+	_feeding.feed(kind, at, ruled)
 	_feed_at = at
 	_feed_meat = kind == &"chair"
 
@@ -477,7 +491,7 @@ func feed(kind: StringName, at: Vector3) -> void:
 func _on_fed(step: StringName, at: Vector3) -> void:
 	if step == &"miss":
 		_feed_for = Vector3.INF
-	if step == &"bite" or step == &"lap":
+	if step == &"bite" or step == &"touch" or step == &"lap":
 		_feed_from = motor.position
 	fed.emit(step, at)
 
@@ -488,7 +502,7 @@ func stop_feeding() -> void:
 		_feeding.stop()
 
 
-## Une prise de la règle tient : à chaque image dès le signal `bite`. `tip` : la peau pincée, dans le monde ;
+## Une prise de la règle tient : à chaque image dès le signal `touch`. `tip` : la peau pincée, dans le monde ;
 ## `part` : à quel point on tire, de 0 à 1. La bouche y reste, le corps tire.
 func hold_feeding(tip: Vector3, part: float) -> void:
 	if _feeding != null:
@@ -499,6 +513,12 @@ func hold_feeding(tip: Vector3, part: float) -> void:
 func give_feeding() -> void:
 	if _feeding != null:
 		_feeding.give()
+
+
+## La règle a refusé : la tête se relève, sans bruit ni mastication.
+func refuse_feeding() -> void:
+	if _feeding != null:
+		_feeding.refuse()
 
 
 ## Lâche tout dans l'image, sans finir de tirer ni de mâcher ; la tête remonte d'où elle est, le temps que
@@ -518,8 +538,58 @@ func _feeds_whole() -> bool:
 	return _feed_meat and is_crowned()
 
 
+## La gueule sert à autre chose dans l'image même (mordre une bête) : plus rien du repas ne la vise.
+func hush_feeding() -> void:
+	if _feeding == null:
+		return
+	_feeding = null
+	rig.mouth_target = Vector3.INF
+	rig.mouth_weight = 0.0
+	rig.mouth_brace = false
+	_skin.jaw(0.0, 0.0)
+	_skin.gulp(0.0, 0.0)
+
+
 func is_feeding() -> bool:
 	return _feeding != null and _feeding.active()
+
+
+## La tête est libre et n'a pas de place en vue.
+func jaws_free() -> bool:
+	return _feeding == null or _feeding.idle()
+
+
+## Les dents touchent ou tiennent la peau d'une carcasse.
+func jaws_on_skin() -> bool:
+	return _feeding != null and _feeding.on_skin()
+
+
+## La chair est en bouche, pas encore avalée.
+func jaws_full() -> bool:
+	return _feeding != null and _feeding.full()
+
+
+## Ce que le corps doit se déplacer pour que sa gueule atteigne ce point de chair (m) ; `INF` : plus que de petits
+## pas, ou jamais. Cherche la pose : au geste, pas à chaque image.
+func flesh_away(at: Vector3) -> float:
+	var far := Vector2(at.x - rig.mouth_at.x, at.z - rig.mouth_at.z).length()
+	if far > _length() + plan.hip_height:
+		return INF
+	var was := _feed_meat
+	_feed_meat = true
+	var shift := _feed_shift(at)
+	var tall := _feed_tall(at)
+	_feed_meat = was
+	if not shift.is_finite() or shift.length() >= _length() or tall > 0.0:
+		return INF
+	return shift.length()
+
+
+## Ce qui manque en hauteur à une tête qui ne vise pas (m).
+func _feed_tall(at: Vector3) -> float:
+	if not _feeds_whole():
+		return 0.0
+	return maxf(absf(at.y - rig.mouth_at.y) - FEED_TALL * plan.hip_height, 0.0)
 
 
 ## Direction (x, z) où l'appelant doit mener le corps pour que la bouche touche ; nulle quand le
@@ -669,7 +739,8 @@ func _feed_pose(delta: float) -> void:
 	var braced := rig.mouth_ready or motor.swimming or whole
 	var gap := rig.mouth_gap
 	if whole:
-		gap = rig.mouth_at.distance_to(_feed_at)
+		var off := _feed_at - rig.mouth_at
+		gap = Vector2(off.x, off.z).length() + _feed_tall(_feed_at)
 	_feeding.advance(delta, rig.mouth_at, gap, braced, center, motor.heading, away)
 	rig.mouth_target = Vector3.INF if whole else _feeding.mouth_target
 	rig.mouth_weight = 0.0 if whole else _feeding.mouth_weight

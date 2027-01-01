@@ -68,6 +68,7 @@ func setup(sheet: MeshInstance3D) -> void:
 	sheet.skeleton = NodePath("..")
 	add_child(_bones)
 	hide()
+	set_process(false)
 
 
 ## La chair vient de céder : `long` mètres, tendus des lèvres vers la plaie (`toward`, dans le monde).
@@ -110,6 +111,15 @@ func fall(to: Node3D, floor_height: float) -> void:
 	for i in LINKS:
 		_spots[i] += from - _parent_at
 		_was[i] += from - _parent_at
+	set_process(true)
+
+
+## Tombé, plus personne ne le mène : il finit seul, puis ne bouge plus.
+func _process(delta: float) -> void:
+	if _loose:
+		advance(delta, Transform3D.IDENTITY)
+	if not _loose or _since > SETTLE:
+		set_process(false)
 
 
 ## `jaws` : l'origine au fond de la gueule, Z vers les lèvres, X en travers, dans le monde.

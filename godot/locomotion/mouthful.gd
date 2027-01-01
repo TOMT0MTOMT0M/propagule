@@ -1,15 +1,20 @@
 extends RefCounted
-## Une bouchée de carcasse, du pincement à la déglutition (spec 054, morceau E) : elle lie la règle (`HerdSim.grips`,
-## `ends`), le corps qu'on tire (`carcass.gd`), sa peau (`wounds.gd`) et la tête qui mange (`feeding.gd`). Aucune règle
-## ici, et aucune horloge : la règle dit quand on tire et quand cela cède. Une instance par mangeur, gardée.
+## Une bouchée de carcasse, de la place choisie à la déglutition (spec 054, morceau E) : elle lie la règle (`HerdSim`),
+## le corps qu'on tire (`carcass.gd`), sa peau (`wounds.gd`) et la tête qui mange (`feeding.gd`). Aucune règle ici, et
+## aucune horloge : la règle dit quand on tire et quand cela cède. Une instance par mangeur, gardée par l'appelant.
 ##
-## À chaque image : `pull` pour chaque ligne de `grips`, `end` pour chaque ligne de `ends`, les corps avancent, puis
-## `show`. Détail : `docs/systemes/creatures-manger-et-boire.md`, « Manger une carcasse ».
+## L'ordre des appels d'une image : `docs/systemes/creatures-manger-et-boire.md`, « Manger une carcasse ».
 
 const Creature := preload("creature.gd")
 const Carcass := preload("carcass.gd")
 const Morsel := preload("morsel.gd")
 
+## Les places essayées, de côté depuis le museau, en largeurs de gueule. La suivante commence un cran plus loin : on
+## ne remord pas au même endroit.
+const PROBES: Array[float] = [0.0, 1.0, -1.0, 2.0, -2.0]
+## Une place prise sans chercher mieux, en petits pas (hanches) ; secondes avant de chercher de nouveau.
+const NEAR := 0.35
+const AGAIN := 0.5
 ## La tête tire vers elle, un peu vers le haut, et d'un côté puis de l'autre à chaque reprise.
 const UP := 0.6
 const ASIDE := 0.35
@@ -20,145 +25,311 @@ const DEPTH := 0.55
 const HEADS := 1.5
 ## Ce qu'une mastication fait rentrer de ce qui dépasse.
 const CHEWED := 0.45
-## Sans mesure donnée par la règle : l'empreinte, en parts de la fente. À retirer quand `grips` rend `wide_mm`.
+## L'empreinte, en parts de la fente, tant que `grips` ne rend ni `wide_mm` ni `long_mm`.
 const PRINT := Vector2(0.7, 0.8)
+## Ce que la règle lit d'une place.
+const PLACE: Array[String] = ["bone", "along_pm", "turn_pm", "at_mm", "way"]
 
 var _eater: Creature
 var _number := 0
 var _dead: Creature
-var _grip_no := -1
-var _tug := -1
+## La carcasse, pour la règle ; la place visée ou tenue, du corps au repos.
+var _id := -1
+var _day := -1
 var _place := {}
-var _print := Vector2.ZERO
+## La recherche en cours : où elle en est, et le mieux trouvé.
+var _tries := 0
+var _probe := 0
+var _best := {}
+var _best_away := INF
+var _patience := 0.0
+## La prise demandée, 0 sans ; puis celle qui tire.
+var _asked_no := 0
+var _grip_no := 0
+var _tug := -1
+var _print := Vector2(0.05, 0.05)
 var _since := 0.0
 var _pulling := false
 var _morsel: Morsel
 
 
-## `number` : le mangeur, tel que la règle le nomme.
+## `number` : le mangeur, tel que la règle le nomme (le joueur : 4294967295).
 func setup(eater: Creature, number: int) -> void:
 	_eater = eater
 	_number = number
 	eater.fed.connect(_on_fed)
 
 
+# --- Le joueur : choisir une place, y descendre, demander la prise ---
+
+
+## La tête est libre : `seek` peut lui chercher une place.
+func wants_place() -> bool:
+	return not _pulling and _asked_no == 0 and _patience <= 0.0 and _eater.jaws_free()
+
+
+## Une place que cette gueule atteint d'où est le corps, ou à petits pas, et que la règle admet ; la tête y descend.
+## Faux : pas encore, et la tête ne bouge pas. Un essai par image, six au plus, puis une demi-seconde de repos.
+## `rule` : `HerdSim` ; `id`, `day` : la carcasse, celle de `dead`.
+func seek(dead: Creature, rule: Object, id: int, day: int) -> bool:
+	var body := dead.carcass()
+	if body == null or not body.is_settled() or not wants_place():
+		return false
+	if id != _id or day != _day:
+		_id = id
+		_day = day
+		_tries = 0
+		_start_over()
+	var told := {}
+	if _probe < PROBES.size():
+		var under := _under(body, PROBES[(_tries + _probe) % PROBES.size()])
+		if not under.is_empty():
+			told = rule.call(&"aim", id, day, under)
+	else:
+		told = rule.call(&"any_place", id, day)
+	_probe += 1
+	var away := _away(body, told)
+	if away < _best_away:
+		_best_away = away
+		_best = told
+	if _best_away > NEAR * _eater.plan.hip_height and _probe <= PROBES.size():
+		return false
+	var place := _best
+	_start_over()
+	if place.is_empty():
+		_patience = AGAIN
+		return false
+	return lead(dead, place)
+
+
+## La tête descend à cette place (ses clés sont celles de `HerdSim`). Pour une bête, dont la règle choisit la place.
+func lead(dead: Creature, place: Dictionary) -> bool:
+	var body := dead.carcass()
+	if body == null or not body.is_settled() or not wants_place():
+		return false
+	var shown := body.place_shown(place)
+	if shown.is_empty():
+		return false
+	_place = _only(place)
+	var at: Vector3 = shown["point"]
+	_eater.feed_flesh(at)
+	return true
+
+
+## Les dents touchent la peau, et la règle n'en sait rien.
+func touches() -> bool:
+	return not _pulling and _asked_no == 0 and _eater.jaws_on_skin()
+
+
+## Demande la prise à la règle, dès que `touches`. Un refus ne se voit pas : la tête se relève et cherche à côté.
+func grip(rule: Object) -> void:
+	if not touches():
+		return
+	_asked_no = rule.call(&"grip", _id, _day, _place)
+	if _asked_no == 0:
+		_turned_down()
+
+
+# --- La prise, pour tous ---
+
+
 func is_pulling() -> bool:
 	return _pulling
 
 
-## Une ligne de `HerdSim.grips()` : à chaque image de la prise, dès que la règle l'accepte.
+## Une ligne de `HerdSim.grips()` : à chaque image de la prise. Rien ne tire avant que les dents touchent.
 func pull(dead: Creature, row: Dictionary) -> void:
 	var body := dead.carcass()
 	if body == null or not body.is_settled():
 		return
-	if row["grip_no"] != _grip_no or dead != _dead:
+	var no: int = row["grip_no"]
+	if no != _grip_no:
 		_take(dead, row)
-	if row["tug"] != _tug:
-		_tug = row["tug"]
-		var shown := body.place_shown(_place)
-		if not shown.is_empty():
-			var side: Vector3 = shown["normal"].cross(shown["ahead"]) * (ASIDE if _tug % 2 == 0 else -ASIDE)
-			body.grip(_number, _place, shown["normal"] * UP - shown["ahead"] + side, _eater.motor.mass, _print.x)
-	body.pull(_number, row["pull_pm"])
-	var strain := body.strain(_number, dead._skeleton.global_transform)
-	if not strain.is_empty():
-		_eater.hold_feeding(dead._skeleton.global_transform * (strain["on"] + strain["by"]), row["pull_pm"] * 0.001)
+	elif not _pulling:
+		# Lâchée à l'image ; la règle ne le sait pas encore.
+		return
+	if not _eater.jaws_on_skin():
+		if _eater.jaws_free():
+			# La règle a pris sans attendre la gueule (une bête).
+			_eater.feed_flesh(_bitten_at())
+		return
+	var tug: int = row["tug"]
+	if tug != _tug:
+		if _tug < 0:
+			_since = 0.0
+		_tug = tug
+		_tug_again(body)
+	var part: int = row["pull_pm"]
+	body.pull(_number, part)
+	var skeleton := dead._skeleton.global_transform
+	var strain := body.strain(_number, skeleton)
+	if strain.is_empty():
+		_eater.hold_feeding(_bitten_at(), part * 0.001)
+		return
+	var on: Vector3 = strain["on"]
+	var by: Vector3 = strain["by"]
+	_eater.hold_feeding(skeleton * (on + by), part * 0.001)
 
 
 ## Une ligne de `HerdSim.ends()`, après que `show_bites` a donné sa bouchée au corps. Un refus ne se montre pas.
 func end(row: Dictionary) -> void:
-	if row.get("refused", false) or row["grip_no"] != _grip_no or not _pulling:
+	var no: int = row["grip_no"]
+	var refused: bool = row.get("refused", false)
+	if refused or no != _grip_no or not _pulling:
+		if no == _asked_no and _asked_no != 0:
+			_turned_down()
 		return
 	_pulling = false
-	if not is_instance_valid(_dead):
-		_eater.stop_feeding()
-		return
-	var body := _dead.carcass()
-	body.let_go(_number)
-	if not row["gave"]:
+	_tries += 1
+	var body: Carcass = _dead.carcass() if is_instance_valid(_dead) else null
+	if body != null:
+		body.let_go(_number)
+	var gave: bool = row["gave"]
+	if not gave or body == null or not _eater.jaws_on_skin():
 		_forget()
-		_eater.stop_feeding()
+		_eater.drop_feeding()
 		return
 	_eater.give_feeding()
-	var bites := body.bites()
-	var rank: int = row["rank"]
-	# Une marque de dents ne donne aucun morceau.
-	if rank >= 0 and rank < bites.size() and bites[rank].get("deep_mm", 1) == 0:
+	var at := _bitten_at()
+	var torn_mm: int = row.get("torn_mm", 0)
+	if torn_mm <= 0 or _only_marked(body, row):
 		_forget()
 		return
-	var at := _bitten_at()
 	if _morsel != null:
 		var head: float = _eater.plan.bones[_eater.plan.head].length()
-		var long := clampf(maxf(row["torn_mm"] * 0.001, _print.y), 0.02, head * HEADS)
-		_morsel.tear_off(long, at, _jaws(), _depth())
+		_morsel.tear_off(clampf(torn_mm * 0.001, 0.02, head * HEADS), at, _jaws(), _depth())
 	body.spill(at, _eater.global_position, _print.x * 0.5, _dead.motor.floor_height)
 
 
-## Dérangé : tout lâche dans l'image. L'appelant fait `HerdSim.let_go`.
+## Touche relâchée, coup reçu, morsure d'une bête : tout lâche dans l'image, et le morceau tombe. L'appelant fait
+## aussi `HerdSim.let_go`. Un second appel ne fait rien.
 func drop() -> void:
-	if _pulling and is_instance_valid(_dead):
+	var there := is_instance_valid(_dead) and _dead.carcass() != null
+	if _pulling and there:
 		_dead.carcass().let_go(_number)
-		_forget()
 	_pulling = false
-	if _morsel != null and _morsel.visible and is_instance_valid(_dead):
-		_morsel.fall(_dead, _eater.motor.floor_height)
+	_asked_no = 0
+	_start_over()
+	if _morsel != null and _morsel.visible and there:
+		_morsel.fall(_dead, _dead.motor.floor_height)
 		_morsel = null
 	_forget()
 	_eater.drop_feeding()
 
 
-## Après que les corps ont avancé : la peau suit les dents, le morceau suit la gueule.
+## Après que les corps ont avancé, à chaque image : la peau suit les dents, le morceau suit la gueule.
 func show(delta: float) -> void:
 	_since += delta
+	_patience = maxf(_patience - delta, 0.0)
+	if _asked_no != 0 and not _eater.jaws_on_skin():
+		# La règle n'a rien répondu, la tête s'est relevée.
+		_asked_no = 0
 	if _morsel != null:
-		if not _pulling and not _eater.is_feeding():
-			# Le repas a fini sans lui : il ne reste pas pendu.
+		if _morsel.visible and not _eater.jaws_full():
+			# Avalé, ou la tête fait autre chose : il ne reste pas pendu.
 			_morsel.chew(1.0)
 		_morsel.advance(delta, _jaws())
 		if _morsel.visible and _morsel.is_gone():
 			_forget()
 	if not is_instance_valid(_dead) or _dead.carcass() == null:
 		return
-	var wounds := _dead.carcass().wounds()
-	if wounds == null:
-		return
+	var held := _pulling and _eater.jaws_on_skin()
+	var part := smoothstep(0.0, PINCHED, _since) if held else 0.0
 	var skeleton := _dead._skeleton.global_transform
-	var strain := _dead.carcass().strain(_number, skeleton)
-	if strain.is_empty():
-		wounds.tug(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, _print.x * 0.5, _print.y * 0.5)
-		if not _pulling:
-			_dead = null
-		return
-	var by: Vector3 = strain["by"]
-	if _pulling:
-		var teeth: Vector3 = skeleton.affine_inverse() * _eater.rig.mouth_at - strain["on"]
-		by = by.lerp(teeth, smoothstep(0.0, PINCHED, _since))
-	wounds.tug(strain["at"], strain["on"], by, _print.x * 0.5, _print.y * 0.5, strain["across"], strain["turn"])
+	var strained := _dead.carcass().stretch(_number, skeleton, _eater.rig.mouth_at, part, _print)
+	if not strained and not _pulling:
+		_dead = null
+
+
+func _start_over() -> void:
+	_probe = 0
+	_best = {}
+	_best_away = INF
+
+
+func _turned_down() -> void:
+	_asked_no = 0
+	_tries += 1
+	_eater.refuse_feeding()
+
+
+## La peau la plus proche du museau, décalé de côté.
+func _under(body: Carcass, aside: float) -> Dictionary:
+	var way := _eater.motor.forward()
+	var forward := Vector3(way.x, 0.0, way.y)
+	var ahead := forward if _eater.is_crowned() else (forward + Vector3.DOWN * 0.9).normalized()
+	var side := ahead.cross(Vector3.UP).normalized()
+	var wide := maxf(_slit() * 1.5, 0.1 * _eater.plan.hip_height)
+	var space := _eater.get_world_3d().direct_space_state
+	return body.place_under(_eater.rig.mouth_at + side * aside * wide, ahead, side.cross(ahead), space)
+
+
+## Ce qu'il faut de petits pas pour cette réponse de la règle (m) ; `INF` : refusée, ou hors d'atteinte.
+func _away(body: Carcass, told: Dictionary) -> float:
+	var why: int = told.get("why", 8)
+	if why != -1:
+		return INF
+	var shown := body.place_shown(told)
+	if shown.is_empty():
+		return INF
+	var at: Vector3 = shown["point"]
+	return _eater.flesh_away(at)
+
+
+func _only(place: Dictionary) -> Dictionary:
+	var kept := {}
+	for key in PLACE:
+		kept[key] = place[key]
+	return kept
 
 
 func _take(dead: Creature, row: Dictionary) -> void:
+	_forget()
+	if is_instance_valid(_dead) and _dead != dead and _dead.carcass() != null:
+		_dead.carcass().let_go(_number)
 	_dead = dead
 	_grip_no = row["grip_no"]
+	_asked_no = 0
 	_tug = -1
 	_since = 0.0
 	_pulling = true
-	_place = {}
-	for key: String in ["bone", "along_pm", "turn_pm", "at_mm", "way"]:
-		_place[key] = row[key]
-	var slit: float = maxf(_eater._skin.mouth_shape().z, 0.02)
-	_print = Vector2(row.get("wide_mm", slit * PRINT.x * 1000.0), row.get("long_mm", slit * PRINT.y * 1000.0)) * 0.001
-	_forget()
-	if not dead.open_wounds(row["id"]):
+	_place = _only(row)
+	var wide_mm: float = row.get("wide_mm", _slit() * PRINT.x * 1000.0)
+	var long_mm: float = row.get("long_mm", _slit() * PRINT.y * 1000.0)
+	_print = Vector2(wide_mm, long_mm) * 0.001
+	var number: int = row["id"]
+	if not dead.open_wounds(number):
 		return
 	# Le morceau se calcule pendant qu'on tire, pas à la rupture.
 	var bite := _place.duplicate()
-	bite.merge({"wide_mm": roundi(_print.x * 1000), "long_mm": roundi(_print.y * 1000)})
-	bite.merge({"tear_mm": roundi(_print.y * 1000), "deep_mm": 20, "mouth": 4, "layer": 1})
-	var hollow := dead.carcass().hollow_of(bite)
-	if not hollow.is_empty():
+	bite.merge({"wide_mm": roundi(wide_mm), "long_mm": roundi(long_mm), "tear_mm": roundi(long_mm)})
+	bite.merge({"deep_mm": 20, "mouth": 4, "layer": 1})
+	var sheet := dead.carcass().morsel(bite)
+	if sheet != null:
 		_morsel = Morsel.new()
 		_eater.add_child(_morsel)
-		_morsel.setup(dead.carcass().wounds().morsel(hollow))
+		_morsel.setup(sheet)
+
+
+## Un à-coup de plus : vers la tête, un peu vers le haut, de l'autre côté.
+func _tug_again(body: Carcass) -> void:
+	var shown := body.place_shown(_place)
+	if shown.is_empty():
+		return
+	var away: Vector3 = shown["normal"]
+	var ahead: Vector3 = shown["ahead"]
+	var side := away.cross(ahead) * (ASIDE if _tug % 2 == 0 else -ASIDE)
+	body.grip(_number, _place, away * UP - ahead + side, _eater.motor.mass, _print.x)
+
+
+## Des dents marquées, aucune chair prise.
+func _only_marked(body: Carcass, row: Dictionary) -> bool:
+	var rank: int = row.get("rank", -1)
+	var bites := body.bites()
+	if rank < 0 or rank >= bites.size():
+		return rank < 0
+	var deep: int = bites[rank].get("deep_mm", 1)
+	return deep == 0
 
 
 func _forget() -> void:
@@ -173,14 +344,18 @@ func _bitten_at() -> Vector3:
 	return shown.get("point", _eater.rig.mouth_at)
 
 
+func _slit() -> float:
+	return maxf(_eater._skin.mouth_shape().z, 0.02)
+
+
 func _depth() -> float:
-	return maxf(_eater._skin.mouth_shape().z, 0.02) * DEPTH
+	return _slit() * DEPTH
 
 
 ## Le fond de la gueule, sur la fente : Z vers les lèvres, X en travers.
 func _jaws() -> Transform3D:
 	var rig := _eater.rig
-	var bone: int = rig.mouth_bone
+	var bone: int = rig.mouth_bone if rig.mouth_bone >= 0 else _eater.plan.head
 	var turn: Basis = rig.shown[bone].basis * _eater.plan.bones[bone].rest.basis.inverse()
 	var slope: float = _eater._skin.mouth_shape().w
 	var way := (turn * Vector3(0.0, -slope, 1.0)).normalized()
@@ -189,6 +364,8 @@ func _jaws() -> Transform3D:
 
 
 func _on_fed(step: StringName, _at: Vector3) -> void:
+	if step == &"miss":
+		_tries += 1
 	if _morsel == null or not _morsel.visible:
 		return
 	if step == &"chew":
