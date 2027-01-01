@@ -559,7 +559,7 @@ vec2 bite_soak(vec3 p, vec3 n, int which, float edge, float wick) {
 	float soak_w = clamp(bite_stain * 0.36, 0.006, 0.045) * mix(0.85, 1.35, under_it);
 	float stain_w = bite_stain * mix(0.8, 1.5, under_it);
 	float broad = noise_d(p / (soak_w * 1.4) + 17.0).x;
-	float wet = smoothstep(-1.0, -0.50, edge / soak_w + broad * 0.6 + wick * 1.0);
+	float wet = smoothstep(-1.45, -0.35, edge / soak_w + broad * 0.6 + wick * 0.8);
 	// La mèche en change la portée, sans la pousser hors de la boule : elle finit en fondu.
 	float reach_by = clamp(1.0 - 0.9 * noise_d(p / (stain_w * 0.9) + 29.0).x - 0.4 * broad - 0.5 * wick, 0.68, 2.2);
 	float stain = smoothstep(-1.0, -0.10, edge * reach_by / max(stain_w, 0.001));

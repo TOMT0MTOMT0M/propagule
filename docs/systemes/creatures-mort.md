@@ -92,11 +92,11 @@ Une carcasse couchée se mord et se tire (spec 054, morceau E3). Le pont est `Bo
 
 ## La plaie
 
-Une carcasse mordue le montre ([spec 054](../specs/054-la-carcasse-entamee.md), morceau F ; 01/01/2027). **Vu au banc (planche F1), pas encore en jeu** : seul le banc l'emploie ; `creature.gd` l'appellera avec le morceau E.
+Une carcasse mordue le montre ([spec 054](../specs/054-la-carcasse-entamee.md), morceau F ; 01/01/2027). Le jeu l'appelle depuis le geste du joueur (`bc3eec1e`).
 
 - **La peau s'enfonce, elle n'est pas trouée** : les sommets descendent dans le shader, la chair se peint au pixel. Ni `discard`, ni maillage refait, puisque le maillage est partagé par toute l'espèce.
 - **Une bête vivante ne paie rien** : les variantes `skin_bitten.gdshader` et `down_bitten.gdshader` (le corps commun sous `#define SKIN_BITTEN`) ne se posent qu'à la première prise.
-- **État (01/01/2027).** « T2 » : vu au banc et en jeu (`out/essaim/morsure/images/plaies-t2-banc.jpg`, `plaies-t2-jeu.jpg`) ; bords, parois et poil qui se colle gardés. « T3 » : **écrit, pas encore vu**, ni compilé. Il corrige ce que T2 montrait : côtes en code-barres, poil trop rouge, pelage clair moucheté, clairs trop roses, liseré continu et froncé, trou noir à la fesse, tache au sol orange.
+- **État (01/01/2027, soir)** : tours T2 et T3 vus au banc et en jeu, de jour, sur une petite bête rayée mangée par le joueur (`out/essaim/morsure/images/plaies-t3-jeu.jpg`, avant à gauche). **Se voit encore** : un fond sombre à la bouchée de la fesse ; des côtes coupées net là où deux bouchées se touchent (banc). **Pas essayé** : la nuit, la pluie, une grande bête en jeu, un pelage clair en jeu, le coût d'une image.
 - **Un creux** : l'empreinte de la bouche, puis la lanière derrière elle, qui ne remonte jamais le fond de l'empreinte. Même formule dans `bite_shape` (`bite.gdshaderinc`) et dans `Hole.hollow` (`wounds.gd`) : les changer ensemble, ainsi que les facteurs de volume de la règle.
 - **Une seule plaie** : les creux voisins se fondent, bord et fond (`bite_edge`) ; à moins d'une demi-gueule, aucun îlot de peau ne reste entre eux. Le volume compté par la règle, lui, reste creux par creux. **L'image montre 30 à 40 % de chair partie en plus ; seule la règle compte la nourriture**, et rien ne se déduit de l'image.
 
@@ -126,7 +126,7 @@ Une carcasse mordue le montre ([spec 054](../specs/054-la-carcasse-entamee.md), 
 - **Marque de dents** (creux nul) : des trous le long de l'arcade, le poil autour mouillé et sombre. Rien n'est ouvert.
 - **La peau qu'on tire** (`bite_pull`, `tug_folds`) : la gueule pince une ligne (`PINCH`, 0,7 de sa demi-largeur de chaque côté), la peau d'alentour vient vers elle, des plis inégaux s'en écartent, plus serrés du côté où l'on tire. Haut de la moyenne des deux demi-mesures de l'empreinte, au plus.
 - **Le morceau** (`flap.gd` pour la forme, `flap.gdshader` pour la matière) : une lanière au moins 2,7 fois plus longue que large, aux bords inégaux, vrillée de plus d'un quart de tour, le bout en langues et en fils. D'un côté le cuir, avec le motif lu sur la peau sous la bouchée (`pigment.gdshaderinc`, partagé avec le duvet) et son poil qui dépasse des bords ; de l'autre, la chair du fond des plaies, qui prend la lumière des deux faces.
-- **Au sol** (`wound_spill.gd`) : sept fragments lâchés vers le mangeur, une tache de 70 cm au plus. Aucun jet. La tache (`stain.gdshader`) **multiplie** le sol déjà dessiné : elle le fonce au soleil comme à l'ombre, sur tout sol (T3 : plus sombre et moins rouge, la paille jaune la rendait orange), et descend un peu la pente. Elle se pose au pied de la carcasse : sous la plaie, le corps la cacherait. Elle teinte aussi ce qui se dresse dans ses 12 premiers centimètres. Pas encore vue dans l'herbe du monde ouvert.
+- **Au sol** (`wound_spill.gd`) : sept fragments lâchés vers le mangeur, une tache de 70 cm au plus. Aucun jet. La tache (`stain.gdshader`) **multiplie** le sol déjà dessiné : elle le fonce au soleil comme à l'ombre, sur tout sol (T3 : plus sombre et moins rouge, la paille jaune la rendait orange), et descend un peu la pente. Elle se pose au pied de la carcasse : sous la plaie, le corps la cacherait. Elle teinte aussi ce qui se dresse dans ses 12 premiers centimètres. Vue dans l'herbe du monde ouvert, de jour.
 
 | Appel de `wounds.gd` | Quand |
 |---|---|

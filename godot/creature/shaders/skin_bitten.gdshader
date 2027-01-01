@@ -8,8 +8,8 @@ render_mode sss_mode_skin, cull_back;
 group_uniforms wound;
 // Un peu plus bleues que la viande mesurée (149, 75, 62) : le soleil du jeu est chaud, et sa courbe d'image pousse un rouge
 // clair vers le saumon. `flap.gdshader` et le fragment de `wound_spill.gd` en gardent une copie.
-uniform vec3 meat_red : source_color = vec3(0.332, 0.128, 0.141);
-uniform vec3 meat_dark : source_color = vec3(0.215, 0.068, 0.085);
+uniform vec3 meat_red : source_color = vec3(0.308, 0.122, 0.131);
+uniform vec3 meat_dark : source_color = vec3(0.202, 0.066, 0.080);
 uniform vec3 fascia : source_color = vec3(0.42, 0.345, 0.345);
 uniform vec3 suet : source_color = vec3(0.46, 0.380, 0.335);
 uniform vec3 dermis : source_color = vec3(0.42, 0.300, 0.280);

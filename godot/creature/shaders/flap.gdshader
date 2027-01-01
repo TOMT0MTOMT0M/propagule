@@ -10,8 +10,8 @@ uniform vec4 mouth = vec4(0.0);
 
 uniform vec2 span = vec2(0.10, 0.25); // largeur et longueur, en mètres : le grain ne s'étire pas
 // La chair des plaies : mêmes teintes que `skin_bitten.gdshader`, même recette que `bite_pixel.gdshaderinc`.
-uniform vec3 meat_red : source_color = vec3(0.332, 0.128, 0.141);
-uniform vec3 meat_dark : source_color = vec3(0.215, 0.068, 0.085);
+uniform vec3 meat_red : source_color = vec3(0.308, 0.122, 0.131);
+uniform vec3 meat_dark : source_color = vec3(0.202, 0.066, 0.080);
 uniform vec3 fascia : source_color = vec3(0.42, 0.345, 0.345);
 uniform vec3 suet : source_color = vec3(0.46, 0.380, 0.335);
 
