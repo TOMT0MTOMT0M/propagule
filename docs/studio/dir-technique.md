@@ -10,8 +10,9 @@
 
 | Lot ouvert ici | Ce qui manque |
 |---|---|
-| `perf/chauffe` (`eb76cd09`) | trois derniers cas de la preuve du menu, la mesure avant et après, l'entrée derrière la nuit |
-| Coût de la 048, de la marche et des ailes | à leur entrée |
+| `perf/chauffe` | entrée le 01/01 à 15 h 08, derrière la nuit (`0bd60bae`) ; mesures dans [perf.md](perf.md) ; reste la ronde, « Continuer » et un cache de shaders vide, pas mesurés |
+| Coût de la 048 | +0,8 ms pour 1 permise sur `7cd40882` ; reste la règle seule sur la version finale |
+| Coût de la marche et des ailes | à leur entrée |
 | Coût de la carcasse (spec 054, règles 23 et 24) | les bancs attendent le code de `dir-creatures` |
 | Veille de la mémoire | fin du relevé à 22 h, puis une conclusion |
 | Rondes | une par groupe d'entrées, puis la dernière, qui pose la version à essayer |
