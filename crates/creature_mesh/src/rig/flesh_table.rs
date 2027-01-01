@@ -54,6 +54,39 @@ const JAW_AT: [f32; 4] = [0.08, 0.16, 0.25, 0.33];
 const MOST_MM: f32 = 3_000.0;
 const MOST_EDGE: f32 = 30_000.0;
 
+/// Ce qui arrête une gueule au bout de la chair. Pour la règle c'est tout un : il n'y a plus de chair (couche 2).
+/// L'image y montre un os, des côtes, ou le sombre derrière une paroi.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Bottom {
+    Bone,
+    Ribs,
+    Wall,
+}
+
+/// Le fond sous ce tour de cet os, en millièmes.
+pub fn bottom(plan: &BodyPlan, bone: usize, turn_pm: f32) -> Bottom {
+    let lift = lift(turn_pm);
+    if !plan.trunk.contains(&bone) {
+        Bottom::Bone
+    } else if plan.ribbed().contains(&bone) {
+        if lift < RIBS_TO {
+            Bottom::Wall
+        } else {
+            Bottom::Ribs
+        }
+    } else if lift < LOIN_FROM {
+        Bottom::Wall
+    } else {
+        Bottom::Bone
+    }
+}
+
+/// D'un tour du tronc à une hauteur au-dessus de l'horizontale, en radians.
+fn lift(turn_pm: f32) -> f32 {
+    let turn = turn_pm.rem_euclid(1_000.0);
+    0.25 * TAU - turn.min(1_000.0 - turn) * 0.001 * TAU
+}
+
 /// La table de ce corps. `dressed` : la peau complète, jamais une ébauche. `is_scaled` : couverture en
 /// écailles ou en plaques, que la recette ne dit pas. `None` : calcul arrêté, aucune patte ni tronc lisible,
 /// aucune chair, ou trop d'os. Pas de table, pas de prise.
@@ -227,35 +260,27 @@ impl Reader {
         (mean * SHAFT).min(bone.length as f32 * SHAFT_LONG)
     }
 
-    /// De l'axe à l'os dessiné, vers ce tour, sous une peau à `skin` de l'axe.
+    /// De l'axe au fond de la chair, vers ce tour, sous une peau à `skin` de l'axe.
     fn core(&self, i: usize, (along, turn): (f32, f32), skin: f32) -> f32 {
         let bone = &self.plan.bones[i];
         let t = (along * 0.001).clamp(0.0, 1.0);
         let mix = |(a, b): (f32, f32), t: f32| a + (b - a) * t;
         let r = mix((bone.radius_head as f32, bone.radius_tail as f32), t);
-        let core = if i == self.skull {
-            r * mix(SKULL, t)
-        } else if self.plan.trunk.contains(&i) {
-            let lift = 0.25 * TAU - turn.min(1_000.0 - turn) * 0.001 * TAU;
-            let bare = !self.plan.ribbed().contains(&i);
-            let part = (RIBS_FROM - lift) / (RIBS_FROM - RIBS_TO);
-            if bare && lift >= LOIN_FROM {
-                r * mix(LOIN, lift / LOIN_FROM - 1.0)
-            } else if bare {
-                mix(
-                    (skin * (1.0 - BELLY_WALL), r * LOIN.0),
-                    (lift / LOIN_FROM).max(0.0),
-                )
-            } else if part > 1.0 {
-                skin * (1.0 - BELLY_WALL)
-            } else {
+        let wall = skin * (1.0 - BELLY_WALL);
+        let lift = lift(turn);
+        let loin = !self.plan.ribbed().contains(&i);
+        let core = match bottom(&self.plan, i, turn) {
+            _ if i == self.skull => r * mix(SKULL, t),
+            Bottom::Wall if loin => mix((wall, r * LOIN.0), (lift / LOIN_FROM).max(0.0)),
+            Bottom::Wall => wall,
+            Bottom::Ribs => {
+                let part = (RIBS_FROM - lift) / (RIBS_FROM - RIBS_TO);
                 let bow = (part.max(0.0) * 0.375 * TAU).sin();
                 skin * mix((RIB_ROOT, RIB_UNDER), bow)
             }
-        } else if bone.fused {
-            r * BLADE
-        } else {
-            self.shaft(i)
+            Bottom::Bone if self.plan.trunk.contains(&i) => r * mix(LOIN, lift / LOIN_FROM - 1.0),
+            Bottom::Bone if bone.fused => r * BLADE,
+            Bottom::Bone => self.shaft(i),
         };
         core.min(INSIDE * skin)
     }
@@ -277,6 +302,15 @@ impl Reader {
         (under.sum::<f64>() * 1e6).round().clamp(0.0, 4e9) as u32
     }
 
+    /// De ce point de l'axe à la peau de l'os, dans cette direction, et où.
+    fn skin(&self, i: usize, from: Vec3, way: Vec3) -> Option<(f32, Touched)> {
+        let hits = self.faces[i].iter().filter_map(|k| {
+            let (far, parts) = cross(from, way, self.hide.corners(*k, &self.hide.points))?;
+            Some((far, Touched { face: *k, parts }))
+        });
+        hits.reduce(|a, b| if b.0 < a.0 { b } else { a })
+    }
+
     /// Les 40 points de l'os ; rend le triangle touché par chacun, dans l'ordre de `spots`.
     fn spots(&self, i: usize, bone: &mut BoneFlesh) -> Vec<Option<Touched>> {
         let ring = &self.rings[i];
@@ -287,12 +321,7 @@ impl Reader {
             let from = ring.point(along);
             for (sector, spot) in row.iter_mut().enumerate() {
                 let turn = 125.0 * sector as f32;
-                let way = ring.way(turn);
-                let hits = self.faces[i].iter().filter_map(|k| {
-                    let (far, parts) = cross(from, way, self.hide.corners(*k, &self.hide.points))?;
-                    Some((far, Touched { face: *k, parts }))
-                });
-                let hit = hits.reduce(|a, b| if b.0 < a.0 { b } else { a });
+                let hit = self.skin(i, from, ring.way(turn));
                 if let Some((skin, touched)) = hit {
                     let flesh = skin - self.core(i, (along, turn), skin);
                     *spot = Spot {
@@ -362,4 +391,71 @@ fn cross(from: Vec3, way: Vec3, [a, b, c]: [Vec3; 3]) -> Option<(f32, [f32; 3])>
 /// Des mètres aux millimètres, entre `least` et la borne commune.
 fn whole(metres: f32, least: f32) -> u16 {
     (metres * 1_000.0).round().clamp(least, MOST_MM) as u16
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::bite_tests::bodies;
+    use super::*;
+
+    /// « Plus de chair » dans la table veut dire que la gueule est au fond, entre les points aussi : sur un os,
+    /// des côtes ou la paroi du ventre.
+    #[test]
+    fn the_end_of_the_flesh_is_the_real_bottom() {
+        let mut seen: [Vec<f32>; 3] = Default::default();
+        for (recipe, skin) in bodies() {
+            let table = body_flesh(&recipe, &skin, false, &Stop::default()).unwrap();
+            let plan = BodyPlan::read(&recipe, &skin.mesh.skeleton).unwrap();
+            let reader = Reader::new(plan, Hide::of(&skin.mesh), skin.head);
+            for (i, bone) in table.bones.iter().enumerate() {
+                for step in 0..9 {
+                    let along = bone.along_of(0) + (bone.along_of(4) - bone.along_of(0)) / 8 * step;
+                    for turn in (0..1_000).step_by(25) {
+                        let ring = &reader.rings[i];
+                        let way = ring.way(f32::from(turn));
+                        let Some((far, _)) = reader.skin(i, ring.point(f32::from(along)), way)
+                        else {
+                            continue;
+                        };
+                        let Some(near) = bone.near(along, turn) else {
+                            continue;
+                        };
+                        let place = (f32::from(along), f32::from(turn));
+                        let flesh = far - reader.core(i, place, far);
+                        let gap = (f32::from(near.flesh_mm) * 0.001 - flesh) / far;
+                        seen[bottom(&reader.plan, i, place.1) as usize].push(gap.abs());
+                    }
+                }
+            }
+        }
+        for (gaps, what) in seen.iter_mut().zip(["bone", "ribs", "wall"]) {
+            gaps.sort_by(f32::total_cmp);
+            let at = |part: usize| gaps[gaps.len() * part / 100];
+            println!(
+                "{what}: {} places, gap 50 {} 90 {} 99 {}",
+                gaps.len(),
+                at(50),
+                at(90),
+                at(99)
+            );
+            assert!(at(50) < 0.05 && at(90) < 0.2, "{what}");
+        }
+    }
+
+    /// Les lombes : au dos des vertèbres, au flanc et au ventre la paroi ; et la cage s'arrête où l'image l'arrête.
+    #[test]
+    fn a_loin_has_no_ribs() {
+        for (recipe, skin) in bodies() {
+            let plan = BodyPlan::read(&recipe, &skin.mesh.skeleton).unwrap();
+            let ribs = |i: usize| (0..1_000).any(|t| bottom(&plan, i, t as f32) == Bottom::Ribs);
+            for (k, &i) in plan.trunk.iter().enumerate() {
+                assert_eq!(ribs(i), plan.trunk.len() < 3 || k > 0);
+                let ends = [0.0, 250.0, 500.0].map(|turn| bottom(&plan, i, turn));
+                let loin = [Bottom::Bone, Bottom::Wall, Bottom::Wall];
+                let chest = [Bottom::Ribs, Bottom::Ribs, Bottom::Wall];
+                assert_eq!(ends, if ribs(i) { chest } else { loin });
+            }
+            assert_eq!(bottom(&plan, plan.head, 500.0), Bottom::Bone);
+        }
+    }
 }

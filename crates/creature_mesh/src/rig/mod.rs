@@ -43,7 +43,7 @@ pub use drive::JointDrive;
 pub use fallen::{lay, Bed, LaidWing, Lying, Rest, Touch};
 pub use feet::Foot;
 pub use flesh::{Capsule, Flesh};
-pub use flesh_table::{body_flesh, eater_mouth, RIB_UNDER};
+pub use flesh_table::{body_flesh, bottom, eater_mouth, Bottom, RIB_UNDER};
 pub use gait::Gait;
 pub use math::Frame;
 pub use mouth::Reach;

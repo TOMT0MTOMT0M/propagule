@@ -10,7 +10,7 @@ use creature_core::Recipe;
 use fast_surface_nets::glam::Vec3;
 use std::sync::Arc;
 
-fn bodies() -> Vec<(Recipe, Dressed)> {
+pub(super) fn bodies() -> Vec<(Recipe, Dressed)> {
     let plain = Pattern {
         feed: 0.037,
         kill: 0.0605,
