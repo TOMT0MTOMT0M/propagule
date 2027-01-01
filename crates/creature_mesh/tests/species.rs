@@ -34,20 +34,22 @@ fn heavy() -> Reference {
 /// Les cent premières faunes de vingt, tirées une seule fois pour tous les tests.
 fn worlds() -> &'static [Vec<Species>] {
     static ALL: OnceLock<Vec<Vec<Species>>> = OnceLock::new();
-    ALL.get_or_init(|| {
-        let player = player();
-        let mut all: Vec<(u64, Vec<Species>)> = std::thread::scope(|scope| {
-            let some = |t: u64| {
-                let mine = (t..100).step_by(6);
-                scope.spawn(move || mine.map(|w| (w, draw(w, COUNT, &player))).collect())
-            };
-            let running: Vec<_> = (0..6).map(some).collect();
-            let done = running.into_iter().map(|r| r.join().unwrap());
-            done.flat_map(|v: Vec<_>| v).collect()
-        });
-        all.sort_by_key(|(world, _)| *world);
-        all.into_iter().map(|(_, fauna)| fauna).collect()
-    })
+    ALL.get_or_init(|| faunas(100))
+}
+
+fn faunas(worlds: u64) -> Vec<Vec<Species>> {
+    let player = player();
+    let mut all: Vec<(u64, Vec<Species>)> = std::thread::scope(|scope| {
+        let some = |t: u64| {
+            let mine = (t..worlds).step_by(6);
+            scope.spawn(move || mine.map(|w| (w, draw(w, COUNT, &player))).collect())
+        };
+        let running: Vec<_> = (0..6).map(some).collect();
+        let done = running.into_iter().map(|r| r.join().unwrap());
+        done.flat_map(|v: Vec<_>| v).collect()
+    });
+    all.sort_by_key(|(world, _)| *world);
+    all.into_iter().map(|(_, fauna)| fauna).collect()
 }
 
 fn bytes(all: &[Species]) -> Vec<(Vec<u8>, Hide, u64)> {
@@ -618,7 +620,7 @@ fn species_are_frozen() {
     }
     assert_eq!(
         (SPECIES_VERSION, print),
-        (5, 0x0484_16a6_be59_748f),
+        (5, 0xc0a8_f62c_5282_bb19),
         "{print:#018x}"
     );
 }
@@ -919,7 +921,8 @@ fn presence_ignores_tail_and_veils() {
 /// confondrait dans une même faune.
 #[test]
 fn two_worlds_share_almost_nothing() {
-    let all = &worlds()[..WORLDS as usize];
+    // Un jumeau toutes les trois paires : sur quarante mondes, le compte allait de 16 à 25 pour le même tirage.
+    let all = faunas(400);
     let (mut close, mut twins, mut placed) = (0, 0, 0);
     for pair in all.windows(2) {
         for s in &pair[0] {
@@ -934,10 +937,11 @@ fn two_worlds_share_almost_nothing() {
         let levels = |a: &[Species]| a.iter().map(|s| s.level).collect::<Vec<_>>();
         assert_ne!(levels(&pair[0]), levels(&pair[1]));
     }
-    let worlds = WORLDS as u32 - 1;
+    let worlds = all.len() as u32 - 1;
+    println!("TWINS: {twins} in {worlds} pairs of worlds");
     let pairs = worlds * COUNT * COUNT;
     assert!(close * 100 <= pairs * 5, "{close} close pairs of {pairs}");
-    // Provisoire : 19 jumeaux pour 39 paires de mondes. Mesuré : 16, contre 7 avec la matière tirée au
+    // Provisoire : 19 jumeaux pour 39 paires de mondes. Mesuré : 140 pour 399, soit 14 pour 39, contre 7 avec la matière tirée au
     // hasard d'avant. La matière vient du bâti, elle ne sépare donc plus deux bêtes du même bâti. R3
     // doit ramener la limite à 9.
     assert!(

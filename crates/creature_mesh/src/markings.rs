@@ -487,7 +487,8 @@ pub(crate) fn paint(
                 let wave = across(s.on_spine, pitch, 0.16 * slow + 0.06 * quick);
                 // Interrompus par endroits, et seulement sur les flancs.
                 let trunk = wave * 3.2 - 2.5 - 0.6 * taper + 0.5 * quick;
-                s.trunk * trunk - (s.head + s.limb + s.tail) * 1.6
+                let on_tail = if marks.rings { rings } else { -1.6 };
+                s.trunk * trunk - s.head * 1.6 + s.tail * on_tail + s.limb * (bands - 0.25)
             }
             Plan::Saddle => {
                 let t = s.on_spine / body;
@@ -557,16 +558,67 @@ pub(crate) fn paint(
             let back = (1.0 - p.x.abs() / half) * 1.4 - 8.0 * (0.72 - d).max(0.0);
             found = found.max(back - (s.limb + 0.6 * s.head) * 3.0);
         }
-        0.5 + 0.5 * found.clamp(-1.0, 1.0)
+        found
     };
-    (0..mesh.positions.len())
+    let found: Vec<f32> = (0..mesh.positions.len())
         .map(|i| {
             if i % 256 == 0 && stop.raised() {
-                return 0.0;
+                return -1.0;
             }
             value(i)
         })
-        .collect()
+        .collect();
+    let more = match marks.plan {
+        Plan::Raw | Plan::Plain => 0.0,
+        plan if plan.far() == Far::Banded => growth(mesh, &found, MOST_BANDED),
+        _ => growth(mesh, &found, MOST_MASSED),
+    };
+    let shown = |v: f32| 0.5 + 0.5 * (v + more).clamp(-1.0, 1.0);
+    found.into_iter().map(shown).collect()
+}
+
+/// Part du corps, vu de flanc, que couvre un motif : en dessous on ne le lit pas à cinquante mètres, au-dessus
+/// c'est le fond qui devient la marque.
+const LEAST_SHOWN: f32 = 0.22;
+const MOST_BANDED: f32 = 0.54;
+/// Une masse ou des taches : claires, elles couvrent un tiers du corps au plus, dos et ventre compris.
+const MOST_MASSED: f32 = 0.40;
+
+/// Ce que chaque sommet pèse dans la silhouette vue de flanc.
+fn flank(mesh: &CreatureMesh) -> Vec<f32> {
+    let mut seen = vec![0.0; mesh.positions.len()];
+    for t in mesh.indices.as_chunks::<3>().0 {
+        let [a, b, c] = t.map(|i| mesh.positions[i as usize]);
+        let area = (b - a).cross(c - a).x.abs();
+        t.iter().for_each(|i| seen[*i as usize] += area);
+    }
+    seen
+}
+
+/// De combien élargir (ou resserrer) toutes les marques pour que leur part du flanc tienne dans ses bornes.
+/// Le motif reste le même : seule la place de son bord change.
+fn growth(mesh: &CreatureMesh, found: &[f32], most: f32) -> f32 {
+    let seen = flank(mesh);
+    let whole: f32 = seen.iter().sum();
+    let share = (found.iter().zip(&seen))
+        .filter(|(v, _)| **v > 0.0)
+        .map(|(_, w)| w)
+        .sum::<f32>()
+        / whole.max(1e-9);
+    if (LEAST_SHOWN..=most).contains(&share) {
+        return 0.0;
+    }
+    // Du plus marqué au moins marqué, jusqu'à la part voulue.
+    let mut order: Vec<usize> = (0..found.len()).collect();
+    order.sort_by(|a, b| found[*b].total_cmp(&found[*a]).then(a.cmp(b)));
+    let mut left = share.clamp(LEAST_SHOWN, most) * whole;
+    for i in order {
+        left -= seen[i];
+        if left <= 0.0 {
+            return -found[i];
+        }
+    }
+    0.0
 }
 
 /// Taches, mouchetures, rosaces et grandes plaques : la distance au milieu le plus proche.

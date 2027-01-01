@@ -336,9 +336,11 @@ fn the_head_follows_the_plan() {
     );
 }
 
-/// Mondes regardés, et combien peuvent répéter une famille plus de sept fois : un de plus que mesuré.
-const WORLDS: u64 = 24;
-const CROWDED: usize = 5;
+/// Mondes regardés, et combien peuvent répéter une famille plus de sept fois : un sur quatre. Mesuré : 50 sur
+/// 240 ; sur 24 mondes, le compte allait de 4 à 7 pour le même tirage.
+const WORLDS: u64 = 240;
+const STRICT: u64 = 24;
+const CROWDED: usize = 60;
 
 /// Un monde ne montre pas vingt fois la même tête : la plus grande famille en a sept en moyenne, au plus.
 #[test]
@@ -356,7 +358,8 @@ fn each_world_shows_several_families() {
         whole += most;
         crowded += usize::from(most > 7);
         // Le hasard peut répéter une famille.
-        assert!(count.len() >= 4 && most <= 10, "world {world}: {count:?}");
+        let fair = world >= STRICT || count.len() >= 4 && most <= 10;
+        assert!(fair, "world {world}: {count:?}");
     }
     let mean = whole as f64 / WORLDS as f64;
     println!("HEADS: largest family {mean:.2} on average, {crowded} of {WORLDS} worlds over 7");

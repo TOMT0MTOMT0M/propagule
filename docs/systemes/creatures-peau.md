@@ -55,7 +55,11 @@ La géométrie de la peau, le motif et les creux sont calculés en Rust (`creatu
   surface du globe : aucun jour entre les deux, même au bout d'un pédoncule. La hauteur de la paupière est une seule
   fonction (`lid_rise` : ourlet arrondi, pli, arcade), lue par les sommets et par le relief de chaque pixel. Le dos du globe
   est rentré de 16 % : il ne dépasse plus dessous. Bord de paupière mouillé, larme contre la paupière du bas.
-- Sclère sombre, iris fibreux, pupille réglable (`pupil` : fente, barre, rond).
+- Sclère sombre, iris fibreux, pupille réglable (`pupil` : fente, barre, rond), qui s'ouvre la nuit.
+- **Cornée** : un seul point de soleil, net. Le ciel n'y laisse qu'un voile (`SKY_LEFT`), éteint vers le sol et sous la
+  paupière du haut, qui assombrit aussi le tiers haut de l'iris (`brow`) : tête, arcade et cils cachent presque tout le
+  ciel d'un œil réel. Miroir plein sur une grande pupille noire, c'était une bille chromée. Seul le bord même de la
+  paupière est mouillé (`skin_pixel.gdshaderinc`) : verni, le relief des écailles autour faisait du verre brisé.
 - Éclat de nuit (`shine`, `shine_tone`, `night`), visible selon l'angle.
 - **L'œil se ferme par la peau du corps** (`close_lids`, `skin_body.gdshaderinc`) : le capuchon que `coat.rs::eyelid` cuit
   autour de chaque œil glisse jusqu'à une seule ligne courbe, creusée vers le bas, avec un pli léger au-dessus. C'est la

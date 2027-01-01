@@ -4,7 +4,7 @@ Un corps tiré meurt, tombe et gît. Règles : [spec 034](../specs/034-corps-mor
 
 ## Ce qu'il fait
 
-- **Pose couchée** (`crates/creature_mesh/src/rig/fallen.rs`, `lay`) : du tronc vers les bouts. Le tronc descend sur deux appuis, puis chaque os tombe autour de son articulation jusqu'au sol, à un os déjà posé ou à sa butée. Ni moteur physique, ni hasard : les mêmes entrées donnent la même pose.
+- **Pose couchée** (`crates/creature_mesh/src/rig/fallen.rs`, `lay`) : du tronc vers les bouts. Le tronc descend sur deux appuis, puis chaque os tombe autour de son articulation jusqu'au sol, à un os déjà posé ou à sa butée. Ni moteur physique, ni hasard : les mêmes entrées donnent la même pose. La grille de sol a un pas d'un nombre entier de 1 024es de mètre : loin de l'origine, le même corps se pose de même (avant, un corps sur 160 se posait à 2 ou 3 cm près).
 - **Trois lits** : sur le flanc (pattes sous le tronc), sur le ventre (corps large et bas), refermé (arthropode, **provisoire** jusqu'au lot R11).
 - **Sur le ventre**, l'arc du dos d'une échine de plus de trois os se perd (`SAG`), et une cuisse trop raide pour que son tibia touche le sol se garde plus haute.
 - **Mât d'yeux** (`BodyPlan::mast`) : il pend comme un cou au lieu de rester dressé sur le dos.

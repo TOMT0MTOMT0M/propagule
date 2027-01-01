@@ -226,7 +226,9 @@ impl<'g, 'h> Floor<'g, 'h> {
         Self {
             ground,
             at,
-            cell: (size / 24.0).clamp(0.02, 0.25),
+            // Un nombre entier de 1 024es de mètre : loin de l'origine, les rayons tombent alors au même endroit du
+            // corps qu'à l'origine. Un dixième de millimètre de travers, et un corps en équilibre se posait autrement.
+            cell: ((size / 24.0).clamp(0.02, 0.25) * 1024.0).round() / 1024.0,
             known: HashMap::new(),
         }
     }

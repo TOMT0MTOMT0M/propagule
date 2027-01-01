@@ -185,37 +185,51 @@ fn tiers_of(lands: Lands) -> [u32; 3] {
         .fold([0; 3], |sum, own| std::array::from_fn(|k| sum[k] + own[k]))
 }
 
-/// Une case tirée au sort parmi celles que `open` laisse ; `None` s'il n'en reste aucune.
-fn pick(life: &Life, open: impl Fn(Look) -> bool) -> Option<Look> {
-    let (motifs, tiers) = (motifs(life), tiers_of(life.lands));
-    let weights: Vec<u32> = (0..Look::COUNT)
-        .map(|code| {
-            let (at, look) = (code as usize, Look::from_code(code));
-            if open(look) {
-                motifs[at / 3] * tiers[at % 3]
-            } else {
-                0
-            }
-        })
-        .collect();
-    let whole: u32 = weights.iter().sum();
-    if whole == 0 {
-        return None;
+/// `-log2(u / 2^64)`, sur 24 bits après la virgule : entiers seuls, même résultat sur toute machine.
+fn rarity(u: u64) -> u64 {
+    let u = u.max(1);
+    let lead = u.leading_zeros();
+    // Mantisse de 1 à 2, sur 63 bits : chaque carré donne un bit de la partie décimale.
+    let (mut m, mut part) = (u << lead, 0_u64);
+    for _ in 0..24 {
+        let square = (u128::from(m) * u128::from(m)) >> 63;
+        let over = square >> 64 == 1;
+        part = part << 1 | u64::from(over);
+        m = if over { square >> 1 } else { square } as u64;
     }
-    let mut left = SplitMix64::new(life.seed ^ 0x4C4F_4F4B).range(1, whole as i32) as u32;
-    for (code, weight) in (0..).zip(weights) {
-        if left <= weight {
-            return Some(Look::from_code(code));
-        }
-        left -= weight;
-    }
-    None
+    ((u64::from(lead) + 1) << 24) - part
+}
+
+/// Range des choix par préférence. Chacun a **son propre nombre**, tiré de la graine et de son rang, et
+/// court d'autant plus vite que son poids est fort : il gagne aussi souvent que le veut sa part. Changer le
+/// poids d'un choix ne change donc que lui : il monte ou descend, les autres gardent leur ordre.
+pub(crate) fn ranked(seed: u64, salt: u64, weights: &[u32]) -> Vec<usize> {
+    let time = |(k, weight): (usize, &u32)| {
+        let own = SplitMix64::new(seed ^ salt ^ (k as u64 + 1) << 40).next_u64();
+        // Sous 2^31, puis décalé : aucune somme, aucun débordement. Un poids nul arrive dernier.
+        let time = (rarity(own) << 32).checked_div(u64::from(*weight));
+        (time.unwrap_or(u64::MAX), k)
+    };
+    let mut order: Vec<(u64, usize)> = weights.iter().enumerate().map(time).collect();
+    order.sort_unstable();
+    order.into_iter().map(|(_, k)| k).collect()
+}
+
+/// Les douze cases d'une espèce, de la préférée à la dernière : son motif d'abord, et les trois clartés de
+/// ce motif avant de passer au suivant. Un motif ne dépend jamais de la clarté.
+fn wishes(life: &Life) -> Vec<Look> {
+    let fars = ranked(life.seed, 0x464F_524D, &motifs(life));
+    let tiers = ranked(life.seed, 0x544F_4E45, &tiers_of(life.lands));
+    let look = |far: &usize, tier: &usize| Look((far * 3 + tier) as u8);
+    fars.iter()
+        .flat_map(|far| tiers.iter().map(move |tier| look(far, tier)))
+        .collect()
 }
 
 impl Look {
     /// La case d'une espèce seule : sa graine, sa niche et son milieu.
     pub fn of(life: &Life) -> Self {
-        pick(life, |_| true).unwrap_or(Self(1))
+        wishes(life)[0]
     }
 }
 
@@ -237,8 +251,9 @@ pub struct Dealt {
 }
 
 /// Une case par espèce, dans l'ordre : deux qui se croisent (`meet`) n'ont jamais la même, tant qu'une
-/// espèce n'en croise pas douze autres. Au-delà, elle prend la case la moins portée autour d'elle, et la paire
-/// est comptée. `lives` toujours dans le même ordre : même monde, mêmes robes.
+/// espèce n'en croise pas douze autres. Case prise : elle change de clarté, puis de motif si ses trois clartés
+/// le sont. Au-delà, elle prend la case la moins portée autour d'elle, et la paire est comptée. `lives` toujours
+/// dans le même ordre : même monde, mêmes robes.
 pub fn deal(lives: &[Life], meet: impl Fn(usize, usize) -> bool) -> Dealt {
     let (mut looks, mut doubles) = (Vec::<Look>::with_capacity(lives.len()), 0);
     for (at, life) in lives.iter().enumerate() {
@@ -249,11 +264,11 @@ pub fn deal(lives: &[Life], meet: impl Fn(usize, usize) -> bool) -> Dealt {
         // Une seule ceinture par monde, même quand tout est pris.
         let may = |k: usize| may_be_belted(&lives[k].traits, lives[k].habitat);
         let taken = may(at) && (0..at).any(|k| looks[k] == BELTED && may(k));
-        let mut open: Vec<Look> = (0..Look::COUNT).map(Look::from_code).collect();
+        let mut open = wishes(life);
         open.retain(|look| !(taken && *look == BELTED));
-        let least = open.iter().map(|look| worn[usize::from(look.0)]).min();
-        open.retain(|look| Some(worn[usize::from(look.0)]) == least);
-        let look = pick(life, |look| open.contains(&look)).unwrap_or(open[0]);
+        let worn_by = |look: &Look| worn[usize::from(look.0)];
+        // La première de ses envies parmi les moins portées : `min_by_key` garde la première.
+        let look = open.iter().copied().min_by_key(worn_by).unwrap_or(BELTED);
         doubles += worn[usize::from(look.0)];
         looks.push(look);
     }
@@ -318,6 +333,82 @@ mod tests {
         assert!(belted > 0, "the belt never comes out");
     }
 
+    /// Quarante mondes de cinq pays, huit bêtes par pays : toutes celles d'un pays se croisent.
+    fn countries() -> Vec<Vec<Life>> {
+        let of = |k: u64| {
+            let habitat = Habitat::LAND[k as usize % 12];
+            let mut rng = SplitMix64::new(k ^ 0x5041_5953);
+            let own = |_| {
+                let (flesh, size) = (rng.range(0, 63) as u8, rng.range(0, 50) as u8);
+                life(rng.next_u64(), habitat, flesh, size)
+            };
+            (0..8).map(own).collect()
+        };
+        (0..200).map(of).collect()
+    }
+
+    /// Une autre gamme de clartés ne change le motif de personne.
+    #[test]
+    fn a_tier_never_moves_a_motif() {
+        for own in countries().iter().flatten() {
+            let mut moved = *own;
+            for habitat in [Habitat::Desert, Habitat::Rainforest, Habitat::Volcanic] {
+                moved.lands = Lands::of(Habitat::Grassland).with(habitat);
+                let before = Life {
+                    lands: Lands::of(Habitat::Grassland),
+                    ..*own
+                };
+                assert_eq!(Look::of(&before).far(), Look::of(&moved).far());
+            }
+        }
+    }
+
+    /// Une espèce de moins : seules changent celles qui se disputaient sa case, l'une après l'autre.
+    #[test]
+    fn a_missing_neighbour_moves_only_its_rivals() {
+        let (mut moved, mut motifs, mut all) = (0, 0, 0);
+        for own in countries() {
+            let before = deal(&own, |_, _| true).looks;
+            for gone in 0..own.len() {
+                let mut less = own.clone();
+                less.remove(gone);
+                let mut after = deal(&less, |_, _| true).looks;
+                after.insert(gone, before[gone]);
+                // Les cases rendues : celle de l'absente, puis celles de qui a changé.
+                let mut free = vec![before[gone]];
+                for k in (0..own.len()).filter(|k| *k != gone) {
+                    all += 1;
+                    if after[k] != before[k] {
+                        assert!(k > gone && free.contains(&after[k]), "{k} without {gone}");
+                        free.push(before[k]);
+                        moved += 1;
+                        motifs += u32::from(after[k].far() != before[k].far());
+                    }
+                }
+            }
+        }
+        println!("{moved} robes of {all} moved by a missing neighbour, {motifs} of them in motif");
+        assert!(moved * 8 < all, "{moved} of {all}");
+    }
+
+    /// Chaque motif sort aussi souvent que le veut son poids, à trois points près.
+    #[test]
+    fn motifs_come_as_often_as_their_weights_say() {
+        let (mut met, mut wanted, mut count) = ([0_u32; 4], [0.0; 4], 0.0);
+        for own in countries() {
+            for (life, look) in own.iter().zip(deal(&own, |_, _| true).looks) {
+                let weights = motifs(life);
+                let whole: u32 = weights.iter().sum();
+                (0..4).for_each(|k| wanted[k] += f64::from(weights[k]) / f64::from(whole));
+                met[look.far() as usize] += 1;
+                count += 1.0;
+            }
+        }
+        let gaps = [0, 1, 2, 3].map(|k| (f64::from(met[k]) - wanted[k]) * 100.0 / count);
+        println!("motifs {met:?} of {count}, gaps {gaps:.1?} points");
+        assert!(gaps.iter().all(|gap| gap.abs() <= 3.0), "{gaps:?}");
+    }
+
     #[test]
     fn a_single_green_province_forbids_the_white() {
         let ice = Lands::of(Habitat::Ice);
@@ -346,7 +437,7 @@ mod tests {
             });
         assert_eq!(
             (dealt.doubles, print),
-            (0, 0x8878_401a_c3a2_ea82),
+            (0, 0x164c_1f08_e57d_3f77),
             "{print:#018x}"
         );
     }

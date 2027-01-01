@@ -858,11 +858,16 @@ fn socket(dressed: &mut Dressed, eye: &Eye) {
     }
 }
 
+/// L'amande ouverte, en radians depuis l'axe de l'œil : au coin, puis en haut et en bas, où la paupière du haut
+/// est plus lourde. `LID_OPEN` (`skin_body.gdshaderinc`) en porte les sinus : la peau s'y ferme.
+const LID_CORNER: f32 = 0.98;
+const LID_LOW: f32 = 0.58;
+const LID_TOP: f32 = 0.80 * LID_LOW;
+
 /// Capuchon ouvert en amande autour de l'œil, porté par le même os que lui.
 fn eyelid(dressed: &mut Dressed, eye: &Eye) {
     const SEGMENTS: usize = 40;
     const RINGS: usize = 12;
-    const OPENING: f32 = 0.58;
     const THICK: f32 = 1.17;
     let pole = eye.center + eye.out * eye.radius;
     let mut nearest = 0;
@@ -891,9 +896,8 @@ fn eyelid(dressed: &mut Dressed, eye: &Eye) {
         for segment in 0..SEGMENTS {
             let phi = segment as f32 / SEGMENTS as f32 * std::f32::consts::TAU;
             let (sin, cos) = phi.sin_cos();
-            // Paupière du haut plus lourde.
-            let half = if sin > 0.0 { 0.80 } else { 1.0 } * OPENING;
-            let open = 1.0 / ((cos / 0.98).powi(2) + (sin / half).powi(2)).sqrt();
+            let half = if sin > 0.0 { LID_TOP } else { LID_LOW };
+            let open = 1.0 / ((cos / LID_CORNER).powi(2) + (sin / half).powi(2)).sqrt();
             let quarter = lip * std::f32::consts::FRAC_PI_2;
             let theta = open + (1.75 - open) * back.powf(1.2) + 0.10 * (1.0 - quarter.cos()) - 0.03;
             let around = eye.up * sin + eye.forward * cos;
@@ -941,6 +945,19 @@ mod tests {
         steps: 401,
         seed: 9,
     };
+
+    /// La peau se ferme sur l'amande que le maillage a laissée ouverte.
+    #[test]
+    fn the_shader_closes_the_almond_the_mesh_opens() {
+        let shader = include_str!("../../../godot/creature/shaders/skin_body.gdshaderinc");
+        let told = shader.split("LID_OPEN = vec3(").nth(1).unwrap();
+        let told = told.split(')').next().unwrap().split(',');
+        let told: Vec<f32> = told.map(|v| v.trim().parse().unwrap()).collect();
+        let cut = [LID_CORNER, LID_TOP, LID_LOW].map(f32::sin);
+        for (told, cut) in told.iter().zip(cut) {
+            assert!((told - cut).abs() < 0.002, "{told} {cut}");
+        }
+    }
 
     #[test]
     fn pattern_ignores_the_number_of_workers() {

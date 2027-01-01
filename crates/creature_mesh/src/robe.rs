@@ -14,7 +14,7 @@
 
 use crate::fauna::{cube_scale, pick, rgb, Hide, Motif, Stature, Tail};
 use crate::habitat::Habitat;
-use crate::looks::{is_cold, is_wooded, may_be_belted, Far, Lands, Look, Tier, BELTED};
+use crate::looks::{is_cold, is_wooded, may_be_belted, ranked, Far, Lands, Look, Tier, BELTED};
 use crate::markings::{Marks, Plan};
 use crate::species::{is_grassy, is_hidden, lightness, Cover, Grain, Species, LIGHTEST};
 use creature_core::SplitMix64;
@@ -303,7 +303,7 @@ pub(crate) fn dress(s: &mut Species, motif: Motif, look: Look, lands: Lands) {
         let far = match matter {
             Matter::Pelt if is_loud(marks) => within(rng, (80, 110)),
             Matter::Pelt => within(rng, (62, 95)),
-            Matter::Bare => within(rng, (42, 62)),
+            Matter::Bare => within(rng, (48, 64)),
             _ => within(rng, milieu.contrast).max(45),
         };
         if is_pale(marks, look.tier()) {
@@ -414,23 +414,18 @@ fn shares(s: &Species, matter: Matter, look: Look) -> Shares {
         }
         (Far::Dotted, Matter::Skin | Matter::Bare | Matter::Shell) => &[(Plan::Patches, 1)],
         (Far::Mantled, Matter::Skin | Matter::Bare | Matter::Shell) => &[(Plan::Saddle, 1)],
-        (Far::Banded, Matter::Bare) => &[(Plan::Side, 60), (Plan::Stripes, 40)],
+        (Far::Banded, Matter::Bare) => &[(Plan::Stripes, 60), (Plan::Side, 40)],
         // La bande de flanc suit un tronc couché : jamais sur une bête dressée.
         (Far::Banded, _) if matches!(s.stature, Stature::Biped | Stature::Hopper) => {
             &[(Plan::Stripes, 1)]
         }
         // Un oiseau est barré : l'aile hacherait une bande de flanc.
         (Far::Banded, _) if feathered => &[(Plan::Lines, 50), (Plan::Stripes, 50)],
-        (Far::Banded, _) if small => &[(Plan::Side, 65), (Plan::Stripes, 35)],
-        (Far::Banded, _) => match look.tier() {
-            Tier::Dark if hunts => &[(Plan::Stripes, 60), (Plan::Side, 40)],
-            Tier::Dark if wooded => &[(Plan::Lines, 75), (Plan::Side, 25)],
-            Tier::Dark => &[(Plan::Side, 60), (Plan::Stripes, 40)],
-            _ if hunts => &[(Plan::Stripes, 80), (Plan::Side, 20)],
-            Tier::Mid if wooded => &[(Plan::Lines, 75), (Plan::Stripes, 25)],
-            _ if wooded => &[(Plan::Stripes, 50), (Plan::Side, 50)],
-            _ => &[(Plan::Side, 60), (Plan::Stripes, 40)],
-        },
+        // Plusieurs bandes le plus souvent ; la bande de flanc de la gazelle reste l'exception.
+        (Far::Banded, _) if small => &[(Plan::Stripes, 60), (Plan::Side, 40)],
+        (Far::Banded, _) if hunts => &[(Plan::Stripes, 70), (Plan::Side, 30)],
+        (Far::Banded, _) if wooded => &[(Plan::Lines, 50), (Plan::Stripes, 35), (Plan::Side, 15)],
+        (Far::Banded, _) => &[(Plan::Stripes, 45), (Plan::Lines, 30), (Plan::Side, 25)],
         (Far::Dotted, _) => match look.tier() {
             Tier::Light if small => &[(Plan::Patches, 60), (Plan::Spots, 40)],
             Tier::Light if hunts && kilos >= 25 => &[(Plan::Rosettes, 65), (Plan::Spots, 35)],
@@ -456,15 +451,18 @@ fn shares(s: &Species, matter: Matter, look: Look) -> Shares {
     }
 }
 
-fn drawn(shares: Shares, rng: &mut SplitMix64) -> Plan {
-    let mut left = rng.range(1, shares.iter().map(|(_, share)| share).sum());
+/// Le motif d'une case, par [`ranked`] : chaque motif a son nombre, le même quelle que soit la clarté.
+fn drawn(shares: Shares, seed: u64) -> Plan {
+    let mut weights = [0; 13];
     for (plan, share) in shares {
-        left -= share;
-        if left <= 0 {
-            return *plan;
-        }
+        weights[*plan as usize] = *share as u32;
     }
-    Plan::Plain
+    Marks::from_code(ranked(seed, 0x504C_414E, &weights)[0] as u32).plan
+}
+
+/// La graine de la robe sans sa case : changer de clarté ne retire ni le motif, ni l'œil, ni la gorge.
+fn own_seed(s: &Species) -> u64 {
+    u64::from(s.hide.seed / Look::COUNT)
 }
 
 /// Une robe unie sur deux porte un signe franc.
@@ -474,8 +472,8 @@ const SIGNED_PC: i32 = 50;
 fn marks(s: &Species) -> Marks {
     let matter = Matter::of(s.cover);
     let look = s.look();
-    let mut rng = SplitMix64::new(u64::from(s.hide.seed) ^ 0x4D61_726B_0000);
-    let plan = drawn(shares(s, matter, look), &mut rng);
+    let mut rng = SplitMix64::new(own_seed(s) ^ 0x4D61_726B_0000);
+    let plan = drawn(shares(s, matter, look), own_seed(s));
     // Un élément mesure quinze centimètres si le corps le permet, soit près de trois pixels à cinquante
     // mètres : une petite bête en porte peu, une grosse davantage, sans jamais devenir un semis. Le tronc : un peu plus de
     // deux fois le côté d'un cube d'eau de la même masse.
@@ -512,7 +510,7 @@ fn marks(s: &Species) -> Marks {
         Plan::Plain if is_vivid(s) => {}
         Plan::Plain if signed => sign(s, look.tier(), turn, &mut made),
         Plan::Plain => (made.socks, made.line) = (socks, line),
-        Plan::Stripes | Plan::Spots | Plan::Rosettes => made.rings = true,
+        Plan::Stripes | Plan::Lines | Plan::Spots | Plan::Rosettes => made.rings = true,
         Plan::Saddle | Plan::Side => made.socks = socks,
         _ => {}
     }
@@ -523,7 +521,7 @@ fn marks(s: &Species) -> Marks {
 /// alors son seul signe.
 fn is_vivid(s: &Species) -> bool {
     let bare = is_feathered(s) || Matter::of(s.cover) == Matter::Skin;
-    let mut rng = SplitMix64::new(u64::from(s.hide.seed) ^ 0x5649_5644_0000);
+    let mut rng = SplitMix64::new(own_seed(s) ^ 0x5649_5644_0000);
     bare && s.look().far() == Far::Plain && rng.chance(50)
 }
 
@@ -569,11 +567,16 @@ pub struct Gaze {
 
 impl Robe {
     pub fn of(s: &Species) -> Self {
-        let mut rng = SplitMix64::new(u64::from(s.hide.seed) ^ 0x526F_6265_0000);
+        let mut rng = SplitMix64::new(own_seed(s) ^ 0x526F_6265_0000);
         let matter = Matter::of(s.cover);
+        // Unie et claire, une bête sans ombre sur le dos se lit comme une planche posée dans l'herbe.
+        let flat = s.look() == Look::new(Far::Plain, Tier::Light);
         let back = match matter {
+            Matter::Pelt if flat => (460, 560),
             Matter::Pelt => (330, 520),
+            Matter::Bare if flat => (300, 400),
             Matter::Bare => (100, 200),
+            Matter::Skin if flat => (460, 560),
             Matter::Skin => (180, 340),
             Matter::Shell => (0, 0),
         };
@@ -638,15 +641,17 @@ fn gaze(s: &Species, matter: Matter, rng: &mut SplitMix64) -> Gaze {
         s.stature,
         Stature::Runner | Stature::Tall | Stature::Withers | Stature::Massive | Stature::Rump
     );
-    let wide = within(rng, (44, 52)) as u32 * 10;
+    // De jour, mesuré sur photos (`yeux.md`) : 27 à 53 % de l'iris pour un rond, une barre longue de 60 %,
+    // une fente large de 8 à 12 %. Plus grande, la pupille mange l'iris et l'œil est une bille noire.
+    let wide = within(rng, (30, 38)) as u32 * 10;
     let pupil_pm = match matter {
         Matter::Shell => [wide, wide],
-        Matter::Skin if hunts => [190, 580],
-        Matter::Skin if s.cover == Cover::Slick => [520, 340],
+        Matter::Skin if hunts => [110, 520],
+        Matter::Skin if s.cover == Cover::Slick => [560, 340],
         _ if is_feathered(s) => [wide, wide],
-        _ if hunts && small => [240, 560],
-        _ if !hunts && grazes => [560, 310],
-        _ => [wide - 40, wide - 40],
+        _ if hunts && small => [130, 500],
+        _ if !hunts && grazes => [580, 260],
+        _ => [wide, wide],
     };
     Gaze {
         iris,
@@ -661,6 +666,7 @@ mod tests {
     use crate::families;
     use crate::looks::{deal, Lands, Life};
     use crate::species::{species, Climate, Reference, LEAST_PELT_LIGHT};
+    use fast_surface_nets::glam::Vec3;
 
     /// Teinte, part de couleur en %, clarté.
     fn read(color: [u8; 3]) -> (i32, i32, i32) {
@@ -782,7 +788,16 @@ mod tests {
             assert!((15..=52).contains(&turn) || light <= 25, "{told}: {robe:?}");
             assert!(rich >= 25 && light <= 190, "{told}: {robe:?}");
             let [wide, high] = robe.eye.pupil_pm;
-            assert!(wide * high >= 100_000, "{told}: a pupil too small");
+            // En centièmes du diamètre de l'iris, entre deux bornes prises sur photos (`yeux.md`).
+            let (long, short) = (wide.max(high), wide.min(high));
+            let of_iris = |half: u32| half * 100 / robe.eye.iris_pm;
+            if wide == high {
+                assert!((25..=45).contains(&of_iris(wide)), "{told}: {wide}");
+            } else {
+                assert!((45..=65).contains(&of_iris(long)), "{told}: {long}");
+                assert!((8..=40).contains(&of_iris(short)), "{told}: {short}");
+                assert!(long * 2 >= short * 3, "{told}: neither round nor slit");
+            }
             // Même graine, même robe ; et la fiche seule la rend.
             let again = species(seed, climate, level, &player).unwrap();
             assert!(again.hide == s.hide && Robe::of(&again) == robe, "{told}");
@@ -797,6 +812,115 @@ mod tests {
         assert!(worn.len() >= 10, "{worn:?}");
     }
 
+    /// Huit bêtes du pays d'un monde, chacune dans la robe que `deal` lui donne.
+    fn country(world: u64, player: &Reference) -> (Habitat, Vec<Species>) {
+        let habitat = Habitat::LAND[world as usize % Habitat::LAND.len()];
+        let first = SplitMix64::new(world ^ 0x5041_5953).next_u64() >> 16;
+        let mut group: Vec<Species> = (first..)
+            .filter_map(|seed| {
+                let climate = Climate::draw(habitat, &mut SplitMix64::new(seed));
+                species(seed, climate, (seed % 3) as i32 - 1, player)
+            })
+            .take(8)
+            .collect();
+        let life = |s: &Species| Life {
+            seed: s.seed,
+            traits: s.traits,
+            habitat,
+            lands: Lands::of(habitat),
+            scavenges: false,
+        };
+        let dealt = deal(&group.iter().map(life).collect::<Vec<_>>(), |_, _| true);
+        assert_eq!(dealt.doubles, 0);
+        for (s, look) in group.iter_mut().zip(dealt.looks) {
+            s.wear(look, Lands::of(habitat));
+            assert_eq!(s.look(), look);
+        }
+        (habitat, group)
+    }
+
+    /// Le corps d'aperçu d'une espèce, et la part de sa peau que pèse `weigh` (côtés d'un triangle) sous la marque.
+    fn marked_pm(s: &Species, weigh: impl Fn(Vec3) -> f32) -> i32 {
+        let mesh = crate::build(&s.recipe, crate::Quality::Preview).unwrap();
+        let pattern = crate::Pattern {
+            feed: 0.03,
+            kill: 0.06,
+            axis: 1.0,
+            steps: 1,
+            seed: s.hide.seed.into(),
+        };
+        let grown = crate::coat::grow_marked(mesh, &pattern, marks(s), &Default::default());
+        let body = grown.unwrap().wear(s.recipe.parts());
+        let (mut whole, mut lit) = (0.0, 0.0);
+        for three in body.mesh.indices.as_chunks::<3>().0 {
+            let [a, b, c] = three.map(|k| body.mesh.positions[k as usize]);
+            let area = weigh((b - a).cross(c - a));
+            whole += area;
+            let mean = three.map(|k| body.coat[k as usize].pattern);
+            lit += if mean.iter().sum::<f32>() > 1.5 {
+                area
+            } else {
+                0.0
+            };
+        }
+        (lit * 1_000.0 / whole) as i32
+    }
+
+    /// Un motif couvre de 15 à 60 % du flanc : en dessous on ne le voit pas, au-dessus c'est lui le fond. Et
+    /// une bête à poil sur deux au moins porte un motif net, sur les corps bâtis de quarante mondes.
+    #[test]
+    fn a_motif_shows_on_the_flank() {
+        let player = Reference::of(&families::stilts().unwrap());
+        let one = |world: u64| {
+            let (habitat, group) = country(world, &player);
+            let of = |s: &Species| {
+                let plan = marks(s).plan;
+                let share = (plan != Plan::Plain).then(|| marked_pm(s, |way| way.x.abs()));
+                (
+                    habitat,
+                    plan,
+                    share,
+                    s.cover == Cover::Down,
+                    is_clear(s),
+                    s.breed,
+                )
+            };
+            group.iter().map(of).collect::<Vec<_>>()
+        };
+        let found: Vec<_> = std::thread::scope(|scope| {
+            let each = |k: u64| scope.spawn(move || (k..40).step_by(8).flat_map(one).collect());
+            let hands: Vec<std::thread::ScopedJoinHandle<Vec<_>>> = (0..8).map(each).collect();
+            hands
+                .into_iter()
+                .flat_map(|hand| hand.join().unwrap())
+                .collect()
+        });
+        let mut plans = std::collections::BTreeMap::<String, Vec<i32>>::new();
+        let mut lands = std::collections::BTreeMap::<String, (u32, u32)>::new();
+        let (mut met, mut clear) = (0, 0);
+        for (habitat, plan, share, pelt, sharp, _) in &found {
+            if let Some(share) = share {
+                plans
+                    .entry(format!("{plan:?}"))
+                    .or_default()
+                    .push(*share / 10);
+            }
+            if *pelt {
+                let own = lands.entry(format!("{habitat:?}")).or_default();
+                let seen = u32::from(*sharp && share.is_some());
+                *own = (own.0 + seen, own.1 + 1);
+                (met, clear) = (met + 1, clear + seen);
+            }
+        }
+        println!("FLANK: {clear} pelts of {met} with a clear motif, by land {lands:?}");
+        println!("FLANK: % of the flank {plans:?}");
+        for (habitat, plan, share, _, _, breed) in &found {
+            let fits = share.is_none_or(|share| (150..=600).contains(&share));
+            assert!(fits, "{habitat:?} {breed} {plan:?}: {share:?}");
+        }
+        assert!(clear * 2 >= met, "{clear} of {met}");
+    }
+
     /// Huit espèces d'un même pays, dans quarante mondes : aucune ne se confond avec une autre à cinquante
     /// mètres, et une bête à poil sur deux au moins porte un motif net, dans presque tous les mondes.
     #[test]
@@ -805,30 +929,7 @@ mod tests {
         let (mut poor, mut shares) = (0, Vec::new());
         let mut worn = std::collections::BTreeMap::new();
         for world in 0..40u64 {
-            let habitat = Habitat::LAND[world as usize % Habitat::LAND.len()];
-            let first = SplitMix64::new(world ^ 0x5041_5953).next_u64() >> 16;
-            let mut group: Vec<Species> = (first..)
-                .filter_map(|seed| {
-                    let climate = Climate::draw(habitat, &mut SplitMix64::new(seed));
-                    species(seed, climate, (seed % 3) as i32 - 1, &player)
-                })
-                .take(8)
-                .collect();
-            let lives: Vec<Life> = (group.iter())
-                .map(|s| Life {
-                    seed: s.seed,
-                    traits: s.traits,
-                    habitat,
-                    lands: Lands::of(habitat),
-                    scavenges: false,
-                })
-                .collect();
-            let dealt = deal(&lives, |_, _| true);
-            assert_eq!(dealt.doubles, 0);
-            for (s, look) in group.iter_mut().zip(dealt.looks) {
-                s.wear(look, Lands::of(habitat));
-                assert_eq!(s.look(), look);
-            }
+            let (_, group) = country(world, &player);
             for (i, a) in group.iter().enumerate() {
                 for b in &group[..i] {
                     let light = (lightness(a.hide.base) - lightness(b.hide.base)).abs();
@@ -873,27 +974,7 @@ mod tests {
             if !pale || own.len() >= 8 {
                 continue;
             }
-            let mesh = crate::build(&s.recipe, crate::Quality::Preview).unwrap();
-            let pattern = crate::Pattern {
-                feed: 0.03,
-                kill: 0.06,
-                axis: 1.0,
-                steps: 1,
-                seed: s.hide.seed.into(),
-            };
-            let grown = crate::coat::grow_marked(mesh, &pattern, marks, &Default::default());
-            let body = grown.unwrap().wear(s.recipe.parts());
-            let (mut whole, mut lit) = (0.0, 0.0);
-            for three in body.mesh.indices.chunks(3) {
-                let [a, b, c] = [0, 1, 2].map(|k| three[k] as usize);
-                let p = &body.mesh.positions;
-                let area = (p[b] - p[a]).cross(p[c] - p[a]).length();
-                whole += area;
-                let mean =
-                    (body.coat[a].pattern + body.coat[b].pattern + body.coat[c].pattern) / 3.0;
-                lit += if mean > 0.5 { area } else { 0.0 };
-            }
-            own.push((lit * 100.0 / whole) as i32);
+            own.push(marked_pm(&s, Vec3::length) / 10);
         }
         println!("PALE: {found:?} % of the skin");
         for (plan, shares) in &found {

@@ -528,7 +528,9 @@
 		col = mix(col, color_edge * 1.3, halo * mix(0.30, 0.16, shut));
 		// Un cerne, pas un anneau noir : paupière close, on ne doit pas lire un cercle.
 		shade = max(shade, ring * mix(0.30, 0.16, fur));
-		lip_wet = max(lip_wet, ring);
+		// Seul le bord même de la paupière est mouillé, et lisse : un vernis sur les écailles faisait du verre brisé.
+		lip_wet = max(lip_wet, (1.0 - smoothstep(1.00, 1.08, q)) * (1.0 - shut) * 0.18);
+		grad *= 1.0 - 0.75 * ring;
 		if (shut > 0.0 && q < 1.5) {
 			vec3 up = lid_up[own_eye].xyz;
 			float x = dot(dir, cross(up, lid_out[own_eye]));

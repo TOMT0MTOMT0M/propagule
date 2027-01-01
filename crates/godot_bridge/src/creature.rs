@@ -10,7 +10,7 @@ use creature_core::{
 };
 use creature_mesh::{
     brood, build_until, families, glam, grow_marked, heads::Face, rig, samples, veil, Dressed,
-    Grown, Marks, Pattern, Quality, Skeleton, Stop,
+    Grown, HeadForm, Marks, Pattern, Quality, Skeleton, Stop,
 };
 use godot::prelude::*;
 
@@ -919,9 +919,11 @@ impl CreatureBody {
         // Une tête modelée par la faune : sa bouche est dans le maillage.
         let face = self.recipe.as_ref().and_then(creature_mesh::face);
         let beaked = face.is_some_and(|f| f.kind == creature_mesh::HeadKind::Beak);
+        let trunked = face.is_some_and(|f| has_trunk(&f));
         vdict! {
             "sculpted" => face.is_some(),
             "beaked" => beaked,
+            "trunked" => trunked,
             "vertices" => &vertices,
             "normals" => &normals,
             "rest" => &rest,
@@ -938,6 +940,11 @@ impl CreatureBody {
             "nostril" => Vector4::new(x, y + self.lift, z, r),
         }
     }
+}
+
+/// Une trompe pend devant la lèvre : la fente peinte par la peau s'arrête avant elle.
+fn has_trunk(face: &Face) -> bool {
+    face.form == HeadForm::Trunk
 }
 
 /// Les clés de `CreatureBody.capabilities()`.
@@ -1079,6 +1086,23 @@ fn packed(recipe: Option<Recipe>) -> PackedByteArray {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Vraie pour une trompe, fausse pour toute autre tête et pour les corps de départ, qui n'en ont pas.
+    #[test]
+    fn only_a_trunk_stops_the_mouth_line() {
+        for kind in creature_mesh::HeadKind::ALL {
+            let plain = Face::plain(kind);
+            assert!(!has_trunk(&plain), "{kind:?}");
+            let form = HeadForm::Trunk;
+            assert!(has_trunk(&Face { form, ..plain }), "{kind:?}");
+            let form = HeadForm::Star;
+            assert!(!has_trunk(&Face { form, ..plain }), "{kind:?}");
+        }
+        for recipe in families::all().unwrap() {
+            let face = creature_mesh::face(&recipe);
+            assert!(!face.is_some_and(|f| has_trunk(&f)));
+        }
+    }
 
     #[test]
     fn senses_survive_the_trip_to_godot_and_back() {

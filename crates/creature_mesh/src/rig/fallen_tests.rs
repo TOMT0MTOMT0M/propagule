@@ -281,7 +281,7 @@ fn the_bodies_of_the_editor_lie_down() {
 /// Règles 9 et 10 bis : même entrée, même pose ; ailleurs dans le monde, la même, décalée.
 #[test]
 fn the_same_carcass_lies_the_same_way() {
-    for (plan, seed) in bodies(16, 4) {
+    for (plan, seed) in bodies(160, 4) {
         let flesh = Flesh::bare(&plan);
         let rest = Rest {
             at: Vec3::ZERO,

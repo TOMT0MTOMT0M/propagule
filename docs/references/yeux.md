@@ -22,6 +22,17 @@ Légende de fiabilité : [fort] = article révisé par des pairs ou source prima
 - Seiche : pupille en W, hypothèse d'équilibre entre lumière venant du haut et sombre du bas. Hypothèse contestée [moyen].
 - Poulpe (Octopus vulgaris) : pupille circulaire dans l'obscurité, fente horizontale en pleine lumière, qui reste horizontale quelle que soit l'orientation du corps [fort, étude Frontiers 2020].
 
+**Taille de la pupille de jour, rapportée à l'iris** (mesurée à l'écran sur les vignettes de « Eyes of Animalia.jpg » ; à quelques points près) [moyen] :
+
+| Œil | Largeur | Hauteur |
+|---|---|---|
+| Ronde : homme, félin à iris orange, poisson à iris doré | 27, 39 et 53 % | pareil |
+| Barre : mouton ou chèvre | 60 % | 27 à 33 % |
+| Barre en amande : grenouille | 60 % | 40 % |
+| Fente : chat, crocodilien | 8 à 10 % | 48 à 55 % |
+
+Sur la même planche, et sur un œil de chat vu de près : la paupière du haut assombrit le tiers haut du globe, le ciel ne s'y voit qu'en voile faible, et le soleil fait un seul point.
+
 ## 3. Motifs et couleurs d'iris
 
 - Crapaud : iris le plus souvent sombre ou cuivré, pupille horizontale. Le motif fin (filaments, tâches) n'a pas été trouvé dans les sources.
@@ -109,4 +120,4 @@ Légende de fiabilité : [fort] = article révisé par des pairs ou source prima
 - Araignées sauteuses (Science News) : https://www.sciencenews.org/article/jumping-spider-vision-eyes-color-senses-hearing-mating-courtship?nb=1
 - Ommatidies de libellule, Université de Puget Sound : https://www.pugetsound.edu/puget-sound-museum-natural-history/biodiversity-resources/insects/dragonflies/image-collection/eye-dragon
 - Wikipédia, œil composé : https://en.wikipedia.org/wiki/Compound_eye
-- Wikimedia Commons, « Sleeping horse 001.jpg » (CC BY 2.0), « Ali the pup.jpg » (CC BY-SA 3.0), « Pogona vitticeps avant de dormir.jpg » : regardées, rien n'est repris dans le dépôt
+- Wikimedia Commons, « Sleeping horse 001.jpg » (CC BY 2.0), « Ali the pup.jpg » (CC BY-SA 3.0), « Pogona vitticeps avant de dormir.jpg », « Eyes of Animalia.jpg » (https://commons.wikimedia.org/wiki/File:Eyes_of_Animalia.jpg) : regardées, rien n'est repris dans le dépôt

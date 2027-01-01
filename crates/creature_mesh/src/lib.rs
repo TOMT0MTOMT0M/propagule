@@ -45,7 +45,7 @@ pub mod veil_cloth;
 
 pub use coat::{dress, face, grow, grow_marked, grow_until, Coat, Dressed, Grown, Pattern};
 pub use fast_surface_nets::glam;
-pub use heads::HeadKind;
+pub use heads::{Form as HeadForm, HeadKind};
 pub use lod::Level;
 pub use markings::Marks;
 pub use mesher::{build, build_until, build_with_head, CreatureMesh, MeshError, Quality, Stop};

@@ -210,6 +210,15 @@ fn asked(fauna: &Fauna, s: &rules::Species, player: &Reference) -> Option<Draw> 
 /// confondent à cinquante mètres, et une gamme qui va à toutes les provinces où elle vit. Se recalcule de la
 /// graine, sans bâtir de corps. Rend aussi le nombre de paires admises sous la même case, faute de place.
 fn robes(fauna: &Fauna, biomes: &[u8; PROVINCES], player: &Reference) -> (Vec<(Look, Lands)>, u32) {
+    let lives = lives(fauna, biomes, player);
+    let range = |k: usize| fauna.species[k].range;
+    let dealt = deal(&lives, |a, b| range(a) & range(b) != 0);
+    let worn = lives.iter().map(|life| life.lands);
+    (dealt.looks.into_iter().zip(worn).collect(), dealt.doubles)
+}
+
+/// Ce que la robe de chaque espèce sait d'elle, par numéro.
+fn lives(fauna: &Fauna, biomes: &[u8; PROVINCES], player: &Reference) -> Vec<Life> {
     let life = |s: &rules::Species| {
         let draw = asked(fauna, s, player);
         Life {
@@ -220,11 +229,7 @@ fn robes(fauna: &Fauna, biomes: &[u8; PROVINCES], player: &Reference) -> (Vec<(L
             scavenges: s.diet == Diet::Scavenger,
         }
     };
-    let lives: Vec<Life> = fauna.species.iter().map(life).collect();
-    let range = |k: usize| fauna.species[k].range;
-    let dealt = deal(&lives, |a, b| range(a) & range(b) != 0);
-    let worn = lives.iter().map(|life| life.lands);
-    (dealt.looks.into_iter().zip(worn).collect(), dealt.doubles)
+    fauna.species.iter().map(life).collect()
 }
 
 /// Les milieux de toutes ses provinces.
@@ -973,6 +978,25 @@ mod tests {
         println!("ROBES: {species} species, {mixed} partly cold, {crowded} doubles");
         assert_eq!(crowded, 0);
         assert!(mixed > 0);
+    }
+
+    /// La cause de chaque robe du monde 1, à comparer d'un code à l'autre : la case que la graine voulait, celle
+    /// qu'elle a, et la voisine qui lui a pris la sienne.
+    /// `cargo test --release -p godot_bridge why_each_robe -- --ignored --nocapture`
+    #[test]
+    #[ignore = "a table to read, not a proof"]
+    fn why_each_robe() {
+        let world = world(&born(), &[]);
+        let biomes = provinces(ground().map()).map(|province| province.biome);
+        let lives = lives(&world.fauna, &biomes, &Reference::of(&born()));
+        for (at, life) in lives.iter().enumerate() {
+            let (wish, worn) = (Look::of(life), world.robes[at].0);
+            let met =
+                |k: &usize| world.fauna.species[*k].range & world.fauna.species[at].range != 0;
+            let rival = (0..at).filter(met).find(|k| world.robes[*k].0 == wish);
+            let told = |look: Look| format!("{:?} {:?}", look.far(), look.tier());
+            println!("ROBE\t{at}\t{}\t{}\t{rival:?}", told(wish), told(worn));
+        }
     }
 
     /// Les corps d'une vie, rencontrés dans un sens puis dans l'autre : les mêmes robes. Aucune ne passe la

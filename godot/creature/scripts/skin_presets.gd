@@ -894,6 +894,6 @@ static func _iris(hide: Dictionary) -> Dictionary:
 		# Le bord de l'iris fonce sans s'éteindre : noir, il ferait un second cerne.
 		"iris_outer": inner.darkened(0.55),
 		"sclera": Color(0.04, 0.03, 0.025),
-		"pupil": Vector2(hide.get("pupil_wide_pm", 460), hide.get("pupil_high_pm", 460)) / 1000.0,
+		"pupil": Vector2(hide.get("pupil_wide_pm", 340), hide.get("pupil_high_pm", 340)) / 1000.0,
 		"iris_size": float(hide.get("iris_pm", 960)) / 1000.0,
 	}

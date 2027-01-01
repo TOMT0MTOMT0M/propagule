@@ -63,6 +63,7 @@ group_uniforms;
 
 // Demi-largeur et demi-hauteurs de la fente des paupières, en rayons.
 const float WIDE = 0.86;
+const float SKY_LEFT = 0.24; // ce qui reste du ciel dans la cornée, 0,5 : un miroir d'eau
 const float HIGH = 0.50;
 const float LOW = 0.46;
 
@@ -74,6 +75,7 @@ uniform float gape = 0.0;
 varying vec3 local;
 varying vec3 rest;
 varying float eye_radius; // rayon du globe dans le monde
+varying float spark; // part du soleil que la cornée renvoie : éteinte sous la paupière du haut et dans la larme
 
 vec2 lid_plane(vec3 p) {
 	vec2 q = mix(p.xy, vec2(p.y, p.x), lid_side);
@@ -163,6 +165,7 @@ vec3 relief(vec3 view_pos, vec3 n, float height) {
 void fragment() {
 	vec3 p = normalize(local);
 	float d_lid = outside(p);
+	spark = 1.0;
 	if (shell > 0.5) {
 		if (d_lid < 0.0 && p.z > 0.0) {
 			discard;
@@ -256,8 +259,8 @@ void fragment() {
 		NORMAL = bump(VERTEX, hide_normal, rest, grad, unit_scale);
 		float rough = dry_roughness + micro_tone * 0.10 + slow.x * 0.12 + crease * 0.12;
 		// Le bord touche le globe : une muqueuse, mouillée.
-		ROUGHNESS = clamp(mix(mix(rough, 0.16, wet), 0.22, edge), 0.12, 1.0);
-		SPECULAR = mix(0.3 * (1.0 - 0.6 * crease), 0.45, edge * (1.0 - lid));
+		ROUGHNESS = clamp(mix(mix(rough, 0.16, wet), mix(0.34, 0.22, lid), edge), 0.12, 1.0);
+		SPECULAR = mix(0.3 * (1.0 - 0.6 * crease), 0.24, edge * (1.0 - lid));
 		AO = (1.0 - crease * 0.55) * (1.0 - 0.3 * open_ring);
 		AO_LIGHT_AFFECT = 0.45;
 		EMISSION = vec3(0.0);
@@ -275,13 +278,13 @@ void fragment() {
 		float speck = noise_d(vec3(q * 9.0, 2.7)).x;
 		float grain = noise_d(vec3(q * 23.0, 7.1)).x;
 		// La fente ou la barre s'effile aux deux bouts ; un rond reste un rond.
-		// La nuit, la pupille s'ouvre : la fente devient une amande large.
-		vec2 h = mix(pupil, max(pupil, vec2(max(pupil.x, pupil.y) * 0.7)), night * 0.6);
+		// La nuit, la pupille s'ouvre : le rond s'élargit, la fente et la barre s'arrondissent.
+		vec2 h = mix(pupil, max(pupil, vec2(0.46)), night * 0.9);
 		float thin = clamp(1.0 - min(h.x, h.y) / max(h.x, h.y), 0.0, 1.0);
 		float long_at = h.y > h.x ? q.y / h.y : q.x / h.x;
 		float squeeze = max(1.0 - thin * 0.75 * long_at * long_at, 0.12);
 		if (h.y > h.x) { h.x *= squeeze; } else { h.y *= squeeze; }
-		float e = length(q / h) * (1.0 + grain * 0.10);
+		float e = length(q / h) * (1.0 + grain * 0.04);
 		vec3 col = mix(iris_inner, iris_outer, smoothstep(0.30, 0.95, d + fibre * 0.30));
 		col *= max(1.0 + fibre * 1.5, 0.15);
 		// Collerette claire, déchiquetée, et taches sombres.
@@ -293,16 +296,22 @@ void fragment() {
 		col *= 1.0 - 0.8 * exp(-pow((d - 0.98) * 8.0, 2.0));
 		float hole = smoothstep(0.88, 1.04, e);
 		col *= hole;
-		// Ombre de la paupière du haut sur le globe.
+		// La paupière du haut et ses cils font de l'ombre sur le tiers haut du globe ; celle du bas, un filet.
 		float under = smoothstep(-0.30, 0.0, d_lid);
-		ALBEDO = col * (1.0 - 0.75 * under);
-		// La larme remonte contre la paupière du bas : un liseré qui accroche le ciel.
 		vec2 slit = lid_plane(p);
+		float top = mix(HIGH * (1.0 + gape), MEET, lid) * arch_at(slit.x);
+		float brow = smoothstep(-0.36, 0.02, slit.y - top);
+		ALBEDO = col * (1.0 - 0.80 * brow) * (1.0 - 0.45 * smoothstep(-0.12, 0.0, d_lid));
+		// La larme remonte contre la paupière du bas : un liseré qui accroche le ciel.
 		float tear = smoothstep(-0.09, -0.02, d_lid) * smoothstep(0.0, -0.2, slit.y) * (1.0 - lid);
 		vec3 rise = mat3(VIEW_MATRIX * MODEL_MATRIX) * mix(vec3(0.0, 1.0, 0.0), vec3(1.0, 0.0, 0.0), lid_side);
-		NORMAL = normalize(normalize(NORMAL) + rise / max(length(rise), 1e-6) * 0.7 * tear);
+		NORMAL = normalize(normalize(NORMAL) + rise / max(length(rise), 1e-6) * 0.5 * tear);
 		ROUGHNESS = 0.03;
-		SPECULAR = 0.5;
+		// Un miroir plein montrait le ciel entier dans le noir de la pupille : une bille chromée. La tête, l'arcade
+		// et les cils en cachent presque tout ; il reste un voile du haut du ciel, rien du sol.
+		vec3 seen = mat3(INV_VIEW_MATRIX) * reflect(-VIEW, NORMAL);
+		SPECULAR = mix(0.03, SKY_LEFT, smoothstep(0.10, 0.85, seen.y)) * (1.0 - 0.85 * brow) * (1.0 - 0.5 * tear);
+		spark = (1.0 - 0.9 * smoothstep(0.35, 0.85, brow)) * (1.0 - smoothstep(0.0, 0.08, tear));
 		SSS_STRENGTH = 0.0;
 		// Éclat nocturne : le tapis, au fond de la pupille, ne renvoie que vers la lumière d'où elle
 		// vient. Il faut donc viser presque dans l'axe de l'œil : un reste à 20°, rien à 60°.
@@ -324,8 +333,8 @@ void light() {
 	vec3 h = normalize(VIEW + LIGHT);
 	float toward = clamp(dot(NORMAL, h), 0.0, 1.0);
 	if (shell < 0.5) {
-		// Cornée mouillée : un point net, et un second, faible, plus large.
-		float glint = smoothstep(0.9955, 0.9982, toward) * 1.6 + pow(toward, 200.0) * 0.06;
+		// Cornée mouillée : un seul point, net, sans halo.
+		float glint = smoothstep(0.9975, 0.9988, toward) * 1.3 * spark;
 		SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * glint * step(0.0, dot(NORMAL, LIGHT));
 	} else {
 		SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * pow(toward, mix(90.0, 6.0, ROUGHNESS))
