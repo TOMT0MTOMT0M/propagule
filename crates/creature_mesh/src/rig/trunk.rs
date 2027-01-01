@@ -181,10 +181,14 @@ impl Rig {
         self.steady_height = lerp(self.steady_height, self.mean_height(), ease(4.0, delta));
     }
 
-    /// Au repos, le poids passe d'un côté à l'autre et y reste un moment, comme un animal debout.
+    /// Au repos, le poids passe d'un côté à l'autre et y reste un moment, comme un animal debout. Un corps sans
+    /// cou qui mange se tient d'aplomb : rien ne rattraperait ce que sa bouche y perd.
     fn shift_weight(&mut self, delta: f64) {
         let slow = self.time * 0.55 + 0.8 * (self.time * 0.23).sin();
-        let goal = (3.0 * slow.sin()).tanh() * (1.0 - self.moving) * (1.0 - self.slide.share());
+        let mut goal = (3.0 * slow.sin()).tanh() * (1.0 - self.moving) * (1.0 - self.slide.share());
+        if self.reach.steadies() && self.plan.neck.is_empty() {
+            goal = 0.0;
+        }
         self.lean = lerp(self.lean, goal, ease(2.2, delta));
     }
 

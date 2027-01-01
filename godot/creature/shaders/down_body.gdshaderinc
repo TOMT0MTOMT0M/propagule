@@ -42,6 +42,9 @@ varying float over; // dos-ventre
 varying float full; // 1 : touffe entière ; vers 0, le poil ras se fond dans la peau peinte
 varying vec2 cell; // place dans l'atlas
 varying vec3 dye; // la peau à la racine
+#ifdef SKIN_BITTEN
+varying vec2 soiled; // trempée contre une plaie, souillée plus loin
+#endif
 varying vec3 strand; // direction du poil, vue
 varying vec3 ground; // normale de la peau, vue
 varying vec3 across; // largeur du ruban, vue
@@ -107,9 +110,9 @@ void vertex() {
 	vec2 bite_q;
 	float bite_torn, bite_bed;
 	float bite_in = bite_edge(root, hide, bite_held, bite_gone, bite_q, bite_torn, bite_bed);
-	float gory = bite_halo(root, hide, bite_held, bite_in);
-	// En mèches : chaque touffe est prise ou ne l'est pas.
-	gory = gory > 0.0 ? smoothstep(0.30, 0.55, gory + (fract(shade * 613.7) - 0.5) * 0.8) : 0.0;
+	// `gory` : la touffe collée, prise ou non, avec ses voisines. `soiled` : sa teinte, en fondu ; le pixel la fait mèche à mèche.
+	soiled = bite_soak(root, hide, bite_held, bite_in, noise_d(root / 0.013 + 63.0).x * 0.6);
+	float gory = soiled.x > 0.0 ? smoothstep(0.30, 0.60, soiled.x + (fract(shade * 613.7) - 0.5) * 0.6) : 0.0;
 	gory = max(gory, 0.75 * step(0.25 + 0.5 * fract(shade * 311.3), bite_pressed(root)));
 	// Le duvet suit la peau qui maigrit, et se couche dessus.
 	vec3 dip;
@@ -126,12 +129,19 @@ void vertex() {
 		bald = step(0.0, open_in);
 		gory = max(gory, smoothstep(0.35, 0.60, smoothstep(-0.13, 0.0, open_in) + (fract(shade * 613.7) - 0.5) * 0.6));
 	}
+	soiled.y = max(soiled.y, gory * 0.7); // mouillée par des dents qui n'ont rien ouvert : brune, pas rouge
 	VERTEX -= (axis * 0.35 + hide * 0.10 * up) * len * up * gory;
+	if (gory > 0.0 && bite_held >= 0) {
+		// Les bouts d'un même carreau de peau se rejoignent : une mèche.
+		vec3 gather = (floor(root / 0.012) + 0.5) * 0.012 - root;
+		gather -= bite_out[bite_held].xyz * dot(gather, bite_out[bite_held].xyz);
+		VERTEX += bite_posed(bite_held, gather) * 0.6 * min(len / 0.025, 1.0) * up * up * gory;
+	}
 	// La touffe monte avec la peau qu'on tire.
 	vec3 pull_slope;
 	VERTEX += bite_pull(root, VERTEX, hide, pull_slope);
 	hide = normalize(hide - pull_slope);
-	damp_here = max(damp_here, gory * 0.8);
+	damp_here = max(damp_here, gory * 0.35); // la teinte fait le reste
 #endif
 	VERTEX -= (axis * 0.15 + hide * 0.03 * up) * len * up * wet;
 
@@ -151,7 +161,7 @@ void vertex() {
 	float kept = smoothstep(0.0, 0.12, share * 1.12 - draw);
 	wide *= kept / max(share, 0.35) * (1.0 - 0.45 * wet);
 #ifdef SKIN_BITTEN
-	wide *= bite_in > 0.0 || bald > 0.5 ? 0.0 : 1.0 - 0.3 * gory;
+	wide *= bite_in > 0.0 || bald > 0.5 ? 0.0 : (1.0 - 0.3 * gory) * (1.0 - 0.75 * up * gory); // collée, elle finit en pointe
 #endif
 	crisp = smoothstep(0.2, 1.0, share) * mix(0.35, 1.0, full);
 	// Avant de disparaître, le pelage rentre dans la peau.
@@ -195,9 +205,6 @@ void vertex() {
 	across = seen * side;
 	// Chaque touffe hésite un peu au bord d'une tache : il se défait en langues.
 	dye = kept > 0.0 ? pigment_at(root, CUSTOM0.w + (draw - 0.5) * 0.08, dorsal + (draw - 0.5) * 0.04, COLOR.g) : vec3(0.0);
-#ifdef SKIN_BITTEN
-	dye *= mix(vec3(1.0), vec3(0.40, 0.25, 0.22), gory);
-#endif
 }
 
 void fragment() {
@@ -208,7 +215,14 @@ void fragment() {
 	float mask = clamp(hair.a * (1.0 + level * 0.28), 0.0, 1.0);
 	// Sombre au pied, où les poils se font de l'ombre, clair au bout. De loin, la teinte de la peau.
 	float along = smoothstep(0.05, 0.9, up);
-	vec3 col = dye * mix(1.0, mix(root_gain, tip_gain, along), crisp);
+	vec3 worn = dye;
+#ifdef SKIN_BITTEN
+	// Vers la teinte du poil souillé, et non plus sombre : une raie claire garderait l'air propre. Poil par poil, en fondu.
+	float taken_by = clamp(0.5 + (hair.r - 0.5) * 1.4 * crisp, 0.0, 1.0);
+	worn = mix(worn, hair_brown + worn * 0.35, clamp(soiled.y * mix(0.30, 0.95, taken_by), 0.0, 1.0));
+	worn = mix(worn, hair_wet + worn * 0.06, clamp(soiled.x * mix(0.65, 1.10, taken_by), 0.0, 0.96));
+#endif
+	vec3 col = worn * mix(1.0, mix(root_gain, tip_gain, along), crisp);
 	col *= 1.0 + (hair.r - 0.5) * 0.6 * crisp;
 	col *= 1.0 + 0.10 * (shade - 0.5) * crisp;
 	// Poils de garde à bout sombre : le gris moucheté du loup.
@@ -217,7 +231,7 @@ void fragment() {
 	// Même assombrissement que la peau trempée d'un corps à poil.
 	float grey = dot(col, vec3(0.25, 0.65, 0.10));
 	col = mix(col, max(mix(vec3(grey), col, 1.12), vec3(0.0)) * 0.5, damp_here);
-	float most = max(brightest, max(dye.r, max(dye.g, dye.b)));
+	float most = max(brightest, max(worn.r, max(worn.g, worn.b)));
 	col *= min(1.0, most / max(max(col.r, max(col.g, col.b)), 1e-4));
 	ALBEDO = col;
 	// Éclairée comme la peau qui la porte ; chaque mèche de la touffe est arrondie.

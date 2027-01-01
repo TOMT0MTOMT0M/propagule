@@ -6,15 +6,18 @@ render_mode sss_mode_skin, cull_back;
 #include "skin_body.gdshaderinc"
 
 group_uniforms wound;
-uniform vec3 meat_red : source_color = vec3(0.415, 0.145, 0.115);
-uniform vec3 meat_dark : source_color = vec3(0.265, 0.060, 0.049);
-uniform vec3 fascia : source_color = vec3(0.58, 0.45, 0.41);
-uniform vec3 suet : source_color = vec3(0.62, 0.51, 0.42);
-uniform vec3 dermis : source_color = vec3(0.50, 0.35, 0.31);
+// Un peu plus bleues que la viande mesurée (149, 75, 62) : le soleil du jeu est chaud, et sa courbe d'image pousse un rouge
+// clair vers le saumon. `flap.gdshader` et le fragment de `wound_spill.gd` en gardent une copie.
+uniform vec3 meat_red : source_color = vec3(0.308, 0.122, 0.131);
+uniform vec3 meat_dark : source_color = vec3(0.202, 0.066, 0.080);
+uniform vec3 fascia : source_color = vec3(0.42, 0.345, 0.345);
+uniform vec3 suet : source_color = vec3(0.46, 0.380, 0.335);
+uniform vec3 dermis : source_color = vec3(0.42, 0.300, 0.280);
 // Un creux arrivé à l'os (couche 2) : plus rien à manger, donc plus de rouge, sauf au bord.
-uniform vec3 dry_film : source_color = vec3(0.30, 0.222, 0.178);
-uniform vec3 dry_dark : source_color = vec3(0.120, 0.074, 0.058);
-uniform vec3 blood_dry : source_color = vec3(0.20, 0.035, 0.03);
+uniform vec3 dry_film : source_color = vec3(0.30, 0.195, 0.190);
+uniform vec3 dry_dark : source_color = vec3(0.155, 0.092, 0.088);
+uniform vec3 blood_dry : source_color = vec3(0.185, 0.045, 0.055);
+uniform vec3 rib_bone : source_color = vec3(0.51, 0.410, 0.355); // terne : l'os se trouve, il ne saute pas aux yeux
 
 void fragment() {
 #include "skin_pixel.gdshaderinc"

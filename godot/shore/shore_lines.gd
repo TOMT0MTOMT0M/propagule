@@ -1,7 +1,7 @@
 extends RefCounted
 ## Les mots du guide sur la rive. `rank` : 1 conseil, 2 événement, 3 danger ; `times` : au plus.
-## {act}, {run}, {jump}, {crouch} : la touche ou le bouton réellement assignés (`ui/bindings.gd`),
-## clavier ou manette selon le dernier périphérique utilisé.
+## {act}, {run}, {jump}, {crouch}, {bite} : la touche ou le bouton réellement assignés
+## (`ui/bindings.gd`), clavier ou manette selon le dernier périphérique utilisé.
 
 const Bindings := preload("res://ui/bindings.gd")
 const ACTIONS := {
@@ -9,6 +9,7 @@ const ACTIONS := {
 	"run": "creature_run",
 	"jump": "creature_jump",
 	"crouch": "creature_crouch",
+	"bite": "creature_bite",
 }
 ## Les noms écrits d'avance par l'affichage (`shore_hud.gd`) et l'action qu'ils désignent.
 const CAPS := {
@@ -16,6 +17,7 @@ const CAPS := {
 	"Maj": "creature_run",
 	"Espace": "creature_jump",
 	"Ctrl": "creature_crouch",
+	"F": "creature_bite",
 }
 ## En toutes lettres dans une phrase.
 const SPOKEN := {"LT": "la gâchette gauche", "RT": "la gâchette droite"}

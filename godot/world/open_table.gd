@@ -6,6 +6,19 @@ extends "res://shore/shore_feeding.gd"
 const WAYS := 12
 
 
+## La gueule mord, ou tient une carcasse : la bouche ne mime pas une plante à côté.
+func drive(delta: float, acting: bool, push: Vector2) -> void:
+	super(delta, acting and not _shore.has_jaws_taken(), push)
+
+
+## Une bouchée de carcasse a ses sons, et ne se dit jamais « trop loin » (`open_flesh.gd`).
+func _on_fed(step: StringName, at: Vector3) -> void:
+	var feeding: RefCounted = _shore.player._feeding
+	if feeding == null or feeding._kind == &"chair":
+		return
+	super(step, at)
+
+
 func _food() -> Array:
 	return _shore.food_at_hand()
 

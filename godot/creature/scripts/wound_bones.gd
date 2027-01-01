@@ -1,17 +1,17 @@
 extends RefCounted
-## Les os au fond des plaies (spec 054, règle 18) : ceux de `bone_view.gd`, côtes ouvertes vers la peau, calculés dans un
-## fil à la première bouchée. Ne pose que les os qu'un creux découvre vraiment.
+## Les os au fond des plaies (spec 054, règle 18) : ceux de `bone_view.gd`, calculés dans un fil à la première bouchée. Ne pose
+## que les os qu'un creux découvre vraiment. Jamais une côte : la peau les peint, plusieurs à la fois et prises dans leur
+## membrane (`bite_pixel.gdshaderinc`) ; un maillage isolé se lisait comme une brindille.
 
 const Plan := preload("res://locomotion/body_plan.gd")
 const BoneView := preload("res://creature/build/bone_view.gd")
 const SHADER := preload("res://creature/shaders/bone_bitten.gdshader")
 
-## Un os se montre s'il est découvert sur tant de mètres et si cette part de ce qui passe sous les creux en sort ; une
-## côte, si une autre l'est aussi sur ce corps. Un seul bout qui perce la chair se lit comme un éclat.
+## Un os se montre s'il est découvert sur tant de mètres et si cette part de ce qui passe sous les creux en sort. Un seul
+## bout qui perce la chair se lit comme un éclat.
 const BARED := 0.05
 const SEEN := 0.3
-const RIBS_TOGETHER := 2
-## Ouverture (`lean_open`) passé laquelle un membre montre son os entier et les côtes ne sont plus des maillages.
+## Ouverture (`lean_open`) passé laquelle un membre montre son os entier.
 const LAID_BARE := 0.35
 
 
@@ -173,14 +173,9 @@ static func _search(work: Dictionary) -> void:
 	for i in found:
 		kept[i] = _under(shapes[i], holes)
 	var opened: PackedFloat32Array = work["opened"]
-	var caged := false
-	for bone in plan.trunk:
-		caged = caged or (bone < opened.size() and opened[bone] > LAID_BARE)
 	var shown := PackedInt32Array()
 	for i in shapes.size():
 		var piece := shapes[i].piece
-		if shapes[i].rib and caged:
-			continue # la peau les peint toutes, d'un seul tenant
 		if piece.bone < opened.size() and opened[piece.bone] > LAID_BARE and not plan.trunk.has(piece.bone):
 			kept[i] = piece.arrays[Mesh.ARRAY_INDEX]
 			shown.append(i)
@@ -232,12 +227,13 @@ static func _under(one: Shape, holes: Array) -> PackedInt32Array:
 	return out
 
 
-## Les rangs des os découverts par ces creux (`Hole` de `wounds.gd`), tous ensemble : une côte passe de l'un à l'autre.
+## Les rangs des os découverts par ces creux (`Hole` de `wounds.gd`), tous ensemble : un os passe de l'un à l'autre. Sans les côtes.
 static func bared(shapes: Array[Shape], holes: Array) -> PackedInt32Array:
 	var found := PackedInt32Array()
-	var ribs := PackedInt32Array()
 	for i in shapes.size():
 		var one := shapes[i]
+		if one.rib:
+			continue
 		var box := AABB()
 		var least := BARED
 		var seen := 0
@@ -268,10 +264,5 @@ static func bared(shapes: Array[Shape], holes: Array) -> PackedInt32Array:
 					least = minf(least, long)
 		if seen == 0 or box.size.length() <= least or seen < under_it * SEEN:
 			continue
-		if one.rib:
-			ribs.append(i)
-		else:
-			found.append(i)
-	if ribs.size() >= RIBS_TOGETHER:
-		found.append_array(ribs)
+		found.append(i)
 	return found

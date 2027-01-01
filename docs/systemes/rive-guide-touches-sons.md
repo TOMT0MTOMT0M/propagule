@@ -27,7 +27,7 @@
 
 `godot --path godot -- --start=creature`.
 
-Preuve des touches, sans fenêtre : `godot --headless --path godot --script res://ui/bindings_proof.gd`, avec un `APPDATA` d'essai dont le dossier porte `touches` dans son nom ; `BINDINGS: PASS`. Elle joue aussi le guide, le Kyste et le plein écran à confirmer. Elle passe par le vrai menu et refuse toute entrée écoutée par deux gestes d'un même onglet. Ce que l'eau et la terre partagent exprès (Espace et A : effort et bond ; RT : effort et course ; E et X : Kyste et manger ; Y : division et cri) est écrit dans sa liste `WANTED`.
+Preuve des touches, sans fenêtre : `godot --headless --path godot --script res://ui/bindings_proof.gd`, avec un `APPDATA` d'essai dont le dossier porte `touches` dans son nom ; `BINDINGS: PASS`. Elle joue aussi le guide, le Kyste et le plein écran à confirmer. Elle passe par le vrai menu et refuse toute entrée écoutée par deux gestes d'un même onglet. Ce que l'eau et la terre partagent exprès (Espace et A : effort et bond ; RT : effort et course ; E et X : Kyste et manger ; Y : division et cri ; F : division et morsure) est écrit dans sa liste `WANTED`.
 
 ## Limites et non vérifié
 

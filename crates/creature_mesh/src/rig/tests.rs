@@ -399,6 +399,71 @@ fn a_mouth_without_weight_changes_nothing() {
     }
 }
 
+/// Un corps sans cou qui mange (prêt, sans cible) se tient d'aplomb : pris au plus fort de son balancement,
+/// l'articulation de sa tête est à moins de 2 cm de l'axe une seconde et demie après, et y reste. Elle y va et
+/// en repart sans saut ; au repos, avant comme après, elle balance.
+#[test]
+fn a_neckless_body_stands_upright_while_it_eats() {
+    let (mut rig, mut motion) = settled(&families::slab().unwrap());
+    assert!(rig.plan().neck.is_empty());
+    let aside = |rig: &Rig| f64::from(rig.pose()[rig.plan().head].origin.x);
+    let most = |rig: &mut Rig, motion: &mut Motion, images: usize| {
+        let (mut far, mut leap, mut was) = (0.0_f64, 0.0_f64, aside(rig));
+        go(rig, motion, 0.0, images, |rig| {
+            let now = aside(rig);
+            far = far.max(now.abs());
+            leap = leap.max((now - was).abs());
+            was = now;
+        });
+        assert!(leap < 0.01, "{leap} m in one image");
+        far
+    };
+    // Deux balancements et plus.
+    let mut worst = rig.clone();
+    go(&mut rig, &mut motion, 0.0, 1_440, |rig| {
+        if aside(rig).abs() > aside(&worst).abs() {
+            worst = rig.clone();
+        }
+    });
+    let resting = aside(&worst).abs();
+    assert!(resting > 0.05, "at rest: {resting} m");
+    worst.reach(Reach {
+        brace: true,
+        ..Reach::default()
+    });
+    most(&mut worst, &mut motion, 90);
+    let eating = most(&mut worst, &mut motion, 1_440);
+    assert!(eating < 0.02, "while it eats: {eating} m");
+    worst.reach(Reach::default());
+    let after = most(&mut worst, &mut motion, 1_440);
+    assert!(after > 0.05, "after its meal: {after} m");
+}
+
+/// Le même ordre ne change pas un bit d'un corps à cou.
+#[test]
+fn a_necked_body_still_shifts_its_weight() {
+    let mut necks = 0;
+    for recipe in samples() {
+        let (mut plain, mut motion) = settled(&recipe);
+        if plain.plan().neck.is_empty() {
+            continue;
+        }
+        necks += 1;
+        let mut told = plain.clone();
+        told.reach(Reach {
+            brace: true,
+            ..Reach::default()
+        });
+        let mut twin = motion;
+        for _ in 0..600 {
+            go(&mut plain, &mut motion, 0.0, 1, |_| {});
+            go(&mut told, &mut twin, 0.0, 1, |_| {});
+            assert_eq!(plain.pose(), told.pose());
+        }
+    }
+    assert!(necks > 0);
+}
+
 /// À la bonne distance, la bouche touche le sol et y reste quand la cible tremble ; les pieds ne
 /// bougent pas, aucun os ne s'allonge, aucun pas ne s'entend.
 #[test]

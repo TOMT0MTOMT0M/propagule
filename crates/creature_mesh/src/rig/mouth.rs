@@ -72,13 +72,19 @@ pub struct Reach {
     pub target: Option<Vec3>,
     /// De 0, pose ordinaire, à 1, la bouche sur la cible.
     pub weight: f64,
-    /// Prépare la descente : un corps haut perché écarte ses pattes avant, une à la fois.
+    /// Prépare la descente : un corps haut perché écarte ses pattes avant, une à la fois. Sans cible, la bouche
+    /// est menée par l'appelant : un corps sans cou cesse seulement de passer son poids d'un côté à l'autre.
     pub brace: bool,
     /// Pas que le repas impose au corps sans changer son cap, en m/s (x, z du monde).
     pub step: Vec2,
 }
 
 impl Reach {
+    /// Le corps mange d'une bouche que l'appelant mène lui-même.
+    pub(super) fn steadies(&self) -> bool {
+        self.brace && self.target.is_none()
+    }
+
     /// Décale ce qui est une place du monde. Sans `..` : un champ neuf doit dire ici ce qu'il est.
     pub fn shift(&mut self, by: Vec3) {
         let Self {
