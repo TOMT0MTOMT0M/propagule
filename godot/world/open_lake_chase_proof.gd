@@ -23,7 +23,7 @@ const HUNT := 6
 ## L'événement de la vie : une morsure.
 const BITTEN := 5
 ## Une chasseuse d'écart 0 n'ose que la nuit.
-const NIGHT := 23.0
+const NIGHT := 2.3
 const PATIENCE := 200.0
 ## Le temps laissé à la chasseuse pour partir, puis pour mordre ; et au joueur pour rejoindre l'eau.
 const STARTS := 40.0
@@ -130,7 +130,7 @@ func _into_a_pool() -> void:
 
 ## Une bête du monde, à la nage dans le lac, de profil, le jour.
 func _picture(bank: WaterBanks.Bank) -> void:
-	_world._life._sim.call("force_hour", 10.0)
+	_world._life._sim.call("force_hour", 0.4)
 	await _travel(bank.dry, -bank.inland)
 	await _wait(3.0)
 	var beast: OpenHerds.Beast = null
