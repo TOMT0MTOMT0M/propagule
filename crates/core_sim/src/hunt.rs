@@ -192,7 +192,8 @@ pub struct Hunt {
     tables: BTreeMap<u32, Arc<FleshTable>>,
     feeders: BTreeMap<u32, Feeder>,
     players: BTreeMap<u32, Feeder>,
-    /// Par mangeur : sa prise, les µs avant qu'il puisse en refaire une, et comment la dernière a fini.
+    /// Par mangeur : sa prise, les µs avant qu'il puisse en refaire une, et comment la dernière a fini, refus
+    /// exclus.
     grips: BTreeMap<u32, grip::Held>,
     rests: BTreeMap<u32, u32>,
     ends: BTreeMap<u32, End>,
@@ -209,9 +210,9 @@ impl Hunt {
     }
 
     /// Faux tant que la mort ne se montre pas : un second coup rouvre alors la plaie (règle 39). **Jamais vrai
-    /// en jeu tant que ces trois choses ne sont pas entrées** : [`Hunt::pull`] à chaque image, les prises dans
-    /// le pont, et le repas du joueur ([`crate::wild::Wild::feed_flesh`]). Sans elles, une carcasse ne nourrit
-    /// personne.
+    /// en jeu tant que ces quatre choses ne sont pas entrées** : [`Hunt::pull`] à chaque image, les prises dans
+    /// le pont, le repas du joueur ([`crate::wild::Wild::feed_flesh`]), et la table de chair de chaque espèce
+    /// ([`Hunt::set_species`]). Sans elles, une carcasse ne nourrit personne.
     pub fn set_deadly(&mut self, on: bool) {
         self.deadly = on;
     }

@@ -250,7 +250,7 @@ impl Room {
         let flesh = bone.near(place.along_pm, place.turn_pm);
         let across = bone.across_mm(place.along_pm, place.turn_pm);
         let (way, axis) = (place.way.map(i64::from), axis(bone, place.turn_pm));
-        let long = square(way).isqrt() * square(axis).isqrt();
+        let long = (square(way) * square(axis)).isqrt();
         let (along, cross) = if long == 0 {
             (1_000, 1_000)
         } else {
@@ -295,70 +295,87 @@ impl Room {
     }
 }
 
+/// La peau à ce tour, de la première place de l'os à la dernière.
+fn line(bone: &BoneFlesh, turn_pm: u16) -> Option<[i64; 3]> {
+    let skin = |place: usize| bone.near(bone.along_of(place), turn_pm);
+    let first = (0..PLACES).find_map(skin)?;
+    let last = (0..PLACES).rev().find_map(skin)?;
+    let way = between(first.at_mm, last.at_mm);
+    (way != [0; 3]).then_some(way)
+}
+
 /// La direction de l'os, lue sur sa peau à ce tour ou, à défaut, à un autre.
 fn axis(bone: &BoneFlesh, turn_pm: u16) -> [i64; 3] {
-    let ends = |turn: u16| {
-        let skin = |place: usize| bone.near(bone.along_of(place), turn);
-        let first = (0..PLACES).find_map(skin)?;
-        let last = (0..PLACES).rev().find_map(skin)?;
-        let way = between(first.at_mm, last.at_mm);
-        (way != [0; 3]).then_some(way)
-    };
     let all = std::iter::once(turn_pm).chain((0..SECTORS).map(turn_of));
-    all.into_iter().find_map(ends).unwrap_or_default()
+    all.into_iter()
+        .find_map(|turn| line(bone, turn))
+        .unwrap_or_default()
 }
 
 fn turn_of(sector: usize) -> u16 {
     (sector * 1_000 / SECTORS) as u16
 }
 
-/// De la peau au milieu du corps, à cette place : ce qui sort de la peau.
-fn outward(bone: &BoneFlesh, along_pm: i16, turn_pm: u16) -> [i64; 3] {
-    let ring: Vec<_> = (0..SECTORS)
-        .filter_map(|sector| bone.near(along_pm, turn_of(sector)))
-        .collect();
+/// Ce qui sort de la peau au point `at`, longueur mille ; nul si la table n'en dit rien. Du milieu du corps vers
+/// la table, d'équerre avec la pente de l'os. Un point rentré sous la table est au bout d'un os, où la peau
+/// s'arrondit : il penche la direction vers lui, peu à peu. Un point au ras du tube ne la penche pas.
+fn outward(bone: &BoneFlesh, along_pm: i16, turn_pm: u16, at: [i16; 3]) -> [i64; 3] {
+    /// Le point compte en entier quand il est rentré d'un tiers de son écart.
+    const SUNK: i64 = 3;
     let Some(here) = bone.near(along_pm, turn_pm) else {
         return [0; 3];
     };
+    let ring: Vec<_> = (0..SECTORS)
+        .filter_map(|sector| bone.near(along_pm, turn_of(sector)))
+        .collect();
     let count = ring.len().max(1) as i64;
-    std::array::from_fn(|i| {
+    let from_middle: [i64; 3] = std::array::from_fn(|i| {
         let sum: i64 = ring.iter().map(|near| i64::from(near.at_mm[i])).sum();
         i64::from(here.at_mm[i]) - sum / count
-    })
+    });
+    let slope = line(bone, turn_pm).unwrap_or_default();
+    let out = scaled(aside(from_middle, slope), 1_000);
+    let off = between(here.at_mm, at);
+    // En millièmes de mm.
+    let far = (square(off) * 1_000_000).isqrt().max(1);
+    let sunk = (-dot(off, out) * SUNK).clamp(0, far);
+    let thick = dot(from_middle, out) / 1_000;
+    let round = |i: usize| i128::from(out[i] * thick * far + off[i] * 1_000 * sunk);
+    scaled(std::array::from_fn(round), 1_000)
 }
 
-/// `dir` à plat sur la peau, longueur 127. Droit dans la peau ou nul : le sens de l'os. Ce qui est déjà à
-/// plat, à l'arrondi près, ne bouge plus.
-fn flat(bone: &BoneFlesh, along_pm: i16, turn_pm: u16, dir: [i64; 3]) -> [i8; 3] {
-    let out = outward(bone, along_pm, turn_pm);
+/// Ce qui reste de `v` d'équerre avec `from`, à un facteur près.
+fn aside(v: [i64; 3], from: [i64; 3]) -> [i128; 3] {
+    let (along, whole) = (i128::from(dot(v, from)), i128::from(square(from)).max(1));
+    std::array::from_fn(|i| i128::from(v[i]) * whole - i128::from(from[i]) * along)
+}
+
+/// `dir` à plat sur la peau au point `at`, longueur 127. Droit dans la peau ou nul : le sens de l'os, à plat lui
+/// aussi. Ce qui est déjà à plat, à l'arrondi près, ne bouge plus : la règle peut repasser sans rien tourner.
+fn flat(bone: &BoneFlesh, along_pm: i16, turn_pm: u16, at: [i16; 3], dir: [i64; 3]) -> [i8; 3] {
+    let out = outward(bone, along_pm, turn_pm, at);
     let long = (126 * 126..=128 * 128).contains(&square(dir));
     if long && dot(dir, out).pow(2) <= square(out) {
         return dir.map(|v| v.clamp(-127, 127) as i8);
     }
-    let (deep, whole) = (i128::from(dot(dir, out)), i128::from(square(out)));
-    let on_skin: [i128; 3] = std::array::from_fn(|i| {
-        let along = i128::from(dir[i]) * whole.max(1);
-        along - i128::from(out[i]) * deep
+    // Au bout d'un os, son sens peut aussi être droit dans la peau : l'un des trois derniers ne l'est jamais.
+    let ways = [dir, axis(bone, turn_pm), [0, 0, 1], [0, 1, 0], [1, 0, 0]];
+    let on_skin = ways.into_iter().find_map(|dir| {
+        let way = aside(dir, out);
+        let size = way.iter().map(|v| v * v).sum::<i128>().isqrt();
+        let whole = i128::from(square(dir).isqrt()) * i128::from(square(out)).max(1);
+        (size > whole / 10).then_some(way)
     });
-    let size = |v: [i128; 3]| v.iter().map(|v| v * v).sum::<i128>().isqrt();
-    let enough = i128::from(square(dir).isqrt()) * whole.max(1) / 10;
-    let way = if size(on_skin) > enough {
-        on_skin
-    } else {
-        match axis(bone, turn_pm).map(i128::from) {
-            [0, 0, 0] => [0, 0, 1],
-            axis => axis,
-        }
-    };
-    unit(way)
+    scaled(on_skin.unwrap_or([0, 0, 1]), WAY).map(|v| v as i8)
 }
 
-fn unit(way: [i128; 3]) -> [i8; 3] {
+/// Le même sens, à cette longueur, au plus proche.
+fn scaled(way: [i128; 3], to: i128) -> [i64; 3] {
     // Le carré d'une longueur : mille fois plus fin, pour qu'un vecteur court garde son sens.
     let long = (way.iter().map(|v| v * v).sum::<i128>() * 1_000_000).isqrt();
     way.map(|v| {
-        let scaled = 2 * v * WAY * 1_000 + v.signum() * long;
-        (scaled / (2 * long.max(1))).clamp(-WAY, WAY) as i8
+        let twice = 2 * v * to * 1_000 + v.signum() * long;
+        (twice / (2 * long.max(1))).clamp(-to, to) as i64
     })
 }
 
@@ -672,7 +689,7 @@ impl Flesh {
             return None;
         }
         let way = place.way.map(i64::from);
-        let way = flat(bone, place.along_pm, place.turn_pm, way);
+        let way = flat(bone, place.along_pm, place.turn_pm, place.at_mm, way);
         Some(Place { way, ..place })
     }
 
@@ -682,15 +699,8 @@ impl Flesh {
         let room = Room::of(bone, &bite.place);
         let jaw = i64::from(jaw.max(bite.wide_mm));
         let long = i64::from(long.max(bite.long_mm));
-        let whole = long * STRIP_PM[usize::from(bite.mouth.code())] / 1_000;
-        let whole = whole.min(STRIP_WIDES * i64::from(bite.wide_mm));
         let print = i64::from(bite.long_mm);
-        // Le trou n'a pas de lanière, même remordu par une plus grande gueule.
-        let most = if bite.mouth == MouthShape::Hole {
-            0
-        } else {
-            (whole - print).max(0)
-        };
+        let most = strip_mm(bite, bite.mouth, [jaw, long]);
         let at = bite.place.at_mm.map(i64::from);
         let way = bite.place.way.map(i64::from);
         let end = |far: i64| std::array::from_fn(|i| (at[i] - way[i] * far / 127) as i16);
@@ -860,12 +870,13 @@ impl Flesh {
             return Place::default();
         };
         let (along_pm, turn_pm) = (bone.along_of(place), turn_of(sector));
+        let at_mm = bone.spots[place][sector].at_mm;
         Place {
             bone: rank as u8,
             along_pm,
             turn_pm,
-            at_mm: bone.spots[place][sector].at_mm,
-            way: flat(bone, along_pm, turn_pm, way),
+            at_mm,
+            way: flat(bone, along_pm, turn_pm, at_mm, way),
         }
     }
 
@@ -902,11 +913,13 @@ impl Flesh {
         if let Some(meat) = &mut self.meat {
             meat.thin(&self.mouthfuls, self.start_g);
         }
+        // Un autre a pu passer avant, avec une plus longue lanière.
+        let own = [mouth.jaw_mm, mouth.mouth_mm].map(i64::from);
+        let torn = |bite: &Mouthful| strip_mm(bite, mouth.shape, own).min(bite.tear_mm.into());
         Some(Taken {
             grams,
             rank: rank.map(|rank| rank as u8),
-            // Un autre a pu passer avant, avec une plus longue lanière.
-            torn_mm: rank.map_or(0, |rank| self.mouthfuls[rank].tear_mm.min(strip_mm(mouth))),
+            torn_mm: rank.map_or(0, |rank| torn(&self.mouthfuls[rank]) as u16),
         })
     }
 
@@ -991,11 +1004,15 @@ impl Flesh {
     }
 }
 
-/// La plus longue lanière que cette gueule arrache.
-fn strip_mm(mouth: &Mouth) -> u16 {
-    let [jaw, long] = [mouth.jaw_mm, mouth.mouth_mm].map(i64::from);
-    let whole = long * STRIP_PM[usize::from(mouth.shape.code())] / 1_000;
-    (whole.min(STRIP_WIDES * jaw) - long).clamp(0, u16::MAX.into()) as u16
+/// La plus longue lanière qu'une gueule de cette forme, cette mâchoire et cette longueur tire de ce creux. Un
+/// creux plus grand qu'elle n'allonge pas la sienne. Le trou n'en a pas, même remordu par une autre gueule.
+fn strip_mm(bite: &Mouthful, shape: MouthShape, [jaw, long]: [i64; 2]) -> i64 {
+    if MouthShape::Hole == shape || MouthShape::Hole == bite.mouth {
+        return 0;
+    }
+    let whole = long * STRIP_PM[usize::from(shape.code())] / 1_000;
+    let whole = whole.min(STRIP_WIDES * jaw.min(bite.wide_mm.into()));
+    (whole - long.min(bite.long_mm.into())).max(0)
 }
 
 /// L'empreinte seule, au creux que donne l'ouverture.

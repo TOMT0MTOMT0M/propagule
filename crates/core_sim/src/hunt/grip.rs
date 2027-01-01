@@ -158,7 +158,8 @@ pub enum Fate {
     LetGo { mark: Option<u8>, why: Why },
 }
 
-/// Comment une prise a fini. Un refus n'a jamais commencé : `tugs` y vaut 0, et rien ne se joue.
+/// Comment une prise a fini. Un refus n'a jamais commencé : `tugs` y vaut 0, rien ne se joue, et il ne se lit
+/// que dans la file de [`Hunt::take_ends`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct End {
     pub grip_no: u32,
@@ -381,8 +382,9 @@ impl Hunt {
     }
 
     /// Les dents touchent, à la place qu'a rendue [`Hunt::aim`] ou [`Hunt::any_place`]. Rend le numéro de la
-    /// prise. **Un refus est une prise qui a déjà lâché**, sans marque, sans repos et sans à-coup : il entre
-    /// dans la file de [`Hunt::take_ends`] sous ce numéro. S'il tient déjà, rien ne change : c'est le numéro de la prise en cours.
+    /// prise. **Un refus est une prise qui a déjà lâché**, sans marque, sans repos et sans à-coup : il n'entre que
+    /// dans la file de [`Hunt::take_ends`], sous ce numéro. S'il tient déjà, rien ne change : c'est le numéro de
+    /// la prise en cours.
     pub fn grip(&mut self, eater: &Eater, on: Which, place: Place) -> u32 {
         let id = eater.shape.id;
         if let Some(held) = self.grips.get(&id) {
@@ -465,8 +467,9 @@ impl Hunt {
         std::mem::take(&mut self.told)
     }
 
-    /// Comment sa dernière prise a fini ; rien pendant la suivante. Un refus n'y remplace jamais la fin d'une
-    /// vraie prise. Pour regarder, pas pour nourrir : elle se relit d'une image à l'autre.
+    /// Comment sa dernière vraie prise a fini ; rien pendant la suivante. **Jamais un refus** : il ne vit que dans
+    /// la file de [`Hunt::take_ends`], et qui attendrait ici son numéro attendrait sans fin. Pour regarder, pas
+    /// pour nourrir : elle se relit d'une image à l'autre.
     pub fn end_of(&self, eater: u32) -> Option<&End> {
         self.ends.get(&eater)
     }
@@ -593,7 +596,7 @@ impl Hunt {
         }
     }
 
-    /// Le seul endroit où une fin s'écrit.
+    /// Le seul endroit où une fin s'écrit. Un refus n'entre que dans la file.
     fn tell(&mut self, grip: Grip, fate: Fate) {
         let end = End {
             grip_no: grip.grip_no,
@@ -611,8 +614,7 @@ impl Hunt {
             let refusal = self.told.iter().position(End::is_refusal);
             self.told.remove(refusal.unwrap_or(0));
         }
-        let old = self.ends.get(&end.eater);
-        if end.is_refusal() && old.is_some_and(|old| !old.is_refusal()) {
+        if end.is_refusal() {
             return;
         }
         self.ends.insert(end.eater, end);

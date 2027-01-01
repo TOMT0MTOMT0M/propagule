@@ -258,19 +258,28 @@ fn check(hunt: &Hunt, table: &FleshTable, on: Which, before: &[u16]) {
     }
 }
 
-/// Sur les deux tubes de la table : aucune empreinte ne se retourne, aucune lanière ne sort du corps.
-fn check_prints(flesh: &Flesh, table: &FleshTable) {
-    for bite in flesh.mouthfuls() {
+/// Sur les deux tubes de la table : aucune empreinte ne se retourne, aucune lanière ne sort du corps. `was` :
+/// les bouchées d'avant.
+fn check_prints(flesh: &Flesh, table: &FleshTable, was: &[Mouthful]) {
+    for (rank, bite) in flesh.mouthfuls().iter().enumerate() {
         let (trunk, way) = (bite.place.bone == 0, bite.place.way.map(f64::from));
         // L'axe du tronc est Z, celui de la cuisse Y.
-        let along = way[if trunk { 2 } else { 1 }] / 127.0;
+        let whole = way[0].hypot(way[1]).hypot(way[2]);
+        let along = way[if trunk { 2 } else { 1 }] / whole;
         let long = f64::from(bite.long_mm) * (1.0 - along * along).max(0.0).sqrt();
         let bone = &table.bones[usize::from(bite.place.bone)];
         let across = bone.across_mm(bite.place.along_pm, bite.place.turn_pm);
         let most = 0.8 * f64::from(across.unwrap());
-        // Chacune à part : un creux élargi ensuite garde la longueur de sa première empreinte.
         let wide = f64::from(bite.wide_mm) * along.abs();
-        assert!(wide <= most + 2.0 && long <= most + 2.0, "{bite:?}");
+        // De biais, largeur et longueur d'une bouchée neuve prennent ensemble leur place en travers. Un creux
+        // élargi garde la longueur de sa première empreinte : chacune à part. Il ne s'élargit qu'à l'os.
+        let fresh = was.get(rank).is_none_or(|old| old.place != bite.place);
+        let spread = if fresh && bite.layer != Layer::Bone {
+            wide.hypot(long)
+        } else {
+            wide.max(long)
+        };
+        assert!(spread <= most + 2.0, "{spread} {fresh} {bite:?}");
         if bite.tear_mm > 0 {
             let back = f64::from(bite.long_mm) / 2.0 + f64::from(bite.tear_mm);
             let end = |i: usize| f64::from(bite.place.at_mm[i]) - way[i] * back / 127.0;
@@ -321,6 +330,23 @@ fn a_mouth_tears_no_more_than_its_own_strip() {
     }
 }
 
+/// Une longue gueule en travers du flanc : son empreinte est raccourcie par le corps, pas sa lanière.
+#[test]
+fn a_mouth_laid_across_the_body_still_tears_its_strip() {
+    for (way, most) in [([0, 127, 0], 82), ([0, 0, 127], 0)] {
+        let mut hunt = carcass(180);
+        let eater = eater(PLAYER, MOUTHS[4]);
+        let end = grip(&mut hunt, &eater, Place { way, ..flank() });
+        let bite = bites(&hunt)[0];
+        assert_eq!((gave(&end).1, bite.tear_mm), (most, most), "{bite:?}");
+        // Élargi par les suivantes, le creux s'allonge encore, et le lambeau avec lui.
+        for _ in 0..6 {
+            let end = grip(&mut hunt, &eater, Place { way, ..flank() });
+            assert_eq!(gave(&end).1, bites(&hunt)[0].tear_mm);
+        }
+    }
+}
+
 /// Règle 5 : en travers d'une cuisse, l'empreinte ne se retourne pas ; le long, rien ne la borne.
 #[test]
 fn a_thin_limb_bounds_the_print_across_it_only() {
@@ -329,7 +355,7 @@ fn a_thin_limb_bounds_the_print_across_it_only() {
         let mut hunt = carcass(500);
         let big = eater(PLAYER, MOUTHS[4]);
         take(&mut hunt, &big, spot(&table, 2, 2, 0, way));
-        check_prints(flesh(&hunt), &table);
+        check_prints(flesh(&hunt), &table, &[]);
         [bites(&hunt)[0].wide_mm, bites(&hunt)[0].long_mm]
     };
     // Cent soixante millimètres d'une peau à l'autre, donc 128.
@@ -384,7 +410,7 @@ fn a_strip_is_two_mouths_and_five_widths_at_most() {
             let whole = bite.long_mm + bite.tear_mm;
             assert!(whole <= most.min(5 * bite.wide_mm).max(long), "{bite:?}");
         }
-        check_prints(flesh(&hunt), &three_bones());
+        check_prints(flesh(&hunt), &three_bones(), &[]);
     }
 }
 
@@ -452,7 +478,7 @@ fn every_grip_shows_while_a_place_is_free() {
             slid += u32::from(place != flank());
             grip(&mut hunt, &eater, place);
             check(&hunt, &table, DEAD, &thin);
-            check_prints(flesh(&hunt), &table);
+            check_prints(flesh(&hunt), &table, &was);
             if bites(&hunt) == was {
                 assert_eq!(place, flank(), "glisser sans rien montrer");
                 lean += 1;
@@ -480,10 +506,11 @@ fn a_thin_hide_is_bitten_to_the_bone_at_once_and_still_empties() {
         let eater = eater(PLAYER, mouth);
         let (mut grips, mut places, mut thin) = (0, Vec::new(), vec![0; 3]);
         while left(&hunt) > 0 {
+            let was = bites(&hunt);
             let end = take(&mut hunt, &eater, flank());
             gave(&end);
             check(&hunt, &table, DEAD, &thin);
-            check_prints(flesh(&hunt), &table);
+            check_prints(flesh(&hunt), &table, &was);
             thin = flesh(&hunt).lean_pm().to_vec();
             if grips == 0 {
                 assert_eq!(bites(&hunt)[0].layer, Layer::Bone);
@@ -661,6 +688,95 @@ fn the_way_of_a_mouth_never_points_into_the_body() {
         assert!(flat[0].abs() <= 1, "{way:?} {flat:?}");
         assert_eq!(aim(flat), flat);
     }
+}
+
+/// Au bout d'un os, la peau s'arrondit ; juste avant, elle est encore droite. Le tronc, de dos puis de flanc.
+#[test]
+fn a_mouth_follows_the_skin_around_the_end_of_a_bone() {
+    let hunt = carcass(180);
+    let eater = eater(PLAYER, PLAIN);
+    let aim = |turn_pm: u16, at_mm: [i16; 3], way: [i8; 3]| {
+        let asked = Place {
+            bone: 0,
+            along_pm: 1_000,
+            turn_pm,
+            at_mm,
+            way,
+        };
+        let place = hunt.aim(&eater, DEAD, asked).unwrap();
+        assert_eq!((place.at_mm, place.turn_pm), (at_mm, turn_pm));
+        let mut hunt = hunt.clone();
+        hunt.grip(&eater, DEAD, place);
+        assert_eq!(hunt.grip_of(PLAYER).unwrap().place, place);
+        place.way.map(i32::from)
+    };
+    // La peau y regarde vers le haut et vers l'avant : la gueule posée vers le haut le reste.
+    let out = [0, 150, 120];
+    let [_, up, ahead] = aim(0, [0, 850, 440], [0, 127, 0]);
+    assert!(up > 60 && ahead < 0, "{up} {ahead}");
+    // Sur le tube, même après la dernière place de la table.
+    for z in [321, 360, 400] {
+        assert_eq!(aim(750, [-200, 700, z], [0, 0, 127]), [0, 0, 127]);
+        assert_eq!(aim(750, [-200, 700, z], [0, 127, 0]), [0, 127, 0]);
+    }
+    let mut rng = Rng::new(5);
+    for _ in 0..1_000 {
+        let way = aim(0, [0, 850, 440], [0; 3].map(|_| rng.range(-127, 127) as i8));
+        let deep: i32 = way.iter().zip(out).map(|(a, b)| a * b).sum();
+        assert!(deep.abs() <= 2 * 192, "{way:?}");
+        assert!((125 * 125..=129 * 129).contains(&way.iter().map(|v| v * v).sum::<i32>()));
+    }
+}
+
+/// Un os qui s'affine : la gueule que rend `aim` est celle que `grip` garde, et elle suit la pente de la peau.
+#[test]
+fn a_mouth_aimed_at_a_cone_does_not_turn_at_the_touch() {
+    let mut table = three_bones();
+    for (place, row) in table.bones[0].spots.iter_mut().enumerate() {
+        // De 200 à 40 mm de rayon : une pente de quatorze degrés.
+        let size = |v: i16| v * (5 - place as i16) / 5;
+        for spot in row {
+            spot.at_mm = [
+                size(spot.at_mm[0]),
+                700 + size(spot.at_mm[1] - 700),
+                spot.at_mm[2],
+            ];
+            spot.flesh_mm = 20;
+        }
+    }
+    let hunt = hunt_on(table.clone(), 180);
+    let eater = eater(PLAYER, PLAIN);
+    let (mut rng, mut straight) = (Rng::new(9), 0);
+    for turn in 0..4_000 {
+        let (along_pm, turn_pm) = (rng.range(0, 1_000) as i16, rng.below(1_000) as u16);
+        let mut at_mm = table.bones[0].near(along_pm, turn_pm).unwrap().at_mm;
+        let mut way = [0; 3];
+        if turn % 2 == 1 {
+            at_mm = at_mm.map(|v| v + rng.range(-50, 50) as i16);
+            way = way.map(|_| rng.range(-127, 127) as i8);
+        }
+        let asked = Place {
+            bone: 0,
+            along_pm,
+            turn_pm,
+            at_mm,
+            way,
+        };
+        let Ok(place) = hunt.aim(&eater, DEAD, asked) else {
+            continue;
+        };
+        let mut hunt = hunt.clone();
+        hunt.grip(&eater, DEAD, place);
+        assert_eq!(hunt.grip_of(PLAYER).unwrap().place, place, "{asked:?}");
+        if turn % 2 == 0 && place.at_mm == at_mm {
+            straight += 1;
+            // Sans sens donné, celui de l'os : 40 mm vers le milieu pour 160 le long.
+            let [x, y, z] = place.way.map(f64::from);
+            let slope = x.hypot(y) / z.abs();
+            assert!((slope - 0.25).abs() < 0.03, "{slope} {place:?}");
+        }
+    }
+    assert!(straight > 1_000, "{straight}");
 }
 
 #[test]
@@ -1048,11 +1164,16 @@ fn a_grip_ends_once_whatever_happens() {
     assert_eq!(bites(&hunt).len(), 1);
 }
 
-/// Une fin que personne n'a encore lue ne se perd pas derrière un refus.
+/// Un refus ne vit que dans la file : le premier comme les suivants, avant comme après une vraie fin.
 #[test]
 fn a_refusal_never_hides_a_real_end() {
     let me = eater(PLAYER, PLAIN);
     let mut hunt = carcass(500);
+    for _ in 0..3 {
+        let on = Which { id: 99, day: 1 };
+        assert_eq!(refused(&mut hunt, &me, on, flank()), Why::Gone);
+        assert_eq!(hunt.end_of(PLAYER), None);
+    }
     let no = hunt.grip(&me, DEAD, flank());
     for _ in 0..40 {
         hunt.pull(0.1, &[me.shape]);
@@ -1077,6 +1198,39 @@ fn a_refusal_never_hides_a_real_end() {
     }
     let told = hunt.take_ends();
     assert!(told.len() <= 256 && !told[0].is_refusal());
+}
+
+/// Mordre au fond du creux d'un os vidé : plus rien ne se creuse, mais la gueule sent la chair ouverte.
+#[test]
+fn the_bottom_of_an_emptied_hollow_is_open_flesh() {
+    let mut hunt = carcass(180);
+    let eater = eater(PLAYER, PLAIN);
+    let thigh = spot(&three_bones(), 2, 2, 0, [0; 3]);
+    grip(&mut hunt, &eater, thigh);
+    while flesh(&hunt).bone_g(2).unwrap()[0] > 0 {
+        grip(&mut hunt, &eater, thigh);
+    }
+    let bottom = bites(&hunt)[0].layer;
+    assert_ne!(bottom, Layer::Skin);
+    let end = grip(&mut hunt, &eater, thigh);
+    assert_eq!((end.layer, end.tugs, end.thick), (bottom, 1, false));
+}
+
+/// Lâcher au deuxième à-coup : la fin dit lequel.
+#[test]
+fn a_release_says_at_which_tug() {
+    let mut hunt = carcass(180);
+    let me = eater(PLAYER, PLAIN);
+    for (images, tug) in [(5, 0), (10, 1)] {
+        hunt.grip(&me, DEAD, flank());
+        for _ in 0..images {
+            assert_eq!(hunt.ends(0.1, &[me.shape]), []);
+        }
+        assert!(hunt.let_go(PLAYER));
+        let end = hunt.take_ends()[0];
+        assert_eq!((end.tug, end.tugs), (tug, 2));
+        swallow(&mut hunt);
+    }
 }
 
 /// Un joueur sans corps dans l'image ne mange pas de loin ; une bête, dont le groupe peut manquer, tient.
@@ -1276,7 +1430,7 @@ fn feast(seed: u64, tables: &[FleshTable; 3]) -> (Hunt, u32) {
                 continue;
             };
             check(&hunt, &tables[id], end.on, &thin[id]);
-            check_prints(flesh, &tables[id]);
+            check_prints(flesh, &tables[id], &was[id]);
             thin[id] = flesh.lean_pm().to_vec();
             // Une vraie fusion : la liste était pleine, et une bouchée a cédé sa case à une neuve.
             let rank = match end.fate {

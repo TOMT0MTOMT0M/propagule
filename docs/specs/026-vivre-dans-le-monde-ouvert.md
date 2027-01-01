@@ -194,8 +194,7 @@ impl Hunt {
     pub fn is_missing(&self, id: u32, species: u32) -> bool;
     pub fn lay_down(&mut self, carcass: Carcass, sight: Sight);
     pub fn carcasses(&self) -> impl Iterator<Item = &Carcass>;
-    /// Vrai si une bouchée a été prise.
-    pub fn eat(&mut self, id: u32, mouthful_g: u64) -> bool;
+    // On ne mange que par une prise : `Hunt::grip`, `pull`, `take_ends` (spec 054).
     /// À l'aube, puis autant qu'on veut dans la journée.
     pub fn dawn(&mut self, day: u32, sight: Sight);
 }
@@ -210,7 +209,7 @@ impl Herds {
     pub fn see(&mut self, bodies: &Bodies);   // à chaque image, entre `Bodies::part` et `step`
     /// Sa gueule est prête. À lire avant `Wild::provoke`.
     pub fn can_bite(&self, by: u32) -> bool;
-    /// Chair d'une bouchée à l'allure de la partie, à donner à `Hunt::eat`.
+    /// Chair d'une bouchée à l'allure de la partie, le `base_g` d'un `Feeder` (spec 054).
     pub fn mouthful_g(&self, eater_g: u64, bites_per_meal: u8) -> u64;
     pub fn bite(&mut self, by: u32) -> bool;  // `Player::id` : `PLAYER`, ou le numéro stable d'un autre joueur
     pub fn bites(&mut self) -> Vec<Bite>;     // depuis le dernier appel, les 64 dernières au plus
