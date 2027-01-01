@@ -29,6 +29,7 @@ const Sower := preload("understory_sow.gd")
 const Skins := preload("forest_skins.gd")
 const Species := preload("species.gd")
 const Soil := preload("res://world/soil.gd")
+const Obstacles := preload("res://landscape/obstacles.gd")
 const STEP := Sower.STEP
 const SIDE := Sower.SIDE
 const BLOCKS := Sower.BLOCKS
@@ -79,6 +80,14 @@ const ROOM := {
 	&"stump_a": Vector2(0.0, 0.35),
 	&"stump_b": Vector2(0.0, 0.30),
 }
+## A lying trunk stops a body by ovals, one per stretch of about this length (m), each going over
+## its neighbours: with less, a body that slides along it catches in the notch between two ovals.
+const PART := 0.7
+## Where the foot of a stump is measured (m).
+const ANKLE := Vector2(0.15, 0.5)
+## Share of its top where one can stand: a lying trunk as on the shore. The splinters of a stump and
+## the edge of a root plate hold nobody.
+const BACK := 0.35
 ## A sown block is forgotten beyond this gap.
 const FORGET := 170.0
 ## Reading of the soils, and building of nodes, per frame (µs).
@@ -189,6 +198,91 @@ func grow() -> void:
 	_sower.world_seed = _seed
 	_sower.read_rows(_woods.stock)
 	await grow_shapes()
+	for title: StringName in ROOM:
+		_sower.outlines[title] = _outline(forms[title].meshes[0], ROOM[title].x > 0.0)
+
+
+## What a body meets of a big shape, on the mesh that is drawn: a row of ovals along a trunk, one
+## for a stump, one for a root plate. Fine wood (broken limbs, roots) and fungi stop nobody.
+static func _outline(mesh: Mesh, lying: bool) -> Array[Sower.Lump]:
+	var arrays := mesh.surface_get_arrays(0)
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var matters: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
+	var wood := PackedVector3Array()
+	var earth := AABB()
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	for i in vertices.size():
+		if colors[i].b > 0.1 or matters[i].x > 1.5:
+			continue
+		if matters[i].x < 0.5:
+			wood.append(vertices[i])
+		elif earth.has_volume():
+			earth = earth.expand(vertices[i])
+		else:
+			earth = AABB(vertices[i], Vector3.ONE * 0.01)
+	var out: Array[Sower.Lump] = _back_of(wood) if lying else _foot_of(wood)
+	if earth.has_volume():
+		var plate := Sower.Lump.new()
+		plate.at = Vector2(earth.get_center().x, earth.get_center().z)
+		plate.half = Vector2(earth.size.x, earth.size.z) * 0.5
+		plate.top = earth.end.y
+		out.append(plate)
+	return out
+
+
+static func _back_of(wood: PackedVector3Array) -> Array[Sower.Lump]:
+	var from := INF
+	var to := -INF
+	for p in wood:
+		from = minf(from, p.x)
+		to = maxf(to, p.x)
+	var count := maxi(roundi((to - from) / PART), 1)
+	var long := (to - from) / count
+	# Per part: least z, largest z, top.
+	var sides: Array[Vector3] = []
+	sides.resize(count)
+	sides.fill(Vector3(INF, -INF, -INF))
+	for p in wood:
+		var k := clampi(int((p.x - from) / long), 0, count - 1)
+		sides[k] = Vector3(minf(sides[k].x, p.z), maxf(sides[k].y, p.z), maxf(sides[k].z, p.y))
+	var out: Array[Sower.Lump] = []
+	for k in count:
+		# Over its neighbours, never beyond the ends of the wood.
+		var low := from + maxi(k - 1, 0) * long
+		var high := from + mini(k + 2, count) * long
+		# As wide as all it covers: a trunk that winds makes no notch either.
+		var left := INF
+		var right := -INF
+		for near in range(maxi(k - 1, 0), mini(k + 2, count)):
+			left = minf(left, sides[near].x)
+			right = maxf(right, sides[near].y)
+		var part := Sower.Lump.new()
+		part.at = Vector2(low + high, left + right) * 0.5
+		part.half = Vector2(high - low, right - left) * 0.5
+		part.top = sides[k].z
+		part.flat = BACK
+		out.append(part)
+	return out
+
+
+static func _foot_of(wood: PackedVector3Array) -> Array[Sower.Lump]:
+	var ring := PackedVector2Array()
+	# The torn rim: its mean height, not that of its longest splinter.
+	var rim := PackedFloat32Array()
+	rim.resize(16)
+	for p in wood:
+		if p.y > ANKLE.x and p.y < ANKLE.y:
+			ring.append(Vector2(p.x, p.z))
+		var k := posmod(floori(atan2(p.z, p.x) / TAU * rim.size()), rim.size())
+		rim[k] = maxf(rim[k], p.y)
+	var oval := Obstacles.oval_around(ring)
+	var foot := Sower.Lump.new()
+	foot.at = oval[0]
+	foot.half = oval[1]
+	foot.turn = oval[2]
+	for high in rim:
+		foot.top += high / rim.size()
+	return [foot]
 
 
 ## Shapes on the worker threads, then materials.
@@ -386,19 +480,24 @@ func recentre(by: Vector2i) -> void:
 		square.node.position -= shift
 
 
-## Fallen trunks, stumps and root plates within `radius` of a point of the frame of Godot, as
-## circles
-## (x, z, radius) one metre apart: same form as the trunks of `open_woods.gd`.
-func obstacles(at: Vector2, radius: float) -> PackedVector3Array:
-	var out := PackedVector3Array()
-	for index: Vector2i in _blocks:
-		var corner := _corner(index)
-		if at.distance_to(at.clamp(corner, corner + Vector2.ONE * SIDE)) > radius + 8.0:
-			continue
-		for spot in _blocks[index].big:
-			var p := corner + Vector2(spot.x, spot.y)
-			if p.distance_to(at) < radius:
-				out.append(Vector3(p.x, p.y, spot.z))
+## What a body meets of the fallen trunks, stumps and root plates within `radius` of a point of the
+## frame of Godot: `Sower.Lump` -> its place there. A lump stays the same while its block is held.
+func obstacles(at: Vector2, radius: float) -> Dictionary:
+	var out := {}
+	# A trunk goes over the border of the block that holds its middle.
+	var room := Vector2.ONE * (radius + 8.0)
+	var low := Vector2i(((at - room) / SIDE).floor()) + _anchor * BLOCKS
+	var high := Vector2i(((at + room) / SIDE).floor()) + _anchor * BLOCKS
+	for z in range(low.y, high.y + 1):
+		for x in range(low.x, high.x + 1):
+			var block: Sower.Block = _blocks.get(Vector2i(x, z))
+			# Until it is ready, its worker writes in it.
+			if not is_instance_valid(block) or not block.ready:
+				continue
+			var from := at - _corner(block.index)
+			for lump in block.lumps:
+				if lump.at.distance_squared_to(from) < radius * radius:
+					out[lump] = at - from + lump.at
 	return out
 
 

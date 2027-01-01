@@ -126,9 +126,50 @@ Contrôle : `godot --headless --path godot --script res://shore/obstacle_walk_pr
 - **Freinage** : `CreatureBody.hold_back(allure)` retient l'élan et ne touche ni au souffle, ni à la place, ni au cap. Le freinage de la rive passe par `place_at`, qui remet le corps à neuf sous la règle de pente.
 - **Naissance et voyage** : `free_place` cherche la place libre la plus proche, jusqu'à 10 m.
 - **Pilotes** : les troncs n'arrêtent le corps que si le pilote le demande (`solid`) ; `run`, `walk` et `lake` mesurent le terrain seul.
-- **Limites** : le feuillage n'arrête pas la caméra ; une bête peut encore entrer d'elle-même dans un tronc, mais une poussée ne l'y mène pas ([collisions-des-corps.md](collisions-des-corps.md)) ; les bois couchés et les souches du sous-bois se voient mais n'arrêtent personne (`open_understory.gd`, `obstacles`, que rien n'appelle).
+- **Limites** : le feuillage n'arrête pas la caméra ; une bête peut encore entrer d'elle-même dans un tronc, mais une poussée ne l'y mène pas ([collisions-des-corps.md](collisions-des-corps.md)).
 
 Contrôle (c'est lui qui prouve un lot, décision 291 ; celui de la rive, plus haut, ne sert plus qu'à la table) : `--world=open --seed=1 --ribbon=trunk [--at=<x>,<y>] [--ribbon-out=<dossier>]`, au lac des deux eaux : naissance libre, choc de front au sprint, choc de biais, œil jamais dans un tronc.
+
+### Le bois couché du sous-bois
+
+Les troncs couchés, les souches et les galettes de racines à moins de 24 m entrent dans la même table, à la même relecture que les arbres (31/12). Rien n'est décidé pour eux : la règle lit leur hauteur.
+
+- **Mesure** : au chargement, `_outline` (`open_understory.gd`) lit une fois le maillage de chaque forme. Un tronc couché donne une file d'ovales, un tous les 0,7 m, chacun couvrant aussi ses deux voisins : avec moins, un corps qui longe le tronc se coince dans le creux entre deux ovales ; une souche, un ovale à la cheville (0,15 à 0,5 m) ; une galette, un ovale en travers du tronc qu'elle tient. Le bois fin (moignons de branches, racines) et les champignons n'arrêtent rien.
+- **Pose** : le semis note pour chaque bois ce que cette mesure devient à sa place, sa taille et sa pente, avec le sol dessous (`Block.lumps`, `understory_sow.gd`). Ce qui est semé et dessiné ne change pas ; `big` ne sert plus qu'aux empreintes.
+- **Dessus** : un tronc couché se monte comme sur la rive (`flat` 0,35). Une souche cassée en échardes et une galette ne portent personne (0) : on les enjambe, ou on les contourne. Le dessus d'une souche est la hauteur moyenne de sa cassure.
+- **Dans la pente** : un tronc couché suit le sol, alors que le dessus d'un solide est de niveau. Lu ainsi, un tronc se lisait jusqu'à 0,36 m trop haut (mesuré sur une pente de 0,39), et arrêtait qui devait y monter. Son solide (`wood_solid.gd`) garde donc ce qu'il monte par mètre (`rise`) : la règle reçoit la hauteur de l'axe au plus près du corps (`_sort`, `_choose` dans `open_trunks.gd`), et les surfaces à fouler comme la levée du ventre suivent la pente. Les ovales gardent leur longueur et leur recouvrement ; ni la table ni la règle de la rive ne changent.
+- **Gîte** : le semis ne le connaît pas. Un morceau de bois couché à moins de 2,8 m de son milieu, ou de 1,3 m de la ligne de 5 m devant son entrée, n'entre pas dans la table (`_is_home`) ; il reste dessiné, et se traverse.
+- **Sous les pieds** : `follow` pose aussi les surfaces à fouler (`lay`), que rien n'appelait dans le monde ouvert : une patte qui tombe sur le tronc s'y pose, et le corps arrêté dessus est levé de sa hauteur. Ces surfaces ne sont que pour le joueur : `rest()`, à appeler juste après `player.advance`, les retire jusqu'à son pas suivant. Sinon, une petite bête qui traverse le tronc près de lui serait reposée d'un coup sur le dessus (`_surface` de `creature.gd`). Aucune couche de collision ne le permet : les rayons des corps les lisent toutes.
+- **Le ventre** (`wood_bearer.gd`) : la pose tire la hauteur du bassin des pieds, et un corps qui enjambe un tronc a les siens au sol, de part et d'autre ; sans plus, son ventre passe dans le bois. Le dessous du tronc est donc comparé, du poitrail à la croupe, au bois franchi le long de la marche, et le bassin ne descend pas sous la hauteur qui l'en garde. Un corps enjambant monte aussi de la moitié du bois, tant que ses pattes tiennent le sol. La hauteur se compte du sol sous le bassin, qui n'est pas celui du milieu du corps dans une pente. La montée et la descente s'étalent sur 0,6 s de course, à `0,95 × √(g × hanche)` au plus : un petit corps monte plus vite pour sa taille. Moyen : une planchette de collision sous le bassin, entre les pattes, que lit la garde au sol de la pose (`clear_ground`, 0,1 hanche) ; elle n'existe qu'au passage d'un bois, le temps de la pose. Les pattes trop courtes quittent le sol d'elles-mêmes. Loin d'un bois, à la nage et en vol, elle est rangée : rien ne change. Retombé d'un saut, d'un vol ou sorti de l'eau sur un bois, le corps y est levé au même rythme, sans à-coup.
+- **Morceaux** : un bois reste le même objet tant que son morceau de 48 m est là ; parti, il quitte la table à la relecture suivante (4 m ou 1 s). Au recentrage, tout est relu et reposé dans la même image.
+- **Abri** : `shelters` ne lit que les arbres debout. Un bois couché n'abrite pas.
+- **Caméra** : `clear_of` ne tient compte d'un solide sans cercle qu'au-dessus de 2 m (`POST`). Le bois couché reste dessous : l'œil passe au-dessus comme avant, sans sursaut. Seule une grosse souche y arrive (2,04 m mesurés au plus haut) : elle écarte alors l'œil comme un fût.
+
+Contrôle : `godot --headless --path godot --script res://world/open_fallen_wood_proof.gd -- --part=table` rend `FALLEN WOOD: table PASS` ; puis `cross`, `slope` et `other` (plusieurs parties se séparent par une virgule ; chacune tient en moins de 170 s). Vrai relief, vrai semis, vrais corps ; les arbres et le type de sol sont d'essai.
+
+| Partie | Ce qu'elle prouve | Mesuré |
+|---|---|---|
+| `table` | le dessus lu suit le dessus dessiné, tous les 0,35 m, à plat comme penché de 0,84 (la plus forte pente semée) ; 392 gîtes | 0,09 m d'écart au pire ; aucun gîte barré |
+| `cross` | trois corps (hanche de 0,10, 0,26 et 0,95 m) de face et en biais, au pas, en croisière et au sprint, sur sol peu penché | le ventre entre de moins d'un dixième de hanche ; moins de 5 cm d'une image à l'autre |
+| `slope` | les mêmes, à flanc, sur des troncs qui montent de 0,25 à 0,49 par mètre | jamais levés de plus que le bois et 0,15 hanche |
+| `other` | l'arrêt à cheval, le saut, la sortie de l'eau et la fin d'un vol sur un tronc, la bête près du joueur, le chemin loin d'un bois, l'origine | 0,032 m par image au sortir de l'eau, autant que sans la levée |
+
+Au-delà de 5 cm par image, la preuve refait le passage sans aucun bois : au sprint et dans la pente, la foulée seule y arrive (0,046 m), et le lot ne doit pas y ajouter 1 cm. `--cut=wood` ôte le bois et `--cut=lift` la seule levée : la preuve échoue. `--time` mesure le coût, `--prints` rend l'empreinte de chaque morceau semé.
+
+Coût (machine partagée avec d'autres essais, `--time`) : une relecture en bois serré, 0,30 ms au milieu ; une image de course, 0,05 ms au milieu, 1,2 ms au pire (le meilleur de trois passages), quand tout se relit après un recentrage.
+
+Limites :
+
+- La moitié du bois que la règle donne à monter est bornée par ce que les pattes peuvent encore s'étendre. Pas encore vu à l'image.
+- Arrêté à cheval sur un bois, le corps monte et descend encore lentement (jusqu'à 0,3 m pour une hanche de 0,95 m) quand ses pattes se replacent ; sans la levée aussi.
+- Un corps qui finit son vol à 4 m/s a dépassé le tronc avant que son ventre se mesure : seule l'absence d'à-coup est prouvée là, le ventre l'est au saut et à la sortie de l'eau.
+- L'œil d'un très petit corps (0,44 m du sol pour 380 g) peut entrer dans un gros tronc couché : la caméra ne le lit pas.
+- Les bêtes des troupeaux traversent encore ces bois d'elles-mêmes. Une poussée, elle, ne les y mène pas, même s'ils sont assez bas pour être enjambés : `_wall_by` (`open_bodies.gd`) ne regarde pas la hauteur.
+- Les surfaces à fouler ne portent que le joueur : `open_world.gd` et `open_night.gd` les retirent (`rest()`) dès qu'il a avancé, sinon une petite bête qui traverse un tronc près de lui est levée d'un coup sur le dessus (0,33 m mesuré). La preuve recopie cet ordre à la main : elle ne verrait pas ces deux appels disparaître. L'outil de film (`tools/film/faune_outils.gd`) ne les fait pas.
+- Le gîte n'est connu qu'une fois la vie ouverte : à la toute première naissance, `free_place` sort encore le corps d'un bois couché. Le bois ignoré reste dessiné dans le gîte ; 11 gîtes sur 392 avaient une entrée barrée en hêtraie serrée, et 9 un corps sorti au réveil (les deux petits corps, essai à semis serré).
+- Le dessus lu d'un tronc est celui de son axe au plus près du corps : un grand corps en biais dans la pente lit la hauteur de son milieu, pas celle de chaque patte.
+- Les moignons de branches qui dépassent d'un tronc se traversent.
+- Aucune galette n'est semée aujourd'hui (`PER_HA`) : la leur est prête, et prouvée sur une galette couchée par la preuve.
 
 ## Murs fantômes du gîte (`aa60b76`, 23/12)
 
