@@ -1194,6 +1194,33 @@ fn who_crowds_an_eater_holds_the_carcass() {
     }
 }
 
+/// Un joueur immobile à plus de six mètres de la carcasse, qu'il ne tient plus : elles s'installent loin de lui,
+/// et mangent sans le menacer.
+#[test]
+fn nobody_sits_down_against_who_stands_still() {
+    let mut s = Stage::face_off(Hunting, 1, &PAIR, 4);
+    s.stand_by(20.0);
+    s.play(0.3);
+    assert!(!s.eats(), "déjà à table");
+    // Du côté d'où elles viennent.
+    s.players[0].at = place([TABLE[0] - 7.2, TABLE[1]]);
+    assert!((6.0..7.0).contains(&s.gap()), "{} m", s.gap());
+    let me = s.players[0].at;
+    s.forget();
+    for _ in 0..(300.0 / DT) as u32 {
+        s.tick();
+        for beast in s.beasts.iter().filter(|b| b.posture == Posture::Feed) {
+            let far = metres(s.bodies[&beast.id].at, me);
+            assert!(far > 6.0, "assise à {far} m");
+        }
+        assert!(s.pressed.is_empty(), "{:?}", s.pressed[0]);
+        if !s.is_out() {
+            break;
+        }
+    }
+    assert!(!s.is_out() && s.fed.len() == 2, "{:?}", s.fed);
+}
+
 /// Les craintives s'arrêtent à leur distance d'écart si elle passe douze mètres ; celles que nous faisons fuir
 /// rentrent.
 #[test]
@@ -1338,6 +1365,42 @@ fn a_friend_who_comes_near_is_charged_too() {
         .and_then(|b| b.gaze)
         .expect("elle regarde qui elle charge");
     assert!(metres(gaze, friend) < 0.1);
+}
+
+/// Même à plus de quinze mètres de la carcasse, l'ami qui vient contre une bête qui menace se fait charger.
+#[test]
+fn a_friend_far_from_the_carcass_but_near_her_is_charged_too() {
+    let mut s = Stage::face_off(Territorial, 1, &THREE, 1);
+    s.until(5.0, "une menace", |s| s.count(Posture::Threaten) > 0);
+    // À quatre mètres et demi derrière elle.
+    let her = s.bodies[&s.pressed[s.pressed.len() - 1].1].at;
+    let by = apart(place(TABLE), her);
+    let by = [by.x, by.y].map(|v| v as f32 / 1_000.0);
+    let friend = shifted(her, by.map(|v| v * 4.5 / by[0].hypot(by[1])));
+    let on = s.carcass.expect("laid").which();
+    let gap = s.herds.hunt().edge_gap(friend, on).expect("une table");
+    assert!(gap > 15.0, "{gap} m : l'essai ne prouve rien");
+    s.befriend(friend, 1);
+    s.until(4.0, "la charge", Stage::charged);
+    let charge = s.beasts.iter().find(|b| b.posture == Posture::Charge);
+    let gaze = charge
+        .and_then(|b| b.gaze)
+        .expect("elle regarde qui elle charge");
+    assert!(metres(gaze, friend) < 0.1);
+}
+
+/// Un ami immobile là où le groupe vient s'arrêter : c'est à elles de passer au large, et personne ne charge.
+#[test]
+fn a_friend_who_stands_still_is_not_charged() {
+    let mut s = Stage::with(Territorial, 1, &[&THREE], ABSENT);
+    s.players[0].day = 1;
+    s.befriend(place([48.0, -1.0]), 1);
+    s.kill_at(TABLE);
+    s.play(21.0);
+    s.stand_by(2.0);
+    s.until(40.0, "une menace", |s| s.count(Posture::Threaten) > 0);
+    s.play(25.0);
+    assert!(s.charges.is_empty() && s.fed.is_empty());
 }
 
 /// Une charge lancée va à son terme, même si un autre devient le plus proche de la carcasse.

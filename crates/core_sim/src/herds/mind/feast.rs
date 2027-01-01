@@ -54,6 +54,9 @@ pub mod tuning {
     pub const CLOSE_IN: f32 = 15.0;
     /// Une bête qui menace charge s'il vient plus près d'elle.
     pub const TOO_CLOSE: f32 = 6.0;
+    /// D'elle-même, elle ne s'installe pas si près d'un joueur : ni à table, ni devant un autre qui tient la
+    /// carcasse. C'est à lui de venir à moins de `TOO_CLOSE`.
+    pub const ASIDE: f32 = TOO_CLOSE + SLACK;
     /// **La protection des premiers jours** : avant ce jour de la vie du joueur, personne ne charge celui
     /// qui reste sans avancer. 1 la retire.
     pub const BOLD_DAY: u32 = 4;
@@ -143,6 +146,17 @@ pub enum Serve {
     Missed,
 }
 
+/// Un joueur, où qu'il soit.
+#[derive(Clone, Copy, Debug)]
+struct Person {
+    id: u32,
+    at: V2,
+    /// Sa demi-longueur.
+    wide: f32,
+    /// Ni au gîte, ni dans l'eau.
+    open: bool,
+}
+
 /// Celle qui va charger le joueur resté trop longtemps : un temps d'arrêt, puis l'annonce.
 #[derive(Clone, Copy, Debug)]
 struct Vow {
@@ -164,8 +178,8 @@ pub struct Errand {
     spot: V2,
     trunk: Trunk,
     plates: [Plate; MOST as usize],
-    /// Tous les joueurs : numéro, place, demi-longueur ; et ceux qui comptent devant la carcasse.
-    people: Vec<(u32, V2, f32)>,
+    /// Tous les joueurs, et ceux qui comptent devant la carcasse.
+    people: Vec<Person>,
     about: Vec<Near>,
     /// Celui qui la tient, et où il est.
     holder: Option<u32>,
@@ -446,9 +460,13 @@ impl Errand {
         hunt: &Hunt,
     ) {
         self.people.clear();
-        let people = seen.iter();
-        self.people
-            .extend(people.map(|(id, at, p, _)| (*id, *at, p.radius_mm as f32 / 1_000.0)));
+        let people = seen.iter().map(|(id, at, player, _)| Person {
+            id: *id,
+            at: *at,
+            wide: player.radius_mm as f32 / 1_000.0,
+            open: !player.sheltered && !player.in_water,
+        });
+        self.people.extend(people);
         if !self.is_out() {
             return self.release();
         }
@@ -499,18 +517,41 @@ impl Errand {
         holder.or_else(|| nearest_of(close())).copied()
     }
 
-    /// Les joueurs que cette bête contourne : tous, sauf celui qu'elle presse. `radius` : le sien.
+    /// Les joueurs que cette bête contourne : tous, sauf celui qu'elle presse ; de loin, ceux qui se tiennent
+    /// à côté de qui garde la carcasse. `radius` : le sien.
     pub(super) fn people(&self, m: &Mind, radius: f32) -> impl Iterator<Item = Around> + '_ {
-        let (here, pressed) = (m.at, m.reaction.presses().then_some(m.foe_id));
+        let (here, presses) = (m.at, m.reaction.presses());
+        let pressed = presses.then_some(m.foe_id);
+        let holder = self.holder.filter(|_| !presses);
         let people = self.people.iter().copied();
         people
-            .filter(move |(id, at, _)| Some(*id) != pressed && length(sub(*at, here)) < 14.0)
-            .map(move |(_, at, wide)| Around {
-                at,
-                velocity: [0.0; 2],
-                reach: wide + radius,
-                person: true,
+            .filter(move |p| Some(p.id) != pressed && length(sub(p.at, here)) < 14.0)
+            .map(move |p| {
+                let wary = p.open && holder.is_some_and(|holder| holder != p.id);
+                let least = if wary { ASIDE - ROOM } else { 0.0 };
+                Around {
+                    at: p.at,
+                    velocity: [0.0; 2],
+                    reach: (p.wide + radius).max(least),
+                    person: true,
+                }
             })
+    }
+
+    /// Le joueur le plus proche de cette place, à moins de `within`, autre que `but`. Au gîte ou dans l'eau, il
+    /// ne compte pas.
+    fn beside(&self, at: V2, but: Option<u32>, within: f32) -> Option<V2> {
+        let far = |p: &&Person| length(sub(p.at, at));
+        let others = self.people.iter().filter(|p| p.open && Some(p.id) != but);
+        let close = others.filter(|p| far(p) < within);
+        let nearest = close.min_by(|a, b| far(a).total_cmp(&far(b)).then(a.id.cmp(&b.id)));
+        nearest.map(|p| p.at)
+    }
+
+    /// Un autre que celui qui tient la carcasse, près d'elle lui aussi, barre le chemin de cette bête.
+    fn is_barred(&self, at: V2) -> bool {
+        let mut others = self.about.iter().filter(|n| Some(n.id) != self.holder);
+        others.any(|n| length(sub(n.at, at)) < ASIDE + SLACK)
     }
 
     /// `ease` : la distance d'écart de l'espèce, si elle en a une.
@@ -546,14 +587,22 @@ impl Errand {
             Temperament::Territorial | Temperament::Hunting
         );
         let dares = fierce && !at_peace(kind) && (kind.gap >= 1 || (kind.gap == 0 && many));
-        let counts = self.about.iter().any(|near| near.id == player.id);
+        let runs = same && m.pressing > 0.0;
+        let holds = self.holder == Some(player.id);
+        // Près d'elle, celui qui tient la carcasse compte toujours ; un autre, si elle menace déjà, même loin
+        // de la carcasse.
+        let comes = far < TOO_CLOSE && (holds || m.warned > 0.0);
+        let open = !player.sheltered && !player.in_water;
+        let close = self.holder.is_some() && open && (comes || (runs && far < TOO_CLOSE));
+        let counts = close || self.about.iter().any(|near| near.id == player.id);
         if !counts || !dares || m.rest > 0.0 {
             return Reaction::Ignore;
         }
-        let runs = same && m.pressing > 0.0;
         let vowed = (self.vow).is_some_and(|vow| vow.id == m.id && vow.on == player.id);
-        // En route, elle vient d'abord jusqu'à sa distance. Arrêtée par la carcasse, elle est arrivée.
-        let blocked = (kind.build).is_some_and(|build| self.is_by(m.at, build.radius));
+        // En route, elle vient d'abord jusqu'à sa distance. Arrêtée par la carcasse, ou par un autre joueur,
+        // elle est arrivée.
+        let by = (kind.build).is_some_and(|build| self.is_by(m.at, build.radius));
+        let blocked = by || self.is_barred(m.at);
         let reach = if blocked {
             f32::MAX
         } else if m.pace > 0.0 {
@@ -566,10 +615,11 @@ impl Errand {
         }
         // À force égale, une seule charge par sortie.
         let spent = kind.gap == 0 && self.plates[(m.id % MOST) as usize].spent;
-        let holds = self.holder == Some(player.id);
-        if !spent && (runs || vowed || far < TOO_CLOSE) {
+        // Trop près d'un autre, elle s'en écarte avant de se mettre à menacer : il ne s'est pas approché d'elle.
+        let steps = m.warned <= 0.0 && self.beside(m.at, Some(player.id), ASIDE).is_some();
+        if !spent && (runs || vowed || comes) {
             Reaction::Charge
-        } else if holds || (same && m.warned > 0.0) {
+        } else if !steps && (holds || (same && m.warned > 0.0)) {
             Reaction::Threaten
         } else {
             Reaction::Ignore
@@ -812,7 +862,10 @@ impl Herd {
         let [flanks, ends] = errand.trunk.seats(build);
         let mut taken: Vec<V2> = errand.plates.iter().filter_map(|p| p.seat).collect();
         for (_, rank, from) in coming {
-            let free = |at: &&V2| taken.iter().all(|t| length(sub(*t, **at)) >= wide);
+            let free = |at: &&V2| {
+                let apart = taken.iter().all(|t| length(sub(*t, **at)) >= wide);
+                apart && (errand.beside(add(errand.spot, **at, 1.0), None, ASIDE)).is_none()
+            };
             let far = |at: &V2| length(sub(*at, from));
             let nearest = |seats: &[V2]| {
                 let free = seats.iter().filter(free);
@@ -877,10 +930,11 @@ impl Herd {
             m.gaze = Gaze::Ahead;
             let goes = m.go(wish, speed.min(0.3 + off), on.around, on.eyes, on.delta);
             if !goes && gap < HERE {
-                // Une voisine ou la morte l'arrête, pas un mur : elle mange d'ici si elle y atteint.
+                // Une voisine ou la morte l'arrête, pas un mur : elle mange d'ici si elle y atteint, et si
+                // personne n'est contre elle.
                 m.shunned.clear();
                 m.bumped = false;
-                sits = close;
+                sits = close && errand.beside(m.at, None, TOO_CLOSE + 0.5 * SLACK).is_none();
             }
         }
         if sits {
@@ -891,7 +945,8 @@ impl Herd {
         }
     }
 
-    /// Devant le joueur qui tient la carcasse, celle qui ne menace pas : à distance, tête levée.
+    /// Devant le joueur qui tient la carcasse, celle qui ne menace pas : à distance de lui, et à l'écart de
+    /// tout autre, tête levée.
     fn stand_off<T: Terrain>(&self, m: &mut Mind, errand: &Errand, on: &mut Turn<T>) {
         let build = on.build;
         let away = sub(m.at, errand.foe);
@@ -902,8 +957,16 @@ impl Herd {
         } else {
             (keep - SLACK, CLOSE_IN.max(keep + SLACK))
         };
-        let short = !errand.is_by(m.at, build.radius);
-        let wish = if far < near {
+        let short = !errand.is_by(m.at, build.radius) && !errand.is_barred(m.at);
+        let aside = if m.pace > 0.0 { ASIDE + 0.3 } else { ASIDE };
+        let other = errand.beside(m.at, errand.holder, aside);
+        let mut off = (far - keep).abs();
+        let wish = if let Some(other) = other {
+            let from = sub(m.at, other);
+            off = aside - length(from);
+            // Des deux à la fois, s'il est trop près des deux.
+            add(unit(from), unit(away), if far < near { 1.0 } else { 0.0 })
+        } else if far < near {
             away
         } else if far > distant && short {
             sub(errand.spot, m.at)
@@ -911,7 +974,7 @@ impl Herd {
             return m.watch(errand.foe);
         };
         let trot = (TROT * build.sprint).max(build.stroll());
-        let speed = trot.min(0.5 + (far - keep).abs());
+        let speed = trot.min(0.5 + off);
         m.posture = Posture::Walk;
         m.gaze = Gaze::Player(errand.foe);
         m.since_look = 0.0;
@@ -933,9 +996,10 @@ impl Herd {
         let near = self.up().map(|m| errand.rim_gap(m.at));
         let near = near.fold(f32::MAX, f32::min) - build.radius;
         let (foe, faces) = (errand.foe, CLOSE_IN.max(errand.keep + SLACK));
-        let faced = |m: &Mind| length(sub(m.at, foe)) <= faces;
+        let faced = |m: &Mind| length(sub(m.at, foe)) <= faces || errand.is_barred(m.at);
         let held = errand.holder.is_some();
-        errand.arrived |= near <= HERE || (held && self.up().any(faced));
+        let arrives = near <= HERE || (held && self.up().any(faced));
+        errand.arrived |= arrives;
         let waits = errand.arrived && held;
         let grips = errand.plates.iter().any(|plate| plate.grip.is_some());
         if waits && !grips {
