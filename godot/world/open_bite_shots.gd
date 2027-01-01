@@ -333,6 +333,10 @@ func _say_step(step: StringName, at: Vector3, player: Node3D) -> void:
 ## Une ligne par seconde de repas : où en sont la tête, la règle et le ventre.
 func _follow_meal(world: Node3D) -> void:
 	while _held.has("creature_act") and is_instance_valid(world):
+		if not Input.is_action_pressed("creature_act"):
+			# Une autre fenêtre a pris le focus : Godot relâche tout, et le repas s'arrêtait là.
+			print("BITE SHOTS:   the key was lost to another window, held again")
+			_send("creature_act", true)
 		var flesh: RefCounted = world._life._flesh
 		var meal: RefCounted = flesh._meal
 		var now: Dictionary = world._life.now
