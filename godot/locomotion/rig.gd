@@ -2984,9 +2984,17 @@ func _read_tip(r: Reach, tip: int, chest: int) -> void:
 	r.slope = atan2(-r.arm.y, r.arm.z)
 	# Bouche au bout du museau : elle s'ouvre vers l'avant ; dessous : vers le bas.
 	var axis := bone.tail - bone.head
-	var along := clampf(r.arm.dot(axis) / axis.length_squared(), 0.0, 1.0)
+	# Sous un crâne, le museau finit où finit sa chair, pas son os (`opening`, `rig/mouth.rs`).
+	# Sa lèvre est toujours sous l'axe, parfois d'un centième de la tête seulement : d'où le petit seuil.
+	var most := 1.0
+	var least := 0.02
+	if tip == plan.head and plan.skull:
+		least = 0.002
+		var far := (plan.muzzle - bone.head).dot(axis) / axis.length_squared()
+		most = maxf(1.0, far) + bone.radius_tail / bone.length()
+	var along := clampf(r.arm.dot(axis) / axis.length_squared(), 0.0, most)
 	var out := r.arm - axis * along
-	r.face = atan2(-out.y, maxf(out.z, 0.0)) if out.length() > 0.02 * r.size else r.slope
+	r.face = atan2(-out.y, maxf(out.z, 0.0)) if out.length() > least * r.size else r.slope
 
 
 ## Ce que le tronc ne doit pas franchir. Ce qui dépasse déjà sans la prise ne s'aggrave pas.

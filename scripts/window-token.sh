@@ -49,6 +49,7 @@ fi
 # les seuls programmes lancés par ces scripts (26/12/2026). Celui d'OBS reste : aucune variable ne l'écarte.
 export DISABLE_TWITCH_VULKAN_OVERLAY=1
 _window_studio="${_window_token_home%/scripts/*}/out/studio"
+. "${_window_token_home%/*}/promise.sh"
 mkdir -p "$_window_studio"
 _window_dir() {
   case "$1" in
@@ -349,30 +350,59 @@ _window_maybe_free() {
 }
 # Une petite fenêtre n'attend pas cargo, sauf en mode doux.
 _window_rust_free() { { [ "$1" = legere ] && [ ! -e "$_window_studio/MACHINE-DOUCE" ]; } || _window_rust_ok; }
+# Reste-t-il la mémoire promise d'une fenêtre (promise.sh) ? Au bout de 20 min de refus de suite, le script rend la main :
+# la mémoire ne redescendra pas toute seule. Jamais appelé sous un verrou.
+WINDOW_MEMORY_WAIT="${WINDOW_MEMORY_WAIT:-1200}"
+_window_own() { local d; _own=""; for d in ${WINDOW_TOKENS:-}; do _own="$_own ${d##*/}"; done; d="${PROPAGULE_RUST_PLACE:-}"; d="${d%|*}"; _own="$_own ${d##*/}"; }
+_window_memory() {
+  local _now _own _why=""; _window_own
+  if promise_allow "$_window_studio" "$PROMISE_WINDOW" "$_own"; then promise_calm; return 0; fi
+  _window_now
+  # Un passage Rust ou une autre fenêtre tourne : sa fin rendra de la mémoire, ce refus-là ne compte pas.
+  # Une mesure qui tient déjà sa place (« attend ») compte toujours : la machine entière attend derrière elle.
+  if [ ! -e "$_window_studio/window.lock/attend" ] && promise_busy "$_window_studio" "$_own"; then promise_calm
+  elif promise_tired "$WINDOW_MEMORY_WAIT"; then
+    _window_ticket_end; window_token_release
+    _window_note "! refusé, $_why (${WINDOW_ASKER:-?})"
+    echo "${WINDOW_VERDICT:-JETON}: REFUSED ($_why ; $((WINDOW_MEMORY_WAIT / 60)) min d'attente, aucune fenêtre lancée)"; exit 75
+  fi
+  [ $((_now - ${WINDOW_MEMORY_SAID:-0})) -lt 60 ] || { WINDOW_MEMORY_SAID="$_now"; echo "jeton: fenêtre en attente, $_why" >&2; }
+  return 1
+}
+# Mesure seule, ses places déjà prises : dernier contrôle sous le verrou de cargo, et sa place redevient jeune, pour qu'un cargo parti
+# avant que le jeu ait pris sa mémoire la lui compte.
+_window_reserve() {
+  local rust="$_window_studio/rust.gate" _own got=1; _window_own
+  _window_stale "$rust" 1 && { rm -f "$rust/pid"; rmdir "$rust" 2>/dev/null; }
+  mkdir "$rust" 2>/dev/null || return 1
+  echo "$$" > "$rust/pid"
+  promise_allow "$_window_studio" "$PROMISE_WINDOW" "$_own" && { touch -c "$_window_studio/window.lock/owner"; rm -f "$_window_studio/window.lock/attend"; got=0; }
+  rm -f "$rust/pid"; rmdir "$rust" 2>/dev/null
+  return $got
+}
 _window_gate() {
   _window_maybe_free "$3" || return 1
   local class=longue; case "$3" in small*) class=legere ;; photo*) class=photo ;; esac
   _window_full $class && return 1
   _window_rust_free $class || return 1
+  _window_photo_room || return 1 # avant le verrou, que cargo attend aussi
+  _window_memory || return 1
   _window_signs
   local gate="$_window_studio/window.gate" _dir
   _window_stale "$gate" 1 && rmdir "$gate" 2>/dev/null
   mkdir "$gate" 2>/dev/null || return 1
-  # Mode doux : le verrou de prise de cargo aussi, sinon une fenêtre et un cargo partis au même instant ne se voient pas.
-  local got=1 k rust=""
-  if [ -e "$_window_studio/MACHINE-DOUCE" ]; then
-    rust="$_window_studio/rust.gate"
-    _window_stale "$rust" 1 && { rm -f "$rust/pid"; rmdir "$rust" 2>/dev/null; }
-    mkdir "$rust" 2>/dev/null || { rmdir "$gate" 2>/dev/null; return 1; }
-    echo "$$" > "$rust/pid"
-  fi
-  if ! _window_round_on && ! _window_token_announced && ! _window_full $class && _window_rust_free $class && _window_photo_room; then
+  # Le verrou de prise de cargo aussi, sinon une fenêtre et un cargo partis au même instant ne se voient pas.
+  local got=1 k rust="$_window_studio/rust.gate" _own; _window_own
+  _window_stale "$rust" 1 && { rm -f "$rust/pid"; rmdir "$rust" 2>/dev/null; }
+  mkdir "$rust" 2>/dev/null || { rmdir "$gate" 2>/dev/null; return 1; }
+  echo "$$" > "$rust/pid"
+  if ! _window_round_on && ! _window_token_announced && ! _window_full $class && _window_rust_free $class && _window_photo_room && promise_allow "$_window_studio" "$PROMISE_WINDOW" "$_own"; then
     for k in $3; do
       _window_dir $k
       if _window_token_try "$_dir" "$1" "$2"; then WINDOW_TOKEN_SLOT="${k#photo}"; got=0; break; fi
     done
   fi
-  [ -z "$rust" ] || { rm -f "$rust/pid"; rmdir "$rust" 2>/dev/null; }
+  rm -f "$rust/pid"; rmdir "$rust" 2>/dev/null
   rmdir "$gate" 2>/dev/null
   return $got
 }
@@ -465,6 +495,10 @@ window_token_take_all() {
   # En mode doux, aucune à côté : sa fin est attendue, une demi-heure au plus (les tests d'une ronde durent 20 min).
   waited=0; slot=300; [ -e "$_window_studio/MACHINE-DOUCE" ] && slot=1800
   while [ "$waited" -lt "$slot" ] && { ! _window_play_clear || ! _window_rust_ok 1; }; do touch -c "$wanted" "$_window_studio"/window.lock "$_window_studio"/window2.lock; sleep 5; waited=$((waited + 5)); done
+  # Mémoire promise : les voisins sont finis, elle est au plus bas. Dix minutes au plus, la machine entière attend derrière.
+  touch "$_window_studio/window.lock/attend"
+  promise_calm; WINDOW_ASKER="${1:-?}"; [ "$WINDOW_MEMORY_WAIT" -le 600 ] || WINDOW_MEMORY_WAIT=600
+  until _window_memory && _window_reserve; do touch -c "$wanted" "$_window_studio"/window.lock "$_window_studio"/window2.lock; sleep 5; done
   # La place est prise avant que les voisins aient fini : cette ligne dit quand la mesure commence.
   _window_note "= ${1:-?} : seule, la mesure commence"
   # L'annonce reste : tant que la mesure tourne, aucune capture ne part (240 s au plus).

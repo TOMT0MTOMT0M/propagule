@@ -149,7 +149,7 @@ static func regions(plan: RefCounted) -> Dictionary:
 	var round_off := PackedFloat32Array()
 	var flow := PackedVector3Array()
 	var map := {
-		"length": length, "round": round_off, "flow": flow, "head": -1, "tip": 0.0, "skull": 0.1
+		"length": length, "round": round_off, "flow": flow, "head": -1, "tip": 0.0, "skull": 0.1, "face": 0.1
 	}
 	map["neck"] = plan.neck if plan != null else PackedInt32Array()
 	map["joint"] = Vector3.ZERO
@@ -188,8 +188,12 @@ static func regions(plan: RefCounted) -> Dictionary:
 		round_off[plan.head] = 0.6
 		flow[plan.head] = _combed(plan, plan.head)
 		map["head"] = plan.head
-		map["tip"] = maxf(skull.tail.z, skull.head.z)
+		# Jusqu'au bout du museau, pas de l'os : sinon le ras du nez monte jusqu'à la joue d'une longue tête.
+		var nose: Vector3 = plan.muzzle
+		map["tip"] = maxf(nose.z, skull.head.z)
 		map["skull"] = maxf(skull.length(), 0.01)
+		# La trompe d'un tapir ou d'un saïga finit avant son os : jamais plus court que lui.
+		map["face"] = maxf(map["skull"], skull.head.distance_to(nose))
 		map["joint"] = skull.head
 	for leg: RefCounted in plan.legs:
 		for bone: int in leg.bones:
@@ -512,6 +516,7 @@ static func _reach(data: Dictionary, map: Dictionary) -> PackedFloat32Array:
 	var head: int = map["head"]
 	var tip: float = map["tip"]
 	var skull: float = map["skull"]
+	var face: float = map["face"]
 	var neck: PackedInt32Array = map["neck"]
 	var joint: Vector3 = map["joint"]
 	var out := PackedFloat32Array()
@@ -536,7 +541,7 @@ static func _reach(data: Dictionary, map: Dictionary) -> PackedFloat32Array:
 			if bone == head:
 				# Ras du museau au front, il s'allonge à la joue et à la nuque.
 				own = lerpf(
-					MUZZLE, SKULL, smoothstep(CHEEK.x, CHEEK.y, (tip - points[i].z) / skull)
+					MUZZLE, SKULL, smoothstep(CHEEK.x, CHEEK.y, (tip - points[i].z) / face)
 				)
 				for eye: Dictionary in eyes:
 					var off := points[i].distance_to(eye["center"]) / float(eye["radius"])

@@ -77,5 +77,5 @@ static func _face(plan: Plan, trim: float, neck: float) -> float:
 	var root := plan.bones[plan.trunk[-1]].tail
 	var nape := tilt * (root - plan.center)
 	nape += Basis(Vector3.RIGHT, -neck - 0.3 * trim) * (skull.head - root)
-	var snout := nape + Basis(Vector3.RIGHT, -HEAD_SHARE * trim) * (skull.tail - skull.head)
+	var snout := nape + Basis(Vector3.RIGHT, -HEAD_SHARE * trim) * (plan.muzzle - skull.head)
 	return minf(nape.y - SKULL_OUT * skull.radius_head, snout.y - SKULL_OUT * skull.radius_tail)

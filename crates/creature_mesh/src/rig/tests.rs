@@ -1,5 +1,6 @@
 use super::*;
 use crate::fauna::{hunter_body, species_body, HunterKind, SpeciesTraits};
+use crate::heads::{Face, Head};
 use crate::{families, samples, Skeleton};
 use creature_core::{random_creature, Capabilities, Recipe, SplitMix64};
 
@@ -657,6 +658,143 @@ fn beasts(names: &[&'static str]) -> Vec<(&'static str, Recipe)> {
     }
     assert_eq!(found.len(), names.len(), "{found:?}");
     found
+}
+
+/// Spec 047, règle 14 : sans crâne, la chair finit avec l'os, et tout ce qui lit le museau lit l'os, au bit près.
+#[test]
+fn a_body_without_a_skull_ends_with_its_bone() {
+    use creature_core::Diet;
+    let same = |recipe: &Recipe, skeleton: &Skeleton| {
+        let plan = BodyPlan::read(recipe, skeleton).unwrap();
+        assert!(!plan.skull);
+        assert_eq!(skeleton.front(), Some(plan.head));
+        assert_eq!(plan.muzzle, plan.bones[plan.head].tail);
+    };
+    // Sans régime, une recette n'essaie même pas de porter une tête.
+    for recipe in samples() {
+        same(&recipe, &Skeleton::of(&recipe));
+    }
+    let mut tried = 0;
+    for diet in [Diet::Grazer, Diet::Omnivore] {
+        for bare in families::all().unwrap() {
+            let (segments, parts) = (bare.segments().to_vec(), bare.parts().to_vec());
+            let recipe = Recipe::with_parts(segments, parts, Some(diet)).unwrap();
+            let skeleton = Skeleton::of(&recipe);
+            tried += usize::from(skeleton.head.is_some());
+            same(&recipe, &skeleton);
+        }
+    }
+    assert!(tried >= 6, "only {tried} bodies of 8 tried a head");
+}
+
+/// La première bête de ce bâti à tête ordinaire : ni trompe, ni étoile, ni avant trop trapu pour un vrai type.
+fn plain_headed(name: &str) -> Recipe {
+    use crate::species::{species_of, Climate, Habitat, Reference};
+    let own = Reference::of(&families::fan_wing().unwrap());
+    let found = (0..200).find_map(|seed| {
+        let climate = Climate::draw(Habitat::Savanna, &mut SplitMix64::new(seed));
+        let recipe = species_of(name, seed, None, climate, 0, &own)?.recipe;
+        let skeleton = Skeleton::of(&recipe);
+        let worn = (skeleton.head).filter(|f| f.form == crate::HeadForm::Plain)?;
+        let i = skeleton.front()?;
+        let bone = &skeleton.bones[i];
+        let slim = bone.radius_head < 0.25 * bone.length();
+        (slim && Head::of(worn, i, bone).is_some()).then_some(recipe)
+    });
+    found.unwrap_or_else(|| panic!("no plain head among the {name}s"))
+}
+
+/// Spec 047, règle 13 : sur le même corps, une tête à museau court et une à museau long ouvrent la bouche du même
+/// côté, vers le bas, à 5° près. Mesurée sur l'os, la plus longue s'ouvrirait plus vers l'avant.
+#[test]
+fn a_long_muzzle_grazes_like_a_short_one() {
+    use crate::HeadKind;
+    /// Au-dessous, `Grasp::fit` plie la tête dans l'autre sens.
+    const DOWN: f64 = 0.8;
+    let mut short = 0;
+    for (name, kind, hooked) in [
+        ("courser", HeadKind::Tall, false),
+        ("hound", HeadKind::Long, true),
+        ("ratite", HeadKind::Beak, false),
+        ("ratite", HeadKind::Beak, true),
+    ] {
+        let recipe = plain_headed(name);
+        let mut ways: Vec<f64> = Vec::new();
+        let mut furthest = (0.0, 0.0);
+        let types = 0..Face::typed(kind, hooked, 0).types();
+        for (mould, push) in types.flat_map(|m| [-1.0, 0.0, 1.0].map(|push| (m, push))) {
+            let mut skeleton = Skeleton::of(&recipe);
+            let worn = Face {
+                turn: [push; 5],
+                ..Face::typed(kind, hooked, mould)
+            };
+            skeleton.set_head(&recipe, worn);
+            let mut plan = BodyPlan::read(&recipe, &skeleton).unwrap();
+            assert!(plan.skull, "{name} {mould}: no skull");
+            let i = plan.head;
+            let head = crate::anatomy::head(&skeleton).unwrap();
+            let arm = head.mouth()[0] - skeleton.bones[i].head;
+            let open = |plan: &BodyPlan| mouth::opening(plan, i, arm).unwrap();
+            let way = open(&plan);
+            ways.push(way.to_degrees());
+            if plan.muzzle == plan.bones[i].tail {
+                short += 1;
+                continue;
+            }
+            // Le calcul d'avant : le museau finit avec l'os.
+            plan.skull = false;
+            if head.long() > furthest.0 {
+                furthest = (head.long(), (way - open(&plan)).to_degrees());
+            }
+        }
+        println!("{name} {kind:?}: open at {ways:.1?} ; on the bone, {furthest:?}");
+        let (low, high) =
+            (ways.iter()).fold((f64::MAX, f64::MIN), |(a, b), w| (a.min(*w), b.max(*w)));
+        assert!(high - low < 5.0, "{name} {kind:?}: {ways:.1?}");
+        assert!(low.to_radians() > DOWN, "{name} {kind:?}: {ways:.1?}");
+        assert!(
+            furthest.1 > 5.0,
+            "{name} {kind:?}: the bone would do as well: {furthest:?}"
+        );
+    }
+    assert!(short >= 3, "only {short} muzzles end with their bone");
+}
+
+/// Spec 047, règle 13 : la lèvre reste sous l'axe du museau pour tous les types, même quand le nez remonte le plus
+/// (chute à -1) et que le crâne est bas. `opening` peut donc garder un seuil de 0,002 : ni pente, ni bouche vers le haut.
+#[test]
+fn every_lip_hangs_below_the_muzzle() {
+    use crate::HeadKind;
+    let recipe = plain_headed("courser");
+    let mut least = (f32::MAX, String::new());
+    for (kind, hooked) in HeadKind::ALL
+        .into_iter()
+        .flat_map(|k| [(k, false), (k, true)])
+    {
+        let types = 0..Face::typed(kind, hooked, 0).types();
+        for (mould, push) in types.flat_map(|m| [-1.0, 1.0].map(|push| (m, push))) {
+            let mut skeleton = Skeleton::of(&recipe);
+            let worn = Face {
+                turn: [push; 5],
+                ..Face::typed(kind, hooked, mould)
+            };
+            skeleton.set_head(&recipe, worn);
+            let plan = BodyPlan::read(&recipe, &skeleton).unwrap();
+            let bone = &plan.bones[plan.head];
+            let arm = crate::anatomy::head(&skeleton).unwrap().mouth()[0] - bone.head;
+            let axis = bone.tail - bone.head;
+            let told = format!("{kind:?} {hooked} {mould} at {push}");
+            let way = mouth::opening(&plan, plan.head, arm);
+            assert!(way.is_some_and(|way| way > 0.0), "{told}: {way:?}");
+            let off = arm - axis * (arm.dot(axis) / axis.length_squared());
+            let below = -off.y.signum() * off.length() / arm.length();
+            if below < least.0 {
+                least = (below, told);
+            }
+        }
+    }
+    println!("closest lip: {least:?}");
+    assert!(least.0 > 0.01, "{least:?}");
 }
 
 /// Mandibules, chélicères, palpes, forcipules et joues : soudés à la tête, bouche à la prise ou non.

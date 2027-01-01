@@ -17,7 +17,10 @@ Optimisation seulement, dans le monde ouvert seulement (décisions 285 à 288 et
 | 8-3, litière à erreur bornée | Abandonné, correctif gardé | Change l'ombrage des galets pour 0,1 à 0,2 ms par million de triangles ; rive seulement |
 | 8-7, 7-D | Arrêtés | Rive seulement |
 | Ce que le relief cache (7-C) | Rangé (décision 314) | Compté à la naissance seulement, rien codé ; note : `out/essaim/dir-monde/ultra/7c-relief/RELIEF.md` |
-| Touffes calculées une fois (décision 303) | Rangé, pour le lot commun de l'herbe | Écrit, jamais compilé ; note dans `out/essaim/dir-monde/ultra/029-e3/etape3/` |
+| Touffes calculées une fois (décision 303) | Étape 3, en attente | Compilé ; étape 1 bonne (69 342 touffes contre le vrai sommet : aucun écart de teinte, de sécheresse ni de hauteur, aucune oubliée, 4 en trop). Films, `juge` et gain pas faits ; se repose sur la correction des brins. `out/essaim/dir-monde/ultra/029-e3/etape3/` |
+| Brins ordinaires et arrondis, l'échange qui saute (défaut ancien) | Corrigé dans une copie, pas entré | Dix films courts restent, puis le `juge` (premier passage : refusé faute de preuves, aucun défaut vu) |
+| Bêtes refaites, vues dans leur milieu (01/01) | Série faite sur `dcd3ecac`, « ultra », 1080p, plein jour | Huit espèces, aucune figée ni coincée. Défauts passés à `dir-creatures` : museau de S15 entré de 7 cm dans le joueur, peau de S31, S03 accroupie à 1,9 m/s, tête de S41 qui broute, points clairs à l'ombre. **Pas vu** : S31 de côté, S11 de profil, contact de S41, toundra, désert, 5, 15 et 50 m. Images : `out/essaim/dir-monde/betes-milieu/` |
+| Troupeaux arrêtés par les bois ([spec 048](../specs/048-les-troupeaux-et-les-bois-couches.md)) | En preuve, pas entré | Lot 1 : à moins de 24 m du joueur. Lot 2, à la suite : au-delà, chaque bête en marche lit les bois autour d'elle ; et l'eau des lacs, que l'affichage des bêtes ignore. Témoin : S31 dans un tronc, 4 cm au pas, 14 cm en fuite (`44582,20801`) |
 
 ## Où en est la direction (27/12, 9 h 20, journée arrêtée)
 

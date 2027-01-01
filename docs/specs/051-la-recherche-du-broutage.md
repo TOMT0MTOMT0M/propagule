@@ -32,7 +32,7 @@ La touffe choisie peut différer de quelques millimètres de celle d'avant, puis
 - **Le geste** : huit espèces posées en broutant, relevé des yeux à chaque image. Même mouvement, une image plus tard ; écart de 0,2 cm au plus après l'image 10. `juge` : ACCEPTÉ, 9/10 ; quatre espèces vues de près, quatre jugées sur les relevés.
 - **Règle 2** : `--rig=gdscript`, 35 recherches, les bêtes broutent.
 - Outils : `sonde.sh`, `film.sh` et `_broute_film.*`, dans `out/essaim/dir-technique/herbe-0101/`.
-- **Avec les têtes neuves** (`a2884538`) : toundra 50 recherches, pire 0,34 ms ; plaine 30, pire 0,50 ms ; aucune hors du Rust. Reste : la ronde.
+- **Avec les têtes neuves** (`a2884538`) : toundra 50 recherches, pire 0,34 ms ; plaine 30, pire 0,50 ms ; aucune hors du Rust. Ronde passée le 01/01 à 9 h 04 (`dcd3ecac`).
 
 ## Hors périmètre
 

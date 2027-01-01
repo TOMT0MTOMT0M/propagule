@@ -1,8 +1,8 @@
 # Tableau de `dir-technique`
 
-**Copie locale du dépôt** : `out/studio/depot/propagule.bundle` (autre disque, toutes les branches), refaite après chaque ronde réussie par `bash scripts/copie-depot.sh`. Dernière : 01/01 à 9 h 05, relue.
+**Copie locale du dépôt** : `out/studio/depot/propagule.bundle` (autre disque, toutes les branches), refaite après chaque ronde réussie par `bash scripts/copie-depot.sh`. Dernière : 01/01 à 10 h 14, relue.
 
-**Version jouable de Tom** : `dcd3ecac`, ronde du 01/01 à 9 h 04 (915 tests Rust, 21 images regardées, aucune erreur). Elle ajoute les corps, têtes, robes et yeux neufs des bêtes (`00657a36`) et le broutage (`06d9c718`). Aucune des 21 images du parcours ne montre une bête neuve : elles sont vues sur les planches de `dir-creatures`. Mémoire promise pendant la ronde : 54,2 Go au plus, au parcours en fenêtre (limite 56,9, stable) ; tests Rust 48,3.
+**Version jouable de Tom** : `f957e19c`, ronde du 01/01 à 10 h 14 (vérification et parcours réussis, 21 images regardées, aucune erreur au journal). Elle ajoute la Strate du monde ouvert et la gorgée du nageur (`7e659ca9`) aux bêtes neuves (`00657a36`) et au broutage (`06d9c718`). Le parcours ne montre aucune bête neuve ; elles ont été filmées le matin même sur `dcd3ecac` par `dir-monde` : huit espèces, aucune coincée, défauts transmis à `dir-creatures` (poitrail, marche accroupie, museau) et objet de la 048 (troncs traversés). Mémoire promise : 54,6 Go au plus, au parcours ; limite 56,9, stable. Version précédente : `dcd3ecac`, 9 h 04.
 
 ## Campagne d'optimisation (depuis le 31/12/2026, 18 h 25)
 
@@ -32,11 +32,13 @@ Reprise sur ordre de Tom, **pour l'optimisation seulement** ; arrêt complet qua
 - **Cause la plus probable, non prouvée** : la mémoire promise à sa limite. Une seule fenêtre de jeu s'en fait promettre 7 à 9 Go.
 - **Qui promet quoi, 7 h 45** : sessions Claude 5,0 Go, leurs outils 0,8, Godot 2,1, cargo 0, le reste des programmes 5,4, le noyau environ 5. **Il manque environ 30 Go que je ne rattache à aucun programme** : à comparer après un redémarrage, décidé par Tom.
 
+- **Garde-fou dans les files depuis 11 h 09 (`9bff0728`)** : 8 Go de marge pour une fenêtre, 5 pour cargo, 1 pour un moteur sans fenêtre ; après 20 minutes de refus, `REFUSED` (75), qui n'accuse pas le commit. Six essais simulés et une vraie prise dans chaque file ; `verify.sh`, `verify-commit.sh` et `ronde.sh` **pas encore joués en vrai** avec lui. Reste ouvert : un moteur sans fenêtre parti au même instant qu'une fenêtre peut dépasser de 1 à 3 Go, et un cargo lancé sans jeton échappe à tout.
+
 ### Avant et après un redémarrage (décidé par Tom)
 
 1. **Avant** : aucune ronde, mesure, compilation ni copie du dépôt en cours (`bash scripts/machine.sh` : 0 passage Rust, 0 fenêtre, 0 place sans fenêtre ; dernière ligne de `out/studio/rondes.log` terminée).
 2. **Avant** : chaque direction a commité ou noté son travail dans sa copie, et le producteur a noté le point d'arrêt dans `session.md`. Les copies de travail restent sur le disque, rien à ranger. Je note la dernière ligne de `out/studio/memoire.log`.
-3. **Relancer** : ouvrir l'application Claude, puis écrire « reprends » à la session du producteur ; il réveille les directions. Les verrous d'un script mort sont repris tout seuls. `MACHINE-DOUCE` et `UNE-FENETRE` restent posés tant que Tom ne dit pas de les lever.
+3. **Relancer** : ouvrir l'application Claude, puis écrire « reprends » à la session du producteur ; il réveille les directions. Les verrous d'un script mort sont repris tout seuls. Le mode doux est levé depuis le 01/01 à 10 h 46 (décision 327).
 4. **Juste après, avant de relancer quoi que ce soit** : mémoire promise au repos (aujourd'hui 47 Go avant la charge), taille de `T:/pagefile.sys` (24 Go à 7 h 40, 38 au plus haut).
 5. **Lire le résultat** : nettement moins de 47 Go au repos, quelque chose s'accumule depuis le 26/12, et on relève chaque jour ; toujours vers 47, c'est l'état normal de ce PC, et on garde une seule charge lourde à la fois.
 
