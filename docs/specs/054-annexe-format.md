@@ -15,7 +15,7 @@
 | `tear_mm` | `u16` | la lanière : longueur arrachée au-delà de l'empreinte, à l'opposé de `way`, donc vers le mangeur qui recule. 0 : l'empreinte seule |
 | `mouth` | `u8` | forme de la bouche : 0 croissant (puma, hyène), 1 sillon (loup, varan), 2 coupe d'incisives (brouteurs, rongeurs, trompes), 3 entaille (becs), 4 trou (tamanoir, tatou, bouche sans crâne). Liste et têtes : `out/essaim/dir-creatures/allure/carcasse/BOUCHES.md` |
 | `deep_mm` | `u16` | creux ; 0 : marque de dents |
-| `layer` | `u8` | 0 peau, 1 chair, 2 os |
+| `layer` | `u8` | 0 peau, 1 chair, 2 os : **plus de chair ici**, même là où la table s'arrête sans os dessous (paroi du ventre). L'image montre de la viande rouge à 1, de l'os, du sombre et de la membrane à 2 : c'est ainsi que le joueur voit ce qu'il reste à manger [P, planche 3 du 1/01, Producteur] |
 | `grip_no` | `u32` | la prise qui l'a faite ou agrandie en dernier |
 
 La règle garde en plus, pour elle, les grammes comptés par bouchée, et pour chaque os sa maigreur, `lean_pm` (voir « Ce qui part se voit »).
@@ -29,7 +29,7 @@ Une gueule de 320 g ne montre pas 2 500 g partis. Un prédateur n'emporte pas le
 1. **L'empreinte de la bouche**, au creux que donne l'ouverture. Si elle dépasse à elle seule les grammes, elle est moins profonde.
 2. **En longueur** : la lanière s'allonge vers le mangeur, à la largeur de la mâchoire, jusqu'à 2 fois la longueur de la bouche au total, empreinte comprise [P, planche des bouches du 1/01 : au-delà elle se coupe en deux et se lit comme une écorchure] ; **et jamais plus de cinq fois `wide_mm`**, la largeur du creux déjà bornée par l'os (sinon une grande gueule sur une patte fine laisse un coup de fouet), le plus petit des deux [P, Producteur : 872 mm de long pour 78 de large est un coup de fouet, pas une morsure]. L'empreinte, elle, ne se raccourcit pas : une gueule plus longue que cinq fois sa largeur (S49, 436 mm pour 78) la laisse seule, sans lanière. 1,5 fois pour l'entaille d'un bec, et pas de lanière pour le trou (`tear_mm` reste à 0) [P, même planche : un nombre par forme de bouche, réglable]. Elle peut passer sur l'os voisin. Elle se raccourcit, par quarts, tant que son bout est trop loin de tout point de la table (même mesure que `at_mm`), ou sur un point posé au sol.
 3. **En profondeur** : jusqu'au bout de la chair de la table (l'os ; au flanc, les côtes).
-4. **En largeur** : jusqu'à une fois la mâchoire, et un quart du tour de l'os [P, même planche]. À une fois, cette étape ne fait rien, sauf pour une bouche plus large qui fond ou remord dans le creux d'une plus étroite. Elle reste écrite, avec sa constante : la planche de la carcasse vidée peut la rouvrir.
+4. **En largeur** : jusqu'à une fois la mâchoire, et un quart du tour de l'os [P, même planche]. À une fois, cette étape ne fait rien, sauf pour une bouche plus large qui fond ou remord dans le creux d'une plus étroite. Elle reste écrite, avec sa constante. La planche 3 ne l'a pas rouverte : 24 creux larges d'une mâchoire suffisent à une carcasse vidée, avec la maigreur.
 
 **Remordue ou fondue : profondeur, longueur, largeur.** Sinon la deuxième prise n'allongerait que le bout de la lanière, loin des dents.
 
