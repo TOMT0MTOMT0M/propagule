@@ -12,19 +12,19 @@ use crate::species::{species_of, Climate, Habitat, Reference};
 const PACES: [f64; 3] = [0.095, 0.2, 0.53];
 /// La plus forte pente du terrain où elle a été filmée, montée puis descendue.
 const SLOPES: [f32; 3] = [0.0, -0.14, 0.14];
-/// Bassin au plus bas, en part de la hauteur debout. Le plancher d'avant, 0,86, tombe en pente ; le nôtre
-/// cède au trot pour garder sa cadence. Provisoire, jamais essayée : `sloper` au petit trot sur 14 % est calculé à 0,885
-/// à 0,887. À poser sur la mesure, entre elle et la loi d'avant (environ 0,85), qui doit tomber : sans doute 0,875.
-const LEAST_HIP: f64 = 0.885;
+/// Bassin au plus bas à chacune de ces allures, en part de la hauteur debout. Mesuré : 0,920, 0,917 et 0,862 au pire, en
+/// pente de 14 %. La loi d'avant, au mieux de ses deux sens, fait 0,916, 0,877 et 0,847 : elle tombe au pas et au petit trot.
+/// En broutant elle peut passer : là, rien ne sépare les deux.
+const LEAST_HIP: [f64; 3] = [0.91, 0.91, 0.855];
 /// Un pied avant, au plus haut, au petit trot à plat, en hauteurs de hanche : 0,15 avant la décision.
 const MOST_LIFT: f64 = 0.135;
 
-/// Genou arrière le plus fermé, pied posé, à plat, à chacune de ces allures, en degrés (décision 326). Provisoire :
-/// calculé à mi-appui, à 5° près, 104, 97,5 et 93,5, contre 92, 87 et 84 avec le genou d'avant, qui doit tomber ici.
-const LEAST_KNEE: [f64; 3] = [98.0, 92.0, 88.0];
-/// Au-delà, la patte marcherait raide : debout, le genou est à 115°. Provisoire et trop large : une patte raide broute vers
-/// 111,5. À poser sur la mesure, vers 109, 103 et 100.
-const MOST_KNEE: [f64; 3] = [114.0, 109.0, 106.0];
+/// Genou arrière le plus fermé, pied posé, à plat, à chacune de ces allures, en degrés (décision 326). Entre le genou d'avant,
+/// 101° debout, qui fait au mieux 92,1, 87,6 et 83,4, et le nôtre, au pire 102,1, 92,2 et 84,8. Au petit trot il n'y a que
+/// 1,4° entre les deux.
+const LEAST_KNEE: [f64; 3] = [97.0, 90.0, 84.0];
+/// Au-delà, la patte marcherait raide : debout, le genou est à 115°. Mesuré : 103, 94 et 92 au plus.
+const MOST_KNEE: [f64; 3] = [109.0, 103.0, 100.0];
 
 /// Les corps de ce bâti, petits puis gros, face à un joueur léger puis à un lourd ; `each` au plus par niveau. Hors de la
 /// plage de ses animaux, un bâti nommé se bâtit quand même : ceux-là ne comptent pas.
@@ -125,7 +125,7 @@ fn a_walking_beast_does_not_crouch() {
     let mut wrong = Vec::new();
     for (name, recipe) in one_of(&["camelid", "courser", "sloper"]) {
         let natural = Gait::passage(Ability::of(&Capabilities::of(&recipe)).mass);
-        let (mut least, mut former) = (1.0_f64, 1.0_f64);
+        let (mut least, mut former) = ([1.0_f64; 3], [0.0_f64; 3]);
         for (k, froude) in PACES.into_iter().enumerate() {
             for slope in SLOPES {
                 let (seen, low) = walk(&recipe, froude, slope, true);
@@ -138,8 +138,8 @@ fn a_walking_beast_does_not_crouch() {
                     }
                 };
                 let hips = seen.hips[0].min(seen.hips[1]);
-                least = least.min(hips);
-                hold(hips > LEAST_HIP, "crouched");
+                least[k] = least[k].min(hips);
+                hold(hips > LEAST_HIP[k], "crouched");
                 hold(seen.pitch.abs() < 3.0, "pitched");
                 hold(seen.cadence < natural, "hurried");
                 hold(seen.slip < 0.004, "slipped");
@@ -155,19 +155,17 @@ fn a_walking_beast_does_not_crouch() {
                 if (k, slope) == (2, 0.0) {
                     hold(seen.lift < MOST_LIFT, "forefoot too high");
                 }
-                if (k, slope) == (2, -0.14) {
-                    // La loi d'avant, celle que le joueur garde, tombe au même endroit : l'essai voit le défaut.
+                if slope != 0.0 {
+                    // La loi d'avant, celle que le joueur garde : au pas et au petit trot elle tombe, en montée comme en descente.
                     let (crouched, low) = walk(&recipe, froude, slope, false);
                     println!("BEFORE: {name}, froude {froude}, slope {slope}: low {low:.3}, {crouched:.3?}");
-                    former = crouched.hips[0].min(crouched.hips[1]);
+                    former[k] = former[k].max(crouched.hips[0].min(crouched.hips[1]));
                 }
             }
         }
-        println!(
-            "BOUND: {name}: hips at least {least:.3}, former law {former:.3}, limit {LEAST_HIP}"
-        );
-        if former >= LEAST_HIP {
-            wrong.push(format!("{name}: the former law passes, {former:.3}"));
+        println!("BOUND: {name}: hips at least {least:.3?}, former law at best {former:.3?}, limits {LEAST_HIP:?}");
+        if former[1] >= LEAST_HIP[1] || former[2] >= LEAST_HIP[2] {
+            wrong.push(format!("{name}: the former law passes, {former:.3?}"));
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
@@ -274,7 +272,7 @@ fn standing_tall_changes_four_legged_walks_only() {
             );
         }
     }
-    for (name, recipe) in one_of(&["camelid", "courser", "sloper", "hulk"]) {
+    for (name, recipe) in one_of(&["camelid", "courser", "sloper"]) {
         let gait = risen(&recipe);
         assert!(apart(gait, &[0.53], &[0.14]) > 0, "{name}");
         assert_eq!(apart(gait, &[2.0, 2.5, 4.0, 9.0], all.1), 0, "{name}");

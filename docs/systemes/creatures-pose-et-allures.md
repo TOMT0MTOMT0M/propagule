@@ -41,7 +41,7 @@ Pour un corps à une ou deux paires de pattes dressées sous lui (`Gait.fit`). L
 1. **Foulée voulue** : la plus longue de deux lois, `2,3·h·Fr^0,3` et `vitesse ÷ 4,19·M^-0,15`. La seconde donne la cadence d'un animal de cette masse au passage du trot au galop ; au-delà la cadence ne monte presque plus, c'est la foulée qui s'allonge.
 2. **Chemin que la patte balaie** pendant l'appui (`Span`) : patte presque tendue, canon redressé, plus le glissement de l'omoplate, pour la hanche la plus basse admise : le plancher de la règle 4. La paire la plus courte décide.
 3. **Appui** : si la foulée voulue dépasse ce chemin, l'appui se raccourcit et le corps vole, jamais sous `BRIEFEST` ; au grand trot, une part seulement (`BRISK`). La foulée est rognée seulement après.
-4. **Hauteur** : la plus haute qui laisse faire ce chemin, entre `LOWEST` et `HIGHEST`. Un corps **redressé** (`stands_tall`, décision 325 : neuf bâtis de la faune, quatre pattes dressées) a sa loi : au pas et au trot (Froude sous 1), il ne descend pas sous `WALKING` : c'est la foulée qui raccourcit. Il cède, jusqu'à `LOWEST`, seulement pour que sa cadence reste sous `UNHURRIED` fois celle du passage au galop. De Froude 1 à 2 le plancher rejoint `LOWEST`, celui du galop. À l'arrêt il n'y a pas de foulée à faire : la hanche ne descend pas pour elle, même en pente. Ses pattes avant se lèvent moins au trot. À deux pattes, ou à six, rien ne change, même si on le demande, même à l'arrêt. Pour tous, une patte en colonne (très gros animal, tatou) reste tendue au pas, mais descend s'il le faut pour garder `COLUMN_PATH` du chemin de la loi : sinon elle trottine. En marche, l'appui se centre sous la hanche, qui a donc moins à descendre.
+4. **Hauteur** : la plus haute qui laisse faire ce chemin, entre `LOWEST` et `HIGHEST`. Un corps **redressé** (`stands_tall`, décision 325 : sept bâtis de la faune, quatre pattes dressées) a sa loi : au pas et au trot (Froude sous 1), il ne descend pas sous `WALKING` : c'est la foulée qui raccourcit. Il cède, jusqu'à `LOWEST`, seulement pour que sa cadence reste sous `UNHURRIED` fois celle du passage au galop. De Froude 1 à 2 le plancher rejoint `LOWEST`, celui du galop. À l'arrêt il n'y a pas de foulée à faire : la hanche ne descend pas pour elle, même en pente. Ses pattes avant se lèvent moins au trot. À deux pattes, ou à six, rien ne change, même si on le demande, même à l'arrêt. Pour tous, une patte en colonne (très gros animal, tatou) reste tendue au pas, mais descend s'il le faut pour garder `COLUMN_PATH` du chemin de la loi : sinon elle trottine. En marche, l'appui se centre sous la hanche, qui a donc moins à descendre.
 5. **Pente** : `Gait.grade`, lue sur les pieds, sans signe. Une moitié de l'appui est en contrebas : la portée se calcule sur le sol incliné (`farthest`), et la hanche descend d'autant. Le tronc se tient au-dessus du sol **sous la hanche**, pas sous le pied posé loin devant (`floor_under`), et il avance avec la pente au lieu de traîner derrière. Un pied en l'air suit la pente, et ce qui le déplace le remonte d'autant.
 
 ### Cuisse prise dans le flanc
@@ -138,31 +138,40 @@ Pour l'ouvrir au joueur et à tous : mettre `stands_tall` à vrai dans `creature
 
 | Bâtis | Loi | Pourquoi |
 |---|---|---|
-| `courser`, `camelid`, `browser`, `sloper`, `grazer`, `duiker`, `hulk`, `prowler`, `bruin` | redressée | |
+| `courser`, `camelid`, `browser`, `sloper`, `grazer`, `duiker`, `bruin` | redressée | |
 | `stalker` | d'avant | le félin marche pattes pliées |
 | `otter`, `weasel` | d'avant | nos fiches les donnent plus pliés que le chat ; la fouine redressée prendrait 2,5 à 3,0 foulées par seconde sur 14 % (calculé) |
 | `badger`, `burrower`, `delver`, `tatou` | d'avant | choix pour les fouisseurs, pas une règle : le tatou marche plutôt droit |
 | `bulwark`, `wallower`, `tortoise` | d'avant | pattes en colonne, qui ont leur loi |
-| `hound`, `springer`, `rooter` | d'avant, à trancher sur la mesure | plus de 10 % de cadence en plus au trot, à plat : tous les `hound`, et les corps extrêmes des deux autres |
+| `hulk`, `prowler`, `hound` | d'avant | ils presseraient le pas de plus de 10 % à plat, au petit trot, sur leur pire corps : 11,6, 10,3 et 15,1 % (mesuré). Dix pour cent est une règle, pas une moyenne |
+| `springer`, `rooter` | d'avant | même raison, calculée sur des corps extrêmes ; sur les 15 corps mesurés, ils restent dessous |
 | `hellbender`, `monitor`, `newt`, deux pattes, arthropodes | sans objet | la loi redressée ne les atteint pas |
 
-**Cadence à plat des bâtis redressés**, en foulées par seconde, avant puis après. Calculé à la masse moyenne du bâti [À MESURER : étape « mesure », lignes CADENCE] ; `an_upright_breed_does_not_hurry_on_the_flat` mesure, et refuse plus de 10 %. En broutant (Froude 0,095), rien ne change.
+**Cadence à plat**, en foulées par seconde, loi d'avant puis redressée. Mesuré le 1/01/2027, moyenne des corps tirés ; `an_upright_breed_does_not_hurry_on_the_flat` refuse plus de 10 % sur le pire corps. En broutant (Froude 0,095), rien ne change.
 
-| Bâti | Pas (Froude 0,2) | Trot (Froude 0,53) | Pire corps au trot |
-|---|---|---|---|
-| `courser` | 1,34 puis 1,34 | 1,62 puis 1,68 | +6 % |
-| `camelid` | 1,10 puis 1,10 | 1,34 puis 1,38 | +5 % |
-| `browser` | 1,20 puis 1,20 | 1,46 puis 1,48 | +4 % |
-| `sloper` | 1,02 puis 1,02 | 1,24 puis 1,30 | +7 % |
-| `grazer` | 1,18 puis 1,18 | 1,44 puis 1,44 | +2 % |
-| `duiker` | 1,59 puis 1,59 | 1,93 puis 2,05 | +9 % |
-| `hulk` | 1,07 puis 1,07 | 1,30 puis 1,36 | +7 % |
-| `prowler` | 1,42 puis 1,42 | 1,72 puis 1,76 | +5 % |
-| `bruin` | 1,40 puis 1,40 | 1,70 puis 1,70 | +8 % |
+| Bâti redressé | Corps | Pas (Froude 0,2) | Petit trot (Froude 0,53) | Pire corps au petit trot |
+|---|---|---|---|---|
+| `courser` | 12 | 1,32 puis 1,32 | 1,60 puis 1,69 | +9,5 % |
+| `camelid` | 15 | 1,29 puis 1,29 | 1,57 puis 1,63 | +6,6 % |
+| `browser` | 15 | 1,31 puis 1,31 | 1,60 puis 1,68 | +8,6 % |
+| `sloper` | 15 | 1,28 puis 1,28 | 1,56 puis 1,66 | +9,0 % |
+| `grazer` | 15 | 1,31 puis 1,31 | 1,59 puis 1,62 | +6,1 % |
+| `duiker` | 15 | 1,48 puis 1,48 | 1,80 puis 1,91 | +7,8 % |
+| `bruin` | 15 | 1,64 puis 1,64 | 1,99 puis 1,99 | +0,0 % |
 
-Au pas sur 14 %, un bâti redressé prend 17 à 25 % de cadence par la marche seule : c'est la foulée qui raccourcit.
+Et ceux qu'on a laissés à la loi d'avant, s'ils se redressaient :
 
-**Limite** : la pente se lit dans le sens de la marche. Une bête qui broute et tourne sur un versant voit donc sa hanche monter et descendre, d'environ 3 cm (calculé). `a_grazing_beast_does_not_bob_on_a_slope` imprime ce mouvement avant et après (`GRAZE:`).
+| Bâti | Corps | Pas | Petit trot | Pire corps au petit trot |
+|---|---|---|---|---|
+| `hulk` | 12 | 1,31 puis 1,34 | 1,59 puis 1,65 | +11,6 % |
+| `prowler` | 18 | 1,49 puis 1,49 | 1,81 puis 1,93 | +10,3 % |
+| `hound` | 15 | 1,49 puis 1,51 | 1,81 puis 2,02 | +15,1 % |
+| `springer` | 15 | 1,75 puis 1,79 | 2,12 puis 2,16 | +5,9 % |
+| `rooter` | 15 | 1,58 puis 1,61 | 1,92 puis 1,92 | +2,7 % |
+
+Sur 14 %, `camelid`, `courser` et `sloper` prennent 19 à 23 % de cadence au pas, 10 à 26 % au petit trot (mesuré) : c'est la foulée qui raccourcit.
+
+**Limite** : la pente se lit dans le sens de la marche. Une bête qui broute et tourne sur un versant voit donc sa hanche monter et descendre, de 1,7 cm, contre 3,5 avec la loi d'avant (mesuré). `a_grazing_beast_does_not_bob_on_a_slope` imprime ce mouvement avant et après (`GRAZE:`).
 
 **Au pas et au trot en pente, corps redressé** (décision 325, 01/01/2027). Calculé avec les formules du code, pas essayé : hanche en part de la hauteur debout ; puis foulées par seconde.
 
@@ -171,11 +180,21 @@ Au pas sur 14 %, un bâti redressé prend 17 à 25 % de cadence par la marche se
 | S03, 86 kg | 0,80 m/s | 0,97 → 0,97 ; 1,02 → 1,02 | 0,95 → 0,95 ; 1,02 → 1,02 | 0,92 → 0,93 ; 1,02 → 1,07 |
 | S03, 86 kg | 1,90 m/s | 0,91 → 0,93 ; 1,45 → 1,49 | 0,88 → 0,93 ; 1,45 → 1,70 | 0,86 → 0,91 ; 1,47 → 1,76 |
 
+**Bassin au plus bas sur 14 %**, en part de la hauteur debout, loi d'avant puis redressée. Mesuré sur le plus petit corps de chaque bâti, pas sur S03, S31 ni S37 eux-mêmes ; le pire des deux sens :
+
+| Bâti | Petit trot, avant | Petit trot, redressé |
+|---|---|---|
+| `camelid` | 0,838 | 0,885 |
+| `courser` | 0,839 | 0,895 |
+| `sloper` | 0,833 | 0,862 |
+
+**Le gain d'un `sloper`, donc de S31, au petit trot en pente est petit** : 2 à 3 points de bassin. Il cède pour que sa cadence reste tranquille. L'essai demande au moins 0,91 en broutant et au pas, 0,855 au petit trot ; la loi d'avant tombe au pas et au petit trot, dans les deux sens de la pente. En broutant, elle peut passer : là, rien ne garde le gain.
+
 Limites connues :
 
 - **Cadence en fuite au-dessus de la loi de plus de 15 %** : 30 espèces sur 104 (102 avant). Leurs pattes sont trop courtes pour leur vitesse de pointe : corps 45 (+27 %, accepté), tatous, tortues (+74 %), belettes, blaireau, loutres. Monitors et tritons ont les pattes étalées et gardent leur loi (plus de deux fois la cadence).
 - Au poser, patte presque tendue, la cuisse dépasse encore sa borne : l'abaisser plus ferait manquer l'appui (au pire 12° au pas, 17° au trot, 29° en fuite sur les corps du test, genou sous la hanche).
-- **Genou à l'appui** chez les pattes à sabot : la pose ne change pas les os, il ne s'ouvre donc guère plus que debout. Le gabarit `HOOF_HIND` est passé de 101 à 115° (décision 326). Calculé à mi-appui, à plat : 92 → 104° en broutant, 87 → 97,5° au pas, 84 → 93,5° au petit trot [À MESURER : étape « mesure », lignes WALK]. L'essai lit chaque patte arrière et demande au moins 98, 92 et 88°, et au plus 114, 109 et 106° : au-delà, la patte marcherait raide. Le plafond est trop large (une patte raide broute vers 111,5°) ; il visera 109, 103 et 100° une fois mesuré. Le bison (`HEAVY_HOOF_HIND`) n'a pas été revu.
+- **Genou à l'appui** chez les pattes à sabot : la pose ne change pas les os, il ne s'ouvre donc guère plus que debout. Le gabarit `HOOF_HIND` est passé de 101 à 115° (décision 326). Genou le plus fermé, pied posé, à plat, de l'ancien au nouveau gabarit, mesuré sur `camelid`, `courser` et `sloper` : 90 à 92 → 102 à 103° en broutant, 82 à 88 → 92 à 94° au pas, 82 à 83 → 85 à 92° au petit trot. L'essai lit chaque patte arrière et demande au moins 97, 90 et 84° : l'ancien genou y tombe partout. Au petit trot, `sloper` n'a que 0,8° de marge. Au plus, 109, 103 et 100° : au-delà, la patte marcherait raide. Le bison (`HEAVY_HOOF_HIND`) n'a pas été revu.
 - **Trois paires de pattes et plus : inchangées**, donc non corrigées. Un petit corps tiré à six pattes (3 kg) marche hanche à 60 % de sa hauteur, genou au-dessus de la hanche.
 - Un renflement reste au genou du corps 45, au pas.
 - Dalle et chapelet : mêmes mesures qu'avant, à plat et en pente. Leurs poses avaient été comparées au bit près sur la première version, pas sur celle-ci.
