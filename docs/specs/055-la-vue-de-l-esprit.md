@@ -41,13 +41,14 @@ Jalon : phase créature, dans le monde ouvert. S'appuie sur la carte de la plan�
 3. **Dehors, le corps est immobile** : aucun déplacement, aucune action ; il fait le bruit d'un corps à l'arrêt. Faim, soif, froid et heure continuent à l'allure normale.
 4. **Une menace prévient, un coup ramène.**
    - Dès qu'une bête menace : au même pas, le cœur bat, les bords de l'image se teintent de rouge-orangé, le fil qui relie l'esprit au corps vibre. **Aucune flèche, et aucune place que le corps n'ait vue** : si la bête est déjà perçue, sa silhouette passe au rouge-orangé ; si elle vient de derrière, on sait seulement qu'il y a danger.
-   - **Sous menace, la touche donne le rembobinage** (règle 27 bis), pas le retour calme. Depuis la planète, le cas le plus long (0,60 s), on est chez soi avant la fin de l'annonce si l'on réagit en une seconde.
+   - **Sous menace, la touche donne le rembobinage** (règle 27 bis), pas le retour calme. Depuis la planète, le cas le plus long (0,50 s), qui réagit en une seconde est chez lui 0,1 s avant la fin de l'annonce.
+   - **Faim, soif et froid préviennent aussi** : ils continuent dehors et peuvent blesser ou tuer sans qu'aucune bête ne s'annonce. Dès qu'il reste moins de 10 s [P] avant leur première blessure, la règle le dit : même cœur, même fil qui vibre, bords qui s'assombrissent sans rouge-orangé, même touche, même réveil du vrai monde (règle 23). On peut quand même sortir dans cet état : c'est là qu'on cherche l'eau.
    - Un coup ou la mort : la règle ferme la sortie d'elle-même, au même pas, et le dit (`Called { why }`). L'écran rembobine.
    - Les 2 s où aucun second coup ne porte (`STAGGER`, déjà là) laissent le temps de se reprendre.
 5. **Au gîte, c'est sans danger** : les règles du gîte protègent déjà le corps. Lire sa carte chez soi est le bon réflexe, et donne une valeur de plus au gîte.
 6. **Rien ne se sauve de la sortie.** Une partie relue reprend dans le corps. Une sauvegarde peut se faire dehors.
 
-Ce que cela demande au serveur : sortir, rentrer, poser et effacer le repère ; un état ; deux événements (rappelé, arrivé). Aucune règle neuve pour les bêtes. À plusieurs, un signe de plus dans le message de place (règle 14 de la 038), pour que les amis voient un corps absent, tête basse. Ce signe change `PROTOCOL_VERSION` : c'est au producteur.
+Ce que cela demande au serveur : sortir, rentrer, poser et effacer le repère ; un état ; trois événements (rappelé, réserve basse, arrivé). Aucune règle neuve pour les bêtes. À plusieurs, un signe de plus dans le message de place (règle 14 de la 038), pour que les amis voient un corps absent, tête basse. Ce signe change `PROTOCOL_VERSION` : c'est au producteur.
 
 ## Règles : ce qu'on retient du pays
 
@@ -82,7 +83,7 @@ Le gris et le sépia de Tom prennent ainsi un sens : le gris est le présent, le
     - **L'ouïe : plus tard**, sur le même modèle, pour les bêtes qui courent.
     - Une carcasse flairée mais pas vue est une lueur large et floue, pas un point : on sait que c'est par là.
     - **Le flair doit exister hors de l'esprit aussi**, sinon il faudrait ouvrir la carte pour sentir. À prévoir dans sa spec.
-16. **La vue ne montre que la liste de la règle.** Une seule fonction de `core_sim` rend ce qui est perçu et retenu. Godot connaît la place de toutes les bêtes éveillées : il en a besoin pour les faire marcher. Mais **dès que les couleurs partent, toute bête et toute carcasse absentes de la liste se cachent**, avec leur ombre. Elles reparaissent quand les couleurs reviennent.
+16. **La vue ne montre que la liste de la règle.** Une seule fonction de `core_sim` rend ce qui est perçu et retenu. Godot connaît la place de toutes les bêtes éveillées : il en a besoin pour les faire marcher. Mais **dès que les couleurs partent, toute bête et toute carcasse absentes de la liste se cachent**, avec leur ombre. **Au rendu seulement** : la bête garde son corps, sa place et ses drapeaux `placed` et `unseen`. `open_life.gd` ignore les bêtes `unseen` quand il calcule la menace : y toucher couperait l'alerte. Elles reparaissent quand les couleurs reviennent.
 
 ## Règles : à plusieurs
 
@@ -125,7 +126,7 @@ Le solo d'abord : rien de cette partie n'est dans le premier lot, sauf la forme 
     - Dessous, c'est le vrai monde, déjà vidé de ses couleurs, couvert de la brume de l'inconnu et dessiné en traits par la passe plein écran.
     - Dessus, c'est la planète du satellite, avec sa peau neuve.
     - Entre les deux, un fondu de 0,4 s environ. Il passe parce que les hauteurs et le champ sont les mêmes, et que **le même calcul de gris, de traits et de brume** sert aux deux. Un filet de brume passe devant l'œil à ce moment-là et cache les arbres qui changent.
-    - Au-dessus, le monde ouvert arrête de se dessiner, sans cesser de vivre. **Dès qu'une menace est annoncée, il se dessine de nouveau**, caché : le rembobinage le trouve prêt.
+    - Au-dessus, le monde ouvert arrête de se dessiner, sans cesser de vivre. **Dès qu'une alerte est donnée (bête, faim, soif ou froid, règle 4), il se dessine de nouveau**, caché : le rembobinage le trouve prêt.
     - **Le sol chargé reste celui du corps.** On ne passe donc sous 400 m **qu'au-dessus du corps**. Ailleurs, la vue a un plancher à 400 m, qui se sent comme un coussin. Descendre à moins de 300 m de lui [P] recentre en douceur sur lui, avant le raccord.
 24. **La planète est prête avant qu'on la demande.** Elle se prépare pendant le chargement du monde ouvert, avec ses shaders. Si elle n'est pas prête, l'esprit s'arrête au premier palier.
 25. **Le montage.** `planet_view.gd` crée son propre `WorldEnvironment` et prend la caméra dès `open()` : posée telle quelle dans le monde ouvert, elle volerait la vue du joueur.
@@ -148,7 +149,7 @@ Tout est [P], **à caler sur image**. On anime le logarithme de l'altitude, avec
 | Arrêt | | 1,5 km | on regarde, on glisse, on pose son repère |
 | D. Planète | 2,4 s | jusqu'à 30 km | seulement si le joueur continue ; la terre s'arrondit ; on fait tourner |
 | **Retour calme** | **1,6 s**, d'où que l'on soit | | 0,6 s de descente douce ; la brume passe devant l'œil et cache **une coupe** (0,2 s) ; 0,8 s pour finir de 12 m jusqu'au corps, où la couleur revient |
-| **Rembobinage** | **0,30 à 0,60 s** | | règle 27 bis |
+| **Rembobinage** | **0,30 à 0,50 s** | | règle 27 bis |
 
 27. **Le joueur a toujours la main.** Une nouvelle pression, à tout instant, fait redescendre de là où l'on est. Sous 20 m, on revient par le même chemin, sans coupe. Tenir la touche mène d'une traite à la planète. Après cinq montées [P], la montée ordinaire prend le raccourci du retour : détachement, membrane, brume, pays, en 1,6 s. La montée longue reste un réglage.
 
@@ -159,18 +160,18 @@ Tout est [P], **à caler sur image**. On anime le logarithme de l'altitude, avec
 
 | On revient de | Planète | Pays et raccord | Cime, onde, membrane | Double qui rentre | Total |
 |---|---|---|---|---|---|
-| la planète | 0,15 s | 0,15 s | 0,18 s | 0,12 s | **0,60 s** |
+| la planète | 0,10 s | 0,12 s | 0,16 s | 0,12 s | **0,50 s** |
 | le pays | | 0,15 s | 0,18 s | 0,12 s | **0,45 s** |
 | la cime | | | 0,18 s | 0,12 s | **0,30 s** |
 
-Un peu plus long depuis la planète : il y a une étape de plus à lire, neuf images à 60 par seconde.
+À peine plus long depuis la planète : il y a une étape de plus à lire, mais l'annonce ne laisse pas davantage. **Entre deux paliers**, et aussi pendant le raccourci de 1,6 s ou le retour calme : la place se lit sur la ligne de temps longue, à l'altitude où l'on est, et la durée est celle du palier supérieur le plus proche.
    - **Courbe** : pleine vitesse dès la première image, sans élan. Vitesse tenue. Seul le retour du double s'amortit, sur ses 0,08 dernières secondes, puis arrêt net.
    - **Le raccord** n'a pas le temps d'un fondu : une image de brume, et le vrai monde est là.
    - **À l'arrivée** : un seul battement de cœur, et l'image se serre d'un rien une fois, sans secousse. Son pour `dir-son` : le son de la montée à l'envers, aspiré (« fioup »), coupé par un claquement sec au moment où le double rentre ; puis tout le bruit du monde d'un coup.
-   - **La main** : la règle libère le corps au pas même du coup ; l'écran rend les commandes **à l'image où le double est rentré**, soit 0,30 à 0,60 s après le coup. Il reste au moins 1,4 s des 2 s où aucun second coup ne porte. Une direction déjà tenue part aussitôt ; un bouton d'action enfoncé avant l'arrivée ne compte pas.
+   - **La main** : la règle libère le corps au pas même du coup ; l'écran rend les commandes **à l'image où le double est rentré**, soit 0,30 à 0,50 s après le coup. Il reste au moins 1,5 s des 2 s où aucun second coup ne porte. Une direction déjà tenue part aussitôt ; un bouton d'action enfoncé avant l'arrivée ne compte pas.
    - **Mal de mer** : à cette vitesse, **c'est une coupe habillée, pas un mouvement de caméra**. Il dépasse de loin la borne de deux e par seconde, et c'est voulu : l'œil lit un effet, il n'a pas le temps de se sentir tomber [avis, à vérifier avec Tom]. Bords très sombres, aucun flou ajouté. En réglage « fondu », il n'y a pas de rembobinage : les bords se ferment en 0,12 s, coupe, même son, même instant pour la main.
 
-28. **Entre les paliers, on zoome à la main**, de 60 m à 30 km au-dessus du corps, de 400 m à 30 km ailleurs, sans arrêt imposé.
+28. **Entre les paliers, on zoome à la main**, de 60 m à 30 km au-dessus du corps, de 400 m à 30 km ailleurs, sans arrêt imposé. **Sous 400 m, on ne glisse pas** : la vue reste sur le corps, on peut seulement tourner autour. Pour partir voir ailleurs, on remonte d'abord.
 29. **Confort.** Jamais de roulis. Pendant un trajet, une seule chose bouge : on monte, **puis** on bascule. Le champ reste celui du jeu (58°) : `planet_view.fov` se règle. Le corps reste au centre. Bords assombris pendant les trajets. Réglage « Sortie de l'esprit : voyage / fondu » : en fondu, 0,4 s sans aucun trajet, même image à l'arrivée.
 30. **Le son suit l'image** : le monde s'étouffe et s'éloigne, le cœur et le souffle du corps restent ; en haut, presque rien, un air et de rares notes. **L'oreille reste au corps** : aujourd'hui, les voix, les pas et les morsures s'entendent depuis la caméra active (`open_herds.gd`, `open_world_sound.gd`), et l'apparition des bêtes se décide sur ce qu'elle voit. Pendant la sortie, tous lisent la dernière place de la caméra du corps.
 31. **Tout est rendu en sortant**, comme pour la plongée : lumière, brume, champ, bêtes cachées, son, même après une mort ou une partie quittée dehors.
@@ -203,7 +204,7 @@ Un peu plus long depuis la planète : il y a une étape de plus à lire, neuf im
 
 ## Manette et clavier
 
-Prises dans le monde ouvert : déplacement et flèches, Maj, Espace, Ctrl, E et clic gauche, V (cri, en réserve), molette (recul de la caméra), Échap ; A, X, Y, B, les deux gâchettes, les deux sticks, Start. Réservées : F, clic droit et RB à la morsure (054) ; **C et Select au bestiaire** (035, règle 40, pas encore branché en jeu).
+Prises dans le monde ouvert : déplacement et flèches, Maj, Espace, Ctrl, E et clic gauche, V (cri, en réserve), molette (recul de la caméra), Échap ; A, X, Y, B, les deux gâchettes, les deux sticks, Start. Réservées : F, clic droit et RB à la morsure (054) ; **C et croix vers le bas au bestiaire** (035, règle 40, pas encore branché en jeu ; voir plus bas).
 
 44. **Deux gestes, deux touches, aucun double appui :**
 
@@ -212,9 +213,9 @@ Prises dans le monde ouvert : déplacement et flèches, Maj, Espace, Ctrl, E et 
 | **Sortir** (tenir : d'une traite jusqu'à la planète) | **R** | **Select** |
 | **Réveiller la traînée** | **T** | croix vers le haut |
 
-R et T sont libres en jeu (`controls.gd`, `bindings.gd`, `project.godot` et `godot/world` relus), sous l'index, et à la même place en AZERTY et en QWERTY. Elles servent à d'autres gestes dans la Trame et dans le futur bestiaire, qui sont des écrans : aucune gêne. Réassignables comme les autres.
+R et T sont libres en jeu (`controls.gd`, `bindings.gd`, `project.godot` et `godot/world` relus), sous l'index, et à la même place en AZERTY et en QWERTY. Elles servent à d'autres gestes dans la Trame et dans le futur bestiaire, qui sont des écrans : aucune gêne. Réassignables comme les autres. Croix vers le haut choisit la deuxième ébauche dans la phase cellule (`choose_2`, `project.godot`) : c'est un autre groupe de `bindings.gd`, donc sans conflit.
 
-**À trancher par le producteur** : Select, gardé par Tom, n'est plus libre pour le bestiaire à la manette. Proposition : croix vers le bas pour lui ; C ne bouge pas.
+**Le bestiaire passe de Select à croix vers le bas** (tranché par le producteur) ; C ne bouge pas. La spec 035 dit encore Select (règle 5, règle 40 et son tableau des touches) : `dir-jeu` la corrige au moment du morceau G.
 
 | Dehors | Clavier, souris | Manette |
 |---|---|---|
@@ -251,7 +252,7 @@ Aucun fichier n'est écrit par deux agents **en même temps**.
 | D. Pont | `dir-technique`, après A et C | `godot_bridge/src/wild.rs`, `planet_map.rs` |
 | E. Peau « formes et traits », brume de l'inconnu, lumières ; **montage** de la planète (règle 25) | `dir-monde`, `render-dev`, après E0 ; `dir-technique` relit | un shader neuf, `godot/world/spirit_planet.gd` (neuf), deux options dans `godot/satellite/planet_view.gd` |
 | F. Passe qui vide le vrai monde, **avec la même brume, lue sur les cases révélées** | `dir-monde`, `render-dev`, après E | `godot/landscape/spirit_pass.gd` (neuf) |
-| L. Bêtes et carcasses hors liste cachées ; oreille et apparition rattachées au corps | `dir-monde`, `godot-dev`, après C et **après D1 de la 054** | `godot/world/open_herds.gd` |
+| L. Bêtes et carcasses hors liste cachées, au rendu seulement (ni `unseen` ni `placed`) ; oreille et apparition rattachées au corps | `dir-monde`, `godot-dev`, après C et **après D1 de la 054** | `godot/world/open_herds.gd` |
 | G. Déroulement : touches, caméra, ligne de temps, rembobinage, traînée, confort | `dir-jeu`, `godot-dev`, après D, E, F, H et L | `godot/world/open_spirit.gd`, `open_wisp.gd` (neufs), `open_camera.gd`, `open_save.gd`, `open_mark.gd`, `shore/controls.gd`, `ui/bindings.gd`, `ui/comfort_menu.gd` |
 | H. L'esprit : double en cellules, cordon ; corps absent, tête basse | `dir-creatures`, `render-dev`, après H0 | `godot/creature/` (shader et script neufs) |
 | I. Sons ; oreille au corps | `dir-son` | `godot/audio/` : détachement, montée, silence d'en haut, cœur, rembobinage et son claquement ; `open_world_sound.gd` |
@@ -272,10 +273,10 @@ Aucun fichier n'est écrit par deux agents **en même temps**.
 - **Sortie** : chaque refus de la règle 2, **dont manger, boire et dormir** ; un coup pendant la sortie la ferme au même pas ; faim identique dedans et dehors ; deux vies dans le même pays, l'une dehors, l'autre non.
 - **Repère** : posé, déplacé, effacé, gardé puis relu ; refusé depuis le corps ; 25 m pile et un millimètre de plus ; « arrivé » dit une seule fois ; à travers la couture est-ouest.
 - **Savoir** : aucune bête hors du champ, derrière un relief ou trop loin dans la liste rendue ; le champ tourne avec le cap ; carcasse effacée par la règle, marque effacée ; partie relue, aucune marque de carcasse.
-- **Prévenu à temps** : à chaque palier, une bête annonce son attaque ; la touche pressée une seconde plus tard ramène dans le corps, commandes rendues, **avant la fin de l'annonce de 1,6 s**.
-- **Rembobinage** : les étapes passées, notées une à une, sont celles de la montée en ordre inverse, aucune ne manque ; durée de chaque palier tenue à une image près ; après avoir glissé à 5 km ; coup au milieu de la montée ; le vrai monde se dessine dès l'image du raccord ; commandes muettes avant l'arrivée, rendues à l'image dite.
-- **Bête dans le dos** : présente dans le monde, absente de la liste, **absente de l'image à 60 m**, et de nouveau visible au retour.
-- **Écran, sans fenêtre** : chaque palier, renoncement au milieu de chacun, mort et partie quittée dehors ; **pause dehors par Échap et par Start, puis reprise au même endroit** ; loin du corps, plancher à 400 m ; tout est rendu en sortant ; R, T, Select et croix ne se confondent jamais ; `SPIRIT: PASS`.
+- **Prévenu à temps** : à chaque palier, une bête annonce son attaque ; la touche pressée une seconde plus tard ramène dans le corps, commandes rendues, **au moins 0,1 s avant la fin de l'annonce de 1,6 s**. Même essai d'alerte avec la faim, la soif et le froid, sans aucune bête, depuis la planète : alerte avant la première blessure, vrai monde prêt quand on rentre ou quand elle tombe.
+- **Rembobinage** : les étapes passées, notées une à une, sont celles de la montée en ordre inverse, aucune ne manque ; durée de chaque palier tenue à une image près ; après avoir glissé à 5 km ; coup au milieu de la montée, du raccourci et du retour calme ; le vrai monde se dessine dès l'image du raccord ; commandes muettes avant l'arrivée, rendues à l'image dite.
+- **Bête dans le dos** : présente dans le monde, absente de la liste, **absente de l'image à 60 m** ; elle menace alors, cachée, et **l'alerte arrive au même pas** ; elle est de nouveau visible au retour.
+- **Écran, sans fenêtre** : chaque palier, renoncement au milieu de chacun, mort et partie quittée dehors ; **pause dehors par Échap et par Start, puis reprise au même endroit** ; loin du corps, plancher à 400 m ; sous 400 m, glisser ne bouge pas la vue ; tout est rendu en sortant ; R, T, Select et croix ne se confondent jamais ; `SPIRIT: PASS`.
 - **Continents** (second lot) : vingt graines ; toute terre de 10 km² a un numéro ; tout carreau compté a une contrée et une seule ; chaque contrée peut atteindre son seuil **à pied**, par des cases que `walk_from` rejoint ; longer une limite ne valide rien ; durée estimée écrite dans cette spec.
 - **Images**, en « élevé », dans le monde ouvert : bas et haut du raccord au même endroit, **avec le bord de l'inconnu dans les deux** ; pays de jour et de nuit ; planète peu et bien explorée ; traînée en forêt, en plaine à midi, la nuit. Au `juge`, contre « L'image visée ». **L'esprit est jugé à part**, avec une question de plus : reconnaît-on le film ? Si oui, on refait. Un film de la montée, du retour calme et du rembobinage pour Tom : **les temps ne se jugent qu'en mouvement**.
 - **Sans couleur** : les marques se distinguent encore sur une image en noir et blanc.
@@ -295,9 +296,9 @@ Aucun fichier n'est écrit par deux agents **en même temps**.
 
 ## Le premier pas, le jour où le code sera permis
 
-**E0 : trois images fixes, au même endroit, et rien d'autre.** Une côte avec des collines et de la forêt, en fin de journée, dans un pays où 2 km seulement ont été « parcourus » (une tache dessinée à la main) :
+**E0 : trois images fixes, au même endroit, et rien d'autre.** Une côte avec des collines et de la forêt, en fin de journée, dans un pays où 2 km seulement ont été « parcourus » (une tache dessinée à la main). **Le corps est au bord de cette tache** : d'un côté le pays connu, de l'autre l'inconnu dès 240 m :
 
-1. à 60 m, le vrai monde vidé de ses couleurs, avec ses traits **et le bord de l'inconnu : la brume commence à 240 m et couvre l'horizon** ;
+1. à 60 m, le vrai monde vidé de ses couleurs, avec ses traits **et le bord de l'inconnu : du côté inconnu, la brume commence à 240 m et couvre l'horizon** ;
 2. à 1 500 m, le pays : plans de gris, brume dans les vallées, rives et courbes de niveau, bord de l'inconnu, cinq lumières ;
 3. à 30 km, la boule de brume et sa membrane pâle.
 
@@ -305,7 +306,7 @@ Ni touche, ni règle, ni caméra qui bouge, ni esprit. L'outil satellite sait d�
 
 **Qui** : un `render-dev` de `dir-monde`. Deux itérations au plus. Tom et le `juge` les regardent à côté de [mononoke024](https://www.ghibli.jp/gallery/mononoke024.jpg) et [046](https://www.ghibli.jp/gallery/mononoke046.jpg), pour l'ambiance et non pour la ressemblance. **Si l'image 2 n'est pas belle seule, on s'arrête là** : aucune transition ne la sauvera. Si elle l'est, l'essai suivant est un film de la montée et du rembobinage entre les trois, pour caler les temps.
 
-**H0 : l'esprit, à part**, puisque E0 ne le montre pas. Deux créatures de formes très différentes, leur double en cellules à 3 m de l'œil, de jour et de nuit. Un `render-dev` de `dir-creatures`, deux itérations au plus. Trois questions au `juge` : reconnaît-on la créature ? voit-on des cellules vivantes ? **reconnaît-on [le film](https://www.ghibli.jp/gallery/mononoke025.jpg) ?** La troisième doit recevoir un non.
+**H0 : l'esprit, à part**, puisque E0 ne le montre pas. Deux créatures de formes très différentes, leur double en cellules à 3 m de l'œil, de jour et de nuit. Un `render-dev` de `dir-creatures`, deux itérations au plus. Trois questions au `juge` : reconnaît-on la créature ? voit-on des cellules vivantes ? **reconnaît-on [le film](https://www.ghibli.jp/gallery/mononoke025.jpg) ?** La troisième doit recevoir un non. **À surveiller** : les cellules qui se détachent du bord ne doivent pas redevenir une poussière de points clairs, même vues de loin. Peu nombreuses, grosses, avec leur membrane ; trop petites pour qu'on la voie, elles s'effacent.
 
 ## Ce qui ferait réviser cette spec
 
