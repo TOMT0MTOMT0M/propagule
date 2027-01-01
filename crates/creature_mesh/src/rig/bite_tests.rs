@@ -1,0 +1,132 @@
+//! Ce qu'une gueule trouve sur un corps mort (spec 054) : la table, la place, le ressort. Les corps du joueur et
+//! quelques bêtes, peau d'aperçu ; les 52 espèces passent par l'exemple `carrion`.
+
+use super::{
+    body_flesh, eater_mouth, BodyPlan, Capsule, Carcass, Flesh, Hide, Maw, Rest, Ring, Touch,
+};
+use crate::species::{draw, Reference};
+use crate::{build, dress, families, Dressed, Pattern, Quality, Stop};
+use creature_core::Recipe;
+use fast_surface_nets::glam::Vec3;
+use std::sync::Arc;
+
+fn bodies() -> Vec<(Recipe, Dressed)> {
+    let plain = Pattern {
+        feed: 0.037,
+        kill: 0.0605,
+        axis: 1.0,
+        steps: 0,
+        seed: 1,
+    };
+    let own = Reference::of(&families::fan_wing().unwrap());
+    let drawn = draw(3, 6, &own).into_iter().map(|s| s.recipe);
+    let all = families::all().unwrap().into_iter().chain(drawn);
+    all.map(|recipe| {
+        let mesh = build(&recipe, Quality::Preview).unwrap();
+        (recipe, dress(mesh, &plain))
+    })
+    .collect()
+}
+
+fn flat(from: Vec3, _: Vec3) -> Option<(Vec3, Vec3)> {
+    Some((Vec3::new(from.x, 0.0, from.z), Vec3::Y))
+}
+
+fn dead(recipe: &Recipe, skin: &Dressed, side: f64) -> Carcass {
+    let plan = BodyPlan::read(recipe, &skin.mesh.skeleton).unwrap();
+    let lift = Vec3::Y * skin.mesh.skeleton.ground_lift();
+    let held = skin.mesh.positions.iter().zip(&skin.mesh.weights);
+    let touch = Touch::of(
+        &plan,
+        held.map(|(p, w)| (*p + lift, usize::from(w.bones[0]))),
+    );
+    let capsules: Vec<Capsule> = Flesh::bare(&plan);
+    let rest = Rest {
+        at: Vec3::new(3.0, 0.0, -2.0),
+        heading: 0.7,
+        side,
+        seed: 5,
+    };
+    Carcass::lying(Arc::new(plan), capsules, &touch, rest, &mut flat)
+}
+
+#[test]
+fn a_turn_starts_at_the_back_and_goes_left() {
+    for (recipe, skin) in bodies() {
+        let plan = BodyPlan::read(&recipe, &skin.mesh.skeleton).unwrap();
+        for i in 0..plan.bones.len() {
+            let ring = Ring::of(&plan, i);
+            let axes = [ring.axis, ring.zero, ring.left];
+            assert!(axes.iter().all(|a| (a.length() - 1.0).abs() < 1e-3));
+            assert!(ring.zero.dot(ring.left).abs() < 1e-3 && ring.zero.dot(ring.axis).abs() < 1e-3);
+            assert!(ring.left.x > -1e-3, "bone {i} turns right");
+            if plan.neck.contains(&i) && ring.axis.y > 0.8 {
+                assert!(ring.zero.z < 0.0, "a raised neck starts at the throat");
+            }
+            if plan.trunk.contains(&i) && ring.axis.z.abs() > 0.7 {
+                assert!(ring.zero.y > 0.0, "trunk {i} starts at the belly");
+            }
+            for turn in [0.0, 130.0, 400.0, 750.0, 990.0] {
+                let (along, read) = ring.read(ring.point(300.0) + ring.way(turn) * 0.1);
+                // Un cheveu à droite du dos se lit 999,99.
+                let off = (read - turn + 500.0).rem_euclid(1_000.0) - 500.0;
+                assert!((along - 300.0).abs() < 0.5 && off.abs() < 0.5);
+            }
+        }
+    }
+}
+
+#[test]
+fn every_body_gives_a_table_and_a_mouth() {
+    for (n, (recipe, skin)) in bodies().iter().enumerate() {
+        let table = body_flesh(recipe, skin, false, &Stop::default()).expect("a table");
+        assert!(table.is_sound());
+        let volume = creature_core::Body::of(recipe).volume_mm3 / 1_000;
+        let share = table.flesh_cm3() * 1_000 / volume;
+        let mouth = eater_mouth(skin);
+        println!("body {n}: flesh {share} pm of its volume, {mouth:?}");
+        // Deux moitiés d'un même corps : autant de chair à gauche qu'à droite.
+        for (i, segment) in skin.mesh.layout.segments().iter().enumerate() {
+            let twin = skin.mesh.layout.segments().get(i + 1);
+            let paired = twin.filter(|t| t.source == segment.source);
+            if paired.is_some() {
+                let [a, b] = [i, i + 1].map(|k| f64::from(table.bones[k].flesh_cm3));
+                let whole = table.flesh_cm3() as f64;
+                // Une peau d'aperçu partage mal le milieu du corps : deux millièmes du tout.
+                let most = 0.15 * a.max(b) + 0.002 * whole;
+                assert!((a - b).abs() <= most, "body {n}, bone {i}: {a} {b}");
+            }
+        }
+        assert!((150..1_300).contains(&share), "{share}");
+        assert!(mouth.mouth_mm > 3 && mouth.jaw_mm > 3);
+        let raised = Stop::default();
+        raised.raise();
+        assert_eq!(body_flesh(recipe, skin, false, &raised), None);
+    }
+}
+
+#[test]
+fn a_place_found_is_shown_back() {
+    for (n, (recipe, skin)) in bodies().iter().enumerate().step_by(2) {
+        let plan = BodyPlan::read(recipe, &skin.mesh.skeleton).unwrap();
+        let hide = Hide::of(&skin.mesh);
+        for side in [-1.0, 1.0] {
+            let dead = dead(recipe, skin, side);
+            let posed = hide.posed(&plan, dead.pose());
+            for point in posed.iter().step_by(posed.len() / 60) {
+                let maw = Maw {
+                    at: *point + Vec3::Y * 0.02,
+                    ahead: Vec3::NEG_Y,
+                    up: Vec3::X,
+                };
+                let place = hide.under(&plan, &posed, maw, |_| 0.0).expect("a place");
+                let (back, _) = hide.show(&posed, place.at_mm).unwrap();
+                let most = (0.02 * plan.hip_height as f32).max(0.03);
+                let gap = back.distance(place.point);
+                assert!(gap < most, "body {n}: {gap} m from {place:?}");
+                let way = Vec3::from(place.way.map(f32::from)).length();
+                assert!((way - 127.0).abs() < 1.5, "{way}");
+            }
+        }
+    }
+}
