@@ -6,6 +6,7 @@ extends "res://ui/colony.gd"
 signal left_alone
 signal turned_back
 
+const LifeCards := preload("res://game/life_cards.gd")
 const BodyPortrait := preload("res://game/body_portrait.gd")
 const LivingCell := preload("res://editor/living_cell.gd")
 const TierLens := preload("res://ui/tier_lens.gd")
@@ -58,7 +59,7 @@ var _moved := 0.0
 static func told(life: Dictionary) -> Dictionary:
 	var age := str(life.get("age", ""))
 	var out := {"bodies": [], "cell": PackedByteArray(), "lines": [], "missing": ""}
-	if age == "busy":
+	if age in ["busy", "newer"]:
 		return out
 	if age == "cell":
 		out["cell"] = _bytes(life.get("recipe"))
@@ -116,8 +117,9 @@ func _init(title: String, life: Dictionary, world: Node) -> void:
 	elif life.get("age", "") == "cell":
 		if not _add_cell(known["cell"], world):
 			known["missing"] = NO_CELL
-	_add_words(known, BUSY if life.get("age", "") == "busy" else "")
-	_add_buttons()
+	var why := {"busy": BUSY, "newer": LifeCards.NEWER}
+	_add_words(known, why.get(life.get("age", ""), ""))
+	_add_buttons(life.get("age", "") != "newer")
 
 
 func _ready() -> void:
@@ -343,16 +345,19 @@ func _line(words: String, role: StringName) -> Label:
 
 
 ## Côte à côte ; le focus part sur « Retour » : laisser sa lignée demande un geste de plus, et son
-## bouton dit ce qu'il coûte.
-func _add_buttons() -> void:
+## bouton dit ce qu'il coûte. Une partie d'une version plus récente ne se laisse pas.
+func _add_buttons(can_leave: bool) -> void:
 	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", GAP)
 	add_child(row)
 	var back := add_button(VesicleButton.new(BACK, &"back", BUTTON_HEIGHT), row)
 	back.custom_minimum_size.x = 230.0
 	back.pressed.connect(func() -> void: turned_back.emit())
+	focus_first(back)
+	if not can_leave:
+		return
 	var leave := add_button(VesicleButton.new(LEAVE, &"seed", BUTTON_HEIGHT), row)
 	leave.add_detail(AFTER)
 	leave.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	leave.pressed.connect(func() -> void: left_alone.emit())
-	focus_first(back)

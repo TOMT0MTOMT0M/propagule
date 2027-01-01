@@ -164,6 +164,7 @@ func _parts() -> Dictionary:
 			_world_full,
 			_shore_loading,
 			_versions,
+			_ahead,
 			_planets,
 			_planets_cut,
 			_planets_torn
@@ -751,9 +752,77 @@ func _drop_world(world: Node3D) -> void:
 	world.free()
 
 
-## Une version plus récente ou plus ancienne de la vie : la naissance reste.
+## Une vie d'une version plus récente : rien ne l'ouvre, ne l'écrit ni ne la recommence. Une copie plus
+## récente, à côté d'une partie qui se lit, va de côté et ne bloque rien.
+func _ahead() -> void:
+	var place := OpenDoor.beside(SLOT)
+	var life := _life(9)
+	life["version"] = OpenWorld.SAVE_VERSION + 1
+	for format: int in [1, 2]:
+		_lay(false, false)
+		_lay_raw(place, format, life)
+		var before := _all()
+		_check("format %d ahead: told" % format, OpenDoor.is_newer(SLOT))
+		_check("format %d ahead: no life" % format, OpenDoor.life(SLOT).is_empty())
+		_check("format %d ahead: not written" % format, not OpenWorld.book(place).write(_life(3)))
+		var over := OpenDoor.start_over(SLOT, {"age": "cell", "seed": "6"})
+		_check("format %d ahead: not started over" % format, not over)
+		_check("format %d ahead: not spoiled" % format, not OpenDoor.is_spoiled(SLOT))
+		for name: String in before:
+			_check(
+				"format %d ahead: %s to the byte" % [format, name], _all().get(name) == before[name]
+			)
+		var world: Node3D = _world()
+		world._open_record(place)
+		_check("format %d ahead: the world says why" % format, world._held() == &"newer")
+		_check("format %d ahead: and opens nothing" % format, world._record.is_empty())
+		_drop_world(world)
+	for end: String in [".bak", ".bak2"]:
+		for again: bool in [false, true]:
+			_lay(false, false)
+			_put(OpenWorld.book(place), _life(2))
+			_lay_raw(place + end, 2, life)
+			var kept := FileAccess.get_file_as_bytes(place + end)
+			if again:
+				var over := OpenDoor.start_over(SLOT, {"age": "cell", "seed": "6"})
+				_check("%s ahead: started over" % end, over and OpenDoor.life(SLOT).is_empty())
+				_check("%s ahead: the new one opens" % end, not OpenDoor.is_newer(SLOT))
+				var born := {"age": "cell", "seed": "6", "body": "Y29ycHM=", "cell": "Y2VsbHVsZQ=="}
+				_check(
+					"%s ahead: and leaves the water" % end, OpenDoor.settle(SLOT, born, "brine", {})
+				)
+			else:
+				_check("%s ahead: the game writes" % end, OpenWorld.book(place).write(_life(3)))
+				_check("%s ahead: and reads" % end, _day(OpenWorld.book(place)) == 3)
+			_check("%s ahead: kept aside" % end, _all().values().has(kept))
+	# La partie ne se lit plus, sa copie si, et la plus vieille est plus récente que ce jeu.
+	_lay(false, false)
+	for day: int in [2, 3]:
+		_put(OpenWorld.book(place), _life(day))
+	_lay_raw(place + ".bak2", 2, life)
+	_halve(place)
+	_check("only the copy reads", _day(OpenWorld.book(place)) == 2)
+	_check("and the game still writes", OpenWorld.book(place).write(_life(4)))
+	_check("and reads again", _day(OpenWorld.book(place)) == 4 and not OpenDoor.is_newer(SLOT))
+	# Un en-tête abîmé n'est pas une version.
+	_lay(false, false)
+	var file := FileAccess.open(place, FileAccess.WRITE)
+	file.store_string("propagule 1x%s\n{}" % "7".repeat(64))
+	file.close()
+	_check("a broken header is spoiled, not ahead", OpenDoor.is_spoiled(SLOT))
+	_check("and not ahead", not OpenDoor.is_newer(SLOT))
+
+
+func _lay_raw(path: String, format: int, data: Dictionary) -> void:
+	var body := JSON.stringify(data)
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string("propagule %d %s\n%s" % [format, body.sha256_text(), body])
+	file.close()
+
+
+## Une version plus ancienne de la vie : la naissance reste.
 func _versions() -> void:
-	for version: int in [1, 99]:
+	for version: int in [1, OpenWorld.SAVE_VERSION - 1]:
 		_lay(false, false)
 		var life := _life(7)
 		life["version"] = version

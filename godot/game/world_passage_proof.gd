@@ -124,6 +124,8 @@ func _bare() -> void:
 		"late": _late_world,
 		"replaced": _replaced_world,
 		"globe": _back_from_the_globe,
+		"held": _held_elsewhere,
+		"newer": _newer_version,
 	}
 	# Un passage coupé en route a pu laisser le disque bouché.
 	_block(DARTER, false)
@@ -555,6 +557,152 @@ func _shows_anywhere(words: String) -> bool:
 	return root.find_children("*", "Label", true, false).any(
 		func(label: Label) -> bool: return label.is_visible_in_tree() and label.text == words
 	)
+
+
+## Une partie d'une version plus récente du jeu, par son format puis par sa `version` : le menu le
+## dit, rien ne l'ouvre, ne la recommence ni ne la remplace, et ses fichiers ne bougent pas d'un octet.
+func _newer_version() -> void:
+	var ahead := {"version": OpenWorld.SAVE_VERSION + 1}
+	for format: int in [2, 1]:
+		_clean()
+		_write(_life(), DARTER)
+		_lay_raw(OpenDoor.beside(DARTER), format, _life(ahead))
+		var before := _all()
+		var game := await _home()
+		_check("newer %d: the menu says so" % format, _offers("Continuer " + LifeCards.NEWER_TITLE))
+		var first := root.gui_get_focus_owner()
+		_check("a fresh start is held", first != null and _words(first).begins_with("Nouvelle"))
+		await _choose("Continuer")
+		await _wait(0.5)
+		_check("a card, and no water", _shows_anywhere(LifeCards.NEWER) and game._world == null)
+		await _choose("Menu principal")
+		await _wait(0.5)
+		game._on_lineage("darter", false)
+		await _wait(0.5)
+		_check("no fresh start over it", _shows_anywhere(LifeCards.NEWER) and not game._changing)
+		await _choose("Menu principal")
+		await _wait(0.5)
+		_check("no write over it", not OpenWorld.book(OpenDoor.beside(DARTER)).write(_life()))
+		_check("the files to the byte", _all() == before)
+		_clean()
+		_lay_raw(OpenWorld.SAVE, format, OpenWorld.OpenSave.parted(_life(ahead)))
+		before = _all()
+		game = await _home()
+		for way: String in ["Reprendre le monde ouvert", "Monde ouvert"]:
+			await _choose(way)
+			await _wait(0.5)
+			var told := current_scene == game and _shows_anywhere(LifeCards.NEWER)
+			_check("newer %d: %s is refused" % [format, way], told and not game._to_open)
+			await _choose("Menu principal")
+			await _wait(0.5)
+		_check("the world to the byte", _all() == before)
+	# La partie elle-même, et le refus que le monde ouvert rend au menu.
+	_clean()
+	_lay_raw(DARTER, 2, _cell())
+	var cell := _all()
+	var game := await _home()
+	_check("newer game: the menu says so", _offers("Continuer " + LifeCards.NEWER_TITLE))
+	OpenWorld.refusal = &"newer"
+	game = await _home_with_card()
+	_check("refused by the open world: a card", _shows_anywhere(LifeCards.NEWER))
+	await _choose("Menu principal")
+	await _wait(0.5)
+	_check("back to the menu, with the hand", game._ui.screen == &"home" and _holds("Nouvelle"))
+	_check("the game to the byte", _all() == cell)
+	_clean()
+
+
+## Le menu s'ouvre derrière une carte.
+func _home_with_card() -> Node:
+	change_scene_to_file(GAME)
+	await process_frame
+	await _until(
+		func() -> bool:
+			var ui: Variant = current_scene.get("_ui") if current_scene != null else null
+			return ui != null and ui.screen == &"result"
+	)
+	await _wait(0.5)
+	return current_scene
+
+
+## Un autre jeu tient la lignée : sans rien avoir écrit, puis à la première ouverture, puis entre le
+## menu et le clic sur l'ancienne rive. Toujours le menu ou une carte, jamais un rideau qui reste baissé.
+func _held_elsewhere() -> void:
+	if not ClassDB.class_exists("SaveLock"):
+		_check("this bridge has locks", false)
+		return
+	_clean()
+	var other := _take_as_another(DARTER)
+	var game := await _home()
+	_check("held: open elsewhere", _offers("Continuer " + LifeCards.BUSY_HERE))
+	await _choose("Continuer")
+	await _wait(0.5)
+	_check("held: the card says so", _shows_anywhere(LifeCards.BUSY))
+	other = null
+	await _choose("Réessayer")
+	await _wait(1.5)
+	_check("given back empty: the menu", game._ui.screen == &"home" and not game._changing)
+	_check("with nothing to resume", not _offers("Continuer"))
+	_check("the menu has the hand", _holds("Nouvelle"))
+	_clean()
+	DirAccess.remove_absolute("user://memory.cfg")
+	other = _take_as_another("user://partie-%s.sav" % Lineages.ALL[0]["id"])
+	change_scene_to_file(GAME)
+	await process_frame
+	await _menu()
+	game = current_scene
+	_check("first run twice: the menu", game._world == null and not game._changing)
+	_check("nothing is remembered", not ConfigFile.new().load("user://memory.cfg") == OK)
+	other = null
+	_clean()
+	_write(_life(), DARTER)
+	var before := _all()
+	game = await _home()
+	other = _take_as_another(DARTER)
+	await _choose("Ancienne rive")
+	await _wait(0.5)
+	_check("the shore taken meanwhile: a card", _shows_anywhere(LifeCards.BUSY))
+	_check("no shore is open", game._shore == null)
+	await _choose("Menu principal")
+	await _wait(0.5)
+	_check("the files to the byte", _all() == before)
+	# La dernière lignée choisie n'a rien écrit : « Continuer » garde celle qui a une vie.
+	other = null
+	_clean()
+	_write(_life(), "user://partie-%s.sav" % Lineages.ALL[1]["id"])
+	game = await _home()
+	_check("another lineage is offered", _offers("Continuer Monde ouvert, jour 12"))
+	other = _take_as_another("user://partie-%s.sav" % Lineages.ALL[2]["id"])
+	game._on_lineage(Lineages.ALL[2]["id"], false)
+	await _wait(0.5)
+	_check("a fresh start elsewhere: a card", _shows_anywhere(LifeCards.BUSY))
+	await _choose("Menu principal")
+	await _wait(0.5)
+	_check("it is still offered", _offers("Continuer Monde ouvert, jour 12"))
+	_check("and nothing hangs", game._ui.screen == &"home" and not game._changing)
+	other = null
+
+
+## Le verrou d'une partie, pris hors de `SaveFile` : pour le jeu, c'est un autre programme.
+func _take_as_another(slot: String) -> RefCounted:
+	DirAccess.make_dir_absolute("user://verrous")
+	var place := "user://verrous/%s.verrou" % slot.get_file()
+	var lock: RefCounted = ClassDB.instantiate("SaveLock")
+	var found: int = lock.call("take", ProjectSettings.globalize_path(place))
+	_check(
+		"another game holds %s" % slot.get_file(),
+		found == ClassDB.class_get_integer_constant("SaveLock", "TAKEN")
+	)
+	return lock
+
+
+func _holds(words: String) -> bool:
+	var on := root.gui_get_focus_owner()
+	return on is Button and _words(on).begins_with(words)
+
+
+func _offers(words: String) -> bool:
+	return _buttons().any(func(name: String) -> bool: return name.begins_with(words))
 
 
 ## « Monde ouvert » quand une vie y attend : rien ne la remplace sans un avis.

@@ -102,8 +102,8 @@ const PATIENCE := 300.0
 static var launch := {}
 ## Ce qui passe devant la ligne de commande au prochain chargement (changement de graine du debug).
 static var again := {}
-## Pourquoi ce monde vient de rendre la place au menu : `busy`, `spoiled`, `blind` ou `late`. Le menu
-## le dit, puis l'oublie (`game/life_cards.gd`).
+## Pourquoi ce monde vient de rendre la place au menu : `busy`, `newer`, `spoiled`, `blind` ou `late`.
+## Le menu le dit, puis l'oublie (`game/life_cards.gd`).
 static var refusal: StringName = &""
 ## La version de la planète (`PLANET_VERSION`), lue du pont à la première demande ; 0 avant.
 static var planet_now := 0
@@ -223,7 +223,7 @@ func _ready() -> void:
 		_open_record(options["record"])
 		if _record.is_empty():
 			push_error("OPEN WORLD: no life to read in " + _save)
-			refusal = &"busy" if _file.locked else &"spoiled"
+			refusal = _held() if _file.locked else &"spoiled"
 			get_tree().change_scene_to_file.call_deferred(GAME)
 			return
 		saved = _record
@@ -285,12 +285,17 @@ func _grow_player() -> void:
 func _leave_busy() -> void:
 	push_error("OPEN WORLD: another program holds " + _save)
 	if options.has("menu"):
-		refusal = &"busy"
+		refusal = _held()
 		get_tree().change_scene_to_file.call_deferred(GAME)
 	elif DisplayServer.get_name() == "headless":
 		get_tree().quit(1)
 	else:
-		_refuse_alone(&"busy")
+		_refuse_alone(_held())
+
+
+## Pourquoi ce fichier ne s'ouvre pas : il est tenu, ou d'une version plus récente du jeu.
+func _held() -> StringName:
+	return &"newer" if _file.newer else &"busy"
 
 
 ## Rien ne se dessinera. Sans écran, c'est la fin attendue d'un parcours ; sinon, retour au menu.
@@ -1064,13 +1069,16 @@ static func _on_this_planet(found: Dictionary) -> Dictionary:
 
 ## Le fichier d'une lignée : même forme qu'une partie, avec sa somme et sa copie d'avant.
 static func book(path: String) -> SaveFile:
-	return SaveFile.new(path, [AGE] as Array[String])
+	var file := SaveFile.new(path, [AGE] as Array[String])
+	file.version = SAVE_VERSION
+	return file
 
 
 ## Celui de la vie sans lignée : la même forme ; il lit encore le JSON seul d'une version d'avant.
 static func plain(path: String) -> SaveFile:
 	var file := SaveFile.new(path)
 	file.bare = true
+	file.version = SAVE_VERSION
 	return file
 
 

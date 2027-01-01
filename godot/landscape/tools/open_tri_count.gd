@@ -274,6 +274,11 @@ func _tufts() -> void:
 	var cover: Node3D = _world.land._cover
 	if not "_beds" in cover:
 		return
+	# Il lit les listes entières : le tri de la carte graphique s'éteint le temps du compte.
+	if cover.has_method("sort_grass"):
+		cover.sort_grass(false)
+		for i in 60:
+			await process_frame
 	var camera := root.get_camera_3d()
 	var eye := camera.global_position
 	var planes := camera.get_frustum()

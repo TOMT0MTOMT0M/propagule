@@ -40,7 +40,7 @@ func _visitor() -> void:
 	var gestures := {
 		"hold": [], "read": [], "is_busy": [], "write": [_game(3)], "put_aside": [], "forget": []
 	}
-	gestures.merge({"bury": [], "release": []})
+	gestures.merge({"bury": [], "release": [], "is_newer": []})
 	var real: Script = SaveFile
 	for method: Dictionary in real.get_script_method_list():
 		var name: String = method["name"]

@@ -5,22 +5,32 @@ extends RefCounted
 const ResultCard := preload("res://game/result_card.gd")
 const BUSY_TITLE := "Partie déjà ouverte"
 const BUSY := (
-	"Cette partie est ouverte ailleurs. Rien n'est perdu : ferme l'autre fenêtre du jeu, puis réessaie."
+	"Cette partie est ouverte ailleurs. Rien n'est perdu :"
+	+ " ferme l'autre fenêtre du jeu, puis réessaie."
 )
 const SPOILED_TITLE := "Sauvegarde abîmée"
+const NEWER_TITLE := "Version plus récente"
+const NEWER := (
+	"Cette partie vient d'une version plus récente du jeu. Rien n'est perdu :"
+	+ " mets le jeu à jour pour la reprendre."
+)
 ## Pourquoi le monde ouvert a rendu la place au menu (`open_world.gd`, `refusal`).
 const REFUSALS := {
 	&"busy": BUSY,
-	&"spoiled": "Tu ne peux plus reprendre cette vie. Rien n'est effacé, et tu peux en commencer une autre.",
+	&"newer": NEWER,
+	&"spoiled":
+	"Tu ne peux plus reprendre cette vie. Rien n'est effacé, et tu peux en commencer une autre.",
 	&"blind":
 	(
 		"Ta carte graphique n'arrive pas à l'afficher. Ta partie est intacte :"
 		+ " mets à jour le pilote de la carte, puis réessaie."
 	),
-	&"late": "Il n'a pas fini de se préparer. Ta dernière sauvegarde est intacte : tu peux réessayer.",
+	&"late":
+	"Il n'a pas fini de se préparer. Ta dernière sauvegarde est intacte : tu peux réessayer.",
 }
 const TITLES := {
 	&"busy": BUSY_TITLE,
+	&"newer": NEWER_TITLE,
 	&"spoiled": SPOILED_TITLE,
 	&"blind": "Le monde ouvert ne s'affiche pas",
 	&"late": "Le monde ouvert tarde trop",
