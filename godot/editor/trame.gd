@@ -131,6 +131,8 @@ var _heir_eyes := 2
 var _own := {}
 ## La tête retenue pour chaque régime : y revenir la rend.
 var _heads := {}
+## Vrai si l'étoffe seule réduit la bouche portée (`_ease`) : `_own` garde la grande.
+var _short := false
 
 
 func _init() -> void:
@@ -199,6 +201,7 @@ func open(life: Dictionary, site: String) -> void:
 	choices = _fresh()
 	_own = choices
 	_heads = {}
+	_short = false
 	_body = _compose(choices)
 	if _body.is_empty():
 		push_error("TRAME: the cell was refused")
@@ -342,7 +345,7 @@ func try_choices(wanted: Dictionary) -> bool:
 	var next: Dictionary = given["choices"]
 	var lost: Array[String] = given["lost"]
 	var asked := _rules.price(next)
-	if not _rules.accepts(asked) and asked > _rules.price(choices):
+	if not _affords(asked):
 		_cloth.refuse(asked)
 		_face.flash_refused(wanted)
 		for panel in _frames:
@@ -365,9 +368,12 @@ func try_choices(wanted: Dictionary) -> bool:
 		said.append(Words.LOST["head"])
 	for key in lost:
 		# D'une tête étroite à l'autre, la même perte ne se redit pas.
-		if next[key] != choices[key]:
+		if key == "cloth":
+			if not _short:
+				said.append(Words.LOST[key])
+		elif next[key] != choices[key]:
 			said.append(Words.LOST["second_eyes" if key == "eyes" and _skulled() else key])
-	_remember(wanted, next)
+	_remember(wanted, next, "cloth" in lost)
 	choices = next
 	_body = made
 	_wear()
@@ -422,6 +428,9 @@ func _resolved(wanted: Dictionary) -> Dictionary:
 	# Avant le prix : une bouche que cette tête réduit ne se paie pas.
 	if next != choices:
 		lost = _fit(next)
+		if _browses(wanted) and _ease(next):
+			lost.erase("mouth_size")
+			lost.append("cloth")
 	return {"choices": next, "lost": lost}
 
 
@@ -434,10 +443,43 @@ func _browses(wanted: Dictionary) -> bool:
 	return wanted.keys() in [["head"], ["diet"]]
 
 
-## Met `_own` et `_heads` à jour, juste avant que `next` remplace `choices`.
-func _remember(wanted: Dictionary, next: Dictionary) -> void:
-	if not _browses(wanted):
-		_own = next
+## Vrai si l'étoffe suffit, ou si ce corps ne coûte pas plus que celui porté.
+func _affords(asked: int) -> bool:
+	return _rules.accepts(asked) or asked <= _rules.price(choices)
+
+
+## Une bouche rendue par une tête ou un régime s'arrête à ce que l'étoffe permet (`next` est
+## changé), jamais sous celle qui est portée : changer de tête ne se refuse donc jamais pour un prix.
+## Vrai si elle a cédé.
+func _ease(next: Dictionary) -> bool:
+	var full := int(next["mouth_size"])
+	var least := mini(full, int(choices["mouth_size"]))
+	if least == full or _affords(_rules.price(next)):
+		return false
+	# `full` est trop cher ; `least` est ce qui reste quand rien de plus ne passe.
+	var most := full
+	while most - least > 1:
+		var middle := (least + most) / 2
+		next["mouth_size"] = middle
+		if _affords(_rules.price(next)):
+			least = middle
+		else:
+			most = middle
+	next["mouth_size"] = least
+	return true
+
+
+## Met `_own`, `_heads` et `_short` à jour, juste avant que `next` remplace `choices`. `eased` :
+## l'étoffe a réduit la bouche. Tant que le joueur ne règle pas la bouche, `_own` garde la grande.
+func _remember(wanted: Dictionary, next: Dictionary, eased: bool) -> void:
+	if _browses(wanted):
+		_short = eased
+	else:
+		_short = _short and not wanted.has("mouth_size")
+		var mouth: int = _own["mouth_size"]
+		_own = next.duplicate(true)
+		if _short:
+			_own["mouth_size"] = mouth
 		if wanted.has("diet"):
 			# Un corps entier, rouvert ou rendu : l'autre régime n'a plus de tête à lui.
 			_heads = {}

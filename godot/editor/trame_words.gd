@@ -53,6 +53,7 @@ const AGAINST := ["par rapport au corps hérité", "par rapport à la tête hér
 const LOST := {
 	"head": "Nouveau régime : tu retrouves la tête de ta lignée.",
 	"mouth_size": "Sa bouche est trop grande pour cette tête : elle rétrécit.",
+	"cloth": "Pas assez d'étoffe pour toute sa bouche : elle s'arrête en route.",
 	"eyes": "Ses yeux n'ont plus leur place sur ce corps : ils en reprennent une d'office.",
 	"second_eyes":
 	"Sa seconde paire d'yeux n'a plus sa place sur cette tête : elle en reprend une d'office.",
