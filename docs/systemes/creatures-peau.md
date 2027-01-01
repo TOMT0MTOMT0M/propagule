@@ -11,7 +11,7 @@
 | `godot/creature/scripts/organs_heritage.gd` | qui porte quoi : organes hérités de la cellule (`grow_heritage`), chasseuse, trois héritages (`grow`) |
 | `godot/creature/scripts/coat_tones.gd` | les teintes des pièces, déduites de la robe |
 | `godot/creature/scripts/skin_presets.gd` | préréglages de peau, d'œil, de duvet, de voix |
-| `godot/creature/scripts/fur.gd` | pelage : longueur et sens par os (`regions`), semis (`sow`, dans un fil ; `woven` en fait le maillage, sur le fil principal), robe (`tint`), sens du poil pour la peau (`comb`), matière d'un corps à poil (`worn`) |
+| `godot/creature/scripts/fur.gd` | pelage : longueur et sens par os (`regions`), semis (`sow`), robe (`tint`), sens du poil pour la peau (`comb`), matière d'un corps à poil (`worn`) |
 | `godot/creature/shaders/` | `skin`, `eye`, `down`, `appendage`, `sac` |
 | `godot/locomotion/creature.gd` | météo, mouillure, froid, souffle, réception |
 | `godot/locomotion/soft_flesh.gd` | chairs molles et plis |
@@ -181,7 +181,6 @@ Une seule fonction, `coat_tones.gd` (`of`), déduit les teintes de la peau (`loo
 
 - **Clé** : l'empreinte des tableaux reçus (`vertices`, `coat`), pas la recette. Deux corps d'une recette dont la peau diffère (ébauche et cuit, autre motif) ont donc deux lots. Le maillage a sa clé à lui (`bones`, `life`...) : `VeilRig.add_bones` réécrit les os d'un corps ailé, l'éditeur range sa pousse dans `life`.
 - Rien de ce qui est gardé n'est modifié ensuite. Matières, squelette, `Skin` et organes restent propres à chaque bête.
-- **Un fil ne parle jamais au rendu** (01/01/2027). Le semis du poil et `prepare` rendent leurs tableaux ; le fil principal crée les maillages (`_planted`, `_store`), et rien si le jeu se ferme. Raison : en fenêtre, le jeu se figeait parfois à la sortie (essai `gape` de la Trame, réserve de pipelines Vulkan incomplète). Cause **supposée, pas prouvée** : le fil attend le rendu, que sert le fil principal, arrêté dans `_close` à attendre ce fil. Pas essayé : ni que la fermeture ne se fige plus, ni l'à-coup possible quand un maillage se monte sur le fil principal.
 - **En fond** : `prepare_ahead(données, apparence, avec_maillage)` fait ce travail dans un fil et rend un billet, `ready`. `prepare_here` sert à un appelant déjà dans un fil. Un corps posé avant la fin prépare tout lui-même, sans attendre.
 - **Buée** : volute, fondu et gonflement sont communs à tous les corps (`_brew`).
 - **Pelage** : la maille des touffes n'est posée qu'à moins de 10 m au-delà de `down_range` (35 m par défaut) et retirée passé 20 m (45 m), dans `_wear_down`. Le moteur garde une copie animée des touffes par corps, même quand ils sont hors de portée.
