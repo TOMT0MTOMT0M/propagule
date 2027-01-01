@@ -66,6 +66,8 @@ const float AIR = 0.00036;
 const vec3 SEA_ABSORB = vec3(0.45, 0.16, 0.13);
 // Sa couleur propre, là où l'on ne voit plus le fond.
 const vec3 SEA_DEEP = vec3(0.018, 0.055, 0.065);
+// Rayon (m) de la vitre bombée autour de l'œil : l'eau n'y est pas dessinée. 0 hors d'une plongée (`open_dive.gd`).
+uniform float glass_reach = 0.0;
 
 global uniform float wx_cloud;
 global uniform float wx_fog;
@@ -139,6 +141,9 @@ void vertex() {
 }
 
 void fragment() {
+	if (distance(world, CAMERA_POSITION_WORLD) < glass_reach) {
+		discard;
+	}
 	vec3 sight = normalize(world - CAMERA_POSITION_WORLD);
 	float drawn = length(VERTEX);
 	// Le point de la mer que l'on regarde et sa distance : au loin, la nappe n'est plus à sa place.

@@ -58,6 +58,8 @@ uniform bool drawn_facets = true;
 uniform bool drawn_thin = true;
 // Vasque sur sable pâle, de 0 à 1 : un bord net et un filet de lumière au fond. 0 pour un lac et sur terre sombre.
 instance uniform float drawn_pool = 0.0;
+// Rayon (m) de la vitre bombée autour de l'œil : l'eau n'y est pas dessinée. 0 hors d'une plongée (`open_dive.gd`).
+uniform float glass_reach = 0.0;
 
 // Eau douce chargée d'humus : le bleu part d'abord, puis le rouge ; elle tire sur le brun-vert.
 const vec3 ABSORB = vec3(0.50, 0.38, 0.60);
@@ -400,6 +402,9 @@ vec2 body_wave(vec2 at) {
 #endif
 
 void fragment() {
+	if (distance(world, CAMERA_POSITION_WORLD) < glass_reach) {
+		discard;
+	}
 	ivec2 part = ivec2(floor((world.xz - drawn_corner) / 768.0));
 	if (any(lessThan(part, ivec2(0))) || any(greaterThan(part, ivec2(2))) || drawn_at[part.y * 3 + part.x] == 0) {
 		discard;
