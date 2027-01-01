@@ -36,6 +36,14 @@ Presque tout est déjà écrit, à l'ancienne façon, et attend dans des copies.
 
 Chaque session donne, dans l'heure qui suit l'ouverture, un verdict par lot ouvert qui n'est pas dans le tableau ci-dessus : **« entre tel quel »** (les trois contrôles passent aujourd'hui) ou **« rangé »** (une ligne dans [reste-a-faire.md](reste-a-faire.md) avec la branche et ce qui manque). Rien ne se supprime. Concernés : marche et genoux (`dbe6ce8f`, `7a735e90`, pied avant à 12 cm choisi par Tom), oreilles `64c1823c`, ours `b880e924`, poitrail `c9b41d78`, petits corps ronds couchés, herbe, nuit de la carte.
 
+### À essayer par Tom
+
+Une ligne par entrée posée dans la version jouable : ce qui est neuf, comment y aller, ce qu'on n'a pas pu regarder. Ses retours s'écrivent dessous, dans ses mots, datés ; on coche quand la retouche est entrée.
+
+| Dans la version | Ce qui est neuf | Comment l'essayer | Pas regardé par nous | Retour de Tom |
+|---|---|---|---|---|
+| (aucune version posée depuis `565132aa`) | | | | |
+
 ### Journal du chantier
 
 Une ligne par étape franchie, la plus récente en haut : `heure · session · jet · étape · commit · ce que Tom peut essayer · ce qui n'est pas essayé`.

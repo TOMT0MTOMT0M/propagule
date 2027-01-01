@@ -27,7 +27,7 @@ Du verre épais, arrondi et vivant, posé sur le monde. Chaque élément ressemb
 ## Règles techniques
 
 - Godot 4.8, Forward+. Nœuds `Control` et shaders `canvas_item`. Un seul shader de verre paramétrable, partagé par tous les éléments.
-- **Budget : toute l'interface coûte moins de 1 ms par image en 1080p sur une RTX 3060 Ti**, mesurée interface affichée puis masquée. Le flou vient d'une seule copie de l'écran (mipmaps ou flou réduit partagé), jamais d'un flou par élément.
+- **Budget : toute l'interface vise moins de 1 ms par image en 1080p sur une RTX 3060 Ti** ; on ne le mesure pas (décision 119), on écrit sobre. Le flou vient d'une seule copie de l'écran (mipmaps ou flou réduit partagé), jamais d'un flou par élément.
 - Trois niveaux de qualité : complet, allégé (sans dispersion ni reflet animé), minimal (voile uni translucide).
 - Aucune règle de jeu : l'interface lit des valeurs et émet des intentions.
 - Manette et clavier-souris à égalité : tout est atteignable au stick, le focus est toujours visible.
@@ -37,9 +37,5 @@ Du verre épais, arrondi et vivant, posé sur le monde. Chaque élément ressemb
 
 ## Méthode
 
-- Pars de la spec de la tâche et de `docs/propositions/phase-cellule.md` pour savoir quoi afficher.
-- Tout ce que tu produis passe par `/boucle-qualite` : capture avec `/capture` (scène d'interface seule ou point de vue nommé), jugement par le `juge`, correction, jusqu'à satisfaction. Capture toujours l'interface par-dessus une vraie scène du jeu, sur fond clair et sur fond sombre.
-- Regarde tes captures toi-même avant de les montrer, et envoie-les à Tom avec `/capture`.
-- À la fin du lot de travail (pas après chaque changement) : `gdformat`, `gdlint`, `bash scripts/smoke.sh`.
-
-Rythme : suis la section « Rythme » de `CLAUDE.md`. Une vérification à la fin du lot, peu de tests, le reste noté dans `docs/a-auditer.md`.
+- Pars de l'intention et du plan de branchement de ta mission.
+- Tu écris ton jet d'un trait, sans rien lancer (`.claude/essaim.md`). C'est la session qui prend les captures, toujours par-dessus une vraie scène du jeu, sur fond clair et sur fond sombre, et te les donne à lire pour les tours de correction.
