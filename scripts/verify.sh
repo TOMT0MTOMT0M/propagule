@@ -10,7 +10,10 @@ UNVERIFIED=""
 step() {
   local start=$SECONDS name="$1"
   echo "== $name"; shift
-  "$@" || { echo "VERIFY: FAIL ($*)"; exit 1; }
+  local code=0; "$@" || code=$?
+  # 75 : refusé (Tom joue, mémoire, disque). Rien n'a été jugé : ce n'est pas un échec du commit.
+  [ "$code" != 75 ] || { echo "VERIFY: REFUSED ($*)"; exit 75; }
+  [ "$code" = 0 ] || { echo "VERIFY: FAIL ($*)"; exit 1; }
   echo "   ($name : $((SECONDS - start)) s)"
 }
 
@@ -23,16 +26,16 @@ if [ -n "${PROPAGULE_GODOT:-T:/tools/godot/4.8/Godot_v4.8-stable_win64_console.e
   # VERIFY_HEADLESS=1 (verify-commit.sh) : le jeu sans affichage suit la fumée dans cette file,
   # pendant les tests Rust, au lieu d'attendre leur fin.
   in_game() {
-    CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-8}" bash scripts/smoke.sh || return 1
+    CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-8}" bash scripts/smoke.sh || return $?
     [ "${VERIFY_HEADLESS:-0}" = 1 ] || return 0
     # De front : aucun calcul sans type sur un fil (docs/technique/gdscript-et-fils.md).
-    local threads="$SMOKE.fils" pid code
+    local threads="$SMOKE.fils" pid code c
     bash scripts/verif-fils.sh >"$threads" 2>&1 &
     pid=$!
     bash scripts/headless-check.sh; code=$?
     # Après, pas à côté : un moteur sans affichage de plus coûte de la mémoire promise.
     [ "$code" != 0 ] || { bash scripts/bancs-monde.sh; code=$?; }
-    wait "$pid" || code=1
+    wait "$pid" || { c=$?; [ "$c" = 75 ] && [ "$code" != 0 ] || code=$c; } # 75 : refusé, pas un échec
     cat "$threads"; rm -f "$threads"
     return "$code"
   }

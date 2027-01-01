@@ -53,7 +53,7 @@ elif [ "$play" = oui ]; then echo "RUST: NON (Tom joue : ni compilation, ni test
 elif [ "$_cap" = 0 ]; then echo "RUST: NON (mode doux : une fenêtre est ouverte ou attend)"
 elif [ "$cargo" -ge "$_cap" ]; then echo "RUST: NON ($cargo passages déjà en cours)"
 elif [ "$ram" -lt "$RAM_MIN" ]; then echo "RUST: NON (moins de $RAM_MIN Go de mémoire libre)"
-elif ! promise_room "$PROMISE_RUST"; then echo "RUST: NON ($_why)"
+elif ! promise_allow "$main/out/studio" "$PROMISE_RUST" "" "$(date +%s)"; then echo "RUST: NON ($_why)"
 elif [ -n "$room" ] && [ "$room" -lt "$DISK_MIN" ]; then echo "RUST: NON (moins de $DISK_MIN Go libres sur le disque de out/ : bash scripts/menage.sh --faire, puis le producteur)"
 else echo "RUST: OUI"; fi
 if [ "$play" = oui ]; then echo "IMAGE: NON (Tom joue)"
@@ -62,7 +62,7 @@ elif [ -z "$video" ]; then echo "IMAGE: NON (mémoire vidéo illisible)"
 elif [ "$video" -lt "$VIDEO_MIN" ]; then echo "IMAGE: NON (moins de $VIDEO_MIN Mo de mémoire vidéo libre)"
 elif [ "$windows" -ge "$most" ] || { [ "$full" = 1 ] && [ "$windows" -gt 0 ]; }; then echo "IMAGE: ATTENTE ($windows fenêtre(s) ouverte(s) sur $most : le jeton fait patienter)"
 elif [ -n "$soft" ] && [ "$cargo" -gt 0 ]; then echo "IMAGE: ATTENTE (mode doux : un passage Rust tourne)"
-elif ! promise_room "$PROMISE_WINDOW"; then echo "IMAGE: NON ($_why)"
+elif ! promise_allow "$main/out/studio" "$PROMISE_WINDOW"; then echo "IMAGE: NON ($_why)"
 else echo "IMAGE: OUI"; fi
 # Copies de travail par direction : « monde 14, son 11 ».
 copies="$(git -C "$main" worktree list --porcelain 2>/dev/null | sed -n 's#^worktree .*/out/essaim/dir-\([a-z]*\)/.*#\1#p' | sort | uniq -c | sort -rn | awk '{printf "%s%s %s", (NR>1?", ":""), $2, $1}')"
