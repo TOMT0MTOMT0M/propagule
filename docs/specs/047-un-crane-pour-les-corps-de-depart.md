@@ -28,37 +28,38 @@ Lu dans le code par `dir-jeu` (`39973f32`), et vu sur une image de l'éditeur po
    | Échasses | gazelle, sur un vrai cou | la longueur des pattes |
    | Chapelet | varan : crâne bas et large | le nombre de pattes |
 
-4. **Le régime choisi dans La Trame change la famille de tête** (spec 045, règle 17), et l'éditeur la montre avant le clic.
+4. **Le régime choisi dans La Trame donne la famille de tête** (spec 045, règle 17), et l'éditeur la montre avant le clic. Dans cette famille, le joueur choisit son type ; changer de régime le ramène à l'hérité, avec une phrase qui le dit.
 
 **B. Ce que l'éditeur ne casse plus**
 
-5. **Le visage ne dépend plus des yeux.** Il se tire d'un nombre que nul choix de La Trame ne touche, sauf le régime. Glisser un œil ne change ni profil, ni mâchoire, ni famille.
+5. **Le type de tête est écrit dans la recette**, avec « hérité » pour valeur nulle ; les nuances se tirent d'un nombre que nul choix de La Trame ne touche. Glisser un œil, changer de taille ou de corpulence ne change ni profil, ni mâchoire, ni famille. **Un petit a la tête de sa mère.** Format de recette suivant, ADR au début du lot.
 6. **La Trame garde toutes les pièces** qu'elle ne règle pas, à leur place.
 7. **Une clé inconnue envoyée au pont est une erreur dite**, jamais un silence.
 8. **La taille d'une famille n'est écrite qu'une fois**, en Rust, et lue par le pont. Aujourd'hui `HEIR_SIZES` est écrit trois fois, plus `SKIN_SIZE`.
+9. **L'œil qu'on paie se voit.** Sur un crâne, le réglage de taille est un écart à l'œil normal de cette masse, de 80 à 130 % [P] ; le maillage et les sens lisent le même nombre. La première paire n'a plus de réglage de place : elle est dans l'orbite. Une seconde paire se pose toujours.
 
 **C. Ce qui ne doit pas bouger**
 
-9. **La cellule décide toujours de la famille de corps**, par les mêmes seuils.
-10. **Les capacités restent à 10 % près** : masse, course, saut, nage, vol, faim. La hauteur et la portée des yeux changeront, puisqu'ils descendent des tiges : avant et après écrits dans la page, et le plus faible des quatre corps n'y perd pas plus de 20 % de sa vue [P].
-11. **Une recette déjà enregistrée garde ses os** (spec 045, règle 21). Aucune migration.
+10. **La cellule décide toujours de la famille de corps**, par les mêmes seuils.
+11. **Les capacités restent à 10 % près** : masse, course, saut, nage, vol, faim. La hauteur et la portée des yeux changeront, puisqu'ils descendent des tiges : avant et après écrits dans la page, et le plus faible des quatre corps n'y perd pas plus de 20 % de sa vue [P].
+12. **Aucune migration** : les vies d'avant la sortie ne comptent pas (Tom). Un corps déjà gardé qui a les proportions d'une tête peut changer de visage ; c'est l'exception connue à la règle 21 de la spec 045.
 
 ## Hors périmètre
 
-Oreilles, crêtes et reliefs (étape 3). Organes hérités, `more_eyes`, robe violette, voiles, queue, pattes du chapelet (étape 4). Bête du film. Interface (`dir-jeu`, étape 6). Équilibrage.
+Les yeux payés sans effet dans le monde ouvert, où aucune règle ne lit la vue : à `dir-jeu`. Oreilles, crêtes et reliefs (étape 3). Organes hérités, `more_eyes`, robe violette, voiles, queue, pattes du chapelet (étape 4). Bête du film. Interface (`dir-jeu`, étape 6). Équilibrage.
 
 ## Qui et où
 
-`procgen-dev` : `creature_mesh` (`families.rs`, `trame.rs`, `heads.rs`), `creature_core` si la règle 6 l'exige. `godot-dev` : `godot_bridge/src/trame.rs`, les lecteurs de `HEIR_SIZES`. Un seul arbre de travail, l'Éventail d'abord et montré avant les trois autres.
+`procgen-dev` : `creature_mesh` (`families.rs`, `trame.rs`, `heads.rs`), `creature_core` (format de recette). `godot-dev` : `godot_bridge/src/trame.rs`, les lecteurs de `HEIR_SIZES`. Un seul arbre de travail, l'Éventail d'abord et montré avant les trois autres.
 
 ## Preuves de fin
 
-- Règles 1, 2, 4 à 9 et 11 : essais Rust. Celui de la règle 5 passe tous les choix de La Trame et compare le profil ; celui de la règle 6 ouvre et garde un corps qui porte une pièce inconnue.
-- Règle 10 : tableau avant et après des quatre corps.
+- Règles 1, 2 et 4 à 10 : essais Rust. Celui de la règle 5 passe tous les choix de La Trame, les seize combinaisons de taille et de corpulence et une portée, et compare le profil ; celui de la règle 6 ouvre et garde un corps qui porte une pièce inconnue.
+- Règle 11 : tableau avant et après des quatre corps.
 - `headless-check.sh --start=` éditeur, `world-check.sh`, `verif-fils.sh`.
 - Images : les quatre corps avant et après, trois-quarts, face et profil, dans l'éditeur et dans le monde ouvert ; puis le `juge`, sans étiquette : quel animal est-ce ?
 - **Branché** : `heir` est déjà appelé à la sortie de la cellule ; une vie neuve suffit à le voir.
 
 ## Choix provisoires
 
-Les quatre types de la règle 3, la perte des yeux sur tiges et du mât, les 20 % de la règle 10.
+Les quatre types de la règle 3, la perte des yeux sur tiges et du mât, les 80 à 130 % de la règle 9, les 20 % de la règle 11, la place de la première paire d'yeux retirée.
