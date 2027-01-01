@@ -1,10 +1,12 @@
 extends RefCounted
-## L'herbe couchée sous une carcasse et autour de celui qui la mange : sans elle, les brins cachent
-## la morte et la plaie. Le moyen est celui des pas : la carte des traces (`landscape/trail.gd`,
-## `body`). Elle relève l'herbe d'elle-même et oublie ce qui sort de sa fenêtre : on la recouche
-## donc tant que le corps est là (`docs/systemes/mordre-et-manger.md`).
+## L'herbe couchée sous une carcasse, autour de celui qui la mange, et entre deux corps face à
+## face : sans elle, les brins cachent la morte, la plaie et la proie. Le moyen est celui des pas :
+## la carte des traces (`landscape/trail.gd`, `body`). Elle relève l'herbe d'elle-même et oublie ce
+## qui sort de sa fenêtre : on la recouche donc tant que le corps est là
+## (`docs/systemes/mordre-et-manger.md`).
 
 const Creature := preload("res://locomotion/creature.gd")
+const BiteView := preload("res://world/open_bite_view.gd")
 
 ## Secondes entre deux passages, loin du joueur ; plus près que `CLOSE` (m), à chaque image : on
 ## verrait les brins se redresser puis retomber.
@@ -29,6 +31,9 @@ var _ages := {}
 var _left := 0.0
 var _due := false
 var _bent := 0.0
+var _met := 0.0
+## Les corps face à face, mesurés une fois : numéro d'objet -> `BiteView.Shape`.
+var _shapes := {}
 
 
 func _init(land: Node) -> void:
@@ -59,14 +64,7 @@ func under(id: int, dead: Creature, near: Vector2, delta: float) -> void:
 	var girth: float = laid["girth"]
 	var front: float = laid["front"]
 	var back: float = laid["back"]
-	front = maxf(front - girth, 0.0)
-	back = maxf(back - girth, 0.0)
-	var wide := girth * GIRTHS + BLADE
-	var count := clampi(ceili((front + back) / (wide * PACE)) + 1, 1, MOST)
-	var weight := smoothstep(0.0, FALLS, age + delta)
-	for i in count:
-		var along := lerpf(-back, front, (i + 0.5) / count)
-		_lay(at + dead.motor.forward() * along, dead.motor.heading, wide, weight)
+	_along(dead, front, back, girth, smoothstep(0.0, FALLS, age + delta))
 
 
 ## Ce corps n'est plus là.
@@ -84,6 +82,46 @@ func around(eater: Creature, eats: bool, delta: float) -> void:
 	var able := eater.motor
 	_lay(able.position, able.heading, hip * STANDS, _bent)
 	_lay(Vector2(mouth.x, mouth.z), able.heading, hip * EATS + BLADE, _bent)
+
+
+## Deux corps face à face piétinent : sous chacun, et de l'un à l'autre. `other` : la bête que la
+## caméra montre, nulle sans elle ; couchée, `under` s'occupe déjà d'elle.
+func between(player: Creature, other: Creature, delta: float) -> void:
+	if other == null or _trail == null:
+		_met = 0.0
+		_shapes.clear()
+		return
+	_met = move_toward(_met, 1.0, delta / FALLS)
+	var mine := _shape_of(player)
+	var its := _shape_of(other)
+	_along(player, mine.front, mine.back, mine.girth, _met)
+	if other.lying_frame().is_empty():
+		_along(other, its.front, its.back, its.girth, _met)
+	var wide := minf(mine.girth, its.girth) * GIRTHS + BLADE
+	var from := player.motor.position
+	_line(from, other.motor.position, player.motor.heading, wide, _met)
+
+
+func _shape_of(body: Creature) -> BiteView.Shape:
+	var id := body.get_instance_id()
+	if not _shapes.has(id):
+		_shapes[id] = BiteView.shape_of(body)
+	return _shapes[id]
+
+
+## Sous un corps, de sa croupe à son museau.
+func _along(body: Creature, front: float, back: float, girth: float, weight: float) -> void:
+	var able := body.motor
+	var way := able.forward()
+	var from := able.position - way * maxf(back - girth, 0.0)
+	var to := able.position + way * maxf(front - girth, 0.0)
+	_line(from, to, able.heading, girth * GIRTHS + BLADE, weight)
+
+
+func _line(from: Vector2, to: Vector2, heading: float, wide: float, weight: float) -> void:
+	var count := clampi(ceili(from.distance_to(to) / (wide * PACE)) + 1, 1, MOST)
+	for i in count:
+		_lay(from.lerp(to, (i + 0.5) / count), heading, wide, weight)
 
 
 ## `trail.gd` compte le cap depuis -Z, un corps depuis +Z.

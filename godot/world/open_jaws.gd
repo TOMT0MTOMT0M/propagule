@@ -60,6 +60,9 @@ const TALL := 0.5
 ## le menton.
 const BESIDE := 0.15
 const DEEP := 1.25
+## Arrêtée sur une cible, la tête s'en retire d'abord tout droit, pendant cette part de `HOME`, puis
+## reprend sa pose : rendue d'un coup, elle se relevait en passant par-dessus la bête.
+const WITHDRAWS := 0.7
 ## Écart des mâchoires au bout du museau (hanches), et ouverture au plus, en parts de celle du
 ## repas : une petite gueule sur un grand corps s'ouvre plus en mordant qu'en mangeant.
 const WIDE := 0.22
@@ -81,6 +84,9 @@ var _thrown := Vector3.ZERO
 var _share := 1.0
 var _stops := false
 var _neck := 0.0
+## La base du cou, ou de la tête sans lui, et la bouche du corps au repos, devant son milieu (m).
+var _root := 0.0
+var _front := 0.0
 ## Sans cou, des organes en couronne autour de la bouche. Une bouche qui vise les rabat en arrière
 ## (`rig.gd`, `_flared`), et ils y restent une seconde : bon au repas, mais ici ils disparaissent
 ## dans le poitrail. Cette tête-là ne gagne rien à viser ; l'élan du corps la porte seul.
@@ -102,6 +108,10 @@ func open(hero: Creature) -> void:
 		for i in hero.plan.neck:
 			_neck += hero.plan.bones[i].length()
 	_crowned = hero.is_crowned()
+	var plan := hero.plan
+	var first: int = plan.head if plan.neck.is_empty() else plan.neck[0]
+	_root = plan.bones[first].head.z - plan.center.z
+	_front = hero.rig.mouth_rest.z - plan.center.z
 	var mouth := hero._skin.mouth_shape()
 	var slit := maxf(mouth.z * sqrt(1.0 + mouth.w * mouth.w), 0.001)
 	var turn := 2.0 * asin(minf(WIDE * hero.plan.hip_height * 0.5 / slit, 1.0))
@@ -191,7 +201,11 @@ func follow(delta: float) -> void:
 	else:
 		held = drawn
 	if not _crowned:
-		rig.mouth_target = _outward(folded.lerp(thrown, out)) + Vector3(gone.x, 0.0, gone.y)
+		var goal := folded.lerp(thrown, out)
+		if _stops and _time > back:
+			goal = goal.lerp(_rest, smoothstep(0.0, WITHDRAWS, (_time - back) / HOME))
+			home = 1.0 - smoothstep(WITHDRAWS * 0.5, 1.0, (_time - back) / HOME)
+		rig.mouth_target = _outward(goal) + Vector3(gone.x, 0.0, gone.y)
 		rig.mouth_weight = held * home
 	var search := SEARCH * clampf((minf(_time, back) - OUT) / (MISSED - OUT), 0.0, 1.0)
 	var lunge := LUNGE_WHOLE if _crowned else LUNGE
@@ -231,16 +245,24 @@ func _aim(toward: Vector3) -> void:
 		_rise = maxf(clampf(to.y, -TALL * hip, TALL * hip), _floor())
 		_thrown = Basis(Vector3.UP, _yaw) * Vector3(0.0, 0.0, REACH * hip) + Vector3.UP * _rise
 		return
-	# Tout contre le museau, le cap d'un point ne veut plus rien dire.
-	_yaw = clampf(atan2(to.x, maxf(to.z, 0.0)), -ASIDE, ASIDE) * smoothstep(0.0, 0.5, far)
-	# Sans la tête pour l'aider, c'est le corps seul qui fait le chemin.
-	_share = clampf(to.z / ((LUNGE_WHOLE if _crowned else REACH) * hip), 0.0, 1.0)
-	var deep := lerpf(DEEP, TALL, smoothstep(0.7, 1.0, far))
-	_rise = maxf(clampf(to.y, -deep * hip, TALL * hip), _floor())
 	# En arrière, pas plus que ne se replie le cou : sinon la tête entre dans le poitrail.
 	var ahead := maxf(to.z, -FOLD * _neck)
-	var side := tan(ASIDE) * maxf(ahead, 0.0) + BESIDE * hip
-	_thrown = Vector3(clampf(to.x, -side, side), _rise, ahead)
+	# L'écart se compte de la base du cou, droit devant le corps, pas de la bouche : au repos la tête
+	# regarde de côté, et sans cou elle emmène alors la bouche loin de l'axe.
+	var arm := maxf(_rest.z + ahead - _root, 0.0)
+	var side := tan(ASIDE) * arm + BESIDE * hip
+	var across := clampf(_rest.x + to.x, -side, side)
+	# Tout contre le museau, le cap d'un point ne veut plus rien dire.
+	_yaw = clampf(atan2(across, maxf(arm, 0.1 * hip)), -ASIDE, ASIDE) * smoothstep(0.0, 0.5, far)
+	# Sans la tête pour l'aider, c'est le corps seul qui fait le chemin. Une tête qui regardait de
+	# côté avance déjà en revenant droit : le corps ne s'élance que du reste.
+	if _crowned:
+		_share = clampf(to.z / (LUNGE_WHOLE * hip), 0.0, 1.0)
+	else:
+		_share = clampf((_rest.z + to.z - maxf(_rest.z, _front)) / (REACH * hip), 0.0, 1.0)
+	var deep := lerpf(DEEP, TALL, smoothstep(0.7, 1.0, far))
+	_rise = maxf(clampf(to.y, -deep * hip, TALL * hip), _floor())
+	_thrown = Vector3(across - _rest.x, _rise, ahead)
 
 
 ## Le sol reste sous la bouche : le plus bas où elle descend, compté de sa place au repos.

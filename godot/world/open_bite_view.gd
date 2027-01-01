@@ -1,9 +1,9 @@
 extends RefCounted
 ## Ce que la caméra du monde ouvert fait pour que l'on voie sa propre gueule (spec 054, morceau C) :
-## au repas, elle glisse vers un trois quarts avant, bas et proche ; devant une proie, elle se
-## décale d'une épaule. Posé sur la vue ordinaire (`open_camera.gd`), qui n'en sait rien : hors de
-## ces deux moments, l'image est la même qu'avant. Aucune règle
-## (`docs/systemes/mordre-et-manger.md`).
+## au repas, elle glisse vers un trois quarts avant, bas et proche ; devant une proie, ou la morte
+## qu'on peut manger, elle montre les deux corps par-dessus le dos du joueur. Posé sur la vue
+## ordinaire (`open_camera.gd`), qui n'en sait rien : hors de ces moments, l'image est la même
+## qu'avant. Aucune règle (`docs/systemes/mordre-et-manger.md`).
 ##
 ## Le joueur garde la main : tourner la caméra pendant un repas la lui rend, du côté que l'image
 ## montre, jusqu'au prochain repas ; devant une proie, elle tourne comme d'habitude.
@@ -50,16 +50,26 @@ const GRASPED := 0.04
 const FORGOTTEN := 0.05
 const GIVEN := 0.6
 
-## Devant une proie : décalage de côté et vers le haut (hanches du joueur), moindre devant une bête
-## plus haute que lui ; secondes pour venir, pour revenir, et pour croire qu'elle est partie.
-const SIDE := 1.3
-const UP := 0.7
-const TALLER := 0.6
+## Devant une proie, ou la morte qu'on peut manger : l'œil un peu de côté (radians), et d'assez
+## haut pour qu'elle dépasse devant la tête du joueur (pente vers le sol, radians : de, à). La main
+## penche la vue en plus, comme d'habitude.
+const SIDE := 0.2
+const OVER := Vector2(0.45, 0.85)
+const LEAST_OVER := 0.05
+const MOST_OVER := 1.3
+## Les deux corps entiers tiennent dans cette part de la demi-image (largeur, hauteur). L'œil ne
+## recule pas de plus que tant de fois le bras ordinaire.
+const ROOM := Vector2(0.6, 0.68)
+const FARTHEST := 1.6
+## Une bête immense ne compte que pour tant de longueurs du joueur ; une queue, que pour la longueur
+## du tronc et de la tête.
+const BIGGEST := 2.0
+## Le cadre suit les deux corps, par seconde ; secondes pour venir, pour revenir, et pour croire la
+## bête partie.
+const KEEPS := 4.0
 const SHOWS := 0.6
 const LEAVES := 0.9
 const GONE := 0.9
-## Le décalage ne dépasse pas cette part du recul : tout près du corps, l'image partirait de côté.
-const ARM := 0.42
 
 ## Garde autour d'un corps, le joueur comme la morte (hanches du joueur, puis mètres) : l'œil n'y
 ## entre jamais.
@@ -68,10 +78,24 @@ const CLEAR := Vector2(0.25, 0.08)
 const SIGHT := 0.15
 
 
-## Un corps à ne pas traverser, vu de dessus : ses deux bouts, sa demi-largeur et son dessus.
+## Un corps mesuré sur ses os, au repos, depuis son milieu (m) : devant et derrière, tronc et tête ;
+## jusqu'au bout de tout ce qu'il porte ; demi-largeur, et dessus.
+class Shape:
+	var front := 0.0
+	var back := 0.0
+	var nose := 0.0
+	var tail := 0.0
+	var girth := 0.05
+	var top := 0.0
+
+
+## Un corps à sa place : les deux bouts à ne pas traverser, ceux à montrer, sa demi-largeur, son sol
+## (la hauteur des quatre bouts) et son dessus.
 class Bulk:
 	var rear := Vector3.ZERO
 	var front := Vector3.ZERO
+	var tail := Vector3.ZERO
+	var nose := Vector3.ZERO
 	var girth := 0.1
 	var top := 0.0
 
@@ -99,22 +123,27 @@ var _giving := 0.0
 ## L'image d'avant.
 var _shown := Transform3D.IDENTITY
 
-## La proie : vue à cette image, secondes depuis, où en est le décalage, son côté, et sa place
-## libre.
+## La proie : vue à cette image, secondes depuis, et où en est la vue qui la montre (0 à 1). La
+## main a pris la vue d'un repas : elle la garde devant cette morte-là.
 var _spotted := false
 var _since := INF
 var _out := 0.0
+var _own := false
+var _beast: Bulk
+## Son cadre : le côté de l'œil, le milieu des deux corps compté du joueur, le recul, la pente ; et
+## ce que troncs et talus en changent.
 var _side := 0.0
-var _room := 1.0
-var _share := 0.0
-var _beast := Vector3.ZERO
-var _high := 1.0
+var _middle := Vector3.ZERO
+var _arm := 1.0
+var _over := 0.5
+var _hug := 0.0
+var _climb := 0.0
 
-## Le joueur au repos, mesuré une fois : devant et derrière son milieu, demi-largeur, dessus (m).
+## Le joueur et la bête, mesurés une fois chacun.
 var _whose: Creature
-var _long := Vector2.ZERO
-var _wide := 0.1
-var _top := 0.0
+var _mine: Shape
+var _other: Creature
+var _its: Shape
 
 
 # --- Ce que le jeu dit ---
@@ -123,18 +152,9 @@ var _top := 0.0
 ## La tête descend à cette place d'une morte. Une fois par descente.
 func eat_at(place: Vector3, dead: Creature) -> void:
 	_place = place
-	var laid := dead.lying_frame()
-	_tall = laid.get("tall", 0.0)
-	_dead = Bulk.new()
-	var at := Vector3(dead.motor.position.x, dead.motor.floor_height, dead.motor.position.y)
-	var ahead := dead.motor.forward()
-	var way := Vector3(ahead.x, 0.0, ahead.y)
-	var front: float = laid.get("front", 0.0)
-	var rear: float = laid.get("back", 0.0)
-	_dead.girth = laid.get("girth", 0.1)
-	_dead.front = at + way * maxf(front - _dead.girth, 0.0)
-	_dead.rear = at - way * maxf(rear - _dead.girth, 0.0)
-	_dead.top = at.y + _tall
+	var laid := _lying(dead)
+	_tall = laid.top
+	_dead = _bulk(dead, laid, dead.motor.floor_height)
 
 
 ## À chaque image d'un repas, les pauses entre deux bouchées comprises.
@@ -149,12 +169,18 @@ func end_meal() -> void:
 	_turned = 0.0
 
 
-## À chaque image où cette bête est devant la gueule.
+## À chaque image où cette bête est devant la gueule : à mordre, qui tombe, ou à manger.
 func watch_beast(beast: Creature) -> void:
 	_spotted = true
 	var able := beast.motor
-	_beast = Vector3(able.position.x, able.height, able.position.y)
-	_high = beast.plan.hip_height
+	if beast.lying_frame().is_empty():
+		_own = false
+		if _other != beast or _its == null:
+			_other = beast
+			_its = shape_of(beast)
+		_beast = _bulk(beast, _its, maxf(able.height, able.floor_height))
+	else:
+		_beast = _bulk(beast, _lying(beast), able.floor_height)
 
 
 ## La main a tourné la vue de tant (radians).
@@ -164,6 +190,7 @@ func turned(by: float) -> void:
 	_turned += by
 	if _turned > GRASPED:
 		_hand = true
+		_own = true
 		_takes = _in > 0.05
 
 
@@ -174,8 +201,11 @@ func reset() -> void:
 	_giving = 0.0
 	_takes = false
 	_since = INF
+	_own = false
+	_side = 0.0
 	_place = Vector3.INF
 	_whose = null
+	_other = null
 
 
 # --- À chaque image ---
@@ -198,11 +228,12 @@ func follow(eye: RefCounted, player: Creature, delta: float) -> void:
 		return
 	var camera: Camera3D = eye._land.walker.camera
 	var view := camera.global_transform
-	if _out > 0.0:
-		view.origin += _shoulder(eye, player, view, delta)
+	if _out > 0.0 and not _takes:
+		view = _shoulder(eye, player, view, delta)
 	if _takes:
 		_takes = false
 		_in = 0.0
+		_out = 0.0
 		_giving = 1.0
 		_gift = _flat(eye).inverse() * (_shown.origin - view.origin)
 	if _in > 0.0:
@@ -216,6 +247,8 @@ func follow(eye: RefCounted, player: Creature, delta: float) -> void:
 		view.origin = _outside(view.origin, mine, hip)
 		if _dead != null and (_in > 0.0 or _giving > 0.0):
 			view.origin = _outside(view.origin, _dead, hip)
+		elif _beast != null and _out > 0.0:
+			view.origin = _outside(view.origin, _beast, hip)
 	view.origin = eye._above_ground(view.origin, 0.0)
 	camera.global_transform = view
 	_shown = view
@@ -239,6 +272,7 @@ func _count(eye: RefCounted, player: Creature, delta: float) -> void:
 	_giving = maxf(_giving - delta / (GIVEN * slow), 0.0)
 	if _kept and not _hand and open and _place.is_finite():
 		if _in <= 0.0:
+			_own = false
 			_choose(eye, player)
 		_in = minf(_in + delta / (COME * slow), 1.0)
 		var aim := _aim_at(player)
@@ -250,9 +284,12 @@ func _count(eye: RefCounted, player: Creature, delta: float) -> void:
 	_kept = false
 	_since = 0.0 if _spotted else _since + delta
 	_spotted = false
-	if _out <= 0.0 and _since <= 0.0:
+	if _since >= GONE:
+		_own = false
+	if _out <= 0.0:
 		_side = 0.0
-	var shows := _since < GONE and _in <= 0.0 and not _takes and open
+	# Pendant le repas elle reste prête dessous : il la prend là, et la rend là.
+	var shows := _since < GONE and not _own and not _takes and open
 	var step := delta / (SHOWS * slow) if shows else -delta / (LEAVES * slow)
 	_out = clampf(_out + step, 0.0, 1.0)
 
@@ -353,80 +390,154 @@ func _at_table(
 # --- Devant une proie ---
 
 
-## De côté et plus haut, sans tourner : le cap du joueur, sa visée et la vitesse de sa caméra
-## restent les siens. Rien si on le voit de face : la proie n'est pas derrière lui.
+## Les deux corps entiers, par-dessus le dos du joueur, le regard entre eux. Le cap des commandes
+## reste `eye.yaw` : seule l'image penche et se décale.
 func _shoulder(
 	eye: RefCounted, player: Creature, view: Transform3D, delta: float
-) -> Vector3:
+) -> Transform3D:
+	var body: Vector3 = eye._stance(player)
+	var yaw: float = eye.yaw
+	var fresh := _side == 0.0
+	if fresh:
+		_hug = 0.0
+		_climb = 0.0
+	# Perdue de vue, le cadre garde sa forme et suit le joueur seul.
+	if fresh or _since <= 0.0:
+		_frame_both(eye, player, body, fresh, delta)
+	var nod: float = eye.PITCH_REST - eye.pitch
+	var rise := clampf(_over + nod, LEAST_OVER, MOST_OVER)
+	var course := yaw + _side * SIDE
+	var out := Vector3(sin(course) * cos(rise), sin(rise), cos(course) * cos(rise))
+	var anchor: Vector3 = eye._anchor
+	var focus := anchor + _middle
+	var spot := focus + out * _arm
+	# Troncs et talus, comme la vue ordinaire : plus près, puis un peu plus haut.
+	var sight := focus + Vector3.UP * SIGHT
+	var open: float = eye._open_part(sight, spot)
+	var pull := 1.0 - maxf(open, 0.5)
+	_hug = lerpf(_hug, pull, _ease(10.0 if pull > _hug else 1.8, delta))
+	spot = spot.lerp(sight, _hug)
+	var lift: float = eye._rise_over(sight, spot)
+	_climb = lerpf(_climb, minf(lift, _arm), _ease(10.0 if lift > _climb else 2.0, delta))
+	spot.y += _climb
+	# Le regard vers un chasseur passe devant.
+	var peek: float = eye._peek_in
+	var part := smoothstep(0.0, 1.0, _out) * (1.0 - smoothstep(0.0, 1.0, peek))
+	if part <= 0.0:
+		return view
+	var way := (-view.basis.z).slerp((focus - spot).normalized(), part)
+	return Transform3D(Basis.looking_at(way), view.origin.lerp(spot, part))
+
+
+## Le milieu, la pente et le recul qui montrent les deux corps, des pattes au dos.
+func _frame_both(
+	eye: RefCounted, player: Creature, body: Vector3, fresh: bool, delta: float
+) -> void:
 	var hip: float = player.plan.hip_height
-	var able := player.motor
-	var head: Vector3 = player.rig.mouth_at
-	var body := Vector3(able.position.x, head.y, able.position.y)
-	var right := view.basis.x
-	var ahead := -Vector3(view.basis.z.x, 0.0, view.basis.z.z).normalized()
-	var to := _beast - body
-	to.y = 0.0
-	var behind := smoothstep(0.2, 0.7, ahead.dot(to.normalized())) if to.length() > 0.01 else 0.0
-	_share = behind if _side == 0.0 else lerpf(_share, behind, _ease(4.0, delta))
-	var size := lerpf(1.0, TALLER, smoothstep(0.8, 1.6, _high / maxf(hip, 0.01)))
-	var arm := view.origin.distance_to(body)
-	var aside := right * minf(SIDE * hip * size, ARM * arm)
-	var up := Vector3.UP * minf(UP * hip * size, ARM * arm)
-	if _side == 0.0:
+	var yaw: float = eye.yaw
+	var mine := _bulk_of(player)
+	var far := Vector3(sin(yaw), 0.0, cos(yaw)) * -1.0
+	var between := (_beast.front + _beast.rear) * 0.5 - mine.front
+	if fresh:
 		# Du côté où est la bête : elle s'écarte d'autant plus de lui à l'image.
-		_side = 1.0 if right.dot(to) >= 0.0 else -1.0
-		_room = 1.0
-		if not _is_open(eye, head, view.origin + aside * _side + up):
-			if _is_open(eye, head, view.origin - aside * _side + up):
-				_side = -_side
-			else:
-				_room = 0.0
-	var free := _is_open(eye, head, view.origin + aside * _side + up)
-	_room = move_toward(_room, 1.0 if free else 0.0, delta * (3.0 if free else 6.0))
-	var part := smoothstep(0.0, 1.0, _out) * smoothstep(0.0, 1.0, _room) * _share
-	return (aside * _side + up) * part
-
-
-## Ni tronc ni talus entre la tête et cette place.
-func _is_open(eye: RefCounted, head: Vector3, spot: Vector3) -> bool:
-	var open: float = eye._open_part(head, spot)
-	var over: float = eye._rise_over(head + Vector3.UP * SIGHT, spot)
-	return open >= 1.0 and over < SIGHT * 2.0
+		_side = 1.0 if Vector3(cos(yaw), 0.0, -sin(yaw)).dot(between) >= 0.0 else -1.0
+	# La ligne qui passe sur sa tête tombe au milieu de la bête.
+	var drop := mine.top - (_beast.front.y + _beast.top) * 0.5
+	var over := clampf(atan2(drop, maxf(between.dot(far), 0.3 * hip)), OVER.x, OVER.y)
+	var long := mine.nose.distance_to(mine.tail) * BIGGEST
+	var points := PackedVector3Array()
+	for bulk: Bulk in [mine, _beast]:
+		var tall := minf(bulk.top - bulk.front.y, long)
+		for end: Vector3 in [bulk.nose, bulk.tail]:
+			var near := mine.front + (end - mine.front).limit_length(long)
+			points.append(near)
+			points.append(near + Vector3.UP * tall)
+	var box := AABB(points[0], Vector3.ZERO)
+	for point in points:
+		box = box.expand(point)
+	var middle := box.get_center()
+	var course := yaw + _side * SIDE
+	var out := Vector3(sin(course) * cos(over), sin(over), cos(course) * cos(over))
+	var look := Basis.looking_at(-out).inverse()
+	var fov: float = eye._fov
+	var screen: Vector2 = eye._land.walker.camera.get_viewport().get_visible_rect().size
+	var half := tan(deg_to_rad(fov) * 0.5)
+	var wide := half * maxf(screen.x / maxf(screen.y, 1.0), 1.0) * ROOM.x
+	var high := half * ROOM.y
+	var arm := NEAREST
+	for point in points:
+		var at := look * (point - middle)
+		arm = maxf(arm, at.z + absf(at.y) / high)
+		arm = maxf(arm, at.z + (absf(at.x) + mine.girth) / wide)
+	var reach: float = eye.reach
+	arm = minf(arm, maxf(reach * FARTHEST, NEAREST))
+	var follow := 1.0 if fresh else _ease(KEEPS, delta)
+	_middle = _middle.lerp(middle - body, follow)
+	_over = lerpf(_over, over, follow)
+	_arm = lerpf(_arm, arm, follow)
 
 
 # --- Les corps ---
 
 
-## Tronc et tête, sur les os.
-func _measure(player: Creature) -> void:
-	_whose = player
-	_long = Vector2.ZERO
-	_wide = 0.05
-	_top = player.plan.hip_height
-	var middle: float = player.plan.center.z
-	for i: int in Array(player.plan.trunk) + [player.plan.head]:
-		var bone := player.plan.bones[i]
+## Tronc et tête, sur les os, et jusqu'où va le reste.
+static func shape_of(body: Creature) -> Shape:
+	var plan := body.plan
+	var shape := Shape.new()
+	var middle: float = plan.center.z
+	shape.top = plan.hip_height
+	for i: int in Array(plan.trunk) + [plan.head]:
+		var bone := plan.bones[i]
 		var thick := maxf(bone.radius_head, bone.radius_tail)
-		_long.x = maxf(_long.x, maxf(bone.head.z, bone.tail.z) + thick - middle)
-		_long.y = maxf(_long.y, middle - minf(bone.head.z, bone.tail.z) + thick)
-		_wide = maxf(_wide, thick)
-		_top = maxf(_top, maxf(bone.head.y, bone.tail.y) + thick)
+		shape.front = maxf(shape.front, maxf(bone.head.z, bone.tail.z) + thick - middle)
+		shape.back = maxf(shape.back, middle - minf(bone.head.z, bone.tail.z) + thick)
+		shape.girth = maxf(shape.girth, thick)
+		shape.top = maxf(shape.top, maxf(bone.head.y, bone.tail.y) + thick)
+	shape.nose = shape.front
+	shape.tail = shape.back
+	for bone in plan.bones:
+		shape.nose = maxf(shape.nose, maxf(bone.head.z, bone.tail.z) - middle)
+		shape.tail = maxf(shape.tail, middle - minf(bone.head.z, bone.tail.z))
+	var whole := shape.front + shape.back
+	shape.nose = minf(shape.nose, shape.front + whole)
+	shape.tail = minf(shape.tail, shape.back + whole)
+	return shape
 
 
-## Le joueur, là où il est.
-func _bulk_of(player: Creature) -> Bulk:
-	if _whose != player:
-		_measure(player)
-	var able := player.motor
+## Une morte, comme elle est couchée ou tombe.
+func _lying(dead: Creature) -> Shape:
+	var laid := dead.lying_frame()
+	var shape := Shape.new()
+	shape.front = laid.get("front", 0.0)
+	shape.back = laid.get("back", 0.0)
+	shape.girth = laid.get("girth", 0.1)
+	shape.top = laid.get("tall", 0.0)
+	shape.nose = shape.front
+	shape.tail = shape.back
+	return shape
+
+
+## Ce corps, là où il est ; `high` : d'où compter son dessus.
+func _bulk(body: Creature, shape: Shape, high: float) -> Bulk:
+	var able := body.motor
 	var at := Vector3(able.position.x, able.floor_height, able.position.y)
 	var ahead := able.forward()
 	var way := Vector3(ahead.x, 0.0, ahead.y)
 	var bulk := Bulk.new()
-	bulk.girth = _wide
-	bulk.front = at + way * maxf(_long.x - _wide, 0.0)
-	bulk.rear = at - way * maxf(_long.y - _wide, 0.0)
-	bulk.top = maxf(able.height, able.floor_height) + _top
+	bulk.girth = shape.girth
+	bulk.front = at + way * maxf(shape.front - shape.girth, 0.0)
+	bulk.rear = at - way * maxf(shape.back - shape.girth, 0.0)
+	bulk.nose = at + way * shape.nose
+	bulk.tail = at - way * shape.tail
+	bulk.top = high + shape.top
 	return bulk
+
+
+func _bulk_of(player: Creature) -> Bulk:
+	if _whose != player or _mine == null:
+		_whose = player
+		_mine = shape_of(player)
+	return _bulk(player, _mine, maxf(player.motor.height, player.motor.floor_height))
 
 
 ## Mètres à plat entre ce point et ce corps ; négatif dedans.

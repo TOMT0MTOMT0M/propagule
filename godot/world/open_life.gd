@@ -1094,7 +1094,9 @@ func _fit() -> void:
 func _show() -> void:
 	_hud.visible = not now["over"]
 	_invite.halt = _halt_words()
-	var told := now.merged({"target": offered()}, true)
+	# En plein repas, l'invite couvrirait la plaie ; elle revient avec la touche relâchée.
+	var eats := _flesh != null and _flesh.is_eating()
+	var told := now.merged({"target": 0 if eats else offered()}, true)
 	_hud.show_state(told, player.motor.breath, player.motor.lungs)
 	player.shiver = clampf((0.65 - now["heat"]) / 0.5, 0.0, 1.0)
 	player.parched = clampf((0.6 - now["thirst"]) / 0.5, 0.0, 1.0)

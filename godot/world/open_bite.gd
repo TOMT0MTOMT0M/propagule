@@ -56,9 +56,12 @@ var _shut := false
 var _landed := 0
 ## La pastille « Mordre » est à nous.
 var _ours := false
-## La bête que les dents visent, et celle que la caméra dégage ; -1 : aucune.
+## La bête que les dents visent, celle que la caméra montre, et celle qu'une morsure vient de tuer,
+## tant qu'elle tombe ; -1 : aucune. `_faced` : le corps montré à cette image.
 var _prey := -1
 var _seen := -1
+var _felled := -1
+var _faced: Creature
 ## Le coup de caméra : secondes depuis l'appui (`INF` : aucun), l'issue (-1 : pas encore), secondes
 ## depuis elle, et où il en était.
 var _kick := INF
@@ -100,6 +103,17 @@ func forget() -> void:
 	_kick = INF
 	_prey = -1
 	_seen = -1
+	_felled = -1
+	_faced = null
+
+
+## Le corps que la caméra montre, à cette image seulement ; nul sans lui.
+func faced() -> Creature:
+	if not is_instance_valid(_faced):
+		_faced = null
+	var body := _faced
+	_faced = null
+	return body
 
 
 ## Après la poussée du joueur, avant la bouche. Il garde ses pas.
@@ -171,26 +185,59 @@ func _can_teach() -> bool:
 	var herds: Node3D = _life._world._herds
 	if _landed >= LEARNT or herds._sim == null or not _may_bite():
 		return false
-	return herds.nearest_ahead(STILL_AHEAD if _ours else AHEAD) >= 0
+	return _may_reach(herds, herds.nearest_ahead(STILL_AHEAD if _ours else AHEAD))
 
 
 func _may_bite() -> bool:
 	return _life._sim.has_method("may_bite") and _life._sim.call("may_bite")
 
 
-## Une bête devant la gueule : la caméra se décale pour montrer la tête et elle
-## (`open_bite_view.gd`). Entre deux morsures la règle dit non un instant : il suffit alors que la
-## bête soit encore là.
+## La règle dit si cette bête pourrait venir chercher le joueur là où il est : sinon il la manquera,
+## et rien ne l'y invite. Un pont plus ancien n'en dit rien : oui. Faux sans bête.
+func _may_reach(herds: Node3D, id: int) -> bool:
+	if id < 0:
+		return false
+	if not herds._sim.has_method("can_reach"):
+		return true
+	var beast: RefCounted = herds._beasts.get(id)
+	return beast != null and herds._sim.call("can_reach", beast.told["species"])
+
+
+## Une bête devant la gueule : la caméra montre les deux corps (`open_bite_view.gd`), et celle qui
+## vient de mourir jusqu'à ce qu'elle gise ; `open_flesh.gd` prend la suite.
 func _show_prey() -> void:
 	var herds: Node3D = _life._world._herds
+	_faced = null
+	if herds._sim != null:
+		_faced = _falling(herds)
+		if _faced == null:
+			_faced = _ahead(herds)
+	if _faced != null:
+		_life._world._camera.bite_view.watch_beast(_faced)
+
+
+## Entre deux morsures la règle dit non un instant : il suffit alors que la bête soit encore là.
+func _ahead(herds: Node3D) -> Creature:
 	var kept := _seen >= 0
-	if herds._sim == null or not (kept or _may_bite()):
-		_seen = -1
-		return
+	if not (kept or _may_bite()):
+		return null
 	_seen = herds.nearest_ahead(STILL_AHEAD if kept else AHEAD)
-	var body := _body_of(herds, _seen)
-	if body != null:
-		_life._world._camera.bite_view.watch_beast(body)
+	if not _may_reach(herds, _seen):
+		_seen = -1
+	return _body_of(herds, _seen)
+
+
+func _falling(herds: Node3D) -> Creature:
+	if _felled < 0:
+		return null
+	var body: Creature = herds.lying_body(_felled)
+	if body == null:
+		# Morte pour la règle, pas encore couchée à l'écran.
+		body = _body_of(herds, _felled)
+	if body == null or body.is_settled():
+		_felled = -1
+		return null
+	return body
 
 
 func _body_of(herds: Node3D, id: int) -> Creature:
@@ -231,6 +278,8 @@ func _on_bitten(outcome: int, species: int, id: int) -> void:
 	jaws.close()
 	if outcome in [WOUNDED, KILLED, STRUGGLED]:
 		_landed += 1
+	if outcome == KILLED:
+		_felled = id
 	if not _biting:
 		return
 	_settle(outcome)

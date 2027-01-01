@@ -44,6 +44,9 @@ var _dead_kg := 0.0
 var _count := -1
 var _rows: Array = []
 var _shown := {}
+## La morte que la caméra montre à cette image, et si un repas est en cours, touche tenue.
+var _faced: Creature
+var _eats := false
 
 
 func _init(life: Node3D) -> void:
@@ -67,6 +70,11 @@ func is_on() -> bool:
 	return _on
 
 
+## Touche tenue, la gueule y est ou y retourne : l'invite « Manger » n'a plus rien à dire.
+func is_eating() -> bool:
+	return _eats
+
+
 ## La règle propose la chair : la bouche ne cherche pas une plante à côté.
 func is_offered() -> bool:
 	return _life.now.get("target", 0) == Table.EAT and _life.now.get("meal", -1) == FLESH
@@ -83,6 +91,12 @@ func is_ready() -> bool:
 func drive(acting: bool, push: Vector2) -> void:
 	var player: Creature = _life.player
 	var dead := _look()
+	_eats = false
+	_faced = null
+	if dead != null and _is_calm(push) and _life.offered() == Table.EAT:
+		# La vue de la morsure reste, le repas la prendra de là.
+		_faced = dead
+		_life._world._camera.bite_view.watch_beast(dead)
 	if _on and not player.is_feeding():
 		_on = false
 		if _meal.is_pulling():
@@ -117,11 +131,13 @@ func drive(acting: bool, push: Vector2) -> void:
 		_walk(_closer(dead))
 	# Entre deux bouchées la gueule est libre un instant : la vue reste.
 	if _on or (dead != null and not _barren):
+		_eats = true
 		_life._world._camera.bite_view.keep_meal()
 
 
 ## Lâche tout dans l'image. Sans repas de chair, rien : la gorgée ou la plante en cours continue.
 func drop() -> void:
+	_eats = false
 	if not _on:
 		return
 	_on = false
@@ -378,6 +394,16 @@ func _lay_grass(delta: float) -> void:
 		else:
 			_grass.under(id, dead, player.motor.position, delta)
 	_grass.around(player, _on, delta)
+	_grass.between(player, _shown_beast(), delta)
+
+
+## Le corps que la caméra d'épaule montre : la morte à manger, sinon la bête à mordre.
+func _shown_beast() -> Creature:
+	var prey: Creature = _life._bite.faced() if _life._bite != null else null
+	if is_instance_valid(_faced):
+		prey = _faced
+	_faced = null
+	return prey
 
 
 func _forget_gone() -> void:
