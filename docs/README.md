@@ -183,6 +183,7 @@ Comment marche le son, comment l'essayer et le brancher. Tout est calculé par l
 | [biomecanique.md](references/biomecanique.md) | Faits et formules du corps | référence |
 | [anatomie-mammiferes.md](references/anatomie-mammiferes.md) | Os, chair, tronc, têtes et pieds des mammifères, en règles codables | référence ; estimations marquées |
 | [anatomie-aquatique.md](references/anatomie-aquatique.md) | Corps, nageoires et peaux des animaux d'eau | référence ; estimations marquées, photos à regarder |
+| [ailes-et-masses.md](references/ailes-et-masses.md) | Quelle aile pour quel poids : envergure, surface et forme pour dix plans d'aile, plafonds de masse, battement | référence ; mesuré, calculé et estimé marqués à part |
 | [oreilles.md](references/oreilles.md) | Oreilles : taille, attache et forme pour chacun des 20 types de tête, effet du climat, mouvement | référence ; mesuré, calculé et relevé sur photo marqués à part |
 | [pieces-de-surface.md](references/pieces-de-surface.md) | Cornes, oreilles, poils, peaux, pieds : types et fabrication | référence ; estimations marquées, photos à regarder |
 | [locomotion.md](references/locomotion.md) | Locomotion procédurale et architecture retenue | référence, preuve faite |
