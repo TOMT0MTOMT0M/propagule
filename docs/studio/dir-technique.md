@@ -1,5 +1,7 @@
 # Tableau de `dir-technique`
 
+**Copie locale du dépôt** : `out/studio/depot/propagule.bundle` (autre disque, toutes les branches), refaite après chaque ronde réussie par `bash scripts/copie-depot.sh`. Dernière : 01/01 à 6 h 05, relue.
+
 ## Campagne d'optimisation (depuis le 31/12/2026, 18 h 25)
 
 Reprise sur ordre de Tom, **pour l'optimisation seulement** ; arrêt complet quand c'est fini. Consigne : `out/essaim/producteur/perf-2812/DIRECTIONS.md`. Chiffres et file de mesure : [perf.md](perf.md).

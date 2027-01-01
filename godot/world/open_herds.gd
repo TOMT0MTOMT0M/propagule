@@ -675,6 +675,9 @@ func _graze(beast: Beast, hungry: bool) -> void:
 			beast.tuft = Vector3.INF
 			body.stop_feeding()
 		return
+	if body.rig.is_unhired():
+		# Chercher sa touffe avant sa première image prendrait jusqu'à 67 ms (spec 051) : à l'image d'après.
+		return
 	# Le corps fait seul les petits pas de la prise : aucun ordre de marche pendant ce temps.
 	body.wish = Vector2.ZERO
 	if beast.is_off():
