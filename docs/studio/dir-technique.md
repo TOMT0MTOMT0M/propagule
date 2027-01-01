@@ -20,6 +20,16 @@ Reprise sur ordre de Tom, **pour l'optimisation seulement** ; arrêt complet qua
 - **Rangé : temps de processeur sans voisin, plaine et prairie à midi.** Les chiffres marqués provisoires dans [perf.md](perf.md) le restent. Pour reprendre : `out/essaim/dir-technique/range/calme.sh`, environ 25 minutes de machine seule.
 - **Passent au lot n° 2 (l'herbe, mené par `dir-monde`)** : la mesure de l'herbe en marche, puis herbe et ombre ensemble.
 
+## Gel de la machine, 01/01/2027, 7 h 29 à 7 h 32 (décision 323)
+
+- **Vrai arrêt du PC, pas une coupure du réseau** : sous `out/essaim`, 133 s puis 107 s sans une seule écriture entre 7 h 28 min 58 et 7 h 32 min 58, avec un fichier isolé à 7 h 31 min 11. Trois programmes sans besoin du réseau ont débordé leur délai. Ni écran ni souris observés.
+- **Ce qui tournait** : deux fenêtres (`monde 029 z-check-prairie`, `dir-jeu strate vie`), deux passages cargo (`l4a-mesh` de `dir-creatures`, `dir-jeu nuit n1 essais`, 594 s), un moteur sans fenêtre (`dir-monde troupeaux-bois r-bodies`).
+- **Mémoire libre** : 6 Go à 7 h 25 au départ du second cargo, 15 à 16 Go à 7 h 28, 9 Go à 7 h 32 min 56. La mémoire de chaque programme pendant le gel n'a pas été relevée.
+- **Mémoire promise par Windows** : pic de 68,1 Go depuis le démarrage du 26/12. Il n'a pu être atteint qu'avec le fichier d'échange agrandi : celui de `T:`, disque mécanique, à 23 Go depuis six jours, 26 Go à 6 h 30, 38 Go à 7 h 30.
+- **Rien d'autre** : aucune erreur de la carte graphique ni des disques. La carte réseau se réinitialise à 7 h 32 min 31 et 7 h 33 min 05, à la fin du gel. Les rapports du noyau listés à 7 h 34 sont anciens, le dernier est du 23/12.
+- **Cause la plus probable, non prouvée** : la mémoire promise à sa limite. Une seule fenêtre de jeu s'en fait promettre 7 à 9 Go.
+- **Qui promet quoi, 7 h 45** : sessions Claude 5,0 Go, leurs outils 0,8, Godot 2,1, cargo 0, le reste des programmes 5,4, le noyau environ 5. **Il manque environ 30 Go que je ne rattache à aucun programme** : à comparer après un redémarrage, décidé par Tom.
+
 ## État au 27/12/2026, 10 h : journée close
 
 Fait foi avant tout ce qui suit. Note de reprise complète : `out/essaim/dir-technique/REPRISE.md`.
