@@ -384,7 +384,10 @@ func _tell(when: String) -> void:
 
 
 func _new_life(recipe: PackedByteArray) -> void:
-	for end: String in ["", ".bak"]:
+	# Le monde qu'on quitte s'écrit en partant : il passerait par-dessus la vie neuve.
+	if current_scene != null and current_scene.get("is_open") == true:
+		current_scene.is_open = false
+	for end: String in ["", ".bak", ".bak2"]:
 		if FileAccess.file_exists(RECORD + end):
 			DirAccess.remove_absolute(RECORD + end)
 	var body := Marshalls.raw_to_base64(recipe)

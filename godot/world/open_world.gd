@@ -699,7 +699,7 @@ func _process(delta: float) -> void:
 	if _light.country != null:
 		_light.country.follow(Vector2(place_mm()) / 1000.0, step)
 	_light.apply(_life.hour())
-	_camera.follow(step, player, _life.is_resting(), false, _pilot != null, _time, 0.0)
+	_camera.follow(step, player, _life.is_denned(), false, _pilot != null, _time, 0.0)
 	_look_under(step)
 	_blow(player.motor.forward() * player.motor.speed, delta)
 	if land.woods != null:
