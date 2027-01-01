@@ -1,5 +1,7 @@
 # Tableau de `dir-technique`
 
+> **Fermé le 1/01/2027 (décision 349).** Ce tableau garde l'état du 1er janvier et ne s'écrit plus : le chantier en cours est dans [chantier.md](chantier.md), les lots rangés dans [reste-a-faire.md](reste-a-faire.md).
+
 **Copie locale du dépôt** : `out/studio/depot/propagule.bundle` (autre disque, toutes les branches), refaite après chaque ronde réussie par `bash scripts/copie-depot.sh`. Dernière : 01/01 à 17 h 02, 87 têtes.
 
 **Version jouable de Tom** : `565132aa`, ronde du 01/01 à 16 h 54 (vérification et parcours réussis, 965 essais Rust, 21 images regardées, aucune erreur au journal, pont `07f2d76bb09d`). Elle ajoute la nuit loin du gîte (spec 050) et la première bête posée sans à-coup. Vu dans le parcours : le message de la nuit et l'invite « Te coucher ici ». **Pas joué** : se coucher, puis l'aube. Les sons de la carcasse y sont, mais rien ne les appelle encore. Avant elle : `fe82f8e2`, 11 h 55.

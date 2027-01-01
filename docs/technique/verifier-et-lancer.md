@@ -169,7 +169,7 @@ Fenêtre 1920×1080, pas de temps fixe, `--demo` ajouté. Défauts : graine 7, 1
 
 ## Reconstruire le pont du jeu
 
-Dans le studio, **seule `dir-technique`** le fait (voir la [charte](../studio/README.md)). Les demandes passent par [pont.md](../studio/pont.md).
+Dans le studio, **seule la session d'essai** le fait (voir la [charte](../studio/README.md)). **Depuis la décision 349**, la voie ordinaire est `bash scripts/pose-jouable.sh [commit]` après chaque entrée : pont si du Rust a changé, lecture par Godot, ouverture du monde, gel, sans attendre un `VERIFY: PASS`. La suite ci-dessous reste celle de la ronde de nuit.
 
 **La DLL du jeu vient toujours de `out/verif/tree/target/release/`, après un `VERIFY: PASS`. Jamais de l'arbre en cours.**
 
