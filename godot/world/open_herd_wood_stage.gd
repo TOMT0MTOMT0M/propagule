@@ -763,19 +763,23 @@ func _forge(orders: Array[Dictionary]) -> void:
 			var back := _hero.motor.position - at
 			if back.length() > 15.0:
 				heading = atan2(back.x, back.y)
-		orders.append(
-			{
-				"id": id,
-				"group": 1,
-				"species": _species,
-				"seed": k + 1,
-				"at": _herds._to_world(at),
-				"heading": heading,
-				"pace": 0.7,
-				"posture": FLEE,
-				"strikes": false,
-				"wary": false
-			}
+		(
+			orders
+			. append(
+				{
+					"id": id,
+					"group": 1,
+					"species": _species,
+					"seed": k + 1,
+					"at": _herds._to_world(at),
+					"heading": heading,
+					# Comparées à la règle entière, elles s'arrêtent aussi, chacune à son tour.
+					"pace": 0.0 if _comparing and (k + _turns / 180) % 4 == 0 else 0.7,
+					"posture": FLEE,
+					"strikes": false,
+					"wary": false
+				}
+			)
 		)
 
 
@@ -794,7 +798,9 @@ func _compare() -> void:
 		var free := _trunks._is_free(body, FRAME)
 		_trunks._for_beast = false
 		var own := walk.solids
+		# Par ce que `_is_free` a trié, comme en jeu ; puis par tout, relu sur-le-champ.
 		var mine := _would_meet(walk, body, held, FRAME)
+		_trunks._beside_of = null
 		walk.solids = _trunks._solids.near(at, maxf(walk.snout, -walk.rump) + walk.girth + 5.0)
 		var all := _would_meet(walk, body, held, FRAME)
 		walk.solids = own

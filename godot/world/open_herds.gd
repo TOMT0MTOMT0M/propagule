@@ -568,8 +568,9 @@ func _place(body: Creature, at: Vector2, heading: float) -> void:
 
 
 ## Rien n'apparaît sous les yeux du joueur, ni là où le sol ne porte pas encore.
-func _may_appear(body: Creature, at: Vector2) -> bool:
-	if not _bears(at) or not _bodies.is_free(_hero, body, at):
+## `frame` : ses mesures, si on les a déjà.
+func _may_appear(body: Creature, at: Vector2, frame: OpenBodies.Frame = null) -> bool:
+	if not _bears(at) or not _bodies.is_free(_hero, body, at, frame):
 		return false
 	if at_once > 0.0:
 		return true
@@ -585,12 +586,16 @@ func _may_appear(body: Creature, at: Vector2) -> bool:
 ## si elle ne peut pas se montrer maintenant.
 func _place_to_appear(beast: Beast, at: Vector2, heading: float) -> Vector2:
 	var body := beast.body
-	if Time.get_ticks_msec() < beast.barred or not _may_appear(body, at):
+	if Time.get_ticks_msec() < beast.barred:
+		return Vector2.INF
+	if beast.frame == null:
+		beast.frame = OpenBodies.measure(body)
+	if not _may_appear(body, at, beast.frame):
 		return Vector2.INF
 	if trunks == null:
 		return at
 	var spot := trunks.clear_place(body, at, heading)
-	if spot == at or (spot.is_finite() and _may_appear(body, spot)):
+	if spot == at or (spot.is_finite() and _may_appear(body, spot, beast.frame)):
 		return spot
 	beast.barred = Time.get_ticks_msec() + CROWDED
 	return Vector2.INF
@@ -670,7 +675,6 @@ func _is_rested(away: float) -> bool:
 func _settle(beast: Beast, order: Dictionary, at: Vector2) -> void:
 	var from := Time.get_ticks_usec()
 	beast.placed = true
-	beast.frame = OpenBodies.measure(beast.body)
 	_place(beast.body, at, order["heading"])
 	steps.watch(order["id"], beast.body)
 	if stir != null:

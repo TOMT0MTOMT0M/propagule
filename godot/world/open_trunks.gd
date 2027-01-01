@@ -107,6 +107,19 @@ var _bearer := WoodBearer.new()
 ## `guide` mène une bête : les surfaces à fouler ne sont que pour le joueur.
 var _for_beast := false
 var _rounds := {}
+## Ce que `_is_free` a trouvé à portée du pas, et le corps dont c'est le pas : la règle ne relit pas
+## toute la liste (`_sort_for_beast`, `_look_around`). `null` hors de `lead`.
+var _beside: Array[Obstacles.Solid] = []
+var _beside_of: Walk
+## Repris d'un pas de bête à l'autre, au lieu d'en créer à chaque image : ce qui l'arrête, et la
+## table `held` du pas d'avant.
+var _stops: Array[Stop] = []
+var _spare_stops: Array[Stop] = []
+var _spare_held := {}
+## La dernière place mesurée par `_worst` dans ce glissement (`_slide`), et sa réponse.
+var _sliding := false
+var _worst_at := Vector2.INF
+var _worst_deep := -INF
 ## Ce que le dernier `look` a changé : la table d'avant, celle d'après, et la distance de `_seen_at`
 ## au plus proche des bois arrivés ou partis.
 var _was := -1
@@ -158,11 +171,12 @@ func lead(body: Creature, delta: float, rushing := false, prey := Vector2.INF) -
 		_go_round(body, delta, prey)
 	elif _rounds.has(body):
 		_rounds.erase(body)
-	var free := _is_free(body, delta)
+	var skips := _is_free(body, delta)
 	spent += Time.get_ticks_usec() - began
-	if not free:
+	if not skips:
 		# Les petits pas du repas et d'une poussée (`Creature._feed_walk`) repartent de cette place.
 		motor.position = guide(body, delta, true).start
+	_beside_of = null
 	_for_beast = false
 
 
@@ -342,10 +356,14 @@ func _is_free(body: Creature, delta: float) -> bool:
 	var step := absf(motor.speed * delta)
 	# La portée de `_sort_for_beast`, à un cheveu près.
 	var near := maxf(walk.snout, -walk.rump) + walk.girth + step + 0.05 + TOUCH
+	_beside.clear()
 	for solid in walk.solids:
 		var room := solid.reach + near
 		if at.distance_squared_to(solid.at) <= room * room:
-			return false
+			_beside.append(solid)
+	_beside_of = walk
+	if not _beside.is_empty():
+		return false
 	var limit: float = land.ground.NEAR_SIZE * 0.5 - 30.0 - step - TOUCH
 	if absf(at.x) > limit or absf(at.y) > limit:
 		return false
@@ -364,6 +382,9 @@ func _is_free(body: Creature, delta: float) -> bool:
 func _look_around(walk: Walk, body: Creature, at: Vector2) -> void:
 	if not _for_beast:
 		super(walk, body, at)
+		return
+	if _beside_of == walk:
+		# `_is_free` vient de le faire, à cette place.
 		return
 	var span := maxf(walk.snout, -walk.rump) + walk.girth
 	if walk.revision == _was and _solids.revision == _now:
@@ -521,8 +542,10 @@ func _sort(
 func _sort_for_beast(
 	walk: Walk, motor: Creature.Motor, at: Vector2, ahead: Vector2, step: float
 ) -> Array[Stop]:
-	var stops: Array[Stop] = []
-	var held := {}
+	_spare_stops.append_array(_stops)
+	_stops.clear()
+	var held := _spare_held
+	held.clear()
 	var feet := motor.height
 	var leap := 0.0
 	if motor.air == Creature.Motor.Air.FLIGHT and not motor.flying:
@@ -531,7 +554,8 @@ func _sort_for_beast(
 	# `chest` du joueur laisse entrer une demi-largeur du poitrail dans un bois plus bas que la tête.
 	var breast := minf(walk.chest + walk.girth * 0.5, walk.snout)
 	var near := maxf(walk.snout, -walk.rump) + walk.girth + step + 0.05
-	for solid in walk.solids:
+	var solids: Array[Obstacles.Solid] = _beside if _beside_of == walk else walk.solids
+	for solid in solids:
 		var room := solid.reach + near
 		if at.distance_squared_to(solid.at) > room * room:
 			continue
@@ -545,13 +569,14 @@ func _sort_for_beast(
 			if _deepest(walk, solid, at, ahead, walk.snout, walk.rump).z > 0.0:
 				held[solid.id] = Rule.Case.STEPPED
 			continue
-		var stop := Stop.new()
+		var stop: Stop = Stop.new() if _spare_stops.is_empty() else _spare_stops.pop_back()
 		stop.solid = solid
 		stop.front = walk.snout if top - feet > walk.brow * 0.8 else breast
 		stop.back = walk.rump
-		stops.append(stop)
+		_stops.append(stop)
+	_spare_held = walk.held
 	walk.held = held
-	return stops
+	return _stops
 
 
 ## Trois disques laissent un long corps prendre un fût entre deux d'entre eux : une bête se mesure
@@ -559,6 +584,9 @@ func _sort_for_beast(
 func _worst(walk: Walk, stops: Array[Stop], at: Vector2, ahead: Vector2) -> float:
 	if not _for_beast:
 		return super(walk, stops, at, ahead)
+	if _sliding and at == _worst_at:
+		# Encore la place d'avant, mêmes bois et même cap : `_normal` et `_by` n'ont pas changé.
+		return _worst_deep
 	var worst := -INF
 	var sway := walk.girth * SWAY
 	for stop in stops:
@@ -567,6 +595,8 @@ func _worst(walk: Walk, stops: Array[Stop], at: Vector2, ahead: Vector2) -> floa
 			worst = one.z + sway
 			_normal = Vector2(one.x, one.y)
 			_by = stop.solid
+	_worst_at = at
+	_worst_deep = worst
 	return worst
 
 
@@ -620,10 +650,21 @@ static func _dip(walk: Walk, solid: Obstacles.Solid, spot: Vector2, spare: float
 func _slide(
 	walk: Walk, stops: Array[Stop], at: Vector2, aim: Vector2, ahead: Vector2, delta: float
 ) -> Vector2:
+	if not _for_beast:
+		return super(walk, stops, at, aim, ahead, delta)
+	_sliding = true
+	_worst_at = Vector2.INF
 	var spot := super(walk, stops, at, aim, ahead, delta)
 	# Sans contact, aucun pas n'a été repoussé : rien ne la serre.
-	if not _for_beast or walk.by == null or _worst(walk, stops, spot, ahead) < WEDGED:
-		return spot
+	var wedged := walk.by != null and _worst(walk, stops, spot, ahead) >= WEDGED
+	_sliding = false
+	return _unwedge(walk, stops, at, spot, ahead, delta) if wedged else spot
+
+
+## Vers la place libre la plus proche de `at`, sinon `spot`, où son pas l'a laissée.
+func _unwedge(
+	walk: Walk, stops: Array[Stop], at: Vector2, spot: Vector2, ahead: Vector2, delta: float
+) -> Vector2:
 	var deep := _worst(walk, stops, at, ahead)
 	if deep < WEDGED:
 		return at
