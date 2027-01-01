@@ -851,10 +851,16 @@ impl Herd {
         let held = errand.holder.is_some();
         let mut coming = Vec::new();
         for (rank, mind) in self.minds.iter().enumerate() {
+            // Un joueur est venu près de sa place pendant qu'elle y allait : elle en prend une autre.
+            let beset = |seat| (errand.beside(add(errand.spot, seat, 1.0), None, ASIDE)).is_some();
+            let walks = mind.posture != Posture::Feed;
+            let moves = walks && errand.plates[rank].seat.is_some_and(beset);
             let plate = &mut errand.plates[rank];
-            if held || !mind.is_up() || plate.is_done() {
+            let waits = held || !mind.is_up() || plate.is_done();
+            if waits || moves {
                 plate.seat = None;
-            } else if plate.seat.is_none() {
+            }
+            if !waits && plate.seat.is_none() {
                 let from = sub(mind.at, errand.spot);
                 coming.push(((length(from) * 1_000.0) as i32, rank, from));
             }
