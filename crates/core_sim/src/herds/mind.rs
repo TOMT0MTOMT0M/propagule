@@ -1788,7 +1788,9 @@ impl<T: Terrain> Turn<'_, '_, T> {
         }
         if m.lost {
             let speed = 1.5 * self.build.stroll();
-            let way = if m.firm || !self.eyes.deep(m.at) {
+            // Sous l'eau elle aussi, la place du groupe ne mène à aucune terre : elle garde son cap.
+            let adrift = !m.firm && self.eyes.deep(m.at) && !self.eyes.deep(home);
+            let way = if !adrift {
                 m.swim.since = 0.0;
                 toward(m.course)
             } else {

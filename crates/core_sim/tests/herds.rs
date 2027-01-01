@@ -1127,6 +1127,22 @@ fn a_beast_far_from_any_shore_swims_home() {
     }
 }
 
+/// Un groupe dont la place même est sous l'eau, comme un creux au sec sous le niveau d'un lac voisin : nager
+/// vers elle n'en sortirait pas. Chacune garde son cap et gagne la rive.
+#[test]
+fn a_herd_laid_under_water_leaves_it() {
+    // Trois mètres d'eau sur douze mètres, puis une rive douce tout autour, au sec à vingt mètres.
+    let hollow = |x: f32, z: f32| (0.4 * (x.hypot(z) - 20.0)).clamp(-3.0, 2.0);
+    let mut s = herd_at(&[[0.0, 0.0], [4.0, 0.0], [0.0, 4.0]], BUILD, hollow);
+    let ashore = (1..=120).find(|_| {
+        s.play(1.0, None, STILL);
+        let mut all = s.bodies.values().map(|b| b.at);
+        all.all(|at| s.land.depth_mm(at.x.into(), at.y.into()) < 0)
+    });
+    println!("posées sous l'eau : toutes à terre en {ashore:?} s");
+    assert!(s.bodies.len() == 3 && ashore.is_some());
+}
+
 /// Une voisine qui ne bouge pas tient la place d'une autre : celle-ci s'arrête à côté.
 #[test]
 fn a_neighbour_on_her_place_does_not_make_her_spin() {
