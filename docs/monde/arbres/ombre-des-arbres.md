@@ -23,9 +23,14 @@ Banc de `dir-technique`, forêt `44544,21000`, « ultra », soleil à 14°, 31/1
 | Et le plan au sommet seul (`edge`), deux passages | 14,9 | 72,3 (−7,9) | 73,3 et 74,5 |
 | **Les cinq (`full`), version livrée**, deux passages | **13,4** | **70,1 (−10,1)** | 71,5 et 71,9 |
 
-**Midi (28°) : à mesurer.** Seule une première version, écartée, y a été mesurée : passe d'ombre 11,9 → 8,6 ms, image 67,8 → 64,1 ms.
+**Version commitée** (`ccbae507`), même banc, même lieu, 01/01/2027, témoin avant, `full`, témoin après :
 
-La mesure porte sur `full` avant sa réunion avec la correction du chargement et avant la marge selon la vitesse (« Passage de la trame »). Depuis, un seul changement dans le texte des matières : la taille d'une cascade vient d'un uniforme et non plus de `VIEWPORT_SIZE`, avec la même valeur (« Une fois par triangle ») ; `tight` et `edge` ne sont plus dans le jeu.
+| Soleil | Passe d'ombre | Image entière | Gain |
+|---|---|---|---|
+| 14° | 22,1 → 13,4 ms | 79,8 et 80,4 → **69,5** | **10,5 ms** |
+| Midi du jeu (environ 28°) | 11,9 → 7,7 ms | 68,1 et 68,0 → **63,8** | **4,2 ms** |
+
+Mesuré en forêt seulement.
 
 ## Où est le coût
 
