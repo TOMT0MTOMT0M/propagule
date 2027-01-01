@@ -4,7 +4,12 @@ extends "res://shore/shore_camera.gd"
 
 const OpenBiteView := preload("res://world/open_bite_view.gd")
 const OpenLakes := preload("res://world/open_lakes.gd")
+const OpenDive := preload("res://world/open_dive.gd")
 
+## Aux yeux, sous l'eau, le regard monte jusque-là (radians) ; revenu derrière le corps, il redescend à la borne
+## de la rive, à cette vitesse (par seconde).
+const LOOK_UP := 1.3
+const LOOK_BACK := 6.0
 ## L'œil qui tourne autour du corps, au gîte : secondes d'avance avec lesquelles il voit une racine
 ## arriver, puis vitesses auxquelles son bras se raccourcit et se rallonge (par seconde).
 const ROUND_AHEAD := 0.2
@@ -16,6 +21,8 @@ const SEEKS := 3
 const DEN_AHEAD := 0.3
 
 var lakes: OpenLakes
+## La vue aux yeux, sous l'eau ; nulle quand la caméra est bâtie seule.
+var dive: OpenDive
 var bite_view := OpenBiteView.new()
 ## Durée de l'image, bras lissé de `_go_round` (négatif : rien à suivre), et s'il a servi.
 var _step := 0.0
@@ -43,11 +50,17 @@ func follow(
 	_went_round = false
 	var asleep := resting and _find_bed(player.motor.speed)
 	_found = asleep
+	bite_view.yields = dive_share() > 0.0
 	bite_view.hand_over(self)
+	if pitch > 0.4 and not _is_at_eyes():
+		pitch = maxf(lerpf(pitch, 0.35, _ease(LOOK_BACK, delta)), 0.35)
 	super(delta, player, asleep, brooding, autopilot, clock, jolt)
 	if not _went_round:
 		_round_arm = -1.0
 	bite_view.follow(self, player, delta)
+	# En dernier : la vue de derrière est prête, morsure et repas compris ; la plongée part d'elle et y revient.
+	if dive != null:
+		dive.follow(delta, player, _land.walker.camera, yaw, pitch)
 
 
 func snap() -> void:
@@ -65,6 +78,34 @@ func look_pad(delta: float) -> void:
 	var was := Vector2(yaw, pitch)
 	super(delta)
 	bite_view.turned(was.distance_to(Vector2(yaw, pitch)))
+
+
+## Part de la vue que tient la plongée, de 0 (derrière le corps) à 1 (aux yeux). Au-dessus de 0, la morsure et le
+## repas ne prennent plus la caméra.
+func dive_share() -> float:
+	return dive._near if dive != null else 0.0
+
+
+func _is_at_eyes() -> bool:
+	return dive != null and dive.at_eyes
+
+
+## Aux yeux, on lève la tête vers la surface. Le regard trop haut qu'on ramène ne saute pas à la borne.
+func _tilt(by: float) -> void:
+	if _is_at_eyes():
+		pitch = clampf(pitch + by, -1.1, LOOK_UP)
+	elif pitch > 0.4:
+		pitch = clampf(pitch + by, -1.1, pitch)
+	else:
+		super(by)
+
+
+## Aux yeux, c'est la main qui regarde : rien ne ramène la vue dans l'axe du corps.
+func _recentre(delta: float, player: Creature, autopilot: bool) -> void:
+	if _is_at_eyes() and not autopilot:
+		_looked += delta
+		return
+	super(delta, player, autopilot)
 
 
 ## S'endormir : les places de l'œil se jugent sur une dizaine d'images, pas en une seule. Jusque-là,

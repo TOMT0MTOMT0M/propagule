@@ -13,6 +13,8 @@ const DEFAULTS := {
 	"contrast": false,
 	"calm_shake": false,
 	"calm_flash": false,
+	# Sous l'eau, la vue se met aux yeux de la créature ; faux : elle reste derrière le corps.
+	"dive_eyes": true,
 	# Sensibilités : multiplicateurs de 0.2 à 3.0.
 	"look_mouse_x": 1.0,
 	"look_mouse_y": 1.0,
