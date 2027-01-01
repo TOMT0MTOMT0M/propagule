@@ -1084,6 +1084,31 @@ fn after_a_charge_the_count_starts_over() {
     assert_eq!(s.charges.len(), 1);
 }
 
+/// Un coup porté dès la première image de la charge, le joueur déjà contre elle, remet aussi ce compte à zéro.
+#[test]
+fn a_blow_without_a_run_starts_the_count_over() {
+    let mut s = Stage::face_off(Territorial, 1, &[[0.0, 0.0]], 4);
+    s.until(5.0, "une menace", |s| s.count(Posture::Threaten) > 0);
+    s.play(15.0);
+    // Assez long pour que ses dents nous touchent sans que les corps se poussent.
+    s.players[0].radius_mm = 900;
+    let first = s.first;
+    let blow = |s: &Stage| s.beasts.iter().any(|b| b.strikes);
+    for _ in 0..(4.0 / DT) as u32 {
+        s.players[0].at = shifted(s.bodies[&first].at, [1.5, 0.0]);
+        s.tick();
+        if s.charged() {
+            break;
+        }
+    }
+    assert!(blow(&s), "elle a couru : l'essai ne prouve rien");
+    s.players[0].radius_mm = 600;
+    s.stand_by(2.0);
+    // Sans remise à zéro, la seconde viendrait avant : huit secondes de repos, cinq de menace, puis l'annonce.
+    s.play(17.0);
+    assert_eq!(s.charges.len(), 1);
+}
+
 /// La charge des vingt secondes revient à la plus proche de celles qui menacent.
 #[test]
 fn the_nearest_of_those_that_threaten_charges() {
@@ -1186,6 +1211,33 @@ fn a_herd_that_could_not_eat_goes_home_after_forty_five_seconds() {
         s.play(30.0);
         assert!(s.fed.is_empty() && s.grams() == 200_000, "{told}");
     }
+}
+
+/// Les quarante-cinq secondes ne coupent pas une charge partie : elle va jusqu'au coup, puis le groupe rentre.
+#[test]
+fn the_forty_five_seconds_do_not_cut_a_charge() {
+    let (mut struck, mut late) = (0, 0);
+    for tenths in (420..=456).step_by(2) {
+        let mut s = Stage::face_off(Territorial, 1, &[[0.0, 0.0]], 1);
+        s.play(tenths as f32 / 10.0);
+        if s.count(Posture::Threaten) == 0 {
+            late += 1;
+            continue;
+        }
+        s.come_near(s.first);
+        let mut runs = false;
+        for _ in 0..(5.0 / DT) as u32 {
+            s.tick();
+            if s.beasts[0].strikes {
+                struck += 1;
+                break;
+            }
+            let charges = s.beasts[0].posture == Posture::Charge;
+            assert!(charges || !runs, "coupée, {tenths} dixièmes");
+            runs = charges;
+        }
+    }
+    assert!(struck > 0 && late > 0, "{struck} coups, {late} trop tard");
 }
 
 /// À moins de six mètres d'une mangeuse, la carcasse est à nous, même à plus de six mètres du corps ; plus

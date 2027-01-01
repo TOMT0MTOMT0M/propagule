@@ -987,8 +987,9 @@ impl Herd {
         if !errand.is_out() {
             return;
         }
-        if self.up().any(|m| m.pressing > 0.0) {
-            // Après une charge, le compte repart de zéro.
+        let charges = self.up().any(|m| m.pressing > 0.0);
+        if charges || self.up().any(|m| m.strikes) {
+            // Après une charge, le compte repart de zéro. Celle qui frappe dès sa première image est déjà finie.
             errand.let_off();
         }
         for mind in self.up() {
@@ -1015,7 +1016,9 @@ impl Herd {
             errand.vain += delta;
         }
         let done = |m: &Mind| errand.plates[(m.id % MOST) as usize].is_done();
-        if self.up().all(done) || errand.unfed > UNFED || errand.vain > STUCK {
+        let ends = self.up().all(done) || errand.unfed > UNFED || errand.vain > STUCK;
+        // Une charge partie va à son terme : il rentre après elle.
+        if ends && !charges {
             errand.turn_back();
         }
     }
