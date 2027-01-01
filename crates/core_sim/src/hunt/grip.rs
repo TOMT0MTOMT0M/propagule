@@ -3,12 +3,12 @@
 //! Une seule horloge, celle de [`Hunt::pull`]. Le joueur, un bot et une bête passent par les mêmes appels.
 //! Toute prise finit une fois, et une seule, dans la file de [`Hunt::take_ends`].
 
-use super::flesh::{Flesh, Layer, Place};
+use super::flesh::{factor_pm, Flesh, Layer, Place};
 use super::{is_sound, micros, offset, offset_mm, Carcass, Hunt, Shape, LONG_REACH, REACH, SPREAD};
 use crate::herds::way::{add, dot, length, toward, V2};
 use crate::herds::{is_player, Herds};
 use crate::Vec2;
-use creature_core::carrion::{flank, FleshTable, Mouth, BEARINGS};
+use creature_core::carrion::{flank, FleshTable, Mouth, MouthShape, BEARINGS};
 use std::sync::Arc;
 
 // ---------------------------------------------------------------- à régler
@@ -96,6 +96,12 @@ pub struct Grip {
     /// `thick` est toujours faux dans la chair ou sur l'os.
     pub layer: Layer,
     pub thick: bool,
+    /// L'empreinte que la gueule pose, déjà bornée par l'os (règle 5) : celle de la bouchée neuve ou de la
+    /// marque qu'elle laissera. Une bouchée posée de biais sur un os peut encore s'élargir en cédant. Dans un creux
+    /// ouvert, la sienne, pas le creux entier. Fixée au départ ; nulle pour un refus.
+    pub wide_mm: u16,
+    pub long_mm: u16,
+    pub mouth: MouthShape,
 }
 
 /// Un seul compteur pour les prises et pour la chair : deux changements n'ont jamais le même numéro.
@@ -171,6 +177,10 @@ pub struct End {
     pub tugs: u8,
     pub layer: Layer,
     pub thick: bool,
+    /// Comme dans [`Grip`].
+    pub wide_mm: u16,
+    pub long_mm: u16,
+    pub mouth: MouthShape,
     pub fate: Fate,
 }
 
@@ -337,15 +347,22 @@ impl Hunt {
     // ------------------------------------------------------------ la prise
 
     /// La place corrigée où faire descendre la gueule, sans rien commencer. Vidée ou contre le sol, elle
-    /// glisse vers la plus proche qui convient.
+    /// glisse vers la plus proche qui convient. Sur de la peau neuve, la tête y cède vers le long de l'os, de
+    /// 40° au plus, pour que sa lanière tienne sur le corps.
+    ///
+    /// Une à deux millisecondes : **une fois par gueule qui descend**, pas à chaque image. Et toujours depuis la
+    /// place que l'on vise, jamais depuis celle qu'elle a rendue : la tête céderait encore.
     pub fn aim(&self, eater: &Eater, on: Which, place: Place) -> Result<Place, Why> {
         let (_, flesh) = self.offered(eater, on)?;
-        flesh.slide(place, &eater.feeder.mouth).ok_or(Why::Place)
+        let mouth = &eater.feeder.mouth;
+        let place = flesh.slide(place, mouth).ok_or(Why::Place)?;
+        Ok(flesh.yielded(place, mouth))
     }
 
     /// La place la plus charnue de son côté, hors du sol, sans tirage : pour une bête sans corps posé, et pour
     /// le joueur dont la gueule renonce à portée. Le côté passe par des sinus en `f32` : deux machines
-    /// pourraient ne pas choisir la même, c'est le serveur qui tranche.
+    /// pourraient ne pas choisir la même, c'est le serveur qui tranche. La tête y cède, et le calcul coûte, comme
+    /// pour [`Hunt::aim`] : pour savoir seulement s'il y a une place, [`Hunt::has_place`].
     pub fn any_place(&self, eater: &Eater, on: Which) -> Result<Place, Why> {
         let (carcass, flesh) = self.offered(eater, on)?;
         let from = offset(carcass.at, eater.shape.at);
@@ -353,8 +370,15 @@ impl Hunt {
         // Couchée sur le flanc gauche, son dos est à sa gauche d'animal debout ; sur le droit, à sa droite.
         let up = if carcass.side > 0 { -left } else { left };
         let most = |v: i64| v.clamp(-100_000, 100_000);
-        let found = flesh.fattest([0, most(up), most(ahead)], &eater.feeder.mouth);
-        found.ok_or(Why::Place)
+        let mouth = &eater.feeder.mouth;
+        let found = flesh.fattest([0, most(up), most(ahead)], mouth);
+        Ok(flesh.yielded(found.ok_or(Why::Place)?, mouth))
+    }
+
+    /// [`Hunt::any_place`] rendrait-il une place ? Sans la chercher : à demander autant que l'on veut.
+    pub fn has_place(&self, eater: &Eater, on: Which) -> bool {
+        self.offered(eater, on)
+            .is_ok_and(|(_, flesh)| flesh.has_skin())
     }
 
     /// Cette chair est-elle pour lui ? Sans regarder d'où il vient.
@@ -381,10 +405,10 @@ impl Hunt {
             .is_ok_and(|(carcass, flesh)| reaches(eater, carcass, flesh, false))
     }
 
-    /// Les dents touchent, à la place qu'a rendue [`Hunt::aim`] ou [`Hunt::any_place`]. Rend le numéro de la
-    /// prise. **Un refus est une prise qui a déjà lâché**, sans marque, sans repos et sans à-coup : il n'entre que
-    /// dans la file de [`Hunt::take_ends`], sous ce numéro. S'il tient déjà, rien ne change : c'est le numéro de
-    /// la prise en cours.
+    /// Les dents touchent, à la place qu'a rendue [`Hunt::aim`] ou [`Hunt::any_place`] : gardée telle quelle, la
+    /// tête ne cède plus. Rend le numéro de la prise. **Un refus est une prise qui a déjà lâché**, sans marque, sans
+    /// repos et sans à-coup : il n'entre que dans la file de [`Hunt::take_ends`], sous ce numéro. S'il tient déjà,
+    /// rien ne change : c'est le numéro de la prise en cours.
     pub fn grip(&mut self, eater: &Eater, on: Which, place: Place) -> u32 {
         let id = eater.shape.id;
         if let Some(held) = self.grips.get(&id) {
@@ -402,16 +426,21 @@ impl Hunt {
             pull_pm: 0,
             layer: Layer::Skin,
             thick: false,
+            wide_mm: 0,
+            long_mm: 0,
+            mouth: eater.feeder.mouth.shape,
         };
         if let Ok((_, flesh)) = self.lying(on) {
             (grip.layer, grip.thick) = flesh.cover(&place);
         }
         match started {
-            Ok((place, tugs, grams)) => {
+            Ok((place, tugs, grams, [wide_mm, long_mm])) => {
                 let held = Held {
                     grip: Grip {
                         place,
                         tugs,
+                        wide_mm,
+                        long_mm,
                         ..grip
                     },
                     since: 0,
@@ -428,7 +457,13 @@ impl Hunt {
         grip.grip_no
     }
 
-    fn start(&self, eater: &Eater, on: Which, place: Place) -> Result<(Place, u8, u64), Why> {
+    /// La place, le nombre d'à-coups, les grammes, puis la largeur et la longueur de l'empreinte.
+    fn start(
+        &self,
+        eater: &Eater,
+        on: Which,
+        place: Place,
+    ) -> Result<(Place, u8, u64, [u16; 2]), Why> {
         let (carcass, flesh) = self.offered(eater, on)?;
         if !self.can_grip(eater.shape.id) {
             return Err(Why::Busy);
@@ -443,11 +478,13 @@ impl Hunt {
             base_g,
             ..
         } = eater.feeder;
-        let factor = flesh.factor_pm(&place, &mouth, mass_g);
+        let print = flesh.print(&place, &mouth).ok_or(Why::Place)?;
+        let factor = factor_pm(print.mm3(), mass_g);
         let grams = (u128::from(base_g) * u128::from(factor) / 1_000).max(1);
         let grams = u64::try_from(grams).unwrap_or(u64::MAX);
         let (layer, thick) = flesh.cover(&place);
-        Ok((place, flesh.tugs(layer, thick, grams), grams))
+        let tugs = flesh.tugs(layer, thick, grams);
+        Ok((place, tugs, grams, [print.wide_mm, print.long_mm]))
     }
 
     /// La prise en cours de ce mangeur.
@@ -607,6 +644,9 @@ impl Hunt {
             tugs: grip.tugs,
             layer: grip.layer,
             thick: grip.thick,
+            wide_mm: grip.wide_mm,
+            long_mm: grip.long_mm,
+            mouth: grip.mouth,
             fate,
         };
         self.told.push(end);

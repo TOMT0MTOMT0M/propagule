@@ -229,7 +229,7 @@ impl Wild {
 ```text
 HerdSim (pont)
   bite() -> bool
-  bites() -> Array[Dictionary]    # on (-1 : rien), species, outcome 0 à 4, gap, mass_g, from (Vector2i)
+  bites() -> Array    # by (4294967295 : le joueur), on (-1 : rien), species, outcome 0 à 4 ; le reste, dont flesh_count() : docs/systemes/pont-de-la-carcasse.md
   set_deadly(on: bool)
   step(...) : la fiche gagne `wounded`, `comes` et, à la posture 7, `side`, `grams` ; `at` et `heading` sont alors ceux de la carcasse
 
