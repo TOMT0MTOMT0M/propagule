@@ -336,11 +336,11 @@ func _stepping() -> bool:
 
 ## Essaie ces choix ; faux s'ils sont trop chers ou refusés.
 func try_choices(wanted: Dictionary) -> bool:
-	var next := _merged(wanted)
-	if next == choices:
+	if _merged(wanted) == choices:
 		return true
-	# Avant le prix : une bouche que cette tête réduit ne se paie pas.
-	var lost := _fit(next)
+	var given := _resolved(wanted)
+	var next: Dictionary = given["choices"]
+	var lost: Array[String] = given["lost"]
 	var asked := _rules.price(next)
 	if not _rules.accepts(asked) and asked > _rules.price(choices):
 		_cloth.refuse(asked)
@@ -388,8 +388,7 @@ func try_choices(wanted: Dictionary) -> bool:
 func prepare(wanted: Dictionary) -> void:
 	if _done:
 		return
-	var next := _merged(wanted)
-	_fit(next)
+	var next := _outcome(wanted)
 	var asked := _rules.price(next)
 	if asked < 0:
 		return
@@ -413,6 +412,21 @@ func _merged(wanted: Dictionary) -> Dictionary:
 			next["head"] = _heads.get(wanted["diet"], 0)
 	next.merge(wanted, true)
 	return Rules.settled(next, _skulled())
+
+
+## Ce que ce geste donnerait vraiment : `choices`, et `lost`, ce qui a cédé. Le clic, sa préparation
+## et le prix écrit sur un bouton passent tous par ici : ils ne peuvent pas se contredire.
+func _resolved(wanted: Dictionary) -> Dictionary:
+	var next := _merged(wanted)
+	var lost: Array[String] = []
+	# Avant le prix : une bouche que cette tête réduit ne se paie pas.
+	if next != choices:
+		lost = _fit(next)
+	return {"choices": next, "lost": lost}
+
+
+func _outcome(wanted: Dictionary) -> Dictionary:
+	return _resolved(wanted)["choices"]
 
 
 ## Vrai si le joueur ne fait que passer à une autre tête, ou à un autre régime.
@@ -534,6 +548,7 @@ func _build_left() -> void:
 	_replay = Chip.make("Revoir la construction", false)
 	_replay.pressed.connect(func() -> void: _breath.to_flesh(_body["recipe"]))
 	_left.add(_replay)
+	_face.outcome = _outcome
 	_face.picked.connect(select_gesture)
 	_face.wanted.connect(try_choices)
 	_face.aimed.connect(prepare)
@@ -627,12 +642,7 @@ func _refresh() -> void:
 func _compared() -> Dictionary:
 	if step != Steps.FACE or gesture != HEAD:
 		return _inherited
-	var same := _with("head", 0)
-	var made := _compose(same)
-	if made.is_empty():
-		# Une place que seule la tête montrée porte : la tête héritée a la sienne d'office.
-		_fit(same)
-		made = _compose(same)
+	var made := _compose(_outcome({"head": 0}))
 	return _inherited if made.is_empty() else _senses_of(made)
 
 

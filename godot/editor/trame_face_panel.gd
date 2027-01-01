@@ -24,6 +24,8 @@ const EYES := 3
 const SIZES := {MOUTH: ["mouth_size"], EYES: ["eyes_size"]}
 
 var tabs: Array[Button] = []
+## Les choix que donnerait vraiment un geste, pertes comprises (`trame.gd`, `_outcome`).
+var outcome := Callable()
 
 ## Les choix montrés, pour savoir ce que « − » et « + » donneraient.
 var _choices := {}
@@ -144,9 +146,7 @@ func show_choices(
 	var leaning: int = rules.leanings()["diet"]
 	var names := ["Brouteur", "Mêle-tout"]
 	for i in 2:
-		var cost := rules.price(_with("diet", i + 1)) - rules.price(_with("diet", leaning))
-		var note := "offert par ta cellule" if i + 1 == leaning else "étoffe %d" % cost
-		_diets[i].text = "%s\n%s" % [names[i], note]
+		_diets[i].text = "%s\n%s" % [names[i], _diet_note(rules, i + 1, leaning)]
 		_diets[i].set_pressed_no_signal(int(choices["diet"]) == i + 1)
 	var extra := rules.price(_with("eye_pairs", 2)) - rules.price(_with("eye_pairs", 1))
 	var kept: bool = not skull and choices["eyes"].is_empty() and heir_eyes != 2
@@ -189,6 +189,18 @@ func show_choices(
 	)
 	if kept:
 		_extra_words[EYES].text = "Les placer remplace tous les yeux hérités par une paire."
+
+
+## Ce que coûte ce régime, compté sur ce que l'appui donnerait : sa tête, et la bouche qu'elle rend.
+func _diet_note(rules: Rules, diet: int, leaning: int) -> String:
+	var then := rules.price(outcome.call({"diet": diet}))
+	if diet == leaning:
+		var back := then - rules.price(_choices)
+		return "offert par ta cellule" + (" · étoffe %d" % back if back > 0 else "")
+	var due := then - rules.price(outcome.call({"diet": leaning}))
+	if due < 0 and diet != int(_choices["diet"]):
+		return "rend %d d'étoffe" % -due
+	return "étoffe %d" % due if due > 0 else "sans étoffe en plus"
 
 
 func _with(key: String, value: Variant) -> Dictionary:
