@@ -55,6 +55,14 @@ Jalon : lot commun des bêtes ([spec 045](045-allure-des-betes.md)). S'appuie su
 12 quater. **La place d'abord, la prise ensuite.** La bête décide de manger, l'écran pose sa gueule et donne la place, puis la prise part ; elle renonce quand son geste signale un raté, ou après 12 s sans place, mâcher et avaler non comptés [P]. Une bête sans corps posé prend la place la plus charnue de son côté, sans tirage ; de même pour le joueur si sa gueule renonce à portée, avec les mêmes à-coups.
 12 quinquies. **Lâcher sur ordre** : une bête qui fuit, menace ou meurt lâche (règle 11) ; la règle lâche aussi d'elle-même hors de portée.
 12 sexies. **La carcasse sait depuis quand elle est morte**, en pas : les mangeuses attendent 20 s (spec 026, règle 32). La règle sait rendre la carcasse la plus proche où il reste de la chair.
+12 septies. **Un groupe devant un joueur à sa carcasse** (décision 339, écrite par `dir-monde`, morceau D2 ; distances et durées provisoires, en constantes réglables).
+    - Un groupe venu pour une carcasse, du départ au retour, ne chasse pas le joueur. Si le joueur mord l'une de ses bêtes, cette trêve tombe : un groupe plus fort le chasse, un groupe qui ne l'est pas rentre.
+    - Tant que le joueur est à moins de 6 m de la carcasse, le groupe s'arrête à 12 m du joueur. Plus fort que lui, ou de même force et à deux bêtes au moins, il menace, deux bêtes à la fois au plus ; sinon il attend, tête levée.
+    - Une bête qui menace charge si le joueur s'approche à moins de 6 m d'elle. À partir du quatrième jour de la vie du joueur, un groupe plus fort charge aussi quand le joueur est resté à la carcasse 20 s depuis le début de la menace. Toujours avec l'annonce entière.
+    - Un groupe qui n'a pas pu manger rentre d'une traite après 45 s de menace ou d'attente.
+    - Dès que le joueur est à plus de 15 m de la carcasse, le groupe vient manger et ne s'occupe plus de lui. S'il revient, il s'arrête, menace ou charge de nouveau.
+    - Le groupe vient au trot. Il ne mange ni les siennes, ni une morte de sa propre espèce. La protection des trois premiers jours est un réglage que Tom peut retirer.
+    - **Trois durées à garder accordées** : le repas visé (règle 10, 20 s), la menace (20 s), l'attente (45 s). Si le repas s'allonge, la menace s'allonge d'autant : sinon le joueur ne finit plus son repas devant un groupe plus fort. Qui change l'une prévient l'autre (`dir-jeu` le repas, `dir-monde` les deux autres). **Limite connue** : 20 s vaut pour une bouche ordinaire ; une bouche minuscule met 39 s et se fait charger avant la fin.
 13. **Préalables, de la spec 026** : le geste de la gueule (T2), le pont de la morsure et la touche (T4, qui attend aussi P9), manger une carcasse (T5), la mort affichée dans les troupeaux (T6), les charognardes (T7).
 
 ## Règles : le corps qui bouge
