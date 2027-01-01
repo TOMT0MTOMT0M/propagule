@@ -17,7 +17,7 @@ recette  ->  creature_core : capacités, sens (entiers)
 
 | Page | Sujet |
 |---|---|
-| [creatures-recette.md](creatures-recette.md) | Recette format 3, bouche et yeux, régime, `compose`, lignes de trame |
+| [creatures-recette.md](creatures-recette.md) | Recette format 4, bouche et yeux, type de tête, régime, `compose`, lignes de trame |
 | [creatures-sens.md](creatures-sens.md) | Vue et bouche mesurées sur le corps |
 | [creatures-faune.md](creatures-faune.md) | Corps et robes tirés d'une graine |
 | [creatures-chair.md](creatures-chair.md) | Épaule, croupe, cuisse, section du tronc : des os à la chair |
@@ -46,7 +46,7 @@ Pages voisines : [la Trame (règles)](la-trame.md), [la Donne](la-donne.md), [ca
 |---|---|
 | Corps de la joueuse et de la chasseuse sur la rive, marche, saut, nage, vol | en jeu |
 | Peau, yeux, pluie et vent lus sur la météo de la scène, voix | en jeu ; l'image n'a pas été rejugée en jeu après les lots du jour |
-| Recette format 3, sens, `compose`, `TrameSim` | code et pont faits ; aucun écran Godot ne les appelle |
+| Recette format 4, sens, `compose`, `TrameSim` | en jeu : l'écran de La Trame les appelle ([la-trame.md](la-trame.md)) |
 | Faune tirée (`FaunaSim`) | pont fait ; aucun appel dans Godot : la chasseuse reste le corps fixe |
 | Animation de construction (`godot/creature/build/`) | à venir : en cours d'écriture, elle aura sa page à sa livraison |
 

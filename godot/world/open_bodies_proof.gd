@@ -3,7 +3,7 @@ extends SceneTree
 ## Preuve que les corps ne se traversent pas (`docs/systemes/collisions-des-corps.md`).
 ##
 ##   godot --headless --path godot --script res://world/open_bodies_proof.gd -- --bodies=bench
-##     (`--only=heavy|light|heap|throng|cornered|rest|nudge|slide` : une seule scène ;
+##     (`--only=alone|heavy|light|heap|throng|cornered|rest|nudge|slide` : une seule scène ;
 ##     `--all` : la peau de chaque espèce, quatre minutes de plus)
 ##   godot --path godot --script res://world/open_bodies_proof.gd -- --bodies=world --out=<dossier>
 ##
@@ -98,6 +98,17 @@ class Decor:
 	var obstacles: RefCounted
 
 
+## Une règle qui retient ce qu'on lui dit, et qui voudrait pousser le joueur.
+class Ear:
+	var places := PackedInt32Array()
+
+	func part(
+		_delta: float, told: PackedInt32Array, _shapes: PackedFloat32Array
+	) -> PackedFloat32Array:
+		places = told.duplicate()
+		return PackedFloat32Array([1.0, 1.0, 0.0, 1.0, 0.0, 0.5, 0.0, -1.0])
+
+
 class Flat:
 	extends Node3D
 	var ground := FlatGround.new()
@@ -167,6 +178,7 @@ func _bench() -> void:
 	_widths(_hero)
 	await _measure_all()
 	var scenes := {
+		"alone": _alone,
 		"heavy": _against_heavy,
 		"light": _against_light,
 		"heap": _heap,
@@ -402,7 +414,7 @@ func _guests(species: int, count: int) -> Dictionary:
 	_sim.call("summon", species, at, count)
 	var guests := {}
 	for turn in 400:
-		var orders: Array = _sim.call("step", FRAME, at + Vector2i(20000, 0), 0.0, false, false)
+		var orders: Array = _sim.call("step", FRAME, at + Vector2i(20000, 0), 0.0, false)
 		var ours := orders.filter(func(o: Dictionary) -> bool: return o["species"] == species)
 		if ours.size() < count:
 			continue
@@ -441,6 +453,17 @@ func _play(
 		if k % 20 == 0:
 			await process_frame
 	return worst
+
+
+## Sans aucune bête autour, la règle connaît quand même le joueur : sans lui, aucune prise sur une
+## carcasse ne tient. Et rien ne le pousse.
+func _alone() -> void:
+	var ear := Ear.new()
+	_put(_hero, _home, 0.0)
+	_rule.part(ear, _hero, {}, 0, Vector2.ZERO, false, FRAME)
+	_check("alone, the rule is told about us", ear.places.size() == 4)
+	_check("and it is us", not ear.places.is_empty() and ear.places[0] == -1)
+	_check("alone, nobody pushes us", _rule.against == Vector2.ZERO)
 
 
 func _against_heavy() -> void:

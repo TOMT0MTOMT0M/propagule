@@ -18,11 +18,52 @@ const CAPTIONS := [
 ]
 ## Une remarque sur la carte de gauche, pour les temps qui en ont une.
 const NOTES := ["", "", "", "La robe ne change ni ses sens ni sa faim."]
-## Une place que le nouveau corps n'a plus.
+## Le nom d'une tête, rangé par code (`trame_rules.gd`, `HEADS`) : il dit la forme du crâne, pas
+## l'espèce.
+const HEADS := [
+	"Héritée",
+	"Tête de lièvre",
+	"Tête de marmotte",
+	"Tête de gerbille",
+	"Tête de cheval de trait",
+	"Tête de cheval de course",
+	"Tête de bélier",
+	"Tête d'élan",
+	"Tête de gazelle",
+	"Tête de bœuf",
+	"Tête de chat",
+	"Tête d'ours",
+	"Tête de hyène",
+	"Tête de blaireau",
+	"Tête de loup",
+	"Tête de lévrier",
+	"Tête de roussette",
+	"Tête de varan",
+]
+const HEAD := (
+	"Essaie une autre forme de tête : elle décide" + " de la plus grande bouche que tu peux porter."
+)
+## Lettres par ligne dans la phrase du haut (`folded`).
+const ACROSS := 44
+const WIDEST := "Gratuit. Bouche : jusqu'à %d %%."
+## À qui la carte de droite compare : au corps hérité ou, pour une tête, à l'héritée du même
+## régime.
+const AGAINST := ["par rapport au corps hérité", "par rapport à la tête héritée"]
+## Ce que le nouveau corps ne garde pas, par clé du choix.
 const LOST := {
-	"eyes": "Ses yeux n'ont plus leur place sur ce corps : ils reprennent celle de ta lignée.",
+	"head": "Nouveau régime : tu retrouves la tête de ta lignée.",
+	"mouth_size": "Sa bouche est trop grande pour cette tête : elle rétrécit.",
+	"cloth": "Pas assez d'étoffe pour toute sa bouche : elle s'arrête en route.",
+	"eyes": "Ses yeux n'ont plus leur place sur ce corps : ils en reprennent une d'office.",
+	"second_eyes":
+	"Sa seconde paire d'yeux n'a plus sa place sur cette tête : elle en reprend une d'office.",
 	"mouth": "Sa bouche n'a plus sa place sur ce corps : elle reprend celle de ta lignée.",
 }
+
+## « − » ou « + » au bout du réglage.
+const SIZE_ENDS := ["C'est déjà la plus petite taille.", "C'est déjà la plus grande taille."]
+## Le pont n'a pas compris ce choix : l'erreur est au journal, le joueur garde son corps.
+const NOT_UNDERSTOOD := "Ce choix ne marche pas. Ta créature reste comme elle était."
 
 ## Ce qui se compare entre deux corps : [mot, clé des capacités, « en plus », « en moins »].
 const MEASURES := [
@@ -112,16 +153,39 @@ static func mouth(senses: Dictionary, inherited: Dictionary) -> String:
 	return "Plus bas : tu guettes en mangeant. En avant : tu atteins plus loin."
 
 
-## `eyes` : nombre d'yeux du corps montré.
-static func eyes(senses: Dictionary, count: int) -> String:
+## `count` : nombre d'yeux du corps montré ; `free` : une paire se place.
+static func eyes(senses: Dictionary, count: int, free: bool) -> String:
 	var field := roundi(rad_to_deg(float(senses["field"])))
+	var overlap := rad_to_deg(float(senses["overlap"]))
 	if count == 1:
 		return "Un seul œil au milieu : %d° de vue, et rien n'est vu à deux yeux." % field
 	if field >= 250:
-		return "Des yeux sur les côtés : tu la verras venir, tu jugeras mal ton saut."
-	if rad_to_deg(float(senses["overlap"])) >= 90.0:
+		if overlap >= 60.0:
+			return "Des yeux sur les côtés et devant : tu vois venir, et tu juges la distance."
+		return "Des yeux sur les côtés : tu vois venir, mais tu juges mal la distance."
+	if overlap >= 90.0:
 		return "Des yeux devant : tu juges bien la distance, mais derrière toi, rien."
+	if not free:
+		return "Deux yeux dans leurs orbites. Une seconde paire se pose en dehors."
 	return "Fais glisser tes yeux : sur les côtés pour veiller, devant pour viser."
+
+
+## La phrase du haut tient entre les deux cartes, même à 1600 de large : pliée entre deux mots, et
+## jamais juste avant un signe double.
+static func folded(words: String) -> String:
+	var lines: Array[String] = []
+	for part in words.split("\n"):
+		var line := ""
+		for word in part.split(" "):
+			if line == "":
+				line = word
+			elif line.length() + 1 + word.length() > ACROSS and word not in [":", ";", "?", "!"]:
+				lines.append(line)
+				line = word
+			else:
+				line += " " + word
+		lines.append(line)
+	return "\n".join(lines)
 
 
 ## Un texte de l'écran, à l'encre des cartes.

@@ -84,7 +84,6 @@ const LEASH := 1024.0
 const HOME := "meltwater_pool"
 ## Le corps de la rive sans voiles : aucun calcul de tissu ne garde de place à part.
 const FAMILY := 1
-const SKIN_SIZE := 0.44
 const NOWHERE := Vector2(1.0e7, 1.0e7)
 ## Attente entre deux lectures du temps qu'il fait (s), et saut de l'horloge au-delà duquel il se pose d'un
 ## coup (ms) : au gîte, elle avance de quatre secondes d'une lecture à l'autre.
@@ -295,7 +294,7 @@ func _grow_player() -> void:
 	var look := Looks.walker(3 + FAMILY)
 	for key: String in Looks.SIZES:
 		if look["skin"].has(key):
-			look["skin"][key] *= SKIN_SIZE
+			look["skin"][key] *= CreatureBody.heir_size(FAMILY)
 	player.grow(CreatureBody.sample(3 + FAMILY), look)
 
 
@@ -452,6 +451,9 @@ func _wake(saved: Dictionary) -> void:
 		var senses: Dictionary = player.body.capabilities().get("senses", {})
 		build = load(PASSAGE).build_of(_record["trame"], senses)
 		build["temper"] = int(_record.get("temper", 1))
+	_herds.lakes = _lakes
+	if _trunks != null:
+		_trunks.lakes = _lakes
 	_herds.stir = _stir
 	_herds.trunks = _trunks
 	_open_herds(born)

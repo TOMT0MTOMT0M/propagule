@@ -30,7 +30,7 @@ fn main() {
             if line.kind == LineKind::Ventral {
                 choices.mouth = Some(point.place);
             } else {
-                choices.eyes = Some(point.place);
+                (choices.eyes, choices.eye_pairs) = (Some(point.place), 2);
             }
             let s = Capabilities::of(&compose(&cell, &choices).unwrap()).senses;
             println!("{:?} {:?} {s:?}", line.kind, point.place);

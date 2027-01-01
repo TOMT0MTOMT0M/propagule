@@ -42,6 +42,7 @@ godot/world/soil_maps.gd                     _bake
 # Jeu
 godot/bake/loader.gd                         relais:_run_task       | un seul fil : les étapes passent l'une après l'autre ; aucun écran du jeu ne s'en sert (BakeLoader.add_task)
 godot/game/ebb.gd                            _dig                   | un seul fil : `_job` et `_relief` gardent le lancement, le fil principal attend par `settle()`
+godot/game/exit_drain.gd                     _drain/lambda1          | un seul fil : une tâche vide, une fois, quand le jeu se ferme
 godot/game/photographer.gd                   _save
 godot/shore/den_room.gd                      _sort                  | un seul fil : une tâche par tanière, et une seule tanière se construit à la fois
 

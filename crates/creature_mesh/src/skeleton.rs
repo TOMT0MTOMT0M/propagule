@@ -82,7 +82,9 @@ impl Skeleton {
             bone.petal = !skeleton.shelled && bone.length() >= JOWL * bone.radius_head;
             (bone.foot, bone.claws) = (tissue.foot, tissue.claws);
         }
-        if let Some(diet) = recipe.diet().filter(|_| !skeleton.shelled) {
+        if let Some(gene) = recipe.head() {
+            skeleton.head = Face::written(recipe, gene, &skeleton.bones);
+        } else if let Some(diet) = recipe.diet().filter(|_| !skeleton.shelled) {
             skeleton.head = Face::read(recipe, diet, &skeleton.bones);
         }
         skeleton

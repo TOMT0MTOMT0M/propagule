@@ -58,7 +58,7 @@ Les besoins sont déjà réglés et joués sur la rive. Ils sortent de `Shore` d
     **Une chasse partie se paie toujours de son repos**, quoi qui l'arrête : la durée, la distance, l'eau, un abri, un autre joueur. La mort d'une compagne aussi. Seul un coup porté ne demande que le repos d'une charge, et une morsure ne demande rien : elle répond tout de suite.
 
     Le semis ne change pas : dans une partie entre amis, chacun voit les mêmes plantes.
-11. Au gîte, les bêtes s'arrêtent dehors. Dans l'eau, celles d'écart +1 ou moins renoncent (règle 24 de la spec 018). Une territoriale y menace au plus : ni charge ni poursuite, même provoquée ou attaquée.
+11. Au gîte, les bêtes s'arrêtent dehors. Dans l'eau, celles d'écart +1 ou moins renoncent (règle 24 de la spec 018). Dans l'eau veut dire à la nage, ou dans plus de 0,55 m (`HUNTER_DEPTH`), à la mer, dans un lac comme dans une vasque : un pied dans une flaque n'arrête rien [provisoire]. Une vasque n'a que 35 à 48 cm d'eau : elle ne met à l'abri que le corps qui y nage. Une territoriale y menace au plus : ni charge ni poursuite, même provoquée ou attaquée.
 
 **La mort et le gîte**
 12. Le premier gîte est au lieu de naissance. On en ouvre d'autres en y dormant une nuit ; où ils sont posés viendra des abris de la spec 017 (règle 11). Ce lot n'en a qu'un.
@@ -96,7 +96,7 @@ Les besoins sont déjà réglés et joués sur la rive. Ils sortent de `Shore` d
 24. **Entraide.** Dans le même groupe, à 15 m au plus [E], celles qui ne sont pas craintives et dont l'écart est 0 ou plus répondent aussi. **Une morsure vaut une charge** de la mordue et une de chaque voisine, à toute allure ; une nouvelle morsure n'en rend une que si la première est finie. Une territoriale plus forte qui a répondu ne poursuit pas pour autant : au-delà de six mètres, elle menace, sans plus. Jamais plus de deux menaces à la fois, sauf en Rude, sans limite (règle 10) : une blessée d'écart 0 ou moins qui ne peut pas presser parce que deux autres pressent déjà fuit, et perd sa charge. Quand une bête meurt, les craintives et celles d'écart 0 ou moins fuient ensemble ; les plus fortes la défendent. Un groupe dont un joueur a blessé ou tué une bête ne vient plus voir personne jusqu'à l'aube suivante, même endormi entre-temps. **Ce qu'une autre bête fait n'est jamais reproché au joueur** : tuée par une bête, tout le groupe fuit celle-ci, plus fortes comprises ; mordue par une bête, rien ne répond avant la règle 68 de la spec 018.
 
     Face à plusieurs joueurs, une bête juge chacun et garde la plus forte des réactions ; à égalité, celui qui vient de la mordre, puis celui qu'elle menace déjà, puis le plus proche. Changer de joueur demande une annonce entière. Mordue pendant qu'elle court après un autre, elle laisse sa course et se retourne contre celui qui l'a mordue : sa charge reste due.
-25. Au gîte et dans l'eau, la règle 11 tient, même après une attaque. Le refuge et l'interdiction de mordre ont la **même** limite : 0,55 m. Aujourd'hui les bêtes renoncent dès 2 cm (`WET`, `open_herds.gd`) : on mordrait sans risque depuis une flaque.
+25. Au gîte et dans l'eau, la règle 11 tient, même après une attaque. Le refuge et l'interdiction de mordre ont la **même** limite : 0,55 m. Un seul calcul les tient, celui de la vie (`wild.rs`, `in_water`), dit aux bêtes par `HerdSim.set_prey` : on ne mord donc pas sans risque depuis une flaque.
 
 **Ce que l'on voit et entend**
 
@@ -229,7 +229,7 @@ impl Wild {
 ```text
 HerdSim (pont)
   bite() -> bool
-  bites() -> Array[Dictionary]    # on (-1 : rien), species, outcome 0 à 4, gap, mass_g, from (Vector2i)
+  bites() -> Array    # by (4294967295 : le joueur), on (-1 : rien), species, outcome 0 à 4 ; le reste, dont flesh_count() : docs/systemes/pont-de-la-carcasse.md
   set_deadly(on: bool)
   step(...) : la fiche gagne `wounded`, `comes` et, à la posture 7, `side`, `grams` ; `at` et `heading` sont alors ceux de la carcasse
 

@@ -103,6 +103,7 @@ var _tone_said := PackedFloat32Array()
 var _data := {}
 var _kit := {}
 var _mouth := Vector4.ZERO
+var _smile := Vector2(0.0, 1.0)
 var _sockets: Array = []
 var _skeleton: Skeleton3D
 var _jaw_bone := -1
@@ -174,6 +175,7 @@ func dress(
 	skeleton.add_child(_organs)
 	_organs.setup(data, _kit["grid"], skeleton, binds, look.get("mast_face", true))
 	_mouth = data["mouth"]
+	_smile = data.get("smile", Vector2(0.0, 1.0))
 	_material.shader = SKIN
 	for key: String in look["skin"]:
 		_material.set_shader_parameter(key, look["skin"][key])
@@ -193,6 +195,9 @@ func dress(
 	_material.set_shader_parameter("nostril", painted)
 	var sculpted: bool = data.get("sculpted", false)
 	_material.set_shader_parameter("sculpted", float(sculpted))
+	_material.set_shader_parameter("smile", _smile)
+	if data.has("lid_open"):
+		_material.set_shader_parameter("lid_open", data["lid_open"])
 	if data.get("beaked", false) or data.get("trunked", false):
 		_material.set_shader_parameter("lip_ahead", 0.0)
 	var nape := Vector2.ZERO
@@ -367,7 +372,9 @@ func jaw(open: float, side: float) -> void:
 		* _skeleton.get_bone_global_rest(_jaw_bone).affine_inverse()
 	)
 	var back := _mouth.z
-	var hinge := Vector3(0.0, _mouth.y + _mouth.w * back, _mouth.x - back)
+	# La commissure, au bout de la fente courbe (`slit_height` du shader).
+	var drop := 4.0 * _smile.x * (1.0 - _smile.y)
+	var hinge := Vector3(0.0, _mouth.y + (_mouth.w - drop) * back, _mouth.x - back)
 	# Le poil du menton suit la mâchoire.
 	for worn: ShaderMaterial in [_material, _fluff]:
 		if worn == null:
@@ -1141,20 +1148,12 @@ static func _plant(
 ) -> Dictionary:
 	var key := [longest]
 	var seen := {}
-	for name: String in [
-		"vertices",
-		"normals",
-		"indices",
-		"coat",
-		"muscle",
-		"bones",
-		"weights",
-		"eyes",
-		"mouth",
-		"nostril"
-	]:
-		seen[name] = data[name]
-		key.append(marks[name] if marks.has(name) else hash(data[name]))
+	for name: String in Fur.SOWN:
+		# Une clé due se lit sans détour : absente, elle se dit au journal.
+		seen[name] = data[name] if Fur.SOWN[name] == null else data.get(name, Fur.SOWN[name])
+		# `life` reste hors de la clé : l'éditeur y range la pousse, qui ne change rien aux touffes.
+		if name != "life":
+			key.append(marks[name] if marks.has(name) else hash(seen[name]))
 	if _downs.has(key):
 		var known: Dictionary = _downs[key]
 		if known["mesh"] == null:
@@ -1167,8 +1166,6 @@ static func _plant(
 	_watch_exit()
 	# L'appelant garde le droit d'écrire dans `data` : le fil ne lit que ses propres copies.
 	seen["eyes"] = (data["eyes"] as Array).duplicate(true)
-	# Hors de la clé : l'éditeur y range la pousse, qui ne change rien aux touffes.
-	seen["life"] = data["life"]
 	job["task"] = WorkerThreadPool.add_task(
 		func() -> void:
 			var fluff := Fur.sow(seen, map, longest)

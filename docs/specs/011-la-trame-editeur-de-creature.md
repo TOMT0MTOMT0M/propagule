@@ -187,7 +187,7 @@ Régime de chasse, partenaire et couvée (décision 42), retouche du corps aprè
 
 ## Tranche 1, part de `dir-creatures` écrite (22/12/2026, commit 099b909)
 
-- En Rust : `Capabilities.senses`, `creature_mesh::compose(&CellRecipe, &TrameChoices)`, `TrameChoices { diet, mouth: Option<Place>, mouth_size, eyes: Option<Place>, eyes_size, eye_pairs }` sur 32 octets (tailles en pour cent de l'hérité : bouche 60 à 160, yeux 60 à 200 ; une ou deux paires), `Diet { Grazer, Omnivore }`, `trame_lines(&Recipe)` avec `LineKind { Dorsal, Crown, Flank, Ventral }`.
+- En Rust : `Capabilities.senses`, `creature_mesh::compose(&CellRecipe, &TrameChoices)`, `TrameChoices { diet, mouth: Option<Place>, mouth_size, eyes: Option<Place>, eyes_size, eye_pairs }` sur 32 octets (tailles en pour cent de l'hérité : bouche 60 à 160, yeux 80 à 130 depuis la spec 047, décision 322 ; une ou deux paires), `Diet { Grazer, Omnivore }`, `trame_lines(&Recipe)` avec `LineKind { Dorsal, Crown, Flank, Ventral }`.
 - Le brouteur pèse déjà + 6 % dans `mass_g` : `core_sim` ne le recompte pas. `diet: None` = règles d'avant.
 - `mouth_reach_mm` se mesure depuis l'épaule, pas depuis le pied : la règle de portée (`plant_near`) ajoute la position de l'épaule.
 - Valeurs de départ (champ / recouvrement / aveugle arrière en degrés, hauteur d'œil en mm, nuit en millièmes, portée en mm, bouchée en millièmes) : éventail 291 / 27 / 69, 472, 507, 351, 24 ; chasseuse 213 / 45 / 147, 641, 418, 275, 9. Tous les corps hérités ont `head_down` vrai : la bouche basse est donc un vrai gain à choisir.

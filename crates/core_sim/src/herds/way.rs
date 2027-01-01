@@ -98,7 +98,8 @@ impl<T: Terrain> Eyes<'_, T> {
         })
     }
 
-    fn deep(&mut self, p: V2) -> bool {
+    /// Elle y perd pied, ou l'eau la gêne.
+    pub fn deep(&mut self, p: V2) -> bool {
         let (x, y) = self.place(p);
         self.terrain.depth_mm(x, y) as f32 / 1_000.0 > WADE * self.leg
     }

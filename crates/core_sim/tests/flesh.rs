@@ -13,7 +13,8 @@ use core_sim::hunt::{
 use core_sim::vitals::{Body, FLESH, FULL};
 use core_sim::wild::{Blow, Meal, Senses, WildConfig, WildEvent};
 use core_sim::{Rng, Vec2};
-use creature_core::carrion::{three_bones, FleshTable, Mouth, MouthShape, PLACES, SECTORS};
+use creature_core::carrion::{self, three_bones, FleshTable, Mouth, MouthShape, Strip};
+use creature_core::carrion::{PLACES, SECTORS};
 use creature_core::{Diet, Senses as BodySenses};
 use solo::Solo;
 use std::f32::consts::PI;
@@ -44,6 +45,9 @@ const MOUTHS: [Jaw; 9] = [
 
 /// Une bouche ordinaire, pour soixante kilos.
 const PLAIN: Jaw = (60, [60, 90, 36], MouthShape::Crescent);
+
+/// Une gueule dont la lanière ne tient pas en travers du tronc : la tête doit céder.
+const WIDE: Jaw = (200, [100, 250, 100], MouthShape::Furrow);
 
 fn feeder((kilos, [jaw_mm, mouth_mm, gape_mm], shape): Jaw) -> Feeder {
     Feeder {
@@ -192,6 +196,18 @@ fn refused(hunt: &mut Hunt, eater: &Eater, on: Which, place: Place) -> Why {
     }
 }
 
+/// Ce que la table dit de la lanière de cette empreinte, corps couché à gauche.
+fn strip(table: &FleshTable, place: Place, long_mm: u16, tear_mm: u16) -> Strip {
+    let grip = carrion::Grip {
+        bone: place.bone.into(),
+        at_mm: place.at_mm,
+        way: place.way,
+        long_mm,
+        tear_mm,
+    };
+    table.strip(grip, -1)
+}
+
 fn flesh(hunt: &Hunt) -> &Flesh {
     hunt.flesh(DEAD).expect("la carcasse")
 }
@@ -330,31 +346,192 @@ fn a_mouth_tears_no_more_than_its_own_strip() {
     }
 }
 
-/// Une longue gueule en travers du flanc : son empreinte est raccourcie par le corps, pas sa lanière.
+/// En travers du flanc, une gueule courte tire toute sa lanière, sans céder. Une longue, prise telle quelle, en
+/// fait déjà presque le tour : sa lanière s'arrête où la peau tourne.
 #[test]
-fn a_mouth_laid_across_the_body_still_tears_its_strip() {
-    for (way, most) in [([0, 127, 0], 82), ([0, 0, 127], 0)] {
+fn a_mouth_laid_across_the_body_tears_what_the_skin_holds() {
+    let across = Place {
+        way: [0, 127, 0],
+        ..flank()
+    };
+    let mut hunt = carcass(180);
+    let end = take(&mut hunt, &eater(PLAYER, PLAIN), across);
+    assert_eq!((end.place, gave(&end).1), (across, 90));
+    for (place, most) in [(across, 40), (flank(), 0)] {
         let mut hunt = carcass(180);
         let eater = eater(PLAYER, MOUTHS[4]);
-        let end = grip(&mut hunt, &eater, Place { way, ..flank() });
-        let bite = bites(&hunt)[0];
-        assert_eq!((gave(&end).1, bite.tear_mm), (most, most), "{bite:?}");
-        // Élargi par les suivantes, le creux s'allonge encore, et le lambeau avec lui.
-        for _ in 0..6 {
-            let end = grip(&mut hunt, &eater, Place { way, ..flank() });
-            assert_eq!(gave(&end).1, bites(&hunt)[0].tear_mm);
+        for _ in 0..7 {
+            let end = grip(&mut hunt, &eater, place);
+            let bite = bites(&hunt)[0];
+            // Cent soixante millimètres d'empreinte d'un côté, et deux cents de rayon.
+            assert!(bite.tear_mm <= most, "{bite:?}");
+            assert_eq!(gave(&end).1, bite.tear_mm);
         }
     }
 }
 
-/// Règle 5 : en travers d'une cuisse, l'empreinte ne se retourne pas ; le long, rien ne la borne.
+/// La tête cède une fois, comme le dit la table, et la prise garde la place et le sens rendus.
+#[test]
+fn a_head_yields_toward_the_bone_once() {
+    let table = three_bones();
+    let me = eater(PLAYER, WIDE);
+    for way in [[0, 127, 0], [0, -127, 0]] {
+        let asked = Place { way, ..flank() };
+        let strip = strip(&table, asked, 250, 250);
+        assert!(strip.way != way && strip.tear_mm > 0, "{strip:?}");
+        let mut hunt = carcass(500);
+        let place = hunt.aim(&me, DEAD, asked).unwrap();
+        let yielded = Place {
+            way: strip.way,
+            ..asked
+        };
+        assert_eq!(place, yielded);
+        hunt.grip(&me, DEAD, place);
+        assert_eq!(hunt.grip_of(PLAYER).unwrap().place, place);
+        while hunt.grip_of(PLAYER).is_some() {
+            hunt.pull(0.05, &[me.shape]);
+        }
+        let end = hunt.take_ends()[0];
+        let bite = bites(&hunt)[0];
+        assert_eq!((end.place, bite.place), (place, place));
+        // À peu près celle pour laquelle la tête a cédé.
+        assert_eq!(gave(&end).1, bite.tear_mm);
+        assert!(2 * bite.tear_mm >= strip.tear_mm, "{strip:?} {bite:?}");
+        // Prise sans viser, la gueule ne tourne pas.
+        assert_eq!(grip(&mut carcass(500), &me, asked).place, asked);
+    }
+}
+
+/// Partout, dans tous les sens : quarante degrés au plus, et jamais plus long que ne le dit la table.
+#[test]
+fn a_fresh_strip_never_outruns_the_table() {
+    let table = three_bones();
+    let (mut rng, mut turned) = (Rng::new(40), 0);
+    for _ in 0..300 {
+        let mouth = MOUTHS[rng.below(9) as usize];
+        let (p, s) = (rng.below(5) as usize, rng.below(8) as usize);
+        let way = [0; 3].map(|_| rng.range(-127, 127) as i8);
+        let asked = spot(&table, [0, 2][rng.below(2) as usize], p, s, way);
+        let mut hunt = carcass(500);
+        let me = eater(PLAYER, mouth);
+        let place = hunt.aim(&me, DEAD, asked).unwrap();
+        // Un trou ne tire pas de lanière : sa place est la même, et sa tête ne cède pas.
+        let hole = eater(PLAYER, MOUTHS[7]);
+        let straight = hunt.aim(&hole, DEAD, asked).unwrap();
+        let close: i32 = (place.way.iter().zip(straight.way))
+            .map(|(a, b)| i32::from(*a) * i32::from(b))
+            .sum();
+        assert!(f64::from(close) > 0.745 * 127.0 * 127.0, "{place:?}");
+        assert_eq!(
+            place,
+            Place {
+                way: place.way,
+                ..straight
+            }
+        );
+        turned += u32::from(place.way != straight.way);
+
+        let end = grip(&mut hunt, &me, place);
+        let bite = bites(&hunt)[0];
+        assert_eq!((end.place, bite.place), (place, place));
+        let long = mouth.1[1];
+        let whole = match mouth.2 {
+            MouthShape::Hole => 0,
+            MouthShape::Notch => long * 3 / 2,
+            _ => long * 2,
+        };
+        let wanted = whole.min(5 * end.wide_mm).saturating_sub(end.long_mm);
+        let strip = strip(&table, place, end.long_mm, wanted);
+        assert!(bite.tear_mm <= strip.tear_mm, "{strip:?} {bite:?}");
+    }
+    println!("{turned} têtes ont cédé sur 300");
+    assert!(turned > 10, "{turned}");
+}
+
+/// Un creux garde le sens et la longueur de sa première prise, même sous une plus grande gueule, qui garde le sien.
+#[test]
+fn an_open_hollow_keeps_the_way_of_its_first_grip() {
+    let mut hunt = carcass(1_000);
+    take(&mut hunt, &eater(PLAYER, PLAIN), flank());
+    let across = Place {
+        way: [0, 127, 0],
+        ..flank()
+    };
+    let big = eater(5, WIDE);
+    assert_eq!(hunt.aim(&big, DEAD, across), Ok(across));
+    for _ in 0..6 {
+        assert_eq!(grip(&mut hunt, &big, across).place, across);
+        let [bite] = bites(&hunt)[..] else {
+            panic!("un seul creux");
+        };
+        assert!(bite.place == flank() && bite.tear_mm <= 90, "{bite:?}");
+    }
+    assert_eq!(bites(&hunt)[0].tear_mm, 90);
+}
+
+/// L'empreinte que dit la prise, du premier au dernier instant, est celle de la bouchée ou de la marque qui reste.
+#[test]
+fn a_grip_tells_the_print_that_stays() {
+    let table = three_bones();
+    let thigh = |way: [i8; 3]| spot(&table, 2, 2, 0, way);
+    for mouth in MOUTHS {
+        for place in [flank(), thigh([0, 127, 0]), thigh([127, 0, 0])] {
+            for gives in [true, false] {
+                let mut hunt = carcass(500);
+                let me = eater(PLAYER, mouth);
+                hunt.grip(&me, DEAD, place);
+                let start = hunt.grip_of(PLAYER).unwrap();
+                let print = (start.wide_mm, start.long_mm, start.mouth);
+                while let Some(now) = hunt.grip_of(PLAYER) {
+                    assert_eq!((now.wide_mm, now.long_mm, now.mouth), print);
+                    hunt.pull(0.05, &[me.shape]);
+                    if !gives {
+                        hunt.let_go(PLAYER);
+                    }
+                }
+                let end = hunt.take_ends()[0];
+                assert_eq!((end.wide_mm, end.long_mm, end.mouth), print);
+                let bite = bites(&hunt)[0];
+                assert_eq!(bite.is_mark(), !gives);
+                assert_eq!((bite.wide_mm, bite.long_mm, bite.mouth), print);
+            }
+        }
+    }
+}
+
+/// La prise dit l'empreinte bornée par l'os, jamais la mâchoire brute ; dans un creux, celle de la gueule, pas le
+/// creux ; pour un refus, rien.
+#[test]
+fn a_grip_tells_neither_the_raw_jaw_nor_the_whole_hollow() {
+    let print = |hunt: &mut Hunt, mouth: Jaw, place: Place| {
+        hunt.grip(&eater(PLAYER, mouth), DEAD, place);
+        let grip = hunt.grip_of(PLAYER).unwrap();
+        [grip.wide_mm, grip.long_mm]
+    };
+    let across = spot(&three_bones(), 2, 2, 0, [127, 0, 0]);
+    let [wide, long] = print(&mut carcass(500), MOUTHS[4], across);
+    assert!(wide == 86 && (120..=128).contains(&long), "{wide} {long}");
+
+    let mut hunt = carcass(500);
+    take(&mut hunt, &eater(5, MOUTHS[1]), flank());
+    assert_eq!(print(&mut hunt, PLAIN, flank()), [60, 90]);
+    assert!(bites(&hunt)[0].wide_mm > 60);
+
+    let far = Which { id: 99, day: 1 };
+    hunt.grip(&eater(6, PLAIN), far, flank());
+    let end = *hunt.take_ends().last().unwrap();
+    assert!(end.is_refusal() && [end.wide_mm, end.long_mm] == [0, 0]);
+}
+
+/// Règle 5 : en travers d'une cuisse, l'empreinte ne se retourne pas ; le long, rien ne la borne. Prise sans viser :
+/// la tête céderait.
 #[test]
 fn a_thin_limb_bounds_the_print_across_it_only() {
     let table = three_bones();
     let print = |way: [i8; 3]| {
         let mut hunt = carcass(500);
         let big = eater(PLAYER, MOUTHS[4]);
-        take(&mut hunt, &big, spot(&table, 2, 2, 0, way));
+        grip(&mut hunt, &big, spot(&table, 2, 2, 0, way));
         check_prints(flesh(&hunt), &table, &[]);
         [bites(&hunt)[0].wide_mm, bites(&hunt)[0].long_mm]
     };
@@ -615,6 +792,7 @@ fn grams_and_flesh_run_out_together() {
             assert_eq!((given, &thin[..]), (kilos * 1_000, &[1_000; 3][..]));
             let eater = eater(PLAYER, PLAIN);
             assert_eq!(hunt.aim(&eater, DEAD, flank()), Err(Why::Emptied));
+            assert!(!hunt.has_place(&eater, DEAD));
             assert_eq!(refused(&mut hunt, &eater, DEAD, flank()), Why::Emptied);
         }
     }
@@ -770,9 +948,11 @@ fn a_mouth_aimed_at_a_cone_does_not_turn_at_the_touch() {
         assert_eq!(hunt.grip_of(PLAYER).unwrap().place, place, "{asked:?}");
         if turn % 2 == 0 && place.at_mm == at_mm {
             straight += 1;
-            // Sans sens donné, celui de l'os : 40 mm vers le milieu pour 160 le long.
+            // Sans sens donné, celui de l'os, d'où la tête peut céder de côté. Cédée ou non, elle suit la
+            // peau : 40 mm vers le milieu de l'os pour 160 le long.
             let [x, y, z] = place.way.map(f64::from);
-            let slope = x.hypot(y) / z.abs();
+            let [out_x, out_y] = [at_mm[0], at_mm[1] - 700].map(f64::from);
+            let slope = -(x * out_x + y * out_y) / out_x.hypot(out_y) / z;
             assert!((slope - 0.25).abs() < 0.03, "{slope} {place:?}");
         }
     }
@@ -1475,6 +1655,29 @@ fn the_place_without_a_mouth_is_the_fattest_on_the_eater_s_side() {
         hunt.any_place(&me, DEAD).unwrap().at_mm[1]
     });
     assert!(back >= 690 && legs <= 700, "{back} {legs}");
+}
+
+/// La tête d'une bête sans corps posé cède comme les autres, et sa prise garde ce sens.
+#[test]
+fn the_place_without_a_mouth_has_yielded_too() {
+    let mut table = three_bones();
+    // Le milieu du flanc droit, plus charnu que tout le reste.
+    table.bones[0].spots[2][6].flesh_mm = 100;
+    let mut hunt = hunt_on(table.clone(), 500);
+    let mut me = eater(5, WIDE);
+    // Du côté du dos, qui est à l'est, tournée vers l'ouest : sa gueule est en travers.
+    (me.shape.at, me.shape.heading) = (Vec2 { x: 1_200, y: 0 }, -PI / 2.0);
+    let straight = Place {
+        way: [0, -127, 0],
+        ..flank()
+    };
+    let way = strip(&table, straight, 250, 250).way;
+    assert_ne!(way, straight.way);
+    assert!(hunt.has_place(&me, DEAD));
+    let place = hunt.any_place(&me, DEAD).unwrap();
+    assert_eq!(place, Place { way, ..straight });
+    hunt.grip(&me, DEAD, place);
+    assert_eq!(hunt.grip_of(5).map(|grip| grip.place), Some(place));
 }
 
 #[test]

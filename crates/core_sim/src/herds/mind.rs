@@ -251,6 +251,8 @@ struct Mind {
     jam: f32,
     /// Mal placée : dans l'eau, ou sur un versant trop raide. Revu de temps en temps.
     lost: bool,
+    /// Son dernier cap mène à un sol qui la porte.
+    firm: bool,
     check: f32,
     /// Caps où quelque chose d'invisible l'a arrêtée, et temps qui reste à les éviter.
     shunned: Vec<(f32, f32)>,
@@ -394,6 +396,7 @@ impl Mind {
             marked: 0.0,
             jam: 0.0,
             lost: false,
+            firm: true,
             check: 0.0,
             shunned: Vec::new(),
             tries: 0,
@@ -642,6 +645,7 @@ impl Mind {
                     best = cost;
                     self.course = wanted + off;
                     self.room = if run.trouble > 0.0 { look } else { run.free };
+                    self.firm = run.free > 0.0;
                 }
                 if off == 0.0 && blocked <= 0.0 && run.trouble <= 0.0 && !shunned {
                     break;
@@ -1392,8 +1396,8 @@ impl Herd {
         }
         self.next_shift = 8.0;
         self.fails += 1;
-        if homesick && self.fails >= 5 {
-            // Le chemin du retour est coupé : ce coin fera l'affaire.
+        if homesick && self.fails >= 5 && !eyes.deep(from) {
+            // Le chemin du retour est coupé : ce coin fera l'affaire, s'il n'est pas sous l'eau.
             (self.home, self.fails) = (from, 0);
         }
     }
@@ -1491,7 +1495,7 @@ impl Herd {
                 }
             }
             Mood::Wary if !late => {
-                if on.leave_bad_ground(m) {
+                if on.leave_bad_ground(m, self.home) {
                     m.watch(self.killer.unwrap_or(self.foe));
                     if let Some(at) = self.killer {
                         // Ce n'est pas le joueur qu'elle surveille.
@@ -1516,7 +1520,7 @@ impl Herd {
         if let Some(goal) = m.goal {
             return on.walk_to(m, goal, self.homing);
         }
-        if !on.leave_bad_ground(m) {
+        if !on.leave_bad_ground(m, self.home) {
             return;
         }
         m.left -= on.delta;
@@ -1679,8 +1683,9 @@ impl<T: Terrain> Turn<'_, '_, T> {
     }
 
     /// Vrai si la bête est bien où elle est. Sinon (poussée dans l'eau, sur un versant trop raide),
-    /// elle gagne le sol sûr le plus proche.
-    fn leave_bad_ground(&mut self, m: &mut Mind) -> bool {
+    /// elle gagne le sol sûr le plus proche. Au large, d'où elle n'en voit aucun, elle nage vers la
+    /// place de son groupe.
+    fn leave_bad_ground(&mut self, m: &mut Mind, home: V2) -> bool {
         m.check -= self.delta;
         if m.check <= 0.0 {
             m.check = 0.4;
@@ -1692,7 +1697,11 @@ impl<T: Terrain> Turn<'_, '_, T> {
         }
         if m.lost {
             let speed = 1.5 * self.build.stroll();
-            let way = toward(m.course);
+            let way = if m.firm || !self.eyes.deep(m.at) {
+                toward(m.course)
+            } else {
+                sub(home, m.at)
+            };
             m.go(way, speed, self.around, self.eyes, self.delta);
             m.posture = Posture::Walk;
             m.gaze = Gaze::Ahead;

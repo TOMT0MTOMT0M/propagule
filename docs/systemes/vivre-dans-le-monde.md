@@ -46,6 +46,7 @@ Lancer : `godot --path godot -- --world=open --seed=1`. Code : `godot/world/open
 - **Gîte de naissance** : posé sur le sol sec le plus plat, de 7 à 25 m du lieu de naissance (`WildSim.den_site`). Racines, ou glace sur la banquise.
 - **Mort** : voile, cause, puis l'action pour se relever au gîte. Une bête est dite par son nom si `HerdSim.body` le donne (`name`), « bête » sinon, puis par ses pattes et son poids.
 - **Coups** : signal `struck` de `open_herds.gd`, s'il existe.
+- **Mordre et tuer** : `open_herds.gd` a les appels et montre la bête morte, qui arrête le joueur ([troupeaux.md](troupeaux.md), « À l'écran »). `open_life.gd` ne les appelle pas encore : il lira `can_bite()`, puis finira le répit (`WildSim.provoke`), puis appellera `bite()`, et l'issue viendra par le signal `bitten`. Une bête peut mourir dès que le pont rend les carcasses (`set_deadly(true)`, posé à `open`).
 - **Sauvegarde** : `partie-monde.sav` a l'en-tête, la somme et la copie `.bak` d'une partie de lignée : un seul caractère changé, et la copie prend le relais. Dedans, deux parties : `world` (planète, graine, lieu, espèces, corps de départ, `day`, et `country` : heure, jour, plantes, en base64) et `lives`, une par joueur (corps, place, et `life` : jours vécus, besoins et gîte, en base64). Ce jeu joue la première et récrit les autres telles quelles. Un pays que la règle refuse recommence à l'aube de `day`, la vie intacte ; une vie refusée renaît à l'aube dans le même pays. Dans les deux cas le fichier et sa `.bak` sont d'abord copiés sous `.abimee` ; si une copie échoue, rien ne s'écrit tant qu'elle n'a pas réussi. Clé `species` : les espèces déjà bâties de la partie ([especes-du-monde.md](especes-du-monde.md#une-partie-garde-ses-espèces)). La sauvegarde du debug n'est pas une partie de joueur : rien ne la protège.
 - **Reposé ailleurs** (retour au gîte, carte du debug) : pendant 1,5 s, le contact avec le sol n'est pas une chute.
 - **Debug** : [debug-monde-ouvert.md](debug-monde-ouvert.md), par `WildSim.refill`, `set_untouchable`, `hasten` et `force_hour`.
@@ -101,13 +102,13 @@ Les touches de la rive, sans menu de debug. Code : `godot/world/open_moves.gd` ;
 - **À passer en Rust** : l'élan perdu contre un versant (`Walker::soar`) et la recherche d'appui (`core_sim::slope`) sont des règles, écrites pour l'instant dans `open_moves.gd`.
 - **Mort en vol ou dans l'eau** : les commandes se taisent, le corps plane, retombe ou flotte.
 - **Sons** : battements, toile, plané, surface passée, retombée, étouffement sous l'eau ; ceux de la rive, préparés par `open_world_sound.gd` (`TRAVELS`). En vol, la musique continue ; sous l'eau, elle se tait (`conductor.gd`).
-- **Survoler un lac** ne mouille pas : la règle reçoit alors une profondeur nulle (`open_life.gd`).
+- **Survoler un lac** ne mouille pas : la règle reçoit alors une profondeur nulle. Un bond, lui, garde l'eau d'où il part (`open_life.gd`, `water_kept`).
 - **Caméra** : sous l'eau d'un lac, l'œil reste entre le fond et la surface de ce lac (`open_camera.gd`).
 - **Preuve** : `godot/world/open_moves_proof.gd`, vraies touches, `--moves=wings`, `bare` ou `far`, `MOVES: PASS`. Un contrôle qui n'a pas pu se faire est un échec, avec sa raison. Lancés le 26/12 : les trois passent, `LIFE` et `DEBUG KEYS` aussi. Le 27/12, `wings` et `bare` passent ; `far` cherche maintenant lui-même 200 m secs et unis en travers d'une limite de recentrage (`open_tour.gd`, `crossing`), et passe. Pas vu en pleine qualité, ni joué par Tom.
 
 Manque :
 
-- **Les bêtes ne savent pas qu'on vole.** `herds::Player` n'a ni hauteur ni vol : elles poursuivent par-dessous, et leurs coups ne portent pas. Au-dessus d'un lac, le corps passe encore pour un nageur devant elles (`open_herds.gd`) : les bêtes d'écart 1 au plus renoncent, les plus grandes non. Règle à écrire en Rust (`Wild::prey`).
+- **Les bêtes ne savent pas qu'on vole.** `herds::Player` n'a ni hauteur ni vol : elles poursuivent par-dessous, et leurs coups ne portent pas. Survoler l'eau n'est plus un refuge : en vol, le joueur compte pour au sec, au-dessus d'un lac comme ailleurs. Règle à écrire en Rust (`Wild::prey`).
 - Houppiers en vol, rafales et vent de pente, pluie sur les voiles, image sous l'eau (teinte, bulles), gerbes à la surface.
 
 ### Ce que la Strate compte

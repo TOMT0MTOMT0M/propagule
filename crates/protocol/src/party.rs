@@ -29,7 +29,7 @@ pub const MAX_NAME_BYTES: usize = 32;
 /// Numéros d'une empreinte de pays.
 pub const MAX_STAMP: usize = 16;
 /// Recette d'un corps. La crate `server` vérifie que le format de `creature_core` y tient.
-pub const MAX_BODY_RECIPE_BYTES: usize = 2_488;
+pub const MAX_BODY_RECIPE_BYTES: usize = 2_570;
 /// Un [`PartyBody`] encodé : deux longueurs de deux octets, les recettes, la robe.
 pub const MAX_TRANSFER_BYTES: usize = 2 + MAX_BODY_RECIPE_BYTES + 2 + MAX_RECIPE_BYTES + COAT_BYTES;
 /// Octets utiles d'un morceau ; tous sont pleins, sauf le dernier.

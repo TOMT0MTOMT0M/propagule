@@ -66,7 +66,7 @@ removed=0; kept=0; todo=0; settled=$'\n'
 while read -r h locked w; do
   [ -z "$w" ] && continue
   [ "$w" = "$main" ] && continue
-  case "$w" in */out/jouable|*/out/jouable/*|*/out/ronde|*/out/ronde/*|*/out/verif|*/out/verif/*|*/.claude/worktrees/*) continue;; esac
+  case "$w" in */out/jouable|*/out/jouable/*|*/out/jouable-*|*/out/ronde|*/out/ronde/*|*/out/verif|*/out/verif/*|*/.claude/worktrees/*) continue;; esac
   if [ "$named" != $'\n' ]; then
     mark_of "$w" || continue
     case "$named" in *$'\n'"$_mark"$'\n'*) AGE_H=0 ;; *) continue ;; esac

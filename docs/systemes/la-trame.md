@@ -8,7 +8,7 @@
 
 - **Budget d'étoffe** : 100, jusqu'à 130 selon le palier, le surcroît et les réserves de la cellule.
 - **Penchants** : la cellule offre un régime (mêle-tout à partir de 25 % de proies dans la matière mangée), une bouche sans faim en plus (Cornue), une vue de nuit + 15 % (Braise), un sens (ouïe, flair ou yeux en avant).
-- **Prix** : corps hérité 60 ; bouche agrandie jusqu'à 16, yeux jusqu'à 18 (moitié sur un site sombre), seconde paire 18, régime contraire 16. Placer est gratuit. Un corps trop cher est refusé (`accept`).
+- **Prix** : corps hérité 60 ; bouche agrandie jusqu'à 16, yeux jusqu'à 18 pour 130 % (moitié sur un site sombre), seconde paire 18, régime contraire 16. Placer est gratuit. Un corps trop cher est refusé (`accept`).
 - **Entretien** : grossir et ajouter donne faim plus vite.
 - **Squelette et chair** (23/12, valeurs provisoires ; appelée par le pont dès que la DLL la porte, voir « Replis sans pont »), tableau ci-dessous.
 - **Étoffe non dépensée** : jusqu'à 15 % de réserves au départ (`spare`, `Shore::stock`).
@@ -81,7 +81,29 @@ Quatre temps : squelette, chair et peau, yeux et bouche, robe ([ordre et raisons
 - **Comparer d'un coup d'œil** : la prise de vue est réglée une fois par temps, sur le plus grand corps qu'il puisse donner et sur l'hérité, tous les os comptés (`trame_frame.gd`), et ne bouge plus d'un choix à l'autre.
 - **Ailes repliées** dans tout l'écran : os seuls, construction et ombre prennent la pose du corps vivant au sol (`trame_bones.gd` `folded`, avec `wing_pose.gd`).
 - **Ombre du corps hérité** (`trame_shadow.gd`) : un contour pâle, sans trou, dessiné seulement là où la scène ne montre rien au-dessus du sol : elle reste derrière l'animal.
-- **Commandes** : ZQSD, flèches, croix ou stick gauche : lignes et valeurs ; Entrée, A ou clic : choisir ; R ou X bref : l'hérité du temps en cours seulement (la robe au temps 4). Retour garde les choix des temps suivants. Une place d'œil ou de bouche qui n'existe plus sur le nouveau corps revient à « héritée », et la phrase du haut le dit.
+- **Commandes** : ZQSD, flèches, croix ou stick gauche : lignes et valeurs ; Entrée, A ou clic : choisir ; R ou X bref : l'hérité du temps en cours seulement (la robe au temps 4). Retour garde les choix des temps suivants. Une place d'œil ou de bouche qui n'existe plus sur le nouveau corps revient à « héritée » (la seconde paire d'un crâne : à sa place d'office), et la phrase du haut le dit.
+
+### Choisir sa tête (temps 3, 01/01/2027)
+
+[Spec 052](../specs/052-la-tete-dans-la-trame.md), décision provisoire 328. Vu en fenêtre le 1/01 (planche des 19 vues, `juge` : entre avec réserves, corrigées).
+
+- **Onglet « Tête »**, entre « Régime » et « Bouche ». Il n'existe que si `compose` rend un `head` non nul pour le corps hérité ; sans crâne, trois onglets comme avant, et Tab ou Y passe du régime à la bouche.
+- **« Héritée », puis les têtes du régime** : neuf pour un brouteur, sept pour un mêle-tout : la roussette (`HEIR`, 16) est déjà la tête de la lignée, la proposer ferait un pas qui ne change rien. « ‹ » et « › », la croix, les flèches ou la molette font un pas, et la liste fait le tour. Les codes sont dans `trame_rules.gd` (`HEADS`, copie de `creature_core/src/head.rs` : **à recopier si la table Rust change**), les noms dans `trame_words.gd` (`HEADS`, rangés par code). Ils disent la forme du crâne, pas l'espèce.
+- **Changer de régime rend la tête héritée, dans le même choix.** Une seule porte : `_merged` (`trame.gd`), puis `Rules.settled`, qui remet `head` à 0 dès qu'elle ne va pas avec le régime ou que le corps n'a pas de crâne. Bouton, « R », corps gardé et corps rouvert y passent ou partent de choix déjà justes. Si une tête avait été choisie, la phrase du haut le dit. Revenir au régime d'avant rend aussi sa tête, même si une autre a été choisie entre-temps sous le second.
+- **Cadrage à lui** : la tête seule, de profil (`PORTRAIT`, `trame_stage.gd`) ; les autres onglets gardent le corps dans l'image. Sous le nom, la plus grande bouche que cette tête porte, seul effet qu'elle ait presque toujours. À droite, la comparaison se fait avec la tête héritée **du même régime** (`_compared`) : sinon l'effet du régime semblerait venir de la tête.
+- **La phrase du haut se plie** à 44 lettres (`Words.folded`) : elle tient entre les deux cartes dès 1600 de large. Les cartes de côté restent entre les temps et l'étoffe tant qu'elles y tiennent (`_beside`).
+- **Gratuit, sans faim en plus** : ni `price` ni `upkeep` ne lisent `head`.
+- **La bouche s'arrête à ce que la tête porte** : `mouth_most`, en %, dans ce que rend `compose`, lu par la seule fonction `Rules.mouth_most`. Une bouche trop grande pour la nouvelle tête est réduite avant le calcul du prix, et la phrase du haut le dit. Jamais réduite sous 100 % : en dessous, rien n'est payé.
+- **Une place de bouche ou de seconde paire d'yeux que la nouvelle tête n'a plus** revient à l'héritée ; si plusieurs choses changent, chacune a sa ligne.
+- **Feuilleter les têtes ne fait rien perdre** : chaque pas de tête ou de régime repart de ce que le joueur a réglé (`_own`, `trame.gd`). Une tête étroite réduit, la suivante, plus large, rend la bouche et les places, et le prix suit ce qui est montré. Dès que le joueur change lui-même autre chose, l'état montré est accepté : rien ne revient, sauf une bouche que l'étoffe seule réduisait. La même perte n'est dite qu'une fois de suite. Chaque régime retient sa tête (`_heads`) : y revenir la rend. Un corps entier, rouvert ou rendu par « R », efface ces têtes.
+- **Changer de tête ne se refuse jamais pour un prix** : la bouche rendue s'arrête à ce que l'étoffe permet (`_ease`, `trame.gd`), jamais sous celle qui est portée, et la phrase du haut le dit une fois. `_own` garde la grande (`_short`), même si le joueur règle entre-temps ses yeux ou ses os ; elle revient au pas de tête ou de régime suivant, quand il y a de la place, pas toute seule. Régler la bouche soi-même remplace la grande. Un changement de régime suit la même règle, mais peut encore être refusé pour son propre prix.
+- **Un bouton de régime dit le prix que l'appui fait payer**, tête retenue et bouche rendue comprises (`_diet_note`). Texte, préparation au survol et clic passent par la seule fonction `_resolved`.
+- **Un prix n'est demandé qu'une fois par choix** (`_once`, `trame_rules.gd`, 512 réponses gardées) : le pont relit la cellule à chaque appel, et un pas en demande une quarantaine.
+- **Preuve** : `godot --headless --path godot res://editor/trame_proof.tscn -- --case=head --nointro`, ligne `HEAD: PASS`. Les règles de la bouche et des places s'y essaient sur un corps de théâtre (`Narrow`) ; le prix des boutons de régime et le tour des têtes, sur un vrai corps à l'étoffe serrée (`_tight_cloth`, 100). Le temps du pas le plus lent est écrit (`slowest call`), sans être jugé.
+- **À voir** : `godot --path godot res://editor/trame_proof.tscn -- --case=crowns --nointro --out=<dossier>` écrit une image de l'onglet par tête et par régime.
+- **Réglages** : `HEADS` et `HEIR` (`trame_rules.gd`), les noms et les phrases (`trame_words.gd`, `HEADS`, `LOST`), le recul du gros plan (`_follow`, 5,5 longueurs de tête, et `_fit`, `trame_stage.gd`), la largeur des phrases (`ACROSS`).
+- **Limites** : des crânes proches se distinguent mal (spec 052) ; les oreilles et les cornes ne se choisissent pas ; seul l'Éventail a l'onglet.
+- **Pas essayé** : la réunion avec les plaies et la dernière passe (têtes et régimes qui gardent ce que le joueur a réglé, prix demandés une fois) n'ont été que relues, ni compilées ni lancées. Le cas `head` n'a donc jamais rendu son verdict sur cet état. Jamais joué à la main : manette, et deux phrases de perte à la fois sous la légende.
 
 ### La robe (temps 4)
 
@@ -105,14 +127,14 @@ Code : `trame_breath.gd` (quand), `trame_stage.gd` (le nœud [`BodyBuild`](creat
 
 - `trame.gd` : l'écran (commandes, cartes, signaux).
 - `trame_frame_panel.gd` (lignes des temps 1 et 2), `trame_bones.gd`, `trame_frame.gd`, `trame_shadow.gd` / `.gdshader`.
-- `trame_face_panel.gd` (panneau du temps « yeux et bouche ») ; `trame_robe_panel.gd` (robe).
+- `trame_face_panel.gd` (panneau du visage : régime, tête, bouche, yeux) ; `trame_robe_panel.gd` (robe).
 - `trame_breath.gd` (construction), `trame_hints.gd` (aides du périphérique), `trame_words.gd` (phrase du haut, textes), `trame_chip.gd` (pastille des boutons).
 - `trame_rules.gd` : seule porte vers les règles ; `trame_stage.gd` (créature, caméra, champ de vue au sol), `trame_water.gdshader` ; `trame_card.gd`, `trame_readout.gd` (sens), `trame_cloth.gd` (étoffe), `trame_marks.gd` (lignes et point).
 - `trame_proof.tscn` / `.gd` : scène d'essai.
 
 ### Lancer la scène d'essai
 
-`godot --path godot res://editor/trame_proof.tscn` se joue. Après `--` : `--case=open|side|front|one|mouth|refuse|wait|input|perf|time|lines|setup|build|hold|frame|choices` (`frame` : chronos et images des os et de la chair ; `choices` : toutes les touches des quatre temps ; `build` et `hold` écrivent des images dans `--out=<dossier>` ; `--nointro` saute la construction), `--budget=70` (étoffe forcée), `--site=<clé>`, `--pad`. `refuse` demande `--budget=85` pour que le refus ait lieu. Captures : `bash scripts/shot.sh editor/trame_proof.tscn <png> 7 2500`, avec `SHOT_ARGS="--case=..."`. La peau pousse dans un fil : il faut plus de 1 000 images.
+`godot --path godot res://editor/trame_proof.tscn` se joue. Après `--` : `--case=open|side|front|one|mouth|refuse|wait|input|perf|time|lines|setup|build|hold|frame|choices|stranger|head|crowns|gape` (`head` : choisir sa tête, `gape` : une bouche ne se paie que jusqu'où la tête la montre, tous deux PASS ou FAIL ; `crowns` : une image par tête ; `frame` : chronos et images des os et de la chair ; `choices` : toutes les touches des quatre temps ; `build` et `hold` écrivent des images dans `--out=<dossier>` ; `--nointro` saute la construction : au temps du squelette, l'écran garde alors les os seuls), `--budget=70` (étoffe forcée), `--site=<clé>`, `--pad`. `refuse` demande `--budget=85` pour que le refus ait lieu. Captures : `bash scripts/shot.sh editor/trame_proof.tscn <png> 7 2500`, avec `SHOT_ARGS="--case=..."`. La peau pousse dans un fil : il faut plus de 1 000 images. Une attente de plus d'une seconde s'écrit (`TRAME: waited … s for …`) ; au-delà de cinq minutes elle échoue : ligne `TRAME: FAIL`, ce qu'elle attendait, code 1.
 
 ### Attente, mémoire des corps et cadrage
 
@@ -126,7 +148,10 @@ Code : `trame_breath.gd` (quand), `trame_stage.gd` (le nœud [`BodyBuild`](creat
 
 - Les sens qui changent viennent en tête (barre, repère hérité, pastille) ; les autres en gris sur une ligne. Faim en hausse : pastille ambre (un coût) ; nuit en forte baisse : rouge-orangé.
 - Sur la ligne du dos, l'œil est unique et médian : rien n'est « vu des deux yeux » (règle de `creature_core::senses`), le cadran montre un œil et la phrase le dit.
-- Le cadran dessine autant d'yeux que le corps en porte. Si le corps hérité n'en a pas deux, le bouton dit « Yeux hérités : N » et prévient que les placer les remplace tous par une paire.
+- Le cadran dessine autant d'yeux que le corps en porte.
+- **Les yeux d'un crâne** (spec 047) : la première paire est dans ses orbites, sa taille va de 80 à 130 % de l'œil hérité de ce corps, et elle ne se place pas. La seconde paire ne se pose ni dans l'orbite ni contre elle, et s'en tient plus loin vers le museau : les lignes s'y interrompent. Une créature déjà enregistrée garde la sienne où elle est : le jeu relit son corps, pas ses choix. Le point, les lignes et « Reprendre la place d'office » n'existent qu'avec une seconde paire, la seule que l'écran envoie (`trame_rules.gd`, `settled`). Un corps encore sans crâne (dalle, échasses, chapelet) place toujours sa paire comme avant : si le corps hérité n'en a pas deux, le bouton dit « Yeux hérités : N » et prévient que les placer les remplace tous. Un cran d'œil (10 %) coûte donc 6 d'étoffe, contre 1,8 quand la taille montait à 200 % (décision provisoire 322).
+- **Un choix que le pont ne connaît pas** ne bloque rien : l'erreur va au journal, la phrase du haut dit « Ce choix ne marche pas. Ta créature reste comme elle était. », et le choix d'après passe. Preuve : `trame_proof.tscn -- --case=stranger`, ligne `STRANGER: PASS`.
+- **La bouche s'arrête à ce que la tête montre** (décision 330, `mouth_most`) : « + » s'y arrête et le dit, la taille écrite est celle qui se voit, et prix comme faim ne comptent qu'elle. « − » et « + » passent par les dizaines rondes, dont 100, même sous un plafond de 113 ou 145 %. Le pont compte sur le corps composé (clé `cell`, toujours due : sans cellule lisible, prix et faim valent -1) : poser la bouche sur le cou lève le plafond, la ramener sur la tête le remet, et la phrase du haut le dit. Sous une tête à petite gueule (gerbille, 95 %), la bouche héritée elle-même n'est pas montrée entière ; « + » au bout y rend la taille héritée, qui revient entière sous une autre tête. Les bornes des tailles viennent du pont (`TrameSim.sizes`).
 - Un choix trop cher : le bouton visé se cercle de rouge-orangé, avec la barre d'étoffe.
 
 ### Ce que le jeu appelle
@@ -141,7 +166,7 @@ trame.cancelled.connect(_on_cancelled)
 trame.open(life, site_key)  # "" : aucun lieu
 ```
 
-- `composed(choices)` : `diet`, `mouth`, `mouth_size`, `eyes`, `eyes_size`, `eye_pairs` (forme de `TrameSim.choices()`), `bytes` (32 octets) et `recipe` (le corps). « Garder le corps hérité » l'émet aussi, avec le régime offert.
+- `composed(choices)` : `diet`, `head`, `mouth`, `mouth_size`, `eyes`, `eyes_size`, `eye_pairs` (forme de `TrameSim.choices()`), `bytes` (32 octets) et `recipe` (le corps). « Garder le corps hérité » l'émet aussi, avec le régime offert.
 - `cancelled` : Échap ou B. L'appelant libère l'écran dans les deux cas.
 - Pour la rive (fait par `trame_passage.gd`) : passer `recipe` comme corps (`state["body"]`, en base64) ; après chaque `ShoreSim.begin`, `set_build` avec les sens aiguisés (`TrameSim.sharpen`), `upkeep`, les nids et la charogne ; `stock(TrameSim.spare(budget, price))` sur une partie neuve.
 
@@ -153,7 +178,7 @@ trame.open(life, site_key)  # "" : aucun lieu
 
 ### Commandes
 
-A / E : geste ; glisser ou ZQSD : point ; molette ou flèches : taille ; clic droit : tourner ; R : l'hérité du temps en cours ; « agir » ou le bouton « Inspirer » tenu 3 s : sortir. Manette : LB / RB, stick gauche, croix, stick droit, X bref (hérité) ou tenu (inspirer), B (retour).
+A / E : geste ; glisser ou ZQSD : point ; molette ou flèches : taille ou tête ; clic droit : tourner ; R : l'hérité du temps en cours ; « agir » ou le bouton « Inspirer » tenu 3 s : sortir. Manette : LB / RB, stick gauche, croix, stick droit, X bref (hérité) ou tenu (inspirer), B (retour).
 
 La carte de gauche montre en capuchons les commandes du dernier périphérique touché (clavier et souris, ou manette).
 

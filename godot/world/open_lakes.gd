@@ -48,6 +48,8 @@ class Lake:
 
 
 var lakes: Array[Lake] = []
+## Ceux qui ont leur nappe : `level_at` ne parcourt qu'eux, à chaque image et pour chaque bête.
+var _laid: Array[Lake] = []
 var _ground: OpenGround
 ## Celles de la mer et du ciel : la lumière du jour et la météo n'écrivent que là.
 var _sources: Array[ShaderMaterial] = []
@@ -185,9 +187,7 @@ func is_settled(eye: Vector2) -> bool:
 ## Il y a de l'eau là où le sol est dessous.
 func level_at(at: Vector2) -> float:
 	var out := _pool_level(at)
-	for lake in lakes:
-		if lake.node == null:
-			continue
+	for lake in _laid:
 		var cell := (at - lake.at) / lake.pitch
 		var tall := lake.surface.size() / lake.wide
 		var i := floori(cell.x)
@@ -241,6 +241,7 @@ func _take() -> void:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	lake.node = _sheet(mesh)
 	lake.node.position = Vector3(lake.at.x, lake.level, lake.at.y)
+	_laid.append(lake)
 
 
 ## Personne dans l'eau ni juste au-dessus : la nappe d'avant. Sous l'eau, la matière porte un autre
