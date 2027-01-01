@@ -526,8 +526,8 @@ Lot commun n° 1 fermé à 3 h 30 (`7de26a4f` dans la version jouable) : 415 cal
 
 Candidats pour les lots communs suivants, dans l'ordre que le producteur propose à Tom :
 
-1. Le corps du joueur : c'est la bête qu'on a à l'écran tout le temps, et c'est la plus laide (capture `out/studio/tour-6f3c5ee8/13-monde-garder.jpg`).
-2. Oreilles, crêtes, arcades et joues par famille (L4b), puis silhouettes faibles (L1b), ailes et leur fourchette de masse (décision 315), voisines (L5).
+1. Les pièces de tête et de corps qui manquent, puis le corps du joueur, dans cet ordre (remarque de Tom, 3 h 50 : le corps du joueur est fait des mêmes pièces que la faune). D'abord oreilles, crêtes, arcades et joues par famille (L4b), silhouettes faibles (L1b), ailes et leur fourchette de masse (décision 315) ; ensuite le corps du joueur et la bête du film, qui les reprennent. C'est la bête qu'on a à l'écran tout le temps, et c'est la plus laide (capture `out/studio/tour-6f3c5ee8/13-monde-garder.jpg`).
+2. Les espèces voisines (L5).
 3. Les récompenses de la Strate que le monde ouvert ne compte plus : « Le premier gîte », « La nuit intacte », « Les traces de fuite », le titre « Lignée Riveraine », et « Lignée Fuyarde » à vérifier (`shore_stage.gd:1412`, `:1433`, `:1519`). C'est une règle à porter dans le monde ouvert, pas un texte.
 4. La nuit loin du gîte : le jeu dit « Rentre dormir à ton gîte » à 5 429 m ; il faut une règle (dormir sur place, gîte de fortune).
 5. Les troupeaux qui traversent encore les bois couchés.
