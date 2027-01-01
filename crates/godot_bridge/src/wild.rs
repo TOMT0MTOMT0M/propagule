@@ -523,9 +523,9 @@ impl WildSim {
         vdict! { "at" => Vector2i::new(at.x, at.y), "mouth" => mouth }
     }
 
-    /// Avance avec la place d'aujourd'hui : `player` (Vector2i, mm du monde), `speed` (m/s), `depth`,
-    /// `fall` (m), `sun` (0 à 1), et les drapeaux `running`, `airborne`, `flying`, `crouching`,
-    /// `swimming`, `under` (en plongée), `spring` (on connaît de l'eau douce), `winded`, `acting`,
+    /// Avance avec la place d'aujourd'hui : `player` (Vector2i, mm du monde), `speed` (m/s), `depth` (m,
+    /// l'eau à cette place, même survolée : la vie en tire celle où est le corps), `fall` (m), `sun` (0 à 1),
+    /// et les drapeaux `running`, `airborne` (en l'air, d'un bond ou en vol), `flying`, `crouching`, `swimming`, `under` (en plongée), `spring` (on connaît de l'eau douce), `winded`, `acting`,
     /// `raining`, `cover`, `moving` (le joueur pousse le manche, que le corps avance ou non : couché à la
     /// halte, cela le lève ; faux si Godot ne le dit pas), `chased` (une bête au moins charge ou chasse,
     /// d'après sa posture) et `threatened` (menace, charge ou chasse). La nourriture, l'eau et l'air du

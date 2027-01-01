@@ -85,8 +85,6 @@ var _mark := Vector2.ZERO
 var _still := 0.0
 var _stuck := 0.0
 var _deepest := 0.0
-## Comme `OpenLife._stood_in`.
-var _stood_in := 0.0
 ## La vie le croit en l'air (`_leaps`).
 var _lifted := false
 
@@ -259,12 +257,11 @@ func _tell_life() -> void:
 	var able := _hero.motor
 	var aloft: bool = _lifted or able.air == Creature.Motor.Air.FLIGHT
 	var deep := _scene.depth_at(able.position)
-	_stood_in = OpenLife.water_kept(deep, _stood_in, aloft, able.flying)
 	var senses := {
 		"player": _herds._to_world(able.position),
 		"speed": able.speed,
 		"airborne": aloft,
-		"depth": _stood_in,
+		"depth": deep,
 		"swimming": able.swimming,
 		"under": able.under,
 	}
@@ -372,9 +369,6 @@ func _leaps() -> void:
 	_lifted = false
 	var words := "told aloft from there, it stays out of reach, %d frames of %d" % [told, aloft]
 	_check(words, told == aloft)
-	var flown := OpenLife.water_kept(2.0, 2.0, true, true)
-	var over := OpenLife.water_kept(2.0, 0.0, true, false)
-	_check("water flown or leapt over is none", flown == 0.0 and over == 0.0)
 
 
 ## Attendue au bord d'un lac, la terre barrée d'arbres, une bête n'apparaît pas dans l'eau. Les

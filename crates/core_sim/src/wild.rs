@@ -122,7 +122,8 @@ pub struct Senses {
     /// Porté par ses voiles.
     pub flying: bool,
     pub crouching: bool,
-    /// Eau sous le corps, en mm.
+    /// Eau entre le sol et la surface à cette place, en mm, que le corps y soit ou passe au-dessus : la vie
+    /// en tire l'eau où il est.
     pub depth: i32,
     pub swimming: bool,
     /// En plongée, la tête sous l'eau.
@@ -219,6 +220,8 @@ pub struct Wild {
     /// Aubes vues, mort compris. Une absence n'en compte aucune.
     dawns: u32,
     place: Option<Vec2>,
+    /// L'eau où était le corps au dernier pas, en mm : un bond garde celle d'où il part.
+    stood: i32,
     /// Le dernier gîte où l'on a dormi.
     den: Vec2,
     sheltered: bool,
@@ -244,6 +247,7 @@ impl Wild {
             vitals: Vitals::new(config.body.clone(), config.mercy),
             dawns: 0,
             place: None,
+            stood: 0,
             den: config.home,
             sheltered: false,
             resting: false,
@@ -445,7 +449,7 @@ impl Wild {
             wounded: self.vitals.wounded(),
             // Mort, plus rien à chasser jusqu'à la reprise.
             sheltered: self.dead() || self.respite > 0 || self.den_near(s).is_some(),
-            in_water: in_water(s),
+            in_water: self.in_water(s),
             night: country.clock().is_night(),
             young: false,
             struck: None,
@@ -467,7 +471,7 @@ impl Wild {
     /// endormi, ni mort. Le répit ne l'empêche pas, un simple bond non plus ; mais un bond au gîte y reste.
     pub fn may_bite(&self, s: &Senses) -> bool {
         let home = self.dens(s).any(|den| within(s.player, den, DEN_REACH));
-        let away = s.flying || s.under || in_water(s) || home;
+        let away = s.flying || s.under || self.in_water(s) || home;
         !(self.dead() || self.resting || self.camping() || away)
     }
 
@@ -498,6 +502,7 @@ impl Wild {
     /// vient de vider. Mort, on entend encore le pays, et rien d'autre ne bouge : voir [`Wild::retry`].
     fn step(&mut self, s: &Senses, country: &mut Country, turn: Option<Turn>) -> Option<u32> {
         let blows = std::mem::take(&mut self.blows);
+        self.stood = self.water(s);
         self.heed(s, turn);
         if self.dead() {
             return None;
@@ -610,10 +615,28 @@ impl Wild {
         den.filter(|_| !s.swimming && !s.airborne)
     }
 
+    /// L'eau où est le corps, en mm. En vol, celle qu'il survole ne mouille ni ne cache. Un bond garde celle
+    /// d'où il part : on ne quitte pas un refuge en sautant sur place, et sauter une mare depuis le sec ne
+    /// mouille pas.
+    fn water(&self, s: &Senses) -> i32 {
+        if s.flying {
+            0
+        } else if s.airborne {
+            self.stood
+        } else {
+            s.depth
+        }
+    }
+
+    /// Assez d'eau pour arrêter une bête qui n'y entre pas.
+    fn in_water(&self, s: &Senses) -> bool {
+        s.swimming || self.water(s) > HUNTER_DEPTH
+    }
+
     /// Rigueur du froid de la nuit pour ce corps, en pour cent.
     fn cold(&self, s: &Senses) -> i32 {
         let cold = s.cold.clamp(25, 300);
-        let dry = !self.vitals.soaked() && s.depth <= WETTING;
+        let dry = !self.vitals.soaked() && self.water(s) <= WETTING;
         let huddled = s.crouching && s.cover && dry;
         let standing = if huddled {
             cold.min(HUDDLED_COLD)
@@ -679,7 +702,7 @@ impl Wild {
             swimming: s.swimming,
             winded: s.winded,
             crouching: s.crouching,
-            depth: s.depth,
+            depth: self.water(s),
             raining: s.raining && !s.cover,
             cover: s.cover,
             sheltered: self.sheltered,
@@ -703,7 +726,7 @@ impl Wild {
     /// dans
     /// l'eau devant une bête qui n'y entre pas, ni juste après un premier coup.
     fn suffer(&mut self, s: &Senses, blow: Blow) {
-        let out_of_reach = s.airborne || in_water(s) && blow.gap <= SHY_OF_WATER;
+        let out_of_reach = s.airborne || self.in_water(s) && blow.gap <= SHY_OF_WATER;
         let spared = self.sheltered || self.respite > 0 || self.stagger > 0;
         if self.dead() || spared || out_of_reach {
             return;
@@ -823,8 +846,10 @@ impl Wild {
         }
     }
 
-    /// La poursuite, la nage, le sommeil de la nuit et la halte repartent de zéro, comme à une relecture.
+    /// La poursuite, la nage, l'eau d'un bond, le sommeil de la nuit et la halte repartent de zéro, comme à
+    /// une relecture.
     pub fn forget_unsaved(&mut self) {
+        self.stood = 0;
         self.deeds.clear();
         self.camp = Camp::default();
         self.resting &= self.sheltered;
@@ -860,11 +885,6 @@ pub fn leaps<'a>(lives: impl IntoIterator<Item = &'a Wild>) -> bool {
 /// On ne boit pas en courant.
 fn can_sip(s: &Senses) -> bool {
     s.speed < 1_500
-}
-
-/// Assez d'eau pour arrêter une bête qui n'y entre pas.
-fn in_water(s: &Senses) -> bool {
-    s.swimming || s.depth > HUNTER_DEPTH
 }
 
 /// À cette distance au plus, au plus court : l'est rejoint l'ouest.
