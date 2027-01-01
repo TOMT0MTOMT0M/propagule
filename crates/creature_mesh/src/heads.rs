@@ -287,6 +287,9 @@ const HIGHEST_EYE: f32 = 0.85;
 /// Le plus gros globe, en part du rayon du crâne : au-delà, une tête fine n'est plus que deux yeux.
 const MOST_EYE: f32 = 0.4;
 
+/// Le plus gros œil que la joue et la pommette suivent, en part de l'œil normal : plus gros, elles passeraient sous un
+/// crâne étroit et y feraient une bosse. À régler.
+const CHEEK_EYE: f32 = 1.35;
 /// Le rayon de l'orbite à fleur de peau, en rayons de l'œil.
 const OPEN: f32 = 1.15;
 
@@ -474,6 +477,8 @@ struct Seat {
     ahead: Vec3,
     r: f32,
     e: f32,
+    /// Le rayon que suivent la joue et la pommette.
+    c: f32,
 }
 
 /// Une tête posée sur son os.
@@ -1035,9 +1040,11 @@ impl Head {
 
     /// Le rayon du globe : la masse le donne, la famille le nuance, et la tête doit pouvoir le loger.
     pub fn eye_radius(&self) -> f32 {
-        if let Some(radius) = self.face.orb {
-            return radius;
-        }
+        self.face.orb.unwrap_or_else(|| self.normal_eye())
+    }
+
+    /// Le globe que la tête aurait sans celui que la recette écrit.
+    fn normal_eye(&self) -> f32 {
         let scale = self.spec.eye[4];
         let globe = self.face.globe.unwrap_or(0.044 * self.long);
         let bone = self.long / self.spec.reach;
@@ -1246,6 +1253,7 @@ impl Head {
             ahead,
             r,
             e,
+            c,
         } = seat;
         // La tempe se creuse derrière l'œil, la joue devant son muscle.
         let [temple, cheek] = s.hollows;
@@ -1294,11 +1302,11 @@ impl Head {
         // La joue remplit le bas et l'arrière de l'orbite ; devant, le larmier reste ouvert.
         if s.bill.is_none() {
             let under = |along: f32| {
-                let inside = hit - up * (1.5 * r) + ahead * (along * r) - way * (2.0 * r);
-                self.skin(solid, inside, way) - way * (0.42 * r)
+                let inside = hit - up * (1.5 * c) + ahead * (along * c) - way * (2.0 * c);
+                self.skin(solid, inside, way) - way * (0.42 * c)
             };
             let (a, b) = (under(0.1), under(-1.3));
-            let lid = Shape::cone(self.bone, a, b, (0.5 * r, 0.5 * r), self.up, 0.9 * r);
+            let lid = Shape::cone(self.bone, a, b, (0.5 * c, 0.5 * c), self.up, 0.9 * c);
             pieces.push(self.both(lid));
         }
         let [deep, tear] = s.socket;
@@ -1357,7 +1365,7 @@ impl Head {
         let jaw = self.at(0.5, self.spec.jowl[1] - self.spec.jowl[2], 0.0) - self.base;
         let floor = jaw.dot(self.up) + 2.2 * self.thick(1.3 * r);
         let high = eye.dot(self.up);
-        let low = (high - 0.9 * seat.r - 0.7 * sunk).max(floor.min(high - 1.2 * seat.r));
+        let low = (high - 0.9 * seat.c - 0.7 * sunk).max(floor.min(high - 1.2 * seat.c));
         let from = self.base + self.axis * (eye.dot(self.axis) + 0.4 * seat.e) + self.up * low;
         let front = self.skin(solid, from, self.side) - self.side * (1.3 * sunk);
         let joint =
@@ -1381,6 +1389,7 @@ impl Head {
             r,
             // Bien plus gros que l'œil, l'os ferait un puits autour de lui.
             e: r.max(self.thick(0.05)).min(1.4 * r),
+            c: r.min(CHEEK_EYE * self.normal_eye()),
         }
     }
 
