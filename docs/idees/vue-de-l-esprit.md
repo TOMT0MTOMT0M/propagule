@@ -19,12 +19,15 @@ Tom veut qu'on s'en **inspire** sans les copier. On reprend une palette, une lum
 
 ### 1.1 Sekiro et les visions « ultra focus »
 
-**Ce que je n'ai pas pu prouver.** Aucune source lue ne décrit un moment grisé de Sekiro, ni sa construction, ni sa durée. Cinq recherches n'ont rendu que des mods et des guides. De mémoire, l'image se vide de ses couleurs à la mort du personnage, et un grand signe rouge s'y détache [mémoire]. Je ne sais pas si c'est le moment auquel Tom pense. À regarder avec lui, image par image, avant de caler nos durées : [page Steam, bandes-annonces officielles](https://store.steampowered.com/app/814380/Sekiro_Shadows_Die_Twice__GOTY_Edition/).
+**Le moment le plus probable : quand le personnage se cache.** Tom ne sait pas dire lequel, et m'a demandé de chercher encore. Un joueur écrit : « quand on est en infiltration, on a une teinte blanc-gris » ([ResetEra](https://www.resetera.com/threads/sekiro-shadows-die-twice-pc-performance-thread.106743/page-18)) [lu]. Des mods retirent le voile noir qui assombrit les bords de l'image accroupi, caché ou contre un mur, et le voile rouge de la vie basse ([Minimal HUD](https://www.nexusmods.com/sekiro/mods/12), [Remove Vignette](https://www.nexusmods.com/sekiro/mods/2368)) [résultat]. C'est bien une vision concentrée : couleurs retenues, bords qui se ferment. Ce sont des témoignages de joueurs : ni source officielle, ni durée, ni réglage. Des joueurs s'en plaignent aussi, et veulent l'enlever.
+
+L'autre candidat est la mort du personnage : l'image se viderait de ses couleurs et un grand signe rouge s'y détacherait [mémoire, aucune source]. À vérifier image par image avant de caler nos durées : [page Steam, bandes-annonces officielles](https://store.steampowered.com/app/814380/Sekiro_Shadows_Die_Twice__GOTY_Edition/).
 
 **Les jeux proches, mieux documentés :**
 
 | Jeu | Ce qui est attesté | Source |
 |---|---|---|
+| Afro Samurai | jauge de concentration pleine : l'image passe en noir et blanc et tout ralentit | [avis de joueur](https://gamefaqs.gamespot.com/boards/940049-afro-samurai/47899066) [résultat, page refusée] |
 | Batman: Arkham Asylum | un bouton ; le décor devient terne ; ce qui compte brille en silhouettes bleues, rouges ou orange, souvent à travers les murs | [AV Club](https://www.avclub.com/out-of-focus-dismantling-detective-mode) [lu] |
 | le même | son directeur artistique regrette ce mode : il cachait le travail d'image et donnait un trop gros avantage | [GameSpot](https://www.gamespot.com/news/6269025.html) [résultat, page refusée] |
 | The Witcher 3 | un filtre qui montre pistes et odeurs en rouge ou en jaune ; un développeur admet qu'ils en ont abusé | [GamesRadar](https://www.gamesradar.com/games/rpg/cd-projekt-dev-defends-the-witcher-3s-overdone-witcher-sense-clue-mechanic-at-the-time-it-was-really-fresh-even-if-weve-kind-of-overcooked-it-by-the-end) [lu, extrait] |
@@ -55,15 +58,17 @@ Le studio Ghibli publie cinquante images du film, « à utiliser librement dans 
 
 **Comment c'était fait** : le corps est animé à la main ; les points sont des particules de synthèse posées sur un modèle 3D en fil de fer, poussées par un modèle d'écoulement (gravité, vent, sens de la marche), puis retouchées en forme et en couleur ; cinq couches assemblées ([Nausicaa.net](https://nausicaa.net/miyazaki/mh/cg2.html), [wiki](https://nausicaa.net/wiki/Princess_Mononoke_(computer_graphics))) [lu]. Autrement dit : un contour calme, et une matière intérieure qui coule à son propre rythme. À son arrivée, la palette de la scène bascule vers des cyans froids et des bleus transparents ([ColorCulture](https://colorculture.org/princess-mononoke-cinematography-analysis/)) [lu]. Sa lenteur de mouvement : [mémoire], à regarder dans le film.
 
+**Ce qui fait la signature de l'œuvre**, et qu'on ne reprend donc **pas** : bord cyan, cœur transparent, poussière de points clairs, gros points dorés. Une première version de la spec reprenait presque toute cette recette ; la relecture l'a refusée, avec raison.
+
 **Principes d'image retenus :**
-- **Matière** : bord lumineux, cœur transparent, points qui dérivent dans le volume.
-- **Palette** : bleu de nuit, cyan, blanc cassé ; une pointe de jaune pâle sur les plus gros points.
-- **Rythme** : la forme est lente, l'intérieur coule.
-- **Ce qui attire l'œil** : le bord, puis le mouvement des points.
+- **Matière** : un corps translucide, animé par une vie intérieure.
+- **Rythme** : la forme est lente, l'intérieur bouge à son propre pas.
+- **Accord** : l'esprit tient dans une seule famille de teintes.
+- **Échelle** : un repère connu dans l'image dit la taille.
 
-**Ce qui est à nous** : notre jeu va de la cellule aux étoiles. **Les points dans l'esprit sont des cellules**, rondes, avec un noyau, qui coulent comme dans un cytoplasme : ce sont les ancêtres du joueur. L'esprit a la forme de sa propre créature, pas d'un géant. De très haut, la planète a elle aussi un bord clair et un cœur sombre : elle ressemble à une cellule.
+**Ce qui est à nous** : notre jeu va de la cellule aux étoiles. L'esprit est le double de la créature du joueur, **fait d'un tissu de cellules** serrées, avec membranes et noyaux : ses ancêtres. Sa teinte est l'ambre de la cellule que le joueur a pilotée. La lumière est à l'inverse du film : le cœur est le plus clair, le bord se défait. De très haut, la planète tient dans une fine membrane pâle : une cellule de plus.
 
-**La limite** : pas de bois ni de cornes ajoutés, pas de visage humain ni de cerf, pas de spirales sombres sur le corps, pas de géant qui marche, pas de tête perdue ou rendue.
+**La limite** : rien de la signature ci-dessus ; pas de bois ni de cornes ajoutés, pas de visage humain ni de cerf, pas de spirales sombres sur le corps, pas de géant qui marche, pas de tête perdue ou rendue.
 
 ### 1.3 « L'esprit Ghibli » en général
 
@@ -176,15 +181,17 @@ Le calcul d'une courbe de niveau tient en quelques lignes : on l'écrit nous-mê
 - **Xbox, règle 117** : pouvoir couper les mouvements de caméra automatiques, éviter secousses et flou ([Microsoft](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/117)) [lu].
 - **Ce que j'en tire** [avis] : une seule chose bouge à la fois (on monte, **puis** on bascule vers la verticale, jamais de roulis) ; le corps reste au centre ; bords assombris pendant les trajets ; deux e par seconde au plus (l'altitude fait ×7,4 en une seconde) ; un réglage « fondu » sans aucun trajet.
 
+- **Le retour forcé est un rembobinage** (demande de Tom, 01/01/2027). Ce que j'ai trouvé parle surtout de la technique : rejouer des états en sens inverse, et ajouter un effet d'image pour qu'on comprenne qu'on rembobine ([Tuts+](https://code.tutsplus.com/how-to-build-a-prince-of-persia-style-time-rewind-system-part-2--cms-26363a)) [résultat]. Rien sur la bonne durée ni sur le son à l'envers. Chez nous c'est plus simple : toute la montée dépend d'une seule ligne de temps, il suffit de la parcourir à l'envers. En une demi-seconde, l'œil lit une coupe, pas un trajet [avis].
+
 **Aucune source ne donne une durée pour une montée de ce genre.** Les chiffres de la spec sont des choix à caler sur image, comme ceux de [la plongée](plongee-camera-a-dome.md).
 
 ## 7. Air de famille avec la plongée
 
-Les deux passages changent de sens plutôt que de caméra. On garde les mêmes règles : trois temps (départ, passage, installation), le joueur peut renoncer à tout instant, aucune cinématique, un objet physique plutôt qu'un fondu (là une vitre et de l'eau, ici une peau de lumière que l'œil traverse), un son qui bascule avec l'image, un réglage de confort, et tout est rendu en sortant.
+Les deux passages changent de sens plutôt que de caméra. On garde les mêmes règles : trois temps (départ, passage, installation), le joueur peut renoncer à tout instant, aucune cinématique, un objet physique plutôt qu'un fondu (là une vitre et de l'eau, ici la membrane d'une cellule que l'œil traverse), un son qui bascule avec l'image, un réglage de confort, et tout est rendu en sortant.
 
 ## 8. Ce qui n'est pas vérifié
 
-- Le moment de Sekiro auquel Tom pense, sa construction et ses durées.
+- Le moment de Sekiro auquel Tom pense : l'infiltration est une supposition, appuyée sur des témoignages de joueurs. Sa construction et ses durées : rien.
 - La règle exacte des succès de zone de Dofus, et l'affichage de la progression.
 - La lenteur et le mouvement du géant : vu en images fixes seulement.
 - Tous les coûts. Le satellite n'a jamais été mesuré au calme, ni essayé en même temps que le monde ouvert.
