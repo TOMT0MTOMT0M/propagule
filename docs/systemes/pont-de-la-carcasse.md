@@ -37,7 +37,7 @@ if wild.provoke():      # le répit finit, et HerdSim le sait déjà
 - `WildSim.provoke() -> bool` : vérifie les deux. Faux, et **le répit reste** : ne pas appeler `bite`. Vrai : ne pas rappeler `set_prey` avec le `safe` d'avant le `provoke` ; `state()` ne rend pas `safe`.
 - `HerdSim.bite() -> bool`. Mordre lâche la carcasse tenue.
 - `HerdSim.bites() -> Array`, vidée à la lecture : `by`, `on` (-1), `species` de la mordue (-1), `outcome` (0 manqué, 1 glisse, 2 blesse, 3 tue, 4 se débat).
-- `HerdSim.set_deadly(on)` : faux au départ et après `open`. Le jeu ne l'appelle pas encore.
+- `HerdSim.set_deadly(on)` : faux au départ et après `open`. `open_herds.gd` l'allume à l'ouverture du monde.
 
 ## 4. Manger
 
