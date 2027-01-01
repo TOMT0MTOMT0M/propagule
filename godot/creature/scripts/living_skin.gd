@@ -957,7 +957,8 @@ func _add_eyes(eyes: Array, head: int, look: Dictionary) -> void:
 		# L'os qui porte cet œil ; un pont plus ancien ne le dit pas : la tête.
 		var bone := int(eye.get("bone", head))
 		# Une paupière qui se ferme de côté reste à la coque.
-		var hooded := rank < MAX_ORBITS and not colors.has("lid_side") and _organs.has_hood(bone)
+		var shelled: bool = colors.has("lid_side") or look.has("lid_shell")
+		var hooded := rank < MAX_ORBITS and not shelled and _organs.has_hood(bone)
 		_eyeball(
 			ball,
 			bone,

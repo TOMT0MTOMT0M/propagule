@@ -362,6 +362,8 @@ const FAMILIES: Array[Dictionary] = [
 			"shine": 0.4,
 		},
 		"eye_scale": 1.35,
+		# Le globe couvre le bout du pédoncule : sa coque s'y ferme seule, comme la tourelle d'un caméléon.
+		"lid_shell": true,
 		"more_eyes": [[1.9, 1.0, 0.45]],
 		"veil":
 		{

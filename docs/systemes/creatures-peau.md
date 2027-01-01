@@ -52,10 +52,11 @@ La géométrie de la peau, le motif et les creux sont calculés en Rust (`creatu
 ## L'œil
 
 - Un globe et des paupières par œil, portés par l'os de l'œil, enfoncés dans la peau. Le bord de la paupière passe sous la
-  surface du globe : aucun jour entre les deux, même au bout d'un pédoncule. La hauteur de la paupière est une seule
+  surface du globe : aucun jour entre les deux, vu de face. La hauteur de la paupière est une seule
   fonction (`lid_rise` : ourlet arrondi, pli, arcade), lue par les sommets et par le relief de chaque pixel. Le dos du globe
   est rentré de 16 % : il ne dépasse plus dessous. Bord de paupière mouillé, larme contre la paupière du bas.
-- Sclère sombre, iris fibreux, pupille réglable (`pupil` : fente, barre, rond), qui s'ouvre la nuit.
+- Sclère sombre, iris fibreux, pupille réglable (`pupil` : fente, barre, rond). La nuit elle s'ouvre, et une fente
+  ou une barre devient presque ronde : c'est ce que fait l'œil d'un chat.
 - **Cornée** : un seul point de soleil, net. Le ciel n'y laisse qu'un voile (`SKY_LEFT`), éteint vers le sol et sous la
   paupière du haut, qui assombrit aussi le tiers haut de l'iris (`brow`) : tête, arcade et cils cachent presque tout le
   ciel d'un œil réel. Miroir plein sur une grande pupille noire, c'était une bille chromée. Seul le bord même de la
@@ -68,7 +69,10 @@ La géométrie de la peau, le motif et les creux sont calculés en Rust (`creatu
   deux matières, une tête de vis. Place, taille et sens viennent des yeux de la recette (`hoods`, `organs.gd`) ; seule
   l'amande ouverte (`LID_OPEN`) recopie les constantes d'`eyelid` : les changer ensemble. Œil ouvert, rien n'est calculé
   (`lids_move`). Un œil sans capuchon (visage de mât, yeux en plus, paupière qui se ferme de côté) garde l'ancienne coque.
-  Limites : la ligne peut se décaler au coin où la joue passe devant le capuchon ; non vu au bout d'un pédoncule.
+  Éventail aussi (`lid_shell`, `skin_presets.gd`) : son globe, agrandi 1,35 fois, couvre le bout du pédoncule et
+  dépassait de la peau fermée, qui s'y pliait en facettes ; sa coque se ferme seule, comme la tourelle d'un caméléon.
+  Limites : la ligne peut se décaler au coin où la joue passe devant le capuchon ; sur le pédoncule d'Éventail, vu de
+  côté, on voit le ciel entre le globe et la paupière du haut, car l'intérieur de la coque n'est pas dessiné.
 - La fente peinte de la bouche s'arrête à la lèvre sur un bec ou une trompe (`lip_ahead` à 0, clés `beaked` et `trunked`).
 - Clignement irrégulier, plus rapide à l'alerte (`organs.gd`, `live`).
 - La chasseuse : fente verticale et éclat rouge-orangé (dans `_add_eyes`).
