@@ -306,6 +306,10 @@ func follow(delta: float) -> void:
 				continue
 			kind.ready = true
 			_sim.call("embody", species)
+			# Sa chair et sa gueule : sans elles, ses mortes ne se mangent pas et elle n'en mange pas.
+			if _sim.has_method("set_body"):
+				if not _sim.call("set_body", species, kind.first.body):
+					push_warning("HERDS: species %d leaves nothing to eat" % species)
 			_voices.species(species, kind.entry)
 			print("HERDS: species %d ready" % species)
 	for id: int in _beasts:
