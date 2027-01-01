@@ -837,7 +837,6 @@ impl Head {
         pieces
     }
 
-    /// Deux mandibules posées sur la face sans s'y fondre : la base du bec est une marche.
     /// Le bout du museau, qui dit ce que la bête mange.
     fn tip(&self, tip: &Tip, pieces: &mut Vec<Piece>) {
         match *tip {
@@ -864,6 +863,7 @@ impl Head {
         }
     }
 
+    /// Deux mandibules posées sur la face sans s'y fondre : la base du bec est une marche.
     fn bill(&self, bill: &Bill, pieces: &mut Vec<Piece>) {
         let edge = 0.022;
         let [root, tip] = bill.upper;
@@ -1435,6 +1435,44 @@ impl Head {
     /// La longueur de la tête, qui dépasse souvent celle de son os.
     pub fn long(&self) -> f32 {
         self.long
+    }
+
+    /// Où finirait l'os `tip`, de rang `i`, pour que son bout rond touche l'avant de cette chair (spec 047, règle 13).
+    /// `None` si ce bout rond couvre déjà la chair, ou si un autre os porte le bout. Une trompe rend toujours son
+    /// dernier maillon de chair : il s'arrête avant l'os chez le tapir et le saïga, au-delà chez la longue trompe.
+    /// Les rayons d'une étoile ne comptent pas.
+    pub(crate) fn front(&self, i: usize, tip: &Bone) -> Option<Vec3> {
+        /// Lectures le long de chaque forme.
+        const STEPS: usize = 8;
+        if let Some(link) = self.links.last() {
+            // Le bourrelet du bout : voir `trunk`.
+            let way = self.link_way(link);
+            return (link.bone == i)
+                .then(|| link.tail + way * (1.12 * link.radius - tip.radius_tail));
+        }
+        if self.bone != i {
+            return None;
+        }
+        let along = |p: Vec3| (p - self.base).dot(self.axis);
+        let mut far = (f32::MIN, self.base);
+        for (shape, _) in self.flesh().iter().filter(|(shape, _)| !shape.carve) {
+            for k in 0..=STEPS {
+                let (centre, r) = shape.spine(k as f32 / STEPS as f32);
+                if along(centre) + r > far.0 {
+                    far = (along(centre) + r, centre);
+                }
+            }
+        }
+        let (mut reach, ball) = far;
+        if let Tip::Disc(_, _, cut) = self.spec.tip {
+            reach = reach.min(self.ahead(cut) * self.long);
+        }
+        if reach <= along(tip.tail) + tip.radius_tail {
+            return None;
+        }
+        // Dans le plan médian, à la hauteur du nez, et non sur la ligne de l'os.
+        let middle = ball - self.side * (ball - self.base).dot(self.side);
+        Some(middle + self.axis * (reach - tip.radius_tail - along(middle)))
     }
 
     /// La bouche : la lèvre du bout, puis la commissure, dans le plan médian. Sous une trompe, elle s'arrête

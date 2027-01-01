@@ -132,6 +132,33 @@ impl Skeleton {
         }
     }
 
+    /// Le bout d'axe le plus en avant : la tête du plan de pose (`BodyPlan::head`).
+    pub fn front(&self) -> Option<usize> {
+        let axis = (0..self.bones.len()).filter(|i| self.bones[*i].kind == SegmentKind::Axis);
+        // À égalité, le premier, comme dans le plan.
+        axis.reduce(|best, i| {
+            if self.bones[i].tail.z > self.bones[best].tail.z {
+                i
+            } else {
+                best
+            }
+        })
+    }
+
+    /// Ce corps porte un vrai crâne : sa bouche se place sur la chair d'une tête, pas sur un os nu.
+    pub fn has_skull(&self) -> bool {
+        crate::anatomy::head(self).is_some()
+    }
+
+    /// Le vrai bout du museau, lu sur la chair (spec 047, règle 13) : où finirait l'os de tête pour que son bout
+    /// rond touche l'avant de la tête. Sans crâne, ou si la chair finit avec l'os : le bout de l'os, au bit près.
+    pub fn muzzle(&self) -> Option<Vec3> {
+        let i = self.front()?;
+        let tip = &self.bones[i];
+        let built = crate::anatomy::head(self).and_then(|head| head.front(i, tip));
+        Some(built.unwrap_or(tip.tail))
+    }
+
     /// De combien monter le corps pour que ses pattes touchent `y = 0`, tel que le pose
     /// l'anatomie : le dessous d'un pied est à un rayon sous son os.
     pub fn ground_lift(&self) -> f32 {

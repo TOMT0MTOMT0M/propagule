@@ -1039,6 +1039,63 @@ fn every_type_keeps_a_clean_profile() {
     );
 }
 
+/// Chaque triangle en quatre, `times` fois : la même peau, aux mailles plus fines.
+fn finer(skin: Vec<[Vec3; 3]>, times: u32) -> Vec<[Vec3; 3]> {
+    (0..times).fold(skin, |skin, _| {
+        let split = |[a, b, c]: [Vec3; 3]| {
+            let (ab, bc, ca) = ((a + b) * 0.5, (b + c) * 0.5, (c + a) * 0.5);
+            [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]]
+        };
+        skin.into_iter().flat_map(split).collect()
+    })
+}
+
+/// Le cas faux de la joue : l'épine refusée sur image le 1er janvier 2027, remise sur des têtes saines, derrière la
+/// pommette. Elle ne change pas la saillie de la pommette : seule la pointe la dénonce.
+#[test]
+fn a_thorn_behind_the_eye_is_refused() {
+    /// Recul, demi-largeur et hauteur de l'épine, en parts de la tête.
+    const BACK: f32 = 0.08;
+    const WIDE: f32 = 0.06;
+    const HIGH: f32 = 0.08;
+    /// Autour de la pommette, les mailles de l'aperçu (0,11 tête) passent à un huitième : plus fines que l'épine.
+    const NEAR: f32 = 0.3;
+    let mut tried = 0;
+    for (mut bust, flaws) in busts(1) {
+        if !flaws.is_empty() || bust.spike() > MOST_SPIKE {
+            continue;
+        }
+        let proud = bust.cheekbone();
+        let [ahead, high, _] = bust.place(bust.marks.cheekbone);
+        // Le bord de la partie affinée reste plat : l'épine ne l'atteint pas.
+        let (close, rest): (Vec<_>, Vec<_>) = bust.skin.iter().copied().partition(|t| {
+            t.iter().any(|p| {
+                let [x, h, _] = bust.place(*p);
+                (x - ahead).hypot(h - high) < NEAR
+            })
+        });
+        let thorned = finer(close, 3).into_iter().chain(rest).map(|t| {
+            t.map(|p| {
+                let [x, h, out] = bust.place(p);
+                let far = (x - ahead + BACK).hypot(h - high) / WIDE;
+                let push = if out > 0.0 {
+                    HIGH * (1.0 - far).max(0.0)
+                } else {
+                    0.0
+                };
+                p + bust.side * (push * bust.long)
+            })
+        });
+        bust.skin = thorned.collect();
+        let told = tell(&bust.flaws());
+        assert!((bust.cheekbone() - proud).abs() < 0.01, "{}", bust.told);
+        assert!(told.contains("cheek spike"), "{}: {told}", bust.told);
+        tried += 1;
+    }
+    // Une tête par famille ; moins d'une sur cent est écartée d'avance.
+    assert!(tried >= 3, "only {tried} heads tried");
+}
+
 /// Jusqu'où la peau d'une tête de cette famille va, vers l'avant et vers le haut, en longueurs de son os, au plus : la
 /// plus longue et la plus haute des mille têtes acceptées le 1er janvier 2027, plus un vingtième.
 fn most_reach(kind: HeadKind) -> [f32; 2] {

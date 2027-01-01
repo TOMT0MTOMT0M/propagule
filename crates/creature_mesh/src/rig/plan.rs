@@ -107,6 +107,11 @@ pub struct BodyPlan {
     pub trunk: Vec<usize>,
     pub neck: Vec<usize>,
     pub head: usize,
+    /// Où finirait l'os de tête si sa chair finissait avec lui ([`Skeleton::muzzle`]) : le bout de cet os, ou plus
+    /// loin sur un long museau. Son rayon est `radius_tail`.
+    pub muzzle: Vec3,
+    /// Le corps porte un vrai crâne ([`Skeleton::has_skull`]).
+    pub skull: bool,
     /// Os porté et dressé qui réunit tous les yeux ([`Self::find_mast`]) : c'est lui qui regarde.
     /// Aucun : la tête.
     pub mast: Option<usize>,
@@ -168,6 +173,8 @@ impl BodyPlan {
             return Err(RigError::NoTrunk);
         }
         plan.read_axis();
+        plan.muzzle = skeleton.muzzle().unwrap_or_default() + lift;
+        plan.skull = skeleton.has_skull();
         if plan.trunk.is_empty() {
             return Err(RigError::NoTrunk);
         }
