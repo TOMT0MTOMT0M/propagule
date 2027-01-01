@@ -117,8 +117,9 @@ void fragment() {
 	float wide = mix(haze_dry + film * 0.5, haze_wet, wet);
 	wide = min(wide, abs(apart) * 0.8);
 
-	// 4. Le ménisque : l'eau grimpe sur la vitre en un bourrelet qui montre l'image retournée et serrée.
-	float thick = 0.016 * (1.0 + 0.30 * sin(uv.x * 7.0 + phase * 0.5) + 0.18 * sin(uv.x * 17.0 - phase * 0.8));
+	// 4. Le ménisque : le bord de l'eau grimpe un peu, et montre l'image retournée et serrée. Trois millimètres au
+	// plus, soit une vingtaine de pixels en 1080p ; il s'amincit presque à rien par endroits.
+	float thick = 0.0070 * (1.0 + 0.36 * sin(uv.x * 7.0 + phase * 0.5) + 0.22 * sin(uv.x * 17.0 - phase * 0.8));
 	float band = smoothstep(-1.5 * thick, -0.9 * thick, apart) * (1.0 - smoothstep(0.55 * thick, 0.75 * thick, apart)) * line_share;
 	vec2 mirrored = uv - way * apart * 3.4 * vec2(1.0 / aspect, 1.0);
 	seen = mix(seen, mirrored, band);
@@ -127,11 +128,11 @@ void fragment() {
 	// L'iris encore grand ouvert : les clairs débordent, les sombres ne bougent pas.
 	color += color * color * glare * clear_air;
 	float round_ = clamp((apart + 1.5 * thick) / (2.25 * thick), 0.0, 1.0);
-	vec3 bead = mix(color, body_tint, 0.45) * mix(0.70, 0.30, sin(round_ * PI));
+	vec3 bead = mix(color, body_tint, 0.25) * mix(0.95, 0.66, sin(round_ * PI));
 	color = mix(color, bead, band);
 	// Le filet de lumière, côté ciel, et un plus faible au bas du bourrelet.
-	float top = (apart - 0.68 * thick) / (0.16 * thick);
-	float low = (apart + 1.15 * thick) / (0.22 * thick);
-	color = mix(color, rim_light, line_share * (0.75 * exp(-top * top) + 0.22 * exp(-low * low)));
+	float top = (apart - 0.62 * thick) / (0.22 * thick);
+	float low = (apart + 1.15 * thick) / (0.28 * thick);
+	color = mix(color, rim_light, line_share * (0.60 * exp(-top * top) + 0.14 * exp(-low * low)));
 	COLOR = vec4(max(color, vec3(0.0)), 1.0);
 }

@@ -58,12 +58,14 @@ const CALM := Vector3(0.5, 0.35, 0.3)
 const GLASS_LEAST := 0.20
 const GLASS_MOST := 0.60
 const GLASS_NEARS := 3.0
-## Houle et clapot sur la vitre, en part du rayon ; le clapot s'éteint en ce temps-là (s).
-const SWELL := 0.045
-const CHOP := 0.085
-const CHOP_FADE := 0.15
-## Au-delà de la ligne qui sort de l'écran, l'œil va encore tant plus loin, en part du rayon.
-const MARGIN := 0.14
+## Houle au calme, clapot de l'entrée, puis de la sortie (m) ; le clapot s'éteint de deux tiers en ce temps-là (s).
+const SWELL := 0.004
+const CHOP_IN := 0.022
+const CHOP_OUT := 0.008
+const CHOP_FADE := 0.13
+## Au-delà de la ligne qui sort de l'écran, l'œil va encore tant plus loin, en part du rayon : plus que houle et
+## clapot réunis, sinon la ligne apparaîtrait d'un coup.
+const MARGIN := 0.18
 ## Hors du passage, l'œil ne s'approche pas plus que cela de la surface (m), comme derrière le corps.
 const CLEAR := 0.13
 ## Vitesse à laquelle l'œil suit la tête (par seconde), puis avec « Réduire les secousses ».
@@ -409,13 +411,13 @@ func _place(player: Creature, behind: Vector3, live: Vector3, rise: float, close
 # --- La vitre ---
 
 
-## Règle la ligne d'eau de cette image, dans les trois endroits qui la dessinent, et dit qui voile l'eau.
+## Règle la ligne d'eau de cette image, partout où elle coupe ou se dessine, et dit qui voile l'eau.
 func _shape_glass(camera: Camera3D, radius: float, calm: bool) -> void:
 	var high := camera.global_position.y - _level
 	# La vitre n'est là que pour passer la surface, aux yeux.
 	var crossing := _near >= 1.0 and absf(high) < radius * 1.5
-	var swell := 0.0 if calm or not crossing else radius * SWELL
-	var chop := 0.0 if calm or not crossing else radius * CHOP * exp(-_chop / CHOP_FADE)
+	var swell := 0.0 if calm or not crossing else SWELL
+	var chop := 0.0 if calm or not crossing else (CHOP_IN if _inside else CHOP_OUT) * exp(-_chop / CHOP_FADE)
 	_shape = Vector4(high, radius if crossing else 0.0, swell, chop)
 	var view := camera.global_basis
 	var size := camera.get_viewport().get_visible_rect().size
