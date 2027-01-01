@@ -37,6 +37,7 @@ Les tâches de groupe (`add_group_task`) d'abord : tous leurs fils entrent dans 
 `bash scripts/verif-fils.sh` rend `FILS: PASS` ou `FILS: FAIL` avec chaque calcul fautif, sans fenêtre, en 45 secondes plus l'attente d'une place. Godot dit lui-même quels termes n'ont pas de type. Les fonctions lancées sur un fil sont listées dans `scripts/fils.txt` : **un lancement neuf qui n'y est pas fait échouer le contrôle**. Une ligne « un seul fil : raison » signale sans faire échouer.
 
 - `bash scripts/verif-fils.sh godot/x/y.gd` : un seul script. `--notes` : les appels qu'il n'a pas pu suivre. `--essai` : l'outil contre ses 55 cas connus.
+- **À chaque vérification de commit** (`verify.sh`, lancé par `verify-commit.sh`), il passe en mode « ne pas empirer » (`--releve`) : échec si un script a plus de calculs sans type que dans `scripts/fils-releve.txt`, ou si un lancement manque à la liste. Ce relevé ne fait que descendre : après une correction, `--baisser`, et il entre dans le même commit. Il passera en strict quand tout sera à zéro.
 - **Il ne voit pas** : une partie des appels par `Callable` (56 aujourd'hui, surtout dans le son), ni si une mention « un seul fil » est vraie.
 - **À surveiller avant l'export** : une division de deux entiers, même typés, passe par le chemin fautif dans un jeu exporté (lu dans le code de Godot, pas essayé). 184 endroits, listés par `--notes`.
 
