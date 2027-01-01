@@ -322,12 +322,12 @@ impl World {
     }
 
     /// Le joueur tel que les bêtes le perçoivent : l'heure est au pays, le jour à sa vie.
-    fn player(&self, land: &Land, prey: Prey, at: Vec2, noise_mm: i32, in_water: bool) -> Player {
+    fn player(&self, land: &Land, prey: Prey, at: Vec2, noise_mm: i32) -> Player {
         Player {
             at,
             radius_mm: self.radius_mm,
             noise_mm,
-            in_water,
+            in_water: prey.in_water,
             sheltered: prey.sheltered,
             wounded: prey.wounded,
             night: land.country.clock().is_night(),
@@ -435,6 +435,7 @@ struct HerdSim {
 struct Prey {
     sheltered: bool,
     wounded: bool,
+    in_water: bool,
 }
 
 impl HerdSim {
@@ -578,11 +579,16 @@ impl HerdSim {
         }
     }
 
-    /// Le joueur est à l'abri dans un gîte, blessé : dit aux bêtes à chaque `step`, jusqu'au prochain
-    /// appel. Tout est faux au départ.
+    /// Le joueur est à l'abri dans un gîte, blessé, dans l'eau (`safe` et `in_water` de
+    /// `WildSim.tick`) : dit aux bêtes à chaque `step`, jusqu'au prochain appel. Tout est faux au
+    /// départ, et le reste sans vie ouverte.
     #[func]
-    fn set_prey(&mut self, sheltered: bool, wounded: bool) {
-        self.prey = Prey { sheltered, wounded };
+    fn set_prey(&mut self, sheltered: bool, wounded: bool, in_water: bool) {
+        self.prey = Prey {
+            sheltered,
+            wounded,
+            in_water,
+        };
     }
 
     /// Nombre d'espèces de la faune de la partie, numérotées à partir de 0. Pour le debug.
@@ -739,8 +745,8 @@ impl HerdSim {
         told.collect()
     }
 
-    /// Un pas, à l'heure du pays et au jour de la vie qui s'y joue. `speed` (m/s), `crouching` et
-    /// `in_water` : ce que le joueur laisse percevoir. Une fiche par bête éveillée : `id` (stable), `group`, `species`, `seed`, `at` (où poser son corps quand elle
+    /// Un pas, à l'heure du pays et au jour de la vie qui s'y joue. `speed` (m/s) et
+    /// `crouching` : ce que le joueur laisse percevoir. Une fiche par bête éveillée : `id` (stable), `group`, `species`, `seed`, `at` (où poser son corps quand elle
     /// apparaît), `heading` (cap voulu, donné même à l'arrêt), `pace` (allure voulue, de 0 à 1, en
     /// part de sa pointe), `posture` (0 broute, 1 guette, 2 marche, 3 fuit, 4 menace, 5 charge,
     /// 6 chasse), `strikes` (son coup porte, à ce pas seulement), `wary` (elle regarde le joueur parce
@@ -753,7 +759,6 @@ impl HerdSim {
         player: Vector2i,
         speed: f64,
         crouching: bool,
-        in_water: bool,
     ) -> Array<VarDictionary> {
         let (Some(ground), Some(world)) = (&self.ground, &mut self.world) else {
             return Array::new();
@@ -769,7 +774,7 @@ impl HerdSim {
         };
         let speed = (speed * 1_000.0) as i32;
         let noise = (world.paces).noise_mm(speed, crouching, world.herds.temper());
-        let players = [world.player(land, self.prey, place(player), noise, in_water)];
+        let players = [world.player(land, self.prey, place(player), noise)];
         // Un carré par image : le semis d'un carré prend de 0,3 à 1 ms.
         if let Some(square) = world.herds.lacking(&players).first() {
             let group = world.sowing.sow(known, *square);
@@ -1080,7 +1085,7 @@ mod tests {
     fn the_beasts_are_told_the_day_of_the_life_not_of_the_country() {
         let world = world(&born(), &[]);
         let mut land = Land::new(Country::from_day(1, 12));
-        let seen = |land: &Land| world.player(land, Prey::default(), Vec2::default(), 0, false);
+        let seen = |land: &Land| world.player(land, Prey::default(), Vec2::default(), 0);
         assert_eq!(seen(&land).day, 12);
         land.country.force_time(NIGHT);
         let mut wild = land.settle(None, || Wild::new(WildConfig::default()));
@@ -1095,6 +1100,23 @@ mod tests {
         let mut land = Land::new(land.country);
         land.settle(old, || unreachable!());
         assert_eq!((seen(&land).day, land.country.clock().day()), (4, 16));
+    }
+
+    /// Chaque chose dite par `HerdSim.set_prey` arrive à sa place, et à elle seule.
+    #[test]
+    fn the_beasts_are_told_each_thing_about_the_player_in_its_place() {
+        let world = world(&born(), &[]);
+        let land = Land::new(Country::from_day(1, 12));
+        for k in 0..3 {
+            let prey = Prey {
+                sheltered: k == 0,
+                wounded: k == 1,
+                in_water: k == 2,
+            };
+            let seen = world.player(&land, prey, Vec2::default(), 0);
+            let told = [seen.sheltered, seen.wounded, seen.in_water];
+            assert_eq!(told, [0, 1, 2].map(|i| i == k));
+        }
     }
 
     /// Ce que Godot lit d'une espèce, et le reste.
