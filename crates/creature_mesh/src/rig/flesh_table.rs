@@ -324,8 +324,10 @@ impl Reader {
                 let hit = self.skin(i, from, ring.way(turn));
                 if let Some((skin, touched)) = hit {
                     let flesh = skin - self.core(i, (along, turn), skin);
+                    let way = self.hide.smooth_normal(touched) * 127.0;
                     *spot = Spot {
                         at_mm: written_at(self.hide.at(touched, &self.hide.points)),
+                        way: way.round().to_array().map(|v| v as i8),
                         flesh_mm: whole(flesh, 0.0),
                         has_skin: true,
                         grounded: [false; 2],

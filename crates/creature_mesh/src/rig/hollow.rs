@@ -106,7 +106,7 @@ impl Hide {
         (Quat::from_vec4(turn), at)
     }
 
-    fn smooth_normal(&self, touched: Touched) -> Vec3 {
+    pub(super) fn smooth_normal(&self, touched: Touched) -> Vec3 {
         let corners = self.faces[touched.face].corners;
         let held = corners.iter().zip(touched.parts);
         let sum: Vec3 = held.map(|(i, part)| self.normals[*i as usize] * part).sum();
