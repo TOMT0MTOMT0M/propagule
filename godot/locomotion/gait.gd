@@ -10,9 +10,16 @@ extends RefCounted
 const GRAVITY := 9.81
 ## Hauteur des hanches en marche, en part de la hauteur debout. Nos angles au repos sont ceux d'un
 ## mi-appui en marche lente (`anatomie-mammiferes`, § 2) : une bête qui marche ne s'accroupit pas.
-## Le plus bas ne sert qu'à gagner de la portée, lancée. Les deux valeurs sont estimées.
+## Le plus bas ne sert qu'à gagner de la portée, lancée. Les trois valeurs sont estimées.
 const HIGHEST := 0.97
 const LOWEST := 0.86
+## Plancher d'un quadrupède au pas et au trot : en pente, la foulée raccourcit (décision 325).
+const WALKING := 0.927
+## Il cède pour que la cadence reste sous cette part de celle du passage au galop : au-delà, la bête
+## trottinerait. Estimé.
+const UNHURRIED := 0.85
+## Nombre de Froude sous lequel un corps est à l'arrêt : aucune foulée à faire, rien à céder.
+const STILL := 0.001
 ## Appui le plus bref, en part du cycle : galop, puis course à deux pattes. Estimés.
 const BRIEFEST := [0.17, 0.24]
 ## Au grand trot, part de ce raccourcissement déjà permise.
@@ -99,6 +106,9 @@ var mass := 1.0
 var grade := 0.0
 ## De 0 à 1 : l'appui se centre sous la hanche dès que le corps avance.
 var centred := 0.0
+## Marche redressée demandée (décision 325). Faux : la loi d'avant, celle du joueur, au bit près. Ne se lit que par
+## `upright`.
+var tall := false
 
 var _lag := 0.25
 ## Retard du flanc droit, train arrière puis train avant.
@@ -125,6 +135,17 @@ func fit(kilograms: float, pair_spans: Array[Span]) -> void:
 
 func fitted() -> bool:
 	return not spans.is_empty()
+
+
+## Marche redressée, pour de bon : quatre pattes dressées seulement. Un bipède, une patte étalée ou trois paires
+## gardent la loi d'avant, à l'arrêt compris.
+func upright() -> bool:
+	return tall and pairs == 2 and fitted()
+
+
+## Part de ses règles qui vaut à cette allure : tout au pas et au trot, rien lancé (Froude 2).
+func upright_share() -> float:
+	return 1.0 - smoothstep(1.0, 2.0, froude) if upright() else 0.0
 
 
 ## Place de reste devant la hanche à la pose, au-delà d'un appui centré.
@@ -178,14 +199,24 @@ func advance(speed: float, delta: float) -> void:
 	var law := 2.3 * hip_height * pow(maxf(froude, 0.01), 0.3)
 	var wish := law
 	var most := INF
-	var wanted := 0.0
+	var bottom := LOWEST
 	if fitted():
 		wish = maxf(law, speed / passage(mass))
 		centred = lerpf(centred, smoothstep(0.005, 0.08, froude), blend)
-		wanted = law * goal_duty
+		var wanted := law * goal_duty
+		var rear := spans[0].floor_at(froude, grade, centred, wanted)
+		var front := spans[1].floor_at(froude, grade, centred, wanted)
+		# Lancé (Froude 2), rien ne change : `stand` vaut `LOWEST` tout juste, sous tout autre plancher.
+		if upright():
+			# Une patte qui marche reste à `stand`, et ne descend que pour faire le chemin d'une
+			# cadence tranquille, `calm`.
+			var stand := lerpf(LOWEST, WALKING, 1.0 - smoothstep(1.0, 2.0, froude))
+			var calm := speed * goal_duty / (UNHURRIED * passage(mass))
+			rear = maxf(rear, minf(stand, spans[0].lowest(calm, grade, centred)))
+			front = maxf(front, minf(stand, spans[1].lowest(calm, grade, centred)))
+		bottom = minf(rear, front)
 		most = minf(
-			spans[0].travel(spans[0].floor_at(froude, grade, centred, wanted), grade, centred),
-			spans[1].travel(spans[1].floor_at(froude, grade, centred, wanted), grade, centred)
+			spans[0].travel(rear, grade, centred), spans[1].travel(front, grade, centred)
 		)
 		# Une foulée plus longue que ce que la patte balaie : l'appui raccourcit, le corps vole.
 		var least: float = minf(BRIEFEST[1] if pairs == 1 else BRIEFEST[0], goal_duty)
@@ -208,11 +239,9 @@ func advance(speed: float, delta: float) -> void:
 	if fitted():
 		stride = minf(wish, most / duty)
 		var path := stride * duty
+		if upright():
+			path *= smoothstep(0.0, STILL, froude)
 		var height := minf(spans[0].lowest(path, grade, centred), spans[1].lowest(path, grade, centred))
-		var bottom := minf(
-			spans[0].floor_at(froude, grade, centred, wanted),
-			spans[1].floor_at(froude, grade, centred, wanted)
-		)
 		low = lerpf(low, clampf(height, bottom, HIGHEST), blend)
 	else:
 		var travel := (

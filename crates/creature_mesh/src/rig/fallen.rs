@@ -43,6 +43,20 @@ const HEAD: f64 = 1.00 + SLACK;
 const TAIL: f64 = 0.50 + SLACK;
 const SPINE: f64 = 0.20 + SLACK;
 
+/// Bascules d'un corps ramassé ([`squat`]), au-delà du quart de tour, et la part de ses pattes à partir de
+/// laquelle il l'est. À 0,74 et au-dessous, le pied du dessus atteint encore le sol sur le flanc.
+const SQUAT_ROLLS: [f64; 3] = [2.35, 2.15, 2.00];
+const SQUAT: f64 = 0.75;
+/// Ce que ses cuisses s'ouvrent, essayé dans cet ordre, l'avant vers l'avant, l'arrière vers l'arrière.
+const SQUAT_SWINGS: [f64; 5] = [0.30, 0.60, 0.90, 0.0, -0.30];
+/// Deux poses plus proches que cela se valent, en part du corps ou de la patte : la première essayée reste, et un
+/// arrondi loin de l'origine ne choisit pas l'autre.
+const NEAR: f32 = 0.02;
+/// Une patte qui ne s'appuie sur rien passe après toutes celles qui s'appuient, en mètres.
+const LOST: f32 = 1_000.0;
+/// Sous cette note, chaque patte s'appuie et rien n'entre dans le sol.
+const SOUND: f32 = 0.25;
+
 /// Où gît le corps : milieu du tronc, au sol. `side` : flanc posé au sol, −1 le gauche, 1 le droit.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Rest {
@@ -185,15 +199,33 @@ pub(super) fn lay_on(
         Bed::Belly => &[0.05],
         Bed::Curled => &[1.70, 2.00, 1.45],
     };
+    let score = |l: &Lying| l.loose as f32 + l.fault / (0.01 * size);
     let mut best: Option<Lying> = None;
+    if bed == Bed::Flank && squat(plan) {
+        // À un quart de tour il tiendrait sur sa tranche, au plus haut : il verse plus loin, et s'arrête là où
+        // il pèse le plus bas. Sans pose sûre de ce côté, celles des autres corps.
+        let mut tipped = Vec::new();
+        for slack in [Slack::Chest, Slack::Spine] {
+            layer.slack = slack;
+            tipped.extend(SQUAT_ROLLS.map(|roll| layer.lie(bed, roll, rest)));
+        }
+        layer.slack = Slack::Held;
+        let sound = tipped.into_iter().filter(|l| score(l) < SOUND);
+        let mut least = f32::INFINITY;
+        for made in sound {
+            let high = layer.aloft(&made, rest.side);
+            if high < least - NEAR * size {
+                (best, least) = (Some(made), high);
+            }
+        }
+    }
     for roll in rolls {
+        if best.as_ref().is_some_and(|b| score(b) < SOUND) {
+            break;
+        }
         let made = layer.lie(bed, *roll, rest);
-        let score = |l: &Lying| l.loose as f32 + l.fault / (0.01 * size);
         if best.as_ref().is_none_or(|b| score(&made) < score(b) - 0.1) {
             best = Some(made);
-        }
-        if best.as_ref().is_some_and(|b| score(b) < 0.25) {
-            break;
         }
     }
     let mut made = best.unwrap_or_else(|| layer.lie(bed, 0.0, rest));
@@ -204,6 +236,19 @@ pub(super) fn lay_on(
         *place += rest.at;
     }
     made
+}
+
+/// Un corps ramassé : couché à un quart de tour, ses pattes du dessus, trop courtes pour contourner le tronc,
+/// pendraient contre le ventre comme si elles portaient encore. Une aile, elle, suppose ce quart de tour.
+fn squat(plan: &BodyPlan) -> bool {
+    let short = |leg: &Leg| {
+        let trunk = &plan.bones[leg.trunk];
+        let around = trunk.radius_head.max(trunk.radius_tail)
+            + f64::from(plan.bones[leg.upper].head.x.abs());
+        let free = leg.bones.iter().skip_while(|i| **i != leg.upper);
+        around > SQUAT * free.map(|i| plan.bones[*i].length).sum::<f64>()
+    };
+    plan.wings.is_empty() && plan.legs.iter().any(short)
 }
 
 /// Plus grande dimension du corps, en mètres.
@@ -348,7 +393,20 @@ pub(super) fn in_floor(own: &[Feeler], from: Vec3, turned: Mat3, floor: &mut Flo
     deep.fold(f32::NEG_INFINITY, f32::max)
 }
 
+/// Ce que l'échine d'un corps couché sur le flanc relâche.
+#[derive(Clone, Copy, PartialEq)]
+enum Slack {
+    /// Rien : elle bascule d'un bloc.
+    Held,
+    /// L'arc du dos. Gardé, un dos rond porterait le corps en son milieu, comme une coque : l'épaule en l'air,
+    /// la patte du dessous pendrait sans toucher le sol.
+    Spine,
+    /// L'arc, et le poitrail qui s'amincit vers le cou tombe jusqu'au sol.
+    Chest,
+}
+
 struct Layer<'p, 'f, 'g, 'h> {
+    slack: Slack,
     plan: &'p BodyPlan,
     capsules: &'p [Capsule],
     floor: &'f mut Floor<'g, 'h>,
@@ -372,6 +430,7 @@ impl<'p, 'f, 'g, 'h> Layer<'p, 'f, 'g, 'h> {
         let count = plan.bones.len();
         let (master, feelers) = felt(plan, capsules, touch);
         Self {
+            slack: Slack::Held,
             plan,
             capsules,
             floor,
@@ -644,7 +703,7 @@ impl<'p, 'f, 'g, 'h> Layer<'p, 'f, 'g, 'h> {
                 let wave = 0.30 * luck.signum() * (PI * (1.6 * rank + 0.2 * luck)).sin();
                 turned = about(self.up, wave) * turned;
             }
-            if bed == Bed::Belly && count > 3 {
+            if (bed == Bed::Belly || self.slack != Slack::Held) && count > 3 {
                 let way = plan.bones[i].direction;
                 turned *= arc(way, slerp(way, along, SAG));
             }
@@ -662,6 +721,28 @@ impl<'p, 'f, 'g, 'h> Layer<'p, 'f, 'g, 'h> {
         self.settle_trunk();
         let bones = plan.trunk.iter().copied();
         self.laid.extend(bones.filter(|i| self.master[*i] == *i));
+        if self.slack == Slack::Chest {
+            self.drop_chest();
+        }
+    }
+
+    /// Les os de la moitié avant du tronc tombent l'un après l'autre, chacun depuis son angle sur le précédent.
+    fn drop_chest(&mut self) {
+        let trunk = &self.plan.trunk;
+        let held: Vec<Mat3> = trunk
+            .iter()
+            .map(|i| self.parent_turn(*i).transpose() * self.turned[*i])
+            .collect();
+        for (k, &i) in trunk.iter().enumerate().skip(1) {
+            if self.master[i] != i {
+                self.follow(i);
+            } else if 2 * k < trunk.len() {
+                self.put(i, self.turned[i]);
+            } else {
+                self.drop_bone(i, self.parent_turn(i) * held[k], SPINE, &[]);
+                self.laid.pop();
+            }
+        }
     }
 
     /// Le tronc descend d'un bloc jusqu'à deux appuis, un de chaque côté de son milieu.
@@ -820,6 +901,42 @@ impl<'p, 'f, 'g, 'h> Layer<'p, 'f, 'g, 'h> {
         };
         // Celle du dessus passe devant celle du dessous.
         let swing = swing + if above { -0.24 } else { 0.10 } + 0.12 * luck;
+        if self.slack == Slack::Held {
+            self.open_leg(leg, swing, luck);
+            return;
+        }
+        // Tronc rond : le bras poserait sur le renflement du poitrail et l'avant-bras pendrait au bout. La patte
+        // cherche l'écart où elle s'appuie ; celle du dessous, parmi ceux-là, le plus bas ; au sol, elle ne cherche plus.
+        let laid = self.laid.len();
+        let way = if front { -1.0 } else { 1.0 };
+        let long: f64 = leg.bones.iter().map(|i| self.plan.bones[*i].length).sum();
+        let near = NEAR * long as f32;
+        let mut best = (f32::INFINITY, 0.0);
+        for open in SQUAT_SWINGS {
+            let swing = way * open + 0.12 * luck;
+            self.open_leg(leg, swing, luck);
+            let leans = self.leans(&leg.bones);
+            let tip = self.tip(leg.paw);
+            let radius = self.bone_radius(leg.paw, 1.0);
+            let high = if above {
+                0.0
+            } else {
+                ((tip.y - self.floor.height(tip)) * self.up.y - radius).max(0.0)
+            };
+            self.laid.truncate(laid);
+            let cost = high + if leans { 0.0 } else { LOST };
+            if cost < best.0 - near {
+                best = (cost, swing);
+            }
+            if leans && high <= near {
+                break;
+            }
+        }
+        self.open_leg(leg, best.1, luck);
+    }
+
+    /// La cuisse s'ouvre de `swing`, puis chaque os de la patte tombe.
+    fn open_leg(&mut self, leg: &Leg, swing: f64, luck: f64) {
         for (n, i) in self.joints(&leg.bones).into_iter().enumerate() {
             let among = self.others(i);
             if n == 0 {
@@ -1061,6 +1178,29 @@ impl<'p, 'f, 'g, 'h> Layer<'p, 'f, 'g, 'h> {
         let own = Mat3::from_cols(thin.cross(rest), thin, rest);
         let laid = Mat3::from_cols(level.cross(ahead), level, ahead);
         self.put(i, laid * own.transpose());
+    }
+
+    /// Ce qu'un corps couché garde en l'air, au-dessus du sol : le milieu de son tronc, chaque os selon son volume,
+    /// plus sa nuque, plus le plus haut de ses pieds du dessous.
+    fn aloft(&mut self, laid: &Lying, side: f64) -> f32 {
+        let plan = self.plan;
+        let mut above = |i: usize, t: f32, radius: f64| {
+            let bone = &plan.bones[i];
+            let at = laid.pose[i].origin + laid.turned[i] * (bone.tail - bone.head) * t;
+            (at.y - self.floor.height(at)) * self.up.y - radius as f32
+        };
+        let (mut high, mut whole) = (0.0, 0.0);
+        for &i in &plan.trunk {
+            let bone = &plan.bones[i];
+            let heavy = (bone.radius_head.powi(2) * bone.length) as f32;
+            high += heavy * above(i, 0.5, 0.0);
+            whole += heavy;
+        }
+        let nape = above(plan.head, 0.0, plan.bones[plan.head].radius_head);
+        let side = if side < 0.0 { -1.0 } else { 1.0 };
+        let feet = plan.legs.iter().filter(|leg| leg.side * side < 0.0);
+        let foot = feet.map(|leg| above(leg.paw, 1.0, plan.bones[leg.paw].radius_tail));
+        high / whole.max(1e-9) + nape.max(0.0) + foot.fold(0.0, f32::max)
     }
 
     /// Le dernier tiers de ce membre s'appuie sur le sol ou sur un os posé.

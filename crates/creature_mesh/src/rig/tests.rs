@@ -6,6 +6,9 @@ use creature_core::{random_creature, Capabilities, Recipe, SplitMix64};
 
 const STEP: f64 = 1.0 / 60.0;
 
+mod hocks;
+mod walking;
+
 fn rig_of(recipe: &Recipe) -> Result<Rig, RigError> {
     let plan = BodyPlan::read(recipe, &Skeleton::of(recipe))?;
     let capsules = Flesh::bare(&plan);
@@ -170,7 +173,19 @@ fn a_body_stands_where_it_is_put() {
 }
 
 /// Avance `images` fois sur une pente de tangente `slope` (selon z). `watch` lit chaque image.
-fn go(rig: &mut Rig, motion: &mut Motion, slope: f32, images: usize, mut watch: impl FnMut(&Rig)) {
+fn go(rig: &mut Rig, motion: &mut Motion, slope: f32, images: usize, watch: impl FnMut(&Rig)) {
+    go_at(rig, motion, slope, images, STEP, watch);
+}
+
+/// [`go`] à un autre pas de temps.
+fn go_at(
+    rig: &mut Rig,
+    motion: &mut Motion,
+    slope: f32,
+    images: usize,
+    step: f64,
+    mut watch: impl FnMut(&Rig),
+) {
     let hill = &mut |from: Vec3, _: Vec3| {
         let normal = Vec3::new(0.0, 1.0, slope).normalize();
         Some((Vec3::new(from.x, -slope * from.z, from.z), normal))
@@ -180,13 +195,13 @@ fn go(rig: &mut Rig, motion: &mut Motion, slope: f32, images: usize, mut watch: 
         to: [0.3, -0.1],
     };
     for _ in 0..images {
-        motion.heading += motion.turn_rate * STEP;
-        let way = motion.forward() * (motion.speed * STEP) as f32;
+        motion.heading += motion.turn_rate * step;
+        let way = motion.forward() * (motion.speed * step) as f32;
         motion.position[0] += way.x;
         motion.position[1] += way.y;
         motion.floor_height = f64::from(-slope * motion.position[1]);
         motion.height = motion.floor_height;
-        rig.advance(motion, STEP, None, hill, whim);
+        rig.advance(motion, step, None, hill, whim);
         watch(rig);
     }
 }

@@ -192,6 +192,45 @@ fn thigh_share(plan: &BodyPlan, leg: &Leg) -> f64 {
         * (1.0 - smoothstep(0.35, 0.60, f64::from(rest.x.abs())))
 }
 
+/// Cheville d'une patte arrière dont le jarret suit le genou, comme les lient les tendons d'un ongulé : le pli du jarret vaut
+/// toujours la même part de celui du genou, prise debout. Une seule forme par écart de la hanche au pied : le jarret garde sa
+/// pointe en arrière, et rien ne change au moment où le pied touche.
+fn reciprocal(plan: &BodyPlan, leg: &Leg, hip: Vec3, ball: Vec3, pole: Vec3) -> Vec3 {
+    let Some(shank) = leg.metapod.map(|i| &plan.bones[i]) else {
+        return ball;
+    };
+    let (upper, lower) = (&plan.bones[leg.upper], &plan.bones[leg.lower]);
+    let (a, b, c) = (upper.length, lower.length, shank.length);
+    let knee = angle_between(upper.direction, lower.direction).max(0.1);
+    let part = clamp(
+        angle_between(lower.direction, shank.direction) / knee,
+        0.3,
+        1.1,
+    );
+    let way = ball - hip;
+    let square = f64::from(way.length_squared()) - a * a - b * b - c * c;
+    let (mut near, mut far) = (0.0_f64, 2.7_f64);
+    for _ in 0..16 {
+        let bend = 0.5 * (near + far);
+        let long =
+            a * b * bend.cos() + b * c * (part * bend).cos() + a * c * ((1.0 - part) * bend).cos();
+        if 2.0 * long > square {
+            near = bend;
+        } else {
+            far = bend;
+        }
+    }
+    let bend = 0.5 * (near + far);
+    // Repère de la cuisse : elle à l'angle nul, l'avant positif.
+    let rise = part * bend - bend;
+    let out = c * rise.sin() - b * bend.sin();
+    let down = a + b * bend.cos() + c * rise.cos();
+    let line = unit(way);
+    let ahead = unit(pole - line * pole.dot(line));
+    let shin = -out.atan2(down) + rise;
+    ball - (line * shin.cos() as f32 + ahead * shin.sin() as f32) * c as f32
+}
+
 /// Point à `r` de `p` et à `s` de `q`, le plus proche de `near`. Trop loin ou trop près : sur la
 /// ligne, à `r` de `p`.
 fn meet([p, q]: [Vec3; 2], [r, s]: [f64; 2], near: Vec3) -> Vec3 {
@@ -306,6 +345,9 @@ impl Rig {
         if self.crouch > 0.0 && foot.planted && foot.spread.is_none() {
             ankle = self.crouched(plan, leg, [hip, ankle, ball], base);
         }
+        // Une patte arrière de bête plie genou et jarret ensemble, en l'air comme à l'appui.
+        let linked = self.linked(plan, leg);
+        let free_ball = ball;
         if stepping && foot.brief == 0.0 {
             let moved = self.planned(plan, leg, &foot, hip, ankle, ball);
             ball += moved - ankle;
@@ -331,6 +373,19 @@ impl Rig {
             free
         };
         (ankle, ball) = self.tucked(plan, leg, [hip, ankle, ball], base, (loose, foot.normal));
+        if linked > 0.0 {
+            let down = if stepping {
+                mix(ball, free_ball + foot.aside * free as f32, linked)
+            } else {
+                ball
+            };
+            let mut shank = reciprocal(plan, leg, hip, down, base * leg.pole) - down;
+            // Arrêtée, la patte déchargée garde son talon levé ; il revient et s'en va avec le pas, sinon la patte saute.
+            let spare = foot.heel * (1.0 - free) * (1.0 - self.moving) * (1.0 - self.crouch);
+            shank = yaw * about_side(spare) * (yaw.transpose() * shank);
+            ankle = down + slerp(ankle - ball, shank, linked);
+            ball = down;
+        }
         let limb = two_bones(a, b, ankle - hip);
         let excess = (distance(hip, ankle) - (a + b) * 0.985).max(0.0);
         foot.excess = if foot.planted { excess } else { 0.0 };
@@ -463,6 +518,18 @@ impl Rig {
             most = least;
         }
         (laid(most), ball_now)
+    }
+
+    /// Part de [`reciprocal`] dans la pose de cette patte : toute patte arrière dressée d'une bête, à l'arrêt, à toute allure
+    /// et bouche au sol. En glissade, à la nage et en plané, rien.
+    fn linked(&self, plan: &BodyPlan, leg: &Leg) -> f64 {
+        if plan.shelled || leg.metapod.is_none() || !self.hocks {
+            return 0.0;
+        }
+        thigh_share(plan, leg)
+            * (1.0 - self.slide.share())
+            * (1.0 - self.wet)
+            * (1.0 - self.soaring)
     }
 
     /// Cheville d'une patte pliée à fond sous un tronc descendu : le métapode se couche, juste ce

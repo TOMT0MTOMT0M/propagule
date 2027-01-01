@@ -101,6 +101,12 @@ var species_seed: int = 0
 ## fois `is_grown` vrai, avant `setup`, qui ne pose alors rien.
 var has_failed := false
 var individual_seed: int = 0
+## Marche redressée au pas et au trot (décision 325), à poser avant `setup`. La faune seule la prend
+## (`open_herds.gd`). Le mettre à vrai ici l'ouvre au joueur, aux autres joueurs et à l'éditeur ; le
+## bestiaire (`_tall` de `sheet_stage.gd`) pose le sien.
+var stands_tall := false
+## Genou et jarret arrière pliés ensemble (décision 351), à poser avant `setup` : toute la faune, pas encore le joueur.
+var links_hocks := false
 
 ## Vent dans le monde, en m/s, senti par les voiles. Sans météo dans la scène, à donner soi-même.
 var wind := Vector3.ZERO
@@ -268,6 +274,8 @@ func setup(at: Vector2, heading: float) -> void:
 		if trace.open(trace_path):
 			trace.head(_recipe, plan, motor, rig.flesh)
 			rig.trace = trace
+	rig.stands_tall = stands_tall
+	rig.links_hocks = links_hocks
 	rig.setup(plan, motor, get_world_3d().direct_space_state)
 	Clock.mark(&"setup.rig")
 	var veils := body.veils()
@@ -436,6 +444,8 @@ func move_to(at: Vector2, heading: float) -> bool:
 		fresh.footfall.connect(link["callable"])
 	fresh.flesh = rig.flesh
 	fresh.trace = rig.trace
+	fresh.stands_tall = stands_tall
+	fresh.links_hocks = links_hocks
 	rig = fresh
 	motor = Motor.new()
 	motor.float_with(plan, rig.flesh)
@@ -1258,6 +1268,8 @@ func _surface() -> void:
 		fresh.footfall.connect(link["callable"])
 	fresh.flesh = rig.flesh
 	fresh.trace = rig.trace
+	fresh.stands_tall = stands_tall
+	fresh.links_hocks = links_hocks
 	fresh.look_target = rig.look_target
 	fresh.drive = rig.drive
 	rig = fresh
