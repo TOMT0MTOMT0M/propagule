@@ -93,6 +93,8 @@ var planned := 0
 var sought := 0
 ## Le gîte (`place`, `mouth`), s'il y en a un.
 var den: Node3D
+## Les lacs et les vasques (`open_lakes.gd`) ; nul dans un banc : seule la mer compte alors.
+var lakes: Node3D
 
 ## Ce qui est rangé -> son numéro dans les solides. Clé : la place d'un arbre (cm), ou le morceau de
 ## bois couché lui-même.
@@ -426,15 +428,23 @@ func clear_place(body: Creature, at: Vector2, heading: float) -> Vector2:
 		for lump: RefCounted in lumps:
 			if lump.top - lump.base > Rule.UNDERFOOT * walk.hip:
 				fallen.append(solid_of(lumps[lump], lump))
-	var deep: float = land.depth_at(at)
+	var deep := _deep_at(at)
 	var step := clampf(walk.girth, 0.15, 0.6)
 	for ring in ceili(SEEK / step):
 		var count := clampi(ring * 6, 1, 16)
 		for k in count:
 			var spot := at + Vector2.from_angle(TAU * k / count) * ring * step
-			if _stands_clear(walk, spot, ahead, trees, fallen) and land.depth_at(spot) <= deep:
+			if _stands_clear(walk, spot, ahead, trees, fallen) and _deep_at(spot) <= deep:
 				return spot
 	return Vector2.INF
+
+
+## Ce qu'il y a d'eau ici : mer, lac ou vasque (m) ; 0 au sec.
+func _deep_at(at: Vector2) -> float:
+	var sea: float = land.depth_at(at)
+	if lakes == null:
+		return sea
+	return maxf(sea, lakes.level_at(at) - land.ground.height(at.x, at.y))
 
 
 func _stands_clear(
