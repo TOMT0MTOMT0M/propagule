@@ -18,6 +18,8 @@ const BEYOND := 0.0001
 const SOON := 6.0
 ## Hauteurs essayées pour la prise, en hanches.
 const HIGH: Array[float] = [0.3, 0.5, 0.7, 0.9]
+## Distances essayées devant la bouche, en hanches : un corps haut et court ne va pas si loin.
+const AHEAD: Array[float] = [1.0, 0.6, 0.3]
 
 var _missed := false
 
@@ -74,6 +76,7 @@ func _arrive(body: Creature, delta: float, far: float) -> Vector2:
 		body.advance(FRAME)
 	var at := _spot(body)
 	if not at.is_finite():
+		print("FEED STEPS: no flesh within reach of this body")
 		return Vector2(0.0, INF)
 	body.feed_flesh(at)
 	var took := 0.0
@@ -103,8 +106,9 @@ func _arrive(body: Creature, delta: float, far: float) -> Vector2:
 func _spot(body: Creature) -> Vector3:
 	var hip := body.plan.hip_height
 	var mouth := body.rig.mouth_at
-	for high in HIGH:
-		var at := Vector3(mouth.x, body.motor.floor_height + high * hip, mouth.z + hip)
-		if is_finite(body.flesh_away(at)):
-			return at
+	for ahead in AHEAD:
+		for high in HIGH:
+			var at := Vector3(mouth.x, body.motor.floor_height + high * hip, mouth.z + ahead * hip)
+			if is_finite(body.flesh_away(at)):
+				return at
 	return Vector3.INF
