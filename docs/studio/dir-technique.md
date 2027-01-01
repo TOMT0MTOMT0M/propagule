@@ -18,6 +18,17 @@
 | Rondes | une par groupe d'entrées, puis la dernière, qui pose la version à essayer |
 | Copie `out/perf/tree` | à rendre après la dernière mesure |
 
+**Ce qui est entré depuis la version jouable `fe82f8e2`** (pour la fiche d'essai de Tom, tenu à chaque entrée) :
+
+| Lot | Commit | Dans une ronde réussie |
+|---|---|---|
+| La nuit loin du gîte (spec 050) | `80619617`, `0bd60bae` | pas encore |
+| La première bête sans à-coup (`perf/chauffe`) | `cfa88920` | pas encore |
+| Sons de la carcasse, **pas encore appelés par le jeu** | `bccc232c`, `879d6387` | pas encore |
+| 048, lac, herbe, carcasse (D1, C, D2, F1), poitrail, tête de l'Éventail, oreilles, marche | pas entrés | |
+
+**Rondes du 01/01, chiffres à garder pour la suite (décision 342)** : 10 h 14 et 11 h 55 réussies avec 0,6 et 1,0 `cargo` de front en moyenne ; 15 h 45 ratée avec 2,6 (4 au plus) : essais Rust 1 987 s, preuves de sauvegarde au-delà de 600 s, plus une vraie erreur de type. Depuis `fb08f27c`, un seul autre `cargo` pendant une ronde.
+
 Rangés, pas ouverts : images isolées de 157 à 328 ms, toundra à 111 m, herbe à l'arrêt ([perf.md](perf.md)).
 
 ## Campagne d'optimisation (depuis le 31/12/2026, 18 h 25)
