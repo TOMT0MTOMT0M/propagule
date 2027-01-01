@@ -61,7 +61,7 @@ Lecture : la hauteur imposée par le niveau (`Stature::height`) raccourcit ou é
 16. **Toute tête de vertébré est construite, et chaque type a ses propres reliefs**, pris dans la [fiche](../references/arcades-et-joues.md) (§ 1 à 3) : jamais la même arcade ni la même pommette pour tous.
     - **Largeur aux pommettes sur longueur** : à 0,05 près de la fiche, mesurée sur le maillage. C'est ce qui sépare le mieux deux têtes de face.
     - **Arcade** : visible sur neuf types ; un simple bord d'orbite chez cheval, gazelle, ours, hyène, gerbille ; rien chez blaireau, castor, tatou, échidné, marabout, oie.
-    - **Pommette** : aucune chez l'échidné, le varan et les oiseaux. **Coin de la bouche** : par type, derrière l'œil chez le varan.
+    - **Pommette**, d'après la même fiche (§ 1, colonne « Joue ») : **joue plate**, jamais en creux sous la tempe, chez cheval, bélier, élan, gazelle, bœuf ; **aucune** chez tatou, échidné, varan et oiseaux ; **saillante**, au moins 0,012 de la tête au-delà de la tempe, chez tous les autres. L'essai exigeait d'abord la saillie partout : pour le contenter, des têtes portaient une épine derrière l'œil (1/01). **Coin de la bouche** : par type, derrière l'œil chez le varan.
     - Angle de mâchoire derrière l'œil chez les mammifères, de 0,1 tête (cheval) à 0,57 (castor) ; chanfrein d'une courbe, une cassure au plus ; nuque ; oreille derrière l'articulation de la mâchoire.
     - L'œil suit la masse (14,7·M^0,16 mm) chez les mammifères ordinaires, plus petit chez blaireau, ours, castor, tatou, échidné. Fanon au-dessus de 400 kg seulement.
 17. **La famille de tête vient du régime et du bâti**, jamais du seul pied : un chasseur n'a plus une tête d'antilope.
