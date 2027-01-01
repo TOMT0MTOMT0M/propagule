@@ -22,6 +22,7 @@ enum { UNKNOWN, DRAWN, KEPT, REPLACED, OUT_OF_REACH }
 
 const Creature := preload("res://locomotion/creature.gd")
 const HerdStance := preload("res://world/herd_stance.gd")
+const HerdTable := preload("res://world/herd_table.gd")
 const LivingSkin := preload("res://creature/scripts/living_skin.gd")
 const Looks := preload("res://creature/scripts/skin_presets.gd")
 const OpenBodies := preload("res://world/open_bodies.gd")
@@ -161,6 +162,8 @@ var _hero_lies := false
 var _dead := {}
 ## Le compteur de la règle quand `_dead` a été lu (`HerdSim.flesh_count`) ; -1 : à lire.
 var _dead_count := -1
+## Celles qui mangent une carcasse (spec 054, D2).
+var _table := HerdTable.new()
 var _voices: HerdVoices
 var _bodies: OpenLyingBodies
 
@@ -453,6 +456,7 @@ func _exit_tree() -> void:
 
 func _drop(id: int) -> void:
 	steps.forget(id)
+	_table.forget(id)
 	var body: Creature = _beasts[id].body
 	if stir != null:
 		stir.remove_body(body)
@@ -642,6 +646,8 @@ func _obey(orders: Array[Dictionary], delta: float) -> void:
 				_rest_on(beast, delta)
 			else:
 				_drive(beast, order, delta)
+			if beast.unseen and not beast.dead:
+				_table.follow_unseen(_sim, order, delta)
 			# Une fois couchée, elle n'a plus besoin du sol qui porte.
 			if not beast.dead or not beast.body.is_settled():
 				places.append(beast.body.motor.position)
@@ -650,6 +656,7 @@ func _obey(orders: Array[Dictionary], delta: float) -> void:
 			beast.told = order
 		waiting.append(order)
 		places.append(_to_local(order["at"]))
+		_table.follow_unseen(_sim, order, delta)
 	for id: int in asleep:
 		_drop(id)
 	if not waiting.is_empty() and not hushed:
@@ -771,6 +778,7 @@ func _drive(beast: Beast, order: Dictionary, delta: float) -> void:
 	body.water_level = level if deep > WET else -INF
 	body.bed_level = bed
 	beast.stance.take(body, order["posture"], _hero, delta)
+	_table.follow(_sim, order, body, _laid_on, delta)
 	body.set_night(night)
 	if trunks != null:
 		var posture: int = order["posture"]
@@ -780,6 +788,12 @@ func _drive(beast: Beast, order: Dictionary, delta: float) -> void:
 		trunks.lead(body, delta, posture in RUSHING, prey)
 	body.advance(delta)
 	beast.stance.show(body)
+
+
+## Le corps couché de cette mort-là, s'il se voit.
+func _laid_on(id: int, day: int) -> Creature:
+	var body := lying_body(id)
+	return body if body != null and _beasts[id].day == day else null
 
 
 ## Un pas de bête cachée ; elle ne s'approche pas du joueur pour l'attaquer.
@@ -923,6 +937,7 @@ func _give_up(beast: Beast, order: Dictionary) -> void:
 	beast.frame = OpenLyingBodies.lay(laid, beast.frame)
 	beast.pushed = false
 	steps.forget(order["id"])
+	_table.forget(order["id"])
 	body.wish = Vector2.ZERO
 	body.wish_speed = 0.0
 	body.rig.look_target = Vector3.INF
