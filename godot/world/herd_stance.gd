@@ -193,8 +193,8 @@ static func lands_in(body: Creature) -> float:
 	return TRUNK_DOWN * lasts - SHOULDER
 
 
-## Un corps, le joueur ou une bête mordue, encaisse un coup venu de `from` : il plie, bascule du côté
-## opposé, et ses chairs tremblent. Il ne change pas de place : le recul et la blessure sont à la
+## Un corps, le joueur ou une bête mordue, encaisse un coup venu de `from` : il plie, bascule
+## du côté opposé, et ses chairs tremblent. Il ne change pas de place : le recul et la blessure sont à la
 ## règle (spec 026).
 static func flinch(hero: Creature, from: Vector2) -> void:
 	var hip: float = hero.plan.hip_height
