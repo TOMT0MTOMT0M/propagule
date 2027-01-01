@@ -1,5 +1,7 @@
 # Direction Créatures : tableau
 
+> **Fermé le 1/01/2027 (décision 349).** Ce tableau garde l'état du 1er janvier et ne s'écrit plus : le chantier en cours est dans [chantier.md](chantier.md), les lots rangés dans [reste-a-faire.md](reste-a-faire.md).
+
 Session `dir-creatures`. Périmètre : `godot/locomotion/**`, `godot/creature/**`, `godot/flight/**`, `crates/creature_core/**`, `crates/creature_mesh/**`. Tenu à jour à chaque lot ; une session coupée repart d'ici.
 
 ## Pause du 1/01, 18 h, à la demande de Tom : où chaque lot s'arrête

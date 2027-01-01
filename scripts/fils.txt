@@ -20,6 +20,7 @@ godot/audio/voice/herd_voices.gd             _build
 # Créatures
 godot/creature/build/body_job.gd             run
 godot/creature/scripts/living_skin.gd        prepare_ahead/lambda1 _plant/lambda1
+godot/creature/scripts/wound_bones.gd        _search
 
 # Monde
 godot/globe/weather.gd                       _bake                  | un seul fil : une carte des nuages par monde, `started()` garde l'appel
