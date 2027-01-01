@@ -15,7 +15,18 @@ Le 1er janvier, deux agents ont écrit chacun une nouveauté entière sans rien 
 
 Trois contrôles de quelques minutes ont trouvé toutes les fautes de code : la lecture des scripts par Godot, l'ouverture du monde, une capture regardée. Les défauts d'image sont partis en quatre tours d'une à trois minutes, l'auteur lisant les captures sans rien lancer. Les deux vraies erreurs étaient des erreurs d'intention (un esprit qui flottait sur l'écran, des bulles de dessin animé), et c'est Tom qui les a vues, en jouant.
 
-Le même jour, les lots menés à l'ancienne façon restaient ouverts des heures : relectures en série, mesures refaites sur une machine occupée, rondes de trois quarts d'heure. Détail : `out/studio/refonte/couts-du-jour.md`.
+Le même jour, à l'ancienne façon (relevé : `out/studio/refonte/couts-du-jour.md`, un minimum, compté sur les verdicts écrits) :
+
+| Ce qu'on a fait le 1er janvier | Combien | Ce que cela a trouvé |
+|---|---|---|
+| Lots ouverts | 12, ouverts 4 à 12 heures chacun | 3 entrés avant 18 h, dont un rouvert 18 minutes après |
+| Relectures | 44 | 25 ont trouvé un vrai défaut ; 9 défauts n'étaient visibles que par une relecture, dont 4 sur une règle que rien n'appelle encore |
+| Passages du `juge` | 11 | 7 ont trouvé un défaut, sur des images que la session avait déjà prises |
+| Rondes | 10, soit 4 h 30, dont 3 h 50 de suite Rust | 1 vraie faute (un type manquant, qu'une lecture par Godot de 30 s montre) ; 3 échecs d'outillage ; 4 rondes sans aucun Rust changé |
+| Mesures de coût | 68 prises, 2 h 30 au calme | 1 cause « probable » |
+| Commits | 299 | 196 ne touchent que des documents |
+
+La relecture trouve donc de vrais défauts, mais la plupart se voient sur une capture (13) ou en jouant (10) ; la marche a eu 8 relectures sans défaut bloquant alors qu'un film en montrait. La ronde, la suite Rust entière et les mesures ont coûté sept heures de machine pour presque rien. Et on écrit deux fois plus de comptes rendus que de jeu.
 
 Ce qu'on en tire :
 
@@ -24,6 +35,7 @@ Ce qu'on en tire :
 3. **On prouve peu, vite et bon marché.** Ce qui coûte cher ne tourne qu'une fois par jour.
 4. **Tom juge en jouant.** Aucun agent ne le remplace pour dire si c'est beau ou si c'est ce qu'il voulait.
 5. **On ne relit le code que là où un défaut ne se voit pas en jouant** : règles, sauvegardes, générateur, réseau.
+6. **On écrit peu à côté du jeu** : un seul tableau, une ligne par étape, la page du système. Pas de compte rendu de compte rendu.
 
 ## Qui fait quoi
 
