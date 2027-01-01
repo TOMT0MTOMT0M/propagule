@@ -209,6 +209,9 @@ const OPEN: f32 = 1.15;
 /// Le creux d'un profil sous sa corde, au plus, en parts de la tête.
 const DISH: f32 = 0.004;
 
+/// Flèche d'un chanfrein bombé, en part de la longueur du museau, au plus.
+const MOST_BOW: f32 = 0.2;
+
 /// Le tirage du type. Choisi pour que les bêtes hautes de la planche (S01, S04, S08, S12, S41, S42) aient chacune
 /// le leur et que S42 garde sa tête : le changer redistribue les types de toutes les espèces.
 const MOULDS: u32 = 3101;
@@ -750,9 +753,10 @@ impl Head {
         nose
     }
 
-    /// Une forme qui se courbe vers le haut, de `high` en son milieu.
+    /// Une forme qui se courbe vers le haut, de `high` en son milieu. La hauteur suit la largeur de la tête, pas sa
+    /// longueur : sur une tête courte et large, l'arc se replierait en marche au milieu du museau.
     fn bowed(&self, shape: &mut Shape, high: f32) {
-        let bend = self.up * (4.0 * self.thick(high));
+        let bend = self.up * (4.0 * self.thick(high).min(MOST_BOW * shape.length));
         shape.bend = [bend, -bend].map(|b| b - shape.axis * b.dot(shape.axis));
     }
 
