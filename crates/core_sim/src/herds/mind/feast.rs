@@ -682,6 +682,10 @@ impl Herd {
     pub fn set_out(&mut self, flesh: Found) {
         self.errand = Some(Errand::new(flesh, self.rel(flesh.carcass.at)));
         self.homing = false;
+        // Une charge d'avant le départ ne compte pas dans la sortie, sauf celle que doit une plaie.
+        for mind in self.up_mut().filter(|m| !m.hurt) {
+            mind.charged = false;
+        }
     }
 
     /// Sa carcasse est vidée, ou n'est plus là : il rentre. Sur le retour, elle ne compte plus : revenir encore

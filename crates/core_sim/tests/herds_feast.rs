@@ -1052,6 +1052,27 @@ fn an_equal_charges_only_once() {
     assert_eq!(s.charges.iter().filter(|id| **id == who).count(), 1);
 }
 
+/// Une charge d'avant le départ ne compte pas : la même a droit à la sienne pendant la sortie.
+#[test]
+fn an_equal_that_charged_before_may_charge_again_on_the_way() {
+    let mut s = Stage::with(Territorial, 0, &[&PAIR], [5.0, 0.0]);
+    s.until(10.0, "une charge chez elle", |s| !s.charges.is_empty());
+    let who = s.charges[0];
+    // Hors de sa menace, mais à moins de soixante mètres : au-delà, elle oublierait d'elle-même.
+    s.players[0].at = place([30.0, 20.0]);
+    s.play(6.0);
+    s.kill_at(TABLE);
+    s.until(60.0, "parties", Stage::is_out);
+    s.play(4.0);
+    s.stand_by(2.0);
+    s.until(40.0, "toutes deux menacent", |s| {
+        s.count(Posture::Threaten) == 2
+    });
+    let before = s.charges.len();
+    s.come_near(who);
+    s.until(4.0, "sa charge", |s| s.charges[before..].contains(&who));
+}
+
 /// Ni après un sommeil : la sortie s'en souvient.
 #[test]
 fn a_sleep_does_not_give_an_equal_a_second_charge() {
