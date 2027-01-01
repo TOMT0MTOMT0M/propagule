@@ -15,19 +15,21 @@ func _init() -> void:
 	add_theme_constant_override("separation", 6)
 
 
-func show_for(pad: bool, step: int, placing: bool) -> void:
-	var key := "%s %d %s" % [pad, step, placing]
+## `placing` : un point glisse sur la peau ; `stepped` : ce qui se règle par pas, "" : rien ;
+## `tabs` : les onglets du visage.
+func show_for(pad: bool, step: int, placing: bool, stepped: String, tabs: String) -> void:
+	var key := "%s %d %s %s %s" % [pad, step, placing, stepped, tabs]
 	if key == _shown:
 		return
 	_shown = key
 	for row in get_children():
 		row.free()
-	for row: Array in _rows(pad, step, placing):
+	for row: Array in _rows(pad, step, placing, stepped, tabs):
 		_add(row[0], row[1])
 
 
 ## [[[sorte, mot, bras], ...], ce que cela fait].
-func _rows(pad: bool, step: int, placing: bool) -> Array:
+func _rows(pad: bool, step: int, placing: bool, stepped: String, tabs: String) -> Array:
 	var rows: Array = []
 	var face := step == Steps.FACE
 	var last := step == Steps.COAT
@@ -38,10 +40,11 @@ func _rows(pad: bool, step: int, placing: bool) -> Array:
 		if step != Steps.SKELETON:
 			rows.append([[["pad", "B"]], "retour"])
 		if face:
-			rows.append([[["pad", "Y"]], "régime, bouche, yeux"])
+			rows.append([[["pad", "Y"]], tabs])
 		if placing:
 			rows.append([[["pad", "Stick G"]], "placer"])
-			rows.append([[["dpad", "", 0], ["dpad", "", 2]], "taille"])
+		if stepped != "":
+			rows.append([[["dpad", "", 0], ["dpad", "", 2]], stepped])
 		if step <= Steps.FLESH:
 			rows.append([[["dpad", "", 0], ["dpad", "", 2]], "lignes et valeurs"])
 			rows.append([[["pad", "A"]], "choisir"])
@@ -51,7 +54,7 @@ func _rows(pad: bool, step: int, placing: bool) -> Array:
 				[[["pad", "X"]], "os hérités" if step == Steps.SKELETON else "chair héritée"]
 			)
 		if face:
-			rows.append([[["pad", "X"]], "yeux et bouche hérités"])
+			rows.append([[["pad", "X"]], "visage hérité"])
 		if last:
 			rows.append([[["pad", "X"]], "bref : robe héritée ; tenu : inspirer"])
 		return rows
@@ -61,10 +64,11 @@ func _rows(pad: bool, step: int, placing: bool) -> Array:
 	if step != Steps.SKELETON:
 		rows.append([[["key", "Échap"]], "retour"])
 	if face:
-		rows.append([[["key", "Tab"]], "régime, bouche, yeux"])
+		rows.append([[["key", "Tab"]], tabs])
 	if placing:
 		rows.append([[["key", "Glisser"]], "placer"])
-		rows.append([[["key", "Molette"]], "taille"])
+	if stepped != "":
+		rows.append([[["key", "Molette"]], stepped])
 	if step <= Steps.FLESH:
 		var ways: Array = []
 		for code: Key in [KEY_W, KEY_A, KEY_S, KEY_D]:
@@ -78,7 +82,7 @@ func _rows(pad: bool, step: int, placing: bool) -> Array:
 	if last:
 		rows.append([[["key", "R"]], "robe héritée"])
 	if face:
-		rows.append([[["key", "R"]], "yeux et bouche hérités"])
+		rows.append([[["key", "R"]], "visage hérité"])
 	if last:
 		rows.append([[["key", Bindings.key_name("creature_act")]], "tenu : inspirer"])
 	return rows

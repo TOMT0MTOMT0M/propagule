@@ -6,6 +6,20 @@
 // finesse des tissus, courbure. Longueurs en mètres de créature.
 
 #include "organic.gdshaderinc"
+#ifdef SKIN_BITTEN
+#include "bite.gdshaderinc"
+varying vec3 whole; // la peau d'avant les bouchées, au repos
+varying vec3 whole_n; // sa normale, corps posé
+// Une carte graphique ne passe que 32 `varying` du sommet au pixel : ces quatre-là voyagent ensemble.
+varying vec4 wound_at;
+#define bite_sunk wound_at.x // de combien ce point est descendu dans une plaie
+#define lean_here wound_at.y // de combien il a maigri
+#define open_edge wound_at.z // le bord de la peau partie d'un seul tenant : `open_at`
+varying vec4 open_told;
+varying vec3 open_axis;
+varying vec3 open_grain; // sens de l'os, au repos
+#define open_size wound_at.w // de la peau à l'axe du tronc
+#endif
 
 uniform float unit_scale = 1.0; // mètres de créature -> unités de scène
 
@@ -115,6 +129,7 @@ uniform vec3 lid_up_now[8]; // les deux mêmes, tels que l'os les porte
 uniform vec3 lid_out_now[8];
 uniform vec4 mouth = vec4(0.0); // z du museau, y de la fente, longueur, pente
 uniform float sculpted = 0.0; // 1 : une tête de la faune, dont la fente et les lèvres sont dans le maillage
+uniform vec2 smile = vec2(0.0, 1.0); // ce que la fente entière descend en son milieu, en part de sa longueur (0 : droite) ; part ouverte
 uniform float lip_ahead = 0.55; // de combien la fente peinte dépasse la lèvre, en longueurs de bouche ; 0 : trompe ou bec
 uniform vec4 muzzle = vec4(0.0); // truffe d'une tête à poil : place, rayon (0 : aucune)
 uniform vec4 nostril = vec4(0.0); // position (|x|, y, z), rayon
@@ -241,17 +256,25 @@ float fold_field(vec3 p, out vec3 grad) {
 	return -(ca + 0.45 * cb);
 }
 
-// L'amande du capuchon : le sinus des angles d'`eyelid` (0,98 au coin, 0,46 en haut, 0,58 en bas).
-const vec3 LID_OPEN = vec3(0.83, 0.447, 0.548);
+// L'amande du capuchon : le sinus des angles d'`eyelid` (0,98 au coin, 0,46 en haut, 0,58 en bas ; plus ronde sous des
+// paupières fines).
+uniform vec3 lid_open = vec3(0.83, 0.447, 0.548);
 
 float lid_arch(float x) {
-	float u = clamp(x / LID_OPEN.x, -1.0, 1.0);
+	float u = clamp(x / lid_open.x, -1.0, 1.0);
 	return sqrt(max(1.0 - u * u, 0.0));
 }
 
 // La ligne des cils, paupières closes : une seule courbe, creusée vers le bas.
 float lid_seam(float x) {
 	return -0.30 * lid_arch(x);
+}
+
+// La fente de la bouche à cette distance du museau : sa pente, et la courbe de `smile`. Ce que la peau peint et ce que la
+// mâchoire ouvre suivent la même ligne.
+float slit_height(float back) {
+	float run = clamp(back / mouth.z, 0.0, 1.0);
+	return mouth.y + mouth.w * back - mouth.z * smile.x * 4.0 * run * (1.0 - run * smile.y);
 }
 
 void close_lids(vec3 at, inout vec3 posed, inout vec3 normal, inout vec3 still) {
@@ -266,7 +289,7 @@ void close_lids(vec3 at, inout vec3 posed, inout vec3 normal, inout vec3 still) 
 		vec3 d = vec3(dot(off, fore), dot(off, up), dot(off, out_way)) / max(away, 1e-4);
 		float arch = lid_arch(d.x), seam = lid_seam(d.x);
 		// Chaque paupière s'étire de sa racine à son bord : le bord fait tout le chemin, la racine aucun.
-		float top = LID_OPEN.y * arch, low = -LID_OPEN.z * arch;
+		float top = lid_open.y * arch, low = -lid_open.z * arch;
 		float goal = d.y > seam
 				? max(d.y + (seam - top) * clamp((0.95 - d.y) / (0.95 - top), 0.0, 1.0), seam)
 				: min(d.y + (seam - low) * clamp((0.95 + d.y) / (0.95 + low), 0.0, 1.0), seam);
@@ -347,7 +370,7 @@ void vertex() {
 				+ CUSTOM3.z * float(held.z == jaw_bone) + CUSTOM3.w * float(held.w == jaw_bone);
 		vec3 at = CUSTOM0.xyz;
 		float back = mouth.x - at.z;
-		float line = mouth.y + mouth.w * back;
+		float line = slit_height(back);
 		float soft = mouth.z * 0.05;
 		float lower = (1.0 - smoothstep(line - soft, line + soft, at.y))
 				* smoothstep(line - mouth.z * 0.9, line - mouth.z * 0.45, at.y)
@@ -373,6 +396,61 @@ void vertex() {
 		NORMAL = normal;
 		rest = still;
 	}
+#ifdef SKIN_BITTEN
+	whole = CUSTOM0.xyz;
+	whole_n = NORMAL;
+	vec3 bite_move = vec3(0.0);
+	int bite_held;
+	float bite_gone;
+	vec2 bite_q;
+	float bite_torn, bite_bed;
+	float bite_in = bite_edge(whole, NORMAL, bite_held, bite_gone, bite_q, bite_torn, bite_bed);
+	bite_sunk = 0.0;
+	if (bite_held >= 0) {
+		// Une bouche plus petite que la maille n'a presque aucun sommet : son dessin vient du pixel, le relief s'efface.
+		float fits = smoothstep(0.7, 1.7, min(bite_ahead[bite_held].w, bite_wide[bite_held].x) / max(bite_grain[bite_held].w, 1e-4));
+		vec3 glide = fits > 0.3 ? bite_slide(bite_held, bite_q, bite_in) : vec3(1.0);
+		if (length(glide) < 0.60 * bite_grain[bite_held].w) {
+			// Un sommet tout près du bord glisse dessus : la paroi part de la déchirure, pas d'une arête plus loin.
+			whole += glide;
+			bite_move = bite_posed(bite_held, glide);
+		} else if (bite_in > 0.0) {
+			bite_sunk = bite_gone * mix(0.25, 1.0, fits);
+		}
+	}
+	vec3 dip;
+	lean_here = lean_sink(CUSTOM0.xyz, held, CUSTOM3, dip);
+	VERTEX -= NORMAL * lean_here;
+	open_edge = -1.0;
+	if (open_most > 0.0) {
+		vec4 told;
+		vec3 along_way;
+		float size;
+		open_edge = open_at(CUSTOM0.xyz, whole_n.y, held, CUSTOM3, told, along_way, size);
+		open_told = told;
+		open_axis = along_way;
+		open_grain = vec3(0.0);
+		for (int k = 0; k < 4; k++) {
+			vec3 run_by = lean_tail[held[k]].xyz - lean_head[held[k]].xyz;
+			open_grain += CUSTOM3[k] * run_by * (dot(run_by, open_grain) < 0.0 ? -1.0 : 1.0);
+		}
+		open_size = size;
+		// La chair d'alentour est partie aussi : les bouchées n'y sont plus des trous.
+		float flat_by = smoothstep(-0.01, 0.05, open_edge);
+		bite_sunk *= 1.0 - flat_by;
+		bite_move *= 1.0 - flat_by;
+	}
+	if (bite_sunk > 0.0) {
+		// Le fond d'un creux ne maigrit pas : il est déjà à l'os.
+		bite_move -= bite_posed(bite_held, bite_out[bite_held].xyz) * max(bite_sunk - lean_here, 0.0);
+	}
+	// Une plaie ne pousse jamais la peau au-delà de la peau saine.
+	VERTEX += bite_move - whole_n * max(dot(bite_move, whole_n), 0.0);
+	NORMAL = normalize(NORMAL + dip);
+	vec3 pull_slope;
+	VERTEX += bite_pull(CUSTOM0.xyz, VERTEX, NORMAL, pull_slope);
+	NORMAL = normalize(NORMAL - pull_slope);
+#endif
 	depth_under = water_y - (MODEL_MATRIX * vec4(VERTEX, 1.0)).y;
 	vec4 spoke = ray_at[own];
 	ray = spoke.w > 0.0 ? vec2(1.0, clamp(distance(CUSTOM0.xyz, spoke.xyz) / spoke.w, 0.0, 1.0)) : vec2(0.0);

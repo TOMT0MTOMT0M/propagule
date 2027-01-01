@@ -81,7 +81,7 @@ pub fn retailed(
         Some(Tail::Absent) => Vec::new(),
         None => old.iter().map(|i| segments[*i]).collect(),
         Some(length) => {
-            let trunk = long(segments, &spine[..spine.len() - 1]);
+            let trunk = long(segments, &spine[..trunk_bones(body, &spine)]);
             let hidden = wings_behind(body, spine[0]);
             stretched(&segments[spine[0]], &old, segments, (trunk, hidden), length)
         }
@@ -120,6 +120,20 @@ pub fn retailed(
             Err(RecipeError::BadTail)
         }
     }
+}
+
+/// Combien d'os de `spine` font le tronc, qui donne sa longueur à la queue : tous sauf la tête. Sous un crâne
+/// écrit, le cou n'en est pas non plus : il allongerait la queue jusqu'à terre.
+fn trunk_bones(body: &Recipe, spine: &[usize]) -> usize {
+    let limbed = |i: &usize| {
+        let on = |s: &Segment| s.kind == SegmentKind::Limb && s.parent.map(usize::from) == Some(*i);
+        body.segments().iter().any(on)
+    };
+    let chest = spine
+        .iter()
+        .rposition(limbed)
+        .filter(|_| body.head().is_some());
+    chest.map_or(spine.len() - 1, |i| (i + 1).min(spine.len() - 1))
 }
 
 /// Le même os, plus court ; sa nageoire se tasse deux fois plus, c'est elle qui toucherait.
@@ -284,7 +298,7 @@ fn seated(body: &Recipe, old: &[usize], tail: Vec<Segment>) -> Result<Recipe, Re
         Ok(Part { place, ..*p })
     });
     let parts = parts.collect::<Result<Vec<_>, _>>()?;
-    let made = braced(Recipe::with_parts(segments, parts, body.diet())?)?;
+    let made = braced(body.remade(segments, parts)?)?;
     let legs = Body::of(body).leg_count;
     stands(&made, legs)
         .then_some(made)

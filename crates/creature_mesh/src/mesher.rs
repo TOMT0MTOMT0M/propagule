@@ -7,6 +7,7 @@ use crate::horn;
 use crate::refine::{self, Neighbours};
 use crate::skeleton::Skeleton;
 use crate::skin::{skin_weights, SkinWeights};
+use creature_core::head::gape_mm;
 use creature_core::{Layout, Part, Recipe};
 use fast_surface_nets::glam::{Affine3A, Vec3};
 use fast_surface_nets::ndshape::RuntimeShape;
@@ -117,6 +118,9 @@ impl Stop {
     }
 }
 
+/// La plus longue arête sur un crâne dont la recette écrit le type, en part de la tête.
+const FACE_EDGE: f32 = 0.022;
+
 #[derive(Clone, Debug)]
 pub struct CreatureMesh {
     pub positions: Vec<Vec3>,
@@ -126,6 +130,8 @@ pub struct CreatureMesh {
     pub indices: Vec<u32>,
     /// Sommets de corne (griffes, ongles, sabots), cousus à la suite de la peau.
     pub horn: std::ops::Range<usize>,
+    /// La plus grande bouche que montre un crâne écrit, en mm ([`creature_core::head::gape_mm`]).
+    pub gape_mm: Option<u16>,
     pub skeleton: Skeleton,
     /// La pose de repos dont vient le squelette, en entiers.
     pub layout: Layout,
@@ -185,8 +191,12 @@ fn build_on(
     quality: Quality,
     stop: &Stop,
 ) -> Result<CreatureMesh, MeshError> {
-    let recipe = (Layout::of(recipe), recipe.parts().to_vec());
-    skin_on(skeleton, recipe, quality, stop)
+    let worn = (Layout::of(recipe), recipe.parts().to_vec());
+    let skin = skin_on(skeleton, worn, quality, stop)?;
+    Ok(CreatureMesh {
+        gape_mm: gape_mm(recipe),
+        ..skin
+    })
 }
 
 /// L'ébauche de ce corps, sans ses pièces ; `None` si c'en est déjà une. Ce qui se sème sur elle tombe au même
@@ -237,8 +247,11 @@ fn skin_on(
         stop,
     );
     stop.check()?;
+    // Le visage d'un corps de départ : c'est lui que le joueur regarde.
+    let face = anatomy::head(&skeleton).filter(|head| head.is_written());
+    let fine = face.map(|head| (head.bone(), FACE_EDGE * head.long()));
     for _ in 0..quality.subdivisions() {
-        if !refine::subdivide(&index, &mut positions, &mut indices) {
+        if !refine::subdivide(&index, &mut positions, &mut indices, fine) {
             break;
         }
         neighbours = Neighbours::of(&indices, positions.len());
@@ -271,6 +284,7 @@ fn skin_on(
         weights,
         indices,
         horn,
+        gape_mm: None,
         skeleton,
         layout,
         grid,

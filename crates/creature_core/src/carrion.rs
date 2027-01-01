@@ -6,6 +6,10 @@
 //! Repère de `Spot::at_mm` : celui de la peau au repos, les pieds sur `y = 0` ; X à gauche, Y en haut, Z
 //! vers l'avant.
 
+mod strip;
+
+pub use strip::{Grip, Strip};
+
 /// Places le long d'un os, et secteurs autour de lui.
 pub const PLACES: usize = 5;
 pub const SECTORS: usize = 8;
@@ -68,9 +72,11 @@ pub struct Mouth {
 pub struct Spot {
     /// Sur la peau au repos. ±20 000.
     pub at_mm: [i16; 3],
+    /// Vers où la peau regarde ici, au repos, longueur 127. Nulle sans peau.
+    pub way: [i8; 3],
     /// De la peau à l'os dessiné ; au flanc, aux côtes. 0 à 3 000.
     pub flesh_mm: u16,
-    /// Cet os porte de la peau ici. Faux : `at_mm` et `flesh_mm` valent 0 et ne se lisent pas.
+    /// Cet os porte de la peau ici. Faux : tout le reste vaut 0 et ne se lit pas.
     pub has_skin: bool,
     /// Contre le sol, corps couché sur un sol plat : [flanc gauche posé, flanc droit posé]. Voir [`flank`].
     pub grounded: [bool; 2],
@@ -189,7 +195,12 @@ impl BoneFlesh {
 impl Spot {
     fn is_sound(self) -> bool {
         let near = self.at_mm.iter().all(|v| (-20_000..=20_000).contains(v));
-        let known = self.has_skin || (self.at_mm == [0; 3] && self.flesh_mm == 0);
+        let long: i32 = self.way.iter().map(|v| i32::from(*v).pow(2)).sum();
+        let known = if self.has_skin {
+            (125 * 125..=129 * 129).contains(&long)
+        } else {
+            self == Self::default()
+        };
         near && known && self.flesh_mm <= 3_000
     }
 }
@@ -320,9 +331,14 @@ fn tube(
     std::array::from_fn(|p| {
         let along = length_mm * (2 * p as i32 + 1) / 10;
         std::array::from_fn(|s| {
-            let [sin, cos] = ROUND[s].map(|v| v * skin / 1_000);
+            let at = |far: i32| {
+                let [sin, cos] = ROUND[s].map(|v| v * far / 1_000);
+                place(along, sin, cos)
+            };
+            let (out, middle) = (at(127), at(0));
             Spot {
-                at_mm: place(along, sin, cos).map(|v| v as i16),
+                at_mm: at(skin).map(|v| v as i16),
+                way: std::array::from_fn(|k| (out[k] - middle[k]) as i8),
                 flesh_mm: (skin - bone) as u16,
                 has_skin: true,
                 grounded: down(s),
@@ -400,13 +416,14 @@ mod tests {
             let shape = MouthShape::from_code(code);
             assert_eq!(shape.map(MouthShape::code), (code < 5).then_some(code));
         }
-        let wrong: [fn(&mut FleshTable); 7] = [
+        let wrong: [fn(&mut FleshTable); 8] = [
             |t| t.bones.clear(),
             |t| t.bones.iter_mut().for_each(|b| b.flesh_cm3 = 0),
             |t| t.bones[1].parent = Some(1),
             |t| t.bones[2].parent = None,
             |t| t.bones[0].along_pm = [500, 500],
             |t| t.bones[1].spots[0][0].flesh_mm = 5,
+            |t| t.bones[0].spots[0][0].way = [0; 3],
             |t| t.lying_mm[1][3] = 30_001,
         ];
         for (n, change) in wrong.into_iter().enumerate() {

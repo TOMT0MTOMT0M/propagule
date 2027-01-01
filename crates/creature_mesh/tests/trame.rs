@@ -1,7 +1,7 @@
 use creature_core::cell::{presets, random_cell, CellRecipe};
 use creature_core::{
-    decode, encode, trame_lines, Body, Capabilities, Diet, Layout, LineKind, PartKind, Place,
-    Recipe, RecipeError, Senses,
+    decode, encode, trame_lines, Body, Capabilities, Diet, HeadType, Layout, LineKind, PartKind,
+    Place, Recipe, RecipeError, Senses,
 };
 use creature_mesh::brood::{litter, Habits};
 use creature_mesh::rig::BodyPlan;
@@ -9,39 +9,56 @@ use creature_mesh::supports::off_balance;
 use creature_mesh::tail::retailed;
 use creature_mesh::trame::CHOICES_BYTES;
 use creature_mesh::{
-    build, compose, compose_kept, dress, families, Brawn, Carriage, Flesh, Leather, Legs, Pattern,
-    Quality, Shape, Size, Supports, Tail, TrameChoices,
+    build, compose, compose_kept, dress, face, families, mouth_most, Brawn, Carriage, Flesh,
+    HeadKind, Leather, Legs, Pattern, Quality, Shape, Size, Supports, Tail, TrameChoices,
 };
 
 fn cells() -> impl Iterator<Item = CellRecipe> {
     std::iter::once(presets::player()).chain((0..12).map(random_cell))
 }
 
-/// Empreinte des héritières, pièces comprises : elle ne bouge que si l'on change un plan exprès.
+/// Les corps qui ont déjà un crâne : l'éventail. Les trois autres y entrent avec leur plan (spec 047).
+fn skulled(cells: impl IntoIterator<Item = CellRecipe>) -> Vec<CellRecipe> {
+    let crowned = |c: &CellRecipe| families::heir(c).unwrap().1.head().is_some();
+    let all: Vec<_> = cells.into_iter().filter(crowned).collect();
+    assert!(!all.is_empty());
+    all
+}
+
+/// Empreinte des héritières, pièces comprises, plan par plan : elle ne bouge que si l'on change ce plan exprès.
+/// Aucune de ces cellules ne mène au chapelet, dont l'empreinte reste celle d'une suite vide.
 #[test]
 fn inherited_bodies_are_pinned() {
-    let mut hash = 0xcbf2_9ce4_8422_2325u64;
+    let mut hashes = [0xcbf2_9ce4_8422_2325u64; 4];
     for cell in cells() {
-        let heir = families::heir(&cell).unwrap().1;
+        let (plan, heir) = families::heir(&cell).unwrap();
+        let hash = &mut hashes[plan];
         assert_eq!(compose(&cell, &TrameChoices::default()).unwrap(), heir);
         let bytes = encode(&heir);
         for byte in &bytes[5..] {
-            hash = (hash ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3);
+            *hash = (*hash ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3);
         }
     }
-    assert_eq!(hash, 0x2cb5_398c_6967_23da, "{hash:#018x}");
+    let pinned = [
+        0x2f2c_9dd7_6d89_fbdb,
+        0xff5e_d767_77cc_ec48,
+        0x73ac_cbbf_b7fc_bf43,
+        0xcbf2_9ce4_8422_2325,
+    ];
+    assert_eq!(hashes, pinned, "{hashes:#018x?}");
 }
 
-/// Point d'une ligne, de 0 (arrière) à 1000 (avant).
+/// Point d'une ligne, de 0 (arrière) à 1000 (avant) ; celle que l'orbite coupe se compte d'un bout à l'autre.
 fn on(body: &Recipe, kind: LineKind, along_pm: usize) -> Place {
     let lines = trame_lines(body);
-    let points = &lines.iter().find(|l| l.kind == kind).unwrap().points;
+    let own = lines.iter().filter(|l| l.kind == kind);
+    let points: Vec<_> = own.flat_map(|l| &l.points).collect();
     points[(points.len() - 1) * along_pm / 1_000].place
 }
 
 #[test]
 fn choices_change_the_senses_and_the_recipe_is_enough() {
-    for (i, cell) in cells().enumerate() {
+    for (i, cell) in skulled(cells()).into_iter().enumerate() {
         let body = families::heir(&cell).unwrap().1;
         let senses = |choices: TrameChoices| -> Senses {
             let again = TrameChoices::decode(&choices.encode()).unwrap();
@@ -52,23 +69,23 @@ fn choices_change_the_senses_and_the_recipe_is_enough() {
             assert_eq!(Capabilities::of(&decode(&bytes).unwrap()).senses, measured);
             measured
         };
-        let eyes = |along_pm, eye_pairs| {
+        let eyes = |eyes, eye_pairs| {
             senses(TrameChoices {
-                eyes: Some(on(&body, LineKind::Flank, along_pm)),
+                eyes,
                 eye_pairs,
                 diet: Some(Diet::Omnivore),
                 ..Default::default()
             })
         };
-        let (side, front, two) = (eyes(200, 1), eyes(1_000, 1), eyes(1_000, 2));
-        let told = format!("cell {i}: {side:?} {front:?} {two:?}");
-        assert!(side.field_deg > front.field_deg, "{told}");
-        assert!(side.overlap_deg < front.overlap_deg, "{told}");
-        assert!(side.blind_rear < front.blind_rear, "{told}");
-        // Yeux franchement en avant : environ 170° de champ, dont 100° vus des deux yeux.
-        assert!((150..=195).contains(&front.field_deg), "{told}");
-        assert!((85..=120).contains(&front.overlap_deg), "{told}");
-        assert!(two.blind_rear < front.blind_rear, "{told}");
+        // La première paire est dans les orbites ; seule la seconde se place.
+        let back = on(&body, LineKind::Flank, 200);
+        let (own, more, behind) = (eyes(None, 1), eyes(None, 2), eyes(Some(back), 2));
+        let told = format!("cell {i}: {own:?} {more:?} {behind:?}");
+        assert!(own.field_deg >= 180 && own.overlap_deg > 0, "{told}");
+        for two in [more, behind] {
+            assert!(two.blind_rear <= own.blind_rear, "{told}");
+            assert!(two.field_deg >= own.field_deg, "{told}");
+        }
 
         let segment = on(&body, LineKind::Flank, 0).segment;
         let mouth = |attach| {
@@ -93,7 +110,7 @@ fn choices_change_the_senses_and_the_recipe_is_enough() {
                 ..Default::default()
             })
         };
-        assert!(sized(60).senses.night_pm < sized(200).senses.night_pm);
+        assert!(sized(80).senses.night_pm < sized(130).senses.night_pm);
         let grazer = of(TrameChoices {
             diet: Some(Diet::Grazer),
             ..Default::default()
@@ -115,11 +132,14 @@ fn malformed_choices_are_refused() {
         (16, 4),
         (17, 4),
         (18, 3),
-        (19, 1),
+        (19, 18),
+        (20, 1),
         (11, 255),
     ];
-    for (at, value) in [(0, 2), (1, 9), (3, 1), (5, 10), (10, 3), (last, 1)]
+    let sizes = [(5, 10), (9, 79), (9, 131), (10, 3)];
+    for (at, value) in [(0, 0), (0, 3), (1, 9), (3, 1), (last, 1)]
         .into_iter()
+        .chain(sizes)
         .chain(shape)
     {
         let mut bad = good;
@@ -132,9 +152,161 @@ fn malformed_choices_are_refused() {
             attach: 0,
             angle: 40,
         }),
+        eye_pairs: 2,
         ..Default::default()
     };
     assert!(compose(&presets::player(), &nowhere).is_err());
+    // Une place pour la paire des orbites : sans effet sur le corps.
+    let idle = TrameChoices {
+        eye_pairs: 1,
+        ..nowhere
+    };
+    assert_eq!(TrameChoices::decode(&idle.encode()), Some(idle));
+    let heir = families::heir(&presets::player()).unwrap().1;
+    assert_eq!(compose(&presets::player(), &idle), Ok(heir));
+}
+
+/// Un corps d'avant le crâne s'ouvre : ses yeux sont ramenés aux bornes ; ses places ne comptent plus sur un
+/// crâne, et valent toujours sur les autres corps.
+#[test]
+fn choices_from_before_the_skulls_still_open() {
+    let place = |[segment, attach, angle]: [u8; 3]| {
+        Some(Place {
+            segment,
+            attach,
+            angle,
+        })
+    };
+    for cell in cells_by_family(1) {
+        let heir = families::heir(&cell).unwrap().1;
+        let eyes = Some(on(&heir, LineKind::Flank, 700));
+        let choices = TrameChoices {
+            eyes,
+            before_skulls: true,
+            ..Default::default()
+        };
+        let body = compose(&cell, &choices).unwrap();
+        let moved = compose(
+            &cell,
+            &TrameChoices {
+                before_skulls: false,
+                ..choices
+            },
+        );
+        assert_eq!(body == heir, heir.head().is_some());
+        assert_eq!(moved, Ok(body));
+    }
+    for (size, kept) in [(60, 80), (100, 100), (160, 130), (200, 130)] {
+        for pairs in [1, 2] {
+            let mut old = [0; CHOICES_BYTES];
+            old[..11].copy_from_slice(&[1, 2, 3, 100, 128, 120, 4, 200, 40, size, pairs]);
+            old[11] = 3;
+            let choices = TrameChoices::decode(&old).unwrap();
+            let wanted = TrameChoices {
+                diet: Some(Diet::Omnivore),
+                mouth_size: 120,
+                eyes_size: kept,
+                eye_pairs: pairs,
+                mouth: place([3, 100, 128]),
+                eyes: place([4, 200, 40]),
+                before_skulls: true,
+                ..with(Shape {
+                    size: Some(Size::Large),
+                    ..Shape::default()
+                })
+            };
+            assert_eq!(choices, wanted);
+            assert_eq!(TrameChoices::decode(&choices.encode()), Some(choices));
+            for cell in skulled(cells_by_family(1)) {
+                assert!(compose(&cell, &choices).is_ok());
+            }
+            // Un type de tête n'existait pas.
+            old[19] = 16;
+            assert_eq!(TrameChoices::decode(&old), None);
+        }
+    }
+}
+
+/// Spec 047, règle 4 : la tête héritée avec tout régime ; un type choisi, du régime choisi seulement.
+#[test]
+fn a_chosen_head_belongs_to_the_chosen_diet() {
+    for cell in skulled(cells()) {
+        let heir = families::heir(&cell).unwrap().1.head().unwrap();
+        assert_ne!(heir.nuance, 0);
+        for diet in [None, Some(Diet::Grazer), Some(Diet::Omnivore)] {
+            let of = |head| {
+                let choices = TrameChoices {
+                    diet,
+                    head,
+                    ..Default::default()
+                };
+                compose(&cell, &choices).map(|body| body.head().unwrap())
+            };
+            assert_eq!(of(None).unwrap().kind, heir.kind.inherited(diet));
+            for kind in HeadType::ALL {
+                if Some(kind.diet()) == diet {
+                    let worn = of(Some(*kind)).unwrap();
+                    assert_eq!((worn.kind, worn.nuance), (*kind, heir.nuance));
+                } else {
+                    assert_eq!(of(Some(*kind)), Err(RecipeError::BadHead));
+                }
+            }
+        }
+    }
+}
+
+/// Ce qui fait le profil : la famille, la mâchoire, le type, les nuances.
+fn profile(body: &Recipe) -> (HeadKind, bool, u8, [f32; 5]) {
+    let face = face(body).expect("a skull");
+    (face.kind, face.hooked, face.mould, face.turn)
+}
+
+/// Spec 047, règle 5 : ni les yeux, ni la taille, ni la corpulence, ni les appuis, ni une naissance ne
+/// changent la tête.
+#[test]
+fn nothing_but_its_type_changes_a_profile() {
+    for cell in skulled(cells_by_family(1)) {
+        let heir = families::heir(&cell).unwrap().1;
+        let own = profile(&heir);
+        let flank = on(&heir, LineKind::Flank, 300);
+        for shape in every_shape() {
+            let body = compose(&cell, &with(shape)).unwrap();
+            assert_eq!(profile(&body), own, "{shape:?}");
+        }
+        for size in notches(Size::ALL) {
+            for flesh in notches(Flesh::ALL) {
+                let shape = Shape {
+                    size,
+                    flesh,
+                    ..Shape::default()
+                };
+                for (eyes_size, eyes, mouth_size) in [(80, None, 60), (130, Some(flank), 160)] {
+                    for tail in every_tail().into_iter().step_by(5) {
+                        for choices in on_two_and_four(tail, shape) {
+                            let choices = TrameChoices {
+                                eyes_size,
+                                eyes,
+                                eye_pairs: if eyes.is_some() { 2 } else { 1 },
+                                mouth_size,
+                                ..choices
+                            };
+                            // Deux pattes et une queue basse : refusé, comme ailleurs.
+                            let Ok(body) = compose(&cell, &choices) else {
+                                continue;
+                            };
+                            assert_eq!(profile(&body), own, "{choices:?}");
+                        }
+                    }
+                }
+            }
+        }
+        for seed in 0..6 {
+            for young in litter(&heir, Habits::default(), seed) {
+                assert_eq!(young.recipe.head(), heir.head());
+                assert_eq!(profile(&young.recipe), own, "litter {seed}");
+            }
+        }
+    }
 }
 
 /// Le serveur refuse ce que l'écran empêche : une pièce hors des lignes faites pour elle.
@@ -149,9 +321,11 @@ fn parts_stay_on_their_trame_lines() {
         };
         compose(&cell, &choices)
     };
+    // La seconde paire : la première ne se place pas.
     let eyes = |place| {
         let choices = TrameChoices {
             eyes: Some(place),
+            eye_pairs: 2,
             ..Default::default()
         };
         compose(&cell, &choices)
@@ -170,6 +344,175 @@ fn parts_stay_on_their_trame_lines() {
     }
 }
 
+/// Le réglage de l'œil donne ce qu'il annonce sur toutes les têtes et à toutes les tailles du corps : 130 % rend 130 %
+/// de l'œil hérité. Tombe si le plafond de la recette ou le haut du réglage baisse.
+#[test]
+fn the_largest_eye_is_not_cut() {
+    let cell = presets::player();
+    for head in HeadType::ALL.iter().copied() {
+        for size in Size::ALL.iter().copied() {
+            let eye = |eyes_size| {
+                let choices = TrameChoices {
+                    diet: Some(head.diet()),
+                    head: Some(head),
+                    eyes_size,
+                    ..with(Shape {
+                        size: Some(size),
+                        ..Default::default()
+                    })
+                };
+                let body = compose(&cell, &choices).unwrap();
+                let eyes = body.parts().iter().filter(|p| p.kind == PartKind::Eye);
+                u32::from(eyes.map(|p| p.size).max().unwrap())
+            };
+            assert_eq!(eye(130), eye(100) * 130 / 100, "{head:?} {size:?}");
+        }
+    }
+}
+
+/// La règle des places ne vaut que pour composer. Une créature déjà écrite, dont la seconde paire est trop près de
+/// l'orbite pour la règle d'aujourd'hui, se relit octet pour octet et se bâtit avec ses quatre yeux.
+#[test]
+fn a_written_second_pair_loads_wherever_it_is() {
+    let cell = presets::player();
+    let choices = TrameChoices {
+        eye_pairs: 2,
+        ..Default::default()
+    };
+    let body = compose(&cell, &choices).unwrap();
+    let eyes = body.parts().iter().filter(|p| p.kind == PartKind::Eye);
+    let second = eyes.min_by_key(|p| p.size).unwrap().place;
+    let seat = |place| creature_core::trame::seat(&body, PartKind::Eye, place);
+    let taken = (0..=255).map(|attach| Place { attach, ..second });
+    let taken = taken
+        .filter(|p| seat(*p).is_none())
+        .min_by_key(|p| p.attach);
+    let place = taken.unwrap();
+    let eyes = Some(place);
+    assert!(compose(&cell, &TrameChoices { eyes, ..choices }).is_err());
+    let moved = body.parts().iter().map(|p| {
+        let place = if p.place == second { place } else { p.place };
+        creature_core::Part { place, ..*p }
+    });
+    let old = body
+        .remade(body.segments().to_vec(), moved.collect())
+        .unwrap();
+    assert_ne!(old, body);
+    let read = decode(&encode(&old)).unwrap();
+    assert_eq!(read, old);
+    let mesh = build(&read, Quality::Preview).unwrap();
+    let plain = Pattern {
+        feed: 0.037,
+        kill: 0.0605,
+        axis: 1.0,
+        steps: 1,
+        seed: 3,
+    };
+    assert_eq!(dress(mesh, &plain).eyes.len(), 4);
+}
+
+/// La seconde paire ne se pose ni dans l'orbite ni contre elle : l'œil principal la recouvrirait. Aucune ligne ne l'y
+/// propose, et sa place d'office en reste hors, sur toutes les têtes et à la plus grande taille.
+#[test]
+fn a_second_pair_keeps_out_of_the_orbits() {
+    let cell = presets::player();
+    let heir = families::heir(&cell).unwrap().1;
+    let plain = Pattern {
+        feed: 0.037,
+        kill: 0.0605,
+        axis: 1.0,
+        steps: 1,
+        seed: 3,
+    };
+    let mut touching = Vec::new();
+    for head in HeadType::ALL.iter().copied() {
+        for eyes_size in [80, 130] {
+            let choices = TrameChoices {
+                diet: Some(head.diet()),
+                head: Some(head),
+                eye_pairs: 2,
+                eyes_size,
+                ..Default::default()
+            };
+            let body = compose(&cell, &choices).unwrap();
+            let eyes = body.parts().iter().filter(|p| p.kind == PartKind::Eye);
+            assert_eq!(eyes.clone().count(), 2, "{head:?}");
+            let second = eyes.min_by_key(|p| p.size).unwrap();
+            let seat = |place| creature_core::trame::seat(&body, PartKind::Eye, place);
+            assert!(seat(second.place).is_some(), "{head:?}");
+            let layout = Layout::of(&body);
+            let skull = &layout.segments()[layout.head()];
+            let along = skull.length * head.orbit().along_pm as i32 / 1_000;
+            let orbit = Place {
+                attach: (along * 255 / (skull.length + skull.radius_end)) as u8,
+                angle: head.orbit().turn,
+                ..second.place
+            };
+            assert_eq!(seat(orbit), None, "{head:?}");
+            // Dans le maillage, un globe de la seconde paire ne touche pas ceux des orbites (ceux-ci, dans un crâne
+            // étroit et à leur plus grande taille, se touchent au milieu de la tête, sous la peau) : à sa place
+            // d'office, puis aux premières places permises en quittant l'orbite de huit côtés.
+            let mut apart = |body: &Recipe, place: Place| {
+                let eyes = dress(build(body, Quality::Preview).unwrap(), &plain).eyes;
+                for (i, a) in eyes.iter().enumerate() {
+                    for b in &eyes[i + 1..] {
+                        if (a.radius - b.radius).abs() < 0.1 * a.radius {
+                            continue;
+                        }
+                        let gap = a.center.distance(b.center) - a.radius - b.radius;
+                        if gap <= 0.0 {
+                            let (along, around) = (place.attach, place.angle);
+                            let gap = 1_000.0 * gap;
+                            touching.push(format!(
+                                "{head:?} {eyes_size} % {along} {around}: {gap:.1} mm"
+                            ));
+                        }
+                    }
+                }
+                eyes.len()
+            };
+            assert_eq!(apart(&body, second.place), 4);
+            let edges = [
+                (-1, 0),
+                (1, 0),
+                (0, -1),
+                (0, 1),
+                (-1, -1),
+                (-1, 1),
+                (1, -1),
+                (1, 1),
+            ]
+            .map(|(along, around)| {
+                (1..=255).find_map(|step| {
+                    seat(Place {
+                        attach: u8::try_from(i32::from(orbit.attach) + along * step).ok()?,
+                        angle: u8::try_from(i32::from(orbit.angle) + around * step).ok()?,
+                        ..orbit
+                    })
+                })
+            });
+            assert!(edges.iter().flatten().count() >= 2, "{head:?}");
+            for place in edges.into_iter().flatten() {
+                let eyes = Some(place);
+                let body = compose(&cell, &TrameChoices { eyes, ..choices }).unwrap();
+                assert!(apart(&body, place) >= 3);
+            }
+            let lines = trame_lines(&body).into_iter();
+            for line in lines.filter(|l| l.kind.carries(PartKind::Eye)) {
+                for point in line.points {
+                    let eyes = Some(point.place);
+                    let taken = TrameChoices { eyes, ..choices };
+                    assert!(compose(&cell, &taken).is_ok(), "{head:?} {point:?}");
+                }
+            }
+        }
+    }
+    assert!(touching.is_empty(), "{touching:#?}");
+    // Un corps sans crâne n'a pas d'orbite : ses quatre lignes restent entières.
+    assert_eq!(trame_lines(&families::beads().unwrap()).len(), 4);
+    assert!(trame_lines(&heir).len() > 4);
+}
+
 /// La peau pose l'œil là où la recette le dit, à la distance d'un rayon de tête au plus.
 #[test]
 fn the_skin_follows_the_recipe() {
@@ -183,8 +526,10 @@ fn the_skin_follows_the_recipe() {
     for cell in cells().take(6) {
         let body = families::heir(&cell).unwrap().1;
         let lines = trame_lines(&body);
-        let flank = lines.iter().find(|l| l.kind == LineKind::Flank).unwrap();
-        for point in [flank.points[3], flank.points[14]] {
+        let flank: Vec<_> = (lines.iter().filter(|l| l.kind == LineKind::Flank))
+            .flat_map(|l| &l.points)
+            .collect();
+        for point in [flank[1], flank[flank.len() - 3]] {
             let choices = TrameChoices {
                 eyes: Some(point.place),
                 eye_pairs: 2,
@@ -206,9 +551,10 @@ fn the_skin_follows_the_recipe() {
     }
 }
 
-/// Chaque famille : un avant à elle, sans museau, que la peau et la Trame reconnaissent.
+/// Chaque famille : un avant que la peau et la Trame reconnaissent. Un crâne a un museau et deux yeux dans
+/// leurs orbites ; un corps qui n'en a pas encore n'a pas de museau.
 #[test]
-fn starters_have_no_snout() {
+fn starters_have_a_face() {
     for body in families::all().unwrap() {
         let layout = Layout::of(&body);
         let head = &layout.segments()[layout.head()];
@@ -216,10 +562,11 @@ fn starters_have_no_snout() {
         let mouths: Vec<_> = on(PartKind::Mouth).collect();
         assert_eq!(mouths.len(), 1);
         assert_eq!(usize::from(mouths[0].place.segment), head.source);
-        // Au-delà, `anatomy` lui donnerait mâchoire, arcades et narines.
-        assert!(2 * head.length < 3 * head.radius_start.max(head.radius_end));
+        let snout = 2 * head.length >= 3 * head.radius_start.max(head.radius_end);
+        assert_eq!(snout, body.head().is_some());
+        assert_eq!(face(&body).is_some(), snout);
         let eyes: usize = on(PartKind::Eye).map(|p| p.angles().count()).sum();
-        assert!(eyes % 2 == 1, "{eyes} eyes");
+        assert!(if snout { eyes == 2 } else { eyes % 2 == 1 }, "{eyes} eyes");
         for line in trame_lines(&body) {
             assert!(!line.points.is_empty(), "{:?}", line.kind);
         }
@@ -293,7 +640,7 @@ fn old_saves_keep_their_body() {
     old[..11].copy_from_slice(&[1, 2, 255, 0, 0, 120, 255, 0, 0, 100, 1]);
     let choices = TrameChoices::decode(&old).unwrap();
     assert_eq!(choices.shape, Shape::default());
-    assert_eq!(choices.encode(), old);
+    assert_eq!(choices.encode()[1..], old[1..]);
     for cell in cells_by_family(1) {
         let heir = families::heir(&cell).unwrap().1;
         assert_eq!(
@@ -403,6 +750,7 @@ fn chosen_places_outlive_the_shape() {
                 for along_pm in [0, 1_000] {
                     let choices = TrameChoices {
                         eyes: Some(on(lines_of, LineKind::Flank, along_pm)),
+                        eye_pairs: 2,
                         mouth: Some(on(lines_of, LineKind::Ventral, along_pm)),
                         ..with(shape)
                     };
@@ -771,11 +1119,13 @@ fn chosen_places_outlive_the_supports() {
             for place in shown.chain(before.iter().step_by(97).map(|s| s.place)) {
                 let placed = TrameChoices {
                     eyes: Some(place),
+                    eye_pairs: 2,
                     ..choices
                 };
                 let (body, ranks) = compose_kept(&cell, &placed).unwrap();
-                let mut eyes = body.parts().iter().filter(|p| p.kind == PartKind::Eye);
-                let eye = eyes.next().unwrap().place;
+                // La paire ajoutée est la plus petite.
+                let eyes = body.parts().iter().filter(|p| p.kind == PartKind::Eye);
+                let eye = eyes.min_by_key(|p| p.size).unwrap().place;
                 assert_eq!(ranks[usize::from(eye.segment)], Some(place.segment));
             }
         }
@@ -806,5 +1156,86 @@ fn arms_never_reach_the_ground_over_generations() {
                 body = next.recipe.clone();
             }
         }
+    }
+}
+
+/// Décision 330 : ce que le crâne ne montre pas ne compte pas. La fente et la bouche comptée grandissent ensemble
+/// jusqu'au plafond de la tête, et s'y arrêtent ensemble.
+#[test]
+fn a_mouth_counts_as_far_as_the_skull_shows_it() {
+    let cell = presets::player();
+    let heir = families::heir(&cell).unwrap().1;
+    let mouth = |of: &Recipe| {
+        let found = of.parts().iter().find(|p| p.kind == PartKind::Mouth);
+        found.unwrap().size
+    };
+    let of = |mouth_size, head: Option<HeadType>| {
+        let choices = TrameChoices {
+            mouth_size,
+            diet: head.map(HeadType::diet),
+            head,
+            ..Default::default()
+        };
+        compose(&cell, &choices).unwrap()
+    };
+    assert_eq!(mouth_most(&heir, &of(100, None)), 140);
+    for size in [60, 80, 100, 120, 140] {
+        // Sous le plafond, rien n'est retiré de la taille choisie.
+        let wanted = u32::from(mouth(&heir)) * u32::from(size) / 100;
+        assert!(u32::from(mouth(&of(size, None))).abs_diff(wanted) <= 1);
+    }
+    // Un corps gardé à 160 % est ramené au plafond, à toutes les tailles de corps, et l'écran dit ce plafond.
+    for size in notches(Size::ALL) {
+        let at = |mouth_size| {
+            let shape = Shape {
+                size,
+                ..Shape::default()
+            };
+            let choices = TrameChoices {
+                shape,
+                mouth_size,
+                ..Default::default()
+            };
+            compose(&cell, &choices).unwrap()
+        };
+        let most = mouth_most(&heir, &at(100));
+        assert!(most.abs_diff(140) <= 1, "{size:?}: {most}");
+        assert!(mouth(&at(160)).abs_diff(mouth(&at(most))) <= 2, "{size:?}");
+    }
+
+    let pattern = Pattern {
+        feed: 0.037,
+        kill: 0.0605,
+        axis: 1.0,
+        steps: 1,
+        seed: 3,
+    };
+    let slit = |size| {
+        let grown = build(&of(size, None), Quality::Preview).unwrap();
+        let dressed = dress(grown, &pattern);
+        (dressed.mouth[2], dressed.smile[1])
+    };
+    let [small, own, full, past] = [60, 100, 140, 160].map(slit);
+    assert!(
+        small.0 < own.0 && own.0 < full.0,
+        "{small:?} {own:?} {full:?}"
+    );
+    assert!((own.1 - 0.71).abs() < 0.02, "{own:?}");
+    assert!(full.1 > 0.98 && past.1 <= 1.0, "{full:?} {past:?}");
+
+    let bite = |body: &Recipe| Capabilities::of(body).senses.bite_pm;
+    assert!(bite(&of(60, None)) < bite(&of(100, None)));
+    assert!(bite(&of(100, None)) < bite(&of(140, None)));
+    // Une recette plus grande que son plafond, venue d'ailleurs, mord comme lui.
+    let full = of(160, None);
+    let mut parts = full.parts().to_vec();
+    (parts.iter_mut().filter(|p| p.kind == PartKind::Mouth)).for_each(|p| p.size = p.size * 3 / 2);
+    let wider = Recipe::with_parts(full.segments().to_vec(), parts, full.diet());
+    let wider = wider.unwrap().with_head(full.head());
+    assert_eq!(bite(&wider), bite(&full));
+    for kind in HeadType::ALL {
+        let most = mouth_most(&heir, &of(100, Some(*kind)));
+        assert!((60..=160).contains(&most), "{kind:?} {most}");
+        println!("{kind:?}: {most}");
     }
 }

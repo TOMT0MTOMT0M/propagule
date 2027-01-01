@@ -3,6 +3,8 @@
 //! (`core_sim::herds`) rend une intention ; Godot mène le corps par son `Walker` et rend sa place
 //! réelle (`moved`). Les places passent en millimètres entiers du monde.
 
+mod feast;
+
 use std::collections::BTreeMap;
 
 use core_sim::fauna::{
@@ -12,7 +14,6 @@ use core_sim::herds::{
     squares_around, Beast, Bodies, Body, Build, Group, Herds, Load, Player, Serve, Sowing, Terrain,
     MOST, PLAYER, SIDE_MM,
 };
-use core_sim::hunt::Place;
 use core_sim::planet::grid::CELL_MM;
 use core_sim::planet::height::Ground;
 use core_sim::planet::{basin_at, cell_at, WorldMap, DEPTH_MM, WIDTH_MM};
@@ -29,6 +30,7 @@ use crate::country::{CountrySim, Land};
 use crate::deal::temper_of;
 use crate::fauna::{species_dictionary, standing_species};
 use crate::world_ground::{Seen, WorldGround};
+use feast::{read_place, Feast};
 
 /// Cran du joueur : le ruban n'en donne pas encore.
 const RUNG: u32 = 0;
@@ -420,7 +422,7 @@ impl World {
 /// La faune qui vit autour du joueur, dans le monde de `ground`.
 #[derive(GodotClass)]
 #[class(base = RefCounted, init)]
-struct HerdSim {
+pub(crate) struct HerdSim {
     base: Base<RefCounted>,
     ground: Option<Gd<WorldGround>>,
     country: Option<Gd<CountrySim>>,
@@ -429,6 +431,9 @@ struct HerdSim {
     bodies: Bodies,
     /// L'allure que la prochaine partie ouverte recevra.
     temper: Temper,
+    feast: Feast,
+    /// Ce que `carcasses` a rendu, et pour quel `flesh_count`.
+    carcasses: (u32, Array<VarDictionary>),
 }
 
 /// L'état du joueur qui change la conduite des bêtes (`HerdSim.set_prey`). La nuit est au pays.
@@ -496,6 +501,10 @@ impl HerdSim {
                 self.temper,
             )
         });
+        self.feast.forget_kinds();
+        if let Some(world) = &mut self.world {
+            self.feast.renew(&mut world.herds);
+        }
         let doubles = self.world.as_ref().map_or(0, |world| world.doubles);
         if doubles > 0 {
             godot_print!("HERDS: {doubles} pairs share a robe in one province");
@@ -754,7 +763,7 @@ impl HerdSim {
         places: PackedInt32Array,
         shapes: PackedFloat32Array,
     ) -> PackedFloat32Array {
-        let (Some(ground), Some(world)) = (&self.ground, &self.world) else {
+        let (Some(ground), Some(world)) = (&self.ground, &mut self.world) else {
             return PackedFloat32Array::new();
         };
         let ground = ground.bind();
@@ -772,6 +781,7 @@ impl HerdSim {
                 Some(solid(place, shape, radius))
             })
             .collect();
+        self.feast.meet(&bodies);
         let Some(middle) = bodies.last().map(|body| body.at) else {
             return PackedFloat32Array::new();
         };
@@ -792,7 +802,10 @@ impl HerdSim {
                     [1.0, x, z, a, b, stride.depth, crossing, stride.crossed]
                 })
             });
-        told.collect()
+        let told = told.collect();
+        // Morsures et prises se lisent sur ces corps, au pas des bêtes.
+        world.herds.see(&self.bodies);
+        told
     }
 
     /// Un pas, à l'heure du pays et au jour de la vie qui s'y joue. `speed` (m/s) et
@@ -833,12 +846,14 @@ impl HerdSim {
         }
         let mut terrain = Laid::around(&ground, known.map(), players[0].at);
         let beasts = world.herds.step(delta as f32, &players, &mut terrain);
-        beasts.iter().map(told).collect()
+        let beasts = beasts.iter().map(told).collect();
+        self.feast.gather(&world.herds);
+        beasts
     }
 
     /// Pour les preuves : ne garde que l'espèce paisible de la province de `near`, et rend la place
     /// de son groupe le plus proche. Zéro s'il n'y en a pas à `rings` carrés de 128 m à la ronde.
-    /// Les corps sont à redonner par `embody`.
+    /// Les corps sont à redonner par `embody` ; bouches et tables de chair le sont ici.
     #[func]
     fn show_only_peaceful(&mut self, near: Vector2i, rings: i64) -> Vector2i {
         let (Some(ground), Some(world)) = (&self.ground, &mut self.world) else {
@@ -859,6 +874,7 @@ impl HerdSim {
             ..Load::default()
         };
         world.herds = Herds::new(&world.fauna, RUNG, world.herds.temper(), load);
+        self.feast.renew(&mut world.herds);
         Vector2i::new(group.at.x, group.at.y)
     }
 }
@@ -866,29 +882,6 @@ impl HerdSim {
 /// Nombres par corps dans `HerdSim.part`.
 const PLACE: usize = 4;
 const SHAPE: usize = 16;
-
-/// La place que Godot rend ; rien si un nombre manque ou sort de ses bornes. Même lecture que celle du joueur
-/// dans `herds/feast.rs` (pont de la chair) : à remplacer par elle dès que ce fichier est entré.
-fn read_place(told: &VarDictionary) -> Option<Place> {
-    let whole = |key: &str| told.get(key)?.try_to::<i64>().ok();
-    let three = |key: &str| {
-        let v = told.get(key)?.try_to::<Vector3i>().ok()?;
-        Some([v.x, v.y, v.z])
-    };
-    let [x, y, z] = three("at_mm")?.map(|v| i16::try_from(v).ok());
-    let [a, b, c] = three("way")
-        .unwrap_or_default()
-        .map(|v| i8::try_from(v).ok());
-    Some(Place {
-        bone: whole("bone")?.try_into().ok()?,
-        along_pm: whole("along_pm")?.try_into().ok()?,
-        turn_pm: u16::try_from(whole("turn_pm")?)
-            .ok()
-            .filter(|turn| *turn < 1_000)?,
-        at_mm: [x?, y?, z?],
-        way: [a?, b?, c?],
-    })
-}
 
 fn number_of(id: i32) -> u32 {
     u32::try_from(id).unwrap_or(PLAYER)

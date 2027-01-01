@@ -69,6 +69,9 @@ struct Anatomy<'a> {
     shelled: bool,
 }
 
+/// La plus petite forme d'un crâne au type écrit, en part de celle du reste du corps.
+const FACE_FINEST: f32 = 0.45;
+
 /// Formes de tous les os, puis détails. Les détails plus fins que `finest` sont omis : la grille
 /// ne saurait pas les rendre.
 pub fn pieces(skeleton: &Skeleton, finest: f32) -> Vec<Piece> {
@@ -107,7 +110,7 @@ pub fn pieces(skeleton: &Skeleton, finest: f32) -> Vec<Piece> {
     pieces.retain(|(shape, _)| shape.radius_a.max(shape.radius_b) > 0.0);
     // Au bout d'une trompe, le dernier maillon n'est pas une tête : le crâne est plus haut.
     let trunked = (0..bones.len()).any(|i| anatomy.head(i).is_some_and(|h| h.has_trunk()));
-    let mut details: Vec<Piece> = Vec::new();
+    let (mut details, mut face): (Vec<Piece>, Vec<Piece>) = (Vec::new(), Vec::new());
     for i in originals() {
         let own = anatomy.limb_details(i, &shapes[i]);
         match twin(i) {
@@ -118,6 +121,8 @@ pub fn pieces(skeleton: &Skeleton, finest: f32) -> Vec<Piece> {
             None => details.extend(own.into_iter().map(|a| (a, None))),
         }
         match anatomy.head(i) {
+            // Ce crâne est remaillé plus fin que la grille (`mesher`) : ses petites formes se voient.
+            Some(head) if head.is_written() => face.extend(head.pieces(FACE_FINEST * finest)),
             Some(head) => details.extend(head.pieces(finest)),
             None if anatomy.roles[i] == Role::Head && !trunked => {
                 details.extend(anatomy.head_details(&shapes[i]));
@@ -126,6 +131,8 @@ pub fn pieces(skeleton: &Skeleton, finest: f32) -> Vec<Piece> {
         }
     }
     details.retain(|(shape, _)| shape.radius_a.max(shape.radius_b) >= finest);
+    face.retain(|(shape, _)| shape.radius_a.max(shape.radius_b) >= FACE_FINEST * finest);
+    details.extend(face);
     pieces.extend(details);
     let legs = legs(bones);
     for (shape, other) in &mut pieces {

@@ -6,10 +6,10 @@ const Membrane := preload("res://ui/membrane.gd")
 const Fonts := preload("res://ui/fonts.gd")
 const Settings := preload("res://ui/settings.gd")
 const Words := preload("res://editor/trame_words.gd")
-const DIAL := 150.0
+const DIAL := 130.0
 const ROW := 52.0
 ## Un sens inchangé tient sur une ligne grise, sans barre.
-const STILL := 34.0
+const STILL := 32.0
 const FONT_PX := 22
 const FILL := Color(0.05, 0.33, 0.36)
 ## Encre d'une valeur dont la pastille est orange (coût, danger).

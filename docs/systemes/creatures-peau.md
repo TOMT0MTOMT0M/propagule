@@ -51,6 +51,8 @@ La géométrie de la peau, le motif et les creux sont calculés en Rust (`creatu
 
 ## L'œil
 
+- Sous une tête de roussette, les paupières sont fines (`THIN_LIDS`, `coat.rs`) : pas d'orbite creuse, une amande presque
+  ronde, et une seule pente du bord de la paupière à la peau. Le shader en reçoit l'ouverture par `lid_open`.
 - Un globe et des paupières par œil, portés par l'os de l'œil, enfoncés dans la peau. Le bord de la paupière passe sous la
   surface du globe : aucun jour entre les deux, vu de face. La hauteur de la paupière est une seule
   fonction (`lid_rise` : ourlet arrondi, pli, arcade), lue par les sommets et par le relief de chaque pixel. Le dos du globe
@@ -67,7 +69,8 @@ La géométrie de la peau, le motif et les creux sont calculés en Rust (`creatu
   même peau que la joue, avec sa teinte, son poil et ses écailles : aucun disque. Globe et coque rentrent dessous à mesure
   (`hooded`, `eye.gdshader`). Avant, la coque se fermait seule et croisait ce capuchon resté ouvert : deux surfaces de
   deux matières, une tête de vis. Place, taille et sens viennent des yeux de la recette (`hoods`, `organs.gd`) ; seule
-  l'amande ouverte (`LID_OPEN`) recopie les constantes d'`eyelid` : les changer ensemble. Œil ouvert, rien n'est calculé
+  l'amande ouverte (`lid_open`) suit les angles d'`eyelid` : le pont la donne avec la peau (`take_skin`, paupières fines
+  de la roussette comprises), le défaut du shader vaut pour les autres. Les changer ensemble. Œil ouvert, rien n'est calculé
   (`lids_move`). Un mort garde les paupières à 0,8 : `lids_move` y reste vrai, sinon la peau se rouvrirait d'un coup ;
   une fois le corps posé, plus aucune pose n'est écrite, donc les paupières ne sont plus tournées. Un œil sans capuchon (visage de mât, yeux en plus, paupière qui se ferme de côté) garde l'ancienne coque.
   Éventail aussi (`lid_shell`, `skin_presets.gd`) : son globe, agrandi 1,35 fois, couvre le bout du pédoncule et
@@ -94,6 +97,7 @@ tête), et une place qui ne saute pas d'un sommet à l'autre. `along_bones` donn
 | Crête | une voile à deux joues, épaisse au pied, tendue entre des rayons ronds ; nulle aux deux bouts, bord entaillé entre les rayons ; du bassin au bas du cou, ou basse sur garrot et nuque pour un corps ailé | `_crest`, `crest` |
 | Branchies | trois panaches par côté : tige ronde courbée et deux rangs de filaments, sortis d'une fente bordée d'un pli de peau | `_gills`, `plume`, `welt` |
 | Leurre | hampe ronde sur un pied de chair, perle, filaments ronds | `_lure`, `tube` |
+| Taille des antennes et du leurre | une part du crâne (`ORGAN_SPAN`), environ 5 cm sur les corps de départ, comme avant qu'ils aient un museau | `grow_heritage`, `_lure` |
 | Bulbes | couchés sur la peau du tronc, enfoncés de presque la moitié ; bas sur les flancs pour un corps ailé ; une réserve de graisse n'éclaire pas : à peine une lueur (`BULB_GLOW`), le leurre seul brille | `_bulbs`, `sac` (`lean`) |
 
 `appendage.gdshader` lit la sorte de chaque sommet dans `CUSTOM0.w` (0 ruban, 1 tube, 2 peau de crête) ; tubes et peau portent

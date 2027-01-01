@@ -21,8 +21,8 @@ const BASE_BUDGET := 100
 const MOST_BUDGET := 130
 const GOAL_TIER := 6
 const INHERITED := 60
-const MOUTH := {"largest": 160, "cloth": 16, "hunger": 3}
-const EYES := {"largest": 200, "cloth": 18, "hunger": 4}
+const MOUTH := {"least": 60, "largest": 160, "cloth": 16, "hunger": 3}
+const EYES := {"least": 80, "largest": 130, "cloth": 18, "hunger": 4}
 const EXTRA_PAIR := 18
 const EXTRA_PAIR_HUNGER := 3
 const AGAINST_DIET := 16
@@ -38,6 +38,13 @@ const FRAME := {
 const DIM_SITES: Array[String] = ["chimneys", "brine", "sunken_marsh"]
 const PREY_SHARE := 25
 const EMBER_NIGHT := 115
+## Les têtes de chaque régime, par code : copie de `creature_core/src/head.rs` (`HeadType`, et
+## `diet` pour le partage). 0, hors table, est la tête héritée. `HEIR`, la roussette, n'y est pas :
+## c'est déjà la tête de la lignée, et un pas de la liste ne changerait rien.
+const HEADS := {1: [1, 2, 3, 4, 5, 6, 7, 8, 9], 2: [10, 11, 12, 13, 14, 15, 17]}
+const HEIR := 16
+## Réponses gardées par `_once` : de quoi tenir tout un feuilletage.
+const MOST_ASKED := 512
 
 ## Méthode -> vrai si le pont compte déjà le squelette et la chair : demandé une fois.
 static var _framed := {}
@@ -45,6 +52,11 @@ static var _framed := {}
 var _life := LIFE.duplicate()
 var _forced := -1
 var _site := ""
+## La cellule : le pont ne compte d'une bouche que ce que le corps en montre, et ne compte rien sans
+## elle.
+var _cell := PackedByteArray()
+## Les prix et les faims déjà demandés (`_once`).
+var _asked := {}
 
 
 ## `life` : `PropaguleBridge.cell_life()` ; les clés absentes prennent une valeur neutre, les autres
@@ -54,6 +66,7 @@ func _init(life: Dictionary, site: String) -> void:
 		if life.has(key):
 			_life[key] = life[key]
 	_forced = int(life.get("budget", -1))
+	_cell = life.get("cell", PackedByteArray())
 	_site = site
 
 
@@ -94,8 +107,29 @@ func leanings() -> Dictionary:
 
 ## `choices` : la forme de `TrameSim.choices()`, clé absente = hérité.
 func price(choices: Dictionary) -> int:
+	return _once("price", choices, _price)
+
+
+## Faim en plus, en pour cent.
+func upkeep(choices: Dictionary) -> int:
+	return _once("upkeep", choices, _upkeep)
+
+
+## Une réponse du pont, demandée une fois par choix : il relit la cellule à chaque appel, et un pas
+## en demande une quarantaine.
+func _once(method: String, choices: Dictionary, ask: Callable) -> int:
+	var key := method + str(choices)
+	if not _asked.has(key):
+		if _asked.size() >= MOST_ASKED:
+			_asked.clear()
+		_asked[key] = ask.call(choices)
+	return _asked[key]
+
+
+func _price(choices: Dictionary) -> int:
 	if _bridge_has("price"):
-		var asked: int = ClassDB.class_call_static("TrameSim", "price", leanings(), _site, choices)
+		var shown := _with_cell(choices)
+		var asked: int = ClassDB.class_call_static("TrameSim", "price", leanings(), _site, shown)
 		return asked + (0 if asked < 0 or _counts_frame("price") else _frame_sum(choices, 0))
 	# PROVISOIRE.
 	var eyes := _part(choices.get("eyes_size", 100), EYES, "cloth")
@@ -114,10 +148,10 @@ func price(choices: Dictionary) -> int:
 	)
 
 
-## Faim en plus, en pour cent.
-func upkeep(choices: Dictionary) -> int:
+func _upkeep(choices: Dictionary) -> int:
 	if _bridge_has("upkeep"):
-		var more: int = ClassDB.class_call_static("TrameSim", "upkeep", leanings(), choices)
+		var shown := _with_cell(choices)
+		var more: int = ClassDB.class_call_static("TrameSim", "upkeep", leanings(), shown)
 		if more < 0 or _counts_frame("upkeep"):
 			return more
 		return maxi(more + _frame_sum(choices, 1), 0)
@@ -155,6 +189,25 @@ func sharpen(senses: Dictionary) -> Dictionary:
 	return out
 
 
+func _with_cell(choices: Dictionary) -> Dictionary:
+	return choices.merged({"cell": _cell})
+
+
+## La plus petite et la plus grande taille, en % de l'héritée. `key` : `mouth_size` ou `eyes_size`.
+static func range_of(key: String) -> Array:
+	if _bridge_has("sizes"):
+		return Array(ClassDB.class_call_static("TrameSim", "sizes")[key])
+	# PROVISOIRE.
+	var own := MOUTH if key == "mouth_size" else EYES
+	return [own["least"], own["largest"]]
+
+
+## La plus grande bouche, en %, que porte la tête de ce corps composé (`mouth_most`). Une tête à
+## petite gueule passe sous 100 : la bouche héritée n'y tient pas entière.
+static func mouth_most(body: Dictionary) -> int:
+	return int(body.get("mouth_most", MOUTH["largest"]))
+
+
 static func _bridge_has(method: String) -> bool:
 	return ClassDB.class_exists("TrameSim") and ClassDB.class_has_method("TrameSim", method)
 
@@ -165,7 +218,7 @@ func _counts_frame(method: String) -> bool:
 	if not _framed.has(method):
 		var said: Array = []
 		for choices: Dictionary in [{}, {"size": 3}]:
-			var asked: Array = [leanings(), choices]
+			var asked: Array = [leanings(), _with_cell(choices)]
 			if method == "price":
 				asked.insert(1, _site)
 			said.append(Callable(ClassDB, "class_call_static").callv(["TrameSim", method] + asked))
@@ -199,12 +252,33 @@ func fresh_choices() -> Dictionary:
 		"eyes": {},
 		"eyes_size": 100,
 		"eye_pairs": 1,
+		"head": 0,
 		"size": 0,
 		"legs": 0,
 		"brawn": 0,
 		"flesh": 0,
 		"leather": 0,
 	}
+
+
+## Les choix tels que le pont les prend : la seule paire d'yeux d'un crâne (`skull`) est dans ses
+## orbites, sans place à elle, et leur taille tient dans ses bornes. Une tête d'un autre régime, ou
+## sur un corps sans crâne, redevient l'héritée : le pont refuserait le corps.
+static func settled(choices: Dictionary, skull: bool) -> Dictionary:
+	var out := choices.duplicate(true)
+	if skull and int(out.get("eye_pairs", 1)) < 2:
+		out["eyes"] = {}
+	if not skull or int(out.get("head", 0)) not in HEADS.get(int(out.get("diet", 0)), []):
+		out["head"] = 0
+	var eyes := range_of("eyes_size")
+	out["eyes_size"] = clampi(int(out.get("eyes_size", 100)), eyes[0], eyes[1])
+	return out
+
+
+## La tête d'un pas plus loin (`way` : -1 ou 1), l'héritée comprise ; la liste fait le tour.
+static func next_head(choices: Dictionary, way: int) -> int:
+	var heads: Array = [0] + HEADS.get(int(choices["diet"]), [])
+	return heads[posmod(heads.find(int(choices["head"])) + way, heads.size())]
 
 
 ## Les choix du squelette et de la chair seuls, parmi `choices`.

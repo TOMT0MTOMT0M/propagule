@@ -182,7 +182,8 @@ static func _in_view(planes: Array[Plane], box: AABB) -> bool:
 	return true
 
 
-## L'herbe d'une passe. `sans` : le tri de la carte graphique éteint (`open_cover.gd`). Tout autre mot nomme une
+## L'herbe d'une passe. `sans` : le tri de la carte graphique éteint (`open_cover.gd`). `tout` : le maillage arrondi
+## jusqu'à 60 m, donc aucun échange sous les yeux. `net` : sans flou de mouvement. Tout autre mot nomme une
 ## copie jetable (sauf `cuit`, voir `HASH`) des deux fichiers du shader, que seule l'herbe non triée lit : `landscape/shaders/zz_<mot>.gdshader`
 ## et `world/shaders/zz_<mot>.gdshaderinc`. Rien : l'herbe du jeu.
 func _wear(words: PackedStringArray) -> void:
@@ -192,7 +193,7 @@ func _wear(words: PackedStringArray) -> void:
 		_codes[""] = plain.code
 	var name := ""
 	for word in words:
-		if word != "sans" and word != "":
+		if not word in ["", "sans", "tout", "net"]:
 			name = word
 	if name == "cuit":
 		_codes[name] = (_codes[""] as String).replace(HASH[0], HASH[1])
@@ -211,12 +212,17 @@ func _wear(words: PackedStringArray) -> void:
 	if plain.code != _codes[name]:
 		plain.code = _codes[name]
 	cover.sort_grass(not "sans" in words)
+	cover.round_more = 60.0 if "tout" in words else 0.0
+	var grade: Node = _world.land._grade
+	if grade != null:
+		grade.motion_blur = not "net" in words
+		grade.refresh()
 	print(
 		"GRASS FILM: shader %s, text %s, %s"
 		% [
 			"grass.gdshader" if name in ["", "cuit"] else "zz_%s.gdshader" % name,
 			(cover.GRASS.code as String).md5_text().left(8),
-			"sorted" if cover._cook != null else "unsorted"
+			("sorted" if cover._cook != null else "unsorted") + ("" if words.is_empty() else ", " + "+".join(words))
 		]
 	)
 

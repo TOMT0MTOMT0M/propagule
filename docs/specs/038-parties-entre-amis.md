@@ -12,7 +12,7 @@ Cette spec couvre le socle et le premier pas visible : **voir le corps d'un ami 
 
 - La phase cellule passe par `Server` et `Client` ; le transport UDP est prouvé à 2 et 12 robots, avec retard et perte.
 - Le monde ouvert n'a ni commande ni serveur : 58 entrées directes du pont vers les règles et le mouvement.
-- Un client ne voit jamais l'hôte disparaître ; il ne peut envoyer que 512 octets d'un coup, alors qu'un corps en pèse jusqu'à 2 488.
+- Un client ne voit jamais l'hôte disparaître ; il ne peut envoyer que 512 octets d'un coup, alors qu'un corps en pèse jusqu'à 2 570.
 
 ## Étapes
 
@@ -47,7 +47,7 @@ M6 (la cellule à deux) attend que Tom la demande.
 
 9. À l'entrée, l'hôte et l'invité comparent la version du protocole et l'empreinte du pays (`server::party::world_stamp`, seule fonction qui la fabrique) : les numéros de version de tout ce qui tire le monde (planète, relief, bois, plantes, faune, troupeaux, espèces, format du corps). Un écart refuse l'entrée avec un message clair. Deux jeux de versions différentes ne se rejoignent jamais.
 10. L'hôte donne à l'invité de quoi refaire le pays sans le transporter : graine, lieu, corps fondateur, place de l'hôte. Le terrain, les arbres et les plantes ne passent jamais par le réseau.
-11. Chaque joueur envoie une fois la recette de son corps (2 488 octets au plus), la recette de sa cellule et son choix de robe. L'envoi se fait en morceaux de moins de 512 octets, acquittés et répétés : il arrive entier malgré 2 % de perte et des paquets en double ou dans le désordre.
+11. Chaque joueur envoie une fois la recette de son corps (2 570 octets au plus), la recette de sa cellule et son choix de robe. L'envoi se fait en morceaux de moins de 512 octets, acquittés et répétés : il arrive entier malgré 2 % de perte et des paquets en double ou dans le désordre.
 12. Une recette reçue est décodée et validée par `creature_core` avant d'être acceptée ou relayée. Un joueur change de corps au plus une fois toutes les 10 s. Une recette invalide, trop grosse ou d'un autre format est refusée ; elle ne plante personne. Rien d'autre que des octets de recette ne décrit un corps.
 13. Chaque joueur reçoit la liste de ceux qui sont là, avec un nom court et une identité stable, et apprend chaque arrivée et chaque départ.
 14. Vingt fois par seconde au plus, sans garantie, chaque joueur dit où est son corps : place en millimètres du monde, hauteur, cap, vitesse, virage, et les signes de nage, de vol et de saut. Environ 40 octets. L'hôte relaie à chacun la place des autres.
@@ -100,7 +100,7 @@ M6 (la cellule à deux) attend que Tom la demande.
 |---|---|
 | M1 | tests Rust : hôte coupé, l'invité le sait en 10 s ; un client mémoire et un client UDP sur le même serveur ; connexion sans réponse |
 | M2 | `NET-AMIS: PASS`, trois processus |
-| M3 | test à deux clients : corps de 2 488 octets reçu entier avec 2 % de perte ; places suivies ; départ vu ; autre empreinte refusée ; recette invalide refusée ; cinquième joueur refusé |
+| M3 | test à deux clients : corps de 2 570 octets reçu entier avec 2 % de perte ; places suivies ; départ vu ; autre empreinte refusée ; recette invalide refusée ; cinquième joueur refusé |
 | M4 | hôte et ami-robot en Rust sans fenêtre, puis une seule fenêtre avec un ami-robot ; l'essai « une visite n'écrit rien » |
 
 ## Ce que le solo doit tenir dès maintenant

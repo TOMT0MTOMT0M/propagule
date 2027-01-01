@@ -118,7 +118,7 @@ pub fn shaped(body: &Recipe, shape: &Shape) -> Result<Recipe, RecipeError> {
         };
         plan.cover(&mut segments, (mm * size / 1_000) as u8);
     }
-    let made = Recipe::with_parts(segments, sized.parts().to_vec(), sized.diet())?;
+    let made = sized.remade(segments, sized.parts().to_vec())?;
     if *shape == Shape::default() {
         return Ok(made);
     }
@@ -141,7 +141,7 @@ pub(crate) fn braced(body: Recipe) -> Result<Recipe, RecipeError> {
         let bone = &mut segments[*i].tissue.bone;
         *bone = (u32::from(*bone) * more / 1_000).min(255) as u8;
     }
-    Recipe::with_parts(segments, body.parts().to_vec(), body.diet())
+    body.remade(segments, body.parts().to_vec())
 }
 
 /// Les os d'axe qui comptent : de la racine à la tête, tête comprise, puis la queue, du bassin
