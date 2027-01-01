@@ -5,6 +5,7 @@ extends SceneTree
 ##   --world=open --seed=1 --quality=2 --no-herds --at=24,23784 --ribbon=run --ribbon-speed=0.0001
 ##   --ribbon-length=1000 --ribbon-out=<jetable.csv> --film=<dossier> [--hour=0|2] [--frames=24] [--settle=240] [--rate=30]
 ##   [--scenes=fixe-moyen,fixe-fort,tourne-moyen,tourne-fort,marche-moyen,marche-fort] [--heading=<degrés>]
+##   [--turn=<degrés/s>] [--pace=<m/s>] (`vire-moyen`, `vire-fort` : les deux à la fois) [--whole] (l'image entière, bords compris)
 ##   [--look] [--vectors] [--passes=a,b,c:avant+sans] (un dossier par passe ; après les deux-points, l'herbe
 ##   de cette passe : `_wear`) [--places=<nom>/<x>,<y>/<cap>[/<passes>[/<scènes>]];… (un seul lancement pour
 ##   plusieurs lieux ; `?` pour la place : celle que `grass_cook_proof.gd` trouve)] [--cook] (sa preuve, à
@@ -225,20 +226,25 @@ func _film(title: String, start: Vector2, heading: float, rate: float, frames: i
 	_wind = WINDS[title.get_slice("-", 1)]
 	_stand(start, heading)
 	await _reach(when)
+	var turning := float(_options.get("turn", str(TURN)))
+	var pace := float(_options.get("pace", str(PACE)))
 	var kept: Array[Image] = []
 	for i in LEAD + frames:
 		var t := maxf(i - 15, 0) / rate
 		if kind == "tourne":
-			_stand(start, heading + deg_to_rad(TURN) * (t - 1.0))
+			_stand(start, heading + deg_to_rad(turning) * (t - 1.0))
+		elif kind == "vire":
+			_stand(start + Vector2(cos(heading), sin(heading)) * pace * t, heading + deg_to_rad(turning) * (t - 1.0))
 		elif kind == "marche":
-			_stand(start + Vector2(cos(heading), sin(heading)) * PACE * t, heading)
+			_stand(start + Vector2(cos(heading), sin(heading)) * pace * t, heading)
 		await RenderingServer.frame_post_draw
 		if i >= LEAD:
 			kept.append(root.get_texture().get_image())
 		await process_frame
 	kept[0].save_png(folder.path_join(title + "-plein.png"))
 	for i in kept.size():
-		kept[i].get_region(CROP).save_png(folder.path_join("%s-%02d.png" % [title, i]))
+		var seen := kept[i] if _options.has("whole") else kept[i].get_region(CROP)
+		seen.save_png(folder.path_join("%s-%02d.png" % [title, i]))
 	print("GRASS FILM: %s %s from %.4f" % [folder.get_file(), title, when])
 
 
