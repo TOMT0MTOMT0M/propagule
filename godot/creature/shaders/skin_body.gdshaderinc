@@ -271,6 +271,10 @@ void close_lids(vec3 at, inout vec3 posed, inout vec3 normal, inout vec3 still) 
 				? max(d.y + (seam - top) * clamp((0.95 - d.y) / (0.95 - top), 0.0, 1.0), seam)
 				: min(d.y + (seam - low) * clamp((0.95 + d.y) / (0.95 + low), 0.0, 1.0), seam);
 		float held = shut * (1.0 - smoothstep(1.2, 1.5, away)) * smoothstep(0.05, 0.35, d.z);
+		// Derrière le plan de l'œil, rien ne bouge : `to` y serait de l'autre côté, et la peau sautait à chaque clignement.
+		if (held <= 0.0) {
+			continue;
+		}
 		float y = mix(d.y, goal, held);
 		vec3 to = vec3(d.x, y, sqrt(max(1.0 - d.x * d.x - y * y, 0.0)));
 		// Le bord passe devant le globe, jamais dessous.

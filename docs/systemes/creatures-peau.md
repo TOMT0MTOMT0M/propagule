@@ -72,6 +72,8 @@ La géométrie de la peau, le motif et les creux sont calculés en Rust (`creatu
   une fois le corps posé, plus aucune pose n'est écrite, donc les paupières ne sont plus tournées. Un œil sans capuchon (visage de mât, yeux en plus, paupière qui se ferme de côté) garde l'ancienne coque.
   Éventail aussi (`lid_shell`, `skin_presets.gd`) : son globe, agrandi 1,35 fois, couvre le bout du pédoncule et
   dépassait de la peau fermée, qui s'y pliait en facettes ; sa coque se ferme seule, comme la tourelle d'un caméléon.
+  Une espèce ne prend au corps de départ que les clés d'`OF_START` (`skin_presets.gd`) : de `a2e89cad` à `d0265d56`,
+  `lid_shell` passait à toute la faune, qui refermait l'œil avec l'ancienne coque. `robe_check.gd` refuse toute autre clé.
   Limites : la ligne peut se décaler au coin où la joue passe devant le capuchon ; sur le pédoncule d'Éventail, vu de
   côté, on voit le ciel entre le globe et la paupière du haut, car l'intérieur de la coque n'est pas dessiné.
 - La fente peinte de la bouche s'arrête à la lèvre sur un bec ou une trompe (`lip_ahead` à 0, clés `beaked` et `trunked`).

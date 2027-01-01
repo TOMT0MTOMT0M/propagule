@@ -5,6 +5,7 @@ extends SceneTree
 ## Test : aucune couleur écrite dans une pièce portée par le joueur. Relevé : familles de teintes
 ## vives par corps et par robe, lues sur les matières que `organs_heritage.gd` fabrique vraiment, sur
 ## un corps d'essai (un œuf, un os). Il ne dit rien de l'image.
+## Échoue aussi si une espèce garde une clé d'un corps de départ (`OF_SPECIES`).
 
 const Looks := preload("res://creature/scripts/skin_presets.gd")
 const Robe := preload("res://editor/trame_robe.gd")
@@ -72,9 +73,9 @@ func _init() -> void:
 			])
 	var dark := _too_dark()
 	for line in dark:
-		print("ROBE: too dark %s" % line)
+		print("ROBE: wrong %s" % line)
 	var passed := written.is_empty() and dark.is_empty()
-	print("ROBE: %s (%d couleurs écrites, %d familles vives au plus, %d sous le plancher)" % [
+	print("ROBE: %s (%d couleurs écrites, %d familles vives au plus, %d défauts de bête ou de plancher)" % [
 		"PASS" if passed else "FAIL", written.size(), most, dark.size()
 	])
 	quit(0 if passed else 1)
@@ -94,6 +95,7 @@ func _too_dark() -> PackedStringArray:
 				worn += 1
 	var dice := RandomNumberGenerator.new()
 	dice.seed = 20261227
+	var strays := {}
 	for k in BEASTS:
 		# Une sur quatre presque noire : le vrai tirage n'y va pas toujours.
 		var top := 30 if k % 4 == 0 else 255
@@ -103,12 +105,18 @@ func _too_dark() -> PackedStringArray:
 			var rgb := [dice.randi_range(0, top), dice.randi_range(0, top), dice.randi_range(0, top)]
 			hide[key] = rgb
 		var entry := {"number": k, "cover": COVERS[k % COVERS.size()], "hide": hide}
-		_weigh(Looks.species(entry, 1.0), "bête %d" % k, out)
+		var beast := Looks.species(entry, 1.0)
+		for key: String in beast:
+			if key not in Looks.OF_SPECIES:
+				strays[key] = true
+		_weigh(beast, "bête %d" % k, out)
 		var dyed := hide.duplicate()
 		for key: String in ["base", "accent", "belly"]:
 			dyed[key] = Color8(hide[key][0], hide[key][1], hide[key][2])
 		_weigh(Looks.dyed(Looks.walker(k % Looks.WALKERS.size()), dyed), "chasseuse %d" % k, out)
 		worn += 2
+	for key: String in strays:
+		out.append("bêtes : la clé « %s » vient d'un corps de départ" % key)
 	print("ROBE: plancher lu sur %d apparences" % worn)
 	return out
 
