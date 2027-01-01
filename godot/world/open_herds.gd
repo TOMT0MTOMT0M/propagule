@@ -149,20 +149,38 @@ func open(
 	steps = HerdSteps.new()
 	add_child(steps)
 	_voices.voiced.connect(steps.make_way)
-	if "--no-herds" in OS.get_cmdline_user_args():
-		return
-	if not ClassDB.class_exists("HerdSim"):
-		push_warning("HERDS: HerdSim is missing from the bridge, no beast")
+	if not are_wanted():
+		if not "--no-herds" in OS.get_cmdline_user_args():
+			push_warning("HERDS: HerdSim is missing from the bridge, no beast")
 		return
 	if country == null:
 		push_warning("HERDS: no country, no beast")
 		return
 	_sim = ClassDB.instantiate("HerdSim")
-	var peaceful := "--peaceful" in OS.get_cmdline_user_args()
 	var known := bytes_of(kept_before)
-	if not _sim.call("open", land.ground.source, country, site, recipe, peaceful, known):
+	if not _sim.call("open", land.ground.source, country, site, recipe, is_peaceful(), known):
 		push_warning("HERDS: no fauna for this world")
 		_sim = null
+
+
+## Ce monde a des bêtes : ni `--no-herds`, ni un pont sans elles.
+static func are_wanted() -> bool:
+	return not "--no-herds" in OS.get_cmdline_user_args() and ClassDB.class_exists("HerdSim")
+
+
+static func is_peaceful() -> bool:
+	return "--peaceful" in OS.get_cmdline_user_args()
+
+
+## La robe d'une espèce (`HerdSim.body`), telle que la porte toute bête de ce monde.
+static func look_of(entry: Dictionary, hero: Creature) -> Dictionary:
+	# Le joueur du premier jour : la peau ne suit pas celui d'aujourd'hui.
+	var player_g: float = entry.get("player_g", hero.motor.mass * 1000.0)
+	var share := float(entry["mass_g"]) / player_g
+	var look := Looks.species(entry, PLAYER_SIZE * pow(share, 1.0 / 3.0))
+	# Vue de loin : sa peau vient avec des niveaux de détail.
+	look["pattern"]["levels"] = true
+	return look
 
 
 ## Un texte qui n'est pas du base64 part tel quel : la règle le dira abîmé, sans erreur du moteur.
@@ -465,12 +483,7 @@ func _grow_kind(species: int) -> void:
 		push_warning(
 			"HERDS: species %d, its kept sheet cannot be shown here, left as it is" % species
 		)
-	# Le joueur du premier jour : la peau ne suit pas celui d'aujourd'hui.
-	var player_g: float = kind.entry.get("player_g", _hero.motor.mass * 1000.0)
-	var share := float(kind.entry["mass_g"]) / player_g
-	kind.look = Looks.species(kind.entry, PLAYER_SIZE * pow(share, 1.0 / 3.0))
-	# Vue de loin : sa peau vient avec des niveaux de détail.
-	kind.look["pattern"]["levels"] = true
+	kind.look = look_of(kind.entry, _hero)
 	kind.first = _grow(kind)
 	print(
 		(

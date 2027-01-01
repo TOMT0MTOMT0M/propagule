@@ -24,6 +24,7 @@ Plan des lots : [precalcul.md](../optimisation/precalcul.md). Diagnostic des gel
 | Paysage construit par étapes | `landscape_proof.gd` `build_steps`, appelé par `shore/shore_stage.gd` | branché |
 | Étapes propres à la rive (chasseurs, gîte, météo, peaux, neige) | `shore_stage.gd` `_add_steps` | branché |
 | Chauffe des shaders | dernière étape de la rive (`_step_warmup`) | branché, **rive seulement** |
+| Chauffe du monde ouvert | l'eau (`open_world.gd`, `_warm_waters`, `under_water.gd`), la pluie (`open_rain.gd`), les nuages (`open_clouds.gd`), les bêtes (`world/herd_warmth.gd`, [troupeaux.md](../systemes/troupeaux.md)) | branché |
 | Purge des `.tmp` au démarrage | `game.gd` `_ready` | branché |
 | « Cache : X Mo — Vider » | `ui/image_menu.gd`, onglet Général | branché |
 | Mettre un résultat de calcul en cache disque | | **pas branché** : aucun appel à `key`, `store_*` ou `load_*` hors des tests |

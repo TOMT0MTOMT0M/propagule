@@ -27,6 +27,7 @@ const DayLight := preload("res://world/open_light.gd")
 const Den := preload("res://shore/den.gd")
 const Looks := preload("res://creature/scripts/skin_presets.gd")
 const OpenHerds := preload("res://world/open_herds.gd")
+const HerdWarmth := preload("res://world/herd_warmth.gd")
 const OpenLand := preload("res://world/open_land.gd")
 const OpenLife := preload("res://world/open_life.gd")
 const OpenNight := preload("res://world/open_night.gd")
@@ -310,6 +311,15 @@ func _wake(saved: Dictionary) -> void:
 	_lakes = OpenLakes.new(ground, [land._water, land._dome], land._cover)
 	land.add_child(_lakes)
 	var local := at - Vector2(ground.anchor) * STEP
+	_open_country(saved)
+	var born := CreatureBody.sample(3 + FAMILY)
+	if not _record.is_empty():
+		born = SaveFile.unpack(_record, "born")
+	# Dès maintenant : les peaux poussent pendant que le sol se pose.
+	var warmth := HerdWarmth.new()
+	add_child(warmth)
+	var at_mm := Vector2i((at * 1000.0).round())
+	warmth.seek(player, ground.source, country, _site, born, _kept.species, local, at_mm)
 	await _lay_around(local, heading)
 	var leg: float = player.body.capabilities()["leg_length"]
 	land.settle(leg, leg * 2.1)
@@ -382,14 +392,11 @@ func _wake(saved: Dictionary) -> void:
 	add_child(_moves)
 	player.rig.footfall.connect(_on_step)
 	add_child(_herds)
-	var born := CreatureBody.sample(3 + FAMILY)
 	if not _record.is_empty():
-		born = SaveFile.unpack(_record, "born")
 		var senses: Dictionary = player.body.capabilities().get("senses", {})
 		build = load(PASSAGE).build_of(_record["trame"], senses)
 		build["temper"] = int(_record.get("temper", 1))
 	_herds.stir = _stir
-	_open_country(saved)
 	_herds.open(land, player, country, _seed, _site, born, _kept.species)
 	_heed_species()
 	_herds.steps.setup(_sound.ambience(), _ground_sound)
@@ -405,6 +412,8 @@ func _wake(saved: Dictionary) -> void:
 	if _clouds != null:
 		# L'heure et la course du soleil sont connues : la vie est ouverte.
 		await _clouds.warm(_cloud_clock(), _cloud_eye())
+	await warmth.warm()
+	warmth.queue_free()
 	is_open = true
 	print("OPEN WORLD: open, top speed %.1f m/s" % player.motor.top_speed)
 	if options.has("menu") and _pilot == null and not options.has("autoplay"):
