@@ -93,6 +93,17 @@ class Mouth:
 		return out
 
 
+## Les bruits de chute demandés.
+class Thuds:
+	extends Node
+	var falls: Array[Dictionary] = []
+
+	func fall(id: int, kg: float, ground: String, glide: float, at: Vector3, after: float) -> void:
+		falls.append(
+			{"id": id, "kg": kg, "ground": ground, "glide": glide, "at": at, "after": after}
+		)
+
+
 ## Le vrai pont, et ce qu'il rendra des carcasses quand il le saura.
 class Relay:
 	extends RefCounted
@@ -179,6 +190,7 @@ var _struck := 0
 ## Bêtes gardées quels que soient leur espèce et leur lieu.
 var _kept: Array[int] = []
 var _relay: Relay
+var _thuds: Thuds
 
 
 func _populate(size: int) -> void:
@@ -186,6 +198,10 @@ func _populate(size: int) -> void:
 	_relay = Relay.new(_herds._sim)
 	_herds._sim = _relay
 	_corpses.clear()
+	_thuds = Thuds.new()
+	_herds.add_child(_thuds)
+	_herds.bites = _thuds
+	_herds.steps._surface = func(_at: Vector3) -> String: return "sable"
 	_herds.struck.connect(func(_species: int, _id: int) -> void: _struck += 1)
 
 
@@ -251,6 +267,7 @@ func _bring_one(species: int, slopes: Vector2, room := 0.0) -> OpenHerds.Beast:
 
 ## La règle la tue : sa carcasse est un peu plus loin sur sa course (spec 026, règle 27).
 func _kill(beast: OpenHerds.Beast, side: int, day: int) -> Vector2:
+	_thuds.falls.clear()
 	var motor := beast.body.motor
 	var id: int = beast.told["id"]
 	_corpses[id] = {

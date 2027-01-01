@@ -136,6 +136,8 @@ var steps: HerdSteps
 var lakes: OpenLakes
 ## Une image de règles que personne ne voit (`open_night.gd`) : ni son, ni bête nouvelle.
 var hushed := false
+## Le bruit des coups et des chutes (`bite_sound.gd`), pris au monde ; nul : muet.
+var bites: Node
 ## L'eau que les bêtes remuent (`landscape/water_stir.gd`), posée avant `open` ; nul : sans ondes.
 var stir: Node3D
 ## Les arbres et les bois couchés, qui arrêtent une bête comme le joueur ; nul : elle les traverse.
@@ -168,6 +170,13 @@ var _dead_count := -1
 var _table := HerdTable.new()
 var _voices: HerdVoices
 var _bodies: OpenLyingBodies
+
+
+func _ready() -> void:
+	# Le monde a ses sons avant ses bêtes ; un banc n'en a pas.
+	var sound: Variant = get_parent().get("_sound")
+	if sound != null:
+		bites = sound.get("bites")
 
 
 ## `country` : le pays de la partie (`CountrySim`), déjà ouvert, où la règle lit la graine, le jour
@@ -922,6 +931,7 @@ func _fell(beast: Beast, order: Dictionary) -> bool:
 	if beast.unseen or beast.refused or not _bears(at):
 		return false
 	var body := beast.body
+	var glide := body.motor.speed
 	# Le cap de la carcasse : elle se retrouvera comme elle est tombée.
 	body.motor.heading = order["heading"]
 	var rest := Vector3(at.x, _land.ground.height(at.x, at.y), at.y)
@@ -933,6 +943,10 @@ func _fell(beast: Beast, order: Dictionary) -> bool:
 	# Ses os ont leurs places du monde : ne change que le point d'où on les compte.
 	body.motor.position = at
 	_give_up(beast, order)
+	if bites != null and not hushed:
+		var ground: String = steps._surface.call(rest)
+		var after := HerdStance.lands_in(body)
+		bites.call("fall", order["id"], body.motor.mass, ground, glide, rest, after)
 	return true
 
 

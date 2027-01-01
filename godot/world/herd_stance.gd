@@ -14,6 +14,12 @@ const HUNT := 6
 const DOWN := 7
 ## Celles qui nous menacent. Leur numéro ne suffit pas : la morte et la mangeuse viennent après.
 const DANGERS: Array[int] = [THREATEN, CHARGE, HUNT]
+## La chute telle que la calcule `creature_mesh/src/rig/fall.rs` (`length`, `SHORTEST`, `LONGEST`,
+## `spans`) : sa durée (s) et ses bornes, la part où le tronc touche ; l'épaule, tant avant lui.
+const FALL_TIME := Vector2(0.75, 0.65)
+const FALL_SPAN := Vector2(0.8, 2.0)
+const TRUNK_DOWN := 0.6
+const SHOULDER := 0.09
 ## `temperament` de `HerdSim.body`.
 const HUNTING := 2
 
@@ -178,6 +184,13 @@ func _air_of(posture: int, away: float) -> Air:
 		HUNT:
 			return Air.new(0.0, 0.5, 0.75, near)
 	return Air.new()
+
+
+## Secondes entre le coup qui tue et l'épaule au sol, quand le bruit de la chute commence.
+static func lands_in(body: Creature) -> float:
+	var hip: float = maxf(body.plan.hip_height, 0.0)
+	var lasts := clampf(FALL_TIME.x + FALL_TIME.y * sqrt(hip), FALL_SPAN.x, FALL_SPAN.y)
+	return TRUNK_DOWN * lasts - SHOULDER
 
 
 ## Un corps, le joueur ou une bête mordue, encaisse un coup venu de `from` : il plie, bascule du côté
