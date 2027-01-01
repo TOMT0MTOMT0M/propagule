@@ -19,11 +19,12 @@ const AGAIN := 0.5
 const MISSES := 2
 ## Deux bouchées ne se touchent pas de plus près, en largeurs d'empreinte, tant qu'il y a une autre place.
 const APART := 0.6
-## La tête tire vers elle et vers le haut, et d'un côté puis de l'autre à chaque reprise. La course du ressort, comme si
-## l'empreinte était plus large d'autant : sinon rien ne se voit venir.
+## La tête tire vers elle et vers le haut, et d'un côté puis de l'autre à chaque reprise. Les dents vont plus
+## loin que le ressort, d'autant : sinon rien ne se voit venir. Lâchée, la peau les quitte en `SNAP` secondes.
 const UP := 1.0
 const ASIDE := 0.35
 const DRAG := 1.8
+const SNAP := 0.12
 ## Secondes que met la peau à rejoindre les dents, qui la touchaient à deux ou trois centimètres près.
 const PINCHED := 0.12
 ## Où le morceau est tenu, en part de la fente depuis les lèvres ; et sa longueur, en têtes, au plus.
@@ -50,6 +51,9 @@ var _place := {}
 var _tries := 0
 var _probe := 0
 var _best := {}
+## Où étaient les dents, dans le repère de la carcasse, et à quel point la peau les a rejointes.
+var _teeth := Vector3.ZERO
+var _joined := 0.0
 var _spare := {}
 var _spare_away := INF
 var _best_away := INF
@@ -198,7 +202,7 @@ func pull(dead: Creature, row: Dictionary) -> void:
 	var on: Vector3 = strain["on"]
 	var by: Vector3 = strain["by"]
 	# La peau ne suit pas les dents plus loin (`wounds.tug`, qui compte en demi-mesures).
-	by = by.limit_length((_print.x + _print.y) * 0.25 * 0.95)
+	by = (by * DRAG).limit_length((_print.x + _print.y) * 0.25 * 0.95)
 	_eater.hold_feeding(skeleton * (on + by), part * 0.001)
 
 
@@ -271,9 +275,13 @@ func show(delta: float) -> void:
 	if not is_instance_valid(_dead) or _dead.carcass() == null:
 		return
 	var held := _pulling and _eater.jaws_on_skin()
-	var part := smoothstep(0.0, PINCHED, _since) if held else 0.0
 	var skeleton := _dead._skeleton.global_transform
-	var strained := _dead.carcass().stretch(_number, skeleton, _eater.rig.mouth_at, part, _print)
+	if held:
+		_joined = smoothstep(0.0, PINCHED, _since)
+		_teeth = skeleton.affine_inverse() * _eater.rig.mouth_at
+	else:
+		_joined = move_toward(_joined, 0.0, delta / SNAP)
+	var strained := _dead.carcass().stretch(_number, skeleton, skeleton * _teeth, _joined, _print)
 	if not strained and not _pulling:
 		_dead = null
 
@@ -344,6 +352,7 @@ func _take(dead: Creature, row: Dictionary) -> void:
 	_asked_no = 0
 	_tug = -1
 	_since = 0.0
+	_joined = 0.0
 	_pulling = true
 	_place = _only(row)
 	_misses = 0
@@ -374,7 +383,7 @@ func _tug_again(body: Carcass) -> void:
 	var away: Vector3 = shown["normal"]
 	var ahead: Vector3 = shown["ahead"]
 	var side := away.cross(ahead) * (ASIDE if _tug % 2 == 0 else -ASIDE)
-	body.grip(_number, _place, away * UP - ahead + side, _eater.motor.mass, _print.x * DRAG)
+	body.grip(_number, _place, away * UP - ahead + side, _eater.motor.mass, _print.x)
 
 
 ## Des dents marquées, aucune chair prise.

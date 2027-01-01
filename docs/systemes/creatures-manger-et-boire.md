@@ -14,7 +14,7 @@ Spec 015, lot 3. Références : `docs/references/manger-et-boire.md`. La pose (b
 
 ## Manger une carcasse (`godot/locomotion/mouthful.gd`, spec 054)
 
-**Au banc seulement, au 01/01/2027** : deux tours sur trois mangeurs, images regardées au second, rien dans le jeu. Les corrections du tour 2 (lanière, peau qui vient, gueule entrouverte, placement de la Dalle) n'ont pas été relancées. La règle (`HerdSim`) décide de tout ; ce fichier la montre. Un `Mouthful` par mangeur, gardé par l'appelant : `setup(corps, numéro)`, 4294967295 pour le joueur.
+**Au banc seulement, au 01/01/2027** : trois tours sur trois mangeurs, images regardées aux deux derniers, rien dans le jeu. Les corrections du tour 3 (placement de la Dalle, traction qui cède quand la bouche ne suit plus, tête levée d'un petit mangeur) n'ont pas été relancées. La règle (`HerdSim`) décide de tout ; ce fichier la montre. Un `Mouthful` par mangeur, gardé par l'appelant : `setup(corps, numéro)`, 4294967295 pour le joueur.
 
 Une image du joueur, touche tenue, dans cet ordre (`meal` : le `Mouthful` ; `dead` : le corps de la carcasse `id`, `day`) :
 
@@ -50,14 +50,16 @@ meal.show(delta)                         # toujours, même touche relâchée
 | Lâcher | 0,25 × M^0,17 s (`DROP`) |
 | Règle muette | la tête se relève après 0,5 s (`LOST`) |
 | Recul du corps quand il tire | 14 % de la hanche au plus (`FEED_LEAN`) |
-| Course de la peau | celle du ressort pour une empreinte 1,8 fois plus large (`DRAG`), sans dépasser ce que `wounds.tug` montre |
+| Course de la peau | 1,8 fois celle du ressort (`DRAG`), sans dépasser ce que `wounds.tug` montre ; lâchée, elle quitte les dents en 0,12 s (`SNAP`), le corps revient à son rythme |
+| Bouche qui ne suit plus la peau (un tiers du contact) | le corps se penche moins, puis la traction raccourcit, jusqu'à la fin de la prise (`FEED_SLIP`, `FEED_YIELD`) |
+| Tête levée pour mâcher | 0,45 radian (`LIFT`), si la prise est à moins de 0,4 hanche sous la bouche debout (`FEED_HIGH`) |
 | Gueule sur la peau ou le morceau | entrouverte à 0,22 (`BITTEN`) |
 | Lanière | 1,7 fois la demi-largeur de la bouchée (`STRIP`) ; pend d'au moins 1,3 largeur (`HANGS`) ; 30 % rentrent au premier coup de mâchoire, 45 % du reste à chaque mastication |
 | Empreinte | `wide_mm`, `long_mm` de la ligne ; absentes du pont : 0,7 et 0,8 de la fente |
 
 Limites :
 
-- Un corps sans cou à organes en couronne (la Dalle) tourne la tête d'un bloc, couronne comprise, de 0,5 radian au plus (`FEED_TURN`), et son corps s'avance de 14 % de hanche au plus. Une place plus haute ou plus basse lui est refusée. Ses rayons entrent dans la chair qu'il mord : rien ne les écarte.
+- Un corps sans cou à organes en couronne (la Dalle) tourne la tête d'un bloc, couronne comprise, de 0,5 radian au plus (`FEED_TURN`), et son corps s'avance de 14 % de hanche au plus. Une place plus haute ou plus basse lui est refusée. Arrivé, il relit sa place une fois, et fait un pas de plus s'il est à plus de 5 % de hanche (`FEED_OFF`). Ses rayons entrent dans la chair qu'il mord : rien ne les écarte.
 - La lanière se couche sur un plan, celui de la peau à l'endroit mordu : loin de la plaie, sur un corps bombé, elle peut flotter ou entrer un peu. Dans un museau bien plus étroit que sa bouchée, elle peut dépasser des joues.
 - La peau d'une carcasse ne montre qu'une prise à la fois ; le corps, lui, est tiré par quatre au plus.
 - Si le mangeur disparaît sans `drop`, la carcasse reste tirée.
