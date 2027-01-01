@@ -291,7 +291,8 @@ impl Herds {
     }
 
     /// Ce qu'une bouchée retire à une carcasse ([`crate::hunt::mouthful_g`]) à l'allure de la partie : un
-    /// cinquième de bouchées de plus en Calme, de moins en Rude. Chacune nourrit autant.
+    /// cinquième de bouchées de plus en Calme, de moins en Rude. C'est la bouchée
+    /// d'une gueule ordinaire : la sienne, et ce qui reste sous ses dents, font les grammes ([`Hunt::grip`]).
     pub fn mouthful_g(&self, eater_g: u64, bites_per_meal: u8) -> u64 {
         let whole = u128::from(crate::hunt::mouthful_g(eater_g, bites_per_meal));
         // Ce que la rive offre au premier jour, cent en Vive.

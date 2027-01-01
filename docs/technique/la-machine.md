@@ -1,6 +1,8 @@
 # La machine : places, files, disque, ménage
 
-Texte sorti de la charte du studio le 1/01/2027 (décision 349), sans changement de fond : les scripts tiennent ces limites, on ne les contourne pas par une variable. La charte nen## La machine
+Texte sorti de la charte du studio le 1/01/2027 (décision 349), sans changement de fond : les scripts tiennent ces limites, on ne les contourne pas par une variable. La charte n'en garde que l'essentiel.
+
+## La machine
 
 Mesuré le 26 décembre à 2 h, pendant que l'autre projet de Tom compilait : 5 cœurs occupés sur 16, 15 à 19 Go de mémoire libres, carte graphique au repos, mais **`T:` occupé à 100 %** avec 9 à 14 demandes en file. `T:` est un disque dur à plateaux. C'est lui qui fait attendre les compilations, pas le processeur.
 
@@ -29,6 +31,7 @@ Mesuré le 26 décembre à 2 h, pendant que l'autre projet de Tom compilait : 5 
 - **Le SSD ne doit pas se remplir** : `machine.sh` refuse tout passage Rust sous 80 Go libres sur le disque de `out/` (100 avant le 26/12 au soir, décision 159). Dans ce cas : `bash scripts/menage.sh --faire`, puis le producteur trie `out/` (captures, journaux et versions jouables périmés).
 - **Un renvoi n'est pas une sauvegarde** : ce qui n'est que dans `out/` n'existe qu'à un endroit. Ce qui compte se commite, et la branche de travail se pousse sur `origin` (dépôt privé `TOMT0MTOMT0M/propagule`) à chaque point d'étape.
 - Un arbre neuf demande encore environ 2 Go de compilation : on découpe en lots qui valent un arbre.
+- **Ouvrir une copie de travail** (`machine.sh`, ligne `COPIE:`, décision 349) : à partir de 82 Go libres pour un jet sans compilation (0,5 Go au plus), de 90 pour un jet en Rust (1 à 5 Go). La limite de 80 Go pour compiler ne change pas.
 
 ## Ménage des copies de travail (demande de Tom, 25/12)
 

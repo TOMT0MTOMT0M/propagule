@@ -1,4 +1,4 @@
-extends "res://world/open_herd_wood_rushes.gd"
+extends "res://world/open_herd_wood_hidden.gd"
 ## Preuve que les bêtes des troupeaux ne traversent ni tronc couché, ni souche, ni arbre
 ## (`docs/specs/048-les-troupeaux-et-les-bois-couches.md`), sans affichage.
 ##
@@ -15,8 +15,10 @@ extends "res://world/open_herd_wood_rushes.gd"
 ## tronc), `charge` (de vraies charges, un bois mis en travers), `shut` (de vraies fuites vers un
 ## long tronc dont un bout est bouché), `down` (un bois bas pris en descente), `wake` (cent réveils
 ## en forêt), `herd` (un groupe entier qui fuit puis charge ; avec `--cut=fresh`, dans la faune que
-## les parties d'avant ont laissée), `same` (ce que la règle saute n'aurait rien fait). Les trois
-## premières posent un tronc d'essai quand le sous-bois n'en a aucun à la taille de la bête.
+## les parties d'avant ont laissée), `same` (ce que la règle saute n'aurait rien fait), `hidden`
+## (une bête cachée ne frappe pas et n'approche pas, huit ne cherchent pas leur place à la même
+## image), `face` (arrêtée contre un bois, elle regarde le joueur). Les trois premières posent un
+## tronc d'essai quand le sous-bois n'en a aucun à la taille de la bête.
 
 
 func _initialize() -> void:
@@ -33,7 +35,19 @@ func _run() -> void:
 		quit()
 		return
 	var parts := PackedStringArray(
-		["line", "long", "apart", "charge", "shut", "down", "wake", "herd", "same"]
+		[
+			"line",
+			"long",
+			"apart",
+			"charge",
+			"shut",
+			"down",
+			"wake",
+			"herd",
+			"same",
+			"hidden",
+			"face"
+		]
 	)
 	for argument in asked:
 		if argument.begins_with("--part="):
@@ -64,6 +78,14 @@ func _run() -> void:
 				_unsweep()
 			"same":
 				await _sames()
+			"hidden":
+				_sweep()
+				await _hiddens()
+				_unsweep()
+			"face":
+				_sweep()
+				await _faces()
+				_unsweep()
 			"wake":
 				await _wakes()
 			"herd":
