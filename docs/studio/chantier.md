@@ -4,7 +4,7 @@ Un seul tableau pour tout le studio (charte : [README.md](README.md), décision 
 
 ## Chantier 1 : la morsure
 
-**Ouvert le** : à l'annonce du producteur (préparé le 1/01/2027 à 19 h 30).
+**Ouvert le** : 1/01/2027 à 19 h 25 (message de reprise aux cinq sessions, renommées).
 
 **Intention** (mission de Tom, spec [054](../specs/054-la-carcasse-entamee.md)) : le joueur s'approche d'une bête, la mord, la tue, mange sa carcasse ; la chair part là où la gueule touche, et la taille de la bouchée suit la taille et la forme de la bouche. D'autres bêtes viennent manger. Tom doit pouvoir le jouer d'un bout à l'autre dans le monde ouvert.
 
@@ -40,4 +40,4 @@ Chaque session donne, dans l'heure qui suit l'ouverture, un verdict par lot ouve
 
 Une ligne par étape franchie, la plus récente en haut : `heure · session · jet · étape · commit · ce que Tom peut essayer · ce qui n'est pas essayé`.
 
-- (vide : le chantier n'est pas ouvert)
+- 19 h 25 · producteur · chantier ouvert, cinq sessions renommées, charte neuve `b58cbdef` · rien de neuf à essayer encore · première entrée attendue : la 048 corrigée
