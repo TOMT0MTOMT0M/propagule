@@ -60,12 +60,13 @@ _rust_held() {
 }
 # Écrit dans _marked et _raw les passages qui tournent avec et sans jeton, dans _rustc les compilateurs en cours.
 # RUST_TOKEN_RUNNING="m r c" : pour les essais.
+# « cargo fmt » ne compte pas : une seconde, aucune compilation.
 _rust_running() {
   _marked=0; _raw=0; _rustc=0
   if [ -n "${RUST_TOKEN_RUNNING:-}" ]; then read -r _marked _raw _rustc <<<"$RUST_TOKEN_RUNNING"; return; fi
   read -r _marked _raw _rustc <<<"$(timeout 30 powershell -NoProfile -Command '
     $all = @(Get-CimInstance Win32_Process | Where-Object { $_.Name -in "cargo.exe", "cargo-clippy.exe", "rustc.exe", "clippy-driver.exe", "link.exe" })
-    $c = @($all | Where-Object { $_.Name -eq "cargo.exe" })
+    $c = @($all | Where-Object { $_.Name -eq "cargo.exe" -and "$($_.CommandLine)" -notmatch "cargo\.exe\S*\s+fmt(\s|$)" })
     $m = @($c | Where-Object { $_.CommandLine -like "*propagule-place*" }).Count
     $r = $c.Count - $m - @($all | Where-Object { $_.Name -eq "cargo-clippy.exe" }).Count
     "$m $([math]::Max(0, $r)) $(@($all | Where-Object { $_.Name -in "rustc.exe", "clippy-driver.exe", "link.exe" }).Count)"' 2>/dev/null | tr -d '\r')"
