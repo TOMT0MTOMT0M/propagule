@@ -1,5 +1,5 @@
 //! Genou et jarret arrière d'une bête ne claquent pas, aucun appui n'est sauté, et la marche ne dépend pas du nombre d'images
-//! (décision 344). `--nocapture` imprime la mesure entière.
+//! (décision 350). `--nocapture` imprime la mesure entière.
 
 use super::walking::one_of;
 use super::*;

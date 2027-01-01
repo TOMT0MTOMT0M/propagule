@@ -2,6 +2,8 @@
 
 État au 22/12/2026. Écrit d'après les scripts de `scripts/`, lus sans les lancer. Toutes les commandes se lancent en Git Bash, depuis la racine du dépôt (`T:\propagule`).
 
+> **Depuis le 1er janvier 2027 (décision 349)** : pour un jet, on ne lance que les trois contrôles de `/verify` (lecture par Godot, ouverture du monde, capture). `verify-commit.sh`, `rust-tests.sh` et la ronde ne tournent qu'une fois par jour, la nuit, par la session d'essai. Les places et les files de la machine : [la-machine.md](la-machine.md).
+
 ## La règle avant tout
 
 **Un code de sortie 0 de Godot ne prouve rien.** Un script ou un shader cassé sort quand même en 0. Seuls comptent :
@@ -19,6 +21,7 @@ Sans fenêtre (`--headless`), Godot ne dessine rien : ni captures, ni shaders co
 | `verify.sh` | l'arbre de travail en cours | non | oui, **et remplace la DLL du jeu** | idem |
 | `smoke.sh` | compilation du pont et scène de fumée | non | oui | `SMOKE: PASS` ou `FAIL` |
 | `tour.sh` | tout le jeu, du menu au monde ouvert ; avec `--start=creature`, l'ancienne rive jusqu'à l'aube | oui | non | `TOUR: PASS` ou `FAIL` |
+| `pose-jouable.sh` | la version jouable de Tom après une entrée : lecture par Godot, monde ouvert 20 s, gel | petite, 1 min | seulement si du Rust a changé | `POSE: PASS`, `FAIL` ou `ATTEND` |
 | `world-check.sh` | le monde ouvert, 12 s sans erreur, en petite fenêtre | oui | non | `WORLD-CHECK: PASS` ou `FAIL` |
 | `vue-monde.sh` | une image du monde ouvert, lieu, heure et temps fixés, comparable d'un lancement à l'autre | oui | non | `VUE-MONDE: PASS <image>` ou `FAIL` |
 | `rust-tests.sh` | tous les tests Rust, une fois chacun, de front | non | non | `RUST-TESTS: PASS` ou `FAIL` |
@@ -65,6 +68,17 @@ Il vérifie **ce qui est commité**. Un fichier à moitié écrit par quelqu'un 
 Il rend le commit vérifié, la ligne de `verify.sh`, puis `verify-commit: commit <sha>, code <n>`.
 
 `verify-commit.sh` ajoute après `verify.sh` un **contrôle court du monde ouvert** (`scripts/world-check.sh`, avec fenêtre) : le vrai jeu, arrêté à la première ligne `ERROR:`, `SCRIPT ERROR` ou `SHADER ERROR`, réussi après 12 s sans erreur. Son échec rend `VERIFY: FAIL` et aucun `pass-<commit>.txt`. Raison : le lot d'herbe `503acc6` passait la fumée et écrivait une erreur par image. `VERIFY_WORLD=0` pour s'en passer. Seul : `bash scripts/world-check.sh [secondes]`, depuis la racine de l'arbre à éprouver. Le contrôle de la rive (`shore-check.sh`), joué là depuis le 22/12, en est retiré (décision 291).
+
+## `pose-jouable.sh` : la version jouable après chaque entrée
+
+`bash scripts/pose-jouable.sh [commit, HEAD par défaut]`, session d'essai seule (décision 349). Dans l'ordre, arrêt au premier échec :
+
+1. le pont : une DLL déjà construite sur le même Rust, sinon une compilation dans `out/verif/tree` ;
+2. `godot --headless --import` dans `out/ronde/tree`, journal sans erreur ;
+3. `world-check.sh 20` dans ce même arbre ;
+4. le gel de `out/jouable` par la voie légère de `figer-jouable.sh`, puis le pont de l'arbre principal.
+
+Rien n'atteint la version de Tom avant l'étape 4. `POSE: ATTEND` (code 3) n'est pas un échec : Tom joue, une ronde tourne, une place est refusée ou la version jouable est ouverte ; on relance la même commande. Elle tient `out/verif/lock`, donc une ronde lancée pendant la pose l'attend. Journaux : `out/pose/`, une ligne par pose dans `out/studio/poses.log`. Écrite le 01/01/2027, pas encore essayée d'un bout à l'autre. **Ne prouve pas** les règles Rust, les sauvegardes, le parcours ni la nuit : c'est la ronde de nuit.
 
 ## `figer-jouable.sh` : la version jouable à part
 
@@ -222,8 +236,8 @@ Le producteur pose le fichier `out/studio/TOM-JOUE` dans l'arbre principal, et l
   - `window_small_take <qui>` : petite, 480 × 270, profil « preuve » (`shore-check.sh`, `world-check.sh`, `_preview.gd`). Deux au plus ; à côté de deux pleines, la mémoire vidéo n'en laisse en pratique partir aucune.
 
   Les scripts du dépôt le font déjà. **Ce qui attend** : tout départ sous 8 Go de mémoire libre, sous 3 Go de mémoire vidéo libre, ou sous 4,3 Go à côté d'une autre fenêtre ; une fenêtre pleine tant que les passages Rust dépassent trois moins le nombre de pleines, elle comprise ; tout pendant le parcours d'une ronde ; une mesure au calme (`window_token_take_all`) est seule. **Ce qui est surveillé**, avant chaque prise puis toutes les 30 s tant qu'une fenêtre est ouverte : un nouveau rapport dans `C:\Windows\LiveKernelReports`, une erreur du pilote de la carte ou un arrêt brutal au journal de Windows, une carte qui ne répond plus, la mémoire vidéo sous 1,5 Go à plusieurs fenêtres (0,5 Go à une seule). Au premier signe, le jeton écrit la raison dans `out/studio/UNE-FENETRE` et n'accorde plus qu'une fenêtre en tout ; `machine.sh` l'affiche (`ALERTE`). Prévenir `dir-technique`, seule à lever l'alerte (`window_alarm_clear <ce qui a été vu>`). Celui qui lance une fenêtre lit quand même son journal : une fenêtre figée sans autre signe n'est vue par aucun script. **Qui attend** : `cat out/studio/window.queue*/*`. **Qui a tourné** : `out/studio/window.log`, une ligne par prise et par place rendue, avec la mémoire et la mémoire vidéo ; à lire en premier si la machine se fige. **Garde de 180 s par prise, 300 au plus, une vue ou une paire à la fois**, puis retour dans la file. Une place dont le script vit n'est jamais reprise, même au-delà de sa garde ; sans battement depuis 5 min, elle l'est. Deux petits contrôles de front ont chacun leur dossier de joueur (`preuve-appdata`, `preuve-appdata-small2`).
-- **Passages Rust, le même principe** (26/12) : `scripts/rust-token.sh`, trois places, moins une par fenêtre pleine ouverte ou en attente (une au moins ; une demande urgente passe devant avec `RUST_FIRST=1`, sur accord de `dir-technique`), reprises dès que leur script est mort. Prises par `rust.sh`, `rust-tests.sh`, `verify.sh` (lint), `smoke.sh` (le temps de compiler) et `net-test.sh`. Qui attend : `cat out/studio/rust.queue/*` ; qui a tourné : `out/studio/rust.log`. Un `cargo` lancé sans jeton est compté, pas retenu.
-- **Passages légers, une place à part** (27/12) : `scripts/leger-token.sh`, `leger_token_take <qui>`. Pour un moteur Godot sans affichage qui ne compile rien : rendu de son, preuve courte sans fenêtre. Trois places à côté des places Rust (décision 307), 5 min au plus, par ordre d'arrivée ; une direction n'en prend une seconde que si aucune autre n'attend ; dès la deuxième place, 12 Go de mémoire libre ; aucun départ pendant une mesure au calme. Le premier mot de `<qui>` dit la direction (`dir-son atelier`). Avant, ces rendus attendaient jusqu'à 42 minutes derrière `cargo`. Ni `cargo`, ni fenêtre, ni calcul sur plus de deux cœurs par cette voie. Le moteur se lance par `python scripts/leger-lance.py <secondes> <journal> <programme> [args…]`, qui le tient sur les deux cœurs de sa place et l'arrête au délai (code 124). Journal : `out/studio/leger.log`.
+- **Passages Rust, le même principe** (26/12) : `scripts/rust-token.sh`, quatre places d'office et jusqu'à deux de plus si rien ne compile (décision 338), moins une par fenêtre pleine ouverte ou en attente (une au moins ; une demande urgente passe devant avec `RUST_FIRST=1`, sur accord de `dir-technique`), reprises dès que leur script est mort. Prises par `rust.sh`, `rust-tests.sh`, `verify.sh` (lint), `smoke.sh` (le temps de compiler) et `net-test.sh`. Qui attend : `cat out/studio/rust.queue/*` ; qui a tourné : `out/studio/rust.log`. Un `cargo` lancé sans jeton est compté, pas retenu.
+- **Passages légers, une place à part** (27/12) : `scripts/leger-token.sh`, `leger_token_take <qui>`. Pour un moteur Godot sans affichage qui ne compile rien : rendu de son, preuve courte sans fenêtre. Quatre places à côté des places Rust (décision 338), 5 min au plus, par ordre d'arrivée ; une direction n'en prend une seconde que si aucune autre n'attend ; dès la deuxième place, 12 Go de mémoire libre ; aucun départ pendant une mesure au calme. Le premier mot de `<qui>` dit la direction (`dir-son atelier`). Avant, ces rendus attendaient jusqu'à 42 minutes derrière `cargo`. Ni `cargo`, ni fenêtre, ni calcul sur plus de deux cœurs par cette voie. Le moteur se lance par `python scripts/leger-lance.py <secondes> <journal> <programme> [args…]`, qui le tient sur les deux cœurs de sa place et l'arrête au délai (code 124). Journal : `out/studio/leger.log`.
 
 **Ce que coûte l'antivirus de Windows aux compilations (26/12, 23 h 36, rien n'a été changé).** 120 fichiers compilés neufs, 1,4 Go, sur le SSD : la première ouverture prend 11 à 32 s selon la charge, la seconde 0,03 s. Soit 0,8 à 2,3 s par 100 Mo de fichiers neufs. Petite compilation neuve (`creature_mesh`, 45 Mo, 24 s) : moins d'une seconde attendue. Copie de travail neuve (environ 2 Go) : de l'ordre de 15 à 45 s, étalées. Il occupe aussi 1,4 cœur sur 16 en continu ce soir. Exclure `target/` et `out/` rendrait ce temps, au prix d'une zone non surveillée : décision de Tom, personne n'y touche.
 
@@ -272,7 +286,7 @@ Une copie de plus seulement si deux lots touchent les mêmes fichiers, ou pour u
 
 | Libre | Ce qui s'arrête |
 |---|---|
-| moins de 100 Go sur le SSD, ou de 12 Go de mémoire | `COPIE: NON` : ni copie ni agent de plus ; finir et ranger d'abord |
+| moins de 90 Go sur le SSD, ou de 12 Go de mémoire | `COPIE: NON` : ni copie ni agent de plus ; finir et ranger d'abord |
 | moins de 80 Go sur le SSD | plus aucune compilation : la file refuse (`RUST: REFUSED`, code 75), la ronde comprise |
 | moins de 8 Go de mémoire | ni compilation ni fenêtre ne part |
 

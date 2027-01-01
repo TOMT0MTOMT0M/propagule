@@ -106,7 +106,7 @@ impl BodyRig {
         }
     }
 
-    /// Genou et jarret arrière pliés ensemble (décision 344), entre `setup` et `reset` : `links_hocks` de `creature.gd`.
+    /// Genou et jarret arrière pliés ensemble (décision 350), entre `setup` et `reset` : `links_hocks` de `creature.gd`.
     #[func]
     fn link_hocks(&mut self, on: bool) {
         if let Some(puppet) = &mut self.puppet {

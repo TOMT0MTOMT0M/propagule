@@ -7,7 +7,8 @@ millisecondes, puis au-dessus des fonds et sur une petite enceinte. Échoue si l
 tambour (`TIMBRE`), si une autre issue rattrape la prise (`ORDRE DES FORCES`), si le frottement
 redevient de l'air (`FROTTEMENT`), si être mordu s'entend moins que mordre (`ÊTRE MORDU`) si deux corps
 de 60 et 230 kg tombent pareil (`MASSE DES CHUTES`) ou si, reçus, tué et blessé se confondent (`TUÉ
-REÇU`). Demande numpy.
+REÇU`). `carcasse.json` (spec 054) a ses propres cibles, `CARCASSE …`. `bite_measure.py carcasse
+<dossier>` ne mesure qu'elle. Demande numpy.
 """
 
 import functools
@@ -34,6 +35,22 @@ KILLED_OVER, WOUNDED_OVER = 2.0, 1.0
 FALL_LOUDER, FALL_LOWER = 1.5, 0.9
 # Reçu par un corps de 18 kg : ce que la fin de `killed` garde de plus que celle de `wounded` (dB).
 KILLED_LASTS = 10.0
+
+# La carcasse qu'on mange (spec 054), cibles fixées avant la première mesure, toutes au pire des cas
+# (quatre masses de mangeur et de carcasse, peau nue et cuirassée, toutes les variantes).
+# Deux matières : rapport des centres du spectre ; nue contre cuirassée, à masses égales.
+MATTER_RATIO, THICK_RATIO = 1.5, 1.2
+# D'un à-coup au suivant (dB) ; le centre ne redescend pas de plus de 3 %. L'os, lui, reste égal.
+TIGHTER, TIGHTER_CENTRE, BONE_EVEN = 1.5, 0.97, 1.0
+# La déchirure passe le dernier à-coup (dB), et n'a pas son départ (ms) : une traction ne dit jamais
+# « cédé ». Elle reste sous une prise sur le vivant (`wounded`) : sobre.
+TEAR_OVER, TEAR_ATTACK, TUG_ATTACK = 3.0, 30.0, 80.0
+# Un à-coup dure 0,9 s ; le hasard de hauteur peut ralentir de 3 %.
+TUG_S, SLOWEST = 0.9, 0.97
+# Ce qui dépasse du vent pour 18 kg (dB) : prise, dernier à-coup et déchirure ; puis le reste.
+HEARD, HEARD_LEAST = 6.0, 3.0
+# Aucune note : le tiers d'octave le plus fort, en %.
+NOTE_SHARE = 50.0
 
 
 HERE = Path(__file__).resolve()
@@ -445,6 +462,163 @@ def small_speaker(cases, sounds):
         print(f"  {outcome:10s} " + "  ".join(cells))
 
 
+def swell(x):
+    """Montée (ms, 10 à 90 %) de l'enveloppe sur 20 ms : un choc ou une traction."""
+    e = envelope(x, 20)
+    first = int(np.argmax(e > 0.1 * e.max()))
+    return 1000.0 * (int(np.argmax(e > 0.9 * e.max())) - first) / RATE
+
+
+def mean_centre(x):
+    """Centre du spectre (Hz) de tout le son : une traction ne se juge pas sur 200 ms."""
+    power = np.abs(np.fft.rfft(x, 65536)) ** 2
+    f = np.fft.rfftfreq(65536, 1.0 / RATE)
+    keep = (f > 40.0) & (f < 12000.0)
+    return 2.0 ** ((power[keep] * np.log2(f[keep])).sum() / power[keep].sum())
+
+
+def carcass(folder, sounds, sides, parts):
+    """Les cibles de la carcasse. `parts` : les cas de la morsure, pour la sobriété."""
+    path = folder / "carcasse.json"
+    if not path.is_file():
+        print("\ncarcasse : pas de carcasse.json")
+        return False
+    print("\ncarcasse (spec 054) : [pire, médiane, pire]")
+    rows, known = [], {}
+    for c in json.loads(path.read_text(encoding="utf-8")):
+        for v in range(3):
+            row = {k: c.get(k) for k in ("kind", "matter", "hide", "kg", "on_kg", "index", "tugs", "near")}
+            row["what"] = c["matter"] + (" cuirasse" if c["hide"] else "")
+            # La masse de la carcasse ne change pas une traction : chaque son n'est mesuré qu'une fois.
+            key = (json.dumps(c["parts"]), v)
+            if key not in known:
+                x = build(c, sounds, v)
+                whole = np.nonzero(envelope(x) > envelope(x).max() * 10 ** (-1.5))[0]
+                known[key] = {"x": x, "centre": mean_centre(x), "swell": swell(x)}
+                # Les deux oreilles à part, devant le plafond du bus, comme les issues.
+                known[key]["loud"] = both_ears([build(c, side, v) for side in sides])
+                known[key] |= {"end": whole[-1] / RATE / SLOWEST, "note": timbre(x)[1]}
+            rows.append(row | known[key])
+
+    def some(**want):
+        return [q for q in rows if all(q[k] == w for k, w in want.items())]
+
+    for kind in ("grip", "tug", "gave", "let_go", "gulp"):
+        for what in sorted({q["what"] for q in some(kind=kind)}):
+            cells = []
+            for key in ("centre", "loud", "swell", "end", "note"):
+                v = [q[key] for q in some(kind=kind, what=what)]
+                d = 2 if key == "end" else 0 if key in ("centre", "swell", "note") else 1
+                cells.append(f"{key} {min(v):.{d}f} {np.median(v):.{d}f} {max(v):.{d}f}")
+            print(f"  {kind:7s} {what:14s} " + " | ".join(cells))
+
+    fine = True
+    for kind in ("grip", "tug", "gave"):
+        order = ["flesh", "hide", "bone"][: 2 if kind == "gave" else 3]
+        cells, worst = [], 99.0
+        for low, high in zip(order, order[1:]):
+            top = max(q["centre"] for q in some(kind=kind, matter=low))
+            ratio = min(q["centre"] for q in some(kind=kind, matter=high)) / top
+            worst = min(worst, ratio)
+            cells.append(f"{low} / {high} {ratio:.2f}")
+        what = ", ".join(cells) + f" (seuil {MATTER_RATIO})"
+        fine &= verdict(f"CARCASSE MATIÈRES {kind}", worst >= MATTER_RATIO, what)
+    thick = []
+    for kind in ("tug", "gave"):
+        both = [[q["centre"] for q in some(kind=kind, matter="hide", hide=h)] for h in (0.0, 1.0)]
+        size = len(both[0]) // 3
+        each = [np.array(b).reshape(size, 3) for b in both]
+        thick.append((each[1].min(axis=1) / each[0].max(axis=1)).min())
+    what = f"cuirasse / nue, à-coup {thick[0]:.2f}, déchirure {thick[1]:.2f} (seuil {THICK_RATIO})"
+    fine &= verdict("CARCASSE PEAUX", min(thick) >= THICK_RATIO, what)
+
+    steps, climbs, bone, over, sober = [], [], [], [], []
+    # Une prise à peau nue, à masses égales.
+    alive = {
+        (c["kg"], c["on_kg"]): c
+        for c in parts
+        if c["kind"] == "wounded" and not c["inside"] and not c["hide"]
+    }
+    alive = {k: np.mean([both_ears([build(c, side, v) for side in sides]) for v in range(4)]) for k, c in alive.items()}
+    tugs = {}
+    for q in some(kind="tug"):
+        tugs.setdefault((q["what"], q["kg"], q["on_kg"], q["tugs"]), {}).setdefault(q["index"], []).append(q)
+    for (what, kg, on_kg, _), by in tugs.items():
+        for i in range(1, len(by)):
+            quiet, loud = ([q["loud"] for q in by[k]] for k in (i - 1, i))
+            if what == "bone":
+                bone.append(max(loud + quiet) - min(loud + quiet))
+                continue
+            steps.append((min(loud) - max(quiet), what, kg, i, len(by)))
+            climbs.append(np.mean([q["centre"] for q in by[i]]) / np.mean([q["centre"] for q in by[i - 1]]))
+        tear = [q["loud"] for q in some(kind="gave", what=what, kg=kg, on_kg=on_kg)]
+        if tear:
+            over.append((min(tear) - max(q["loud"] for q in by[len(by) - 1]), what, kg, on_kg))
+            sober.append((alive[kg, on_kg] - np.mean(tear), what, kg, on_kg))
+    what = f"{min(steps)[0]:.1f} dB de plus à chaque à-coup au pire (seuil {TIGHTER}), centre"
+    what += f" x{min(climbs):.2f} au pire (seuil {TIGHTER_CENTRE}) ; os égal à {max(bone):.1f} dB près"
+    good = min(steps)[0] >= TIGHTER and min(climbs) >= TIGHTER_CENTRE and max(bone) <= BONE_EVEN
+    fine &= verdict("CARCASSE TENSION", good, what)
+    what = f"{min(over)[0]:.1f} dB au-dessus du dernier à-coup au pire (seuil {TEAR_OVER})"
+    fine &= verdict("CARCASSE DÉCHIRURE", min(over)[0] >= TEAR_OVER, what)
+    what = f"{min(sober)[0]:.1f} dB sous une prise sur le vivant au pire (seuil 0)"
+    fine &= verdict("CARCASSE SOBRE", min(sober)[0] >= 0.0, what)
+    print(f"  au pire : à-coup {min(steps)[1:]}, déchirure {min(over)[1:]}, sobre {min(sober)[1:]}")
+    slow = min(q["swell"] for q in some(kind="tug") if q["matter"] != "bone")
+    quick = max(q["swell"] for q in some(kind="gave"))
+    what = f"une traction monte en {slow:.0f} ms au moins (seuil {TUG_ATTACK:.0f}),"
+    what += f" une déchirure en {quick:.0f} au plus (seuil {TEAR_ATTACK:.0f})"
+    good = slow >= TUG_ATTACK and quick <= TEAR_ATTACK
+    fine &= verdict("CARCASSE FAUSSE ANNONCE", good, what)
+    ends = {k: max(q["end"] for q in some(kind=k)) for k in ("grip", "tug", "gave", "let_go", "gulp")}
+    what = ", ".join(f"{k} {v:.2f}" for k, v in ends.items()) + f" s au plus (seuil {TUG_S})"
+    fine &= verdict("CARCASSE DÉBORDEMENT", max(ends.values()) < TUG_S, what)
+    note = max((q["note"], q["kind"], q["what"]) for q in rows)
+    what = f"{note[0]:.0f} % dans un tiers d'octave au plus, {note[1]} {note[2]} (seuil {NOTE_SHARE:.0f})"
+    fine &= verdict("CARCASSE SANS NOTE", note[0] <= NOTE_SHARE, what)
+    same = []
+    for name, takes in sounds.items():
+        if name.removeprefix("morsure-").split("-")[0] in ("croc", "tend", "cede", "gorge"):
+            same.append((max(alike(a, b) for i, a in enumerate(takes) for b in takes[:i]), name))
+    what = f"{max(same)[0]:.2f} au plus, {max(same)[1]} (seuil {ALIKE})"
+    fine &= verdict("CARCASSE VARIANTES", max(same)[0] < ALIKE, what)
+    return carcass_in_wind(folder, sounds, some) and fine
+
+
+def carcass_in_wind(folder, sounds, some):
+    path = folder / "fonds.json"
+    if not path.is_file():
+        return verdict("CARCASSE DANS LE VENT", False, "pas de fonds.json, relancer avec --beds")
+    fine = True
+    for scene, layers in json.loads(path.read_text(encoding="utf-8")).items():
+        bed = sum(np.resize(sounds["fond-" + n][0], 12 * RATE) * g for n, g in layers.items())
+        under = thirds(bed).mean(axis=0)
+        good, cells = True, []
+        for kind in ("grip", "tug", "gave", "let_go", "gulp"):
+            for what in sorted({q["what"] for q in some(kind=kind)}):
+                found = some(kind=kind, what=what, kg=18.0)
+                for near in sorted({q["near"] for q in found}) if kind == "tug" else [None]:
+                    if near not in (None, 0.25, 0.5, 1.0) or (what == "bone" and near != 1.0):
+                        continue
+                    rises = [
+                        10.0 * np.log10((thirds(np.concatenate([np.zeros(WINDOW // 2), q["x"]])) / under).max())
+                        for q in found
+                        if near is None or q["near"] == near
+                    ]
+                    least = HEARD if kind in ("grip", "gave") or near == 1.0 else HEARD_LEAST
+                    good &= min(rises) >= least
+                    mark = "" if min(rises) >= least else " !"
+                    at = f" {near}" if near else ""
+                    cells.append(f"{kind} {what}{at} {np.median(rises):.0f} ({min(rises):.0f}){mark}")
+        title = f"CARCASSE DANS LE FOND {scene}"
+        # L'averse n'est pas une cible : elle est dite, c'est tout.
+        if scene.startswith("vent"):
+            fine &= verdict(title, good, "; ".join(cells))
+        else:
+            print(f"{title} (hors cible) : " + "; ".join(cells))
+    return fine
+
+
 KEYS = ["third", "attack", "centre", "middle", "last", "end", "low", "voice", "tail", "loud", "peak"]
 
 
@@ -474,7 +648,8 @@ def main():
     check_order()
     if sys.argv[1] == "ordre":
         return
-    folder = Path(sys.argv[1])
+    alone = sys.argv[1] == "carcasse"
+    folder = Path(sys.argv[-1])
     cases = json.loads((folder / "parts.json").read_text(encoding="utf-8"))
     sounds, sides = {}, ({}, {})
     for path in sorted((folder / "wav").glob("*.wav")):
@@ -492,6 +667,10 @@ def main():
                 x = np.interp(np.arange(0, len(x) - 1, rate / RATE), np.arange(len(x)), x)
             side.setdefault(name, []).append(x)
 
+    if alone:
+        good = carcass(folder, sounds, sides, cases)
+        print(f"\nCARCASSE: {'PASS' if good else 'ECHEC'}")
+        sys.exit(0 if good else 1)
     print("variantes : corrélation la plus haute, bord, composante continue, niveau sur 125 ms (dB)")
     for name, takes in sounds.items():
         if not name.startswith("morsure-"):
@@ -540,6 +719,7 @@ def main():
     fine = matter(cases, sounds, sides)
     step = {"parts": [["herbe", -14.0 + 5.0 * np.log10(18.0 / 30.0), (18.0 / 30.0) ** -0.16, 0]]}
     spread([describe(build(step, sounds, v)) for v in range(4)], "repère : pas, 18 kg")
+    fine &= carcass(folder, sounds, sides, cases)
     print(f"\nMORSURE: {'PASS' if fine else 'ECHEC'}")
     sys.exit(0 if fine else 1)
 

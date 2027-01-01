@@ -295,7 +295,7 @@ var wings := WingPose.new():
 var look_target := Vector3.INF
 ## Marche redressée (décision 325), donnée avant `setup` par la créature (`creature.gd`).
 var stands_tall := false
-## Genou et jarret arrière liés (décision 344), donné de même.
+## Genou et jarret arrière liés (décision 350), donné de même.
 var links_hocks := false
 ## Bouche (spec 015, lot 3) : sa place au repos, l'os qui la porte (-1 : la tête), le point du monde
 ## où elle doit aller et avec quelle force (0 : la pose ordinaire).

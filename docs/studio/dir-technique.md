@@ -1,8 +1,59 @@
 # Tableau de `dir-technique`
 
-**Copie locale du dépôt** : `out/studio/depot/propagule.bundle` (autre disque, toutes les branches), refaite après chaque ronde réussie par `bash scripts/copie-depot.sh`. Dernière : 01/01 à 10 h 14, relue.
+**Copie locale du dépôt** : `out/studio/depot/propagule.bundle` (autre disque, toutes les branches), refaite après chaque ronde réussie par `bash scripts/copie-depot.sh`. Dernière : 01/01 à 17 h 02, 87 têtes.
 
-**Version jouable de Tom** : `f957e19c`, ronde du 01/01 à 10 h 14 (vérification et parcours réussis, 21 images regardées, aucune erreur au journal). Elle ajoute la Strate du monde ouvert et la gorgée du nageur (`7e659ca9`) aux bêtes neuves (`00657a36`) et au broutage (`06d9c718`). Le parcours ne montre aucune bête neuve ; elles ont été filmées le matin même sur `dcd3ecac` par `dir-monde` : huit espèces, aucune coincée, défauts transmis à `dir-creatures` (poitrail, marche accroupie, museau) et objet de la 048 (troncs traversés). Mémoire promise : 54,6 Go au plus, au parcours ; limite 56,9, stable. Version précédente : `dcd3ecac`, 9 h 04.
+**Version jouable de Tom** : `565132aa`, ronde du 01/01 à 16 h 54 (vérification et parcours réussis, 965 essais Rust, 21 images regardées, aucune erreur au journal, pont `07f2d76bb09d`). Elle ajoute la nuit loin du gîte (spec 050) et la première bête posée sans à-coup. Vu dans le parcours : le message de la nuit et l'invite « Te coucher ici ». **Pas joué** : se coucher, puis l'aube. Les sons de la carcasse y sont, mais rien ne les appelle encore. Avant elle : `fe82f8e2`, 11 h 55.
+
+## Fermeture des lots ouverts (décision 337, depuis le 01/01/2027, 13 h 08)
+
+**Ordre des entrées sur `open_world.gd` et `open_herds.gd`, une à la fois** : la nuit (`nuit/n1`), `perf/chauffe`, la 048, le lac, puis la carcasse (D1, C, D2). La marche redressée et la tête de l'Éventail (`dir-creatures`) se glissent entre deux entrées dès que leurs relectures sont bonnes. Fusions à blanc du 01/01 à 13 h 20 : aucun conflit entre la nuit, `perf/chauffe` et ces deux lots ; la 048 et le lac restent à essayer.
+
+| Lot ouvert ici | Ce qui manque |
+|---|---|
+| `perf/chauffe` | entrée le 01/01 à 15 h 08, derrière la nuit (`0bd60bae`) ; mesures dans [perf.md](perf.md) ; reste la ronde, « Continuer » et un cache de shaders vide, pas mesurés |
+| Coût de la 048 | `c0d44881` : +0,99 ms au milieu pour 1 permise ([perf.md](perf.md)) ; version corrigée `7fdcb3dc` : à remesurer |
+| Coût de la marche et des ailes | à leur entrée |
+| Coût de la carcasse (spec 054, règles 23 et 24) | les bancs attendent le code de `dir-creatures` |
+| Veille de la mémoire | relevé arrêté à la pause, 17 h 57 ; aucune seconde fuite vue pendant l'heure de veille |
+| Rondes | une par groupe d'entrées, puis la dernière, qui pose la version à essayer |
+| Copie `out/perf/tree` | à rendre après la dernière mesure |
+
+**Ce qui est entré le 01/01 après 12 h** (pour la fiche d'essai de Tom, tenu à chaque entrée) :
+
+| Lot | Commit | Dans une ronde réussie |
+|---|---|---|
+| La nuit loin du gîte (spec 050) | `80619617`, `0bd60bae` | `565132aa`, 16 h 54 |
+| La première bête sans à-coup (`perf/chauffe`) | `cfa88920` | `565132aa`, 16 h 54 |
+| Sons de la carcasse, **pas encore appelés par le jeu** | `bccc232c`, `879d6387` | `565132aa`, 16 h 54 |
+| Les bêtes contournent les troncs (spec 048) | `5256fadc`, `64cdb9ae` (tête `9a36527f`) | **à corriger avant toute ronde** (voir dessous) |
+| Lac, herbe, carcasse (D1, C, D2, F1), poitrail, tête de l'Éventail, oreilles, marche | pas entrés | |
+
+**PAUSE demandée par Tom le 01/01 à 17 h 57, jusqu'à son mot.** Aucune ronde, aucune entrée. À 17 h 59 : plus aucun Godot, `cargo` ni `rustc`, files vides. Le drapeau `TOM-JOUE` est retiré depuis pour la seule carte du producteur (exception de Tom) : **ce n'est pas la reprise**, elle viendra d'un message du producteur, en toutes lettres.
+
+- **Version jouable** : `565132aa`, inchangée. La DLL de l'arbre principal est la même (`07f2d76bb09d`), et aucun Rust n'a bougé depuis.
+- **Entré depuis, côté jeu** : la 048 seule (`5256fadc`, `64cdb9ae`), avec ses deux défauts connus. Le reste n'est que documents.
+- **Première chose à la reprise** : après ce message de reprise, le PC au calme, mesurer la 048 tour à tour : `bash out/essaim/dir-technique/bois-0101/paires.sh /t/propagule /t/propagule/out/essaim/dir-monde/troupeaux-bois/eau/tree` (six minutes). À 1 ms ou moins, `dir-monde` entre `7fdcb3dc` ; au-dessus, elle retire la 048 et la rallège (`048b/allege/1-longueur.patch`, écrit, pas posé).
+- **Ce qu'on sait déjà de ce coût, mesuré sur un PC occupé** : `7fdcb3dc` +1,17 ms au milieu de douze blocs, puis +1,03 sur quatre ; l'ancienne version, juste avant, +1,47 sur quatre. Rien ne montre que la correction coûte plus cher, rien ne prouve qu'elle tient la limite.
+- **Ordre ensuite** : 048 corrigée ou retirée ; puis, le premier prêt d'abord, plaies de la carcasse (verdict à prendre sur `f94af366`, dans une copie de `godot/` seul, accordée), tête de l'Éventail avec l'onglet de `dir-jeu`, lac, poitrail ; oreilles après la tête ; la marche en dernier. Une ronde dès que la 048 est réglée et qu'un autre lot est entré, puis la dernière, qui pose la version à essayer.
+
+**Avant de donner le mot pour entrer** (depuis le 01/01 à 17 h 30 : la 048 est entrée sans le OUI de `dir-son`, que je n'avais pas demandé) : ces cinq points écrits ici, sinon pas de mot.
+
+| Lot | Numéro définitif | OUI de `dir-son`, sur quel numéro | Preuves sur la base du moment | Coût | DLL |
+|---|---|---|---|---|---|
+| Correction de la 048 | `7fdcb3dc`, sur `9a36527f` ; retrait prêt à côté | oui, sur `7fdcb3dc` | rouges puis vertes, selon `dir-monde` | **pas tranché**, 1 ms au plus (voir la pause) | sans objet |
+| Tête de l'Éventail, avec l'onglet de `dir-jeu` | attendu ; ne prend pas la première ronde de la reprise | oui sous conditions ; il en faut un sur le numéro final | | sans objet | à poser |
+| Lac | attendu, pas avant 18 h | | | dire s'il touche la règle des troncs | à poser |
+| Poitrail | en correction (chair sous le cou) | | | triangles des 52 bêtes | à poser |
+
+**Après l'entrée de la tête** : `godot/creature/build/fur_keys_check.gd` (`FURKEYS: PASS`, sans fenêtre) s'ajoute aux preuves de `headless-check.sh`, avec dix minutes de délai (demande de `dir-son`).
+
+**À suivre, peut-être déjà dans le jeu** : un processus figé à la sortie, en fenêtre, vu par `dir-creatures` ; deux pistes, l'attente sans limite de `living_skin.gd`, `_close`, ou le cache de pipelines. Elle tranche.
+
+**Aucune ronde avant la correction de la 048** : relue après son entrée, elle laisse une bête cachée à moins de 80 m avancer et mordre sans être vue, et une bête arrêtée contre un tronc ne fait plus face au joueur. `dir-monde` corrige ; coût à remesurer (limite 1 ms, elle est à 0,99). Si la correction manque quand les autres lots sont prêts, la 048 sort avant la dernière ronde.
+
+**Rondes du 01/01, chiffres à garder pour la suite (décision 342)** : 10 h 14 et 11 h 55 réussies avec 0,6 et 1,0 `cargo` de front en moyenne ; 15 h 45 ratée avec 2,6 (4 au plus) : essais Rust 1 987 s, preuves de sauvegarde au-delà de 600 s, plus une vraie erreur de type. 16 h 23 ratée : un essai neuf n'attendait que 60 s (10 minutes depuis). 16 h 54 réussie en 29 minutes, dont 24 d'essais Rust (1 413 s ; 11 minutes pour les têtes de `creature_mesh`, 8 pour `core_sim`, au relevé de 16 h 17). Depuis `fb08f27c`, un seul autre `cargo` pendant une ronde.
+
+Rangés, pas ouverts : images isolées de 157 à 328 ms, toundra à 111 m, herbe à l'arrêt ([perf.md](perf.md)).
 
 ## Campagne d'optimisation (depuis le 31/12/2026, 18 h 25)
 
@@ -32,7 +83,12 @@ Reprise sur ordre de Tom, **pour l'optimisation seulement** ; arrêt complet qua
 - **Cause la plus probable, non prouvée** : la mémoire promise à sa limite. Une seule fenêtre de jeu s'en fait promettre 7 à 9 Go.
 - **Qui promet quoi, 7 h 45** : sessions Claude 5,0 Go, leurs outils 0,8, Godot 2,1, cargo 0, le reste des programmes 5,4, le noyau environ 5. **Il manque environ 30 Go que je ne rattache à aucun programme** : à comparer après un redémarrage, décidé par Tom.
 
-- **Garde-fou dans les files depuis 11 h 09 (`9bff0728`)** : 8 Go de marge pour une fenêtre, 5 pour cargo, 1 pour un moteur sans fenêtre ; après 20 minutes de refus, `REFUSED` (75), qui n'accuse pas le commit. Six essais simulés et une vraie prise dans chaque file ; `verify.sh`, `verify-commit.sh` et `ronde.sh` **pas encore joués en vrai** avec lui. Reste ouvert : un moteur sans fenêtre parti au même instant qu'une fenêtre peut dépasser de 1 à 3 Go, et un cargo lancé sans jeton échappe à tout.
+- **Garde-fou dans les files depuis 11 h 09 (`9bff0728`)** : 8 Go de marge pour une fenêtre, 5 pour cargo, 1 pour un moteur sans fenêtre ; après 20 minutes de refus, `REFUSED` (75), qui n'accuse pas le commit. Six essais simulés et une vraie prise dans chaque file ; joué dans une ronde entière à 11 h 30, sans refus, pic à 55,3 Go sur 56,9 (la ronde n'a donc pas essayé le cas d'un refus). Reste ouvert : un moteur sans fenêtre parti au même instant qu'une fenêtre peut dépasser de 1 à 3 Go, et un cargo lancé sans jeton échappe à tout.
+
+- **Les 30 Go sans propriétaire : trouvés et prouvés (01/01, 12 h 33)**. Le service Windows `RunSwUSB` (`C:\Windows\runSW.exe`, Realtek, installé avec le pilote de la clé Wi-Fi TP-Link Archer T3U Plus, absente) ouvrait 26,5 zones de mémoire partagée par minute sans les fermer, environ 5 Go par jour. Arrêté par le producteur sur l'accord de Tom : la mémoire promise passe de **48,6 à 19,8 Go** en quinze secondes, et les zones partagées de 243 989 à 14 155. Le réseau n'a pas bougé. Désactivé vers 12 h 35 sur le oui de Tom : il ne repart plus au démarrage. **Pas un logiciel malveillant, d'après ce qu'on a lu** : signature Realtek valide (contrôlée deux fois), 59 Ko, version de 2018, posé en juillet 2021 avec le pilote de la clé ; un utilitaire légitime qui fuit. **Le lien avec le gel de 7 h 30 reste probable, pas prouvé.** Le garde-fou des files reste en place.
+
+- **Plafonds des files relevés (01/01, 13 h 16, `19716572` et `ceefd1d3`, décision 338)**, à la demande de Tom : jusqu'à 6 passages Rust quand rien ne compile (4 d'office), 4 places sans fenêtre, copie neuve dès 90 Go libres ; toujours 2 fenêtres. Ce qui limite maintenant : la mémoire vive (7 à 9 Go libres avec deux fenêtres et deux `cargo`, plancher 8), puis la carte graphique. Six de front : essai simulé seulement.
+- **À surveiller** : la mémoire promise sans propriétaire est passée de 7,7 à 10,0 Go entre 12 h 51 et 13 h 17, `RunSwUSB` arrêté. À 13 h 19 elle redescend (9,8 Go, et 18 008 zones partagées au lieu de 22 796) : plutôt l'activité qu'une fuite, à confirmer (`out/studio/fuite.log`).
 
 ### Avant et après un redémarrage (décidé par Tom)
 

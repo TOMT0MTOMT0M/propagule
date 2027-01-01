@@ -64,7 +64,7 @@ Les besoins sont déjà réglés et joués sur la rive. Ils sortent de `Shore` d
 12. Le premier gîte est au lieu de naissance. On en ouvre d'autres en y dormant une nuit ; où ils sont posés viendra des abris de la spec 017 (règle 11). Ce lot n'en a qu'un.
 13. Mourir ramène au dernier gîte, même corps, réserves à moitié au moins, l'heure ramenée avant le crépuscule. Le monde ne recule pas : les plantes mangées le restent.
 14. Aucune mort sans cause dite : une phrase, celle de la rive, avec le nom de ce qui a tué.
-15. Trop loin pour rentrer avant la nuit : on peut survivre dehors, dans l'eau de nulle bête et sous un couvert, au prix du froid. Tapi, au sec et sous un couvert, la rigueur du lieu est plafonnée à 100 % : un corps qui a chaud au crépuscule passe la nuit partout. Rien n'oblige à revenir.
+15. Trop loin pour rentrer avant la nuit : on peut survivre dehors, dans l'eau de nulle bête et sous un couvert, au prix du froid. Tapi, au sec et sous un couvert, la rigueur du lieu est plafonnée à 100 % : un corps qui a chaud au crépuscule passe la nuit partout. Rien n'oblige à revenir. Depuis, on peut aussi s'y coucher, et la nuit passe alors vite : [spec 050](050-la-nuit-loin-du-gite.md).
 
 **L'écran**
 16. Le souffle seul est permanent ; faim, soif et chaleur se lisent sur le corps, leur jauge ne vient que sous 40 % (décision 45).
@@ -194,8 +194,7 @@ impl Hunt {
     pub fn is_missing(&self, id: u32, species: u32) -> bool;
     pub fn lay_down(&mut self, carcass: Carcass, sight: Sight);
     pub fn carcasses(&self) -> impl Iterator<Item = &Carcass>;
-    /// Vrai si une bouchée a été prise.
-    pub fn eat(&mut self, id: u32, mouthful_g: u64) -> bool;
+    // On ne mange que par une prise : `Hunt::grip`, `pull`, `take_ends` (spec 054).
     /// À l'aube, puis autant qu'on veut dans la journée.
     pub fn dawn(&mut self, day: u32, sight: Sight);
 }
@@ -210,7 +209,7 @@ impl Herds {
     pub fn see(&mut self, bodies: &Bodies);   // à chaque image, entre `Bodies::part` et `step`
     /// Sa gueule est prête. À lire avant `Wild::provoke`.
     pub fn can_bite(&self, by: u32) -> bool;
-    /// Chair d'une bouchée à l'allure de la partie, à donner à `Hunt::eat`.
+    /// Chair d'une bouchée à l'allure de la partie, le `base_g` d'un `Feeder` (spec 054).
     pub fn mouthful_g(&self, eater_g: u64, bites_per_meal: u8) -> u64;
     pub fn bite(&mut self, by: u32) -> bool;  // `Player::id` : `PLAYER`, ou le numéro stable d'un autre joueur
     pub fn bites(&mut self) -> Vec<Bite>;     // depuis le dernier appel, les 64 dernières au plus

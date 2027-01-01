@@ -366,7 +366,7 @@ impl Rig {
         self.gait.tall = tall;
     }
 
-    /// Genou et jarret arrière plient ensemble (décision 344) : toute bête de la faune, pas encore le joueur. Faux à la
+    /// Genou et jarret arrière plient ensemble (décision 350) : toute bête de la faune, pas encore le joueur. Faux à la
     /// création. Survit à [`Self::reset`].
     pub fn link_hocks(&mut self, on: bool) {
         self.hocks = on;

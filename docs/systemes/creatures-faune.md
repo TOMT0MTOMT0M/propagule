@@ -183,7 +183,7 @@ En tête de `fauna.rs` : `TRIES`, `HELD`, `LEAST_WINDOW`, `RUNNER_WINDOW`, `MASS
 
 ## Limites et reste à faire
 
-- **Plus de bête ailée autour d'un joueur lourd** : aucune sur 52 espèces à 230 kg, 3 sur 52 autour d'un corps léger. Les bâtis ailés s'arrêtent à 20 kg, et la faune suit la masse du joueur depuis le lot L1. Défaut connu, accepté jusqu'au lot des ailes (décision 315).
+- **Plus de bête ailée autour d'un joueur lourd** : aucune sur 52 espèces à 230 kg, 3 sur 52 autour d'un corps léger. Les bâtis ailés s'arrêtent à 20 kg, et la faune suit la masse du joueur depuis le lot L1. Défaut connu, accepté jusqu'au lot des ailes (décision 315). Règle prévue, pas écrite dans le code : de petits volants dont la masse ne suit pas celle du joueur, en plus de la faune (décision 332, [spec 053](../specs/053-un-ciel-habite.md)).
 - Une trompe sur une colonne se lit encore un peu comme un nez.
 - Le bouclier, de profil, rappelle des oreilles tombantes ; le tandem vu de dessus, une libellule.
 - Le tirage ne pose pas d'œil sur l'arrondi du bout de la tête ; la peau et la Trame le permettent depuis le lot R4.

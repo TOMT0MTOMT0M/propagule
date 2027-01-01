@@ -2,7 +2,24 @@
 
 Périmètre d'écriture : `godot/landscape/**` (dont `cover.gd`), `godot/weather/**`, `godot/snow/**`, `godot/opening/**`, `godot/globe/**`, `godot/abyss/**`, `godot/props/**`, rendu de la cellule. Charte : [README.md](README.md). Historique : [archives/dir-monde-2212.md](archives/dir-monde-2212.md).
 
-## Campagne « ultra » (31/12/2026) : lire ceci d'abord
+## EN PAUSE à la demande de Tom (01/01/2027, 18 h) : lire ceci d'abord
+
+Rien ne se relance avant le message de reprise du producteur. Détail heure par heure : `out/essaim/dir-monde/ultra/SUIVI.md`. Chaque travail inachevé est un commit dans sa copie, retenu par une étiquette locale `monde-pause/…`. Les copies restent en place.
+
+**La branche de travail contient la 048 NON corrigée** : une bête encore cachée peut avancer et mordre sans être vue. **Aucune ronde ni version jouable avant d'avoir entré la correction `7fdcb3dc`, ou retiré le lot** (`git revert` de `faf084d0`, `64cdb9ae`, `5256fadc`).
+
+| Lot | Où il s'arrête | Première chose à la reprise |
+|---|---|---|
+| **1. Troupeaux et bois (048)** | Correction `7fdcb3dc` (étiquette `048-corrigee`) : neuf preuves vertes, **OUI de `dir-son`**, pas entrée. Coût non conclu : +1,17 ms sur une machine occupée, pour 1 permise | Mesure de `dir-technique`, au calme. À 1 ms ou moins, entrer, puis `world-check` et `headless-check`. Au-dessus, poser `troupeaux-bois/048b/allege/1-longueur.patch`, rejouer `same` d'abord, faire relire. Ensuite le second commit (`048b/commit2/`, `pose.sh`, ses deux scripts jamais joués), `down`, `apart`, l'image du cap à l'arrêt |
+| **2. Lac** | `e0f967e5` (étiquette `lac`), posé sur la 048 non corrigée. Essais `wild`, `herds`, `herds_bite`, `herds_senses` verts ; `fauna`, le pont et les preuves du jeu à jouer | Le reposer sur la 048 corrigée, prouver, dossier pour `dir-son` : **pas d'entrée sans son OUI**. Donner son numéro à `dir-jeu`, qui y réunit le pont de la carcasse |
+| **3. Herbe** | v6 (étiquette `herbe`) : `juge` **ENTRE**, 0 carré visible en prairie, +4,4 % de triangles en « élevé », environ 6 % en « moyen » | Ôter `STOP`, `finale.sh tout` : neige, joncs ; compter les roseaux ; GRASS-BEDS, `world-check` ; coût par `dir-technique` |
+| **4. Mort affichée (D1)** | v5 prouvée sans fenêtre, relue deux fois ; `deadly` à part ; repas à l'écran écrit, jamais joué (étiquette `mort`) | Après le lac : couper `herd_floor.gd`, rejouer, essais notés dans `carcasse/mort/note.md` (bête tuée contre un tronc ; une morte se montre même regardée), puis `dir-son` |
+| **5. Mangeuses (D2)** | v6 relue par trois relecteurs, aucun bloquant ; v7 (corrections) conçue, **aucune ligne écrite** (étiquette `mangeuses` = la v6 ; plan point par point dans `carcasse/mangeuses/REPRISE.md`) | Écrire et compiler la v7, essais rouges puis verts, `meal`, `is_out`, `serve` au pont, puis `dir-son` |
+| **6. Images de la marche** | Arrière réglé dans six prises de `9a0a80fa` ; Tom veut la patte avant à 12 cm | Au commit de `dir-creatures` : S03 et S31 au trot, puis S31 ralentie |
+
+Ordre d'entrée convenu : 048 corrigée, lac, règle A, `over`, pont B de `dir-jeu`, D1, D2, repas à l'écran, et la mort allumée en dernier.
+
+## Campagne « ultra » (31/12/2026)
 
 Optimisation seulement, dans le monde ouvert seulement (décisions 285 à 288 et 291), sans rien perdre à l'image. Départ et détail des coûts : `docs/studio/perf.md`, « Monde ouvert, ultra ». Suivi : `out/essaim/dir-monde/ultra/SUIVI.md`.
 
@@ -20,7 +37,9 @@ Optimisation seulement, dans le monde ouvert seulement (décisions 285 à 288 et
 | Touffes calculées une fois (décision 303) | Étape 3, en attente | Compilé ; étape 1 bonne (69 342 touffes contre le vrai sommet : aucun écart de teinte, de sécheresse ni de hauteur, aucune oubliée, 4 en trop). Films, `juge` et gain pas faits ; se repose sur la correction des brins. `out/essaim/dir-monde/ultra/029-e3/etape3/` |
 | Brins ordinaires et arrondis, l'échange qui saute (défaut ancien) | Corrigé dans une copie, pas entré | Dix films courts restent, puis le `juge` (premier passage : refusé faute de preuves, aucun défaut vu) |
 | Bêtes refaites, vues dans leur milieu (01/01) | Série faite sur `dcd3ecac`, « ultra », 1080p, plein jour | Huit espèces, aucune figée ni coincée. Défauts passés à `dir-creatures` : museau de S15 entré de 7 cm dans le joueur, peau de S31, S03 accroupie à 1,9 m/s, tête de S41 qui broute, points clairs à l'ombre. **Pas vu** : S31 de côté, S11 de profil, contact de S41, toundra, désert, 5, 15 et 50 m. Images : `out/essaim/dir-monde/betes-milieu/` |
-| Troupeaux arrêtés par les bois ([spec 048](../specs/048-les-troupeaux-et-les-bois-couches.md)) | En preuve, pas entré | Lot 1 : à moins de 24 m du joueur. Lot 2, à la suite : au-delà, chaque bête en marche lit les bois autour d'elle ; et l'eau des lacs, que l'affichage des bêtes ignore. Témoin : S31 dans un tronc, 4 cm au pas, 14 cm en fuite (`44582,20801`) |
+| Corrections de `dir-creatures`, vues avant et après en jeu (01/01) | Museau vu et entré (`fe82f8e2`) ; poitrail renvoyé | **S15 en charge** : le nez entre de 2,9 cm au contact au lieu de 7,2, ressorti un quart de seconde après ; une seule charge filmée ; nos antennes traversent encore sa gueule. **S31** (`683fda3d35f2`) : boule plus longue, creux sombre au milieu, rayures cassées. **À prendre** : S49 de profil (glace, `22443,3529`), puis la marche (S37 debout, S03 et S31 en montée). Images : `out/essaim/dir-monde/betes-milieu/avant-apres/` |
+| Troupeaux arrêtés par les bois ([spec 048](../specs/048-les-troupeaux-et-les-bois-couches.md)) | **Entré** (`5256fadc`, `64cdb9ae`, `faf084d0`, 01/01, décision 347), **pas fini : deux défauts à corriger** | **Trouvés à la relecture d'après l'entrée** : une bête encore cachée peut avancer et mordre sans être vue ; une bête arrêtée contre un bois ne fait plus face au joueur. Correction en cours, puis nouvelle mesure. Lot 1, à moins de 24 m du joueur. Preuves sans fenêtre passées ; film regardé (ultra, 1080p) ; `juge` : 6/10, 2 avant. **Coût : +0,99 ms au milieu pour 1 permise, sans marge** : rien ne s'ajoute à cette règle sans nouvelle mesure. **Pas réglé** : la preuve 10 (S31 en jeu) échoue encore au bord de la portée, à plus de 20 m du joueur. **SUITE, pas ouverte** : lot 2 (au-delà de 24 m) ; pattes qui entrent encore dans un bois, haut ou bas (avec `dir-creatures` : hauteur du bois sous chaque pied, geste) ; arrêt trop sec au pas devant un arbre ; long museau dans un bois pris de front, 23 cm au pire |
+| Eau des lacs pour les troupeaux (spec 026, règle 11) | Écrit, pont compilé une fois, pas essayé | Aujourd'hui les bêtes croient au sec un joueur dans un lac ou une vasque : la chasseuse ne renonce pas. Deux commits : le lac reconnu comme de l'eau ; puis le refuge commence à la nage ou à plus de 55 cm d'eau, à la mer aussi (tranché avec `dir-jeu`, trois relecteurs). Après la 048 |
 
 ## Où en est la direction (27/12, 9 h 20, journée arrêtée)
 

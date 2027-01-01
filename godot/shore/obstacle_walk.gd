@@ -61,6 +61,8 @@ class Walk:
 	## Le dernier pas : où il menait, où il a mené, ce qui l'a arrêté.
 	var aim := Vector2.ZERO
 	var clear := Vector2.ZERO
+	## D'où il part vraiment, décalé pour que l'arrivée soit libre.
+	var start := Vector2.ZERO
 	var by: Obstacles.Solid
 	var normal := Vector2.ZERO
 	var climbing := false
@@ -172,6 +174,7 @@ func guide(body: Creature, delta: float, seeks := false) -> Walk:
 	_look_around(walk, body, at)
 	walk.climbing = false
 	walk.by = null
+	walk.start = at
 	var step := ahead * motor.speed * delta
 	var stops := _sort(walk, motor, at, ahead, step.length())
 	var aim := at + step
@@ -193,7 +196,8 @@ func guide(body: Creature, delta: float, seeks := false) -> Walk:
 	elif clear != aim and walk.by != null:
 		body.body.bump(0.9, motor.height)
 	if clear != aim or walk.by != null:
-		body.body.shift_to(clear - step)
+		walk.start = clear - step
+		body.body.shift_to(walk.start)
 	walk.hand_left = maxf(walk.hand_left - delta, 0.0)
 	spent += Time.get_ticks_usec() - began
 	return walk

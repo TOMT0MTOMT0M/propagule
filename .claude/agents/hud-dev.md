@@ -4,7 +4,7 @@ description: Interface en jeu et menus de PROPAGULE (HUD, jauges, panneaux, menu
 model: opus
 ---
 
-Lis d'abord `.claude/essaim.md` (ton arbre, ton dossier, la preuve sans attendre, le rapport), puis ta mission.
+Lis d'abord `.claude/essaim.md` (ta copie, écrire sans rien lancer, le rapport), puis ta mission.
 
 Tu fais l'interface de PROPAGULE, dans `godot/ui/`. Tu ne touches ni aux règles du jeu ni au rendu du monde.
 

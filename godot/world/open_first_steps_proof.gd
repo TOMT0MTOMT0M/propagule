@@ -48,7 +48,15 @@ const CALM := {
 	"sick": false,
 	"target": 0,
 	"water": 0,
+	"late": false,
+	"home": 0,
+	"resting": false,
+	"camping": false,
+	"cold_place": false,
+	"outlook": -1,
 }
+## Le soir, trop loin du gîte pour y rentrer.
+const FAR := {"late": true, "home": 2}
 ## État, phrase (`%s` : la touche), repère demandé.
 const CASES := [
 	[{}, "Rien ne presse. Sois à ton gîte avant la nuit.", ""],
@@ -60,16 +68,37 @@ const CASES := [
 	[{"wounded": true, "thirst": 0.3}, "Tu es blessée. Évite les bêtes le temps de guérir.", ""],
 	[{"stew": 0.8}, "Tu as trop chaud. Cherche l'ombre ou l'eau.", ""],
 	[{"sick": true}, "Tu es malade. Les pousses et le repos soignent.", ""],
-	[{"hour": 0.8, "thirst": 0.3}, EVENING, ""],
-	[{"hour": 0.8, "thirst": 0.1}, THIRSTY, "drink"],
-	[{"hour": 1.3}, "Le soir tombe. Rentre à ton gîte.", ""],
-	[{"hour": 2.3}, "La nuit est là. Rentre dormir à ton gîte.", ""],
-	[{"hour": 2.3, "heat": 0.3}, "Tu as froid. Rentre te réchauffer à ton gîte.", ""],
+	[{"hour": 0.8, "late": true, "home": 1, "thirst": 0.3}, EVENING, ""],
+	[{"hour": 0.8, "late": true, "home": 1, "thirst": 0.1}, THIRSTY, "drink"],
+	[{"hour": 1.3, "late": true, "home": 1}, "Le soir tombe. Rentre à ton gîte.", ""],
+	[{"hour": 2.3, "late": true, "home": 1}, "La nuit est là. Rentre dormir à ton gîte.", ""],
 	[
-		{"hour": 2.3, "sheltered": true, "thirst": 0.1},
+		{"hour": 2.3, "late": true, "home": 1, "heat": 0.3},
+		"Tu as froid. Rentre te réchauffer à ton gîte.",
+		""
+	],
+	[
+		{"hour": 2.3, "late": true, "sheltered": true, "thirst": 0.1},
 		"À l'abri. Tiens %s pour dormir jusqu'à l'aube.",
 		""
 	],
+]
+## Les mêmes, `FAR` en plus.
+const FAR_CASES := [
+	[
+		{"hour": 0.8},
+		"Ton gîte est trop loin pour ce soir. Mange et bois, tu dormiras dehors.",
+		"",
+	],
+	[{"hour": 0.8, "thirst": 0.1}, THIRSTY, "drink"],
+	[{"hour": 1.3}, "Le soir tombe. Couche-toi au sec : tiens %s.", ""],
+	[{"hour": 2.3}, "La nuit est là. Couche-toi au sec : tiens %s.", ""],
+	[
+		{"hour": 2.3, "outlook": 1, "outlook_why": 4},
+		"La nuit sera froide ici : cherche un couvert.",
+		""
+	],
+	[{"hour": 2.3, "heat": 0.3}, "Tu as froid. Couche-toi au sec, à couvert si tu peux.", ""],
 ]
 
 
@@ -285,10 +314,13 @@ func _forge(state: Dictionary) -> bool:
 ## La phrase de chaque état, demandée sans l'attendre : la règle n'avance pas ici.
 func _every_state(life: Node3D) -> void:
 	var real: Dictionary = life.now
-	for case: Array in CASES:
+	var far := FAR_CASES.map(
+		func(case: Array) -> Array: return [case[0].merged(FAR), case[1], case[2]]
+	)
+	for case: Array in CASES + far:
 		life.now = real.merged(CALM, true).merged(case[0], true)
 		life.now["need"] = int(life.now["thirst"] < life.now["hunger"])
-		var found: Array = life._pressing()
+		var found: Array = life._evening.pressing()
 		var words: String = case[1]
 		if words.contains("%s"):
 			words = words % life._key()

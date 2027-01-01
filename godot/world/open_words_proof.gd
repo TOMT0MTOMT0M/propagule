@@ -39,11 +39,17 @@ const SAID := {
 	"pour manger": EATING,
 	"pour boire": DRINKING,
 	"pour dormir": SLEEPING,
+	"ouche-toi": SLEEPING,
+	"Mange et bois": EATING,
+	"et bois": DRINKING,
 }
 const ASKED := {
 	"Manger": EATING,
 	"Boire": DRINKING,
 	"Dormir": SLEEPING,
+	"Te coucher ici": SLEEPING,
+	"Tu dors. Relâche pour te lever": SLEEPING,
+	"Relâche pour te lever": SLEEPING,
 	"Courir": FLYING,
 	"S'envoler": FLYING,
 	"Planer": FLYING,
@@ -138,20 +144,21 @@ func _drink_words() -> void:
 	_see_centred(life, "to drink")
 	var from: float = life.now["thirst"]
 	var last := from
-	var missed := 0
+	var hidden := 0
+	var drop := 0.0
 	_down("creature_act")
 	var since := Time.get_ticks_msec()
 	while Time.get_ticks_msec() - since < 2500 and life.now["thirst"] < 0.99:
 		await process_frame
-		missed += int(not ring.visible or life.now["thirst"] < last)
+		hidden += int(not ring.visible)
+		drop = maxf(drop, last - life.now["thirst"])
 		last = life.now["thirst"]
 	await _shot("gorgee")
 	_let_go()
-	var told := [from, last, missed]
-	_check(
-		"the whole sip: the ring shows and rises (%.2f to %.2f, %d bad frames)" % told, missed == 0
-	)
-	_check("it drank", last > from + 0.05)
+	# Entre deux gorgées, la soif reprend d'un millième : ce n'est pas l'anneau qui recule.
+	_check("the whole sip: the ring shows (%d frames without)" % hidden, hidden == 0)
+	_check("the whole sip: it rises (falls back by %.4f at most)" % drop, drop < 0.005)
+	_check("it drank (%.2f to %.2f)" % [from, last], last > minf(from + 0.05, 0.98))
 
 
 func _drown_words() -> void:
@@ -394,6 +401,10 @@ func _wings_words() -> void:
 	life._lead = &""
 	var taught := func() -> bool: return world._moves.showing in ["wings", "sail"]
 	await _until(taught, 25.0)
+	if not taught.call():
+		var seen := [life._told, life._queue, life._told_until - life._time, life.offered()]
+		var able := _motor()
+		print("WORDS: no lesson: %s, %s, %s" % [seen, able.flight, world._moves.taught])
 	if not _able_to("the take-off is taught", taught.call(), "no lesson came"):
 		return
 	await _wait(0.2)

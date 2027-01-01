@@ -18,6 +18,23 @@ Chantier de la décision 88 (Tom, 22/12/2026) : toutes les directions optimisent
 - **Arrêts nets, cause inconnue** : trois jeux sur 196 journaux du monde ouvert depuis le 28/12 se sont fermés sans un mot, tous le 31/12 au soir (20 h 01 `midi-4both`, 20 h 28 `tdra-3off`, 22 h 11 dans l'arbre du tri de l'herbe), pendant le chargement ou l'arrivée. Le troisième a rendu le code 139, erreur de segmentation, **sans le lot « ombre du feuillage »** : le jeu de base est suspect. Le silence venait de Git Bash, qui coupe les rapports de Windows pour tout ce qu'il lance ; `scripts/lance-rapport.py` les rétablit et `python scripts/lit-rapport.py` dit le module et l'adresse. Rejouer le passage.
 - L'arbre mesuré est `out/perf/tree`, préparé par `PERF_PREPARE=1 bash scripts/perf-ab.sh prep <commit> <commit>`. Il prend la DLL du jeu : un lot qui touche au Rust demande la sienne.
 
+## Première bête et bois couchés, 01/01/2027, 13 h 51 à 14 h 36
+
+**`perf/chauffe`** (`be823093` contre `eb76cd09`, même DLL `cac3fb292e58`, monde ouvert, « élevé », 1080p, toundra et forêt, en course sur 110 m, deux séries témoin, neuf, témoin, neuf) :
+
+| | Sans | Avec |
+|---|---|---|
+| Pose de la première bête (8 prises) | 38 à 66 ms | 3,4 à 5,3 ms |
+| Image longue entre 2,2 et 2,7 s après l'ouverture (4 prises) | 66 à 83 ms, à chaque fois | aucune |
+| Une ou deux premières images après l'ouverture | 55 à 109 ms | 58 à 85 ms : pas l'affaire des bêtes |
+| Lancement du jeu jusqu'au monde ouvert | 22 à 27 s | 23 à 29 s |
+
+Le chargement s'allonge de 0 à 2 s, sans plus de précision : une suite Rust tournait pendant la seconde série. Pas mesurés : la réouverture par « Continuer », le cache de shaders vide.
+
+**048, les bêtes contournent les troncs** (`4482f3c8` contre `7cd40882`, avant ses deux dernières corrections et son allègement) : preuve `--time` de `dir-monde`, 24 bêtes en bois serré, sans affichage, machine calme. Image entière : de +0,67 à +0,97 ms sur les passages 2 et 3, 0,79 en moyenne, **pour 1 ms permise** ; passage 1, +0,83 à +1,47, un tour dérangé. Règle seule : 0,65 à 0,69 ms au milieu, 1,0 à 95 %, 2,1 au pire. En fenêtre, forêt, « élevé » : 29,3 ms avec, 29,6 et 32,6 sans, à l'arrêt ; 28,6 et 28,7 contre 28,5 et 28,9 en course ; la carte graphique y limite l'image, et les bêtes éveillées n'ont pas été comptées.
+
+**048, version finale** (`c0d44881`, corrigée, allégée, rebasée), 16 h 59 à 17 h 02, rien d'autre ne tournait : image entière **+0,99 ms au milieu de douze blocs** (de +0,78 à +1,38), pour 1 ms permise au milieu : dans la limite, sans marge, l'écart entre deux tours identiques va de 0,03 à 0,32 ms. Règle seule : 0,71 à 0,79 ms au milieu, 1,1 à 1,2 à 95 %, **2,35 au pire**. Elle ne coûte pas moins que la version de 14 h (0,65 à 0,69) : les deux corrections ont repris ce que l'allègement a rendu, ou davantage. Les pointes de 18 à 165 ms vues à 15 h 52 venaient d'un `cargo` voisin : aucune au calme.
+
 ## Corps neufs des bêtes, 01/01/2027, 7 h 50 (`a2884538`)
 
 Forêt en marche, « ultra », machine seule, trois passages CLEAN.
@@ -201,7 +218,7 @@ Une mesure à la fois, au calme, par `dir-technique`. Un lot se mesure contre so
 
 | Quand | Ce qui tient l'image | Durée | Suite |
 |---|---|---|---|
-| Première bête posée (dans les 30 passages de la nuit) | `OpenHerds._settle`, la toute première fois | 126 à 186 ms par image, machine seule | `perf/chauffe` (`dir-creatures`) |
+| Première bête posée (dans les 30 passages de la nuit) | `OpenHerds._settle`, la toute première fois | 126 à 186 ms par image, machine seule | **entré** le 01/01 : 3,4 à 5,3 ms |
 | Une bête apparaît en train de brouter | `Creature.feed_spot` cherche avant que le pont ne soit branché sur le corps (`Rig._hire`, au premier `advance`) : calcul GDScript, des dizaines de fois plus lent | le plus souvent 1 à 14 ms ; pires **44 ms (67 essais, toundra)** et **67 ms (55 essais, plaine)** | **corrigé**, spec 051 : une image d'attente ; pire 43 → 3,0 ms (toundra) et 57 → 0,6 ms (plaine) |
 | Première bête de chaque espèce suivante | `_settle` | 10 à 50 ms, les ailées le plus | `perf/chauffe` n'en couvre que la toute première |
 | Isolées, une fois sur plusieurs passages : 157 ms à 100 m, 180 ms à 172 m (forêt), 328 ms à 26 m (plaine) | **inconnu** : pas revues sous la sonde | | à reprendre |
@@ -272,6 +289,19 @@ Une mesure à la fois, au calme, par `dir-technique`. Un lot se mesure contre so
 - L'image « après » est 0,5 ms plus longue, mais elle l'est autant sans aucune bête : c'est l'écart d'un lancement à l'autre, pas les peaux.
 - Par corps : 334 → 282 µs, dont `rig.rust` 124 → 92, `soft.follow` 34 → 11, `skin.live` 11 → 7. Restent en tête `rig.rust` 92, `veil.solve` 72, `motor` 35.
 - 24 bêtes coûtent environ 1,3 ms à l'image en « ultra » (1,4 à 1,5 avant).
+
+**Bêtes neuves, 24 éveillées, et prairie en course** (1080p, 01/01 de 11 h 56 à 12 h 10, machine seule ; avant `56c3551e`, après `fe82f8e2`, donc avec tout ce qui est entré entre les deux ; `out/studio/bench/betes-*`, `out/perf/open/betes-*`, script `out/essaim/dir-technique/betes-0101/mesure.sh`). Quatre passages, tous propres.
+
+| ms par image (99e centile) | Avant 1 | Après 1 | Avant 2 | Après 2 |
+|---|---|---|---|---|
+| Troupeaux, « élevé » | 37,56 (40,9) | 36,94 (40,4) | 37,39 (41,8) | 37,20 (40,3) |
+| Troupeaux, « ultra » | 46,24 (49,2) | 45,78 (48,9) | 46,22 (49,9) | 46,00 (49,4) |
+| Prairie en course, « ultra » | 51,26 (55,6) | 51,33 (56,2) | 51,35 (55,9) | 51,24 (55,8) |
+| Pose, processeur | 6,97 | 4,61 | 6,88 | 4,55 |
+
+- **Les bêtes neuves ne coûtent rien de plus à l'image** : 0,2 à 0,5 ms de moins au banc, rien en prairie. La carte graphique limite toujours (45 ms sur 46). Écart entre deux passages identiques : 0,3 ms au plus.
+- Triangles en « ultra » : 13,1 → 12,0 M. Pose par corps : 278 → 184 µs, dont 71 de `veil.solve`, qui n'apparaît plus. **Ce n'est pas un calcul plus rapide** : avant, une espèce ailée sur huit (n° 26, trois bêtes) ; après, aucune au banc. Ces voiles coûtaient 1,8 ms par image, soit environ 0,6 ms par bête ailée. Voulu : pas d'ailée au-dessus de 20 kg, donc aucune autour d'un joueur lourd (décision 315). Une part des triangles en moins vient aussi de là. Le lot des ailes se comparera aux colonnes « avant ». **Les huit espèces ne sont pas les mêmes avant et après** (la faune a été retirée au sort) : le banc compare deux faunes, pas un même corps.
+- Ce banc ne mesure ni l'arrivée d'une bête neuve (`perf/chauffe`), ni la charge, ni des bêtes qui contournent des troncs (048).
 
 **Paquet 1, monde ouvert** (même avant et même après, 31/12 de 21 h 20 à 21 h 44 ; `out/perf/open/p1-*`) : quinze passages propres, aucun arrêt net.
 

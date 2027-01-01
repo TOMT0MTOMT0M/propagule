@@ -1,0 +1,43 @@
+# Le chantier en cours
+
+Un seul tableau pour tout le studio (charte : [README.md](README.md), décision 349). Une session coupée repart d'ici. Les anciens tableaux par direction (`dir-*.md`) sont fermés : ils gardent l'état du 1er janvier à 18 h et ne s'écrivent plus.
+
+## Chantier 1 : la morsure
+
+**Ouvert le** : 1/01/2027 à 19 h 25 (message de reprise aux cinq sessions, renommées).
+
+**Intention** (mission de Tom, spec [054](../specs/054-la-carcasse-entamee.md)) : le joueur s'approche d'une bête, la mord, la tue, mange sa carcasse ; la chair part là où la gueule touche, et la taille de la bouchée suit la taille et la forme de la bouche. D'autres bêtes viennent manger. Tom doit pouvoir le jouer d'un bout à l'autre dans le monde ouvert.
+
+**Ce que Tom essaiera** : chasser une bête d'un troupeau, la mordre jusqu'à la mort, manger, voir la plaie et la carcasse s'entamer, voir venir des mangeuses ; changer la tête de sa créature dans La Trame et voir la bouchée changer.
+
+Presque tout est déjà écrit, à l'ancienne façon, et attend dans des copies. Le chantier commence donc par **faire entrer ce qui existe**, avec la règle nouvelle (trois contrôles, puis Tom joue), et ne lance un vrai jet que pour ce qui manque.
+
+### Les sessions et leurs jets
+
+| Session (nom neuf) | Avant | Jet | Fichiers | Ce qui existe | Étape |
+|---|---|---|---|---|---|
+| **Morsure · les bêtes** | `dir-monde` | Troupeaux corrigés (048), lac, mort affichée (D1), mangeuses (D2) | `godot/world/open_herds.gd`, `herd_stance.gd`, `core_sim/src/herds.rs`, `herds/**`, eau du lac | `7fdcb3dc` (048 corrigée), `e0f967e5` (lac), D1 et D2 écrits (étiquettes `monde-pause/…`) | à faire entrer, dans cet ordre |
+| **Morsure · règle, pont, geste du joueur** | `dir-jeu` | Règle de la bouchée (A), pont (B), puis **mordre et manger en jeu (C), seul vrai jet à écrire** | `core_sim/src/hunt.rs`, `wild.rs`, `vitals.rs`, `godot_bridge/src/herds.rs`, `wild.rs`, `open_life.gd`, `open_table.gd`, `open_jaws.gd` (neuf), `shore/controls.gd`, `ui/bindings.gd` | A `6a0b16db`, B `a93e49b4` ; C pas commencé | A et B à faire entrer ; C : plan, puis jet |
+| **Morsure · gueule, plaies, carcasse** | `dir-creatures` | Tête de l'Éventail et onglet « Tête », plaies (F), geste qui mord, tire et avale (E5) | `creature_mesh/**`, `godot/locomotion/**`, `godot/creature/**`, shaders de peau, onglet de La Trame (`trame/fusion`) | tête `a9439ca7`, onglet `30dc3dbc`, plaies `f94af366`, E5 `567b1813` (jamais lancé) | à faire entrer ; E5 après B |
+| **Morsure · sons et relecture des règles** | `dir-son` | Brancher les sons de la prise (G) sur le geste C ; **l'unique relecture** des jets de règles (048, lac, A, B, D2), une fois chacun, sans retenir l'entrée | `godot/audio/**` | sons déjà dans le jeu, rien ne les appelle | après C |
+| **Morsure · essai et version jouable** | `dir-technique` | Pont du jeu, ordre des entrées sur `open_world.gd` et `open_herds.gd`, version jouable après chaque entrée, ronde de nuit | `scripts/**`, `godot_bridge` (construction), `out/jouable` | version jouable `565132aa` | à chaque entrée |
+| **Producteur · carte et plongée** | producteur | Faire entrer les deux essais d'un seul jet | branches `essai/carte-one-shot`, `essai/plongee-one-shot` | carte `a905875e`, plongée `fa18b8ad` | après les entrées des bêtes |
+
+**Ordre des entrées sur les fichiers partagés** (`open_world.gd`, `open_herds.gd`, pont) : 048 corrigée, lac, A, B, D1, D2, plaies, tête et onglet, E5, C, sons, puis carte et plongée. Une entrée à la fois, annoncée à « Morsure · essai ».
+
+### Ce qui change pour ces lots, écrits sous l'ancienne règle
+
+- **La 048 corrigée entre sans mesure de coût** (décision 119 : pas de mesure avant la fin). Son coût connu, environ 1 ms sur une machine occupée, s'écrit dans sa page. C'est la première entrée : la branche de travail porte encore la version où une bête cachée peut mordre.
+- Un lot qui a déjà un oui de relecture entre. Un lot de règles jamais relu entre aussi, et « Morsure · sons et relecture » le relit une fois, pendant que Tom joue.
+- Plus de `juge`, plus de seconde relecture, plus de suite Rust complète avant l'entrée : les tests de la crate touchée, Godot lit tout, le monde s'ouvre, une capture.
+- La carcasse vidée (F2) reste éteinte ; le choix « flanc ouvert » sera montré à Tom en jeu.
+
+### Les lots ouverts hors du chantier
+
+Chaque session donne, dans l'heure qui suit l'ouverture, un verdict par lot ouvert qui n'est pas dans le tableau ci-dessus : **« entre tel quel »** (les trois contrôles passent aujourd'hui) ou **« rangé »** (une ligne dans [reste-a-faire.md](reste-a-faire.md) avec la branche et ce qui manque). Rien ne se supprime. Concernés : marche et genoux (`dbe6ce8f`, `7a735e90`, pied avant à 12 cm choisi par Tom), oreilles `64c1823c`, ours `b880e924`, poitrail `c9b41d78`, petits corps ronds couchés, herbe, nuit de la carte.
+
+### Journal du chantier
+
+Une ligne par étape franchie, la plus récente en haut : `heure · session · jet · étape · commit · ce que Tom peut essayer · ce qui n'est pas essayé`.
+
+- 19 h 25 · producteur · chantier ouvert, cinq sessions renommées, charte neuve `b58cbdef` · rien de neuf à essayer encore · première entrée attendue : la 048 corrigée

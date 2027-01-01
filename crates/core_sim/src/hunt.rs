@@ -7,7 +7,16 @@
 //!
 //! Les plaies du joueur n'y sont pas : elles vivent dans [`crate::wild::Wild`], par `Wild::strike`.
 //!
+//! Manger est dans [`grip`] : la prise, son horloge et ses deux fins. Ce qu'une bouchée change au corps, sa
+//! place, son creux et la maigreur des os, est dans [`flesh`] (spec 054 et son annexe).
+//!
 //! Les valeurs du geste sont provisoires, à régler en jouant.
+
+pub mod flesh;
+pub mod grip;
+
+pub use flesh::{Flesh, Layer, Mouthful, Place};
+pub use grip::{Eater, End, Fate, Feeder, Found, Grip, Which, Why};
 
 use crate::herds::way::{add, dot, length, toward, turn, V2};
 use crate::herds::{apart, blow_caps, closest, is_player, LONGEST};
@@ -15,7 +24,9 @@ use crate::slope::TUNING;
 use crate::vitals::{WOUND, WOUND_TOLL};
 use crate::wild::STAGGER;
 use crate::Vec2;
+use creature_core::carrion::FleshTable;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 /// Après l'appui, la gueule est ouverte de ce moment à celui-ci, puis de nouveau prête, en µs.
 const OPENS: u32 = 100_000;
@@ -175,6 +186,21 @@ pub struct Hunt {
     gone: BTreeMap<u32, Loss>,
     /// De la plus ancienne à la dernière.
     carcasses: Vec<Carcass>,
+    /// À côté de chaque carcasse, sous le même numéro : ses bouchées, son âge.
+    flesh: BTreeMap<u32, Flesh>,
+    /// Par espèce : ce qu'elle laisse à manger, et comment elle mange ; puis les joueurs, par numéro.
+    tables: BTreeMap<u32, Arc<FleshTable>>,
+    feeders: BTreeMap<u32, Feeder>,
+    players: BTreeMap<u32, Feeder>,
+    /// Par mangeur : sa prise, les µs avant qu'il puisse en refaire une, et comment la dernière a fini, refus
+    /// exclus.
+    grips: BTreeMap<u32, grip::Held>,
+    rests: BTreeMap<u32, u32>,
+    ends: BTreeMap<u32, End>,
+    /// Les fins que [`Hunt::take_ends`] n'a pas encore rendues.
+    told: Vec<End>,
+    /// Numéro des prises et des changements de liste. Ne repart jamais.
+    numbers: grip::Numbers,
 }
 
 impl Hunt {
@@ -183,7 +209,10 @@ impl Hunt {
         Self::default()
     }
 
-    /// Faux tant que la mort ne se montre pas : un second coup rouvre alors la plaie (règle 39).
+    /// Faux tant que la mort ne se montre pas : un second coup rouvre alors la plaie (règle 39). **Jamais vrai
+    /// en jeu tant que ces quatre choses ne sont pas entrées** : [`Hunt::pull`] à chaque image, les prises dans
+    /// le pont, le repas du joueur ([`crate::wild::Wild::feed_flesh`]), et la table de chair de chaque espèce
+    /// ([`Hunt::set_species`]). Sans elles, une carcasse ne nourrit personne.
     pub fn set_deadly(&mut self, on: bool) {
         self.deadly = on;
     }
@@ -193,12 +222,14 @@ impl Hunt {
         !self.jaws.contains_key(&by)
     }
 
-    /// L'intention. Faux si la gueule n'est pas prête. Une bête morte mord dans le vide.
+    /// L'intention. Faux si la gueule n'est pas prête. Une bête morte mord dans le vide. Qui tenait une
+    /// carcasse la lâche.
     #[must_use]
     pub fn open_jaws(&mut self, by: u32) -> bool {
         if !self.is_ready(by) {
             return false;
         }
+        self.let_go(by);
         self.jaws.insert(by, Jaws::default());
         true
     }
@@ -280,6 +311,7 @@ impl Hunt {
         if open.is_some_and(|wound| wound.left > WOUND - STAGGER) {
             return Outcome::Struggled;
         }
+        self.drop_grip(on, Why::Hurt);
         if open.is_some() && self.deadly {
             self.wounds.remove(&on);
             self.gone.insert(on, Loss { species, day });
@@ -302,13 +334,14 @@ impl Hunt {
             .filter(|wound| wound.species == species)
     }
 
-    /// Les plaies, en pas de `TICK_HZ`. À l'appelant de garder d'une image à l'autre le reste du temps
+    /// Les plaies et l'âge des carcasses, en pas de `TICK_HZ`. À l'appelant de garder d'une image à l'autre le reste du temps
     /// qui ne fait pas un pas, comme `WildSim::backlog` : sinon une plaie dure plus à 144 images/s.
     pub fn advance(&mut self, ticks: u32) {
         self.wounds.retain(|_, wound| {
             wound.left = wound.left.saturating_sub(ticks);
             wound.left > 0
         });
+        self.age_flesh(ticks);
     }
 
     pub fn is_wounded(&self, id: u32, species: u32) -> bool {
@@ -347,6 +380,7 @@ impl Hunt {
     /// vue disparaît ; si toutes sont en vue, la plus lointaine du joueur (règle 29).
     pub fn lay_down(&mut self, carcass: Carcass, sight: Sight) {
         self.wounds.remove(&carcass.id);
+        self.drop_grip(carcass.id, Why::Hurt);
         let Carcass { species, day, .. } = carcass;
         self.gone.insert(carcass.id, Loss { species, day });
         self.carcasses.retain(|old| old.id != carcass.id);
@@ -362,22 +396,13 @@ impl Hunt {
             }
         }
         self.carcasses.push(carcass);
+        self.lay_flesh(&carcass);
+        self.lose_flesh();
     }
 
     /// De la plus ancienne à la dernière, vidées comprises.
     pub fn carcasses(&self) -> impl Iterator<Item = &Carcass> {
         self.carcasses.iter()
-    }
-
-    /// Vrai si une bouchée a été prise. La dernière nourrit autant, même plus petite.
-    #[must_use]
-    pub fn eat(&mut self, id: u32, mouthful_g: u64) -> bool {
-        let found = self.carcasses.iter_mut().find(|c| c.id == id);
-        let Some(carcass) = found.filter(|c| c.grams > 0) else {
-            return false;
-        };
-        carcass.grams = carcass.grams.saturating_sub(mouthful_g.max(1));
-        true
     }
 
     /// Une aube. À rappeler dans la journée, à chaque image si l'on veut : une carcasse des jours
@@ -390,6 +415,7 @@ impl Hunt {
             let back = day >= lost.day.saturating_add(RETURNS);
             lost.day <= day && (!back || carcasses.iter().any(|c| c.id == *id))
         });
+        self.lose_flesh();
     }
 }
 
