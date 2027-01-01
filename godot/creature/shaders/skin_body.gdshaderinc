@@ -9,6 +9,7 @@
 #ifdef SKIN_BITTEN
 #include "bite.gdshaderinc"
 varying vec3 whole; // la peau d'avant les bouchées, au repos
+varying float bite_sunk; // de combien ce point est descendu
 #endif
 
 uniform float unit_scale = 1.0; // mètres de créature -> unités de scène
@@ -381,9 +382,20 @@ void vertex() {
 	whole = CUSTOM0.xyz;
 	int bite_held;
 	float bite_gone;
-	vec3 bite_lean;
-	if (bite_edge(whole, bite_held, bite_gone, bite_lean) > 0.0) {
-		VERTEX -= bite_posed(bite_held, bite_out[bite_held].xyz) * bite_gone;
+	vec2 bite_q;
+	float bite_torn;
+	float bite_in = bite_edge(whole, bite_held, bite_gone, bite_q, bite_torn);
+	bite_sunk = 0.0;
+	if (bite_held >= 0) {
+		vec3 glide = bite_slide(bite_held, bite_q, bite_in);
+		if (length(glide) < 0.60 * bite_grain[bite_held].w) {
+			// Un sommet tout près du bord glisse dessus : la paroi part de la déchirure, pas d'une arête plus loin.
+			whole += glide;
+			VERTEX += bite_posed(bite_held, glide);
+		} else if (bite_in > 0.0) {
+			bite_sunk = bite_gone;
+			VERTEX -= bite_posed(bite_held, bite_out[bite_held].xyz) * bite_gone;
+		}
 	}
 #endif
 	depth_under = water_y - (MODEL_MATRIX * vec4(VERTEX, 1.0)).y;

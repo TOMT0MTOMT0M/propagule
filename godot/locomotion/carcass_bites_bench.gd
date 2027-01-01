@@ -28,6 +28,7 @@ var _bad: Array[String] = []
 var _camera: Camera3D
 var _down: Shader
 var _facts := {}
+var _sun: DirectionalLight3D
 
 
 func _initialize() -> void:
@@ -159,15 +160,69 @@ func _mouth(one: Dictionary) -> void:
 	print("MOUTH S%02d %.1f kg: slit %.0f mm, wide %.0f mm near the tip, %.0f half way, %.0f at the corner" % [
 		one["number"], one["mass"], mouth.z * 1000, wide[0] * 1000, wide[1] * 1000, wide[2] * 1000
 	])
+	# La ligne des lèvres exacte : où les arêtes du maillage traversent la fente.
+	var points: PackedVector3Array = one["skin"]["vertices"]
+	var indices: PackedInt32Array = one["skin"]["indices"]
+	var lips := PackedFloat32Array()
+	lips.resize(11)
+	for t in range(0, indices.size(), 3):
+		for k in 3:
+			var a := points[indices[t + k]]
+			var b := points[indices[t + (k + 1) % 3]]
+			var ha := a.y - mouth.y - mouth.w * (mouth.x - a.z)
+			var hb := b.y - mouth.y - mouth.w * (mouth.x - b.z)
+			if ha * hb > 0.0 or ha == hb:
+				continue
+			var p := a.lerp(b, ha / (ha - hb))
+			var slot := roundi((mouth.x - p.z) / maxf(mouth.z, 1e-4) * 10.0)
+			if slot >= 0 and slot <= 10:
+				lips[slot] = maxf(lips[slot], absf(p.x) * 2000.0)
+	var told := Array(lips).map(func(x: float) -> String: return "%.0f" % x)
+	print("LIPS S%02d from tip to corner, mm: %s" % [one["number"], ", ".join(told)])
+
+
+## Les côtes de `bone_view` sont au milieu de la chair, pour la pousse. Ici on les ouvre jusqu'à `RIB_UNDER` de la peau.
+## Dans le jeu, c'est à la table de chair et à `bone_view` de s'accorder sur leur place.
+const RIB_UNDER := 0.84
+
+
+func _spread_ribs(view: RefCounted, plan: RefCounted, skin: Dictionary) -> void:
+	for piece: RefCounted in view.pieces:
+		if not piece.key.contains("rib"):
+			continue
+		var bone: RefCounted = plan.bones[piece.bone]
+		var at: Transform3D = bone.rest * Transform3D(piece.basis, piece.origin)
+		var axis: Vector3 = bone.direction()
+		var widest := Vector3.ZERO
+		for p: Vector3 in piece.mesh.get_faces():
+			var q := at * p
+			if absf(q.x) > absf(widest.x):
+				widest = q
+		var hit := _leave(widest - Vector3(widest.x, 0, 0), Vector3(signf(widest.x), 0, 0), skin)
+		if hit.is_empty():
+			continue
+		var open: float = hit[0] * RIB_UNDER / absf(widest.x)
+		var middle: Vector3 = bone.head + axis * (widest - bone.head).dot(axis)
+		# S'ouvrir en travers du corps ; un peu moins de haut en bas ; la côte s'élargit en lame.
+		var stretch := Basis(Vector3(open, 0, 0), Vector3(0, lerpf(1.0, open, 0.8), 0), Vector3(0, 0, 1.35))
+		var local: Transform3D = bone.rest.affine_inverse() * Transform3D(stretch, middle - stretch * middle) * at
+		piece.node.transform = local
+		piece.basis = local.basis
+		piece.origin = local.origin
 
 
 # --- La place d'une bouchée ---
 
 
-## Direction du tour `turn_pm` autour de l'os. Tronc et cou : 0 le dos, 250 la gauche ; os presque vertical : 0 l'avant.
+## Direction du tour `turn_pm` autour de l'os. Axe (tronc, cou, queue) : 0 le dos, 250 la gauche ; membre presque
+## vertical : 0 l'avant. Une queue qui pend droit a son dos vers l'arrière.
 func _turn_way(bone: RefCounted, turn_pm: int) -> Vector3:
 	var axis: Vector3 = bone.direction()
-	var zero := Vector3(0, 0, 1) if absf(axis.y) > STEEP else Vector3.UP
+	var zero := Vector3.UP
+	if bone.kind == 1 and absf(axis.y) > STEEP:
+		zero = Vector3(0, 0, 1)
+	elif absf(axis.y) > 0.995:
+		zero = Vector3(0, 0, -1)
 	zero = (zero - axis * zero.dot(axis)).normalized()
 	var left := zero.cross(axis)
 	if left.x < 0.0:
@@ -258,16 +313,21 @@ func _place(one: Dictionary, bones: PackedVector3Array, bite: Dictionary) -> Dic
 		long = minf(long, wide * bite.get("slim", 1.0))
 	var gap := _gap(at, away, minf(wide, long) * 0.45, bones)
 	var shaft: float = minf((bone.radius_head + bone.radius_tail) * 0.11, bone.length() * 0.11)
+	if one["body"].plan.trunk.has(int(bite["bone"])):
+		shaft = (bone.radius_head + bone.radius_tail) * 0.018 # une côte, ouverte
 	var deep: float = bite["deep_mm"] / 1000.0
-	# La règle 5 : jamais au-delà de l'os. L'os y perce de la moitié de son rayon.
-	var most := minf(hit[0] * 0.8, gap + shaft * 0.6)
+	# La règle 5 : jamais au-delà de l'os, à demi pris dans la chair.
+	var most := minf(hit[0] * 0.8, gap + shaft * 1.1)
 	var placed := {
 		"at": at, "away": away, "ahead": ahead, "wide": wide, "long": long, "deep": minf(deep, most), "asked_deep": deep,
 		"thick": hit[0], "gap": gap, "bone": int(bite["bone"]), "name": bite["name"], "seed": float(bite.get("seed", 1)) * 3.7,
-		"layer": 2 if deep >= gap else 1, "slid": along - asked, "view": bite.get("view", ""),
+		"layer": 2 if deep >= gap else 1, "slid": along - asked, "view": bite.get("view", ""), "grain": bone.direction(),
 	}
 	placed["turn"] = _posed(one, hit[2], hit[3], at)
 	placed.merge(_grain(skin, placed))
+	placed["tear"] = bite.get("tear_mm", 0) / 1000.0
+	placed["mouth"] = int(bite.get("mouth", 4))
+	placed["sag"] = _sag(skin, placed)
 	var line := "BITE S%02d %-12s bone %2d along %5d turn %3d (slid %+.2f) | r %.0fx%.0f mm deep %.0f of %.0f | skin-axis %.0f, skin-bone %.0f mm | %d vertices in it, %d moved, edge %.1f mm, levels %s"
 	print(line % [
 		one["number"], bite["name"], bite["bone"], bite["along"], bite["turn"], placed["slid"], wide * 1000, long * 1000,
@@ -275,6 +335,29 @@ func _place(one: Dictionary, bones: PackedVector3Array, bite: Dictionary) -> Dic
 		placed["edge_mm"], placed["levels"]
 	])
 	return placed
+
+
+## Le galbe de la peau sous la bouchée et sa lanière : trois nombres, par moindres carrés.
+func _sag(skin: Dictionary, bite: Dictionary) -> Vector3:
+	var across: Vector3 = bite["away"].cross(bite["ahead"])
+	var m := Basis(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO)
+	var right := Vector3.ZERO
+	var points: PackedVector3Array = skin["vertices"]
+	for i in points.size():
+		var off: Vector3 = points[i] - bite["at"]
+		var x := off.dot(across)
+		var y: float = off.dot(bite["ahead"])
+		if absf(x) > bite["wide"] * 1.4 or y > bite["long"] * 1.3 or y < -bite["long"] * 1.3 - bite["tear"]:
+			continue
+		if skin["normals"][i].dot(bite["away"]) < 0.25 or absf(off.dot(bite["away"])) > bite["thick"]:
+			continue
+		# En décimètres : les puissances quatrièmes restent loin de zéro.
+		var row := Vector3(x * x, y * y, x * y) * 100.0
+		m.x += row * row.x
+		m.y += row * row.y
+		m.z += row * row.z
+		right -= row * off.dot(bite["away"])
+	return m.inverse() * right * 100.0 if absf(m.determinant()) > 1e-9 else Vector3.ZERO
 
 
 ## Rotation et place, du repos à la pose couchée, mêlées comme la peau : [quaternion, point posé], repère du squelette.
@@ -356,18 +439,21 @@ func _scene(scene: Dictionary) -> void:
 	view.shape(body.plan, one["skin"]["eyes"], one["skin"]["mouth"])
 	view.attach(body._skeleton)
 	view.grow(2.0)
-	view._material.set_shader_parameter("ivory", Color(0.74, 0.58, 0.48))
-	view._material.set_shader_parameter("marrow", Color(0.42, 0.16, 0.13))
-	view._material.set_shader_parameter("cartilage", Color(0.66, 0.55, 0.50))
+	view._material.shader = load("res://creature/shaders/bone_bitten.gdshader")
+	_spread_ribs(view, body.plan, one["skin"])
 	var bones := _bones_at_rest(view, body.plan)
-	var bites: Array[Dictionary] = []
-	for asked: Dictionary in scene["bites"]:
-		var placed := _place(one, bones, asked)
-		if not placed.is_empty():
-			bites.append(placed)
-	_facts["S%02d%s" % [one["number"], scene.get("tag", "")]] = bites.map(_told)
-	if _options.has("shots") and _camera != null and not bites.is_empty():
-		await _shoot(scene, one, view, bites)
+	# Plusieurs jeux de bouchées sur le même corps, vus du même endroit.
+	for part: Dictionary in scene.get("sets", [scene]):
+		var bites: Array[Dictionary] = []
+		for asked: Dictionary in part["bites"]:
+			var placed := _place(one, bones, asked)
+			if not placed.is_empty():
+				bites.append(placed)
+		_facts["S%02d%s" % [one["number"], part.get("tag", "")]] = bites.map(_told)
+		if _options.has("shots") and _camera != null and not bites.is_empty():
+			var merged := scene.duplicate()
+			merged.merge(part, true)
+			await _shoot(merged, one, view, bites)
 	body.queue_free()
 	await process_frame
 
@@ -393,7 +479,7 @@ func _wear(one: Dictionary, view: RefCounted, bites: Array) -> void:
 		wearers.append(skin._fluff)
 	if not bitten:
 		return
-	var rows := {"bite_at": [], "bite_out": [], "bite_ahead": [], "bite_wide": [], "bite_turn": []}
+	var rows := {"bite_at": [], "bite_out": [], "bite_ahead": [], "bite_wide": [], "bite_turn": [], "bite_grain": [], "bite_sag": []}
 	var box := AABB(bites[0]["at"], Vector3.ZERO)
 	var reach := 0.0
 	for bite: Dictionary in bites:
@@ -401,10 +487,13 @@ func _wear(one: Dictionary, view: RefCounted, bites: Array) -> void:
 		rows["bite_at"].append(Vector4(at.x, at.y, at.z, bite["deep"]))
 		rows["bite_out"].append(Vector4(bite["away"].x, bite["away"].y, bite["away"].z, bite["seed"]))
 		rows["bite_ahead"].append(Vector4(bite["ahead"].x, bite["ahead"].y, bite["ahead"].z, bite["long"]))
-		rows["bite_wide"].append(Vector4(bite["wide"], bite["layer"], 0.0, 0.0))
+		rows["bite_wide"].append(Vector4(bite["wide"], bite["layer"], bite["tear"], bite["mouth"]))
+		rows["bite_sag"].append(Vector4(bite["sag"].x, bite["sag"].y, bite["sag"].z, 0.0))
 		rows["bite_turn"].append(bite["turn"][0])
+		rows["bite_grain"].append(Vector4(bite["grain"].x, bite["grain"].y, bite["grain"].z, bite["edge_mm"] / 1000.0))
 		box = box.expand(at)
-		reach = maxf(reach, maxf(bite["wide"], bite["long"]) * 1.8)
+		box = box.expand(at - bite["ahead"] * bite["tear"])
+		reach = maxf(reach, bite["long"] + bite["wide"] * 1.6)
 	var middle := box.get_center()
 	for material in wearers:
 		for key: String in rows:
@@ -429,6 +518,7 @@ func _shoot(scene: Dictionary, one: Dictionary, view: RefCounted, bites: Array[D
 	var body: Node3D = one["body"]
 	var skeleton: Skeleton3D = body._skeleton
 	var tag := "S%02d%s" % [one["number"], scene.get("tag", "")]
+	_sun.rotation_degrees.y = scene.get("sun", 35.0)
 	while not _skin_script.down_ready():
 		await process_frame
 	_wear(one, view, bites)
@@ -441,7 +531,9 @@ func _shoot(scene: Dictionary, one: Dictionary, view: RefCounted, bites: Array[D
 	for bite in bites:
 		mean += _world_way(one, bite).z
 	var flat := Vector3(0, 0, scene.get("from", 1.0 if mean >= 0.0 else -1.0))
-	await _snap(tag + "-entier", middle, (flat + Vector3(0, 0.75, 0)).normalized(), span * 1.9, 32.0)
+	var views: Array = scene.get("views", ["entier", "2m", "pres", "sans"])
+	if views.has("entier"):
+		await _snap(tag + "-entier", middle, (flat + Vector3(0, 0.75, 0)).normalized(), span * 1.9, 32.0)
 	for bite in bites:
 		if bite["view"] == "none":
 			continue
@@ -449,13 +541,22 @@ func _shoot(scene: Dictionary, one: Dictionary, view: RefCounted, bites: Array[D
 		var out := _world_way(one, bite)
 		# De côté et de haut, comme on la voit debout : la même règle pour toutes.
 		var lie := Vector3(out.x, 0.0, out.z)
-		lie = lie.normalized() if lie.length() > 0.35 else flat
+		lie = lie.normalized() if lie.length() > 0.6 else flat
 		var way := (lie * 0.75 + Vector3(0, 0.66, 0)).normalized()
 		if out.y < -0.2:
 			way = (lie + Vector3(0, 0.15, 0)).normalized()
 		var near := maxf(maxf(bite["wide"], bite["long"]) * 6.0, 0.45)
-		await _snap("%s-%s-2m" % [tag, bite["name"]], at, way, 2.0, 32.0)
-		await _snap("%s-%s-pres" % [tag, bite["name"]], at, way, near, 32.0)
+		if scene.has("near_mm"):
+			near = scene["near_mm"] / 1000.0
+		# `shift_mm` : viser plus loin le long de la lanière.
+		var q: Vector4 = bite["turn"][0]
+		var along: Vector3 = skeleton.global_basis * (Quaternion(q.x, q.y, q.z, q.w) * bite["ahead"])
+		var aim: Vector3 = at - along * (scene.get("shift_mm", 0) / 1000.0)
+		if views.has("2m"):
+			await _snap("%s-%s-2m" % [tag, bite["name"]], at, way, 2.0, 32.0)
+		await _snap("%s-%s-pres" % [tag, bite["name"]], aim, way, near, 32.0)
+		if not views.has("sans"):
+			continue
 		_wear(one, view, [])
 		await _snap("%s-%s-sans" % [tag, bite["name"]], at, way, near, 32.0)
 		_wear(one, view, bites)
@@ -491,6 +592,7 @@ func _ground() -> void:
 func _light() -> void:
 	VideoSettings.apply(root)
 	var sun := DirectionalLight3D.new()
+	_sun = sun
 	sun.rotation_degrees = Vector3(-42, 35, 0)
 	sun.light_color = Color(1.0, 0.965, 0.91)
 	sun.light_energy = 2.6

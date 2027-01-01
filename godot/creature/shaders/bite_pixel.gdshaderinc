@@ -1,66 +1,84 @@
 // La plaie, peinte au pixel par-dessus la peau finie : à inclure à la fin de `fragment`, après `skin_pixel`.
 // Couleur et normale partent de `whole`, la peau au repos d'avant les bouchées : les sommets ne portent que la forme.
-// Du bord vers le fond : derme pâle, gras et aponévrose, puis muscle en faisceaux. Chair froide : ni jet, ni coulure.
+// Du bord vers le fond : derme, gras et aponévrose, puis muscle en faisceaux. Chair froide : ni jet, ni coulure.
 	int bite_held;
-	float bite_gone;
-	vec3 bite_lean;
-	float bite_in = bite_edge(whole, bite_held, bite_gone, bite_lean);
+	float bite_gone, bite_torn;
+	vec2 bite_q;
+	float bite_in = bite_edge(whole, bite_held, bite_gone, bite_q, bite_torn);
 	if (bite_held >= 0) {
-		if (bite_in <= 0.0) {
+		// La paroi : un triangle que ses sommets ont descendu, avant que le bord peint ne l'atteigne. C'est de la chair
+		// tranchée ; laissée en peau étirée, elle fait des éclats noirs.
+		bool wall = bite_in <= 0.0 && bite_sunk > 0.006;
+		if (bite_in <= 0.0 && !wall) {
 			float wet = bite_halo(whole, bite_held, bite_in);
-			ALBEDO = mix(ALBEDO, ALBEDO * vec3(0.40, 0.27, 0.24) + blood_dry * 0.10, wet * 0.85);
-			ROUGHNESS = mix(ROUGHNESS, 0.50, wet * 0.7);
+			ALBEDO = mix(ALBEDO, ALBEDO * vec3(0.46, 0.31, 0.27) + blood_dry * 0.08, wet * 0.8);
+			ROUGHNESS = mix(ROUGHNESS, 0.50, wet * 0.6);
 		} else {
 			float bite_px = max(length(dFdx(whole)), length(dFdy(whole)));
 			vec3 away = bite_out[bite_held].xyz;
-			vec3 floor_n = normalize(away - bite_lean);
-			vec3 p = whole - away * bite_gone;
-			// Les faisceaux suivent l'os, avec de lentes ondes.
-			vec3 bend = noise_d(p / 0.11 + 3.0).yzw;
-			vec3 f = normalize(normalize(limb + vec3(0.0, 0.0, 1e-4)) + bend * 0.22);
-			f = normalize(f - floor_n * dot(f, floor_n) * 0.8);
-			float t_f = dot(p, f);
-			vec3 c = p - f * t_f;
-			vec4 belly_of = noise_d(c / 0.034 + f * t_f / 0.30 + 9.0); // un muscle et son voisin
-			vec4 bundle = noise_d(c / 0.0075 + f * t_f / 0.075 + 2.0) * (1.0 - smoothstep(0.35, 0.9, bite_px / 0.0075));
-			vec4 strand = noise_d(c / 0.0022 + f * t_f / 0.030 + 5.0) * (1.0 - smoothstep(0.35, 0.9, bite_px / 0.0022));
+			float sunk_here = wall ? bite_sunk : bite_gone;
+			vec3 floor_n = wall ? normalize(away + bite_ahead[bite_held].xyz * 0.01) : bite_floor(bite_held, bite_q);
+			vec3 p = whole - away * sunk_here;
+			// Les faisceaux suivent l'os. Un seul sens par bouchée : un sens qui tourne d'un pixel à l'autre les enroule.
+			vec3 f = bite_grain[bite_held].xyz;
+			vec3 from = p - bite_at[bite_held].xyz;
+			from += noise_d(p / 0.075 + 3.0).yzw * 0.0030 + noise_d(p / 0.019 + 8.0).yzw * 0.0005;
+			float t_f = dot(from, f);
+			vec3 c = from - f * t_f;
+			vec4 belly_of = noise_d(c / 0.030 + f * t_f / 0.30 + 9.0); // un muscle et son voisin
+			vec4 bundle = noise_d(c / 0.0060 + f * t_f / 0.075 + 2.0) * (1.0 - smoothstep(0.35, 0.9, bite_px / 0.0060));
+			vec4 thread_b = noise_d(c / 0.0020 + f * t_f / 0.030 + 5.0) * (1.0 - smoothstep(0.35, 0.9, bite_px / 0.0020));
 			vec4 patchy = noise_d(p / 0.045 + 21.0);
 			float shreds = noise_d(whole / 0.011 + 31.0).x;
-			float ground = clamp(bite_gone / max(bite_at[bite_held].w, 1e-3), 0.0, 1.0);
+			float sink_k = clamp(sunk_here / max(bite_at[bite_held].w, 1e-3), 0.0, 1.0);
 
-			vec3 meat = mix(meat_red, meat_dark, clamp(0.25 + 0.45 * ground + belly_of.x * 0.9, 0.0, 1.0));
-			meat *= 1.0 + bundle.x * 0.75 + strand.x * 0.55;
-			// Entre deux muscles, une cloison pâle ; par places, l'aponévrose reste collée, en voile.
-			float seam = (1.0 - smoothstep(0.0, 0.055, abs(belly_of.x))) * smoothstep(-0.25, 0.2, patchy.x);
-			float veil = smoothstep(0.10, 0.36, patchy.x + 0.25 * bundle.x) * 0.45;
-			meat = mix(meat, fascia * (1.0 + strand.x * 0.5), max(seam * 0.60, veil));
-			// Le bord : le derme tranché, puis un liseré de gras, tous deux irréguliers.
-			float skin_cut = 1.0 - smoothstep(0.0025, 0.0045, bite_in + shreds * 0.004);
-			float fat = (1.0 - smoothstep(0.006, 0.015, bite_in + shreds * 0.014)) * smoothstep(-0.30, 0.10, patchy.y * 0.3 + shreds);
-			meat = mix(meat, suet * (1.0 + bundle.x * 0.4), fat * 0.75);
-			meat = mix(meat, dermis, skin_cut * 0.8);
+			vec3 meat = mix(meat_red, meat_dark, clamp(0.30 + 0.30 * sink_k + belly_of.x * 0.9, 0.0, 1.0));
+			meat *= 1.0 + bundle.x * 0.70 + thread_b.x * 0.50;
+			// Entre deux muscles, une cloison pâle ; par places, l'aponévrose reste collée, en voile. Là où la lanière n'a
+			// pris que la peau, elle couvre presque tout.
+			float seam = (1.0 - smoothstep(0.0, 0.050, abs(belly_of.x))) * smoothstep(-0.25, 0.2, patchy.x);
+			float shallow = 1.0 - smoothstep(0.004, 0.022, sunk_here);
+			float veil = smoothstep(0.16 - 0.30 * shallow, 0.44 - 0.16 * shallow, patchy.x + 0.25 * bundle.x);
+			veil *= mix(0.34, 0.52, shallow);
+			meat = mix(meat, fascia * (1.0 + thread_b.x * 0.5), max(seam * 0.42, veil));
+			// La traction : des sillons qui filent vers le mangeur, sous les dents et tout le long de la lanière.
+			float pulled = smoothstep(-0.1, 0.15, bite_torn) * 0.9 + 0.25;
+			vec4 drag = noise_d(vec3(bite_q.x / 0.011, bite_q.y / 0.16, 4.0)) * step(0.001, bite_wide[bite_held].z);
+			meat *= 1.0 + drag.x * 0.55 * pulled;
+			// Le bord : le derme tranché, mince, puis un peu de gras ; tous deux par places seulement.
+			float some = smoothstep(-0.05, 0.22, patchy.y * 0.22 + shreds * 0.3);
+			float skin_cut = (1.0 - smoothstep(0.0010, 0.0026, bite_in + shreds * 0.003)) * mix(0.25, 1.0, some);
+			float fat = (1.0 - smoothstep(0.003, 0.012, bite_in + shreds * 0.016)) * some;
+			if (wall) {
+				skin_cut = 0.0;
+				fat *= 0.5;
+			}
+			meat = mix(meat, suet * (1.0 + bundle.x * 0.5), fat * 0.45);
+			meat = mix(meat, dermis * (0.75 + 0.6 * shreds), skin_cut * 0.65);
 			// Le sang resté dans les creux : plus sombre, plus lisse.
-			float pool_b = smoothstep(0.05, 0.30, -belly_of.x * 0.6 - bundle.x * 0.5 + ground * 0.18 - patchy.x * 0.3) * (1.0 - skin_cut);
-			meat = mix(meat, meat * 0.42, pool_b);
-			// Sous la lèvre de peau, l'ombre ; au fond du bol, moins de ciel.
-			float lip_b = smoothstep(0.003, 0.007, bite_in) * (1.0 - smoothstep(0.007, 0.028, bite_in));
-			meat *= 1.0 - 0.40 * lip_b;
+			float pool_b = smoothstep(0.08, 0.34, -belly_of.x * 0.6 - bundle.x * 0.5 + sink_k * 0.14 - patchy.x * 0.3) * (1.0 - skin_cut);
+			meat = mix(meat, meat * 0.60, pool_b);
 
-			vec3 rough_n = bundle.yzw * 0.17 + strand.yzw * 0.13 + belly_of.yzw * 0.16;
+			vec3 rough_n = bundle.yzw * 0.17 + thread_b.yzw * 0.13 + belly_of.yzw * 0.14;
+			rough_n += cross(away, bite_ahead[bite_held].xyz) * drag.y * 0.22 * pulled;
 			rough_n -= floor_n * dot(rough_n, floor_n);
 			vec3 n_wound = bite_posed(bite_held, normalize(floor_n - rough_n));
 			n_wound = normalize(mat3(VIEW_MATRIX) * mat3(MODEL_MATRIX) * n_wound);
 			n_wound = normalize(n_wound + VIEW * max(0.0, 0.04 - dot(n_wound, VIEW)));
 			ALBEDO = clamp(meat, vec3(0.003), vec3(0.9));
 			NORMAL = n_wound;
-			ROUGHNESS = mix(0.46 + 0.10 * patchy.x, 0.24, pool_b) + skin_cut * 0.15;
-			SPECULAR = 0.45;
-			CLEARCOAT = 0.25 + 0.35 * pool_b;
-			CLEARCOAT_ROUGHNESS = 0.28;
-			AO = (1.0 - 0.45 * lip_b) * (1.0 - 0.38 * ground);
-			AO_LIGHT_AFFECT = 0.35;
-			SSS_STRENGTH = 0.18;
+			ROUGHNESS = mix(0.50 + 0.10 * patchy.x, 0.30, pool_b) + skin_cut * 0.15;
+			SPECULAR = 0.42;
+			CLEARCOAT = 0.08 + 0.20 * pool_b;
+			CLEARCOAT_ROUGHNESS = 0.32;
+			AO = 1.0 - 0.15 * sink_k;
+			AO_LIGHT_AFFECT = 0.0;
+			SSS_STRENGTH = 0.20;
 			BACKLIGHT = vec3(0.0);
 			EMISSION = vec3(0.0);
+			// L'ombre se lit plus près de la peau que du fond : les parois éclairées se renvoient le jour. Rien n'est
+			// ajouté, donc rien ne luit la nuit.
+			vec3 up_out = mat3(VIEW_MATRIX) * mat3(MODEL_MATRIX) * bite_posed(bite_held, away);
+			LIGHT_VERTEX = VERTEX + up_out * max(bite_sunk, 0.0) * 0.85;
 		}
 	}

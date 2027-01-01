@@ -165,8 +165,9 @@ void vertex() {
 	// Aucune touffe ne naît dans une plaie ; autour, elles sont collées, plus courtes et sombres.
 	int bite_held;
 	float bite_gone;
-	vec3 bite_lean;
-	float bite_in = bite_edge(root, bite_held, bite_gone, bite_lean);
+	vec2 bite_q;
+	float bite_torn;
+	float bite_in = bite_edge(root, bite_held, bite_gone, bite_q, bite_torn);
 	float gory = bite_halo(root, bite_held, bite_in);
 	VERTEX -= (axis * 0.35 + hide * 0.10 * up) * len * up * gory;
 	damp_here = max(damp_here, gory * 0.8);
