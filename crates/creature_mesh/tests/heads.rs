@@ -531,6 +531,9 @@ const DEEPEST: f32 = 0.08;
 
 /// Un repère qui manque, et de quelle part de sa limite il la dépasse. Dans un compte entier, une part n'a pas de
 /// sens : un de trop vaut 0, deux de trop sont hors de tout.
+/// Saillie de la pommette d'une tête qui mord, en parts de la tête ; c'est aussi l'échelle d'un écart à un seuil nul.
+const PROUD: f32 = 0.012;
+
 #[derive(Clone)]
 struct Flaw {
     told: String,
@@ -546,7 +549,7 @@ impl Flaw {
             over: if lost {
                 f32::INFINITY
             } else {
-                (least - value) / least.abs()
+                (least - value) / if least == 0.0 { PROUD } else { least.abs() }
             },
         })
     }
@@ -573,6 +576,8 @@ fn tell(flaws: &[Flaw]) -> String {
 struct Bust {
     told: String,
     kind: HeadKind,
+    /// Son rang dans les types de sa famille.
+    mould: u8,
     /// La tête d'un chasseur.
     hooked: bool,
     head: Head,
@@ -637,6 +642,7 @@ impl Bust {
         Some(Self {
             told: format!("{told} type {}", worn.mould % worn.types()),
             kind: worn.kind,
+            mould: worn.mould % worn.types(),
             hooked: worn.hooked,
             marks: head.marks(),
             head,
@@ -785,6 +791,19 @@ impl Bust {
         }
     }
 
+    /// De combien la pommette dépasse la tempe, au moins, d'après `docs/references/arcades-et-joues.md` (§ 1, colonne
+    /// « Joue ») ; rien pour une tête sans pommette.
+    fn least_cheekbone(&self) -> Option<f32> {
+        match (self.kind, self.mould) {
+            // Oiseaux, tatou, échidné, varan : la fiche n'y voit aucune pommette.
+            (HeadKind::Beak, _) | (HeadKind::Tube, 1 | 2) | (HeadKind::Long, 3) => None,
+            // Chevaux, bélier, élan, gazelle, bœuf : la fiche leur donne une joue plate, jamais en creux sous la tempe.
+            (HeadKind::Tall, _) => Some(0.0),
+            // Tous les autres mordent ou broient : l'os y sort de la tempe.
+            _ => Some(PROUD),
+        }
+    }
+
     /// Les défauts de ce crâne : un par repère qui manque.
     fn flaws(&self) -> Vec<Flaw> {
         let mut flaws = Vec::new();
@@ -807,17 +826,10 @@ impl Bust {
         // 2. La pommette sort plus que la tempe, au-dessus d'elle.
         let [ahead, high, _] = self.place(self.marks.cheekbone);
         let wide = |high: f32| self.skin(self.at(ahead, high), self.side);
-        // Celle d'un oiseau est un fil d'os sous la joue : elle ne se creuse pas, c'est tout.
-        let proud = if self.kind == HeadKind::Beak {
-            -0.01
-        } else {
-            0.012
-        };
-        want(
-            "cheekbone",
-            wide(high) - wide(high + 0.11 * self.bone / self.long),
-            proud,
-        );
+        if let Some(proud) = self.least_cheekbone() {
+            let out = wide(high) - wide(high + 0.11 * self.bone / self.long);
+            want("cheekbone", out, proud);
+        }
         // 3. L'angle de la mâchoire est en arrière de l'œil, et la peau le suit.
         let [jaw, low, _] = self.place(self.marks.jaw);
         want("jaw behind the eye", eye[0] - jaw, 0.05);
