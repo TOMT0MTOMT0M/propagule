@@ -9,6 +9,7 @@ render_mode ambient_light_disabled, cull_disabled, specular_schlick_ggx, depth_d
 #include "res://landscape/shaders/tone.gdshaderinc"
 #include "res://landscape/shaders/atmosphere.gdshaderinc"
 #include "res://landscape/shaders/sky_baked.gdshaderinc"
+#include "res://world/shaders/glass_line.gdshaderinc"
 #ifdef UNDER
 #include "res://world/shaders/under_surface.gdshaderinc"
 #endif
@@ -58,6 +59,10 @@ uniform bool drawn_facets = true;
 uniform bool drawn_thin = true;
 // Vasque sur sable pâle, de 0 à 1 : un bord net et un filet de lumière au fond. 0 pour un lac et sur terre sombre.
 instance uniform float drawn_pool = 0.0;
+// La ligne d'eau de la plongée (`open_dive.gd`, `glass_line.gdshaderinc`) : la nappe s'arrête juste dessus. Rayon
+// (y) nul hors d'un passage : rien n'est coupé.
+uniform vec4 glass_line = vec4(0.0);
+uniform float glass_phase = 0.0;
 
 // Eau douce chargée d'humus : le bleu part d'abord, puis le rouge ; elle tire sur le brun-vert.
 const vec3 ABSORB = vec3(0.50, 0.38, 0.60);
@@ -400,6 +405,10 @@ vec2 body_wave(vec2 at) {
 #endif
 
 void fragment() {
+	vec3 glass_up = vec3(INV_VIEW_MATRIX[0].y, INV_VIEW_MATRIX[1].y, INV_VIEW_MATRIX[2].y);
+	if (glass_hides(CAMERA_POSITION_WORLD.y - world.y, normalize(VERTEX), glass_up, glass_line, glass_phase)) {
+		discard;
+	}
 	ivec2 part = ivec2(floor((world.xz - drawn_corner) / 768.0));
 	if (any(lessThan(part, ivec2(0))) || any(greaterThan(part, ivec2(2))) || drawn_at[part.y * 3 + part.x] == 0) {
 		discard;

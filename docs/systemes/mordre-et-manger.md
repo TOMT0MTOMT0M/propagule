@@ -25,7 +25,7 @@ Mots de Tom : « si le joueur ou une créature sauvage mange un corps mort on vo
 - **Juste après la morsure qui tue**, tenir la touche de manger suffit : la tête descend dès que la gueule est libre, sans réappuyer.
 - **Mordre en mangeant** lâche la carcasse et mord.
 - **Au gîte, en vol, en nageant, couché, mort** : la touche ne fait rien.
-- **Dans l'eau, on ne mord pas sans risque** : là où une bête ne peut pas venir me frapper, je ne peux pas la mordre non plus. Aujourd'hui, entre 45 et 55 cm d'eau, on le peut encore : la règle le corrige (« Morsure · les bêtes »), le geste suit `may_bite` et n'ajoute aucun seuil à lui.
+- **Dans l'eau, on ne mord pas sans risque** : là où une bête ne peut pas venir me frapper, je ne peux pas la mordre non plus. La règle le tient, bête par bête ([troupeaux.md](troupeaux.md), « Le joueur dans l'eau ») : une courte sur pattes ne me suit que jusqu'à une demi-patte d'eau, et de plus profond ma morsure sur elle manque. Le geste suit `may_bite`, et l'invite demande aussi `HerdSim.can_reach(espèce)` ; aucun seuil à lui.
 
 ### Ce qu'on ne fait pas
 
@@ -57,6 +57,7 @@ Tout est branché dans `open_life.gd`, qui n'a que des appels. Godot ne décide 
 - **La caméra devant une proie** : tant qu'une bête est devant la gueule (la condition de l'invite, qu'elle soit encore montrée ou non), l'œil monte et se recentre : les deux corps entiers, par-dessus le dos du joueur, le regard entre eux. Elle suit la bête abattue pendant sa chute, puis la morte tant que « Manger » est offert et que le manche est lâché ; le repas part de cette vue et y revient. Le cap, la visée et la vitesse de la caméra restent ceux du joueur : seule l'image penche, et sa main la penche en plus. S'il a pris la caméra pendant le repas, elle ne revient pas devant cette morte. Le coup de caméra de la morsure s'y ajoute.
 - **Là où la bête ne peut pas venir chercher le joueur** (dans l'eau), ni « Mordre » ni cette vue : `HerdSim.can_reach(species)`, si le pont l'a. La touche, elle, mord toujours.
 - **« Manger » s'efface pendant le repas**, touche tenue : elle couvrait la plaie. L'action reste offerte pour le reste du jeu (`offered`), seule l'image change.
+- **La plongée passe devant** : tant qu'elle tient la vue, ni repas, ni proie, ni coup de caméra ([sous-l-eau.md](sous-l-eau.md), « La vue de plongée »). Pas essayé.
 - **Hors de ces moments**, la vue ordinaire (`shore_camera.gd`) n'est pas touchée : `open_bite_view.gd` rend la main avant de l'écrire.
 - **L'herbe couchée** passe par la carte des traces (`landscape/trail.gd`, `body`, [empreintes.md](empreintes.md)), comme le passage d'un corps : des taches rondes tout le long de la morte (`Creature.lying_frame`), dès qu'elle s'abat, et autour du mangeur. La carte relève l'herbe d'elle-même et s'efface en se recentrant : on recouche donc à chaque image à moins de 10 m du joueur, chaque seconde au-delà. Tant que la caméra montre une proie ou une morte à manger, l'herbe se couche aussi sous les deux corps et entre eux, de leur largeur.
 - **Lâcher** : touche relâchée, manche poussé (0,3), coup reçu, morsure, mort, voyage, origine du monde déplacée. Tout passe par `OpenFlesh.drop`, qui ne fait rien hors d'un repas de chair : sans cette garde, elle couperait une plante ou une gorgée à chaque image.

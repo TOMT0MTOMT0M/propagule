@@ -146,6 +146,7 @@ func lunge(delta: float) -> void:
 
 
 ## Le coup, senti de derrière : à poser sur la caméra déjà placée, que rien ne relit ensuite.
+## La plongée, elle, a déjà réglé sa ligne d'eau sur cette place : à mesure qu'elle prend la vue, le coup s'éteint.
 func jolt(camera: Camera3D, delta: float) -> void:
 	if _kick == INF:
 		return
@@ -157,6 +158,10 @@ func jolt(camera: Camera3D, delta: float) -> void:
 	var part := _part()
 	if Settings.value("calm_shake"):
 		return
+	var share: float = _life._world._camera.dive_share()
+	if share >= 1.0:
+		return
+	part *= 1.0 - share
 	var turned := camera.global_basis
 	var arm: float = _life._world._camera.reach
 	camera.global_position -= turned.z.normalized() * part * FORTH * arm

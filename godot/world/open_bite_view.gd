@@ -100,6 +100,9 @@ class Bulk:
 	var top := 0.0
 
 
+## La plongée tient l'image (`open_camera.gd`) : ni le repas ni la proie ne la prennent, et ce qui était en cours
+## s'efface dessous.
+var yields := false
 ## Le repas : en cours à cette image, rendu à la main, et où en est la vue (0 à 1).
 var _kept := false
 var _hand := false
@@ -185,7 +188,7 @@ func watch_beast(beast: Creature) -> void:
 
 ## La main a tourné la vue de tant (radians).
 func turned(by: float) -> void:
-	if _hand or not _place.is_finite():
+	if yields or _hand or not _place.is_finite():
 		return
 	_turned += by
 	if _turned > GRASPED:
@@ -263,10 +266,10 @@ func _ease(rate: float, delta: float) -> float:
 	return 1.0 - exp(-rate * delta)
 
 
-## Où en sont les deux cadrages. Au gîte, endormi ou sous l'eau, aucun des deux.
+## Où en sont les deux cadrages. Au gîte, endormi, sous l'eau ou aux yeux, aucun des deux.
 func _count(eye: RefCounted, player: Creature, delta: float) -> void:
 	var slow: float = CALMER if Settings.value("calm_shake") else 1.0
-	var open: bool = eye._nest <= 0.0 and eye._still <= 0.0 and eye._sunk <= 0.0
+	var open: bool = eye._nest <= 0.0 and eye._still <= 0.0 and eye._sunk <= 0.0 and not yields
 	var able := player.motor
 	_turned = maxf(_turned - FORGOTTEN * delta, 0.0)
 	_giving = maxf(_giving - delta / (GIVEN * slow), 0.0)

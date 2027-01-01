@@ -213,6 +213,9 @@ class Arm:
 	var reach := 5.0
 	var bite_view := BiteView.new()
 
+	func dive_share() -> float:
+		return 0.0
+
 
 ## Le sol qui garde les traces : où l'on a couché l'herbe.
 class Meadow:
