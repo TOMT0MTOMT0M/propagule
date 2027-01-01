@@ -99,6 +99,16 @@ impl Lands {
     }
 }
 
+/// Les motifs de loin que porte un bâti de ce nom. Une cuirasse a déjà son dessin : le tatou est uni, la tortue
+/// unie ou sous un filet ; tout autre motif couperait leurs écussons au hasard.
+pub fn worn_by(breed: &str) -> &'static [Far] {
+    match breed {
+        "tatou" => &[Far::Plain],
+        "tortoise" => &[Far::Plain, Far::Dotted],
+        _ => &[Far::Plain, Far::Banded, Far::Dotted, Far::Mantled],
+    }
+}
+
 /// Ce qu'on sait d'une espèce avant son corps, et qui pèse sur sa robe.
 #[derive(Clone, Copy, Debug)]
 pub struct Life {
@@ -109,6 +119,8 @@ pub struct Life {
     pub lands: Lands,
     /// Elle vit de charogne : les traits ne le disent pas, seul le régime de `core_sim` le sait.
     pub scavenges: bool,
+    /// Ce que son bâti peut porter ([`worn_by`]).
+    pub fars: &'static [Far],
 }
 
 /// Bornes des régimes de `core_sim` : brouteur et petite proie en dessous, puis omnivore, puis chasseur.
@@ -222,6 +234,7 @@ fn wishes(life: &Life) -> Vec<Look> {
     let tiers = ranked(life.seed, 0x544F_4E45, &tiers_of(life.lands));
     let look = |far: &usize, tier: &usize| Look((far * 3 + tier) as u8);
     fars.iter()
+        .filter(|far| life.fars.iter().any(|own| *own as usize == **far))
         .flat_map(|far| tiers.iter().map(move |tier| look(far, tier)))
         .collect()
 }
@@ -254,24 +267,32 @@ pub struct Dealt {
 /// espèce n'en croise pas douze autres. Case prise : elle change de clarté, puis de motif si ses trois clartés
 /// le sont. Au-delà, elle prend la case la moins portée autour d'elle, et la paire est comptée. `lives` toujours
 /// dans le même ordre : même monde, mêmes robes.
+///
+/// Un bâti qui porte moins de motifs choisit avant les autres.
 pub fn deal(lives: &[Life], meet: impl Fn(usize, usize) -> bool) -> Dealt {
-    let (mut looks, mut doubles) = (Vec::<Look>::with_capacity(lives.len()), 0);
-    for (at, life) in lives.iter().enumerate() {
+    let (mut looks, mut doubles) = (vec![None::<Look>; lives.len()], 0);
+    let mut turns: Vec<usize> = (0..lives.len()).collect();
+    turns.sort_by_key(|at| lives[*at].fars.len());
+    for at in turns {
+        let life = &lives[at];
         let mut worn = [0_u32; Look::COUNT as usize];
-        for k in (0..at).filter(|k| meet(*k, at)) {
-            worn[usize::from(looks[k].0)] += 1;
+        for (k, look) in looks.iter().enumerate() {
+            if let Some(look) = look.filter(|_| meet(k.min(at), k.max(at))) {
+                worn[usize::from(look.0)] += 1;
+            }
         }
         // Une seule ceinture par monde, même quand tout est pris.
         let may = |k: usize| may_be_belted(&lives[k].traits, lives[k].habitat);
-        let taken = may(at) && (0..at).any(|k| looks[k] == BELTED && may(k));
+        let taken = may(at) && (0..looks.len()).any(|k| looks[k] == Some(BELTED) && may(k));
         let mut open = wishes(life);
         open.retain(|look| !(taken && *look == BELTED));
         let worn_by = |look: &Look| worn[usize::from(look.0)];
         // La première de ses envies parmi les moins portées : `min_by_key` garde la première.
         let look = open.iter().copied().min_by_key(worn_by).unwrap_or(BELTED);
         doubles += worn[usize::from(look.0)];
-        looks.push(look);
+        looks[at] = Some(look);
     }
+    let looks = looks.into_iter().flatten().collect();
     Dealt { looks, doubles }
 }
 
@@ -304,6 +325,21 @@ mod tests {
             habitat,
             lands: Lands::of(habitat),
             scavenges: false,
+            fars: worn_by(""),
+        }
+    }
+
+    /// Un tatou reste uni où qu'il soit dans la liste, et personne ne lui prend ses trois cases.
+    #[test]
+    fn an_armadillo_is_always_plain() {
+        for own in countries() {
+            for at in 0..own.len() {
+                let mut lives = own.clone();
+                lives[at].fars = worn_by("tatou");
+                let dealt = deal(&lives, |_, _| true);
+                assert_eq!(dealt.looks[at].far(), Far::Plain);
+                assert_eq!(dealt.doubles, 0);
+            }
         }
     }
 

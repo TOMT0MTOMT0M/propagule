@@ -23,7 +23,7 @@ use crate::fauna::{
     SpeciesTraits, Stature, Tail, Trunk, Weight, MOST_SIZE,
 };
 pub use crate::habitat::{Climate, Habitat};
-use crate::looks::{Far, Lands, Life, Look};
+use crate::looks::{worn_by, Far, Lands, Life, Look};
 use crate::robe::{self, Matter};
 use creature_core::capabilities::Flight;
 use creature_core::{Body, Capabilities, PartKind, Recipe, Segment, SegmentKind, SplitMix64};
@@ -735,6 +735,18 @@ pub fn species_from(
     born(None, seed, traits, climate, level, player, |_| false)
 }
 
+/// Le nom du bâti que cette graine donne : le même tirage que [`species_from`], sans corps.
+pub fn breed_from(
+    seed: u64,
+    traits: &SpeciesTraits,
+    habitat: Habitat,
+    level: i32,
+    player: &Reference,
+) -> &'static str {
+    let band_g = band(player, level.clamp(-1, 1));
+    Niche::of(traits, habitat, band_g).breed(seed).name
+}
+
 /// Comme [`species_from`], pour un bâti nommé, même fermé au tirage : les bancs, les tests et les prises.
 /// `traits` : `None` les tire de la graine, comme [`species`]. Un arthropode est toujours sous le joueur, à la
 /// masse de son bâti. `None` si le nom est inconnu ou si cette graine ne tient pas.
@@ -961,6 +973,7 @@ fn born(
         habitat: climate.habitat,
         lands,
         scavenges: false,
+        fars: worn_by(breed.name),
     });
     let seen = |covers: &[Cover]| {
         let matter = Matter::of_kin(covers)?;

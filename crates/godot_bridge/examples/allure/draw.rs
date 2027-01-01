@@ -8,8 +8,10 @@ use core_sim::fauna::{
 };
 use core_sim::planet::WorldMap;
 use creature_mesh::fauna::SpeciesTraits;
-use creature_mesh::looks::{deal, Lands, Life, Look};
-use creature_mesh::species::{species_from, Climate, Habitat, Reference, Species, TRIES};
+use creature_mesh::looks::{deal, worn_by, Lands, Life, Look};
+use creature_mesh::species::{
+    breed_from, species_from, Climate, Habitat, Reference, Species, TRIES,
+};
 
 /// Cran du joueur, comme `RUNG` de `src/herds.rs`.
 const RUNG: u32 = 0;
@@ -30,6 +32,9 @@ pub fn robes(fauna: &Fauna, map: &WorldMap, player: &Reference) -> Vec<(Look, La
             Life {
                 seed: s.body_seed,
                 traits: draw.map(|d| d.traits).unwrap_or_default(),
+                fars: worn_by(draw.map_or("", |d| {
+                    breed_from(d.seed, &d.traits, d.climate.habitat, d.gap, player)
+                })),
                 habitat: draw.map_or(Habitat::Grassland, |d| d.climate.habitat),
                 lands: (0..PROVINCES)
                     .filter(|p| s.lives_in(*p))

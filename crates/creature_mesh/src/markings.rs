@@ -87,7 +87,8 @@ impl Plan {
         }
     }
 
-    fn is_dotted(self) -> bool {
+    /// Fait de taches qu'on sème ([`sow`]).
+    pub(crate) fn is_dotted(self) -> bool {
         matches!(
             self,
             Self::Spots | Self::Flecks | Self::Rosettes | Self::Patches | Self::Net
@@ -337,118 +338,186 @@ fn spots(mesh: &CreatureMesh, reach: &[Reach]) -> Vec<Spot> {
     mesh.positions.iter().zip(&mesh.weights).map(one).collect()
 }
 
-/// Une tache : son milieu, le sens où elle s'allonge, sa taille.
+/// Une tache : son milieu, l'écart à ses voisines, sa taille, le sens où elle s'allonge.
 struct Dot {
-    at: usize,
+    place: Vec3,
+    normal: Vec3,
+    gap: f32,
     size: f32,
     /// Combien de fois plus longue que large.
     long: f32,
     way: Vec3,
+    /// 1 sur la tête et le bas des pattes : une rosace s'y referme.
+    small: f32,
 }
 
-/// Des milieux de taches répartis sur la peau, jamais plus près que leur écart : ni grille, ni paquet.
-fn dots(
-    mesh: &CreatureMesh,
-    (seed, plan): (u64, Plan),
-    (gap, spots): (&[f32], &[Spot]),
-    fits: impl Fn(usize) -> bool,
-) -> Vec<Dot> {
-    let mut order: Vec<(u32, u32)> = (0..mesh.positions.len() as u32)
+/// Les taches d'un corps, et le pas de son motif.
+pub(crate) struct Sown {
+    pitch: f32,
+    dots: Vec<Dot>,
+}
+
+impl Sown {
+    #[cfg(test)]
+    pub(crate) fn centres(&self) -> impl Iterator<Item = Vec3> + '_ {
+        self.dots.iter().map(|dot| dot.place)
+    }
+}
+
+/// Une arête de l'ébauche vaut √5 arêtes du corps complet : cinq fois moins de triangles pour la même peau.
+const COARSER: f32 = 2.236_068;
+
+fn scale(marks: Marks) -> f32 {
+    let scale = if marks.scale_pm == 0 {
+        PLAIN_SCALE
+    } else {
+        marks.scale_pm
+    };
+    scale as f32 * 0.001
+}
+
+/// Un endroit de la peau où une tache peut naître.
+struct Site {
+    place: Vec3,
+    normal: Vec3,
+    way: Vec3,
+    gap: f32,
+    trunk: f32,
+    dorsal: f32,
+    small: f32,
+}
+
+/// Deux endroits au hasard dans chaque triangle : sur les seuls sommets de l'ébauche, les taches seraient moins
+/// serrées que sur le corps complet.
+fn sites(draft: &CreatureMesh, dorsal: &[f32], pitch: f32, head: usize, seed: u64) -> Vec<Site> {
+    let (reach, ..) = reaches(&draft.skeleton.bones, head);
+    let spots = spots(draft, &reach);
+    // Plus petit vers les bouts : les pattes, la tête, la queue.
+    let gap = |s: &Spot| {
+        let less = 0.45 * s.limb * (0.35 + 0.65 * s.limb_u) + 0.45 * s.head + 0.35 * s.tail;
+        (pitch * (1.0 - less)).max(draft.grid.step / COARSER * 5.0)
+    };
+    let small = |s: &Spot| (s.limb * smoothstep((s.limb_u - 0.15) / 0.25)).max(s.head);
+    let one = |(k, three): (usize, &[u32; 3])| {
+        let own = |turn: i32| chance(seed ^ 0xD076, [k as i32, turn, 0]);
+        let (mut u, mut v) = (own(0), own(1));
+        if u + v > 1.0 {
+            (u, v) = (1.0 - u, 1.0 - v);
+        }
+        let share = [1.0 - u - v, u, v];
+        let at = three.map(|i| i as usize);
+        let mix = |of: &dyn Fn(usize) -> f32| (0..3).map(|c| of(at[c]) * share[c]).sum::<f32>();
+        let blend = |of: &dyn Fn(usize) -> Vec3| (0..3).map(|c| of(at[c]) * share[c]).sum::<Vec3>();
+        Site {
+            place: blend(&|i| draft.positions[i]),
+            normal: blend(&|i| draft.normals[i]).normalize_or(Vec3::Y),
+            way: blend(&|i| spots[i].way).normalize_or(Vec3::Z),
+            gap: mix(&|i| gap(&spots[i])),
+            trunk: mix(&|i| spots[i].trunk),
+            dorsal: mix(&|i| dorsal[i]),
+            small: mix(&|i| small(&spots[i])),
+        }
+    };
+    let triangles = draft.indices.as_chunks::<3>().0;
+    (triangles.iter().chain(triangles).enumerate())
+        .map(one)
+        .collect()
+}
+
+/// Sème les taches sur l'ébauche du corps : des milieux répartis sur la peau, jamais plus près que leur écart, ni
+/// grille, ni paquet. Le corps complet lit les mêmes.
+pub(crate) fn sow(
+    draft: &CreatureMesh,
+    dorsal: &[f32],
+    (marks, seed): (Marks, u64),
+    head: usize,
+) -> Sown {
+    let (plan, (_, body, girth)) = (marks.plan, reaches(&draft.skeleton.bones, head));
+    let pitch = (body * scale(marks)).max(draft.grid.step / COARSER * 7.0);
+    let mut sites = sites(draft, dorsal, pitch, head, seed);
+    if plan == Plan::Flecks {
+        // Le faon et l'axis : des rangées le long du flanc, rien sur la tête, la queue ni les pattes.
+        sites.retain(|s| {
+            let wave = 0.035 * noise(seed ^ 0x53, s.place / (girth * 1.2));
+            let at = (s.dorsal + wave - 0.46) / 0.14;
+            s.trunk > 0.7 && at > -0.3 && (at - at.round()).abs() < 0.16
+        });
+        for s in &mut sites {
+            // Plus serrées sur le dos, et l'écart change d'un endroit à l'autre.
+            let own = noise(seed ^ 0x54, s.place / (pitch * 1.7));
+            let low = 1.0 - smoothstep((s.dorsal - 0.40) / 0.45);
+            s.gap *= 0.72 + 0.55 * low + 0.28 * own;
+        }
+    }
+    let mut order: Vec<(u32, usize)> = (0..sites.len())
         .map(|i| {
             let key = chance(seed ^ 0xD075, [i as i32, 0, 0]);
             ((key * 16_777_216.0) as u32, i)
         })
         .collect();
     order.sort_unstable();
-    let mut found: Vec<Dot> = Vec::new();
+    let mut dots: Vec<Dot> = Vec::new();
     for (key, i) in order {
-        let i = i as usize;
-        if !fits(i) {
+        let s = &sites[i];
+        let near = |d: &Dot| {
+            // Réglé pour autant de taches que semées sur le corps complet.
+            let least = 0.5 * (s.gap + d.gap) * 0.89;
+            s.place.distance_squared(d.place) < least * least
+        };
+        if dots.len() >= MOST_DOTS {
+            break;
+        }
+        if dots.iter().any(near) {
             continue;
         }
-        let near = |d: &Dot| {
-            let least = 0.5 * (gap[i] + gap[d.at]) * 0.92;
-            mesh.positions[i].distance_squared(mesh.positions[d.at]) < least * least
+        // Jamais deux taches égales : un semis de pastilles pareilles se lit comme un tissu imprimé.
+        let own = |k: i32| chance(seed ^ 0x512E, [key as i32, k, 0]);
+        let mut dot = Dot {
+            place: s.place,
+            normal: s.normal,
+            gap: s.gap,
+            size: 0.62 + 0.72 * own(1),
+            long: match plan {
+                Plan::Spots => 1.45,
+                Plan::Rosettes => 1.15,
+                _ => 1.0,
+            },
+            way: s.way,
+            small: s.small,
         };
-        if found.len() < MOST_DOTS && !found.iter().any(near) {
-            // Jamais deux taches égales : un semis de pastilles pareilles se lit comme un tissu imprimé.
-            let own = |k: i32| chance(seed ^ 0x512E, [key as i32, k, 0]);
-            let mut dot = Dot {
-                at: i,
-                size: 0.62 + 0.72 * own(1),
-                long: match plan {
-                    Plan::Spots => 1.45,
-                    Plan::Rosettes => 1.15,
-                    _ => 1.0,
-                },
-                way: spots[i].way,
-            };
-            if plan == Plan::Flecks {
-                // Un faon : des gouttes et des traits courts, plus ou moins de travers, jamais des pois égaux.
-                dot.size = 0.55 + 0.95 * own(1) * own(1);
-                dot.long = 1.0 + 1.1 * own(2);
-                let aside = Vec3::new(own(3), own(4), own(5)) - Vec3::splat(0.5);
-                dot.way = (dot.way + 0.9 * aside).normalize_or(dot.way);
-            }
-            found.push(dot);
+        if plan == Plan::Flecks {
+            // Un faon : des gouttes et des traits courts, plus ou moins de travers, jamais des pois égaux.
+            dot.size = 0.55 + 0.95 * own(1) * own(1);
+            dot.long = 1.0 + 1.1 * own(2);
+            let aside = Vec3::new(own(3), own(4), own(5)) - Vec3::splat(0.5);
+            dot.way = (dot.way + 0.9 * aside).normalize_or(dot.way);
         }
+        dots.push(dot);
     }
-    found
+    Sown { pitch, dots }
 }
 
 /// Taches d'un corps au plus : il y en a de cent à quatre cents.
 const MOST_DOTS: usize = 1_500;
 
-/// Le motif d'un corps, par sommet. `dorsal` : 0 au ventre, 1 sur le dos.
+/// Le motif d'un corps, par sommet. `dorsal` : 0 au ventre, 1 sur le dos. `sown` : ses taches, s'il en a.
 pub(crate) fn paint(
     mesh: &CreatureMesh,
     dorsal: &[f32],
-    marks: Marks,
-    seed: u64,
+    (marks, seed): (Marks, u64),
     head: usize,
+    sown: Option<Sown>,
     stop: &Stop,
 ) -> Vec<f32> {
     let bones = &mesh.skeleton.bones;
     let (reach, body, girth) = reaches(bones, head);
-    let scale = if marks.scale_pm == 0 {
-        PLAIN_SCALE
-    } else {
-        marks.scale_pm
-    };
     // En dessous, un élément n'a plus assez de sommets pour garder sa forme.
     let edge = mesh.grid.step;
-    let pitch = (body * scale as f32 * 0.001).max(edge * 7.0);
-    let spots = spots(mesh, &reach);
-    // Plus petit vers les bouts : les pattes, la tête, la queue.
-    let gap: Vec<f32> = (spots.iter())
-        .map(|s| {
-            let less = 0.45 * s.limb * (0.35 + 0.65 * s.limb_u) + 0.45 * s.head + 0.35 * s.tail;
-            (pitch * (1.0 - less)).max(edge * 5.0)
-        })
-        .collect();
-    let dots = if marks.plan.is_dotted() && !stop.raised() {
-        // Le faon et l'axis : des rangées le long du flanc, rien sur la tête, la queue ni les pattes.
-        let row = |i: usize| {
-            let wave = 0.035 * noise(seed ^ 0x53, mesh.positions[i] / (girth * 1.2));
-            let at = (dorsal[i] + wave - 0.46) / 0.14;
-            spots[i].trunk > 0.7 && at > -0.3 && (at - at.round()).abs() < 0.16
-        };
-        if marks.plan == Plan::Flecks {
-            // Plus serrées sur le dos, et l'écart change d'un endroit à l'autre.
-            let spread: Vec<f32> = (0..gap.len())
-                .map(|i| {
-                    let own = noise(seed ^ 0x54, mesh.positions[i] / (pitch * 1.7));
-                    let low = 1.0 - smoothstep((dorsal[i] - 0.40) / 0.45);
-                    gap[i] * (0.72 + 0.55 * low + 0.28 * own)
-                })
-                .collect();
-            dots(mesh, (seed, marks.plan), (&spread, &spots), row)
-        } else {
-            dots(mesh, (seed, marks.plan), (&gap, &spots), |_| true)
-        }
-    } else {
-        Vec::new()
+    let (pitch, dots) = match sown {
+        Some(Sown { pitch, dots }) => (pitch, dots),
+        None => ((body * scale(marks)).max(edge * 7.0), Vec::new()),
     };
+    let spots = spots(mesh, &reach);
     let value = |i: usize| {
         let (p, n, s, d) = (mesh.positions[i], mesh.normals[i], &spots[i], dorsal[i]);
         let slow = noise(seed, p / (pitch * 2.3));
@@ -513,10 +582,10 @@ pub(crate) fn paint(
                 (s.trunk + s.head) * mantle + s.tail * (1.0 + 0.3 * quick) - s.limb * 1.6
             }
             Plan::Flecks => {
-                let own = dotted(mesh, i, marks.plan, (&dots, &gap, &spots), [plain, fine]);
-                own - (s.head + s.limb + s.tail) * 2.0
+                dotted((p, n, s), marks.plan, &dots, [plain, fine])
+                    - (s.head + s.limb + s.tail) * 2.0
             }
-            _ => dotted(mesh, i, marks.plan, (&dots, &gap, &spots), [plain, fine]),
+            _ => dotted((p, n, s), marks.plan, &dots, [plain, fine]),
         };
         let cover = if marks.rings && marks.plan != Plan::Stripes {
             // Tacheté devant, annelé au bout.
@@ -623,25 +692,23 @@ fn growth(mesh: &CreatureMesh, found: &[f32], most: f32) -> f32 {
 
 /// Taches, mouchetures, rosaces et grandes plaques : la distance au milieu le plus proche.
 fn dotted(
-    mesh: &CreatureMesh,
-    i: usize,
+    (p, n, spot): (Vec3, Vec3, &Spot),
     plan: Plan,
-    (dots, gap, spots): (&[Dot], &[f32], &[Spot]),
+    dots: &[Dot],
     [quick, fine]: [f32; 2],
 ) -> f32 {
-    let (p, n) = (mesh.positions[i], mesh.normals[i]);
     let (mut first, mut second, mut of) = (f32::MAX, f32::MAX, 0);
     for (k, dot) in dots.iter().enumerate() {
-        let off = p - mesh.positions[dot.at];
+        let off = p - dot.place;
         // De l'autre côté du corps ; un bout fin, lui, en est ceint.
-        let thin = spots[i].limb + spots[i].tail > 0.6;
-        if !thin && n.dot(mesh.normals[dot.at]) < -0.2 {
+        let thin = spot.limb + spot.tail > 0.6;
+        if !thin && n.dot(dot.normal) < -0.2 {
             continue;
         }
         let long = off.dot(dot.way);
         let stretch = dot.long;
         let far = (off.length_squared() - long * long * (1.0 - 1.0 / (stretch * stretch))).max(0.0);
-        let far = far.sqrt() / (gap[dot.at] * dot.size);
+        let far = far.sqrt() / (dot.gap * dot.size);
         if far < first {
             (second, first, of) = (first, far, k);
         } else if far < second {
@@ -659,13 +726,10 @@ fn dotted(
         Plan::Net => (1.0 - (second.min(4.0) - first) / 0.15 + ragged).min(1.2),
         Plan::Flecks => 1.0 - first / 0.25 + 0.5 * ragged,
         Plan::Rosettes => {
-            let dot = &dots[of];
-            let at = &spots[dot.at];
-            let small = (at.limb * smoothstep((at.limb_u - 0.15) / 0.25)).max(at.head);
             // Ouverte par endroits : deux ou trois traits, pas un anneau.
             let gapped = 1.25 - (first - 0.31).abs() / 0.085 + 4.0 * (fine + 0.05).min(0.0);
             let solid = 1.0 - first / 0.28;
-            gapped + (solid - gapped) * small
+            gapped + (solid - gapped) * dots[of].small
         }
         _ => 1.0 - first / 0.28 + ragged,
     }

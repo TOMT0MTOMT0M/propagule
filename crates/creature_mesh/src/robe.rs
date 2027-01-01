@@ -401,6 +401,8 @@ fn shares(s: &Species, matter: Matter, look: Look) -> Shares {
     );
     match (look.far(), matter) {
         (Far::Plain, _) => &[(Plan::Plain, 1)],
+        // Le filet suit les joints d'assez près ; de grandes plaques se battaient avec les écussons.
+        (Far::Dotted, _) if s.breed == "tortoise" => &[(Plan::Net, 1)],
         // Le tapir de Malaisie, et lui seul : `deal` n'en laisse qu'un par monde.
         (Far::Banded, Matter::Pelt | Matter::Bare)
             if heavy && look == BELTED && may_be_belted(&s.traits, habitat) =>
@@ -724,14 +726,90 @@ mod tests {
     /// Pixels par mètre à cinquante mètres : 1080 lignes, champ de 58° (`walker.gd`), en millièmes.
     const PIXELS: i32 = 19_500;
 
+    /// Une couleur de la fiche en lumière linéaire, comme Godot l'habille : `_coat` (`skin_presets.gd`) relève la
+    /// saturation, puis `lift` (`coat_tones.gd`) éclaircit ce qui serait plus noir que du vrai poil.
+    fn lifted(color: [u8; 3], richest: f32, least: f32) -> [f32; 3] {
+        let color = color.map(|c| f32::from(c) / 255.0);
+        let (top, low) = (
+            color.iter().copied().fold(0.0, f32::max),
+            color.iter().copied().fold(1.0, f32::min),
+        );
+        let rich = (top - low) / top.max(1e-6);
+        let more = (rich * 1.15).min(richest) / rich.max(1e-6);
+        let line = color.map(|c| {
+            let c = top - (top - c) * more;
+            if c <= 0.04045 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
+        });
+        let had = line[0] * 0.2126 + line[1] * 0.7152 + line[2] * 0.0722;
+        if had >= least * 1.5 {
+            return line;
+        }
+        let wanted = least + had / 3.0;
+        let gain = (wanted / had.max(1e-6)).min(4.0);
+        line.map(|c| c * gain + wanted - had * gain)
+    }
+
+    /// Le fond, puis la marque telle que la peau la mêle au fond (`mark_amount` de chaque matière ; les cuirasses
+    /// ont la leur, et aucun compte ne les lit).
+    fn shown(s: &Species) -> [[u8; 3]; 2] {
+        let amount = match s.cover {
+            Cover::Down => 0.92,
+            Cover::Leather => 0.75,
+            Cover::Scales => 1.0,
+            _ => 0.8,
+        };
+        let back = lifted(s.hide.base, 1.0, 0.04);
+        let mark = lifted(s.hide.accent, 0.55, 0.02);
+        let mixed = std::array::from_fn(|k| back[k] + (mark[k] - back[k]) * amount);
+        [back, mixed].map(|color: [f32; 3]| {
+            color.map(|c| {
+                let c = if c <= 0.003_130_8 {
+                    c * 12.92
+                } else {
+                    1.055 * c.powf(1.0 / 2.4) - 0.055
+                };
+                (c * 255.0).round().clamp(0.0, 255.0) as u8
+            })
+        })
+    }
+
+    /// `shown` suit `coat_tones.gd` : ses deux planchers sont ceux de Godot, et les matières aussi.
+    #[test]
+    fn a_shown_color_follows_the_game() {
+        let tones = include_str!("../../../godot/creature/scripts/coat_tones.gd");
+        for line in ["LEAST_COAT := 0.04", "LEAST_MARK := 0.02", "RICHEST := 4.0"] {
+            assert!(tones.contains(line), "{line}");
+        }
+        let looks = include_str!("../../../godot/creature/scripts/skin_presets.gd");
+        let coats = looks.split("const COVERS := {").nth(1).unwrap();
+        for (name, amount) in [("down", "0.92"), ("leather", "0.75"), ("scales", "1.0")] {
+            let own = coats.split(&format!("\"{name}\":")).nth(1).unwrap();
+            let told = own.split("\"mark_amount\": ").nth(1).unwrap();
+            assert!(told.starts_with(amount), "{name}");
+        }
+        // Un noir de fiche devient un brun très sombre ; une couleur claire ne bouge presque pas.
+        let of = |c: [u8; 3]| {
+            let line = lifted(c, 1.0, 0.04);
+            line[0] * 0.2126 + line[1] * 0.7152 + line[2] * 0.0722
+        };
+        assert!((0.04..0.05).contains(&of([30, 30, 30])));
+        assert!((of([150, 150, 150]) - 0.305).abs() < 0.01);
+    }
+
     /// Motif net à cinquante mètres : un élément de deux pixels et demi au moins, ou une seule masse, et
-    /// quarante-cinq points de clarté entre la marque et le fond. La contre-ombre ne compte pas.
+    /// quarante-cinq points de clarté entre la marque et le fond, tels que l'écran les montre. La contre-ombre ne
+    /// compte pas.
     fn is_clear(s: &Species) -> bool {
         let marks = Robe::of(s).marks;
         let trunk_mm = (cube_scale(s.mass_g, 1) / 100 * 21 / 10) as i32;
         let pixels = trunk_mm * marks.scale_pm as i32 / 1_000 * PIXELS / 1_000;
         let seen = marks.plan.is_bold() || pixels >= 2_500;
-        let sharp = (lightness(s.hide.base) - lightness(s.hide.accent)).abs() >= 45;
+        let [back, mark] = shown(s).map(lightness);
+        let sharp = (back - mark).abs() >= 45;
         marks.plan != Plan::Plain && marks.plan != Plan::Raw && seen && sharp
     }
 
@@ -811,7 +889,8 @@ mod tests {
         assert!(worn.len() >= 10, "{worn:?}");
     }
 
-    /// Huit bêtes du pays d'un monde, chacune dans la robe que `deal` lui donne.
+    /// Huit bêtes du pays d'un monde, chacune dans la robe que `deal` lui donne. Comme dans le jeu, deux sur trois
+    /// vivent aussi dans un autre milieu, et quelques mangeuses de chair vivent de charogne.
     fn country(world: u64, player: &Reference) -> (Habitat, Vec<Species>) {
         let habitat = Habitat::LAND[world as usize % Habitat::LAND.len()];
         let first = SplitMix64::new(world ^ 0x5041_5953).next_u64() >> 16;
@@ -822,25 +901,45 @@ mod tests {
             })
             .take(8)
             .collect();
+        let lands = |s: &Species| {
+            let other = Habitat::LAND[(s.seed >> 8) as usize % Habitat::LAND.len()];
+            let home = Lands::of(habitat);
+            if s.seed.is_multiple_of(3) {
+                home
+            } else {
+                home.with(other)
+            }
+        };
         let life = |s: &Species| Life {
             seed: s.seed,
             traits: s.traits,
             habitat,
-            lands: Lands::of(habitat),
-            scavenges: false,
+            lands: lands(s),
+            scavenges: s.traits.flesh >= 17 && s.seed.is_multiple_of(6),
+            fars: crate::looks::worn_by(s.breed),
         };
         let dealt = deal(&group.iter().map(life).collect::<Vec<_>>(), |_, _| true);
         assert_eq!(dealt.doubles, 0);
         for (s, look) in group.iter_mut().zip(dealt.looks) {
-            s.wear(look, Lands::of(habitat));
+            s.wear(look, lands(s));
             assert_eq!(s.look(), look);
         }
         (habitat, group)
     }
 
-    /// Le corps d'aperçu d'une espèce, et la part de sa peau que pèse `weigh` (côtés d'un triangle) sous la marque.
-    fn marked_pm(s: &Species, weigh: impl Fn(Vec3) -> f32) -> i32 {
-        let mesh = crate::build(&s.recipe, crate::Quality::Preview).unwrap();
+    /// Les taches ont la taille du corps complet, celui qu'on rencontre : l'ébauche n'a que deux ou trois arêtes par
+    /// petite tache, et en perd le bord. Le reste s'y mesure aussi bien, pour bien moins cher.
+    fn body_of(plan: Plan) -> crate::Quality {
+        if plan.is_dotted() {
+            crate::Quality::Baked
+        } else {
+            crate::Quality::Preview
+        }
+    }
+
+    /// Part de la peau d'une espèce que pèse `weigh` (côtés d'un triangle) sous la marque.
+    fn marked_pm(s: &Species, quality: crate::Quality, weigh: impl Fn(Vec3) -> f32) -> i32 {
+        let mesh = crate::build(&s.recipe, quality).unwrap();
         let pattern = crate::Pattern {
             feed: 0.03,
             kill: 0.06,
@@ -874,7 +973,8 @@ mod tests {
             let (habitat, group) = country(world, &player);
             let of = |s: &Species| {
                 let plan = marks(s).plan;
-                let share = (plan != Plan::Plain).then(|| marked_pm(s, |way| way.x.abs()));
+                let side = |way: Vec3| way.x.abs();
+                let share = (plan != Plan::Plain).then(|| marked_pm(s, body_of(plan), side));
                 (
                     habitat,
                     plan,
@@ -918,6 +1018,57 @@ mod tests {
             assert!(fits, "{habitat:?} {breed} {plan:?}: {share:?}");
         }
         assert!(clear * 2 >= met, "{clear} of {met}");
+    }
+
+    /// Les taches ne sautent pas quand le corps complet remplace l'ébauche : mêmes milieux, et presque partout la
+    /// même couleur.
+    #[test]
+    fn a_dot_stays_when_the_full_body_comes() {
+        let player = Reference::of(&families::stilts().unwrap());
+        let dotted = |s: &Species| marks(s).plan.is_dotted();
+        let beasts: Vec<Species> = (0..13)
+            .flat_map(|world| country(world, &player).1.into_iter().find(dotted))
+            .collect();
+        assert!(beasts.len() >= 6, "{}", beasts.len());
+        for s in beasts {
+            let (marks, seed) = (marks(&s), s.hide.seed.into());
+            let [draft, full] = [crate::Quality::Preview, crate::Quality::Baked]
+                .map(|quality| crate::build(&s.recipe, quality).unwrap());
+            let own = crate::coat::centres(&draft, marks, seed);
+            assert!(
+                own.len() >= 8,
+                "{} {:?}: {}",
+                s.breed,
+                marks.plan,
+                own.len()
+            );
+            assert_eq!(own, crate::coat::centres(&full, marks, seed), "{}", s.breed);
+            let pattern = crate::Pattern {
+                feed: 0.03,
+                kill: 0.06,
+                axis: 1.0,
+                steps: 1,
+                seed,
+            };
+            let [draft, full] = [draft, full].map(|mesh| {
+                let grown = crate::coat::grow_marked(mesh, &pattern, marks, &Default::default());
+                let body = grown.unwrap().wear(&[]);
+                let lit: Vec<bool> = body.coat.iter().map(|c| c.pattern > 0.5).collect();
+                (body.mesh.positions, lit)
+            });
+            let skin = (full.0.iter().zip(&full.1)).step_by(29);
+            let (mut same, mut all) = (0, 0);
+            for (place, lit) in skin {
+                let far = |k: &usize| draft.0[*k].distance_squared(*place);
+                let near = (0..draft.0.len()).min_by(|a, b| far(a).total_cmp(&far(b)));
+                (same, all) = (same + u32::from(draft.1[near.unwrap()] == *lit), all + 1);
+            }
+            let (breed, plan, share) = (s.breed, marks.plan, same * 100 / all);
+            println!(
+                "DOTS: {breed} {plan:?}, {} dots, {share} % alike",
+                own.len()
+            );
+        }
     }
 
     /// Huit espèces d'un même pays, dans quarante mondes : aucune ne se confond avec une autre à cinquante
@@ -1001,7 +1152,7 @@ mod tests {
             if !pale || own.len() >= 8 {
                 continue;
             }
-            own.push(marked_pm(&s, Vec3::length) / 10);
+            own.push(marked_pm(&s, body_of(marks.plan), Vec3::length) / 10);
         }
         println!("PALE: {found:?} % of the skin");
         for (plan, shares) in &found {

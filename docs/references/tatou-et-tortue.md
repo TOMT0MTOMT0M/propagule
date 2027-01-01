@@ -20,4 +20,4 @@ Trois photos regardées le 27/12 pour la peau du lot R4. Aucune n'est dans le d�
 
 ## Retenu et stylisé
 
-Repris : les trois zones, les rangées, le bord droit, les anneaux, la découpe 5 + 4 + bord. Stylisé : de 3 à 9 bandes selon le tirage, écailles environ moitié plus larges que nature pour rester lisibles, motif de la robe gardé très faible. Pas fait : les poils du flanc.
+Repris : les trois zones, les rangées, le bord droit, les anneaux, la découpe 5 + 4 + bord. Stylisé : de 3 à 9 bandes selon le tirage, écailles environ moitié plus larges que nature pour rester lisibles, tatou toujours uni, tortue unie ou sous un filet (le cœur noir des écussons d'Hermann reste à faire). Pas fait : les poils du flanc.
