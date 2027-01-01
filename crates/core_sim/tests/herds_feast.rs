@@ -412,8 +412,9 @@ impl Stage {
         }
     }
 
-    /// Nous voilà contre celle-ci, et nous mordons. Rend celle que nos dents ont prise.
-    fn bite(&mut self, id: u32) -> Option<u32> {
+    /// Nous voilà contre celle-ci, et nous mordons. Rend celle que nos dents ont prise, et
+    /// ce qu'elles lui ont fait.
+    fn bite(&mut self, id: u32) -> Option<(u32, Outcome)> {
         self.herds.bites();
         assert!(self.herds.bite(PLAYER), "gueule pas prête");
         self.bitten = true;
@@ -421,9 +422,9 @@ impl Stage {
             self.players[0].at = shifted(self.bodies[&id].at, [0.0, -1.0]);
             self.tick();
             let bites = self.herds.bites();
-            if let Some(bite) = bites.iter().find(|b| b.by == PLAYER && b.on.is_some()) {
-                assert_eq!(bite.outcome, Outcome::Wounded);
-                return bite.on;
+            let mut ours = bites.iter().filter(|b| b.by == PLAYER);
+            if let Some(told) = ours.find_map(|b| Some((b.on?, b.outcome))) {
+                return Some(told);
             }
         }
         None
@@ -820,7 +821,8 @@ fn the_truce_holds_from_start_to_home() {
 }
 
 /// Mordre l'une d'elles fait tomber la trêve : les règles de la morsure d'abord, entraide comprise, puis tout
-/// le groupe rentre, même plus fort, et ne ressort pas.
+/// le groupe rentre, même plus fort, et ne ressort pas. À +2, nos dents glissent (spec 026, règle 22) : sans
+/// plaie, cela reste une morsure, et elles répondent.
 #[test]
 fn a_bite_breaks_the_truce_then_all_go_home() {
     for (temperament, gap, answers) in [
@@ -834,7 +836,13 @@ fn a_bite_breaks_the_truce_then_all_go_home() {
         let mut s = Stage::new(temperament, gap, &PAIR);
         s.kill_at(TABLE);
         s.until(60.0, "à table", Stage::eats);
-        let hit = s.bite(s.first).expect("mordue");
+        let (hit, outcome) = s.bite(s.first).expect("mordue");
+        let bites = if gap >= 2 {
+            Outcome::Slipped
+        } else {
+            Outcome::Wounded
+        };
+        assert_eq!(outcome, bites, "{told}");
         s.forget();
         s.play(3.5);
         let who: BTreeSet<u32> = s.pressed.iter().map(|p| p.1).collect();
@@ -1411,7 +1419,8 @@ fn a_herd_that_bled_today_stays_home() {
     for bled in [false, true] {
         let mut s = Stage::new(Hunting, 1, &PAIR);
         if bled {
-            s.bite(s.first).expect("mordue");
+            let (_, outcome) = s.bite(s.first).expect("mordue");
+            assert_eq!(outcome, Outcome::Wounded);
             s.players[0].at = place(ABSENT);
         }
         s.play(60.0);
@@ -1569,7 +1578,8 @@ fn the_whole_rule_played() {
                 .min_by(|a, b| metres(a.1.at, me).total_cmp(&metres(b.1.at, me)));
             let near = *near.expect("une bête").0;
             if s.is_out() && s.herds.can_bite(PLAYER) {
-                s.bite(near);
+                let bite = s.bite(near);
+                assert!(bite.is_none_or(|(_, outcome)| outcome == Outcome::Wounded));
                 s.play(3.0);
             }
             s.players[0].at = place(ABSENT);
