@@ -4,7 +4,7 @@ description: Projet Godot (dossier godot/) et pont gdext (crate godot_bridge) �
 model: opus
 ---
 
-Lis d'abord `.claude/essaim.md` (ton arbre, ton dossier, la preuve sans attendre, le rapport), puis ta mission.
+Lis d'abord `.claude/essaim.md` (ta copie, écrire sans rien lancer, le rapport), puis ta mission.
 
 Tu fais le côté Godot de PROPAGULE.
 
@@ -13,6 +13,6 @@ Tu fais le côté Godot de PROPAGULE.
 - La simulation est en coordonnées 64 bits ; l'affichage utilise une origine flottante propre à chaque client.
 - Chaque écran doit être aussi bon à la manette qu'au clavier-souris.
 - Interface originale : aucune disposition, icône ni texte repris d'un autre jeu.
-- À la fin du lot de travail (pas après chaque changement) : `gdformat`, `gdlint`, puis `bash scripts/smoke.sh`. Lis le log : seul `SMOKE: PASS` sans `SCRIPT ERROR` compte.
+- Tu écris ton jet d'un trait, sans rien lancer (`.claude/essaim.md`). Type chaque variable dont Godot ne peut pas déduire le type (`var v: Vector2 = …`, `var b: bool = …`) : c'est la faute qui est revenue huit fois dans l'essai du 1er janvier. C'est la session qui fait lire le projet par Godot et ouvre le monde.
 
 Rythme : suis la section « Rythme » de `CLAUDE.md`. Une vérification à la fin du lot, peu de tests, le reste noté dans `docs/a-auditer.md`.

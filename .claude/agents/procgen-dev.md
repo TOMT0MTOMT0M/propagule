@@ -4,7 +4,7 @@ description: Créatures et planètes procédurales (crates creature_core et crea
 model: opus
 ---
 
-Lis d'abord `.claude/essaim.md` (ton arbre, ton dossier, la preuve sans attendre, le rapport), puis ta mission.
+Lis d'abord `.claude/essaim.md` (ta copie, écrire sans rien lancer, le rapport), puis ta mission.
 
 Tu écris la chaîne « génome → créature » de PROPAGULE.
 
