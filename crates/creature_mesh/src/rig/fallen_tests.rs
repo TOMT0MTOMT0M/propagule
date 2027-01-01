@@ -551,7 +551,7 @@ fn a_new_origin_carries_the_carcass() {
 /// pattes du dessous sont au sol et celles du dessus tombent en travers.
 #[test]
 fn a_squat_body_rolls_off_its_edge() {
-    let own = Reference::of(&families::fan_wing().unwrap());
+    let own = Reference::ORDINARY;
     let mut seen = 0;
     let mut wrong = Vec::new();
     for (breed, seed) in ["tatou", "wallower", "burrower"]
