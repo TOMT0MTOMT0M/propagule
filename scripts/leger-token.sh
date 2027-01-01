@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # À sourcer. Place à part pour un passage LÉGER : un moteur Godot sans affichage qui ne compile rien (rendu de son,
-# preuve sans fenêtre), à côté des places Rust : il n'attend plus derrière cargo. Trois places (décision 307) ; une direction n'en
+# preuve sans fenêtre), à côté des places Rust : il n'attend plus derrière cargo. Quatre places (trois par la décision 307, quatre depuis le 01/01/2027) ; une direction n'en
 # prend une seconde que si aucune autre n'attend ; dès la deuxième, 12 Go de mémoire libre. Le fichier out/studio/MACHINE-DOUCE
 # ramène à une seule place, ici et dans rust-token.sh (gel, mémoire sous 6 Go). Chacune a ses deux cœurs (LEGER_COEURS, lu par leger-lance.py).
 #   . /t/propagule/scripts/leger-token.sh; leger_token_take "dir-<direction> <lot>"   (le premier mot dit la direction)
@@ -15,7 +15,7 @@ fi
 . "${_leger_home%/out/studio}/scripts/promise.sh"
 _leger_note() { printf '%(%F %T)T %s\n' -1 "$1" >> "$_leger_home/leger.log"; }
 _leger_ready() { # la voie est-elle libre ? sinon _why dit pourquoi
-  local f k name value rest pid who dir free=0 held="" open=0 first="" second="" most=3
+  local f k name value rest pid who dir free=0 held="" open=0 first="" second="" most=4
   [ -e "$_leger_home/MACHINE-DOUCE" ] && most=1
   for f in "$_leger_home"/window*.lock/seule; do [ -e "$f" ] && { _why="mesure au calme"; return 1; }; done
   while read -r name value rest; do [ "$name" = MemFree: ] && { free=$value; break; }; done 2>/dev/null < /proc/meminfo
@@ -28,7 +28,7 @@ _leger_ready() { # la voie est-elle libre ? sinon _why dit pourquoi
     promise_tired "${LEGER_MEMORY_WAIT:-1200}" || return 1
     rm -f "${_leger_ticket:-}"; echo "${LEGER_VERDICT:-LEGER}: REFUSED ($_why, rien lancé)"; exit 75
   fi
-  for k in 1 2 3; do
+  for k in 1 2 3 4; do
     f="$_leger_home/leger-$k.lock"; pid=""; read -r pid 2>/dev/null < "$f/pid"
     if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
       who=""; read -r who 2>/dev/null < "$f/owner"; held="$held ${who%% *} "; continue
@@ -52,7 +52,7 @@ _leger_ready() { # la voie est-elle libre ? sinon _why dit pourquoi
   f="$_leger_home/leger-$open.lock"
   mkdir "$f" 2>/dev/null || { _why="une autre prise en cours"; return 1; }
   echo "$_leger_who" > "$f/owner"; echo "$$" > "$f/pid"; _leger_mine="$f"
-  case "$open" in 1) LEGER_COEURS=0xF000 ;; 2) LEGER_COEURS=0x0F00 ;; *) LEGER_COEURS=0x00F0 ;; esac; export LEGER_COEURS
+  case "$open" in 1) LEGER_COEURS=0xF000 ;; 2) LEGER_COEURS=0x0F00 ;; 3) LEGER_COEURS=0x00F0 ;; *) LEGER_COEURS=0x000F ;; esac; export LEGER_COEURS
 }
 leger_token_take() {
   local now said=0 _why=""

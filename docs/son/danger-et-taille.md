@@ -6,7 +6,9 @@ Deux façons, pour le monde ouvert, de répondre au joueur sans un son de plus :
 
 ## Le silence
 
-`open_world_sound.gd`, `danger(level)`. **Le jeu ne l'appelle pas encore** (27/12/2026) ; 0,2 pourra arriver après les deux autres, rien n'en dépend.
+`open_world_sound.gd`, `danger(level)`. **Le jeu ne l'appelle pas encore** (01/01/2027) : `dir-jeu` pose l'appel avec le morceau C de la [spec 054](../specs/054-la-carcasse-entamee.md), pour 0,5 et 1 seulement.
+
+**Ce qui manque : le niveau 0,2** (« elle nous a repérés », décision 239). Le son le joue déjà, mais le jeu ne sait pas encore dire quelle bête, parmi celles qui nous regardent, peut nous charger. C'est le lot des signes avant une charge qui l'apporte (`menace()`, dans `out/essaim/dir-jeu/decor/signes/signes-final.patch`, notes dans `REPRISE.md` à côté), arrêté le 27/12. À reprendre avec lui, au prochain lot des bêtes : `_life.danger()` rendra alors aussi 0,2.
 
 | Niveau | Ce qu'il veut dire | Ce qu'on entend |
 |---|---|---|

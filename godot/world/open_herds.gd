@@ -126,6 +126,8 @@ var _rest := 0.0
 var _set_at := 0
 var _set_frame := -2
 var _hero_was := Vector2.INF
+## Le joueur est couché à la halte (`open_life.gd`, `now.camping`).
+var _hero_lies := false
 var _voices: HerdVoices
 var _bodies: OpenBodies
 
@@ -219,6 +221,7 @@ func kept() -> String:
 ## Une image, avant que le joueur avance : les corps ne se traversent pas. `life` : l'état de la vie
 ## (`open_life.gd`, `now`) ; `trunks` : ce qui arrête le joueur, ou nul.
 func part(delta: float, life: Dictionary, trunks: Node3D) -> void:
+	_hero_lies = life.get("camping", false)
 	# Un pont d'avant cette règle laisse passer.
 	if _sim == null or off or not _sim.has_method("part"):
 		if _bodies != null:
@@ -230,7 +233,8 @@ func part(delta: float, life: Dictionary, trunks: Node3D) -> void:
 		if beast.placed and not beast.unseen:
 			guests[id] = beast
 	var signs := 0
-	if life.get("over", false) or life.get("resting", false):
+	# Couchée dehors, elle ne bouge pas, même quand le froid la tient éveillée.
+	if life.get("over", false) or life.get("resting", false) or _hero_lies:
 		signs |= OpenBodies.FIXED
 	if life.get("sheltered", false):
 		signs |= OpenBodies.HOUSED
@@ -275,7 +279,8 @@ func follow(delta: float) -> void:
 		if beast.placed:
 			var motor := beast.body.motor
 			_sim.call("moved", id, _to_world(motor.position), motor.heading, motor.speed)
-	var crouching := Input.is_action_pressed("creature_crouch")
+	# Couchée dehors, elle ne fait pas plus de bruit que tapie.
+	var crouching := Input.is_action_pressed("creature_crouch") or _hero_lies
 	var wet := _land.depth_at(at) > WET
 	var from := Time.get_ticks_usec()
 	var orders: Array[Dictionary] = _sim.call(

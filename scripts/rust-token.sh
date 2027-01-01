@@ -32,10 +32,16 @@ if [ -f "$_rust_home" ] && ! [ "${BASH_SOURCE[0]}" -ef "$_rust_home" ]; then
   . "$_rust_home"; return 0
 fi
 . "${_rust_home%/*}/promise.sh"
-RUST_MAX="${MACHINE_RUST_MAX:-4}"
+# Quatre places d'office ; deux de plus au mieux, l'une après l'autre, si rien ne compile, le processeur est sous
+# RUST_CPU_MORE et la mémoire libre au-dessus de RUST_RAM_MORE (Tom, 01/01/2027). Six compilations de front vident la mémoire vive
+# (mesure du 26/12) : des essais qui tournent, non.
+RUST_BASE="${MACHINE_RUST_BASE:-4}"
+RUST_MAX="${MACHINE_RUST_MAX:-6}"
+RUST_EXTRA=$((RUST_MAX - RUST_BASE))
 RUST_RAM_MIN="${MACHINE_RAM_MIN:-8}"
 RUST_DISK_MIN="${MACHINE_DISK_MIN:-80}" # Go libres, le même seuil que machine.sh
-RUST_RAM_MORE=14
+RUST_RAM_MORE=14   # Go libres pour une place de plus (5 et 6)
+RUST_RAM_FOURTH=12 # pour la quatrième : 8 de plancher, 4 pour un passage ; relevé à quatre places : 11 libres au pire, 16 au milieu
 RUST_CPU_MORE=60
 _rust_studio="${_rust_home%/scripts/*}/out/studio"
 mkdir -p "$_rust_studio"
@@ -85,7 +91,7 @@ rust_token_cap() {
     { [ ! -d "$_rust_studio/window.lock" ] && [ -n "$(find "$_rust_studio/window.round" -mmin -2 2>/dev/null)" ]; }; then
     _wanted=1; [ "$open" -ge "$most" ] || open=$((open + 1))
   fi
-  _cap=$((RUST_MAX - open)); [ "$_cap" -ge 1 ] || _cap=1
+  _cap=$((RUST_BASE - open)); [ "$_cap" -ge 1 ] || _cap=1
   # Mode doux : ni à côté d'une fenêtre, petite comprise, ni devant une qui attend, sauf la ronde (RUST_FIRST) ou après 15 min.
   if [ -e "$_rust_studio/MACHINE-DOUCE" ]; then
     local now; printf -v now '%(%s)T' -1
@@ -181,17 +187,17 @@ _rust_try() {
   _rust_free_ram
   if [ -n "$_ram" ] && [ "$_ram" -lt "$RUST_RAM_MIN" ]; then _why="moins de $RUST_RAM_MIN Go de mémoire libre"; return 1; fi
   _rust_places; rust_token_cap; _rust_cpu
-  if [ "$_held" -ge 3 ] && [ "${_ram:-0}" -lt "$RUST_RAM_MORE" ]; then _why="quatrième place : moins de $RUST_RAM_MORE Go libres"; return 1; fi
+  if [ "$_held" -ge 3 ] && [ "${_ram:-0}" -lt "$RUST_RAM_FOURTH" ]; then _why="quatrième place : moins de $RUST_RAM_FOURTH Go libres"; return 1; fi
   # Jamais quand une fenêtre attend (elle ne s'ouvrirait pas), ni dans les 30 s d'une prise (son rustc n'est pas parti).
-  if [ "$_held" -eq "$_cap" ] && [ "$_cap" -lt "$RUST_MAX" ] && [ "$_wanted" = 0 ] && _rust_settled && [ "${_ram:-0}" -ge "$RUST_RAM_MORE" ] &&
+  if [ "$_held" -ge "$_cap" ] && [ $((_held - _cap)) -lt "$RUST_EXTRA" ] && [ "$_held" -lt "$RUST_MAX" ] && [ "$_wanted" = 0 ] && _rust_settled && [ "${_ram:-0}" -ge "$RUST_RAM_MORE" ] &&
     [ -n "$_busy" ] && [ "$_busy" -lt "$RUST_CPU_MORE" ]; then
-    _rust_running; [ "$_rustc" -eq 0 ] && { more=1; _cap=$((_cap + 1)); }
+    _rust_running; [ "$_rustc" -eq 0 ] && { more=$((_held - _cap + 1)); _cap=$((_cap + more)); }
   fi
   if [ "$_held" -ge "$_cap" ]; then
     _why="$([ "$_cap" = 0 ] && echo "mode doux, une fenêtre est ouverte ou attend ; ")$_held places prises : $(cat "$_rust_studio"/rust-*.lock/owner 2>/dev/null | tr '\n' ';')"; return 1
   fi
   _rust_memory || return 1
-  [ "$more" = 1 ] || _rust_running # coûte une seconde ou deux : avant le verrou
+  [ "$more" -gt 0 ] || _rust_running # coûte une seconde ou deux : avant le verrou
   # Verrou d'un script mort pendant sa prise : repris tout de suite.
   k=""; read -r k 2>/dev/null < "$gate/pid"
   if [ -n "$(find "$gate" -maxdepth 0 -mmin +1 2>/dev/null)" ] || { [ -n "$k" ] && ! kill -0 "$k" 2>/dev/null; }; then
@@ -200,7 +206,7 @@ _rust_try() {
   mkdir "$gate" 2>/dev/null || { _why="une autre prise en cours"; return 1; }
   echo "$$" > "$gate/pid"
   _rust_places; rust_token_cap; [ "$_wanted" = 1 ] && more=0
-  [ "$more" = 1 ] && ! _rust_settled && more=0
+  [ "$more" -gt 0 ] && ! _rust_settled && more=0
   _cap=$((_cap + more)); [ "$_cap" -le "$RUST_MAX" ] || _cap=$RUST_MAX
   if [ $(((_marked > _held ? _marked : _held) + _raw)) -lt "$_cap" ]; then
    if _rust_memory sec; then # sinon _why le dit déjà
@@ -215,7 +221,7 @@ _rust_try() {
       mkdir -p "$_rust_studio/rust.tour"
       [ "$_round" = 1 ] && echo "$_rust_since" > "$_rust_studio/rust.tour/debut"
       echo "$_rust_since" > "$_rust_studio/rust.tour/$_dir"; _rust_mydir="$_dir"
-      _rust_waited=$((_rust_since - _rust_asked)); [ "$more" = 1 ] && more=", place de plus" || more=""
+      _rust_waited=$((_rust_since - _rust_asked)); [ "$more" -gt 0 ] && more=", place de plus" || more=""
       _rust_note "+ rust-$k $1 [$_dir, attendu $_rust_waited s$more]"
       export PROPAGULE_RUST_PLACE="$dir|$id"; _rust_mine="$dir|$id"
       got=0; break

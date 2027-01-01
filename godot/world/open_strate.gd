@@ -64,7 +64,7 @@ static func path_of(options: Dictionary, played: bool) -> String:
 ## Rien ne menace, rien ne couvre l'écran, et le joueur est éveillé.
 func is_calm() -> bool:
 	var now := _life.now
-	var busy: bool = now.get("over", true) or now["resting"] or now["wounded"]
+	var busy: bool = now.get("over", true) or _life.is_lying() or now["wounded"]
 	var hidden: bool = not _world.is_open or _world.in_menu or _life._veil.visible
 	return not (busy or hidden or _life.threatened or _life.peril)
 

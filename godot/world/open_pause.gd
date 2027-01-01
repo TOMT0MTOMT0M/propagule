@@ -63,7 +63,7 @@ func _process(delta: float) -> void:
 	elif get_tree().paused and _world.land._optics.taken != _world.land._optics.version:
 		# Une carte des chemins neuve (flou de bougé, netteté) est prête une image plus tard.
 		_regrade()
-	if _asleep and screen == _play and (not _world._life.is_resting() or _stirs()):
+	if _asleep and screen == _play and (not _world._life.is_lying() or _stirs()):
 		_asleep = false
 		_world._life.held = false
 
@@ -119,7 +119,7 @@ func _on_screen_changed(wanted: StringName) -> void:
 		return
 	if on:
 		_pause.settle()
-		_asleep = _world._life.is_resting()
+		_asleep = _world._life.is_lying()
 		_holding = _commands().filter(
 			func(action: String) -> bool: return action not in _mute and _is_on(action)
 		)
