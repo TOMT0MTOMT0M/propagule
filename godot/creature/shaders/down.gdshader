@@ -8,6 +8,9 @@ render_mode cull_disabled, alpha_to_coverage_and_one;
 // COLOR = (souffle, finesse, largeur / `WIDEST`, case de l'atlas et roulis).
 
 #include "organic.gdshaderinc"
+#ifdef SKIN_BITTEN
+#include "bite.gdshaderinc"
+#endif
 
 const float WIDEST = 0.08;
 
@@ -158,6 +161,16 @@ void vertex() {
 	// 2. Trempées, les touffes raccourcissent, s'affinent et se collent au corps.
 	float wet = smoothstep(-0.02, 0.15, soak - dorsal * 0.85) * smoothstep(0.02, 0.12, soak);
 	damp_here = wet;
+#ifdef SKIN_BITTEN
+	// Aucune touffe ne naît dans une plaie ; autour, elles sont collées, plus courtes et sombres.
+	int bite_held;
+	float bite_gone;
+	vec3 bite_lean;
+	float bite_in = bite_edge(root, bite_held, bite_gone, bite_lean);
+	float gory = bite_halo(root, bite_held, bite_in);
+	VERTEX -= (axis * 0.35 + hide * 0.10 * up) * len * up * gory;
+	damp_here = max(damp_here, gory * 0.8);
+#endif
 	VERTEX -= (axis * 0.15 + hide * 0.03 * up) * len * up * wet;
 
 	// 3. Au loin : moins de touffes, toujours les mêmes, et plus larges d'autant. La part de peau
@@ -175,6 +188,9 @@ void vertex() {
 	float draw = fract(shade * 613.7);
 	float kept = smoothstep(0.0, 0.12, share * 1.12 - draw);
 	wide *= kept / max(share, 0.35) * (1.0 - 0.45 * wet);
+#ifdef SKIN_BITTEN
+	wide *= bite_in > 0.0 ? 0.0 : 1.0 - 0.3 * gory;
+#endif
 	crisp = smoothstep(0.2, 1.0, share) * mix(0.35, 1.0, full);
 	// Avant de disparaître, le pelage rentre dans la peau.
 	float ending = smoothstep(reach * 0.75, reach * 0.98, away);
@@ -217,6 +233,9 @@ void vertex() {
 	across = seen * side;
 	// Chaque touffe hésite un peu au bord d'une tache : il se défait en langues.
 	dye = kept > 0.0 ? pigment_at(root, CUSTOM0.w + (draw - 0.5) * 0.08, dorsal + (draw - 0.5) * 0.04, COLOR.g) : vec3(0.0);
+#ifdef SKIN_BITTEN
+	dye *= mix(vec3(1.0), vec3(0.62, 0.40, 0.36), gory);
+#endif
 }
 
 void fragment() {

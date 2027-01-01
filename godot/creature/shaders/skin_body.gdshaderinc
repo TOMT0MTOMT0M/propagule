@@ -6,6 +6,10 @@
 // finesse des tissus, courbure. Longueurs en mètres de créature.
 
 #include "organic.gdshaderinc"
+#ifdef SKIN_BITTEN
+#include "bite.gdshaderinc"
+varying vec3 whole; // la peau d'avant les bouchées, au repos
+#endif
 
 uniform float unit_scale = 1.0; // mètres de créature -> unités de scène
 
@@ -373,6 +377,15 @@ void vertex() {
 		NORMAL = normal;
 		rest = still;
 	}
+#ifdef SKIN_BITTEN
+	whole = CUSTOM0.xyz;
+	int bite_held;
+	float bite_gone;
+	vec3 bite_lean;
+	if (bite_edge(whole, bite_held, bite_gone, bite_lean) > 0.0) {
+		VERTEX -= bite_posed(bite_held, bite_out[bite_held].xyz) * bite_gone;
+	}
+#endif
 	depth_under = water_y - (MODEL_MATRIX * vec4(VERTEX, 1.0)).y;
 	vec4 spoke = ray_at[own];
 	ray = spoke.w > 0.0 ? vec2(1.0, clamp(distance(CUSTOM0.xyz, spoke.xyz) / spoke.w, 0.0, 1.0)) : vec2(0.0);
