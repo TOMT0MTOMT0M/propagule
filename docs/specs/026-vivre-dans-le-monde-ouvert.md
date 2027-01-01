@@ -64,7 +64,7 @@ Les besoins sont déjà réglés et joués sur la rive. Ils sortent de `Shore` d
 12. Le premier gîte est au lieu de naissance. On en ouvre d'autres en y dormant une nuit ; où ils sont posés viendra des abris de la spec 017 (règle 11). Ce lot n'en a qu'un.
 13. Mourir ramène au dernier gîte, même corps, réserves à moitié au moins, l'heure ramenée avant le crépuscule. Le monde ne recule pas : les plantes mangées le restent.
 14. Aucune mort sans cause dite : une phrase, celle de la rive, avec le nom de ce qui a tué.
-15. Trop loin pour rentrer avant la nuit : on peut survivre dehors, dans l'eau de nulle bête et sous un couvert, au prix du froid. Tapi, au sec et sous un couvert, la rigueur du lieu est plafonnée à 100 % : un corps qui a chaud au crépuscule passe la nuit partout. Rien n'oblige à revenir.
+15. Trop loin pour rentrer avant la nuit : on peut survivre dehors, dans l'eau de nulle bête et sous un couvert, au prix du froid. Tapi, au sec et sous un couvert, la rigueur du lieu est plafonnée à 100 % : un corps qui a chaud au crépuscule passe la nuit partout. Rien n'oblige à revenir. Depuis, on peut aussi s'y coucher, et la nuit passe alors vite : [spec 050](050-la-nuit-loin-du-gite.md).
 
 **L'écran**
 16. Le souffle seul est permanent ; faim, soif et chaleur se lisent sur le corps, leur jauge ne vient que sous 40 % (décision 45).

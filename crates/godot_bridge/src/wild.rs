@@ -19,7 +19,7 @@ use core_sim::planet::{fresh_level_mm, WorldMap, WIDTH_MM};
 use core_sim::vitals::{Body, FULL};
 use core_sim::wild::forage::{self, Plant};
 use core_sim::wild::water::{basin_within, Seek, Springs, FILM_MM};
-use core_sim::wild::{self, Blow, Senses, Water, Wild, WildConfig, WildEvent};
+use core_sim::wild::{self, Blow, Outlook, Senses, Water, Wild, WildConfig, WildEvent};
 use core_sim::{Vec2, TICK_HZ};
 use godot::prelude::*;
 
@@ -411,12 +411,16 @@ impl WildSim {
     /// Une autre berge, gagnée à la nage.
     #[constant]
     const CROSSED: i64 = 25;
+    /// Réveillé à la halte ; `detail` : 0 par une bête, 1 par le froid.
+    #[constant]
+    const ROUSED: i64 = 26;
 
     /// Ouvre une vie dans le monde de `ground`, dont la carte doit être prête, et dans `country`, déjà
     /// ouvert, qui tient l'heure, le jour et les plantes mangées. `place` : `home`
     /// (Vector2i, mm : le gîte de naissance), `walk`, `cruise` (m/s), `safe_fall` (m). Facultatifs :
     /// `temper` (0 calme, 1 vive, 2 rude ; 1 par défaut), `mercy` (première mort offerte ; vrai par
-    /// défaut), `hardy`, `senses` (`capabilities.senses`), `upkeep` (% de faim en plus), `moved`
+    /// défaut), `hardy`, `senses` (`capabilities.senses`), `upkeep` (% de faim en plus), `trot` (m/s : de
+    /// quoi juger si l'on peut rentrer ; `cruise` par défaut), `moved`
     /// (`saved` vient d'une autre planète : `Wild::resettle`, ce qui tient au lieu repart à neuf). `saved` :
     /// octets de `save()`, ou vide. Rend faux si la carte ou le pays manque (`is_open` est alors faux), ou
     /// si ces octets sont abîmés ou d'une autre version : une vie neuve est alors commencée, à
@@ -448,6 +452,7 @@ impl WildSim {
             home: millimetres(home.try_to::<Vector2i>().unwrap_or_default()),
             temper: temper_of(whole("temper", 1)),
             mercy: flag("mercy", true),
+            trot: length("trot"),
             body: Body {
                 walk: length("walk"),
                 cruise: length("cruise"),
@@ -521,11 +526,13 @@ impl WildSim {
     /// Avance avec la place d'aujourd'hui : `player` (Vector2i, mm du monde), `speed` (m/s), `depth`,
     /// `fall` (m), `sun` (0 à 1), et les drapeaux `running`, `airborne`, `flying`, `crouching`,
     /// `swimming`, `under` (en plongée), `spring` (on connaît de l'eau douce), `winded`, `acting`,
-    /// `raining`, `cover`, `chased` (une bête au moins charge ou chasse, d'après sa posture) et
-    /// `threatened` (menace, charge ou chasse). La nourriture, l'eau et l'air du lieu sont lus ici, sur la
-    /// carte. Rend l'état (voir `state`), avec `target`, `gait`, `noise`, `water`
-    /// (ce que la bouche atteint : 0 rien, 1 eau douce, 2 croupie, 3 salée) et `safe`
-    /// (aucune bête ne le chasse).
+    /// `raining`, `cover`, `moving` (le joueur pousse le manche, que le corps avance ou non : couché à la
+    /// halte, cela le lève ; faux si Godot ne le dit pas), `chased` (une bête au moins charge ou chasse,
+    /// d'après sa posture) et `threatened` (menace, charge ou chasse). La nourriture, l'eau et l'air du
+    /// lieu sont lus ici, sur la carte. Rend l'état (voir `state`), avec `target`, `gait`, `noise`, `water`
+    /// (ce que la bouche atteint : 0 rien, 1 eau douce, 2 croupie, 3 salée), `safe`
+    /// (aucune bête ne le chasse) et `camping_offered` (`target` vaut `REST`, et c'est la halte, non le
+    /// gîte ; `outlook` dit alors ce que vaudrait la nuit).
     #[func]
     fn tick(&mut self, senses: VarDictionary, delta: f64) -> VarDictionary {
         let flag = |key: &str| {
@@ -552,6 +559,7 @@ impl WildSim {
             speed: thousandths("speed"),
             running: flag("running"),
             airborne: flag("airborne"),
+            moving: flag("moving"),
             flying: flag("flying"),
             crouching: flag("crouching"),
             depth: thousandths("depth"),
@@ -597,7 +605,10 @@ impl WildSim {
         });
         state.set("water", water);
         state.set("gait", gait as i64);
-        state.set("noise", gait.noise(s.crouching) as f32 / 1_000.0);
+        state.set("noise", life.wild.noise(&s) as f32 / 1_000.0);
+        state.set("camping_offered", life.wild.camp_offered(&s, country));
+        state.set("cold_place", life.wild.cold_place(&s, country));
+        foretell(&mut state, life.wild.outlook(&s, country));
         state.set("safe", life.wild.prey(&s, country, 0).sheltered);
         state
     }
@@ -618,7 +629,12 @@ impl WildSim {
     /// crépuscule, 2 à la nuit, jusqu'à 3), `sheltered`, `resting`, `wet`, `drowning`, `wounded`,
     /// `pace`, `over`, `cause` (-1, codes de `ShoreSim.state`, 10 une bête), `stew`, `sick`, `illness`,
     /// `unwashed`, `mercy`. En plus : `need` (le besoin le plus bas : 0 manger, 1 boire), `day`,
-    /// `night`, `limping`, `salted`, `respite` (s) et `killer` (espèce, ou -1).
+    /// `night`, `limping`, `salted`, `respite` (s) et `killer` (espèce, ou -1) ; puis, pour la nuit loin du
+    /// gîte : `late` (fin d'après-midi passée, jusqu'à l'aube), `home` (0 rien à dire, 1 on peut rentrer
+    /// dormir, 2 trop loin), `camping` (couché à la halte ; `resting` dit s'il y dort : faux les dix
+    /// secondes où le froid le secoue, sans qu'il se lève), `cold_place` (lieu froid et à découvert, dit dès
+    /// `late`, avant que `outlook` ne vaille), `outlook` (la nuit si l'on se couchait maintenant :
+    /// 0 tranquille, 1 rude, 2 mortelle, -1 quand la halte n'est pas proposée) et `outlook_why` (0 rien, 1 trempé, 2 transi, 3 pluie, 4 pays froid, 5 heure tardive).
     #[func]
     fn state(&self) -> VarDictionary {
         let told = |life: &Life| self.read(|country| describe(&life.wild, country));
@@ -626,37 +642,14 @@ impl WildSim {
     }
 
     /// Événements depuis le dernier appel : `type` (constantes), `detail` (sorte de plante, cause,
-    /// source du mal, espèce qui a mordu, numéro du jour ou de la plante) et `by` (l'espèce qui a
+    /// source du mal, espèce qui a mordu, numéro du jour ou de la plante, ce qui réveille) et `by` (l'espèce qui a
     /// tué, ou -1).
     #[func]
     fn events(&mut self) -> Array<VarDictionary> {
         let events = self.life.as_mut().map(|life| life.wild.drain_events());
         let mut out = Array::new();
         for event in events.into_iter().flatten() {
-            let (code, detail, by) = match event {
-                WildEvent::Ate { kind } => (Self::ATE, i64::from(kind), None),
-                WildEvent::Emptied { plant } => (Self::EMPTIED, i64::from(plant), None),
-                WildEvent::Drank => (Self::DRANK, 0, None),
-                WildEvent::Salted => (Self::SALTED, 0, None),
-                WildEvent::Dusk => (Self::DUSK, 0, None),
-                WildEvent::Night => (Self::NIGHT, 0, None),
-                WildEvent::Dawn { day } => (Self::DAWN, i64::from(day), None),
-                WildEvent::Sheltered => (Self::SHELTERED, 0, None),
-                WildEvent::Settled => (Self::SETTLED, 0, None),
-                WildEvent::Bitten { by } => (Self::BITTEN, i64::from(by.species), None),
-                WildEvent::Died { cause, by } => (Self::DIED, cause as i64, by),
-                WildEvent::Spared { cause, by } => (Self::SPARED, cause as i64, by),
-                WildEvent::Fell => (Self::FELL, 0, None),
-                WildEvent::Scorched => (Self::SCORCHED, 0, None),
-                WildEvent::Foul => (Self::FOUL, 0, None),
-                WildEvent::Sickened { from } => (Self::SICKENED, from as i64, None),
-                WildEvent::Cured => (Self::CURED, 0, None),
-                WildEvent::Washed => (Self::WASHED, 0, None),
-                WildEvent::Unmarked => (Self::UNMARKED, 0, None),
-                WildEvent::Woke => (Self::WOKE, 0, None),
-                WildEvent::Escaped => (Self::ESCAPED, 0, None),
-                WildEvent::Crossed => (Self::CROSSED, 0, None),
-            };
+            let (code, detail, by) = code_of(event);
             out.push(&vdict! {
                 "type" => code,
                 "detail" => detail,
@@ -965,7 +958,7 @@ fn describe(wild: &Wild, country: &Country) -> VarDictionary {
     let body = wild.vitals();
     let [hunger, thirst, heat] = body.reserves().map(|v| v as f32 / FULL as f32);
     let death = wild.death();
-    vdict! {
+    let mut state = vdict! {
         "hunger" => hunger,
         "thirst" => thirst,
         "heat" => heat,
@@ -990,7 +983,53 @@ fn describe(wild: &Wild, country: &Country) -> VarDictionary {
         "illness" => body.illness() as f32 / 1_000.0,
         "unwashed" => body.unwashed(),
         "mercy" => body.mercy(),
+        "late" => wild::late(country),
+        "home" => wild.home() as i64,
+        "camping" => wild.camping(),
+        "cold_place" => wild.last_cold_place(),
+    };
+    foretell(&mut state, wild.last_outlook());
+    state
+}
+
+/// Un fait, tel que l'écran le lit : `type`, `detail`, et l'espèce qui a tué.
+fn code_of(event: WildEvent) -> (i64, i64, Option<u32>) {
+    match event {
+        WildEvent::Ate { kind } => (WildSim::ATE, i64::from(kind), None),
+        WildEvent::Emptied { plant } => (WildSim::EMPTIED, i64::from(plant), None),
+        WildEvent::Drank => (WildSim::DRANK, 0, None),
+        WildEvent::Salted => (WildSim::SALTED, 0, None),
+        WildEvent::Dusk => (WildSim::DUSK, 0, None),
+        WildEvent::Night => (WildSim::NIGHT, 0, None),
+        WildEvent::Dawn { day } => (WildSim::DAWN, i64::from(day), None),
+        WildEvent::Sheltered => (WildSim::SHELTERED, 0, None),
+        WildEvent::Settled => (WildSim::SETTLED, 0, None),
+        WildEvent::Bitten { by } => (WildSim::BITTEN, i64::from(by.species), None),
+        WildEvent::Died { cause, by } => (WildSim::DIED, cause as i64, by),
+        WildEvent::Spared { cause, by } => (WildSim::SPARED, cause as i64, by),
+        WildEvent::Fell => (WildSim::FELL, 0, None),
+        WildEvent::Scorched => (WildSim::SCORCHED, 0, None),
+        WildEvent::Foul => (WildSim::FOUL, 0, None),
+        WildEvent::Sickened { from } => (WildSim::SICKENED, from as i64, None),
+        WildEvent::Cured => (WildSim::CURED, 0, None),
+        WildEvent::Washed => (WildSim::WASHED, 0, None),
+        WildEvent::Unmarked => (WildSim::UNMARKED, 0, None),
+        WildEvent::Woke => (WildSim::WOKE, 0, None),
+        WildEvent::Escaped => (WildSim::ESCAPED, 0, None),
+        WildEvent::Crossed => (WildSim::CROSSED, 0, None),
+        WildEvent::Roused { by } => (WildSim::ROUSED, by as i64, None),
     }
+}
+
+/// La nuit prévue, ou -1 quand la halte n'est pas proposée.
+fn foretell(state: &mut VarDictionary, outlook: Option<Outlook>) {
+    let (grade, why) = foretold(outlook);
+    state.set("outlook", grade);
+    state.set("outlook_why", why);
+}
+
+fn foretold(outlook: Option<Outlook>) -> (i64, i64) {
+    outlook.map_or((-1, 0), |o| (o.grade() as i64, o.why as i64))
 }
 
 fn told(found: Option<Spring>) -> VarDictionary {
@@ -1046,7 +1085,8 @@ mod tests {
     use core_sim::herds::apart;
     use core_sim::planet::sky::Sky;
     use core_sim::planet::{basins_near, DEPTH_MM};
-    use core_sim::vitals::{DAWN, NIGHT};
+    use core_sim::vitals::{Cause, DAWN, NIGHT};
+    use core_sim::wild::{Grade, Home, Rouser, Why};
 
     fn sow(ground: &Ground<WorldMap>, square: u32) -> Vec<Plant> {
         forage::sow(ground, &Lakes::shared(ground.map()), square)
@@ -1065,6 +1105,27 @@ mod tests {
             home,
             &country,
         )
+    }
+
+    /// Ce que l'écran compare à des nombres : ils sont écrits ici une seconde fois, exprès.
+    #[test]
+    fn the_screen_reads_the_numbers_it_was_told() {
+        let roused = [Rouser::Beast, Rouser::Cold].map(|by| code_of(WildEvent::Roused { by }));
+        assert_eq!(roused, [(26, 0, None), (26, 1, None)]);
+        assert_eq!(code_of(WildEvent::Dawn { day: 7 }), (10, 7, None));
+        let (cause, by) = (Cause::Beast, Some(3));
+        let spared = code_of(WildEvent::Spared { cause, by });
+        assert_eq!(spared, (11, cause as i64, by));
+        let homes = [Home::Quiet, Home::Near, Home::Far];
+        assert_eq!(homes.map(|home| home as i64), [0, 1, 2]);
+        assert_eq!(foretold(None), (-1, 0));
+        let told = |heat, why| foretold(Some(Outlook { heat, why }));
+        assert_eq!(told(FULL, Why::Nothing), (Grade::Quiet as i64, 0));
+        let causes = [Why::Soaked, Why::Numb, Why::Rain, Why::ColdPlace, Why::Late];
+        for (rank, why) in causes.into_iter().enumerate() {
+            let rank = rank as i64 + 1;
+            assert_eq!((told(1, why), told(0, why)), ((1, rank), (2, rank)));
+        }
     }
 
     /// L'eau gardée est celle d'une lecture neuve, d'une place à l'autre et d'une bouche à l'autre ; un

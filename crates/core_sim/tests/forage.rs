@@ -359,6 +359,8 @@ fn an_eaten_plant_is_empty_for_two_days() {
     let mut back = Solo::load(config(home), &wild.save()).unwrap();
     assert_eq!(back, {
         wild.drain_events();
+        // La touche est encore tenue : son usage ne se sauve pas.
+        wild.forget_unsaved();
         wild.clone()
     });
     assert_eq!((back.day(), back.bites_left(plant.id)), (2, 0));
