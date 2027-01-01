@@ -138,7 +138,8 @@ struct Near {
 /// Ce que l'appelant répond à une bête qui demande sa place ([`super::super::Herds::serve`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Serve {
-    /// Les dents touchent ici : la place qu'a rendue `Hunt::aim`.
+    /// Les dents touchent ici : la place qu'a rendue `Hunt::aim` ou `Hunt::any_place`, telle quelle. La redonner
+    /// à `aim` ferait céder la tête une seconde fois.
     At(Place),
     /// Sans corps posé : la plus charnue de son côté.
     Any,
@@ -1017,6 +1018,29 @@ impl Herd {
         if self.up().all(done) || errand.unfed > UNFED || errand.vain > STUCK {
             errand.turn_back();
         }
+    }
+
+    /// Les corps supposés de celles à table que l'écran ne montre pas : la taille que connaît la conduite, sur un
+    /// sol plat.
+    pub fn unposed<'a>(
+        &'a self,
+        shapes: &'a [Shape],
+        build: &'a Build,
+    ) -> impl Iterator<Item = Shape> + 'a {
+        let eats = self.up().filter(|m| m.posture == Posture::Feed);
+        let unposed = eats.filter(move |m| shapes.iter().all(|shape| shape.id != m.id));
+        unposed.map(move |m| Shape {
+            id: m.id,
+            at: self.world(m.at),
+            heading: m.heading,
+            front: build.radius,
+            back: build.radius,
+            girth: 0.35 * build.radius,
+            radius: build.radius,
+            feet: 0.0,
+            lift: 0.0,
+            tall: 1.5 * build.leg,
+        })
     }
 
     /// Après le pas des bêtes : les prises finies nourrissent, et qui est à table, gueule vide, attend la

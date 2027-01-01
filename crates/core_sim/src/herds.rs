@@ -354,6 +354,7 @@ impl Herds {
     }
 
     /// La réponse à [`Meal::asks`], quand les dents touchent ; sans réponse, elle renonce au bout d'un moment.
+    /// Une bête sans corps dans [`Herds::see`] ne demande rien : la règle l'a déjà servie.
     /// Rend le numéro de la prise, même refusée (`End::is_refusal`, et sa fin dit pourquoi : ni geste ni son, et
     /// elle demande encore) ;
     /// rien si cette bête ne demandait rien, ou si elle renonce.
@@ -619,10 +620,27 @@ impl Herds {
         for id in away {
             self.hunt.let_go(id);
         }
+        let mut unposed = Vec::new();
+        for herd in self.awake.values().filter(|herd| herd.is_out()) {
+            if let Some(build) = &self.kinds[herd.species()].build {
+                unposed.extend(herd.unposed(&self.shapes, build));
+            }
+        }
+        // Lus comme les autres jusqu'au prochain pas, qui refait la liste.
+        self.shapes.extend_from_slice(&unposed);
         let (hunt, ends, shapes) = (&self.hunt, &self.ends, &self.shapes);
         for herd in self.awake.values_mut().filter(|herd| herd.is_out()) {
             let species = herd.species() as u32;
             herd.chew(delta, hunt, ends, |id| eater_of(hunt, shapes, id, species));
+        }
+        // Personne à l'écran ne posera leur gueule (spec 054, règle 12 quater) : la règle la sert, une fois.
+        for id in unposed.iter().map(|shape| shape.id) {
+            if self.meal(id).is_some_and(|meal| meal.asks) {
+                self.serve(id, Serve::Any);
+                if self.hunt.grip_of(id).is_none() {
+                    self.serve(id, Serve::Missed);
+                }
+            }
         }
     }
 

@@ -146,6 +146,8 @@ struct Stage {
     neck: f32,
     /// Ce que l'écran répond à une gueule qui attend sa place.
     answer: Option<Serve>,
+    /// L'écran n'a encore posé le corps d'aucune bête.
+    unposed: bool,
     first: u32,
     /// Secondes jouées, et ce que les bêtes ont montré depuis [`Stage::forget`].
     clock: f32,
@@ -247,6 +249,7 @@ impl Stage {
             carcass: None,
             neck: 0.7,
             answer: Some(Serve::Any),
+            unposed: false,
             first: square * 8,
             clock: 0.0,
             fed: BTreeMap::new(),
@@ -311,7 +314,8 @@ impl Stage {
     }
 
     fn tick(&mut self) {
-        let mut all: Vec<Body> = self.bodies.iter().map(|(id, b)| b.body(*id)).collect();
+        let posed = self.bodies.iter().filter(|_| !self.unposed);
+        let mut all: Vec<Body> = posed.map(|(id, b)| b.body(*id)).collect();
         for player in &self.players {
             all.push(Puppet::new(player.at, 0.0).body(player.id));
         }
@@ -707,11 +711,7 @@ fn a_place_from_the_screen_holds_until_she_is_disturbed() {
     s.until(60.0, "une place attendue", asks);
     let on = s.herds.meal(id).expect("à table").on;
     let eater = s.herds.eater(id).expect("une bouche");
-    let hunt = s.herds.hunt();
-    let place = hunt
-        .any_place(&eater, on)
-        .and_then(|place| hunt.aim(&eater, on, place));
-    let place = place.expect("une place");
+    let place = s.herds.hunt().any_place(&eater, on).expect("une place");
     let no = s.herds.serve(id, Serve::At(place)).expect("une prise");
     let held = s.herds.hunt().grip_of(id).expect("elle tient");
     assert_eq!(
@@ -748,6 +748,19 @@ fn without_a_place_she_gives_up() {
         s.until(120.0, "rentrée", |s| s.farthest(STAGE) < 16.0);
         assert_eq!(s.grams(), 200_000);
     }
+}
+
+/// Sans corps posé, l'écran ne montre ni ne répond rien : elles mangent quand même leurs deux repas.
+#[test]
+fn without_a_body_on_screen_they_still_eat() {
+    let mut s = Stage::new(Hunting, 0, &PAIR);
+    (s.unposed, s.answer) = (true, None);
+    s.kill_at(TABLE);
+    s.until(60.0, "à table", Stage::eats);
+    s.until(300.0, "rentrées", |s| !s.is_out());
+    let eaten = 200_000 - s.grams();
+    let most = 2 * (FULL + MOST_BITE);
+    assert!((2 * FULL..=most).contains(&eaten), "{eaten} g");
 }
 
 /// Un autre a tout pris pendant qu'elles venaient, ou pendant qu'elles mangeaient.
