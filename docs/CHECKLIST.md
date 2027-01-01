@@ -900,8 +900,8 @@ Personne n'a écouté ces lots : tout est mesuré. Tom les valide de confiance (
 | État | Élément | Où on en est |
 |---|---|---|
 | ⬜ | 184 divisions d'entiers sur des fils de travail | **pas essayé** : d'après le code de Godot 4.8, une division de deux entiers, même typés, passe par le chemin qui ferme le jeu, mais seulement dans un jeu exporté. À essayer sur un export, puis à corriger. Liste : `bash scripts/verif-fils.sh --notes` ; [page](technique/gdscript-et-fils.md) |
-| ⬜ | 56 appels indirects que le contrôle des fils ne suit pas | à relire à l'œil, surtout des `Callable` du son ; même commande |
-| 🟧 | Plus aucun calcul sans type sur un fil | 415 au relevé du 01/01/2027 (son 240, monde 175) ; `scripts/fils-releve.txt` ne fait que descendre, puis contrôle strict à zéro |
+| ✅ | 55 appels indirects que le contrôle des fils ne suit pas | relus le 01/01/2027 par `dir-son` (son) et `dir-technique` (le reste) ; `bash scripts/verif-fils.sh --notes` les nomme |
+| ✅ | Plus aucun calcul sans type sur un fil | zéro depuis `d3d1ef0a` ; contrôle strict à chaque vérification de commit |
 
 ### L'organisation
 

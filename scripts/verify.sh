@@ -25,9 +25,9 @@ if [ -n "${PROPAGULE_GODOT:-T:/tools/godot/4.8/Godot_v4.8-stable_win64_console.e
   in_game() {
     CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-8}" bash scripts/smoke.sh || return 1
     [ "${VERIFY_HEADLESS:-0}" = 1 ] || return 0
-    # De front : les calculs sans type sur les fils ne doivent pas augmenter (docs/technique/gdscript-et-fils.md).
+    # De front : aucun calcul sans type sur un fil (docs/technique/gdscript-et-fils.md).
     local threads="$SMOKE.fils" pid code
-    bash scripts/verif-fils.sh --releve >"$threads" 2>&1 &
+    bash scripts/verif-fils.sh >"$threads" 2>&1 &
     pid=$!
     bash scripts/headless-check.sh; code=$?
     wait "$pid" || code=1
