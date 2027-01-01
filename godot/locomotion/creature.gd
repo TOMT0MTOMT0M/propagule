@@ -42,8 +42,8 @@ const FEED_SEEK := 0.04
 ## (à 0,18 une patte reste à côté), et à quelle vitesse il s'y met (1/s).
 const FEED_LEAN := 0.14
 const FEED_LEND := 12.0
-## Une tête qui ne vise pas prend ce qui est à sa hauteur, à tant près (hanches).
-const FEED_TALL := 0.15
+## Une tête en couronne se tourne d'un bloc vers sa prise, d'autant au plus (radians) : ce qu'elle fait déjà au repos.
+const FEED_TURN := 0.5
 
 ## `--unseen=all` : un corps hors de l'écran est calculé comme s'il y était (pour comparer).
 static var skip_unseen := true
@@ -134,6 +134,7 @@ var _was_turning := false
 ## Chair ou non, et l'élan prêté au corps pour sa pose (x, z du monde) : la simulation garde sa place.
 var _feed_meat := false
 var _feed_lent := Vector2.ZERO
+var _head_turned := false
 var _veils := VeilRig.new()
 var _flesh := SoftFlesh.new()
 ## Maillage en pose de repos, gardé pour la forme des empreintes (`landscape/footprints.gd`).
@@ -434,6 +435,7 @@ func move_to(at: Vector2, heading: float) -> bool:
 		_skin.lie_still(0.0)
 	_feed_flow = Vector2.ZERO
 	_feed_lent = Vector2.ZERO
+	_head_turned = false
 	_skin.jaw(0.0, 0.0)
 	_skin.gulp(0.0, 0.0)
 	_veils.rebind(rig)
@@ -529,7 +531,7 @@ func drop_feeding() -> void:
 
 
 ## Sans cou, des organes en couronne autour de la bouche. Une bouche qui vise les rabat en arrière, et ils
-## rentrent dans le poitrail : pour mordre, cette tête ne vise pas, l'élan du corps la porte.
+## rentrent dans le poitrail : pour mordre, cette tête se tourne d'un bloc (`_turn_head`), l'élan du corps la porte.
 func is_crowned() -> bool:
 	return plan.neck.is_empty() and Array(plan.carried).any(func(i: int) -> bool: return plan.bones[i].petal)
 
@@ -585,11 +587,59 @@ func flesh_away(at: Vector3) -> float:
 	return shift.length()
 
 
-## Ce qui manque en hauteur à une tête qui ne vise pas (m).
+## Ce qui manque en hauteur à une tête en couronne, même tournée (m).
 func _feed_tall(at: Vector3) -> float:
 	if not _feeds_whole():
 		return 0.0
-	return maxf(absf(at.y - rig.mouth_at.y) - FEED_TALL * plan.hip_height, 0.0)
+	var arm := _head_arm()
+	var long := arm.length()
+	var rise := asin(clampf(arm.y / long, -1.0, 1.0))
+	var high := at.y - rig.shown[plan.head].origin.y
+	var short := long * sin(maxf(rise - FEED_TURN, -1.4)) - high
+	short = maxf(short, high - long * sin(minf(rise + FEED_TURN, 1.4)))
+	return maxf(short - 0.4 * Feeding.contact_of(plan.hip_height), 0.0)
+
+
+## De l'articulation de la tête à la bouche, au repos.
+func _head_arm() -> Vector3:
+	var arm := rig.mouth_rest - plan.bones[plan.head].head
+	return arm if arm.length() > 0.01 else Vector3(0.0, 0.0, 0.01)
+
+
+## Vers où la bouche se tend pour `at`, depuis l'articulation `neck` : pas plus loin de l'avant que `FEED_TURN`.
+func _head_way(neck: Vector3, at: Vector3) -> Vector3:
+	var rest := Basis(Vector3.UP, motor.heading) * _head_arm().normalized()
+	var way := (at - neck).normalized()
+	var off := rest.angle_to(way)
+	return way if off <= FEED_TURN else rest.slerp(way, FEED_TURN / off).normalized()
+
+
+## Après la pose, avant d'écrire les os : la tête en couronne et tout ce qu'elle porte tournent ensemble vers la
+## prise. Le coup d'œil du repos, que la pose ajoute toujours, y disparaît : il promenait la bouche de dix centimètres.
+func _turn_head() -> void:
+	_head_turned = false
+	if _feeding == null or not _feeds_whole():
+		return
+	var share := _feeding.mouth_weight
+	if share <= 0.0 or not _feeding.mouth_target.is_finite():
+		return
+	var shown := rig.shown
+	var neck := shown[plan.head].origin
+	var arm := rig.mouth_at - neck
+	if arm.length() < 0.001:
+		return
+	var whole := Quaternion(arm.normalized(), _head_way(neck, _feeding.mouth_target))
+	var turn := Basis(Quaternion.IDENTITY.slerp(whole, share))
+	var held := PackedByteArray()
+	held.resize(plan.bones.size())
+	for i in range(plan.head, plan.bones.size()):
+		var parent: int = plan.bones[i].parent
+		if i != plan.head and (parent < 0 or held[parent] == 0):
+			continue
+		held[i] = 1
+		shown[i] = Transform3D(turn * shown[i].basis, neck + turn * (shown[i].origin - neck))
+	rig.mouth_at = neck + turn * arm
+	_head_turned = true
 
 
 ## Direction (x, z) où l'appelant doit mener le corps pour que la bouche touche ; nulle quand le
@@ -615,9 +665,11 @@ func feed_spot(near: Vector3) -> Vector3:
 func _feed_shift(at: Vector3) -> Vector2:
 	var hip := plan.hip_height
 	if _feeds_whole():
-		# La bouche s'arrête devant ; l'élan fait le reste.
-		var short := at - _mouth_unlent()
-		return Vector2(short.x, short.z) - _ahead() * FEED_LEAN * 0.6 * hip
+		# La tête tournée à la hauteur voulue, la bouche s'arrête devant ; l'élan fait le reste.
+		var short := at - rig.shown[plan.head].origin
+		var long := _head_arm().length()
+		var flat := maxf(sqrt(maxf(long * long - short.y * short.y, 0.0)), 0.5 * long)
+		return Vector2(short.x, short.z) + _feed_lent - _ahead() * (flat + FEED_LEAN * 0.5 * hip)
 	var spot := at - Vector3(motor.position.x, 0.0, motor.position.y)
 	spot = spot * Basis(Vector3.UP, motor.heading)
 	var front := rig.mouth_rest.z - plan.center.z + 0.6 * hip
@@ -739,13 +791,15 @@ func _feed_pose(delta: float) -> void:
 	var braced := rig.mouth_ready or motor.swimming or whole
 	var gap := rig.mouth_gap
 	if whole:
-		var off := _feed_at - rig.mouth_at
-		gap = Vector2(off.x, off.z).length() + _feed_tall(_feed_at)
+		gap = rig.mouth_at.distance_to(_feed_at)
 	_feeding.advance(delta, rig.mouth_at, gap, braced, center, motor.heading, away)
 	rig.mouth_target = Vector3.INF if whole else _feeding.mouth_target
 	rig.mouth_weight = 0.0 if whole else _feeding.mouth_weight
 	rig.mouth_brace = _feeding.brace and not whole
-	if _feeding.look != Vector3.INF:
+	if whole:
+		# Un regard de côté emporterait toute la couronne.
+		rig.look_target = _feed_at if _feeding.aims() else Vector3.INF
+	elif _feeding.look != Vector3.INF:
 		rig.look_target = _feeding.look
 
 
@@ -754,19 +808,16 @@ func _ahead() -> Vector2:
 	return Vector2(way.x, way.y)
 
 
-## La bouche, sans l'élan prêté.
-func _mouth_unlent() -> Vector3:
-	return rig.mouth_at - Vector3(_feed_lent.x, 0.0, _feed_lent.y)
-
-
-## L'élan du repas de chair, avant la pose : en arrière quand il tire ; en avant, vers la prise, quand la tête
-## ne vise pas. Rendu après la pose (`advance`).
+## L'élan du repas de chair, avant la pose : en arrière quand il tire ; en avant, vers la prise, pour une tête
+## en couronne. Rendu après la pose (`advance`).
 func _feed_lend(delta: float) -> void:
 	var goal := Vector2.ZERO
 	if _feed_meat and _feeding != null and _feeding.mouth_target.is_finite():
 		if is_crowned():
-			var to := _feeding.mouth_target - _mouth_unlent()
-			goal = Vector2(to.x, to.z) * _feeding.mouth_weight
+			var at := _feeding.mouth_target
+			var neck := rig.shown[plan.head].origin
+			var to := at - neck - _head_way(neck, at) * _head_arm().length()
+			goal = (Vector2(to.x, to.z) + _feed_lent) * _feeding.mouth_weight
 		else:
 			goal = -_ahead() * plan.hip_height * FEED_LEAN * _feeding.haul
 	goal = goal.limit_length(plan.hip_height * FEED_LEAN)
@@ -863,6 +914,7 @@ func _mourn() -> bool:
 		return false
 	_carcass = made
 	_feeding = null
+	_head_turned = false
 	shiver = 0.0
 	return true
 
@@ -937,6 +989,7 @@ func advance(delta: float) -> void:
 		_lend(lent)
 	if posed:
 		rig.advance(motor, step)
+		_turn_head()
 		_owed = 0.0
 	# On halète quand le souffle baisse, pas seulement quand on court.
 	var effort := clampf(motor.speed / motor.top_speed, 0.0, 1.0)
@@ -1269,6 +1322,13 @@ func _write_pose(wings := true) -> void:
 	if rig.rust != null:
 		# Le pont pose lui-même les os qu'il vient de calculer.
 		rig.rust.call("write", _skeleton, at)
+		if _head_turned:
+			var skull := plan.head
+			var under: int = plan.bones[skull].parent
+			var bent := rig.shown[skull].basis
+			if under >= 0:
+				bent = rig.shown[under].basis.inverse() * bent
+			_skeleton.set_bone_pose_rotation(skull, bent.get_rotation_quaternion())
 	else:
 		var inverses: Array[Transform3D] = []
 		for i in plan.bones.size():

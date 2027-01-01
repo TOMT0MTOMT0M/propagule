@@ -162,6 +162,11 @@ func full() -> bool:
 	return not _missed and state in [State.RISE, State.CHEW, State.SWALLOW]
 
 
+## Il regarde encore ce qu'il va prendre, ou le tient.
+func aims() -> bool:
+	return state <= State.PULL
+
+
 ## On peut lui montrer une place : la tête est libre et n'en a pas d'autre en vue.
 func idle() -> bool:
 	if state == State.DONE:

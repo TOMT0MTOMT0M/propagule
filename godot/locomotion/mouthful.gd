@@ -15,6 +15,8 @@ const PROBES: Array[float] = [0.0, 1.0, -1.0, 2.0, -2.0]
 ## Une place prise sans chercher mieux, en petits pas (hanches) ; secondes avant de chercher de nouveau.
 const NEAR := 0.35
 const AGAIN := 0.5
+## Ratés de suite avant de se taire : mieux vaut ne rien montrer qu'un repas mimé à côté.
+const MISSES := 2
 ## La tête tire vers elle, un peu vers le haut, et d'un côté puis de l'autre à chaque reprise.
 const UP := 0.6
 const ASIDE := 0.35
@@ -43,6 +45,7 @@ var _probe := 0
 var _best := {}
 var _best_away := INF
 var _patience := 0.0
+var _misses := 0
 ## La prise demandée, 0 sans ; puis celle qui tire.
 var _asked_no := 0
 var _grip_no := 0
@@ -51,6 +54,7 @@ var _print := Vector2(0.05, 0.05)
 var _since := 0.0
 var _pulling := false
 var _morsel: Morsel
+var _swallowed := false
 
 
 ## `number` : le mangeur, tel que la règle le nomme (le joueur : 4294967295).
@@ -70,6 +74,7 @@ func wants_place() -> bool:
 
 ## Une place que cette gueule atteint d'où est le corps, ou à petits pas, et que la règle admet ; la tête y descend.
 ## Faux : pas encore, et la tête ne bouge pas. Un essai par image, six au plus, puis une demi-seconde de repos.
+## Après deux ratés, toujours faux (`is_out_of_reach`) : il faut lâcher (`drop`) ou changer de carcasse.
 ## `rule` : `HerdSim` ; `id`, `day` : la carcasse, celle de `dead`.
 func seek(dead: Creature, rule: Object, id: int, day: int) -> bool:
 	var body := dead.carcass()
@@ -79,7 +84,10 @@ func seek(dead: Creature, rule: Object, id: int, day: int) -> bool:
 		_id = id
 		_day = day
 		_tries = 0
+		_misses = 0
 		_start_over()
+	if _misses >= MISSES:
+		return false
 	var told := {}
 	if _probe < PROBES.size():
 		var under := _under(body, PROBES[(_tries + _probe) % PROBES.size()])
@@ -100,6 +108,11 @@ func seek(dead: Creature, rule: Object, id: int, day: int) -> bool:
 		_patience = AGAIN
 		return false
 	return lead(dead, place)
+
+
+## Il a essayé et n'atteint rien d'ici : l'invite se tait.
+func is_out_of_reach() -> bool:
+	return _misses >= MISSES
 
 
 ## La tête descend à cette place (ses clés sont celles de `HerdSim`). Pour une bête, dont la règle choisit la place.
@@ -209,8 +222,9 @@ func drop() -> void:
 		_dead.carcass().let_go(_number)
 	_pulling = false
 	_asked_no = 0
+	_misses = 0
 	_start_over()
-	if _morsel != null and _morsel.visible and there:
+	if _morsel != null and _morsel.visible and there and not _swallowed:
 		_morsel.fall(_dead, _dead.motor.floor_height)
 		_morsel = null
 	_forget()
@@ -294,6 +308,8 @@ func _take(dead: Creature, row: Dictionary) -> void:
 	_since = 0.0
 	_pulling = true
 	_place = _only(row)
+	_misses = 0
+	_swallowed = false
 	var wide_mm: float = row.get("wide_mm", _slit() * PRINT.x * 1000.0)
 	var long_mm: float = row.get("long_mm", _slit() * PRINT.y * 1000.0)
 	_print = Vector2(wide_mm, long_mm) * 0.001
@@ -366,9 +382,13 @@ func _jaws() -> Transform3D:
 func _on_fed(step: StringName, _at: Vector3) -> void:
 	if step == &"miss":
 		_tries += 1
+		_misses += 1
+	elif step == &"touch":
+		_misses = 0
 	if _morsel == null or not _morsel.visible:
 		return
 	if step == &"chew":
 		_morsel.chew(CHEWED)
 	elif step == &"swallow":
+		_swallowed = true
 		_morsel.chew(1.0)

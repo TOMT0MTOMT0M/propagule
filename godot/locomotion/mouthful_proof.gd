@@ -10,6 +10,7 @@ extends "carcass_bites_bench.gd"
 
 const Creature := preload("creature.gd")
 const Mouthful := preload("mouthful.gd")
+const Feeding := preload("feeding.gd")
 
 const EATER := 7
 const TUG := 0.9
@@ -20,8 +21,12 @@ const GLUED := 0.03
 const LEANS := 0.1405
 const SLIDES := 0.02
 const FLICK := 4.0
-## Un organe de la couronne ne se rapproche pas du tronc de plus que tant (hanches).
+## Un organe de la couronne ne se rapproche pas du tronc de plus que tant (hanches), par rapport à la place où la tête
+## le porterait d'un bloc ; et cette tête ne se tourne pas plus que tant (radians), à peine plus qu'au repos (0,55).
 const FOLDED := 0.12
+const TURNED := 0.75
+## Ratés avant la première prise, au plus.
+const MISSED := 1
 ## Une prise commence en moins de tant de secondes.
 const SOON := 25.0
 ## La bouchée suivante est à côté : d'au moins tant de largeurs d'empreinte.
@@ -204,6 +209,8 @@ func _mouthful(name: String, meal: Mouthful, rule: Rule, eater: Creature, dead: 
 	var hip := eater.plan.hip_height
 	_steps.clear()
 	_clock = 0.0
+	# La touche avait été relâchée depuis l'essai d'avant.
+	meal.drop()
 	rule.refuses = cut == "refused"
 	var began := -1.0
 	var ended := -1.0
@@ -212,10 +219,12 @@ func _mouthful(name: String, meal: Mouthful, rule: Rule, eater: Creature, dead: 
 	var worst := 0.0
 	var lean := 0.0
 	var feet := _feet(eater)
+	var planted := _planted(eater)
+	var steps := 0
 	var slid := PackedFloat32Array()
 	slid.resize(feet.size())
-	var crown := _crown(eater)
 	var folded := 0.0
+	var turned := 0.0
 	var flick := 0.0
 	var was := eater.rig.mouth_at
 	var shown := {}
@@ -230,7 +239,8 @@ func _mouthful(name: String, meal: Mouthful, rule: Rule, eater: Creature, dead: 
 			dropped = _clock
 			meal.drop()
 			rule.let_go()
-		elif cut == "full" and dropped < 0.0 and _seen(&"chew"):
+		elif cut == "full" and dropped < 0.0 and ended >= 0.0 and eater._feeding.state == Feeding.State.CHEW:
+			# Pendant qu'il mâche : le signal `chew` vient à la fin, parfois avec la gorgée.
 			dropped = _clock
 			meal.drop()
 			meal.drop()
@@ -243,6 +253,7 @@ func _mouthful(name: String, meal: Mouthful, rule: Rule, eater: Creature, dead: 
 			if began < 0.0:
 				began = _clock
 				feet = _feet(eater)
+				planted = _planted(eater)
 			meal.pull(dead, row)
 		for row: Dictionary in rule.ends():
 			var gave: bool = row["gave"]
@@ -260,13 +271,19 @@ func _mouthful(name: String, meal: Mouthful, rule: Rule, eater: Creature, dead: 
 		was = mouth
 		lean = maxf(lean, eater._feed_lent.length() / hip)
 		if began >= 0.0:
+			# Un pied qui se lève et se repose fait un pas ; seul un pied resté posé glisse.
 			var now := _feet(eater)
+			var down := _planted(eater)
 			for k in now.size():
-				if now[k].y < feet[k].y + 0.01 * hip:
+				if down[k] == 1 and planted[k] == 1:
 					slid[k] += Vector2(now[k].x - feet[k].x, now[k].z - feet[k].z).length()
+				elif planted[k] == 1:
+					steps += 1
 			feet = now
-		for k in crown.size():
-			folded = maxf(folded, crown[k] - _crown(eater)[k])
+			planted = down
+		if eater.is_crowned():
+			folded = maxf(folded, _folds(eater))
+			turned = maxf(turned, _head_turn(eater))
 		if _options.has("shots") and cut in _options.get("cuts", "").split("+"):
 			await _look(name, eater, dead, shown, began, ended, dropped)
 		if not eater.is_feeding() and (ended >= 0.0 or dropped >= 0.0) and _clock > maxf(ended, dropped) + 1.5:
@@ -276,8 +293,8 @@ func _mouthful(name: String, meal: Mouthful, rule: Rule, eater: Creature, dead: 
 	var told := PackedStringArray()
 	for step: Array in _steps:
 		told.append("%s %.2f" % step)
-	print("MOUTHFUL: %s | %s | off the skin %.0f mm, lean %.3f hip, feet slide %.0f mm, crown folds %.3f, flick %.1f m/s, lasts %.2f s" % [
-		name, ", ".join(told), worst * 1000, lean, _most(slid) * 1000, folded / hip, flick, _clock
+	print("MOUTHFUL: %s | %s | off the skin %.0f mm, lean %.3f hip, feet slide %.0f mm, %d steps, crown folds %.3f, head turns %.2f, flick %.1f m/s, lasts %.2f s" % [
+		name, ", ".join(told), worst * 1000, lean, _most(slid) * 1000, steps, folded / hip, turned, flick, _clock
 	])
 	_check("%s: never bites" % name, began >= 0.0)
 	_check("%s: the grip starts before the teeth touch" % name, not early)
@@ -285,6 +302,9 @@ func _mouthful(name: String, meal: Mouthful, rule: Rule, eater: Creature, dead: 
 	_check("%s: leans %.3f hips" % [name, lean], lean <= LEANS)
 	_check("%s: a planted foot slides %.3f m" % [name, _most(slid)], _most(slid) < SLIDES)
 	_check("%s: the crown folds into the body" % name, folded < FOLDED * hip or not eater.is_crowned())
+	_check("%s: the head turns %.2f rad" % [name, turned], turned <= TURNED)
+	var missed := _steps.filter(func(step: Array) -> bool: return step[0] == &"miss").size()
+	_check("%s: misses %d times" % [name, missed], missed <= MISSED)
 	_check("%s: still eating" % name, not eater.is_feeding())
 	_check("%s: the body still pulled" % name, not dead.carcass().is_tugged())
 	_check("%s: a morsel stays in the jaws" % name, meal._morsel == null)
@@ -313,16 +333,33 @@ func _feet(eater: Creature) -> PackedVector3Array:
 	return out
 
 
-## Du bout de chaque organe de la couronne au tronc.
-func _crown(eater: Creature) -> PackedFloat32Array:
-	var out := PackedFloat32Array()
+func _planted(eater: Creature) -> PackedByteArray:
+	var out := PackedByteArray()
+	for foot: RefCounted in eater.rig.feet:
+		out.append(1 if foot.planted else 0)
+	return out
+
+
+## De combien un organe de la couronne est plus près du tronc que si la tête le portait d'un bloc, au pire (m).
+func _folds(eater: Creature) -> float:
+	var most := 0.0
+	var skull := eater.plan.head
+	var carry: Transform3D = eater.rig.shown[skull] * eater.plan.bones[skull].rest.affine_inverse()
 	var heart := eater.rig.shown[eater.plan.trunk[eater.plan.trunk.size() / 2]].origin
 	for i: int in eater.plan.carried:
-		var bone: RefCounted = eater.plan.bones[i]
-		if bone.petal:
+		var bone := eater.plan.bones[i]
+		if bone.petal and bone.parent == skull:
 			var tip: Vector3 = eater.rig.shown[i] * (bone.rest.affine_inverse() * bone.tail)
-			out.append(tip.distance_to(heart))
-	return out
+			most = maxf(most, (carry * bone.tail).distance_to(heart) - tip.distance_to(heart))
+	return most
+
+
+## De combien la tête est tournée depuis l'avant du corps (radians).
+func _head_turn(eater: Creature) -> float:
+	var skull := eater.plan.head
+	var turn: Basis = eater.rig.shown[skull].basis * eater.plan.bones[skull].rest.basis.inverse()
+	var way := eater.motor.forward()
+	return (turn * Vector3(0.0, 0.0, 1.0)).angle_to(Vector3(way.x, 0.0, way.y))
 
 
 # --- Images ---
