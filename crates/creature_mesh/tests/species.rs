@@ -7,6 +7,7 @@ use creature_mesh::fauna::{
     breed_lives_in, species_body, Hide, Presence, Quirk, Silhouette, SpeciesTraits, Stature,
 };
 use creature_mesh::heads::{Face, Head};
+use creature_mesh::looks::Lands;
 use creature_mesh::rig::BodyPlan;
 use creature_mesh::robe::Robe;
 use creature_mesh::samples::{rebuilt, Build};
@@ -598,6 +599,9 @@ fn species_are_frozen() {
     let mut met = std::collections::BTreeSet::new();
     // Les masses d'un joueur léger, puis d'un lourd : le rhinocéros ne naît que chez le second.
     let (light, heavy) = (player(), heavy());
+    let cold = Lands::of(Habitat::Tundra).with(Habitat::Grassland);
+    let dry = Lands::of(Habitat::Savanna).with(Habitat::TemperateForest);
+    let several = [cold, dry, dry.with(Habitat::Desert)];
     for (level, own) in (-1..=1).flat_map(|level| [(level, &light), (level, &heavy)]) {
         for seed in 0..120 {
             let Some(s) = at_home(seed, (seed % 13) as u8, level, own) else {
@@ -610,6 +614,13 @@ fn species_are_frozen() {
             seen.bytes().for_each(&mut eat);
             // Motif, dos, gorge et œil : la fiche ne les dit pas.
             format!("{:?}", Robe::of(&s)).bytes().for_each(&mut eat);
+            // Le jeu la rhabille à la gamme de tous ses milieux.
+            for lands in several {
+                let mut worn = s.clone();
+                worn.wear(worn.look(), lands);
+                let seen = format!("{:?} {:?} {:?}", worn.hide, worn.belly, Robe::of(&worn));
+                seen.bytes().for_each(&mut eat);
+            }
         }
     }
     let mut open = BREEDS.to_vec();
@@ -620,7 +631,7 @@ fn species_are_frozen() {
     }
     assert_eq!(
         (SPECIES_VERSION, print),
-        (5, 0xc0a8_f62c_5282_bb19),
+        (5, 0x8d72_da63_80c0_371d),
         "{print:#018x}"
     );
 }
