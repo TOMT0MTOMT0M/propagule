@@ -48,6 +48,8 @@ const ALONE: Array[StringName] = [
 
 ## Les contrôles demandés qui n'ont pas encore tourné : au verdict, il n'en reste aucun.
 var _waiting: Array[StringName] = []
+## Combien étaient demandés : le verdict dit toujours combien ont tourné sur combien.
+var _asked := 0
 
 
 ## Un sol plat, à la hauteur de la carte sous le corps ; `deep` : l'eau qui le couvre (m).
@@ -245,6 +247,7 @@ func _run() -> void:
 	for step: StringName in TOGETHER + ALONE:
 		if only.is_empty() or String(step) in only:
 			_waiting.append(step)
+	_asked = _waiting.size()
 	var world: Bare = null
 	for step: StringName in _waiting.duplicate():
 		if world == null or step in ALONE:
@@ -285,7 +288,11 @@ func _verdict() -> void:
 	_said = true
 	for step in _waiting:
 		_check("%s was tried" % step, false)
-	print("PAUSE BARE: %s" % ("PASS" if _bad.is_empty() else "FAIL " + ", ".join(_bad)))
+	var all := TOGETHER.size() + ALONE.size()
+	var played := "%d played of %d asked, %d in all" % [_asked - _waiting.size(), _asked, all]
+	print("PAUSE BARE: %s (%s)" % ["PASS" if _bad.is_empty() else "FAIL", played])
+	if not _bad.is_empty():
+		print("PAUSE BARE: failed: " + ", ".join(_bad))
 
 
 ## Tout ce que la règle, le corps et le monde tiennent.

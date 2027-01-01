@@ -600,8 +600,10 @@ func _told_within(within: Control, count: int, what: String) -> Array[Button]:
 		for label: Label in _detail(button).get_parent().get_children():
 			var held := label.get_global_rect()
 			var room := "%.0f px left" % (glass.end.x - held.end.x)
-			_check("%s: « %s » is within its glass, %s" % [what, label.text, room],
-				glass.encloses(held) and glass.end.x - held.end.x >= 20.0)
+			_check(
+				"%s: « %s » is within its glass, %s" % [what, label.text, room],
+				glass.encloses(held) and glass.end.x - held.end.x >= 20.0
+			)
 			var tall := label.get_line_count() * label.get_line_height()
 			_check("%s: « %s » is whole" % [what, label.text], label.size.y >= tall - 8.0)
 	_check("%s: %d buttons with a detail" % [what, count], found.size() == count)
