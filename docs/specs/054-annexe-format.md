@@ -27,7 +27,7 @@ La règle garde en plus, pour elle, les grammes comptés par bouchée, et pour c
 Une gueule de 320 g ne montre pas 2 500 g partis. Un prédateur n'emporte pas le volume de sa gueule : **il arrache une lanière**. Une seule fonction fait grandir une bouchée, neuve, remordue ou fondue. Elle reçoit les grammes de la prise et les change en volume. **Un gramme vaut `chair de la table / grammes au départ`**, un seul rapport par carcasse, fixé à la mort : les grammes sont la masse entière de la bête, os et viscères compris, la table ne compte que la chair. Le volume d'un creux se calcule par une seule formule, la même dans la règle et dans le shader, avec un facteur par forme de bouche. L'ordre, pour une bouchée **neuve** :
 
 1. **L'empreinte de la bouche**, au creux que donne l'ouverture. Si elle dépasse à elle seule les grammes, elle est moins profonde.
-2. **En longueur** : la lanière s'allonge vers le mangeur, à la largeur de la mâchoire, jusqu'à 2 fois la longueur de la bouche au total, empreinte comprise [P, planche des bouches du 1/01 : au-delà elle se coupe en deux et se lit comme une écorchure]. Elle peut passer sur l'os voisin. Elle se raccourcit, par quarts, tant que son bout est trop loin de tout point de la table (même mesure que `at_mm`), ou sur un point posé au sol.
+2. **En longueur** : la lanière s'allonge vers le mangeur, à la largeur de la mâchoire, jusqu'à 2 fois la longueur de la bouche au total, empreinte comprise [P, planche des bouches du 1/01 : au-delà elle se coupe en deux et se lit comme une écorchure] ; 1,5 fois pour l'entaille d'un bec, et pas de lanière pour le trou (`tear_mm` reste à 0) [P, même planche : un nombre par forme de bouche, réglable]. Elle peut passer sur l'os voisin. Elle se raccourcit, par quarts, tant que son bout est trop loin de tout point de la table (même mesure que `at_mm`), ou sur un point posé au sol.
 3. **En profondeur** : jusqu'au bout de la chair de la table (l'os ; au flanc, les côtes).
 4. **En largeur** : jusqu'à une fois la mâchoire, et un quart du tour de l'os [P, même planche]. À une fois, cette étape ne fait rien, sauf pour une bouche plus large qui fond ou remord dans le creux d'une plus étroite. Elle reste écrite, avec sa constante : la planche de la carcasse vidée peut la rouvrir.
 
@@ -56,7 +56,7 @@ Une gueule de 320 g ne montre pas 2 500 g partis. Un prédateur n'emporte pas le
 
 `core_sim` ne dépend pas de `creature_mesh`. Une table en entiers, calculée une fois par espèce sur le corps au repos par `dir-creatures` (E), entre par `Hunt`, donnée par le pont quand l'espèce prend corps.
 
-**Du mangeur**, bêtes et joueur : `jaw_mm`, `mouth_mm` (de la lèvre à la commissure), `gape_mm` (ouverture, celle de la mâchoire et non le réglage d'image `GAPE_DRESSED`), `mouth` (forme). `HeadType::gape_pm` n'est pas une longueur : ne jamais le lire comme `mouth_mm`. Elle change quand la tête du joueur change.
+**Du mangeur**, bêtes et joueur : `jaw_mm` (écart des deux flancs sur la ligne des lèvres, au tiers avant de la bouche, celui qui mord : S15 180 mm, S47 165, S49 78, S03 66, S21 42 sur la planche), `mouth_mm` (de la lèvre à la commissure), `gape_mm` (ouverture, celle de la mâchoire et non le réglage d'image `GAPE_DRESSED`), `mouth` (forme). `HeadType::gape_pm` n'est pas une longueur : ne jamais le lire comme `mouth_mm`. Elle change quand la tête du joueur change.
 
 **De la carcasse, par os** :
 - numéro du parent, `length_mm`, `bone_mm` (rayon de l'os), les deux bornes de `along_pm` ;
