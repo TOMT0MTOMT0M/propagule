@@ -12,10 +12,14 @@ Session `dir-creatures`. Périmètre : `godot/locomotion/**`, `godot/creature/**
 | Trois fiches de référence corrigées | **commité** (`8a02f52`) |
 | Planche « avant » (`bd62b4e`, 1080p, « élevé ») | **faite**, 27 bêtes (`avant/images/*.jpg`) ; à reprendre avec l'« après », même cadre, plus une série face à un joueur de 15 kg (`avant/REFAIRE.md`) ; `juge` : **3 admises sur 27**, sauvages 11,0 sur 20, joueur et film 3,9 (`avant/JUGE.md`, grille de l'« après » dans `GRILLE-JUGE.md`) |
 | L1 bâti, masse, refus | **accepté**, `151c654a` sur `allure/l1b`, quatre relectures, essais verts ; avant-bras refait sur de vraies mesures d'os (2,05 → 1,02 fois l'humérus), chasseurs et charognards sur sabots 22,9 → 0,5 % à 15 kg. Pas fusionné : attend L6. **Jamais vu en jeu**, silhouettes seulement |
-| L6 robe et œil | robes acceptées (`allure/l6/planche-cinq-pays.jpg`) ; en reprise : blanc hors du froid, œil fermé, écailles trop grosses, bords de motif ; puis **réunion avec L1** par le même agent, `allure/l6` |
-| L4a forme des têtes | types par famille faits (`cf83fb2`), jugés **trop timides** en jeu par le producteur : écart entre têtes à doubler, trois trompes différentes et rares, yeux, narines et bouche lisibles, S27 et S00 à corriger (`allure/l4a/REPRISE.md`) |
+| L6 robe et œil | **accepté et relu**, `9cce8f21` sur `allure/l6`, réuni dans `allure/l4a` ; motif net sur 63 % des bêtes à poil, sur la couleur affichée. Ensuite : bord des paupières (`allure/l6/PAUPIERE.md`), points G1 à G5 (`allure/l6/REPRISE.md`) |
+| L4a forme des têtes, **état réuni** | `a2884538` sur `allure/l4a` : bâtis, têtes, robes ; 211 essais de formes verts, relecture de `dir-son` close. Reste : pont, règles, mille têtes, planche des huit, mesure de `dir-technique`, contrôles du monde. Entrée visée le 1/01 à 10 h 15 |
+| Vraie tête du joueur (spec 047, règles 1 à 12), l'Éventail d'abord | à l'arrêt (mode doux, décision 323), `allure/crane` ; reprise écrite dans `allure/crane/PLAN.md` |
+| **Vrai bout du museau** (spec 047, règles 13 et 14) : contact, nage, broutage | à ouvrir juste après l'entrée, **avant** la tête du joueur |
+| L4c reliefs de tête, puis mouvement (genou, descente de la tête) | après ; notes dans `allure/L1b-NOTES.md` |
 | L1b silhouettes faibles | **rangé** (décision 314), `4507f206` sur `allure/l1b`, pas fusionné : genoux, pieds d'oiseau, belette, loutre, sauteuse faits ; fouisseur et parts à moitié ; **deux essais rouges sans cause connue** (carcasse, monde 3 qui perd 6 espèces), dernière retouche pas compilée. Reprise : `out/essaim/dir-creatures/allure/l1/L1B-RANGE.md` |
-| **L4b oreilles** (une tête sur vingt en porte : le plus gros levier restant), **L3 corps du joueur et bête du film**, L2, L5, L7 | **pas ouverts** (décision 314) : lots communs plus tard, quand le producteur les nomme ; L5 prend aussi les espèces qui s'étendent vers un milieu étranger au leur |
+| L4b oreilles, crinières, crêtes | plan accepté et brouillon jamais compilé (`allure/oreilles-2/PLAN.md`) ; attend des mesures de `dir-son` et les deux entrées de têtes |
+| Corps du joueur, bête du film, silhouettes faibles, ailes, L2, L5, L7 | pas ouverts ; L5 prend aussi les espèces qui s'étendent vers un milieu étranger au leur |
 
 ## Campagne d'optimisation (depuis le 31/12, décisions 285 à 291)
 

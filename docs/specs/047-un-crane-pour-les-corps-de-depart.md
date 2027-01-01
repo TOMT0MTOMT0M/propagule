@@ -44,6 +44,14 @@ Lu dans le code par `dir-jeu` (`39973f32`), et vu sur une image de l'éditeur po
 11. **Les capacités restent à 10 % près** : masse, course, saut, nage, vol, faim. La hauteur et la portée des yeux changeront, puisqu'ils descendent des tiges : avant et après écrits dans la page, et le plus faible des quatre corps n'y perd pas plus de 20 % de sa vue [P]. « Vue » = portée de nuit ; champ et hauteur d'œil sont notés à côté.
 12. **Aucune migration** : les vies d'avant la sortie ne comptent pas (Tom). Un corps déjà gardé qui a les proportions d'une tête peut changer de visage ; c'est l'exception connue à la règle 21 de la spec 045.
 
+**D. Le vrai bout du museau** (lot à part, pour la faune aussi, avant la tête du joueur)
+
+13. **Une seule mesure, lue sur la chair.** Depuis les têtes construites (spec 045, règle 16), la chair va jusqu'à 1,6 fois l'os de tête, et trois calculs s'arrêtent encore à l'os. Le pont donne le bout du museau, et tous le lisent :
+    - **contact** (`open_bodies.gd`) : l'avant du corps est le museau, pas l'os ;
+    - **nage** (`buoyancy.gd`) : le nez reste hors de l'eau ;
+    - **broutage** (`rig/mouth.rs` et sa copie dans `rig.gd`) : une lèvre au-delà de l'os n'est plus prise pour une bouche ouverte vers l'avant.
+14. **Rien ne bouge pour un corps dont la chair finit avec l'os.** La portée des coups et des bouchées, tranchée par les règles, ne change pas.
+
 ## Hors périmètre
 
 Les yeux payés sans effet dans le monde ouvert, où aucune règle ne lit la vue : à `dir-jeu`. Oreilles, crêtes et reliefs (étape 3). Organes hérités, `more_eyes` (sauf l'œil en plus de l'Éventail, fait pour son pédoncule : il part avec lui, dans ce lot) [P], robe violette, voiles, queue, pattes du chapelet (étape 4) ; seule exception, la taille des antennes et du leurre, qui suit la longueur de la tête, est bornée dès ce lot. Bête du film. Interface (`dir-jeu`, étape 6). Équilibrage.
@@ -56,6 +64,7 @@ Les yeux payés sans effet dans le monde ouvert, où aucune règle ne lit la vue
 
 - Règles 1, 2 et 4 à 10 : essais Rust. Celui de la règle 5 passe tous les choix de La Trame, les seize combinaisons de taille et de corpulence et une portée, et compare le profil ; celui de la règle 6 ouvre et garde un corps qui porte une pièce inconnue.
 - Règle 11 : tableau avant et après des quatre corps.
+- Règles 13 et 14 : le même corps avec une tête courte et une longue (`reach` 1,4 ou plus). Le contact commence au museau ; le nez du nageur est hors de l'eau ; les deux broutent à 5° près [P]. Un corps à chair courte rend les mêmes nombres qu'avant. Images dans le monde ouvert : un long museau contre le joueur, un élan à la nage, deux têtes qui broutent.
 - `headless-check.sh --start=` éditeur, `world-check.sh`, `verif-fils.sh`.
 - Images : les quatre corps avant et après, trois-quarts, face et profil, dans l'éditeur et dans le monde ouvert ; puis le `juge`, sans étiquette : quel animal est-ce ?
 - **Branché** : `heir` est déjà appelé à la sortie de la cellule ; une vie neuve suffit à le voir.
