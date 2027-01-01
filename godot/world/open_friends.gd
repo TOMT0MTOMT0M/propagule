@@ -89,8 +89,11 @@ class VisitorBook:
 	func put_aside(_suffix := ASIDE, _end := "") -> bool:
 		return true
 
-	func forget(_suffix := ASIDE) -> void:
-		pass
+	func forget(_suffix := ASIDE) -> bool:
+		return true
+
+	func bury() -> bool:
+		return true
 
 
 class Friend:

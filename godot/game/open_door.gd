@@ -34,7 +34,7 @@ static func is_world_busy() -> bool:
 	return OpenWorld.plain(OpenWorld.SAVE).is_busy()
 
 
-## La vie sans lignée est là, mais ni elle ni sa copie d'avant ne se lisent.
+## La vie sans lignée est là, mais ni elle ni ses copies d'avant ne se lisent.
 static func is_world_spoiled() -> bool:
 	var file := OpenWorld.plain(OpenWorld.SAVE)
 	file.read()
@@ -48,7 +48,7 @@ static func is_spoiled(slot: String) -> bool:
 	return file.spoiled or not (found.is_empty() or found.has_all(OpenWorld.BIRTH))
 
 
-## Ce que « Continuer » rouvrira est la copie d'avant : la dernière sauvegarde ne se lit plus.
+## Ce que « Continuer » rouvrira est une copie d'avant : la dernière sauvegarde ne se lit plus.
 static func is_older(slot: String) -> bool:
 	for file: SaveFile in [OpenWorld.book(beside(slot)), SaveFile.new(slot)]:
 		if not file.read().is_empty():
@@ -65,10 +65,9 @@ static func is_world_older() -> bool:
 ## fichiers restent à côté. Faux si l'un d'eux n'a pas pu bouger.
 static func set_spoiled_aside(slot: String) -> bool:
 	var world := OpenWorld.book(beside(slot))
-	if not world.put_aside() or not world.put_aside(SaveFile.ASIDE, ".bak"):
+	if not world.put_aside() or not world.put_aside(SaveFile.ASIDE, SaveFile.COPY):
 		return false
-	world.forget()
-	return world.bury()
+	return world.forget() and world.bury()
 
 
 ## Un autre programme tient la partie de cette lignée, ou sa vie : on ne sait pas où elle en est.
@@ -89,6 +88,8 @@ static func life(slot: String) -> Dictionary:
 		return {}
 	var cell := SaveFile.new(slot).read()
 	if not cell.is_empty() and int(cell.get("seed", 0)) != int(found["seed"]):
+		# Celle d'avant `start_over`, si elle n'avait pas pu partir ; sans copie de côté, elle reste.
+		OpenWorld.book(beside(slot)).forget()
 		return {}
 	return found
 
@@ -123,7 +124,9 @@ static func settle(
 	born.merge(about)
 	if state.get("age", "") == "shore" and not game.put_aside(".rive"):
 		return false
-	if not world.put_aside() or not world.write(OpenWorld.OpenSave.parted(born)):
+	if not world.put_aside() or not world.put_aside(SaveFile.ASIDE, SaveFile.COPY):
+		return false
+	if not world.write(OpenWorld.OpenSave.parted(born)):
 		return false
 	var kept := life(slot)
 	return kept.get("born", "") == body and kept.get("seed", "") == born["seed"]
@@ -137,10 +140,13 @@ static func start_over(
 	game := SaveFile.new(slot),
 	world := OpenWorld.book(beside(slot))
 ) -> bool:
-	if not game.put_aside() or not world.put_aside():
+	for file: SaveFile in [game, world]:
+		if not file.put_aside() or not file.put_aside(SaveFile.ASIDE, SaveFile.COPY):
+			return false
+	if not game.write(data):
 		return false
-	if not world.put_aside(SaveFile.ASIDE, ".bak") or not game.write(data):
-		return false
+	# Sinon l'ancienne vie reviendrait le jour où la neuve ne se lit plus. La partie neuve est
+	# écrite : une vie tenue par un autre programme n'y change rien, `life` la retirera.
 	world.forget()
 	# Ce qui ne se lisait plus n'a pas de copie : à côté aussi, sinon la neuve passerait pour abîmée.
 	world.bury()

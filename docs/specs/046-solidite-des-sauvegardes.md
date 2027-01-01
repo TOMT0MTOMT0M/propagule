@@ -12,7 +12,7 @@ Un PC qui fige, un disque plein ou deux jeux ouverts ne coûtent ni une partie n
 
 1. Une partie n'en remplace une autre qu'une fois ses octets écrits sur le disque lui-même, pas seulement dans la mémoire de Windows. C'est le pont qui le fait (`sync_all`) : Godot ne le sait pas.
 2. Une partie garde **deux** copies d'avant (décision 48) : `.bak`, l'écriture précédente, et `.bak2`, plus espacée. `.bak2` se renouvelle quand elle a plus de dix minutes, ou une date dans le futur, avec la `.bak` qui s'en va. À chaque instant de l'écriture, l'une des trois se lit.
-3. On relit dans l'ordre : la partie, `.bak`, `.bak2`. Une copie illisible est mise de côté comme la partie, jamais détruite.
+3. On relit dans l'ordre : la partie, `.bak`, `.bak2`. Une copie illisible est mise de côté comme la partie, jamais détruite. Si aucune des trois ne se lit, rien ne bouge avant le choix du joueur (décision 304) ; elles vont alors de côté toutes les trois.
 4. Recommencer une lignée ne laisse aucune des trois : l'ancienne vie ne revient jamais par une copie. Elles sont gardées sous `.ancienne`, comme aujourd'hui, avant d'être retirées.
 5. Une partie de cette version reste lisible par cette version sans rien convertir. Aucune migration (décision 214).
 
@@ -26,7 +26,7 @@ Un PC qui fige, un disque plein ou deux jeux ouverts ne coûtent ni une partie n
 **Le profil de la Strate** (`strate.cfg`)
 
 10. Il s'écrit par `SaveFile`, avec sa somme, sa relecture et ses copies. Un ancien `strate.cfg` est mis de côté, et le profil repart neuf : pas de migration.
-11. Un fichier tenu par un autre programme n'est pas un fichier abîmé : on ne le met pas de côté et on ne l'écrase pas.
+11. Un fichier tenu par un autre programme n'est pas un fichier abîmé : on ne le met pas de côté et on ne l'écrase pas. Un fichier qui s'ouvre et ne se lit jamais en entier (secteur mort) est abîmé : il va de côté, et la copie d'avant prend le relais.
 12. Il est commun à toutes les lignées, donc à deux jeux ouverts. Avant d'écrire, on relit et on réunit : un déblocage ne se perd jamais, un compteur ne recule jamais. Deux jeux qui comptent en même temps peuvent compter un peu moins que la somme : admis.
 13. Ce que cette version ne connaît pas est gardé.
 

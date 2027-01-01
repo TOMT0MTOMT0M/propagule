@@ -1068,16 +1068,17 @@ func _open_record(path: String) -> void:
 	_crowded = _crowded or _record.has("moved")
 
 
-## Quelle vie sans lignée est-ce ? Le fichier, ou sa copie d'avant, peut en porter une autre.
+## Quelle vie sans lignée est-ce ? Le fichier, ou une copie d'avant, peut en porter une autre.
 func _know(saved: Dictionary) -> void:
 	_id = str(saved.get("id", ""))
 	if _id.is_empty() or int(saved.get("seed", _seed)) != _seed:
 		_id = "%d-%d" % [int(Time.get_unix_time_from_system()), randi()]
 	_crowded = saved.has("moved")
 	if not options.has("debug"):
-		var spare := plain(_save + ".bak").read()
-		var other := not spare.is_empty() and str(spare.get("id", "")) != _id
-		_crowded = _crowded or other or str(saved.get("id", "")) != _id
+		_crowded = _crowded or str(saved.get("id", "")) != _id
+		for end: String in [SaveFile.COPY, SaveFile.OLD_COPY]:
+			var spare := plain(_save + end).read()
+			_crowded = _crowded or (not spare.is_empty() and str(spare.get("id", "")) != _id)
 
 
 func _notification(what: int) -> void:
@@ -1155,10 +1156,12 @@ func _heed_species() -> void:
 			push_warning("OPEN WORLD: species of a newer game, left untouched; none is kept today")
 
 
-## Copie la partie, dont un morceau ne se lit plus, et sa `.bak`, avant d'écrire. Copie ratée :
+## Copie la partie, dont un morceau ne se lit plus, et ses copies, avant d'écrire. Copie ratée :
 ## rien ne s'écrit tant qu'aucune ne réussit (`_keep`).
 func spare_spoiled(what: String, then: String) -> void:
-	var safe := _file.put_aside(OpenLife.SPOILED) and _file.put_aside(OpenLife.SPOILED, ".bak")
+	var safe := (
+		_file.put_aside(OpenLife.SPOILED) and _file.put_aside(OpenLife.SPOILED, SaveFile.COPY)
+	)
 	_crowded = _crowded or not safe
 	var told := "kept in %s%s" % [_save, OpenLife.SPOILED] if safe else "no copy yet"
 	push_warning("OPEN WORLD: unreadable %s, %s, %s" % [what, told, then])
@@ -1178,7 +1181,9 @@ func _marked(life: String, place: Dictionary) -> Dictionary:
 
 
 func _keep(told: Dictionary) -> bool:
-	var clear := not _crowded or (_file.put_aside() and _file.put_aside(SaveFile.ASIDE, ".bak"))
+	var clear := (
+		not _crowded or (_file.put_aside() and _file.put_aside(SaveFile.ASIDE, SaveFile.COPY))
+	)
 	if not clear or not _file.write(OpenSave.parted(told)):
 		push_error("OPEN WORLD: cannot write " + _save)
 		_life._say_words(LOST)
