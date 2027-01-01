@@ -20,6 +20,7 @@ const Fonts := preload("res://ui/fonts.gd")
 const HerdStance := preload("res://world/herd_stance.gd")
 const Mounds := preload("res://shore/shore_mounds.gd")
 const OpenDen := preload("res://world/open_den.gd")
+const OpenEvening := preload("res://world/open_evening.gd")
 const OpenMark := preload("res://world/open_mark.gd")
 const OpenTable := preload("res://world/open_table.gd")
 const ShoreHud := preload("res://shore/shore_hud.gd")
@@ -47,9 +48,8 @@ const PATIENCE := 5000
 const ROOTS := 5
 const FORMS := ["berry", "shoot", "cap"]
 const SHAPES := 3
-## Sous cette part, la soif montre l'eau ; à partir de cette heure, le soir montre le gîte.
+## Sous cette part, la soif montre l'eau.
 const DRY := 0.45
-const LATE := 0.75
 ## Sous cette part, l'eau se cherche chaque seconde : le repère est prêt avant d'être montré.
 const THIRSTY := 0.5
 ## Ce que le repère montre jusqu'à ce que ce soit fait (`_lead`) : à la naissance, ce qui se mange
@@ -68,11 +68,14 @@ const FRESH := 1
 const FAR_SPRING := 4000.0
 ## Au-dessus de cette part, on ne rappelle ni de manger ni de boire.
 const PLENTY := 0.7
-## Part de chaleur à partir de laquelle le corps souffre, comme la pastille « Brûlante ».
-const STEWED := 0.7
-## Le gîte est « tout près » à moins de tant (m).
-const CLOSE_HOME := 40.0
 const REST := 3
+## `now.home` : le gîte est trop loin pour ce soir (`docs/specs/050-la-nuit-loin-du-gite.md`).
+const TOO_FAR := 2
+## À l'arrêt depuis tant de temps, la halte se propose : l'invite ne clignote pas au pas près (s).
+const HALT := 0.4
+## Le manche poussé se dit encore pendant un pas de la règle, et un peu plus (s). La nuit, les
+## images de rattrapage ne le lisent pas : sans ce reste, le pas pourrait toujours tomber sur elles.
+const PUSHED := 0.05
 const FOOD := "À manger"
 const HOME := "Gîte"
 const SPRING := "Eau"
@@ -164,6 +167,8 @@ var options := {}
 var solids := Idle.new()
 ## Touche tenue par le pilote de preuve.
 var held := false
+## Sous un couvert, comme la règle vient de l'entendre.
+var shaded := false
 ## Codes des événements déjà vus, pour la preuve.
 var heard := {}
 ## Appelé à chaque image avec la place et le couvert dits à la règle, pour la preuve.
@@ -174,7 +179,8 @@ var first_words := ""
 var sinking := false
 ## Le panneau de noyade est là, souffle qui revient compris : lui seul demande un geste.
 var peril := false
-## Au moins une bête menace, charge ou chasse ; la même sans la menace. Dit à la règle à chaque image.
+## Au moins une bête menace, charge ou chasse ; la même sans la menace. Dit à la règle à chaque
+## image.
 var threatened := false
 var chased := false
 
@@ -193,12 +199,21 @@ var _table: OpenTable
 var _layer := CanvasLayer.new()
 var _root := Control.new()
 var _hud: Stage.KeyHud
+var _invite := OpenEvening.Invite.new([&"act"] as Array[StringName], Control.SIZE_SHRINK_CENTER)
+## Jusque-là, la halte tout juste proposée ne s'affiche pas.
+var _halt_at := 0.0
+## La dernière fois que le joueur a poussé le manche, même couché.
+var _pushed_at := -INF
 var _notice := Chips.new([&"notice"] as Array[StringName], Control.SIZE_SHRINK_CENTER)
 var _veil := Veil.new()
 var _told_until := 0.0
 var _queue: Array[String] = []
 var _mark: OpenMark
+var _evening: OpenEvening
 var _told := ""
+## Phrase -> l'heure où elle a fini de se lire, écrite par `_show` seule : coupée ne compte pas.
+var _read := {}
+var _cut := false
 ## La phrase qui nomme la touche d'action, et l'action proposée alors.
 var _key_words := ""
 var _key_act := 0
@@ -256,8 +271,8 @@ func open(world: Node3D, home: Vector2i, kept: String) -> void:
 	if not kept.is_empty() and (not sound or bytes.is_empty()):
 		# Une vie illisible gardée plus tôt n'est jamais recouverte.
 		world.spare_spoiled("life", "a new one begins")
-	# Un pont d'avant le 01/01/2027 ne sait pas le dire. Comme pour une place (`_check_place`), l'ancien
-	# fichier est copié avant la première écriture.
+	# Un pont d'avant le 01/01/2027 ne sait pas le dire. Comme pour une place (`_check_place`),
+	# l'ancien fichier est copié avant la première écriture.
 	var den_lost: bool = sim.has_method("den_lost") and sim.call("den_lost")
 	world._crowded = world._crowded or den_lost
 	_sim = sim
@@ -273,13 +288,13 @@ func open(world: Node3D, home: Vector2i, kept: String) -> void:
 	await _sow_around()
 	_raise_den()
 	world._light.runs = true
-	_tell_day()
+	_hud.day = _sim.call("day")
 	_opening = true
 	_newborn = bytes.is_empty() or not sound
 	if _newborn:
 		_lead = FIRST
 		_aim()
-		_turn_to_lead()
+		_evening.turn_to_lead()
 	if options.has("life"):
 		add_child(Proof.new(self, options["life"]))
 	print("OPEN LIFE: open, day %d, den at %s" % [_sim.call("day"), _sim.call("den")])
@@ -300,6 +315,8 @@ func _body_told(build: Variant = null) -> Dictionary:
 		"home": _site["at"],
 		"walk": able.get("walk", player.motor.walk_speed),
 		"cruise": able.get("cruise", player.motor.cruise_speed),
+		# L'allure la plus vive qui n'essouffle pas : le temps de rentrer s'en tire.
+		"trot": able.get("cruise", player.motor.cruise_speed),
 		"safe_fall": able.get("safe_fall", 0.0),
 		"senses": able.get("senses", {}),
 	}
@@ -344,8 +361,48 @@ func hour() -> float:
 	return now.get("hour", 0.0)
 
 
+## Fin d'après-midi passée. C'est la règle qui le dit ; son heure n'est gardée ici que pour un pont
+## d'avant la halte.
+func _late() -> bool:
+	return now.get("late", hour() >= 0.75)
+
+
+## Le gîte est trop loin pour ce soir : plus rien n'y envoie.
+func _far() -> bool:
+	return now.get("home", 0) == TOO_FAR
+
+
+## Vie relue ou corps changé : jusqu'à son premier pas, la règle n'a pas jugé si l'on peut rentrer.
+func _is_judged() -> bool:
+	return now.get("home", -1) != 0 or not _late() or now["sheltered"]
+
+
+## Elle dort, au gîte comme à la halte.
 func is_resting() -> bool:
 	return now.get("resting", false)
+
+
+## Couchée à la halte, même tenue éveillée par le froid.
+func _camping() -> bool:
+	return now.get("camping", false)
+
+
+## Le mot de l'invite pour dormir dehors ; vide au gîte. Tenue éveillée par le froid, elle ne dort
+## pas, mais la touche la tient couchée.
+func _halt_words() -> String:
+	if _camping():
+		return OpenEvening.ASLEEP if is_resting() else OpenEvening.GET_UP
+	return OpenEvening.LIE_DOWN if now.get("camping_offered", false) else ""
+
+
+## Elle dort au gîte : la caméra y a son cadrage.
+func is_denned() -> bool:
+	return is_resting() and not _camping()
+
+
+## Couchée, où que ce soit.
+func is_lying() -> bool:
+	return is_resting() or _camping()
 
 
 ## La vie en base64, pour la sauvegarde du monde.
@@ -361,7 +418,10 @@ func acting() -> bool:
 func drive(delta: float) -> void:
 	if _sim == null or now.is_empty():
 		return
-	if now["over"] or (now["resting"] and acting()):
+	# Avant que le corps couché l'ignore : la règle, elle, doit le voir.
+	if player.wish != Vector2.ZERO:
+		_pushed_at = _time
+	if now["over"] or (is_lying() and acting()):
 		player.wish = Vector2.ZERO
 		player.wish_speed = 0.0
 		_table.stop()
@@ -383,6 +443,8 @@ func follow(delta: float) -> void:
 	if now.is_empty():
 		return
 	_mark.heed()
+	if not now.get("camping_offered", false):
+		_halt_at = _time + HALT
 	for event: Dictionary in _sim.call("events"):
 		_hear(event)
 	_since_look += delta
@@ -395,7 +457,8 @@ func follow(delta: float) -> void:
 	_sow_one()
 	_den.follow(player.motor.position, _world._light.night)
 	if _opening:
-		_say_opening()
+		_evening.say_opening()
+	_evening.watch_night()
 	_show()
 	var herds: Node3D = _world._herds
 	herds.night = _world._light.night
@@ -432,6 +495,7 @@ func _senses() -> Dictionary:
 		shade = _world._trunks.shelters(able.position, SHADE)
 	elif _world.land.woods != null:
 		shade = not _world.land.woods.obstacles(able.position, SHADE).is_empty()
+	shaded = shade
 	if witness.is_valid():
 		witness.call(able.position, shade)
 	_read_beasts()
@@ -449,6 +513,7 @@ func _senses() -> Dictionary:
 		"spring": _knows_spring(),
 		"winded": able.winded,
 		"acting": acting(),
+		"moving": _time - _pushed_at < PUSHED,
 		"raining": air != null and air.rain > 0.25,
 		"cover": shade,
 		# L'eau amortit ; la terre, non.
@@ -459,8 +524,8 @@ func _senses() -> Dictionary:
 	}
 
 
-## Ce que les bêtes montrées veulent au joueur, d'après leur dernière fiche (`Beast.told`). Coupées ou
-## figées par le menu de debug, elles ne veulent rien.
+## Ce que les bêtes montrées veulent au joueur, d'après leur dernière fiche (`Beast.told`). Coupées
+## ou figées par le menu de debug, elles ne veulent rien.
 func _read_beasts() -> void:
 	threatened = false
 	chased = false
@@ -491,9 +556,9 @@ func _hear(event: Dictionary) -> void:
 			_hud.hurt()
 			player.cry("pain")
 		6:
-			_say_words(_homeward("Le soir tombe.", "Rentre à ton gîte."))
+			_evening.turn("Le soir tombe.", "Rentre à ton gîte.")
 		7:
-			_say_words(_homeward("La nuit est là.", "Rentre dormir à ton gîte."))
+			_evening.turn("La nuit est là.", "Rentre dormir à ton gîte.")
 		8:
 			if hour() >= 1.0:
 				_say_words("À l'abri. Tiens %s pour dormir jusqu'à l'aube." % _key())
@@ -501,8 +566,8 @@ func _hear(event: Dictionary) -> void:
 			_die(event["detail"], event["by"])
 		10:
 			_refresh_plants()
-			_tell_day()
-			_say_words("Jour %d. Les plantes ont repoussé." % event["detail"])
+			_hud.day = _sim.call("day")
+			_say_words("Jour %d. %s" % [event["detail"], _evening.dawn_words()])
 			_world._write()  # En dernier : si elle échoue, c'est cela qu'il faut lire.
 		11:
 			_say_words(_cause(event["detail"], event["by"]) + SPARED)
@@ -520,95 +585,15 @@ func _hear(event: Dictionary) -> void:
 			_show_plant(event["detail"])
 		20:
 			_say_words("L'eau est salée : elle donne soif.")
-
-
-## Un appel à rentrer se tait tant que le repère mène ailleurs : à l'eau ou à une plante, d'urgence.
-func _homeward(news: String, call_home: String) -> String:
-	if now["sheltered"]:
-		return "%s Tiens %s pour dormir." % [news, _key()]
-	return "%s %s" % [news, call_home] if _lead.is_empty() else news
+		26:
+			_evening.rouse(event["detail"])
 
 
 func _key() -> String:
 	return "%s ou %s" % [Bindings.key_name("creature_act"), Bindings.pad_name("creature_act")]
 
 
-func _tell_day() -> void:
-	_hud.day = _sim.call("day")
-
-
 # --- Les premiers pas et la reprise ---
-
-
-## Une vie neuve regarde vers son premier repère : il est à l'écran dès la première image.
-func _turn_to_lead() -> void:
-	var sight := _sight()
-	if sight.is_empty() or options.has("at"):
-		return
-	var here := player.motor.position
-	var way := _den.to_local_place(sight[0]) - here
-	var heading := atan2(way.x, way.y)
-	player.move_to(here, heading)
-	_world._camera.face(heading)
-
-
-## Une seule phrase à l'ouverture : la naissance, ou ce qui presse à la reprise.
-func _say_opening() -> void:
-	_opening = false
-	if now["over"]:
-		return
-	var words := ""
-	if _newborn:
-		words = _birth_words()
-	else:
-		var pressing := _pressing()
-		words = pressing[0] if _back.is_empty() else _back
-		_lead = pressing[1]
-		_sought = NOTHING
-		_aim()
-	# Ce que la règle vient d'annoncer passe devant.
-	if _queue.is_empty():
-		first_words = words
-		_say_words(words)
-
-
-func _birth_words() -> String:
-	var both := _nearest_plant() != NOTHING and is_finite(_water_gap)
-	var goods := "manger et boire" if both else "chercher à manger et à boire"
-	var home := _den.to_local_place(_sim.call("den"))
-	if player.motor.position.distance_to(home) > CLOSE_HOME:
-		return "Va %s, puis rejoins ton gîte avant la nuit." % goods
-	return "Ton gîte est tout près. Va %s, puis reviens-y avant la nuit." % goods
-
-
-## Ce qui presse le plus, du plus grave au plus calme : la phrase, et le repère qui va avec. Le
-## gîte n'en demande pas : le sien paraît dès la fin de l'après-midi.
-func _pressing() -> Array:
-	var late := hour()
-	var inside: bool = now["sheltered"]
-	var need := _need()
-	var least := minf(now["hunger"], now["thirst"])
-	var cold: bool = now["heat"] <= ShoreHud.LOW
-	var cases := [
-		[inside and late >= 1.0, "À l'abri. Tiens %s pour dormir jusqu'à l'aube." % _key(), &""],
-		[least <= ShoreHud.URGENT, _need_words(need), need],
-		[cold and late >= 1.0, "Tu as froid. Rentre te réchauffer à ton gîte.", &""],
-		[late >= 2.0, "La nuit est là. Rentre dormir à ton gîte.", &""],
-		[late >= 1.0, "Le soir tombe. Rentre à ton gîte.", &""],
-		[late >= LATE and not inside, "Le soir approche. Rentre à ton gîte.", &""],
-		[now["wounded"], "Tu es blessée. Évite les bêtes le temps de guérir.", &""],
-		[now["stew"] >= STEWED, "Tu as trop chaud. Cherche l'ombre ou l'eau.", &""],
-		[now["sick"], "Tu es malade. Les pousses et le repos soignent.", &""],
-		[least < DRY, _need_words(need), need],
-		[cold, "Tu as froid. Le jour va te réchauffer.", &""],
-		[least < PLENTY and need == EAT, "Rien ne presse. Pense à manger avant la nuit.", &""],
-		[least < PLENTY, "Rien ne presse. Pense à boire avant la nuit.", &""],
-		[inside, "Rien ne presse. Ton gîte t'abritera cette nuit.", &""],
-	]
-	for case: Array in cases:
-		if case[0]:
-			return [case[1], case[2]]
-	return ["Rien ne presse. Sois à ton gîte avant la nuit.", &""]
 
 
 ## La phrase ne promet que ce qui est là : l'action à portée, un but connu, ou chercher.
@@ -647,7 +632,9 @@ func _need() -> StringName:
 ## Il s'efface aussi quand autre chose presse plus : le soir, ou la soif devant une plante.
 func _outrun() -> bool:
 	var least := minf(now["hunger"], now["thirst"])
-	var evening: bool = hour() >= LATE and not now["sheltered"] and least > ShoreHud.URGENT
+	# Trop loin du gîte, il reste le temps de manger et de boire jusqu'au crépuscule.
+	var turns := hour() >= 1.0 if _far() or not _is_judged() else _late()
+	var evening: bool = turns and not now["sheltered"] and least > ShoreHud.URGENT
 	var dry: bool = now["thirst"] < minf(ShoreHud.LOW, now["hunger"])
 	return evening or (dry and _sought != WATER)
 
@@ -687,10 +674,15 @@ func _nearest_plant() -> int:
 	return best
 
 
-## L'action que l'invite propose, 0 sinon. Dormir attend le crépuscule.
+## L'action que l'invite propose, 0 sinon. Dormir attend le crépuscule. Couchée dehors, c'est
+## toujours la même, le temps que le froid la tient éveillée compris.
 func offered() -> int:
 	var target: int = now.get("target", 0)
 	if peril or now.get("over", false) or (target == REST and hour() < 1.0):
+		return 0
+	if _camping():
+		return REST
+	if target == REST and now.get("camping_offered", false) and _time < _halt_at:
 		return 0
 	return target
 
@@ -966,11 +958,17 @@ func _show_layer() -> void:
 	add_child(_layer)
 	_layer.add_child(_root)
 	_hud = Stage.KeyHud.new()
+	_hud.add_child(_invite)
+	_hud.move_child(_invite, _hud._prompt.get_index())
+	_hud._prompt.free()
+	_hud._prompt = _invite
 	for part: Control in [_veil, _hud, _notice]:
 		_root.add_child(part)
 	_notice.steady()
 	_mark = OpenMark.new(self)
 	add_child(_mark)
+	_evening = OpenEvening.new(self)
+	add_child(_evening)
 	get_viewport().size_changed.connect(_fit)
 	_fit()
 	if _world._herds.has_signal("struck"):
@@ -986,14 +984,19 @@ func _fit() -> void:
 
 func _show() -> void:
 	_hud.visible = not now["over"]
+	_invite.halt = _halt_words()
 	var told := now.merged({"target": offered()}, true)
 	_hud.show_state(told, player.motor.breath, player.motor.lungs)
 	player.shiver = clampf((0.65 - now["heat"]) / 0.5, 0.0, 1.0)
 	player.parched = clampf((0.6 - now["thirst"]) / 0.5, 0.0, 1.0)
 	player.glow(clampf(now["hunger"] / 0.6, 0.2, 1.0))
-	if not _key_words.is_empty() and offered() != _key_act:
+	if not _key_words.is_empty() and _evening.is_done_with(_key_act):
 		unsay(_key_words)
 	if _time > _told_until and not peril:
+		# Une heure remise à zéro d'ailleurs la coupe aussi.
+		if not (_told.is_empty() or _cut) and _told_until > 0.0 and _layer.visible:
+			_read[_told] = _time
+		_cut = false
 		_told = _queue.pop_front() if not _queue.is_empty() else ""
 		_notice.say(&"notice", _told)
 		if not _told.is_empty():
@@ -1001,15 +1004,18 @@ func _show() -> void:
 	_notice.position = Vector2((_root.size.x - _notice.size.x) * 0.5, 34.0)
 
 
-## Où mène le repère, et son mot : celui du moment, sinon le gîte dès que le soir vient, sinon
-## l'eau quand la soif monte. Rien sur place : l'action s'affiche alors.
+## Où mène le repère, et son mot : celui du moment, sinon le gîte dès que le soir vient, s'il n'est
+## pas trop loin, sinon l'eau quand la soif monte. Rien sur place : l'action s'affiche alors. Rien
+## non plus pour qui dort dehors.
 func _sight() -> Array:
+	if _camping():
+		return []
 	var water := [] if _drink_offered() or not is_finite(_water_gap) else [_water, SPRING]
 	if not _lead.is_empty() and _sought == WATER:
 		return water
 	if not _lead.is_empty() and _places.has(_sought):
 		return [] if now.get("target", 0) == 1 else [_places[_sought], FOOD]
-	if hour() >= LATE and not now["sheltered"]:
+	if _late() and _is_judged() and not now["sheltered"] and not _far():
 		return [_site["at"], HOME]
 	return water if now["thirst"] < DRY else []
 
@@ -1017,11 +1023,13 @@ func _sight() -> Array:
 ## La dernière nouvelle passe devant : une phrase en retard dirait la nuit en plein jour.
 func _say_words(words: String) -> void:
 	_queue = [words]
+	_cut = _cut or _time + LEAST < _told_until
 	_told_until = minf(_told_until, _time + LEAST)
-	# Une phrase qui nomme la touche ne vaut que tant que l'invite propose la même action.
+	# Une phrase qui nomme la touche ne vaut que tant que l'invite propose la même action ; celle du
+	# coucher dehors, d'après lui seul, quoi qu'on ait fait quand elle est née.
 	if words.contains(_key()):
 		_key_words = words
-		_key_act = offered()
+		_key_act = REST if words.contains(OpenEvening.LIE) else offered()
 
 
 ## Une phrase qui ne presse pas : elle ne se dit que si aucune autre ne s'affiche ni n'attend. Faux

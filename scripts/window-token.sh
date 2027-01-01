@@ -221,7 +221,7 @@ _window_full() {
   done 2>/dev/null < /proc/meminfo
   return 1
 }
-# Pleine de plus : les passages Rust doivent tenir dans quatre (RUST_MAX de rust-token.sh) moins les pleines, elle comprise (les deux gels du 26/12
+# Pleine de plus : les passages Rust doivent tenir dans quatre (RUST_BASE de rust-token.sh) moins les pleines, elle comprise (les deux gels du 26/12
 # mêlaient grandes fenêtres et compilations). Un cargo lancé sans jeton n'est pas vu ici.
 # En mode doux (MACHINE-DOUCE), une fenêtre et un cargo s'excluent, petites fenêtres comprises : la mémoire promise ne tient
 # pas les deux (01/01/2027). La place Rust du script appelant ne compte pas.

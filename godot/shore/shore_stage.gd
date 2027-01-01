@@ -508,7 +508,7 @@ func _brood() -> void:
 	# Au-delà, `_place_young` attend lui-même la peau.
 	var late := Time.get_ticks_msec() + LITTER_LATEST
 	for small in _young:
-		# Posé pendant la nuit, il a déjà pris sa peau et `is_grown` est redevenu faux.
+		# Posé pendant la nuit, il a déjà sa peau ; sinon, elle pousse peut-être encore.
 		while not (small.is_inside_tree() or small.is_grown()) and Time.get_ticks_msec() < late:
 			await get_tree().process_frame
 	land.clear_brush(den.place + den.mouth * 4.2, 3.4)
