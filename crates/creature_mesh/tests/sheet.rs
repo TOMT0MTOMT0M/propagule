@@ -213,7 +213,7 @@ fn a_frozen_player_still_finds_its_beasts() {
     // Une valeur folle est ramenée, et le reste ensuite.
     let wild = read_reference(&[0xFF; REFERENCE_BYTES]).unwrap();
     assert_eq!(read_reference(&write_reference(&wild)), Some(wild));
-    assert!(wild.stature_mm() > 0 && wild.met_menace() > 0);
+    assert!(wild.met_menace() > 0);
 }
 
 /// Rien de ce qui se lit ne fait tomber ce qui s'en sert.
@@ -224,7 +224,6 @@ fn use_up(bytes: &[u8]) -> bool {
     let held: usize = sheet.unknown.iter().map(|(_, value)| value.len()).sum();
     assert!(sheet.recipe.len() + held <= bytes.len());
     assert!((-1..=1).contains(&sheet.level) && sheet.facts.len() <= 4);
-    sheet.player.stature_mm();
     sheet.player.met_menace();
     assert_eq!(Sheet::read(&sheet.write()).as_ref(), Ok(&sheet));
     sheet.species().is_ok()

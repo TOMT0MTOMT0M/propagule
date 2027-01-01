@@ -7,6 +7,7 @@ use core_sim::fauna::MOST_SPECIES;
 use creature_core::{decode, encode};
 use creature_mesh::fauna::{self, HunterKind, Motif, SpeciesTraits};
 use creature_mesh::outline::{self, Veils};
+use creature_mesh::robe::Robe;
 use creature_mesh::species::{
     species_from, species_of, Climate, Habitat, Reference, Species, TRIES,
 };
@@ -231,7 +232,8 @@ enum Told {
 
 fn told(s: &Species) -> Vec<(&'static str, Told)> {
     let whole = |v: u32| Told::Whole(i64::from(v));
-    let (h, g) = (&s.hide, &s.grain);
+    let (h, g, robe) = (&s.hide, &s.grain, Robe::of(s));
+    let [wide, high] = robe.eye.pupil_pm;
     let hide = vec![
         ("base", Told::Color(h.base)),
         ("accent", Told::Color(h.accent)),
@@ -246,6 +248,19 @@ fn told(s: &Species) -> Vec<(&'static str, Told)> {
         ("depth_pm", whole(g.depth_pm)),
         ("gloss_pm", whole(g.gloss_pm)),
         ("density_pm", whole(g.density_pm)),
+        ("marks", whole(robe.marks.code())),
+        ("back_pm", whole(robe.back_pm)),
+        // Pas de touche vive : la gorge est de la teinte du fond, et `vivid` vaut 0.
+        ("throat", Told::Color(robe.throat.unwrap_or(h.base))),
+        // 1 : la gorge ; 2 : le bec et la face nue d'une bête à plumes.
+        (
+            "vivid",
+            whole(robe.throat.map_or(0, |_| 1 + u32::from(h.down))),
+        ),
+        ("iris", Told::Color(robe.eye.iris)),
+        ("iris_pm", whole(robe.eye.iris_pm)),
+        ("pupil_wide_pm", whole(wide)),
+        ("pupil_high_pm", whole(high)),
     ];
     vec![
         ("number", whole(s.number)),
@@ -476,6 +491,14 @@ mod tests {
                         "depth_pm",
                         "gloss_pm",
                         "density_pm",
+                        "marks",
+                        "back_pm",
+                        "throat",
+                        "vivid",
+                        "iris",
+                        "iris_pm",
+                        "pupil_wide_pm",
+                        "pupil_high_pm",
                     ]
                 );
             }

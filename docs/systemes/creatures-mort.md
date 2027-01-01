@@ -4,7 +4,7 @@ Un corps tiré meurt, tombe et gît. Règles : [spec 034](../specs/034-corps-mor
 
 ## Ce qu'il fait
 
-- **Pose couchée** (`crates/creature_mesh/src/rig/fallen.rs`, `lay`) : du tronc vers les bouts. Le tronc descend sur deux appuis, puis chaque os tombe autour de son articulation jusqu'au sol, à un os déjà posé ou à sa butée. Ni moteur physique, ni hasard : les mêmes entrées donnent la même pose.
+- **Pose couchée** (`crates/creature_mesh/src/rig/fallen.rs`, `lay`) : du tronc vers les bouts. Le tronc descend sur deux appuis, puis chaque os tombe autour de son articulation jusqu'au sol, à un os déjà posé ou à sa butée. Ni moteur physique, ni hasard : les mêmes entrées donnent la même pose. La grille de sol a un pas d'un nombre entier de 1 024es de mètre : loin de l'origine, le même corps se pose de même (avant, un corps sur 160 se posait à 2 ou 3 cm près).
 - **Trois lits** : sur le flanc (pattes sous le tronc), sur le ventre (corps large et bas), refermé (arthropode, **provisoire** jusqu'au lot R11).
 - **Sur le ventre**, l'arc du dos d'une échine de plus de trois os se perd (`SAG`), et une cuisse trop raide pour que son tibia touche le sol se garde plus haute.
 - **Mât d'yeux** (`BodyPlan::mast`) : il pend comme un cou au lieu de rester dressé sur le dos.
@@ -52,6 +52,7 @@ cargo test --release -p creature_mesh --lib rig::fallen_tests -- --nocapture
 - La graine est un entier de 64 bits ; au-dessus de 2^63 elle arrive négative de GDScript, le pont la reprend bit à bit.
 - Un mort ne saute, ne crie et ne mange plus. Une fois posé, il ne coûte plus que le choix de son niveau de détail.
 - Si le pont refuse le corps, il reste en vie.
+- Pose couchée (`rig/fallen_tests.rs`, 01/01/2027) : 21 bêtes du jeu sur 800 ont au moins un défaut sur l'une des douze poses essayées ; l'essai en admet 40.
 - `move_to` réemploie le corps : il revit, les yeux ouverts.
 - Un recentrage du monde (`world/rebase.gd`) prévient la carcasse par `shift_carcass`.
 

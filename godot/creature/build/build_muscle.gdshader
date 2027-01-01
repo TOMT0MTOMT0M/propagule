@@ -40,7 +40,8 @@ void feel(int i, float w, vec3 n, inout float total, inout vec3 off, inout vec3 
 	vec3 d = bone_tail[i] - a;
 	float len = max(length(d), 0.001);
 	d /= len;
-	float lying = 1.0 - pow(dot(n, d), 2.0);
+	float facing = dot(n, d);
+	float lying = 1.0 - facing * facing;
 	w *= lying * lying;
 	vec3 q = rest - a;
 	float t = dot(q, d) / len;
@@ -80,7 +81,8 @@ void vertex() {
 		}
 		vec3 q = rest - bone_head[i];
 		float far = length(q - d * clamp(dot(q, d) / len2, 0.0, 1.0)) / size + 0.004;
-		float lying = 1.0 - pow(dot(NORMAL, d), 2.0) / len2;
+		float facing = dot(NORMAL, d);
+		float lying = 1.0 - facing * facing / len2;
 		float w = 0.000000001 / pow(far, 5.0);
 		near_all += w * (lying * lying + 0.0001);
 		feel(i, w, NORMAL, near, near_off, near_a, near_b, near_ends);

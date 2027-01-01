@@ -187,6 +187,22 @@ func dress(
 	var nostril: Vector4 = data["nostril"]
 	var painted := nostril if look.get("nostrils", false) else Vector4.ZERO
 	_material.set_shader_parameter("nostril", painted)
+	var sculpted: bool = data.get("sculpted", false)
+	_material.set_shader_parameter("sculpted", float(sculpted))
+	if data.get("beaked", false) or data.get("trunked", false):
+		_material.set_shader_parameter("lip_ahead", 0.0)
+	var nape := Vector2.ZERO
+	if plan != null and plan.head >= 0:
+		var skull: RefCounted = plan.bones[plan.head]
+		var joint: Vector3 = skull.head
+		var long: float = skull.length()
+		nape = Vector2(joint.z, maxf(long, 0.01))
+	_material.set_shader_parameter("nape", nape)
+	var nose := Vector4.ZERO
+	if sculpted and not data.get("beaked", false) and look["down"] > 0 and nostril.w > 0.0:
+		# Entre les deux narines, et un peu devant.
+		nose = Vector4(0.0, nostril.y, nostril.z, maxf(nostril.x * 1.3, nostril.w * 2.0))
+	_material.set_shader_parameter("muzzle", nose)
 	# Yeux au bout de pédoncules : l'avant n'est pas un museau, il porte un siphon.
 	var siphon := _siphon(data, plan)
 	_material.set_shader_parameter("siphon", siphon)
@@ -864,7 +880,11 @@ static func _spot(kit: Dictionary, data: Dictionary, at: Vector3, reach: float) 
 	var spots: Dictionary = kit["spots"]
 	if not spots.has(key):
 		var near: int = Organs.nearest_of(kit["grid"], data["vertices"], at)
-		spots[key] = [near, _coat_around(kit["grid"], data, at, reach, near)]
+		var inside: PackedInt32Array = Organs.within(kit["grid"], data["vertices"], at, reach)
+		if inside.is_empty():
+			inside = PackedInt32Array([near])
+		var coat := _coat_around(data, inside)
+		spots[key] = [near, coat, _dorsal_slope(data, inside, at, coat.y)]
 	return spots[key]
 
 
@@ -921,6 +941,7 @@ func _add_eyes(eyes: Array, head: int, look: Dictionary) -> void:
 	for eye: Dictionary in eyes:
 		var at: Vector3 = eye["center"]
 		_orbits.append(Vector4(at.x, at.y, at.z, eye["radius"]))
+	_organs.hoods(_material, eyes, MAX_ORBITS)
 	var ball := _ball(0)
 	var colors: Dictionary = look["eye"].duplicate()
 	if str(look.get("organs", "")) == "hunter":
@@ -928,14 +949,27 @@ func _add_eyes(eyes: Array, head: int, look: Dictionary) -> void:
 		colors["pupil"] = Vector2(0.09, 0.52)
 		colors["shine"] = 0.55
 		colors["shine_tone"] = Color(1.0, 0.45, 0.12)
-	for eye: Dictionary in eyes:
+	for rank in eyes.size():
+		var eye: Dictionary = eyes[rank]
 		# Le regard part un peu vers l'avant.
 		var out: Vector3 = (eye["out"] + eye["forward"] * 0.18).normalized()
 		var r := float(eye["radius"])
 		# L'os qui porte cet œil ; un pont plus ancien ne le dit pas : la tête.
 		var bone := int(eye.get("bone", head))
+		# Une paupière qui se ferme de côté reste à la coque.
+		var shelled: bool = colors.has("lid_side") or look.has("lid_shell")
+		var hooded := rank < MAX_ORBITS and not shelled and _organs.has_hood(bone)
 		_eyeball(
-			ball, bone, eye["center"], out, eye["up"], r * look.get("eye_scale", 1.0), look, colors
+			ball,
+			bone,
+			eye["center"],
+			out,
+			eye["up"],
+			r * look.get("eye_scale", 1.0),
+			look,
+			colors,
+			false,
+			rank if hooded else -1
 		)
 		# Yeux en plus : [vers l'arrière, vers le haut, taille], en rayons de l'œil principal.
 		for more: Array in look.get("more_eyes", []):
@@ -1020,7 +1054,8 @@ func _eyeball(
 	radius: float,
 	look: Dictionary,
 	colors: Dictionary,
-	still := false
+	still := false,
+	hood := -1
 ) -> Vector3:
 	var iris := ShaderMaterial.new()
 	iris.shader = EYE
@@ -1047,11 +1082,14 @@ func _eyeball(
 	_globe_sunk.append(int(bone == int(_data["head"]) and proud - sink < 0.0))
 	var cover := iris.duplicate() as ShaderMaterial
 	cover.set_shader_parameter("shell", 1.0)
+	for part: ShaderMaterial in [iris, cover]:
+		part.set_shader_parameter("hooded", float(hood >= 0))
 	# La paupière porte la peau : mêmes réglages, mêmes attributs que la joue autour.
 	for key: String in look["skin"]:
 		cover.set_shader_parameter(key, look["skin"][key])
 	cover.set_shader_parameter("mouth", _mouth)
 	cover.set_shader_parameter("coat_here", spot[1])
+	cover.set_shader_parameter("dorsal_slope", spot[2])
 	cover.set_shader_parameter("rest_place", place)
 	var lids := MeshInstance3D.new()
 	lids.mesh = ball
@@ -1060,7 +1098,7 @@ func _eyeball(
 	# Son ombre ne dessinait qu'un trait noir autour de l'œil.
 	lids.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_organs.pin(lids, bone, place)
-	_organs.eye(iris, cover, still)
+	_organs.eye(iris, cover, still, hood, bone)
 	return place.origin
 
 
@@ -1150,19 +1188,30 @@ static func down_ready() -> bool:
 	return _sowing.is_empty()
 
 
-## Moyenne des attributs cuits de la peau à moins de `reach` d'un point du repos ; à défaut, ceux du
-## sommet `near`. Additionnés dans l'ordre des sommets : la moyenne garde ses arrondis.
-static func _coat_around(
-	grid: Dictionary, data: Dictionary, at: Vector3, reach: float, near: int
-) -> Vector4:
+## Moyenne des attributs cuits de la peau sur les sommets `inside`, additionnés dans leur ordre : la
+## moyenne garde ses arrondis.
+static func _coat_around(data: Dictionary, inside: PackedInt32Array) -> Vector4:
 	var coat: PackedFloat32Array = data["coat"]
-	var inside: PackedInt32Array = Organs.within(grid, data["vertices"], at, reach)
-	if inside.is_empty():
-		inside = PackedInt32Array([near])
 	var sum := Vector4.ZERO
 	for i in inside:
 		sum += Vector4(coat[i * 4], coat[i * 4 + 1], coat[i * 4 + 2], coat[i * 4 + 3])
 	return sum / inside.size()
+
+
+## De combien la hauteur sur le corps (`coat`, y) change par mètre autour de `at`, dont `mean` est la moyenne.
+static func _dorsal_slope(
+	data: Dictionary, inside: PackedInt32Array, at: Vector3, mean: float
+) -> Vector3:
+	var coat: PackedFloat32Array = data["coat"]
+	var points: PackedVector3Array = data["vertices"]
+	var sum := Vector3.ZERO
+	var spread := 0.0
+	for i in inside:
+		var off := points[i] - at
+		sum += off * (coat[i * 4 + 1] - mean)
+		spread += off.length_squared()
+	# Des points étalés sur une calotte : deux directions sur trois portent l'écart.
+	return sum * 2.0 / maxf(spread, 1e-9)
 
 
 ## Siphon (centre au repos, rayon) si deux yeux au moins sont au bout d'os portés par la tête.

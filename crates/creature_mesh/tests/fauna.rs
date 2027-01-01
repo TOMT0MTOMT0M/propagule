@@ -44,7 +44,7 @@ fn same_seed_same_bytes() {
     };
     let hash = print(hunters);
     assert_eq!(hash, print(hunters));
-    assert_eq!(hash, 0x4510_0a05_84ea_3767, "{hash:#018x}");
+    assert_eq!(hash, 0xfc40_342f_d9f1_8a1c, "{hash:#018x}");
     let hash = print(|seed| vec![encode(&species_body(&traits(seed), seed))]);
     assert_eq!(hash, 0xf822_3ac0_7bc7_1e54, "{hash:#018x}");
 }

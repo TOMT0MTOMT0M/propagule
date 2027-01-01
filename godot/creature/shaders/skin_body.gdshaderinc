@@ -20,6 +20,7 @@ uniform float mark_amount = 1.0;
 uniform float edge_amount = 0.6;
 uniform float belly_level = 0.32;
 uniform float belly_soft = 0.16;
+uniform float back_shade = 0.0; // de combien le dos est plus sombre que le flanc
 uniform float mottle = 0.35;
 uniform float freckles = 0.0;
 uniform float mosaic = 0.0; // 1 = une couleur par écaille
@@ -32,6 +33,8 @@ uniform float fold_size = 0.05;
 uniform float fold_depth = 0.0;
 uniform float fold_across = 2.0; // > 1 : plis en travers du corps
 uniform float plate_size = 0.01;
+uniform float head_plates = 1.0; // taille des écailles de la tête, celle du corps valant 1
+uniform vec2 nape = vec2(0.0); // z de la nuque au repos, longueur du crâne (0 : pas de tête)
 uniform float plate_depth = 0.1; // fraction de la taille
 uniform float plate_edge = 0.25;
 uniform float plate_tilt = 0.0; // recouvrement des écailles vers la queue
@@ -103,7 +106,17 @@ uniform float build_span = 1.0; // longueur du corps, mètres
 group_uniforms face;
 uniform vec4 orbits[8]; // chaque œil : centre au repos, rayon
 uniform int orbit_count = 0;
+// Les paupières : le capuchon que `coat.rs::eyelid` cuit autour de chaque œil glisse jusqu'à sa ligne. C'est la
+// peau même qui se ferme, avec sa teinte, son poil et ses écailles. Même rang que `orbits`, mesures en rayons.
+uniform bool lids_move = false; // faux tant que tous les yeux sont ouverts : rien n'est calculé
+uniform vec4 lid_up[8]; // le haut de l'œil au repos ; w : 0 ouvert, 1 fermé
+uniform vec3 lid_out[8]; // où il regarde, au repos
+uniform vec3 lid_up_now[8]; // les deux mêmes, tels que l'os les porte
+uniform vec3 lid_out_now[8];
 uniform vec4 mouth = vec4(0.0); // z du museau, y de la fente, longueur, pente
+uniform float sculpted = 0.0; // 1 : une tête de la faune, dont la fente et les lèvres sont dans le maillage
+uniform float lip_ahead = 0.55; // de combien la fente peinte dépasse la lèvre, en longueurs de bouche ; 0 : trompe ou bec
+uniform vec4 muzzle = vec4(0.0); // truffe d'une tête à poil : place, rayon (0 : aucune)
 uniform vec4 nostril = vec4(0.0); // position (|x|, y, z), rayon
 uniform vec4 siphon = vec4(0.0); // bout de l'avant : centre au repos, rayon ; remplace la gueule
 
@@ -228,6 +241,51 @@ float fold_field(vec3 p, out vec3 grad) {
 	return -(ca + 0.45 * cb);
 }
 
+// L'amande du capuchon : le sinus des angles d'`eyelid` (0,98 au coin, 0,46 en haut, 0,58 en bas).
+const vec3 LID_OPEN = vec3(0.83, 0.447, 0.548);
+
+float lid_arch(float x) {
+	float u = clamp(x / LID_OPEN.x, -1.0, 1.0);
+	return sqrt(max(1.0 - u * u, 0.0));
+}
+
+// La ligne des cils, paupières closes : une seule courbe, creusée vers le bas.
+float lid_seam(float x) {
+	return -0.30 * lid_arch(x);
+}
+
+void close_lids(vec3 at, inout vec3 posed, inout vec3 normal, inout vec3 still) {
+	for (int i = 0; i < orbit_count; i++) {
+		float shut = lid_up[i].w;
+		vec3 off = (at - orbits[i].xyz) / orbits[i].w;
+		float away = length(off);
+		if (shut <= 0.0 || away > 1.5) {
+			continue;
+		}
+		vec3 up = lid_up[i].xyz, out_way = lid_out[i], fore = cross(up, out_way);
+		vec3 d = vec3(dot(off, fore), dot(off, up), dot(off, out_way)) / max(away, 1e-4);
+		float arch = lid_arch(d.x), seam = lid_seam(d.x);
+		// Chaque paupière s'étire de sa racine à son bord : le bord fait tout le chemin, la racine aucun.
+		float top = LID_OPEN.y * arch, low = -LID_OPEN.z * arch;
+		float goal = d.y > seam
+				? max(d.y + (seam - top) * clamp((0.95 - d.y) / (0.95 - top), 0.0, 1.0), seam)
+				: min(d.y + (seam - low) * clamp((0.95 + d.y) / (0.95 + low), 0.0, 1.0), seam);
+		float held = shut * (1.0 - smoothstep(1.2, 1.5, away)) * smoothstep(0.05, 0.35, d.z);
+		// Derrière le plan de l'œil, rien ne bouge : `to` y serait de l'autre côté, et la peau sautait à chaque clignement.
+		if (held <= 0.0) {
+			continue;
+		}
+		float y = mix(d.y, goal, held);
+		vec3 to = vec3(d.x, y, sqrt(max(1.0 - d.x * d.x - y * y, 0.0)));
+		// Le bord passe devant le globe, jamais dessous.
+		vec3 step_by = (to * max(away, mix(away, 1.05, held)) - d * away) * orbits[i].w;
+		still += fore * step_by.x + up * step_by.y + out_way * step_by.z;
+		vec3 up_now = lid_up_now[i], out_now = lid_out_now[i], fore_now = cross(up_now, out_now);
+		posed += fore_now * step_by.x + up_now * step_by.y + out_now * step_by.z;
+		normal = normalize(mix(normal, fore_now * to.x + up_now * to.y + out_now * to.z, held * 0.85));
+	}
+}
+
 void vertex() {
 	rest = CUSTOM0.xyz;
 	baked = CUSTOM1;
@@ -307,6 +365,13 @@ void vertex() {
 				* (1.0 - smoothstep(gulp_reach * 0.7, gulp_reach, across))
 				* (1.0 - smoothstep(0.35, 0.65, CUSTOM1.y));
 		VERTEX += NORMAL * gulp.w * bulge;
+	}
+	if (lids_move) {
+		vec3 posed = VERTEX, normal = NORMAL, still = rest;
+		close_lids(CUSTOM0.xyz, posed, normal, still);
+		VERTEX = posed;
+		NORMAL = normal;
+		rest = still;
 	}
 	depth_under = water_y - (MODEL_MATRIX * vec4(VERTEX, 1.0)).y;
 	vec4 spoke = ray_at[own];

@@ -46,8 +46,8 @@ fn hill(degrees: f32) -> Hill {
     }
 }
 
-/// Des corps du tirage, puis un cinquième d'arthropodes, qui en sont sortis (décision 202).
-fn bodies(count: usize) -> Vec<(BodyPlan, u64)> {
+/// Autant de corps du tirage, puis d'arthropodes, qui en sont sortis (décision 202).
+fn bodies(count: usize, few: usize) -> Vec<(BodyPlan, u64)> {
     let own = Reference::of(&families::fan_wing().unwrap());
     let read = |s: Species| {
         let plan = BodyPlan::read(&s.recipe, &Skeleton::of(&s.recipe)).ok()?;
@@ -59,10 +59,9 @@ fn bodies(count: usize) -> Vec<(BodyPlan, u64)> {
             species_of(breed, seed, None, climate, 0, &own)
         })
     });
-    let few = count / 5;
     let shelled: Vec<_> = shelled.flatten().filter_map(read).take(few).collect();
     let drawn = (1..).flat_map(|seed| draw(seed, 20, &own)).filter_map(read);
-    drawn.take(count - few).chain(shelled).collect()
+    drawn.take(count).chain(shelled).collect()
 }
 
 fn part(plan: &BodyPlan, i: usize) -> &'static str {
@@ -185,13 +184,18 @@ fn faults(plan: &BodyPlan, flesh: &[Capsule], laid: &Lying, hill: Hill) -> Vec<S
     all
 }
 
+/// Bêtes du jeu et arthropodes couchés. Sur 80 bêtes seulement, le compte des refus allait de 4 à 7 d'un tirage à
+/// l'autre pour une même part.
+const LAID: (usize, usize) = (800, 20);
+
+/// Une bête sur vingt au plus se couche mal.
 #[test]
 fn a_hundred_bodies_lie_down() {
     let mut poses = 0;
     // Ceux du jeu, puis les arthropodes : leur pose est provisoire (lot R11), on compte sans juger.
     let mut refused = [0; 2];
     let mut seen = [0; 3];
-    for (n, (plan, seed)) in bodies(100).iter().enumerate() {
+    for (n, (plan, seed)) in bodies(LAID.0, LAID.1).iter().enumerate() {
         let flesh = Flesh::bare(plan);
         let mut bad = false;
         for (slope, heading) in [
@@ -223,10 +227,11 @@ fn a_hundred_bodies_lie_down() {
     }
     let [ours, shelled] = refused;
     println!(
-        "FALLEN: {ours} bodies refused of 80, {shelled} arthropods of 20, {poses} poses, {seen:?}"
+        "FALLEN: {ours} bodies refused of {}, {shelled} arthropods of {}, {poses} poses, {seen:?}",
+        LAID.0, LAID.1
     );
     assert!(seen.iter().all(|n| *n > 0), "{seen:?}");
-    assert!(ours <= 4, "{ours} bodies refused");
+    assert!(ours * 20 <= LAID.0, "{ours} bodies refused");
 }
 
 /// Ceux de `CreatureBody.sample`, dont les corps de départ du joueur, avec leur mât d'yeux.
@@ -276,7 +281,7 @@ fn the_bodies_of_the_editor_lie_down() {
 /// Règles 9 et 10 bis : même entrée, même pose ; ailleurs dans le monde, la même, décalée.
 #[test]
 fn the_same_carcass_lies_the_same_way() {
-    for (plan, seed) in bodies(20) {
+    for (plan, seed) in bodies(160, 4) {
         let flesh = Flesh::bare(&plan);
         let rest = Rest {
             at: Vec3::ZERO,
@@ -304,7 +309,7 @@ fn the_same_carcass_lies_the_same_way() {
 /// La graine de la simulation est un `u64` ; Godot la porte en `i64`, donc négative au-dessus de 2^63.
 #[test]
 fn a_seed_survives_the_trip_through_godot() {
-    for (plan, seed) in bodies(10) {
+    for (plan, seed) in bodies(8, 2) {
         let flesh = Flesh::bare(&plan);
         let lie = |seed: u64| {
             let rest = Rest {

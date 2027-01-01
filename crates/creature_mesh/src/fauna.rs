@@ -11,9 +11,11 @@
 //!
 //! Fonctions pures : même graine, mêmes octets. Toutes les constantes sont à régler.
 
+mod anatomy;
 mod arthropods;
 mod breeds;
 mod frame;
+mod niche;
 
 use crate::families;
 pub use crate::fronts::Front;
@@ -26,7 +28,6 @@ use creature_core::{
     Body, Capabilities, Diet, Layout, Part, PartKind, PlacedSegment, Recipe, RecipeError, Segment,
     SegmentKind, SplitMix64,
 };
-use std::sync::OnceLock;
 
 /// Essais avant le repli sur un plan sûr.
 pub const TRIES: u32 = 32;
@@ -678,8 +679,6 @@ pub(crate) struct Fit {
     pub stretch: i32,
     /// Pattes, cou, trompe, pédoncules, queue, antennes, bras.
     pub limbs: i32,
-    /// Bornes de la garde au sol, en % du rayon de référence.
-    pub clearance: (i32, i32),
     /// Largeur des pieds.
     pub sole: i32,
     /// Palmure des pieds, en % du rayon de référence. 0 : aucune.
@@ -704,7 +703,6 @@ impl Default for Fit {
             fat: 100,
             stretch: 100,
             limbs: 100,
-            clearance: (16, 1_000),
             sole: 100,
             web: 0,
             swims: false,
@@ -718,14 +716,14 @@ impl Default for Fit {
 }
 
 impl Fit {
-    /// La force se lit dans les proportions : os et cuisses épais, poitrail et nuque lourds d'une
-    /// bête plus forte que le joueur ; une plus faible est gracile. Un corps à voiles garde son
-    /// tronc, sans quoi il ne volerait plus.
+    /// La force se lit un peu dans les proportions : cuisses, poitrail et nuque plus lourds d'une bête plus
+    /// forte que le joueur ; une plus faible est gracile. Jamais au point de quitter son bâti (spec 045,
+    /// règle 6) : la masse dit le reste. Un corps à voiles garde son tronc, sans quoi il ne volerait plus.
     pub(crate) fn at_level(self, level: i32, winged: bool) -> Self {
         let (brawn, trunk) = match level {
-            ..=-1 => (72, (92, 84)),
+            ..=-1 => (88, (97, 94)),
             0 => (100, (100, 100)),
-            _ => (120, (94, 114)),
+            _ => (112, (98, 106)),
         };
         Self {
             brawn,
@@ -867,46 +865,18 @@ impl Stature {
         }
     }
 
-    /// Celles qu'une faune complète compte toujours à ce niveau, puis les autres qui y tiennent. Une
-    /// bête plus forte que le joueur n'est jamais longue et basse, perchée ni écartée. Un arthropode est
-    /// toujours plus petit que lui.
-    fn plans(level: i32) -> (&'static [Self], &'static [Self]) {
-        match level {
-            ..=-1 => (
-                &[Winged, Wader],
-                &[
-                    Long, Runner, Rump, Digger, Hopper, Biped, Withers, Armoured, Crown, Sprawled,
-                    Hexapod, Myriapod, Squat,
-                ],
-            ),
-            0 => (
-                &[Tall, Massive, Biped],
-                &[
-                    Runner, Withers, Rump, Hump, Long, Digger, Hopper, Winged, Armoured,
-                ],
-            ),
-            _ => (
-                &[Tall, Massive, Biped, Winged],
-                &[Runner, Withers, Rump, Hump, Digger, Hopper, Armoured],
-            ),
-        }
-    }
-
-    /// [`Self::plans`], sans les statures dont aucun bâti n'est admis au tirage ([`Breed::drawn`]).
-    pub(crate) fn pool(level: i32) -> (&'static [Self], &'static [Self]) {
-        static OPEN: OnceLock<[[Vec<Stature>; 2]; 3]> = OnceLock::new();
-        let open = OPEN.get_or_init(|| {
-            let kept = |all: &[Self]| {
-                let drawn = |s: &Self| !breeds::of(*s).is_empty();
-                all.iter().copied().filter(drawn).collect()
-            };
-            [-1, 0, 1].map(|level| {
-                let (core, rest) = Self::plans(level);
-                [kept(core), kept(rest)]
-            })
-        });
-        let [core, rest] = &open[(level.clamp(-1, 1) + 1) as usize];
-        (core, rest)
+    /// Pour les planches ([`crate::species::draw`]), qui distribuent les statures : celles qu'une faune
+    /// complète compte toujours à ce niveau, puis les autres, parmi celles que la masse du niveau offre. En
+    /// jeu, le bâti vient de la niche seule ([`Niche::breed`]).
+    pub(crate) fn pool(level: i32, band_g: (u64, u64)) -> (Vec<Self>, Vec<Self>) {
+        let core: &[Self] = match level {
+            ..=-1 => &[Winged, Wader],
+            _ => &[Tall, Massive, Biped],
+        };
+        let mut all: Vec<Self> = niche::offered(band_g).0.iter().map(|b| b.stature).collect();
+        all.sort();
+        all.dedup();
+        all.into_iter().partition(|s| core.contains(s))
     }
 
     /// Ni mammifère ni oiseau. Une faune de vingt en compte quatre au plus, toutes différentes
@@ -914,78 +884,14 @@ impl Stature {
     pub(crate) const STRANGE: [Self; 6] = [Armoured, Crown, Sprawled, Hexapod, Myriapod, Squat];
 
     /// Ce niveau peut-il tirer cette stature ?
-    pub(crate) fn is_drawn_at(self, level: i32) -> bool {
-        let (core, rest) = Self::pool(level);
+    pub(crate) fn is_drawn_at(self, level: i32, band_g: (u64, u64)) -> bool {
+        let (core, rest) = Self::pool(level, band_g);
         core.contains(&self) || rest.contains(&self)
-    }
-
-    /// La stature de cette graine à ce niveau.
-    pub fn of(seed: u64, level: i32) -> Self {
-        let (core, rest) = Self::pool(level);
-        let mut rng = SplitMix64::new(seed ^ 0x57A7_0000);
-        let k = rng.range(0, (core.len() + rest.len()) as i32 - 1) as usize;
-        core.iter().chain(rest).copied().nth(k).unwrap_or(Massive)
-    }
-
-    /// Hauteur en % du joueur : la plus basse, celle qu'on cherche, la plus haute. Elle resserre la
-    /// bande du niveau.
-    pub(crate) fn height(self, level: i32) -> (u64, u64, u64) {
-        let bands = match self {
-            Runner => [(40, 66, 90), (92, 114, 128), (132, 170, 250)],
-            Tall => [(70, 85, 90), (114, 122, 128), (165, 195, 270)],
-            Massive => [(40, 60, 80), (74, 92, 112), (104, 128, 180)],
-            Biped => [(50, 75, 90), (95, 118, 128), (135, 172, 260)],
-            Wader => [(66, 82, 90), (108, 122, 128), (150, 190, 280)],
-            Withers => [(45, 70, 90), (95, 115, 128), (135, 160, 210)],
-            Rump => [(35, 58, 85), (86, 102, 120), (132, 145, 180)],
-            Hump => [(40, 60, 85), (80, 98, 120), (108, 148, 200)],
-            Long => [(12, 34, 55), (71, 78, 95), (102, 110, 140)],
-            Digger => [(18, 42, 70), (71, 84, 108), (102, 118, 150)],
-            Hopper => [(46, 74, 90), (92, 114, 128), (132, 165, 240)],
-            Armoured => [(22, 38, 60), (71, 80, 100), (102, 115, 145)],
-            Sprawled => [(18, 36, 60), (50, 70, 105), (102, 115, 140)],
-            // Leur masse commande ([`Window::weighing`]) : aucune hauteur à tenir.
-            Crown | Hexapod | Myriapod => [(0, 45, 90); 3],
-            Squat => [(14, 34, 70), (50, 70, 110), (102, 115, 150)],
-            Winged => [(20, 60, 90), (76, 100, 128), (102, 140, 230)],
-        };
-        bands[(level.clamp(-1, 1) + 1) as usize]
-    }
-
-    /// Large plutôt que haute : elle cherche d'abord la fenêtre des corps lourds.
-    pub(crate) fn is_low(self) -> bool {
-        matches!(
-            self,
-            Long | Armoured
-                | Sprawled
-                | Digger
-                | Massive
-                | Hump
-                | Crown
-                | Hexapod
-                | Myriapod
-                | Squat
-        )
-    }
-
-    /// Haute sur pattes, ou le cou dressé.
-    pub(crate) fn is_lofty(self) -> bool {
-        matches!(self, Runner | Tall | Wader | Biped | Winged | Hopper)
     }
 
     /// Seul un sauteur a des bras : ses pattes de devant ne portent pas.
     pub(crate) fn takes_arms(self) -> bool {
         self == Hopper
-    }
-
-    /// Place dans la bande de carrure du niveau, en millièmes : les hautes sont élancées, les
-    /// massives pleines.
-    pub(crate) fn fullness(self, place_pm: u64) -> u64 {
-        match self {
-            Tall | Wader | Biped | Runner | Hopper | Rump => place_pm / 4,
-            Massive | Hump | Armoured => (1_000 + place_pm) / 2,
-            _ => place_pm,
-        }
     }
 }
 
@@ -997,9 +903,13 @@ const SHIN: i32 = 62;
 /// Doigts d'un pied : au moins, puis combien de choix.
 const SPREAD_TOES: (u8, i32) = (2, 3);
 
+pub(crate) use anatomy::Fault;
 use arthropods::Kin;
 use breeds::Breed;
+pub use frame::AsRead;
 use frame::Frame;
+pub use niche::LEAST_BREEDS;
+pub(crate) use niche::{between, shared, Niche};
 
 /// Rôle d'une paire de membres qui ne porte pas le corps.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1050,6 +960,8 @@ struct Sketch {
     poise: i32,
     /// Le bâti d'une espèce du monde ou d'un chasseur.
     frame: Option<Frame>,
+    /// Le même avant le trait franc, pour l'ôter ([`Sketch::calmed`]).
+    bare: Option<Frame>,
 }
 
 pub(crate) fn pick<T: Copy>(rng: &mut SplitMix64, from: &[T]) -> T {
@@ -1226,6 +1138,7 @@ impl Sketch {
             tread: 30,
             poise: 0,
             frame: None,
+            bare: None,
         }
     }
 
@@ -1292,6 +1205,7 @@ impl Sketch {
             pick(rng, &quirks)
         };
         let place = rng.range(0, 100);
+        s.bare = Some(frame.clone());
         s.quirk = Some((quirk, place));
         match quirk {
             Quirk::Ballast => frame.fatten(place),
@@ -1343,6 +1257,38 @@ impl Sketch {
         self.stands(&body, &c, t.mass_g).then_some(recipe)
     }
 
+    /// La même bête rapprochée de son bâti (spec 045, règle 7) : sans trait franc, ses proportions propres
+    /// ramenées de `percent`, et avec elles ce que le milieu et la force y changent.
+    fn calmed(&mut self, percent: i32) {
+        let Some(mut own) = self.bare.take() else {
+            return;
+        };
+        // Un mille-pattes sans anneaux est un tuyau : lui garde les siens.
+        if percent == 0 || own.breed.is_pointed() {
+            return;
+        }
+        let mut read = Frame::of(own.breed);
+        read.shape(self.trunk);
+        own.toward(&read, percent);
+        let near = |own: &mut i32, to: i32| *own += (to - *own) * percent / 100;
+        near(&mut self.clearance, own.clearance);
+        let fit = &mut self.fit;
+        for own in [
+            &mut fit.fat,
+            &mut fit.stretch,
+            &mut fit.limbs,
+            &mut fit.brawn,
+            &mut fit.trunk.0,
+            &mut fit.trunk.1,
+            &mut fit.neck,
+        ] {
+            near(own, 100);
+        }
+        self.quirk = self.quirk.map(|(_, place)| (Quirk::Plain, place));
+        self.tail = own.tail();
+        self.frame = Some(own);
+    }
+
     /// Debout à cette masse, et rien de dessiné qui ne serve.
     fn stands(&self, body: &Body, c: &Capabilities, mass_g: u64) -> bool {
         // Les pattes dessinées portent toutes, et des voiles servent à quelque chose.
@@ -1352,104 +1298,54 @@ impl Sketch {
         steady && (lifts || !veils) && viable(body, c, mass_g)
     }
 
-    /// Un bâti plus haut que son niveau ne le permet souvent : pattes et cou y raccourcissent davantage.
-    fn is_lofty(&self) -> bool {
-        self.breed().is_some_and(|b| b.stature.is_lofty())
-    }
-
     fn body(&self) -> Option<Model> {
         Builder::new(self).build()
     }
 
-    /// Le corps mis à la taille demandée : l'échelle donne la carrure, la longueur des pattes donne
-    /// la hauteur, la masse suit. Pour tenir la hauteur de son niveau, une patte peut sortir de la
-    /// plage du milieu, dans une limite. `None` s'il sort de la fenêtre ou ne tient pas debout.
-    fn sized(&mut self, t: &Tuning, wanted_cm2: u64, window: &Window) -> Option<Measured> {
-        let mut wanted_cm2 = wanted_cm2;
-        // Des pattes d'araignée s'allongent sans choquer, comme celles d'une haute.
-        let long = (self.breed()).is_some_and(|b| b.stature == Long || b.is_pointed());
-        let least = match self.breed() {
-            // Sur deux pattes, des pattes trop courtes font une barque : le tronc s'allonge plutôt.
-            Some(_) if self.stance == 1 => 64,
-            Some(_) if self.is_lofty() => 48,
-            _ => 80,
-        };
-        let reach = (
-            self.clearance * least / 100,
-            self.clearance * if long || self.is_lofty() { 185 } else { 145 } / 100 + 20,
-        );
+    /// Le corps mis à cette masse, d'une pièce : la hauteur et la carrure viennent du bâti seul (décision
+    /// 298). `None` s'il n'atteint pas la masse ou ne tient pas debout.
+    fn weighed(&mut self, t: &Tuning, weight: &Weight) -> Option<Measured> {
+        // Des pattes d'araignée s'allongent sans choquer.
+        let pointed = self.breed().is_some_and(|b| b.is_pointed());
+        let highest = self.clearance * if pointed { 185 } else { 145 } / 100 + 20;
         for _ in 0..SIZINGS {
             let Some(model) = self.body() else {
                 // Le ventre, la tête ou la queue traîne : plus haut sur pattes.
                 self.clearance = self.clearance * 5 / 4 + 15;
-                if self.clearance > reach.1 {
+                if self.clearance > highest {
                     return None;
                 }
                 continue;
             };
-            let plain = model.scaled(1_000, t).ok()?;
-            let own = Presence::of(&plain);
-            let scale = window.scale(own, Body::of(&plain).mass_g, wanted_cm2);
-            let (low, high) = window.height_mm;
-            let tall = own.height_mm * scale / 1_000;
-            // Trop ramassé : à la masse permise, il ne se voit pas assez. On l'affine, pattes, queue
-            // et rames comprises, et on l'étire.
-            if own.bulk_cm2 * scale * scale / 1_000_000 < window.bulk_cm2.0 {
-                self.fit.fat = self.fit.fat * 90 / 100;
-                self.fit.lobes = self.fit.lobes * 90 / 100;
-                self.fit.trail = (self.fit.trail * 85 / 100).max(40);
-                self.thigh = self.thigh * 94 / 100;
-                self.stretch = self.stretch * 107 / 100;
-                if tall < low {
-                    self.clearance = (self.clearance * 5 / 4).min(reach.1);
+            let own_g = Body::of(&model.scaled(1_000, t).ok()?).mass_g;
+            let mut scale = cube_scale(weight.aim_g, own_g).clamp(20, 20_000);
+            let mut recipe = model.scaled(scale, t).ok()?;
+            let mut body = Body::of(&recipe);
+            for _ in 0..3 {
+                if weight.holds(body.mass_g) {
+                    break;
                 }
+                // Vers un kilo, les os les plus fins n'ont plus la place de rétrécir : le reste maigrit.
+                let less = u64::from(cube_scale(weight.aim_g, body.mass_g));
+                scale = (u64::from(scale) * less / 1_000) as u32;
+                recipe = model.scaled(scale, t).ok()?;
+                body = Body::of(&recipe);
+            }
+            if !weight.holds(body.mass_g) {
+                return None;
+            }
+            let able = Capabilities::from_body(&body);
+            let higher = self.clearance * 5 / 4;
+            if able.ground.legs > 2 * self.stance as u32 && higher <= highest {
+                // Les pinces ou les bras portent aussi : plus haut sur pattes.
+                self.clearance = higher;
                 continue;
             }
-            if (low..=high).contains(&tall) {
-                let mut recipe = model.scaled(scale as u32, t).ok()?;
-                let mut body = Body::of(&recipe);
-                if window.is_weighing() && body.mass_g > window.mass_g.1 {
-                    // Vers un kilo, les os les plus fins n'ont plus la place de rétrécir : le reste maigrit.
-                    let less = u64::from(cube_scale(window.mass_g.1 * 96 / 100, body.mass_g));
-                    recipe = model.scaled((scale * less / 1_000) as u32, t).ok()?;
-                    body = Body::of(&recipe);
-                }
-                if !window.holds(Presence::of(&recipe), body.mass_g) {
-                    return None;
-                }
-                let able = Capabilities::from_body(&body);
-                if self.strengthened(&body, &able, scale) {
-                    continue;
-                }
-                let stands = self.stands(&body, &able, body.mass_g);
-                return stands.then_some(Measured { recipe, body, able });
+            if self.strengthened(&body, &able, u64::from(scale)) {
+                continue;
             }
-            let short = (window.aim_mm as i64 - tall as i64) * 1_000 / scale as i64;
-            let step = short as i32 * 100 / self.girth;
-            let next = (self.clearance + step).clamp(reach.0.max(12), reach.1);
-            // Le cou suit les pattes : le plan reste le même.
-            let neck = self.fit.neck * next / self.clearance.max(1);
-            self.fit.neck = neck.clamp(if self.is_lofty() { 62 } else { 78 }, 118);
-            if next == self.clearance {
-                if tall < low {
-                    // Sur ses plus longues pattes : la taille fait le reste.
-                    let have = own.bulk_cm2 * scale * scale / 1_000_000;
-                    let wider = have * low * low / (tall * tall).max(1) * 103 / 100;
-                    if wider > window.bulk_cm2.1 || wider <= wanted_cm2 {
-                        return None;
-                    }
-                    wanted_cm2 = wider;
-                    continue;
-                }
-                // Déjà sur ses plus courtes pattes.
-                self.stretch = if self.stance == 1 && self.frame.is_some() {
-                    // Plus long, donc plus mince et plus bas à la même carrure.
-                    (self.stretch * 108 / 100).min(150)
-                } else {
-                    self.stretch * 88 / 100
-                };
-            }
-            self.clearance = next;
+            let stands = self.stands(&body, &able, body.mass_g);
+            return stands.then_some(Measured { recipe, body, able });
         }
         None
     }
@@ -1512,7 +1408,7 @@ struct Builder<'a> {
     parts: Vec<Part>,
 }
 
-/// Retouches d'un corps pour entrer dans une fenêtre de taille ([`Sketch::sized`]).
+/// Retouches d'un corps mis à sa masse ([`Sketch::weighed`]).
 const SIZINGS: u32 = 16;
 /// Marque provisoire des muscles d'une patte : [`Model::finish`] règle leur vraie masse.
 const LEG_BULK: u8 = 101;
@@ -2335,48 +2231,21 @@ pub(crate) fn cube_scale(value: u64, by: u64) -> u32 {
     lo
 }
 
-/// Bornes de taille d'un corps : carrure, hauteur et masse, extrêmes compris.
+/// La masse qu'un corps doit avoir, en grammes : bornes comprises, et celle qu'on vise.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Window {
-    pub bulk_cm2: (u64, u64),
-    pub height_mm: (u64, u64),
-    /// Hauteur que cherchent les pattes d'un corps hors des bornes.
-    pub aim_mm: u64,
-    pub mass_g: (u64, u64),
+pub(crate) struct Weight {
+    pub least_g: u64,
+    pub aim_g: u64,
+    pub most_g: u64,
 }
 
-impl Window {
-    /// Une masse à tenir, à 12 % près, jamais dépassée et jamais sous `least_g` ; la carrure et la hauteur
-    /// suivent.
-    pub(crate) fn weighing(least_g: u64, mass_g: u64) -> Self {
-        const ANY: (u64, u64) = (0, 1_000_000_000);
-        Self {
-            bulk_cm2: ANY,
-            height_mm: ANY,
-            aim_mm: 0,
-            mass_g: ((mass_g * 88 / 100).max(least_g), mass_g),
-        }
-    }
+impl Weight {
+    /// Écart permis à la masse visée, en %.
+    const SLACK_PC: u64 = 12;
 
-    fn is_weighing(&self) -> bool {
-        self.aim_mm == 0
-    }
-
-    /// L'échelle, en millièmes, qui donne à ce corps la carrure voulue sans sortir des bornes de
-    /// masse. Au pied de la lettre, elles ne laissent parfois rien : [`Window::holds`] tranche.
-    fn scale(&self, own: Presence, mass_g: u64, wanted_cm2: u64) -> u64 {
-        let wide = |cm2: u64| (cm2 * 1_000_000 / own.bulk_cm2.max(1)).isqrt();
-        let heavy = |g: u64| u64::from(cube_scale(g, mass_g));
-        let low = wide(self.bulk_cm2.0 * 102 / 100).max(heavy(self.mass_g.0 * 102 / 100));
-        let high = wide(self.bulk_cm2.1 * 98 / 100).min(heavy(self.mass_g.1 * 98 / 100));
-        wide(wanted_cm2).max(low).min(high).clamp(20, 20_000)
-    }
-
-    fn holds(&self, own: Presence, mass_g: u64) -> bool {
-        let within = |(low, high): (u64, u64), v: u64| (low..=high).contains(&v);
-        within(self.bulk_cm2, own.bulk_cm2)
-            && within(self.height_mm, own.height_mm)
-            && within(self.mass_g, mass_g)
+    fn holds(&self, mass_g: u64) -> bool {
+        (self.least_g..=self.most_g).contains(&mass_g)
+            && mass_g.abs_diff(self.aim_g) * 100 <= self.aim_g * Self::SLACK_PC
     }
 }
 
@@ -2721,6 +2590,8 @@ pub fn species_drawn(traits: &SpeciesTraits, seed: u64) -> (Recipe, u32) {
 #[derive(Clone, Debug)]
 pub(crate) struct Drawn {
     pub made: Measured,
+    /// Ce qui l'écarte d'un animal ([`anatomy`]) : ce corps n'entre pas en jeu.
+    pub fault: Option<Fault>,
     pub trunk: Trunk,
     pub front: Front,
     pub posture: Posture,
@@ -2734,6 +2605,9 @@ pub(crate) struct Drawn {
 #[derive(Clone, Debug)]
 pub(crate) struct Identity(Sketch);
 
+/// Ce que le milieu peut faire à la garde au sol d'un plan, en %.
+const LEG_SWING: (i32, i32) = (86, 114);
+
 /// Un arthropode ne pèse jamais plus que cette part du joueur : la plus forte du niveau −1.
 const MOST_SHARE_PC: u64 = 60;
 
@@ -2745,21 +2619,40 @@ pub(crate) struct Plan {
     pub front: Front,
 }
 
-/// Les bâtis où une graine choisit le sien : celui de ce nom, admis au tirage ou non ; sans nom, ceux de sa
-/// stature qui y sont admis. Vide : nom inconnu.
-pub(crate) fn kin_of(named: Option<&str>, seed: u64, level: i32) -> Vec<&'static Breed> {
+/// Le bâti d'une espèce : celui de ce nom, admis au tirage ou non ; sans nom, celui que sa niche donne à cette
+/// graine. `None` : nom inconnu.
+pub(crate) fn breed_of(named: Option<&str>, seed: u64, niche: &Niche) -> Option<&'static Breed> {
     match named {
-        Some(name) => breeds::named(name).into_iter().collect(),
-        None => breeds::of(Stature::of(seed, level)),
+        Some(name) => breed_named(name),
+        None => Some(niche.breed(seed)),
     }
 }
 
+/// Le bâti de ce nom, admis au tirage ou non.
+pub(crate) fn breed_named(name: &str) -> Option<&'static Breed> {
+    breeds::named(name)
+}
+
+/// Un bâti ne naît jamais dans les milieux que sa niche exclut. `None` : nom inconnu.
+pub fn breed_lives_in(name: &str, habitat: crate::habitat::Habitat) -> Option<bool> {
+    breeds::named(name).map(|breed| breed.life.never & (1 << habitat as u16) == 0)
+}
+
+/// Combien de bâtis ouverts ont une masse de cette bande, en grammes ; sous [`LEAST_BREEDS`], le tirage y ajoute
+/// les plus proches. Pour les relevés.
+pub fn breeds_within(band_g: (u64, u64)) -> usize {
+    niche::offered(band_g).1
+}
+
+/// Les proportions du bâti de ce nom, telles que lues sur son animal. `None` si le nom est inconnu.
+pub fn breed_as_read(name: &str) -> Option<AsRead> {
+    breeds::named(name).map(|breed| Frame::of(breed).as_read())
+}
+
 /// Le plan que cette graine essaie en premier, et garde presque toujours : bien moins cher que
-/// [`identity`], pour sauter une graine dont le plan est déjà pris. `kin` : les bâtis où elle choisit ;
-/// `flesh` : elle mange de la chair.
-pub(crate) fn first_plan(kin: &[&'static Breed], seed: u64, flesh: bool) -> Plan {
+/// [`identity`], pour sauter une graine dont le plan est déjà pris. `flesh` : elle mange de la chair.
+pub(crate) fn first_plan(breed: &'static Breed, seed: u64, flesh: bool) -> Plan {
     let mut rng = SplitMix64::new(seed ^ 0x9_1A40);
-    let breed = pick(&mut rng, kin);
     let fronts = match () {
         _ if rng.chance(24) => breed.odd,
         _ if flesh => breed.flesh,
@@ -2775,7 +2668,7 @@ pub(crate) fn first_plan(kin: &[&'static Breed], seed: u64, flesh: bool) -> Plan
 /// Le plan de cette graine ; `mass_g` : masse d'essai. Sous le joueur : peu d'yeux, une petite bouche.
 /// Aucun repli : `None` si aucun essai ne tient.
 pub(crate) fn identity(
-    kin: &[&'static Breed],
+    breed: &'static Breed,
     traits: &SpeciesTraits,
     mass_g: u64,
     gear: Gear,
@@ -2790,7 +2683,7 @@ pub(crate) fn identity(
     };
     (0..TRIES).find_map(|failed| {
         let turn = if failed < HELD { seed } else { rng.next_u64() };
-        let plan = first_plan(kin, turn, traits.flesh >= 24);
+        let plan = first_plan(breed, turn, traits.flesh >= 24);
         let mut sketch = Sketch::standing(&mut rng, traits, plan, turn);
         sketch.gear = gear;
         // Les antennes et les sacs sont la marque d'une espèce plus avancée.
@@ -2851,37 +2744,36 @@ impl Identity {
         !self.0.veils.is_empty()
     }
 
-    /// Garde au sol dans ce milieu, en % du rayon de référence : jamais hors de sa plage.
-    pub(crate) fn clearance(&self, fit: &Fit, nudge: i32) -> i32 {
-        let (low, high) = fit.clearance;
-        // Un bâti ne se laisse ni écraser ni étirer autant : c'est lui qu'on doit reconnaître.
-        (self.0.clearance * fit.half() / 100 * nudge / 100).clamp(low, high)
+    /// Garde au sol dans ce milieu, en % du rayon de référence : le froid raccourcit un peu les pattes, le
+    /// chaud sec les allonge, jamais au point d'effacer le bâti ([`LEG_SWING`]).
+    fn clearance(own: i32, fit: &Fit, nudge: i32) -> i32 {
+        let (low, high) = LEG_SWING;
+        (own * (300 + fit.limbs) / 400 * nudge / 100).clamp(own * low / 100, own * high / 100)
     }
 
-    /// Le même plan dans son milieu, à cette carrure, dans la première des fenêtres qui lui va.
-    /// `nudge` : petit écart de port, en %, d'un essai à l'autre. `None` si le corps ne tient pas.
+    /// Le même plan dans son milieu, à cette masse. `nudge` : petit écart de port, en %, d'un essai à
+    /// l'autre. `None` si le corps ne tient pas.
     pub(crate) fn adapted(
         &self,
         traits: &SpeciesTraits,
-        (wanted_cm2, armor_pm): (u64, u32),
-        windows: &[Window],
+        (weight, armor_pm): (&Weight, u32),
         gear: Gear,
         fit: Fit,
-        nudge: [i32; 3],
+        (nudge, calm): ([i32; 3], i32),
     ) -> Option<Drawn> {
         let mut sketch = self.0.clone();
         (sketch.gear, sketch.fit) = (gear, fit);
-        // Le milieu raccourcit les pattes, jamais au point d'effacer la stature.
-        // Une bête haute reste haute sur des pattes d'un cinquième plus courtes.
-        let least = self.0.clearance * if sketch.is_lofty() { 66 } else { 84 } / 100;
-        sketch.clearance = self.clearance(&fit, nudge[0]).max(least);
+        sketch.calmed(calm);
+        let fit = sketch.fit;
+        let nudge = nudge.map(|own| own + (100 - own) * calm / 100);
+        sketch.clearance = Self::clearance(sketch.clearance, &fit, nudge[0]);
         sketch.spread = sketch.spread * nudge[1] / 100;
         // Une patte longue est fine, une patte courte est forte.
-        sketch.thigh = sketch.thigh * (400 - fit.limbs) / 300 * nudge[2] / 100 * fit.brawn / 100;
+        sketch.thigh = sketch.thigh * (700 - fit.limbs) / 600 * nudge[2] / 100 * fit.brawn / 100;
         sketch.stretch = sketch.stretch * fit.stretch / 100;
         // La graisse arrondit une stature, sans en faire une boule ; sur deux pattes, à peine.
         let most = if sketch.stance == 1 { 102 } else { 110 };
-        sketch.fit.fat = ((100 + fit.fat) / 2).min(most);
+        sketch.fit.fat = ((200 + fit.fat) / 3).min(most);
         sketch.face.stalk.1 = sketch.face.stalk.1 * fit.half() / 100;
         if fit.sole >= 150 {
             sketch.foot = Foot::Plantigrade;
@@ -2900,14 +2792,26 @@ impl Identity {
             armor_pm,
             ..Tuning::of(traits)
         };
-        let fitted = |w: &Window| sketch.clone().sized(&t, wanted_cm2, w);
+        let made = sketch.weighed(&t, weight)?;
+        let quirk = sketch.quirk.map_or(Quirk::Plain, |(q, _)| q);
+        let told = anatomy::Told {
+            quirk,
+            front: sketch.face.front,
+            upright: sketch.posture.is_upright(),
+            winged: !sketch.veils.is_empty(),
+            swims: fit.swims,
+        };
+        // Le bâti tel que lu, et non celui de cette bête.
+        let breed = sketch.breed().filter(|b| !b.is_pointed());
+        let fault = breed.and_then(|b| anatomy::fault(&Frame::of(b), &made, &told));
         Some(Drawn {
-            made: windows.iter().find_map(fitted)?,
+            made,
+            fault,
             trunk: sketch.trunk,
             front: sketch.face.front,
             posture: sketch.posture,
             tail: sketch.tail,
-            quirk: sketch.quirk.map_or(Quirk::Plain, |(q, _)| q),
+            quirk,
             veils: sketch.veils.len() as u32,
         })
     }
@@ -2993,5 +2897,33 @@ pub fn hide(seed: u64) -> Hide {
         seed: within((1, i32::MAX)),
         relief_pm: within((150, 900)),
         down: within((0, 99)) < 35,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::habitat::{Climate, Habitat};
+
+    /// Du plus froid au plus sec, et quel que soit l'écart de l'essai, le milieu laisse la garde au sol à 14 % de
+    /// celle du bâti.
+    #[test]
+    fn a_habitat_moves_the_clearance_by_a_seventh_at_most() {
+        let mut met = (i32::MAX, 0);
+        for habitat in (0..13).filter_map(Habitat::from_code) {
+            for (limbs, nudge) in
+                (0..=3).flat_map(|limbs| [(limbs, 56), (limbs, 100), (limbs, 144)])
+            {
+                let climate = Climate {
+                    habitat,
+                    fat: 0,
+                    fur: 0,
+                    limbs,
+                };
+                let own = Identity::clearance(1_000, &climate.fit(false), nudge);
+                met = (met.0.min(own), met.1.max(own));
+            }
+        }
+        assert_eq!(met, (860, 1_140));
     }
 }

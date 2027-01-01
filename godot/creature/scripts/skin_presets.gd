@@ -42,7 +42,7 @@ const LIST: Array[Dictionary] = [
 		},
 		"eye":
 		{
-			"iris_inner": Color(0.72, 0.46, 0.12),
+			"iris_inner": Color(0.50, 0.32, 0.09),
 			"iris_outer": Color(0.10, 0.05, 0.03),
 			"sclera": Color(0.03, 0.02, 0.02),
 			"pupil": Vector2(0.40, 0.24),
@@ -158,11 +158,11 @@ const LIST: Array[Dictionary] = [
 		},
 		"eye":
 		{
-			"iris_inner": Color(0.85, 0.55, 0.13),
+			"iris_inner": Color(0.60, 0.37, 0.10),
 			"iris_outer": Color(0.38, 0.14, 0.04),
 			"sclera": Color(0.05, 0.03, 0.02),
-			"pupil": Vector2(0.13, 0.46),
-			"iris_size": 0.84,
+			"pupil": Vector2(0.18, 0.54),
+			"iris_size": 0.94,
 		},
 		"ground": Color(0.33, 0.29, 0.245),
 		"back": Color(0.86, 0.72, 0.56),
@@ -215,10 +215,10 @@ const WALKERS: Array[Dictionary] = [
 		},
 		"eye":
 		{
-			"iris_inner": Color(0.42, 0.52, 0.26),
-			"iris_outer": Color(0.09, 0.14, 0.08),
+			"iris_inner": Color(0.40, 0.28, 0.13),
+			"iris_outer": Color(0.15, 0.09, 0.04),
 			"sclera": Color(0.02, 0.015, 0.012),
-			"pupil": Vector2(0.52, 0.13),
+			"pupil": Vector2(0.54, 0.28),
 			"iris_size": 0.90,
 			"shine": 0.22,
 		},
@@ -255,10 +255,10 @@ const WALKERS: Array[Dictionary] = [
 		},
 		"eye":
 		{
-			"iris_inner": Color(0.30, 0.55, 0.60),
-			"iris_outer": Color(0.07, 0.20, 0.32),
+			"iris_inner": Color(0.46, 0.30, 0.11),
+			"iris_outer": Color(0.17, 0.09, 0.04),
 			"sclera": Color(0.06, 0.04, 0.05),
-			"pupil": Vector2(0.09, 0.09),
+			"pupil": Vector2(0.42, 0.42),
 			"iris_size": 0.93,
 			"shine": 0.35,
 			"lid_side": 1.0,
@@ -354,14 +354,16 @@ const FAMILIES: Array[Dictionary] = [
 		},
 		"eye":
 		{
-			"iris_inner": Color(0.82, 0.50, 0.04),
-			"iris_outer": Color(0.42, 0.14, 0.02),
+			"iris_inner": Color(0.58, 0.36, 0.09),
+			"iris_outer": Color(0.24, 0.12, 0.04),
 			"sclera": Color(0.03, 0.02, 0.02),
-			"pupil": Vector2(0.11, 0.50),
+			"pupil": Vector2(0.19, 0.56),
 			"iris_size": 0.94,
 			"shine": 0.4,
 		},
 		"eye_scale": 1.35,
+		# Le globe couvre le bout du pédoncule : sa coque s'y ferme seule, comme la tourelle d'un caméléon.
+		"lid_shell": true,
 		"more_eyes": [[1.9, 1.0, 0.45]],
 		"veil":
 		{
@@ -445,10 +447,10 @@ const FAMILIES: Array[Dictionary] = [
 		"scale": 2.0,
 		"eye":
 		{
-			"iris_inner": Color(0.72, 0.18, 0.02),
-			"iris_outer": Color(0.10, 0.02, 0.015),
+			"iris_inner": Color(0.36, 0.20, 0.07),
+			"iris_outer": Color(0.12, 0.06, 0.025),
 			"sclera": Color(0.02, 0.012, 0.01),
-			"pupil": Vector2(0.24, 0.24),
+			"pupil": Vector2(0.44, 0.44),
 			"iris_size": 0.93,
 			"shine": 0.4,
 		},
@@ -502,16 +504,17 @@ const COVERS := {
 	# Écailles : petites tuiles qui se recouvrent ; le motif passe dessus, à peine cassé par elles.
 	"scales":
 	{
-		"plate_size": 0.020,
-		"plate_depth": 0.15,
+		"plate_size": 0.008,
+		"head_plates": 0.5,
+		"plate_depth": 0.10,
 		"plate_edge": 0.45,
 		"plate_tilt": 0.40,
-		"plate_jitter": 0.35,
+		"plate_jitter": 0.8,
 		"mosaic": 0.35,
 		"micro_ratio": 6.0,
 		"micro_depth": 0.04,
 		"dry_roughness": 0.38,
-		"sheen": 0.55,
+		"sheen": 0.22,
 		"scatter": 0.2,
 		"translucency": 0.3,
 		"mark_amount": 1.0,
@@ -529,10 +532,10 @@ const COVERS := {
 		"dry_roughness": 0.92,
 		"scatter": 0.0,
 		"translucency": 0.0,
-		"mark_amount": 0.85,
-		"mark_soft": 0.20,
-		"edge_amount": 0.1,
-		"mottle": 0.5,
+		"mark_amount": 0.92,
+		"mark_soft": 0.13,
+		"edge_amount": 0.0,
+		"mottle": 0.30,
 	},
 	# Peau nue d'amphibien : lisse, mouillée, perlée de gouttes, mouchetée.
 	"slick":
@@ -585,6 +588,7 @@ const COVERS := {
 		"scatter": 0.15,
 		"translucency": 0.15,
 		"dust": 0.16,
+		# Uni dans la nature : `deal` ne lui donne que des robes unies (`worn_by`, `looks.rs`).
 		"mark_amount": 0.10,
 		"mark_soft": 0.20,
 		"edge_amount": 0.0,
@@ -605,7 +609,8 @@ const COVERS := {
 		"scatter": 0.15,
 		"translucency": 0.15,
 		"dust": 0.14,
-		"mark_amount": 0.18,
+		# Unie, ou sous un filet qui doit se lire (`worn_by`, `looks.rs`).
+		"mark_amount": 0.65,
 		"mark_soft": 0.16,
 		"edge_amount": 0.0,
 		"mottle": 0.18,
@@ -731,6 +736,16 @@ static func _ceiling(hue: float) -> float:
 	return 0.52 if hue > 0.53 and hue < 0.75 else 0.68
 
 
+## Ce qu'une espèce prend au corps de départ, et rien d'autre : une clé neuve d'Éventail (sa paupière de tourelle)
+## passait à toute la faune.
+const OF_START: Array[String] = ["voice", "veil"]
+## Tout ce que l'apparence d'une espèce peut porter ; contrôlé par `robe_check.gd`.
+const OF_SPECIES: Array[String] = [
+	"title", "voice", "veil", "skin", "eye", "eye_scale", "pattern", "mast_face", "bands_drawn",
+	"down", "down_length", "down_root", "down_tip", "grizzle"
+]
+
+
 ## Apparence d'une espèce (une entrée de `species.json`) : `cover` choisit la famille de matière,
 ## les entiers de `hide` (`grain_pm`, `depth_pm`, `gloss_pm`, `density_pm`, 0 à 1000) en règlent le
 ## grain, le relief, le luisant et la densité ; la robe et l'iris viennent aussi de `hide`.
@@ -749,13 +764,13 @@ static func species(species: Dictionary, size: float) -> Dictionary:
 	if cover == "down" and species.has("fur"):
 		# La fourrure du milieu (0 à 3) prime sur le tirage de la robe.
 		density = clampf(float(species["fur"]) / 3.0, 0.0, 1.0)
-	var look := walker(WALKERS.size())
+	var start := walker(WALKERS.size())
+	var look := {}
+	for key in OF_START:
+		look[key] = start[key]
 	look["title"] = "Espèce %d" % int(species.get("number", 0))
-	look.erase("organs")
-	look.erase("more_eyes")
-	look.erase("down_root")
 	look["down"] = 0
-	look["eye"] = _iris(int(hide["seed"]))
+	look["eye"] = _iris(hide)
 	look["eye_scale"] = 1.1
 	var skin: Dictionary = COVERS.get(cover, COVERS["leather"]).duplicate()
 	for key: String in COVER_LENGTHS:
@@ -769,14 +784,17 @@ static func species(species: Dictionary, size: float) -> Dictionary:
 	match cover:
 		"scales":
 			skin["sheen"] *= lerpf(0.2, 1.7, gloss)
-			skin["plate_tilt"] = lerpf(0.22, 0.55, density)
+			# Des écailles si petites brillent ensemble, en nappe : trop penchées et trop lisses, chacune jetait son
+			# point blanc.
+			skin["plate_tilt"] = lerpf(0.08, 0.20, density)
+			skin["dry_roughness"] = lerpf(0.66, 0.54, gloss)
 		"slick":
 			skin["wetness"] = lerpf(0.55, 1.0, gloss)
 			skin["freckles"] = lerpf(0.2, 1.0, density)
 		"warts":
 			skin["wart_density"] = lerpf(0.45, 0.98, density)
 		"banded", "scuted":
-			# Corne mate, à peine marquée par la robe.
+			# Corne mate.
 			skin["dry_roughness"] = lerpf(0.70, 0.60, gloss)
 			look["bands_drawn"] = density
 		"plates":
@@ -811,12 +829,15 @@ static func species(species: Dictionary, size: float) -> Dictionary:
 		skin["belly_level"] = 0.46
 		skin["belly_soft"] = 0.08
 	if cover == "down":
+		# Entre flanc et ventre, un poil passe d'une teinte à l'autre sans ligne.
+		skin["belly_level"] = 0.31
+		skin["belly_soft"] = 0.21
 		var base: Color = skin["color_base"]
 		var accent: Color = skin["color_mark"]
 		look["down"] = 1
 		# Ras au chaud, long au froid ; `LivingSkin` le borne à 90 mm.
 		look["down_length"] = lerpf(0.028, 0.056, density) * size
-		look["grizzle"] = lerpf(0.15, 0.5, density)
+		look["grizzle"] = lerpf(0.0, 0.08, density)
 		# De la teinte de la peau : là où le poil se raréfie, sa limite ne se voit pas.
 		look["down_root"] = base
 		look["down_tip"] = base.lerp(accent, 0.15).lightened(lerpf(0.08, 0.2, density))
@@ -836,7 +857,17 @@ static func _wear(look: Dictionary, hide: Dictionary) -> void:
 	skin["color_mark"] = accent
 	skin["color_edge"] = base.darkened(0.6)
 	skin["color_belly"] = belly
+	skin["back_shade"] = float(hide.get("back_pm", 0)) / 1000.0
 	skin["flush_zone"] = 0.0
+	if int(hide.get("vivid", 0)) == 2:
+		# La touche vive d'une bête à plumes : le bec et la face nue, jamais le duvet.
+		skin["mask_color"] = _coat(hide["throat"], 0.6)
+		skin["face_mask"] = 0.9
+	elif int(hide.get("vivid", 0)) > 0:
+		# Celle d'une peau nue ou à écailles : la gorge.
+		skin["color_flush"] = _coat(hide["throat"], 0.6)
+		skin["flush_zone"] = 0.85
+		skin["flush_for"] = base
 	# Le sang du shader rougit plis et membres : ramené vers le fond, le sable reste sable.
 	skin["blood"] = base.lerp(Color(0.55, 0.32, 0.28), 0.35)
 	look["pattern"] = {
@@ -845,6 +876,7 @@ static func _wear(look: Dictionary, hide: Dictionary) -> void:
 		"axis": float(hide["axis_pm"]) / 1e3,
 		"steps": 3000,
 		"seed": int(hide["seed"]),
+		"marks": int(hide.get("marks", 0)),
 	}
 	var veil: Dictionary = look["veil"]
 	veil["root_color"] = base.darkened(0.6)
@@ -866,30 +898,16 @@ static func _part(hide: Dictionary, key: String) -> float:
 	return clampf(float(hide.get(key, 500)) / 1000.0, 0.0, 1.0)
 
 
-## Iris tiré de la graine de la robe : ni rouge orangé vif (danger) ni jaune d'or (objectif).
-static func _iris(seed_of: int) -> Dictionary:
-	var random := RandomNumberGenerator.new()
-	random.seed = seed_of
-	# Vert olive, vert, sarcelle, bleu, violet, prune, brun, gris pâle : [teinte, saturation, clarté].
-	var tones := [
-		[0.23, 0.65, 0.50],
-		[0.36, 0.70, 0.55],
-		[0.49, 0.75, 0.62],
-		[0.58, 0.70, 0.70],
-		[0.74, 0.55, 0.62],
-		[0.88, 0.50, 0.50],
-		[0.07, 0.70, 0.28],
-		[0.55, 0.08, 0.72],
-	]
-	var tone: Array = tones[random.randi_range(0, tones.size() - 1)]
-	var inner := Color.from_hsv(tone[0] + random.randf_range(-0.02, 0.02), tone[1], tone[2])
-	var pupils := [
-		Vector2(0.34, 0.34), Vector2(0.13, 0.48), Vector2(0.48, 0.15), Vector2(0.20, 0.20)
-	]
+## L'œil que `hide` donne (`robe.rs`) : brun, ambre, jaune ou noir, et sa pupille. Une fiche d'avant ne
+## le dit pas : brun, pupille ronde.
+static func _iris(hide: Dictionary) -> Dictionary:
+	var told: Array = hide.get("iris", [84, 54, 28])
+	var inner := Color8(int(told[0]), int(told[1]), int(told[2]))
 	return {
 		"iris_inner": inner,
-		"iris_outer": inner.darkened(0.7),
+		# Le bord de l'iris fonce sans s'éteindre : noir, il ferait un second cerne.
+		"iris_outer": inner.darkened(0.55),
 		"sclera": Color(0.04, 0.03, 0.025),
-		"pupil": pupils[random.randi_range(0, pupils.size() - 1)],
-		"iris_size": random.randf_range(0.76, 0.94),
+		"pupil": Vector2(hide.get("pupil_wide_pm", 340), hide.get("pupil_high_pm", 340)) / 1000.0,
+		"iris_size": float(hide.get("iris_pm", 960)) / 1000.0,
 	}
