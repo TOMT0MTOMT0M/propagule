@@ -50,6 +50,8 @@ class Frame:
 	var tall := 0.0
 	var mass := 1.0
 	var leg := 1.0
+	## Ce qu'une tête sans cou dépasse du poitrail : elle ne se penche pas, elle avance.
+	var snout := 0.0
 
 	func reach() -> float:
 		return maxf(front, back)
@@ -120,7 +122,10 @@ static func measure(body: Creature) -> Frame:
 		front = maxf(front, bone.tail.z + bone.radius_tail)
 		rear = minf(rear, bone.tail.z - bone.radius_tail)
 		frame.girth = maxf(frame.girth, absf(bone.tail.x) + bone.radius_tail)
+	var chest := front
 	front = maxf(front, head_front(plan, top))
+	if plan.neck.is_empty():
+		frame.snout = front - chest
 	var hip: float = plan.hip_height
 	# Une recette peut n'avoir aucune patte : alors la hanche est à zéro.
 	if hip > THIN:

@@ -12,6 +12,7 @@ extends RefCounted
 const BiteSound := preload("res://audio/ambience/bite_sound.gd")
 const Creature := preload("res://locomotion/creature.gd")
 const Mouthful := preload("res://locomotion/mouthful.gd")
+const OpenBodies := preload("res://world/open_bodies.gd")
 const Table := preload("res://shore/shore_feeding.gd")
 const TroddenGrass := preload("res://world/trodden_grass.gd")
 
@@ -48,6 +49,11 @@ var _shown := {}
 ## La morte que la caméra montre à cette image, et si un repas est en cours, touche tenue.
 var _faced: Creature
 var _eats := false
+## La morte du repas, celle que la règle des corps connaît (-1 : aucune), et ce que le museau d'un
+## corps sans cou doit passer par-dessus elle (m) : à cou, il se penche, et rien ne change.
+var _eaten := -1
+var _leans := -1
+var _snout := 0.0
 
 
 func _init(life: Node3D) -> void:
@@ -63,6 +69,7 @@ func wear() -> void:
 	_near = {}
 	_meal = Mouthful.new()
 	_meal.setup(player, BiteSound.PLAYER)
+	_snout = OpenBodies.measure(player).snout
 	if not player.fed.is_connected(_on_fed):
 		player.fed.connect(_on_fed)
 
@@ -90,14 +97,22 @@ func is_ready() -> bool:
 
 ## Après la poussée du joueur (`push`), avant que le corps avance.
 func drive(acting: bool, push: Vector2) -> void:
+	_lead(acting, push)
+	_lean()
+
+
+func _lead(acting: bool, push: Vector2) -> void:
 	var player: Creature = _life.player
 	var dead := _look()
 	_eats = false
 	_faced = null
-	if dead != null and _is_calm(push) and _life.offered() == Table.EAT:
-		# La vue de la morsure reste, le repas la prendra de là.
-		_faced = dead
-		_life._world._camera.bite_view.watch_beast(dead)
+	if dead != null and _life.offered() == Table.EAT:
+		# La vue de la morsure reste, le repas la prendra de là ; un pas de côté ne la perd pas.
+		if _life._bite != null:
+			_life._bite.stay_by(_near["id"])
+		if _is_calm(push):
+			_faced = dead
+			_life._world._camera.bite_view.watch_beast(dead)
 	if _on and not player.is_feeding():
 		_on = false
 		if _meal.is_pulling():
@@ -133,16 +148,18 @@ func drive(acting: bool, push: Vector2) -> void:
 	# Entre deux bouchées la gueule est libre un instant : la vue reste.
 	if _on or (dead != null and not _barren):
 		_eats = true
+		# Deux mortes côte à côte : celle que la gueule tient, pas la plus proche du moment.
+		_eaten = _meal._id if _on else _near["id"]
 		_life._world._camera.bite_view.keep_meal()
 
 
 ## Lâche tout dans l'image. Sans repas de chair, rien : la gorgée ou la plante en cours continue.
 func drop() -> void:
 	_eats = false
-	if not _on:
-		return
-	_on = false
-	_let_go()
+	if _on:
+		_on = false
+		_let_go()
+	_lean()
 
 
 ## Mort, corps changé, voyage : plus un bruit de ce repas.
@@ -258,6 +275,18 @@ func _walk(step: Vector2) -> void:
 		return
 	player.wish = way
 	player.wish_speed = able.walk_speed * Table.STEP_PACE * (1.0 if forth else -1.0)
+
+
+## La règle des corps laisse passer le museau d'une tête d'un bloc sur la morte qu'il mange, et sur
+## elle seule ; le repas fini, elle l'en retire à petits pas.
+func _lean() -> void:
+	var on := _eaten if _on or _eats else -1
+	if on < 0 and _leans < 0:
+		return
+	_leans = on
+	var sim := _rule()
+	if sim != null and sim.has_method("lean_over"):
+		sim.call("lean_over", on, _snout)
 
 
 func _let_go() -> void:

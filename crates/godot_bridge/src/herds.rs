@@ -824,6 +824,15 @@ impl HerdSim {
         told
     }
 
+    /// Le joueur mange cette morte (-1 : plus aucune), et son museau peut passer de `by` mètres
+    /// par-dessus elle : ce que sa tête, sans cou, dépasse de son poitrail. À dire à chaque image du
+    /// repas, avant `part` ; ni la morsure ni la prise ne lisent autre chose qu'avant.
+    #[func]
+    fn lean_over(&mut self, id: i64, by: f64) {
+        let meal = u32::try_from(id).ok().map(|on| (on, by as f32));
+        self.bodies.lean(PLAYER, meal);
+    }
+
     /// Un pas, à l'heure du pays et au jour de la vie qui s'y joue. `speed` (m/s) et
     /// `crouching` : ce que le joueur laisse percevoir. Une fiche par bête éveillée : `id` (stable), `group`, `species`, `seed`, `at` (où poser son corps quand elle
     /// apparaît), `heading` (cap voulu, donné même à l'arrêt), `pace` (allure voulue, de 0 à 1, en
