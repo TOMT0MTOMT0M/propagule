@@ -394,7 +394,7 @@ func _hull() -> Vector4:
 	var reach := 0.0
 	for hole in holes:
 		box = box.expand(hole.at).expand(hole.at - hole.ahead * hole.tear)
-		reach = maxf(reach, hole.long + hole.wide * 1.6 + 0.15)
+		reach = maxf(reach, hole.long + hole.wide * 1.6 + STAIN_MOST * 2.2)
 	return _with(box.get_center(), box.size.length() * 0.5 + reach)
 
 

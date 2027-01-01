@@ -88,7 +88,9 @@
 			dry *= 1.0 + 0.22 * shreds;
 			// Des fibres restées collées à l'os : rares, en brins, dans le sens du muscle.
 			float stuck = smoothstep(0.06, 0.24, bundle.x + 0.45 * thread_b.x + 0.15 * patchy.x);
-			dry = mix(dry, mix(blood_dry, meat_dark, 0.5) * 0.9, stuck * 0.5);
+			dry = mix(dry, mix(blood_dry, meat_dark, 0.5) * 0.9, stuck * 0.6);
+			float sinew = smoothstep(0.10, 0.30, 0.3 * patchy.x - bundle.x - 0.35 * thread_b.x);
+			dry = mix(dry, fascia * 0.62, sinew * 0.45);
 			meat = mix(meat * mix(vec3(1.0), vec3(0.62, 0.66, 0.68), picked), dry, bare);
 			pool_b *= 1.0 - bare;
 			// Le pied des parois voit peu de ciel.
@@ -121,6 +123,6 @@
 			// L'ombre se lit plus près de la peau que du fond : les parois éclairées se renvoient le jour. Rien n'est
 			// ajouté, donc rien ne luit la nuit.
 			vec3 up_out = mat3(VIEW_MATRIX) * mat3(MODEL_MATRIX) * bite_posed(bite_held, away);
-			LIGHT_VERTEX = VERTEX + up_out * max(bite_sunk, 0.0) * 0.62;
+			LIGHT_VERTEX = VERTEX + up_out * max(bite_sunk, 0.0) * mix(0.62, 0.90, bare);
 		}
 	}

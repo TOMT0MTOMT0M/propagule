@@ -6,9 +6,10 @@ const Plan := preload("res://locomotion/body_plan.gd")
 const BoneView := preload("res://creature/build/bone_view.gd")
 const SHADER := preload("res://creature/shaders/bone_bitten.gdshader")
 
-## Un os se montre s'il est découvert sur tant de mètres ; une côte, si une autre l'est aussi dans le même creux. Un
-## seul bout qui perce la chair se lit comme un éclat.
-const BARED := 0.04
+## Un os se montre s'il est découvert sur tant de mètres et si cette part de ce qui passe sous les creux en sort ; une
+## côte, si une autre l'est aussi sur ce corps. Un seul bout qui perce la chair se lit comme un éclat.
+const BARED := 0.05
+const SEEN := 0.3
 const RIBS_TOGETHER := 2
 
 
@@ -101,7 +102,7 @@ func _start() -> void:
 		return
 	_asked = false
 	var holes := _next
-	var work := {"plan": _plan, "given": _given, "shapes": _shapes, "holes": holes, "bared": PackedInt32Array()}
+	var work := {"plan": _plan, "given": _given, "shapes": _shapes, "holes": holes, "bared": PackedInt32Array(), "kept": {}}
 	_work = work
 	_task = WorkerThreadPool.add_task(_search.bind(work))
 
@@ -109,23 +110,36 @@ func _start() -> void:
 func _place() -> void:
 	_shapes = _work["shapes"]
 	_bared = _work["bared"]
+	var kept: Dictionary = _work["kept"]
 	_work = {}
 	if not _shapes.is_empty():
 		_given = {}
 	var shown := {}
 	for i in _bared:
 		shown[i] = true
-		if _placed.has(i):
-			continue
 		var piece := _shapes[i].piece
+		if _placed.has(i):
+			(_placed[i] as MeshInstance3D).mesh = _cut(piece, kept[i])
+			continue
 		var node := MeshInstance3D.new()
-		node.mesh = piece.mesh
+		node.mesh = _cut(piece, kept[i])
 		node.material_override = _material
 		node.transform = Transform3D(piece.basis, piece.origin)
 		_holder(piece.bone).add_child(node)
 		_placed[i] = node
 	for i: int in _placed:
 		(_placed[i] as MeshInstance3D).visible = shown.has(i)
+
+
+## L'os réduit aux triangles qui passent sous un creux arrivé à l'os : ailleurs, il percerait la viande.
+func _cut(piece: BoneView.Piece, kept: PackedInt32Array) -> ArrayMesh:
+	var arrays: Array = piece.arrays.duplicate()
+	if (arrays[Mesh.ARRAY_INDEX] as PackedInt32Array).size() == kept.size():
+		return piece.mesh
+	arrays[Mesh.ARRAY_INDEX] = kept
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
 
 
 func _holder(bone: int) -> BoneAttachment3D:
@@ -148,7 +162,12 @@ static func _search(work: Dictionary) -> void:
 		shapes = _shape(plan, given)
 		work["shapes"] = shapes
 	var holes: Array = work["holes"]
-	work["bared"] = bared(shapes, holes)
+	var found := bared(shapes, holes)
+	work["bared"] = found
+	var kept := {}
+	for i in found:
+		kept[i] = _under(shapes[i], holes)
+	work["kept"] = kept
 
 
 static func _shape(plan: Plan, given: Dictionary) -> Array[Shape]:
@@ -171,42 +190,63 @@ static func _shape(plan: Plan, given: Dictionary) -> Array[Shape]:
 	return out
 
 
-## Les rangs des os découverts par ces creux (`Hole` de `wounds.gd`).
-static func bared(shapes: Array[Shape], holes: Array) -> PackedInt32Array:
-	var found := {}
+## Les triangles de cet os dont un sommet au moins est sous un creux arrivé à l'os.
+static func _under(one: Shape, holes: Array) -> PackedInt32Array:
+	var inside := PackedByteArray()
+	inside.resize(one.points.size())
 	for hole: Object in holes:
-		var deep: float = hole.deep
-		if deep <= 0.0 or hole.layer < 2: # il y reste de la viande : aucun éclat blanc n'y pointe
+		if hole.layer < 2:
 			continue
-		var at: Vector3 = hole.at
-		var long: float = hole.long
-		var tear: float = hole.tear
-		var wide: float = hole.wide
-		var reach := long + tear + wide
-		var near := AABB(at, Vector3.ZERO).grow(reach)
-		var least := minf(BARED, long)
-		var ribs := PackedInt32Array()
-		for i in shapes.size():
-			var one := shapes[i]
-			if found.has(i) or not near.intersects(one.box):
+		for v in one.points.size():
+			if inside[v] == 0 and hole.depth(one.points[v]) > 0.0:
+				inside[v] = 1
+	var out := PackedInt32Array()
+	var index: PackedInt32Array = one.piece.arrays[Mesh.ARRAY_INDEX]
+	for t in range(0, index.size(), 3):
+		if inside[index[t]] + inside[index[t + 1]] + inside[index[t + 2]] > 0:
+			out.append_array([index[t], index[t + 1], index[t + 2]])
+	return out
+
+
+## Les rangs des os découverts par ces creux (`Hole` de `wounds.gd`), tous ensemble : une côte passe de l'un à l'autre.
+static func bared(shapes: Array[Shape], holes: Array) -> PackedInt32Array:
+	var found := PackedInt32Array()
+	var ribs := PackedInt32Array()
+	for i in shapes.size():
+		var one := shapes[i]
+		var box := AABB()
+		var least := BARED
+		var seen := 0
+		var under_it := 0
+		for hole: Object in holes:
+			var deep: float = hole.deep
+			if deep <= 0.0 or hole.layer < 2: # il y reste de la viande : aucun éclat blanc n'y pointe
 				continue
-			var box := AABB()
-			var some := false
+			var at: Vector3 = hole.at
+			var long: float = hole.long
+			var tear: float = hole.tear
+			var wide: float = hole.wide
+			if not AABB(at, Vector3.ZERO).grow(long + tear + wide).intersects(one.box):
+				continue
 			for p in one.points:
 				var under: float = hole.under(p)
-				if under <= -0.05 or under >= deep:
+				if under <= -0.05 or under >= deep * 1.5:
 					continue
 				var down: float = hole.depth(p)
+				if down <= 0.0:
+					continue
+				if down > deep * 0.4:
+					under_it += 1
 				if under < down - 0.001:
-					box = box.expand(p) if some else AABB(p, Vector3.ZERO)
-					some = true
-			if not some or box.size.length() <= least:
-				continue
-			if one.rib:
-				ribs.append(i)
-			else:
-				found[i] = true
-		if ribs.size() >= RIBS_TOGETHER:
-			for i in ribs:
-				found[i] = true
-	return PackedInt32Array(found.keys())
+					box = box.expand(p) if seen > 0 else AABB(p, Vector3.ZERO)
+					seen += 1
+					least = minf(least, long)
+		if seen == 0 or box.size.length() <= least or seen < under_it * SEEN:
+			continue
+		if one.rib:
+			ribs.append(i)
+		else:
+			found.append(i)
+	if ribs.size() >= RIBS_TOGETHER:
+		found.append_array(ribs)
+	return found

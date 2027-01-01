@@ -22,6 +22,7 @@ class Piece:
 	var dur := 0.1
 	## Ses sommets, dans son propre repère ; gardés seulement pour une carcasse (`shape`, `hide`).
 	var points := PackedVector3Array()
+	var arrays := []
 	## Côtes : se tracent le long d'elles-mêmes au lieu de grossir.
 	var drawn := false
 	## Place au repos, dans le repère de l'os.
@@ -817,6 +818,7 @@ func _add(
 	piece.bone = bone
 	if not _hide.is_empty():
 		piece.points = _verts
+		piece.arrays = arrays
 	piece.key = "%s:%s" % [_names[bone], kind]
 	piece.start = start
 	piece.dur = maxf(dur, 0.01)

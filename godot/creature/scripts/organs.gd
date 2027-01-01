@@ -281,8 +281,6 @@ func material(name: String, values: Dictionary, sail := false) -> void:
 		"i": PackedInt32Array(),
 		# Par suite de points portés par le même sommet : ce sommet, le premier point. Et la pousse d'une membrane.
 		"at": PackedInt32Array(),
-		"push": PackedVector3Array(),
-		"web": sail,
 		# Plus grand écart d'un sommet à son ancrage, plus grande longueur souple (voir `finish`).
 		"out": 0.0,
 		"soft": 0.0
@@ -627,8 +625,6 @@ func _vertex(
 		runs.append(at)
 		runs.append(m.v.size())
 		m.at = runs
-	m.push.append(way.normalized() * uv2.x * uv.y)
-	m.web = m.web or kind == WEB
 	m.v.append(place)
 	m.n.append(way)
 	m.uv.append(uv)
@@ -666,7 +662,7 @@ func finish() -> void:
 		node.skin = _binds
 		node.skeleton = node.get_path_to(_skeleton)
 		m.at.append_array([-1, m.v.size()])
-		_sown.append([mesh, m.at, m.push if m.web else PackedVector3Array(), {}, m.material])
+		_sown.append([mesh, m.at, {}, node])
 	_mesh.clear()
 
 
@@ -676,22 +672,33 @@ func prune(wounds: Node) -> void:
 	for one: Array in _sown:
 		var mesh: ArrayMesh = one[0]
 		var runs: PackedInt32Array = one[1]
-		var push: PackedVector3Array = one[2]
-		var gone: Dictionary = one[3]
-		var risen: Variant = (one[4] as ShaderMaterial).get_shader_parameter("raise")
-		# Une membrane pousse depuis son pied dans le shader : son sommet recule d'autant.
-		var back := lerpf(0.3, 1.0, 1.0 if risen == null else float(risen))
+		var gone: Dictionary = one[2]
+		var total: int = runs[runs.size() - 1]
+		var format := mesh.surface_get_format(0) as int
+		var stride := RenderingServer.mesh_surface_get_format_attribute_stride(format, total)
+		var kind_at := RenderingServer.mesh_surface_get_format_offset(format, total, Mesh.ARRAY_CUSTOM0) + 12
+		var cut := gone.size()
 		for r in range(0, runs.size() - 2, 2):
 			var at := runs[r]
 			if gone.has(r) or wounds.depth_at(_points[at]) <= 0.0:
 				continue
 			gone[r] = true
-			var root := _points[at] - _normals[at] * 0.004
-			# Tous les points d'un brin au même endroit : il n'a plus de surface.
+			# Tous les points d'un brin au même endroit, et sans longueur : le shader n'a plus rien à pousser ni à pencher.
+			var many := runs[r + 3] - runs[r + 1]
 			var flat := PackedVector3Array()
-			for k in range(runs[r + 1], runs[r + 3]):
-				flat.append(root if push.is_empty() else root - push[k] * back)
+			flat.resize(many)
+			flat.fill(_points[at] - _normals[at] * 0.004)
 			mesh.surface_update_vertex_region(0, runs[r + 1] * 12, flat.to_byte_array())
+			var bare := PackedByteArray()
+			bare.resize(many * stride)
+			for k in many:
+				bare.encode_float(k * stride + kind_at, WEB)
+			mesh.surface_update_attribute_region(0, runs[r + 1] * stride, bare)
+		if gone.size() > cut:
+			# Le moteur ne refait la peau d'un corps que si ses os bougent ; une carcasse ne bouge plus.
+			var node: MeshInstance3D = one[3]
+			node.mesh = null
+			node.mesh = mesh
 	for one: Array in _pinned:
 		var node: Node3D = one[0]
 		if is_instance_valid(node) and wounds.depth_at(one[1]) > 0.0:

@@ -170,7 +170,7 @@ float bite_edge(vec3 p, vec3 n, out int which, out float gone, out vec2 flat_q, 
 		vec3 off = p - bite_at[i].xyz;
 		// La boule de l'empreinte et de sa lanière.
 		vec3 mid_off = off + ahead * tear * 0.5;
-		float ball = l + tear * 0.5 + w * 1.6 + bite_stain * 1.5;
+		float ball = l + tear * 0.5 + w * 1.6 + bite_stain * 2.2;
 		if (dot(mid_off, mid_off) > ball * ball) {
 			continue;
 		}
@@ -228,6 +228,8 @@ float bite_edge(vec3 p, vec3 n, out int which, out float gone, out vec2 flat_q, 
 			float taper = w * mix(1.0, 0.45, clamp((-l - q.y) / max(tear, 0.001), 0.0, 1.0));
 			float round_off = min(taper - distance(q, vec2(0.0, spine_y)), -0.0005);
 			edge = mix(edge, round_off, smoothstep(0.0, least * 0.12, -edge));
+			// Ni l'autre patte, ni l'autre flanc : la souillure s'éteint loin sous la peau de la bouchée, ou au-dessus.
+			edge -= 2.0 * max(-rise - 0.7 * bite_sag[i].w, 0.0) + max(rise - least * 0.2, 0.0);
 		}
 		// Ouvert, le plus profond l'emporte ; dehors, le plus proche.
 		float own = edge > 0.0 ? max(cut, 0.0) : 0.0;
@@ -264,7 +266,9 @@ vec3 bite_slide(int i, vec2 q, float edge) {
 	if (steep < 0.2) {
 		return vec3(1.0);
 	}
-	rise = -rise / (length(rise) * steep) * edge;
+	// Au bout d'une gueule, la largeur tombe à pic : sans borne, un sommet en pleine plaie s'y croirait au bord et ne
+	// descendrait pas.
+	rise = -rise / (length(rise) * min(steep, 1.5)) * edge;
 	// Il suit le galbe : à plat, il sortirait du corps dès que la peau tourne.
 	float drop = bite_fall(i, q + rise) - bite_fall(i, q);
 	return cross(bite_out[i].xyz, bite_ahead[i].xyz) * rise.x + bite_ahead[i].xyz * rise.y - bite_out[i].xyz * drop;
@@ -273,16 +277,20 @@ vec3 bite_slide(int i, vec2 q, float edge) {
 // La normale du fond, au repos. Creusée pour l'œil : sur un flanc rond, trois centimètres de creux sous une large gueule
 // laissent un fond bombé, qui se lit comme une tranche posée sur la peau.
 vec3 bite_floor(int i, vec2 q) {
-	float mid, right, front, torn;
-	const float STEP = 0.003;
-	bite_shape(i, q, mid, torn);
-	bite_shape(i, q + vec2(STEP, 0.0), right, torn);
-	bite_shape(i, q + vec2(0.0, STEP), front, torn);
+	float left, right, rear, front, torn;
+	// Lue de loin en loin : là où la lanière prend le relais de l'empreinte, le fond casse, et la pente lue de près y
+	// dessinait une bande sombre à bords droits.
+	float apart = clamp(min(bite_ahead[i].w, bite_wide[i].x) * 0.22, 0.002, 0.020);
+	vec2 dx = vec2(apart, 0.0), dy = vec2(0.0, apart);
+	bite_shape(i, q - dx, left, torn);
+	bite_shape(i, q + dx, right, torn);
+	bite_shape(i, q - dy, rear, torn);
+	bite_shape(i, q + dy, front, torn);
 	const float ROUND = 0.35;
 	const float DISH = 1.6;
-	vec2 lean = (vec2(right, front) - mid) * DISH;
-	lean += (vec2(bite_fall(i, q + vec2(STEP, 0.0)), bite_fall(i, q + vec2(0.0, STEP))) - bite_fall(i, q)) * ROUND;
-	lean = clamp(lean / STEP, vec2(-2.5), vec2(2.5));
+	vec2 lean = vec2(right - left, front - rear) * DISH;
+	lean += vec2(bite_fall(i, q + dx) - bite_fall(i, q - dx), bite_fall(i, q + dy) - bite_fall(i, q - dy)) * ROUND;
+	lean = clamp(lean / (2.0 * apart), vec2(-2.5), vec2(2.5));
 	vec3 away = bite_out[i].xyz, ahead = bite_ahead[i].xyz;
 	return normalize(away + cross(away, ahead) * lean.x + ahead * lean.y);
 }
@@ -333,6 +341,8 @@ float bite_halo(vec3 p, vec3 n, int which, float edge) {
 	float broad = noise_d(p / (soak_w * 1.1) + 17.0).x;
 	float ragged = broad + 0.7 * noise_d(p / (soak_w * 0.32) + 5.0).x;
 	float wet = smoothstep(-soak_w, -soak_w * 0.10, edge + ragged * soak_w * 0.95);
-	float stain = smoothstep(-stain_w, 0.0, edge + (broad * 0.5 + noise_d(p / (stain_w * 0.9) + 29.0).x) * stain_w * 0.9);
+	// Le bruit en change la portée, jamais au-delà d'une fois et demie : elle finit en fondu, pas au bord de la boule.
+	float reach_by = clamp(1.0 - 1.3 * (broad * 0.5 + noise_d(p / (stain_w * 0.9) + 29.0).x), 0.68, 2.2);
+	float stain = smoothstep(-1.0, 0.0, edge * reach_by / max(stain_w, 0.001));
 	return max(wet, stain * 0.85);
 }

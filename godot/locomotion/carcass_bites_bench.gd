@@ -32,11 +32,29 @@ var _sun: DirectionalLight3D
 var _lean := 0.0
 
 
+## Une erreur de script n'arrête pas Godot : sans ce compte, une prise cassée finissait par un PASS.
+class Errors:
+	extends Logger
+	var found := PackedStringArray()
+	var _lock := Mutex.new()
+
+	func _log_error(
+		_function: String, file: String, line: int, code: String, rationale: String, _notify: bool, kind: int, _traces: Array[ScriptBacktrace]
+	) -> void:
+		if kind != Logger.ERROR_TYPE_WARNING:
+			_lock.lock()
+			found.append("%s:%d %s" % [file.get_file(), line, rationale if rationale != "" else code])
+			_lock.unlock()
+
+
+var _errors := Errors.new()
+
 ## Ce que la tête du mangeur accepte de tourner pour que la lanière tienne, en radians [P].
 const YIELD := 0.698
 
 
 func _initialize() -> void:
+	OS.add_logger(_errors)
 	_run.call_deferred()
 
 
@@ -79,6 +97,8 @@ func _fail(why: String) -> void:
 
 
 func _close() -> void:
+	if not _errors.found.is_empty():
+		_bad.append("%d engine errors, first: %s" % [_errors.found.size(), _errors.found[0]])
 	print("BITES: %s" % ("PASS" if _bad.is_empty() else "FAIL " + ", ".join(_bad)))
 	quit(0 if _bad.is_empty() else 1)
 
@@ -578,14 +598,36 @@ func _wear(one: Dictionary, bites: Array[Dictionary]) -> void:
 	# Les os viennent d'un fil, la maigreur d'une seconde et demie.
 	while wounds.is_processing():
 		await process_frame
-	var organs: RefCounted = body._skin.get("_organs")
+	_tell_bones(wounds)
+	var organs: Node3D = body._skin.get("_organs")
 	if organs != null:
 		var cut := 0
 		var all := 0
 		for sown: Array in organs._sown:
-			cut += sown[3].size()
+			cut += sown[2].size()
 			all += (sown[1].size() - 2) / 2
 		print("ORGANS S%02d: %d strands cut of %d" % [one["number"], cut, all])
+
+
+## Ce que chaque creux arrivé à l'os a sous lui : un fond nu se lit comme une poche.
+func _tell_bones(wounds: Node) -> void:
+	var held: RefCounted = wounds._bones
+	for h in wounds.holes.size():
+		var hole: RefCounted = wounds.holes[h]
+		if hole.layer < 2:
+			continue
+		var told := PackedStringArray()
+		for i in held._shapes.size():
+			var one: RefCounted = held._shapes[i]
+			var seen := 0
+			for p: Vector3 in one.points:
+				var down: float = hole.depth(p)
+				var under: float = hole.under(p)
+				if down > 0.0 and under > -0.05 and under < down - 0.001:
+					seen += 1
+			if seen > 0:
+				told.append("%s %d%s" % [one.piece.key, seen, "" if held._bared.has(i) else " hidden"])
+		print("BONES hole %d: %s" % [h, ", ".join(told) if not told.is_empty() else "none"])
 
 
 func _shoot(scene: Dictionary, one: Dictionary, bites: Array[Dictionary]) -> void:
@@ -593,6 +635,7 @@ func _shoot(scene: Dictionary, one: Dictionary, bites: Array[Dictionary]) -> voi
 	var skeleton: Skeleton3D = body._skeleton
 	var tag := "S%02d%s" % [one["number"], scene.get("tag", "")]
 	_sun.rotation_degrees.y = scene.get("sun", 35.0)
+	_sun.shadow_enabled = scene.get("shade", true)
 	while not _skin_script.down_ready():
 		await process_frame
 	await _wear(one, bites)

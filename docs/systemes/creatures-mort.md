@@ -69,16 +69,20 @@ Preuve : `godot --headless --path godot --script res://locomotion/carcass_proof.
 
 ## La plaie
 
-Une carcasse mordue le montre ([spec 054](../specs/054-la-carcasse-entamee.md), morceau F ; 01/01/2027). **Vu au banc (planche 3), pas encore en jeu** : seul le banc l'emploie ; `creature.gd` l'appellera avec le morceau E.
+Une carcasse mordue le montre ([spec 054](../specs/054-la-carcasse-entamee.md), morceau F ; 01/01/2027). **Vu au banc (planche F1), pas encore en jeu** : seul le banc l'emploie ; `creature.gd` l'appellera avec le morceau E.
 
 - **La peau s'enfonce, elle n'est pas trouée** : les sommets descendent dans le shader, la chair se peint au pixel. Ni `discard`, ni maillage refait, puisque le maillage est partagé par toute l'espèce.
 - **Une bête vivante ne paie rien** : les variantes `skin_bitten.gdshader` et `down_bitten.gdshader` (le corps commun sous `#define SKIN_BITTEN`) ne se posent qu'à la première prise.
 - **Un creux** : l'empreinte de la bouche, puis la lanière derrière elle, qui ne remonte jamais le fond de l'empreinte. Même formule dans `bite_shape` (`bite.gdshaderinc`) et dans `Hole.hollow` (`wounds.gd`) : les changer ensemble, ainsi que les facteurs de volume de la règle.
+- **Une seule plaie** : les creux voisins se fondent, bord et fond (`bite_edge`) ; à moins d'une demi-gueule, aucun îlot de peau ne reste entre eux. Le volume compté par la règle, lui, reste creux par creux.
+- **Rien hors du corps** : aucun sommet ne dépasse la peau saine ; près de l'échine, `thick` (de la peau à l'axe) borne le fond, et la peau qui regarde ailleurs n'est pas mordue.
+- **Lanière** : de la longueur que dit la règle ; son sens tourne vers le long de l'os, de 40° au plus [P], pour que la peau la porte. Au-delà elle est plus courte.
+- **Poil souillé** : jusqu'à 1,3 fois la demi-gueule (`STAIN`), 100 mm au plus, moitié plus loin vers le sol, en fondu.
 - **Creux nul** : une marque de dents, au pixel seulement.
 - **Rouge veut dire « il reste à manger »** : un creux arrivé au bout de la chair (couche 2) n'est plus rouge, sauf au bord. Membrane sèche, brun sombre, os blanc cassé ; il descend un peu plus à l'image (`PROUD`) pour que l'os en sorte. Les autres gardent la viande fraîche.
 - **Maigreur** : la peau se rabat vers l'os, par os, mêlée par les poids ; jamais sous une côte, presque pas aux articulations, pas du tout à la tête. **Borne actuelle** : `LEAN_SHOWN` 0, l'image n'en montre rien ; une carcasse très mangée garde l'aspect « entamée, os visibles » tant que le lot F2 (ventre affaissé, peau tendue entre les os) n'est pas prêt. 0,5 est le plus que les os supportent.
-- **Os** : ceux de `bone_view.gd`, côtes ouvertes à `RIB_UNDER` (0,84 de l'axe à la peau, `RIB_ROOT` 0,62 près de l'échine), comme `rig/flesh_table.rs` ; en lames couchées vers l'arrière, inégales, deux paires par vertèbre dessinée, aucune aux lombes. Calculés dans un fil ; seuls ceux qu'un creux découvre sont posés.
-- **Brins, crêtes, poches** : ce dont la racine est partie se replie ou se cache. Sans retour : un corps entamé se jette, il ne ressert pas.
+- **Os** : ceux de `bone_view.gd`, côtes ouvertes à `RIB_UNDER` (0,84 de l'axe à la peau, `RIB_ROOT` 0,62 près de l'échine), comme `rig/flesh_table.rs` ; en lames couchées vers l'arrière, inégales, deux paires par vertèbre dessinée, aucune aux lombes. Calculés dans un fil ; seuls ceux qu'un creux arrivé à l'os découvre vraiment sont posés, et réduits à ce qui passe dessous : aucun éclat ne perce la viande.
+- **Brins, crêtes, poches** : ce dont la racine est partie se replie ou se cache ; une pièce dont l'attache est saine reste entière. Le moteur ne refait pas la maille d'un corps immobile : `prune` la repose exprès. Sans retour : un corps entamé se jette, il ne ressert pas.
 - **Au sol** (`wound_spill.gd`) : cinq fragments sombres, une tache de 70 cm au plus. Aucun jet.
 
 | Appel de `wounds.gd` | Quand |
@@ -90,8 +94,8 @@ Une carcasse mordue le montre ([spec 054](../specs/054-la-carcasse-entamee.md), 
 | `flap(span)` | la matière du lambeau |
 | `close()` | une prise qui n'a rien laissé |
 
-Réglages : `KEEP_*` (chair qui reste par partie), `LEAN_SHOWN`, `PROUD`, `GLIDE`, `SHRINK`, `STRETCH` dans `wounds.gd` ; couleurs de la chair dans `skin_bitten.gdshader`.
+Réglages : `KEEP_*` (chair qui reste par partie), `LEAN_SHOWN`, `PROUD`, `STAIN`, `GLIDE`, `SHRINK`, `STRETCH` dans `wounds.gd` ; couleurs de la chair dans `skin_bitten.gdshader`.
 
-Limites : une bouche plus petite que la maille n'a pas de relief ; l'ombre portée est celle de la maille ; les voiles ne s'entament pas.
+Limites : sous l'aisselle d'un corps couché, la peau suit l'épaule et la côte reste avec le tronc, si bien que le fond n'y montre pas d'os ; une bouche plus petite que la maille n'a pas de relief ; l'ombre portée est celle de la maille ; les voiles ne s'entament pas.
 
-Banc : `locomotion/carcass_bites_bench.gd`, verdict `BITES: PASS` (`-- --bodies=<recettes> --plan=<json> --shots=<dossier>`).
+Banc : `locomotion/carcass_bites_bench.gd`, verdict `BITES: PASS`, refusé à la moindre erreur du moteur ou de script (`-- --bodies=<recettes> --plan=<json> --shots=<dossier>`).
