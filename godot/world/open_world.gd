@@ -452,6 +452,9 @@ func _wake(saved: Dictionary) -> void:
 		var senses: Dictionary = player.body.capabilities().get("senses", {})
 		build = load(PASSAGE).build_of(_record["trame"], senses)
 		build["temper"] = int(_record.get("temper", 1))
+	_herds.lakes = _lakes
+	if _trunks != null:
+		_trunks.lakes = _lakes
 	_herds.stir = _stir
 	_herds.trunks = _trunks
 	_open_herds(born)

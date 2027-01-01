@@ -402,7 +402,7 @@ func _guests(species: int, count: int) -> Dictionary:
 	_sim.call("summon", species, at, count)
 	var guests := {}
 	for turn in 400:
-		var orders: Array = _sim.call("step", FRAME, at + Vector2i(20000, 0), 0.0, false, false)
+		var orders: Array = _sim.call("step", FRAME, at + Vector2i(20000, 0), 0.0, false)
 		var ours := orders.filter(func(o: Dictionary) -> bool: return o["species"] == species)
 		if ours.size() < count:
 			continue

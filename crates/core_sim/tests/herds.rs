@@ -1009,6 +1009,35 @@ fn beasts_cut_off_by_a_bank_do_not_pace_up_and_down() {
     }
 }
 
+/// Une bête au large d'un lac, d'où aucune rive n'est à douze mètres, regagne la terre où est son
+/// groupe ; seule de son groupe aussi.
+#[test]
+fn a_beast_far_from_any_shore_swims_home() {
+    // Le pré s'arrête à 20 m ; plus loin, trois mètres d'eau.
+    let lake = |x: f32, _: f32| (2.0 - 0.4 * (x - 20.0).max(0.0)).max(-3.0);
+    for (places, rank) in [(&FOUR[..], 3), (&FOUR[..1], 0)] {
+        for out in [45.0, 80.0] {
+            let mut s = herd_at(places, BUILD, lake);
+            // Assez près pour qu'une bête seule au large ne s'endorme pas.
+            s.player.at = place([-40.0, 0.0]);
+            s.play(1.0, None, STILL);
+            let body = s.bodies.values_mut().nth(rank).expect("elle vit");
+            (body.at, body.heading) = (place([out, 10.0]), PI / 2.0);
+            let mut took = None;
+            for second in 1..=200 {
+                s.play(1.0, None, STILL);
+                let at = s.bodies.values().nth(rank).expect("elle vit").at;
+                let (x, y) = (i64::from(at.x), i64::from(at.y));
+                if took.is_none() && s.land.depth_mm(x, y) < 0 {
+                    took = Some(second);
+                }
+            }
+            println!("{} bêtes, {out} m : à terre en {took:?} s", places.len());
+            assert!(took.is_some_and(|s| s < 120), "{out} {took:?}");
+        }
+    }
+}
+
 /// Une voisine qui ne bouge pas tient la place d'une autre : celle-ci s'arrête à côté.
 #[test]
 fn a_neighbour_on_her_place_does_not_make_her_spin() {

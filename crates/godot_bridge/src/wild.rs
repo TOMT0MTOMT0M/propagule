@@ -531,8 +531,9 @@ impl WildSim {
     /// d'après sa posture) et `threatened` (menace, charge ou chasse). La nourriture, l'eau et l'air du
     /// lieu sont lus ici, sur la carte. Rend l'état (voir `state`), avec `target`, `gait`, `noise`, `water`
     /// (ce que la bouche atteint : 0 rien, 1 eau douce, 2 croupie, 3 salée), `safe`
-    /// (aucune bête ne le chasse) et `camping_offered` (`target` vaut `REST`, et c'est la halte, non le
-    /// gîte ; `outlook` dit alors ce que vaudrait la nuit).
+    /// (aucune bête ne le chasse), `in_water` (à la nage ou dans plus de 55 cm d'eau : les bêtes
+    /// d'écart +1 ou moins y renoncent, et n'y mordent pas) et `camping_offered` (`target` vaut `REST`,
+    /// et c'est la halte, non le gîte ; `outlook` dit alors ce que vaudrait la nuit).
     #[func]
     fn tick(&mut self, senses: VarDictionary, delta: f64) -> VarDictionary {
         let flag = |key: &str| {
@@ -609,7 +610,9 @@ impl WildSim {
         state.set("camping_offered", life.wild.camp_offered(&s, country));
         state.set("cold_place", life.wild.cold_place(&s, country));
         foretell(&mut state, life.wild.outlook(&s, country));
-        state.set("safe", life.wild.prey(&s, country, 0).sheltered);
+        let prey = life.wild.prey(&s, country, 0);
+        state.set("safe", prey.sheltered);
+        state.set("in_water", prey.in_water);
         state
     }
 
