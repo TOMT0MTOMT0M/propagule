@@ -80,6 +80,9 @@ var shiver := 0.0
 var parched := 0.0
 ## Identité de la voix, à poser avant `setup` : l'espèce, puis l'individu.
 var species_seed: int = 0
+## La recette est refusée, ou la peau est revenue vide : ce corps ne tiendra pas debout. À lire une
+## fois `is_grown` vrai, avant `setup`, qui ne pose alors rien.
+var has_failed := false
 var individual_seed: int = 0
 
 ## Vent dans le monde, en m/s, senti par les voiles. Sans météo dans la scène, à donner soi-même.
@@ -135,6 +138,8 @@ var _skin: LivingSkin
 ## La peau prise d'avance, et le billet de sa préparation en fond (`LivingSkin.prepare_ahead`).
 var _taken := {}
 var _ticket := {}
+## La peau de ce corps a été prise, pleine ou vide : elle ne se prend qu'une fois.
+var _is_taken := false
 var _voice := Voice.new()
 var _breath := 0.0
 var _pooled := false
@@ -165,33 +170,61 @@ func _notification(what: int) -> void:
 
 ## Lit la recette et lance le calcul de la peau ; `setup` termine le travail.
 func grow(recipe: PackedByteArray, look: Dictionary) -> bool:
-	if not body.load(recipe):
+	has_failed = not body.load(recipe)
+	if has_failed:
 		push_error("Creature: invalid recipe")
+		# Aucune peau ne viendra : que personne ne l'attende.
+		_is_taken = true
+		_ticket = {"ready": true}
 		return false
 	_look = look
 	_recipe = recipe
+	_is_taken = false
+	_taken = {}
 	title = look["title"]
 	plan = Plan.read(body)
 	body.grow_skin(look["pattern"])
 	return true
 
 
-## Vrai quand `setup` n'a plus rien de long à calculer : à demander à chaque image jusque-là.
+## Vrai quand `setup` n'a plus rien de long à calculer : à demander à chaque image jusque-là. Une
+## fois vrai, le reste pour tous ceux qui demandent, corps déjà posé et corps raté (`has_failed`)
+## compris.
 func is_grown() -> bool:
-	if _taken.is_empty():
+	if not _is_taken:
 		if not body.skin_ready():
 			return false
-		_taken = body.take_skin()
+		_take()
 		# Les os d'une aile sont réécrits par `add_bones` : son maillage attend `dress`.
 		_ticket = LivingSkin.prepare_ahead(_taken, _look, plan.wings.is_empty())
 	return _ticket["ready"]
 
 
-## Pose la créature dans le monde. Attend la peau si elle n'est pas prête.
+func _take() -> void:
+	_is_taken = true
+	_ticket = {"ready": true}
+	_taken = _skin_made()
+	has_failed = _taken.is_empty()
+	if has_failed:
+		push_error("Creature: the skin of species %d came back empty" % species_seed)
+
+
+## À part : un essai y met une peau ratée.
+func _skin_made() -> Dictionary:
+	return body.take_skin()
+
+
+## Pose la créature dans le monde. Attend la peau si elle n'est pas prête ; ne pose rien si elle est
+## ratée (`has_failed`).
 func setup(at: Vector2, heading: float) -> void:
 	Clock.start()
+	if not _is_taken:
+		_take()
+	if has_failed:
+		push_error("Creature: species %d has no skin, nothing to set up" % species_seed)
+		return
 	motor.setup(body, at, heading)
-	var skin := _taken if not _taken.is_empty() else body.take_skin()
+	var skin := _taken
 	_taken = {}
 	Clock.mark(&"setup.take_skin")
 	_find_mast(skin["eyes"])

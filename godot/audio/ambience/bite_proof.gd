@@ -6,6 +6,9 @@ extends SceneTree
 ## avec ses repères dans `extrait.json`. Mesure : `bite_measure.py <dossier>`.
 ## `--beds` : seulement les fonds de vent et d'averse du monde ouvert, avec leurs niveaux
 ## (`fonds.json`), pour dire si une issue en ressort. À faire une fois, dans le même dossier.
+## La carcasse (spec 054) : ses cas vont dans `carcasse.json`. `--carcasse` : ce que fait
+## le nœud quand un appel manque, s'arrête ou que plusieurs mangent, puis `carcasse.wav` et ses
+## repères (`carcasse-extrait.json`), à la place de la suite des morsures.
 
 const Bank := preload("res://audio/ambience/ambience_bank.gd")
 const BiteSound := preload("res://audio/ambience/bite_sound.gd")
@@ -66,7 +69,12 @@ func _run() -> void:
 	for name: String in world.sounds_of(GROUNDS + BiteSound.MEAL):
 		world._bank.fetch(name).save_to_wav(folder.path_join("wav/%s.wav" % name))
 	_write(folder.path_join("parts.json"), _cases())
-	await _extract(world, folder)
+	_write(folder.path_join("carcasse.json"), _eating_cases())
+	if "--carcasse" in OS.get_cmdline_user_args():
+		await _check_eating(world)
+		await _extract(world, folder, _meal_plan(), "carcasse", "carcasse-extrait")
+	else:
+		await _extract(world, folder, _plan(), "extrait", "extrait")
 	world.queue_free()
 	await process_frame
 	Bank.shutdown()
@@ -175,7 +183,187 @@ func _plan() -> Array[Array]:
 	return plan
 
 
-func _extract(world: Node, folder: String) -> void:
+## Chaque matière, chaque peau, chaque masse, chaque rang d'à-coup.
+func _eating_cases() -> Array[Dictionary]:
+	var cases: Array[Dictionary] = []
+	for matter in BiteSound.MATTERS:
+		for hide: float in [0.0, 1.0] if matter == BiteSound.HIDE else [0.0]:
+			for kg in MASSES:
+				for on_kg in MASSES:
+					var base := {"matter": matter, "hide": hide, "kg": kg, "on_kg": on_kg}
+					for kind: StringName in [&"grip", &"gave", &"let_go"]:
+						if kind != &"gave" or matter != BiteSound.BONE:
+							cases.append(base.merged({"kind": kind, "force": 0.6}))
+					for tugs in range(1, 5):
+						for index in tugs:
+							var near := (index + 1.0) / tugs
+							var tug := {"kind": &"tug", "near": near, "index": index, "tugs": tugs}
+							cases.append(base.merged(tug))
+	for kg in MASSES:
+		var gulp := {"kind": &"gulp", "matter": BiteSound.FLESH, "hide": 0.0}
+		cases.append(gulp.merged({"kg": kg, "on_kg": kg}))
+	for case in cases:
+		case["parts"] = BiteSound.parts_of(case)
+	return cases
+
+
+## Ce que le nœud doit tenir sans que personne l'écoute.
+func _check_eating(world: Node) -> void:
+	var sound := BiteSound.new()
+	root.add_child(sound)
+	sound.setup(world)
+	var kinds: Array[StringName] = []
+	sound.heard.connect(
+		func(k: StringName, _b: int, _o: int, _a: Vector3, _d: float, _w: bool) -> void:
+			kinds.append(k)
+	)
+	var wrong: Array[String] = []
+	# Le dernier à-coup part, et plus rien ne vient : aucune déchirure, puis le silence.
+	sound.grip(ME, 18.0, 60.0, AHEAD, BiteSound.HIDE)
+	sound.tug(ME, 18.0, 60.0, AHEAD, BiteSound.HIDE, 1, 2)
+	await _let_sound(sound, 0.9)
+	if kinds != [&"grip", &"tug"] or sound._slots.any(sound._busy):
+		wrong.append("call missing: %s" % [kinds])
+	# Le joueur et une bête tirent ensemble ; le joueur est dérangé, la bête continue.
+	sound.tug(ME, 18.0, 60.0, AHEAD, BiteSound.HIDE, 0, 2)
+	sound.tug(IT, 60.0, 60.0, RIGHT, BiteSound.FLESH, 0, 1)
+	await _let_sound(sound, 0.3)
+	sound.hush(ME)
+	await _let_sound(sound, 0.2)
+	if _tugging(sound, ME) != 0 or _tugging(sound, IT) != 1:
+		wrong.append("hush: %d then %d" % [_tugging(sound, ME), _tugging(sound, IT)])
+	await _let_sound(sound, 0.6)
+	# Cinq bêtes tirent, quatre voix ; la déchirure de la première prend sa propre voix.
+	for id in range(1, 6):
+		sound.tug(id, 60.0, 60.0, RIGHT, BiteSound.HIDE, 1, 2)
+	await _let_sound(sound, 0.3)
+	var own: Array = sound._own.filter(sound._busy)
+	var herd: Array = sound._herd.filter(sound._busy)
+	if not own.is_empty() or herd.size() != BiteSound.SLOTS:
+		wrong.append("voices: %d own, %d herd" % [own.size(), herd.size()])
+	kinds.clear()
+	sound.gave(1, 60.0, 60.0, RIGHT, BiteSound.HIDE)
+	await _let_sound(sound, 0.05)
+	if kinds != [&"gave"] or _tugging(sound, 1) != 0 or _tugging(sound, 2) != 1:
+		wrong.append("gave: %s" % [kinds])
+	# L'os se ronge, sans déchirure.
+	await _let_sound(sound, 0.9)
+	kinds.clear()
+	sound._last.clear()
+	sound.gave(ME, 18.0, 60.0, AHEAD, BiteSound.BONE)
+	await _let_sound(sound, 0.9)
+	if kinds != [&"gave"] or sound._last.has("morsure-cede-chair"):
+		wrong.append("bone torn: %s" % [kinds])
+	# Prendre en route un à-coup presque fini n'en déborde pas.
+	kinds.clear()
+	sound.tug(ME, 18.0, 60.0, AHEAD, BiteSound.HIDE, 0, 1, 0.0, 700)
+	await _let_sound(sound, 0.35)
+	if kinds != [&"tug"] or sound._slots.any(sound._busy):
+		wrong.append("late start: %s" % [kinds])
+	# Une bouche en trou n'arrache rien : la prise, sans déchirure. Une autre, oui.
+	kinds.clear()
+	sound._last.clear()
+	sound.gave(ME, 18.0, 60.0, AHEAD, BiteSound.FLESH, 0.0, 0)
+	await _let_sound(sound, 0.1)
+	if kinds != [&"gave"] or sound._last.has("morsure-cede-chair"):
+		wrong.append("nothing torn: %s" % [kinds])
+	sound.gave(ME, 18.0, 60.0, AHEAD, BiteSound.FLESH, 0.0, 40)
+	await _let_sound(sound, 0.1)
+	if not sound._last.has("morsure-cede-chair"):
+		wrong.append("torn, but nothing tears")
+	print("CARCASSE-NOEUD: %s" % ["PASS" if wrong.is_empty() else "ECHEC, %s" % [wrong]])
+	sound.queue_free()
+
+
+static func _tugging(sound: Node, by: int) -> int:
+	var count := 0
+	for slot: Dictionary in sound._slots:
+		if slot["by"] == by and slot["event"]["kind"] == &"tug" and sound._busy(slot):
+			count += 1
+	return count
+
+
+func _let_sound(sound: Node, seconds: float) -> void:
+	var began := _heard_s()
+	var before := began
+	while before - began < seconds:
+		await process_frame
+		var now := _heard_s()
+		sound.follow(now - before, Transform3D.IDENTITY)
+		before = now
+
+
+## Une bouchée entière : la prise, ses à-coups à 0,9 s, puis ce que la règle répond.
+static func _mouthful(
+	at: float,
+	by: int,
+	kg: float,
+	on_kg: float,
+	spot: Vector3,
+	matter: StringName,
+	tugs: int,
+	hide: float
+) -> Array[Array]:
+	var who := [by, kg, on_kg, spot, matter]
+	var steps: Array[Array] = [[at, "grip", who + [hide]]]
+	for index in tugs:
+		steps.append([at + index * BiteSound.TUG_S, "tug", who + [index, tugs, hide]])
+	var end := at + tugs * BiteSound.TUG_S
+	if matter == BiteSound.BONE:
+		steps.append([end, "let_go", who])
+	else:
+		steps.append([end, "gave", who + [hide]])
+	return steps
+
+
+## Petite, moyenne, grosse bête sur chaque matière, une prise dérangée, puis le vent.
+func _meal_plan() -> Array[Array]:
+	var plan: Array[Array] = []
+	var at := 0.5
+	var skin := BiteSound.HIDE
+	var flesh := BiteSound.FLESH
+	for kind: Array in [[skin, 2, 0.0], [skin, 3, 1.0], [flesh, 1, 0.0], [BiteSound.BONE, 1, 0.0]]:
+		for kg: float in [4.0, 18.0, 230.0]:
+			plan += _mouthful(at, ME, kg, 60.0, AHEAD, kind[0], kind[1], kind[2])
+			at += kind[1] * BiteSound.TUG_S + 0.8
+			if kind[0] == flesh:
+				plan.append([at, "gulp", [ME, kg, AHEAD]])
+				at += 0.9
+		at += 0.5
+	# Dérangé au milieu du second à-coup.
+	var hurried := _mouthful(at, ME, 18.0, 60.0, AHEAD, skin, 2, 0.0)
+	hurried[-1] = [at + 1.35, "let_go", [ME, 18.0, 60.0, AHEAD, skin]]
+	plan += hurried
+	at += 2.9
+	plan.append([at, "wind", []])
+	at += 1.5
+	# Trois secondes au moins entre la fin d'une prise et la suivante du même mangeur (spec 054).
+	# Nous ouvrons le flanc ; une bête de 60 kg, à droite, mange déjà une chair ouverte.
+	var beast := RIGHT * 2.0
+	plan += _mouthful(at, ME, 18.0, 60.0, AHEAD, skin, 2, 0.0)
+	plan += _mouthful(at + 1.1, IT, 60.0, 60.0, beast, flesh, 1, 0.0)
+	plan.append([at + 2.6, "chew", []])
+	plan.append([at + 3.1, "chew", []])
+	plan.append([at + 3.7, "gulp", [ME, 18.0, AHEAD]])
+	plan.append([at + 4.2, "gulp", [IT, 60.0, beast]])
+	plan += _mouthful(at + 5.2, ME, 18.0, 60.0, AHEAD, flesh, 1, 0.0)
+	plan += _mouthful(at + 5.8, IT, 60.0, 60.0, beast, flesh, 1, 0.0)
+	plan.append([at + 6.9, "chew", []])
+	plan.append([at + 7.4, "chew", []])
+	plan.append([at + 8.0, "gulp", [ME, 18.0, AHEAD]])
+	plan += _mouthful(at + 9.2, ME, 18.0, 60.0, AHEAD, BiteSound.BONE, 1, 0.0)
+	# Elle ouvre une peau épaisse ; nous revenons, elle nous dérange.
+	plan += _mouthful(at + 10.2, IT, 60.0, 60.0, beast, skin, 3, 1.0)
+	var chased := _mouthful(at + 13.4, ME, 18.0, 60.0, AHEAD, skin, 2, 0.0)
+	chased[-1] = [at + 14.8, "let_go", [ME, 18.0, 60.0, AHEAD, skin]]
+	plan += chased
+	plan.append([at + 14.6, "gulp", [IT, 60.0, beast]])
+	plan.append([at + 16.2, "", []])
+	plan.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	return plan
+
+
+func _extract(world: Node, folder: String, plan: Array[Array], wav: String, marks: String) -> void:
 	var sound := BiteSound.new()
 	root.add_child(sound)
 	sound.setup(world)
@@ -192,7 +380,6 @@ func _extract(world: Node, folder: String) -> void:
 	var worst := 0.0
 	# Une image trop longue repousse la suite : l'élan ne tombe jamais sur l'issue.
 	var slip := 0.0
-	var plan := _plan()
 	for step in plan:
 		while _heard_s() - began < step[0] + slip:
 			await process_frame
@@ -210,13 +397,16 @@ func _extract(world: Node, folder: String) -> void:
 				continue
 			"contact":
 				herd.callv(step[1], step[2])
+			"chew":
+				# La mastication reste celle de la rive.
+				world.chew(&"chair", 18.0)
 			_:
 				sound.callv(step[1], step[2])
 		var at := snappedf(_heard_s() - began, 0.01)
-		_marks.append({"at": at, "call": step[1], "what": str(step[2][0])})
+		_marks.append({"at": at, "call": step[1], "what": str(step[2])})
 	_recorder.set_recording_active(false)
-	_recorder.get_recording().save_to_wav(folder.path_join("extrait.wav"))
-	_write(folder.path_join("extrait.json"), _marks)
+	_recorder.get_recording().save_to_wav(folder.path_join(wav + ".wav"))
+	_write(folder.path_join(marks + ".json"), _marks)
 	# La bouchée du joueur passe par la rive : elle n'est pas dans `heard`.
 	print("BITE: %d calls, %d heard, worst frame %.0f ms" % [_marks.size(), _heard, worst])
 	print("BITE: missed %s" % [Bank.missed])

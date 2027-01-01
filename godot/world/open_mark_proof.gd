@@ -140,6 +140,7 @@ func _run() -> void:
 	await _thirst(world)
 	await _device(world)
 	await _centred(world)
+	await _evening(world)
 	_check("the mark is not called blue", not "bleu" in Life.CAUSES[2])
 	print("MARK: %s" % ("PASS" if _bad.is_empty() else "FAIL " + ", ".join(_bad)))
 	quit(0 if _bad.is_empty() else 1)
@@ -396,6 +397,20 @@ func _centred(world: Moving) -> void:
 			_check("%s: centred (%.1f px off)" % [what, off], hud._caps.visible and absf(off) < 2.0)
 	hud.coach("", false)
 	world.life._sim.told = CALM.duplicate()
+
+
+## Le soir, le repère mène au gîte, sauf trop loin pour rentrer (`home` à 2 ; `night_out_proof.gd`).
+## Dehors et si tard, 0 veut dire que la règle n'a pas encore jugé : rien d'ici là.
+func _evening(world: Moving) -> void:
+	var life: Node3D = world.life
+	life._lead = &""
+	for case: Array in [[1, "Gîte"], [2, ""], [0, ""]]:
+		var state := {"hour": 0.8, "late": true, "home": case[0], "thirst": 0.9}
+		life._sim.told = CALM.merged(state, true)
+		await _frames(3)
+		var mark := _mark_of(life._hud).get_slice(",", 0)
+		_check("evening, home %d: mark '%s'" % [case[0], mark], mark == case[1])
+	life._sim.told = CALM.duplicate()
 
 
 func _mark_of(hud: Control) -> String:

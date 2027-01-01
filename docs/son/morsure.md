@@ -1,6 +1,6 @@
 # La morsure
 
-Mis à jour le 27/12/2026. Règles : [spec 026](../specs/026-vivre-dans-le-monde-ouvert.md), 18 à 40 ; [spec 034](../specs/034-corps-mort.md) pour la chute. Retour à [la vue d'ensemble](README.md).
+Mis à jour le 1/01/2027. Règles : [spec 026](../specs/026-vivre-dans-le-monde-ouvert.md), 18 à 40 ; [spec 034](../specs/034-corps-mort.md) pour la chute. Retour à [la vue d'ensemble](README.md).
 
 `godot/audio/ambience/bite_sound.gd` fait entendre les contacts d'une morsure dans le monde ouvert : la nôtre, celle qu'on reçoit, celle des autres. L'image ne montre ni sang, ni éclair, ni chiffre : le son est donc ce qui dit au joueur s'il doit insister, attendre ou renoncer. Les recettes sont à part, dans `bite_voices.gd` : régler un niveau dans le nœud ne recalcule donc aucun son. **Personne ne l'a écouté**, et rien ne l'appelle encore dans le jeu.
 
@@ -22,7 +22,7 @@ Mis à jour le 27/12/2026. Règles : [spec 026](../specs/026-vivre-dans-le-monde
 - **L'élan** (`lunge`), à l'appui : un peu d'air, fini avant que la gueule puisse prendre (0,10 s).
 - **Mordu, on entend de dedans** : le même événement, un peu plus grave, aigus coupés à 1 300 Hz. Notre tronc n'est secoué que si la gueule a pris : le choc est presque absent de `too_strong` et de `struggling`. Dans `wounded`, il porte le coup, 10 ms après les dents, et la gueule passe derrière ; dans `killed`, c'est l'inverse, pour que le poids qui s'affaisse s'entende (`INSIDE_DB`, `JOLT_DB`). Le côté d'où vient le coup reste sensible (`INSIDE_PAN`).
 - **La chute** : l'épaule, le tronc, puis la tête, sans rebond, de plus en plus grave avec la masse ; le pas du sol, plus bas ; et, si la bête était lancée, le flanc qui freine sur l'herbe, les grains ou la pierre. Dans l'eau, le clapot sans la glisse.
-- **La bouchée** : `bite_chair` et `chew_chair` de la rive, sans goutte ni bulle depuis le 27/12/2026 ; pour une charognarde, le nœud pose `bite_chair` à sa place, sans la faire mâcher.
+- **La bouchée** : `bite_chair` et `chew_chair` de la rive, sans goutte ni bulle depuis le 27/12/2026 ; pour une charognarde, le nœud pose `bite_chair` à sa place, sans la faire mâcher. Une prise comptée en à-coups (spec 054) la remplace : voir « La carcasse qu'on mange ».
 - **La voix a sa place** : passé 80 ms, le contact quitte la bande de 120 à 800 Hz, pour le cri de douleur. Seule exception, `killed`, dont la fin tient dans cette bande : la bête est morte.
 - **Rien ne déborde** : un nouvel élan éteint ce qui restait du même corps.
 
@@ -86,6 +86,73 @@ Pire cas des autres paires, sur leur meilleur indice : `missed` et `too_strong`,
 - **Chute**, de 4 à 230 kg : de -33 à -22 dBFS sur 125 ms, 0,82 s au plus, dans l'eau. Entre 60 et 230 kg, sur le même sol : 1,7 à 2,6 dB de plus à la sortie du bus, et un centre 20 % plus bas (205 puis 161 Hz dans l'herbe, 189 puis 152 sur la pierre, en échelle d'octaves). Avant : 0,3 dB et 3 Hz. Repère : un pas de 18 kg dans l'herbe est à -38.
 - **Dans le moteur** (extrait, 35 appels) : tout sort, du bon côté. Une prise à 13 m par une bête de 60 kg s'entend 6 à 8 dB sous la nôtre. L'extrait finit par une prise dans le vent, une bête qui marche à côté.
 
+## La carcasse qu'on mange
+
+Ajouté le 1/01/2027. Règles : [spec 054](../specs/054-la-carcasse-entamee.md). **Personne ne l'a écouté**, et rien ne l'appelle encore dans le jeu. La règle compte les à-coups et décide ; le son ne compte rien et ne devine pas la suite.
+
+| Moment | Peau entière | Chair ouverte | Os |
+|---|---|---|---|
+| la prise | un coup mat, puis deux crocs qui percent | les dents s'enfoncent, sourd | deux coups durs, rien n'entre |
+| l'à-coup | elle colle et glisse, plus serré et plus haut à mesure qu'elle raidit [3] ; cuirassée, des plaques frottent par-dessus | un froissement grave et mou : un muscle tiré ne fait presque rien entendre [4] | des coups de râpe secs, toujours pareils |
+| ça cède | la première fibre, puis l'avalanche des autres [5], le bord qui se détend ; cuirassée, les plaques se décrochent | elle se sépare, mat et bref | jamais |
+| ça lâche | les dents glissent et se rejoignent à vide | pareil | pareil |
+| avaler | | trois temps mats [6], sans bulle | |
+
+- **Ça va céder** : chaque à-coup est plus fort que le précédent, selon ce qui reste à tirer (`SLACK_DB`). **Jamais de fausse annonce** : une traction enfle sans attaque, seule la déchirure claque. Sur l'os, rien ne monte.
+- **Sobre** : ni jet, ni goutte, ni bulle, et une déchirure reste sous une prise sur le vivant.
+
+### Appeler
+
+`by` : qui mange ; `kg` et `on_kg` : lui et la carcasse ; `at` : sa gueule ; `matter` : `HIDE`, `FLESH` ou `BONE`, dans l'ordre de `layer` (`MATTERS`) ; `hide` : 0 nue, 1 cuirassée (`thick`), lu sur `HIDE` seul ; les plaques s'entendent à partir de 0,5.
+
+| Appel | Quand |
+|---|---|
+| `grip(by, kg, on_kg, at, matter, hide, force)` | les dents touchent et la règle accepte |
+| `tug(by, kg, on_kg, at, matter, index, tugs, hide, pull_pm)` | `tug` change dans l'état, le premier (0) compris : une fois par à-coup, pas par image. `pull_pm` : 0, sauf pour une bête prise en route |
+| `gave(by, kg, on_kg, at, matter, hide, tear_mm)` | la règle a dit « cédé » : le seul appel qui déchire. `tear_mm`, facultatif : la longueur arrachée ; 0 (bouche en trou), la bouche se ferme sur ce qu'elle prend, sans déchirure ; de même sur `BONE`, qu'on ronge |
+| `let_go(by, kg, on_kg, at, matter)` | l'autre fin : dérangé, touche relâchée, plus de chair. La traction s'éteint en 0,2 s, les dents se rejoignent |
+| `gulp(by, kg, at)` | le morceau descend, après `gave` seulement |
+| `hush(by)` | la traction s'éteint sans rien d'autre : mangeur mort ou disparu |
+
+Un appel qui manque donne le silence : un à-coup s'éteint seul en 0,8 s au plus. Un refus avant que les dents touchent ne s'appelle pas.
+
+**Ce que cela remplace, sur la chair seulement** : `ambience.bite(&"chair")` et `mouthful`, à ne plus appeler pour une prise qui passe par ici (`gave` est leur déchirure), et `ambience.swallow` (c'est `gulp`). `ambience.chew(&"chair")` reste. Dans `feeding.gd`, sorte `&"chair"`, les pas `bite` et `swallow` du signal `fed` ne doivent donc plus sonner. Le broutage et la rive ne changent pas.
+
+**Les voix** : les mêmes, trois pour nous, quatre pour les autres. Chacune suit son mangeur : sa suite éteint sa traction, jamais celle d'un autre, et prend sa voix si tout est pris. Une cinquième bête qui tire se tait.
+
+### Mesures
+
+Rendu du moteur, le 1/01/2027. Cibles écrites avant la première mesure, tenues au pire de quatre masses de mangeur (4 à 230 kg), quatre de carcasse, peau nue ou cuirassée, trois variantes. Les noms sont ceux des lignes `CARCASSE …` de la mesure.
+
+| Cible | Seuil | Mesuré au pire |
+|---|---|---|
+| `MATIÈRES`, rapport des centres du spectre | 1,5 | prise : 2,19 (chair et peau), 1,93 (peau et os) ; à-coup : 1,90 et 1,52 ; déchirure : 2,06 |
+| `PEAUX`, cuirassée contre nue | 1,2 | à-coup 1,20 ; déchirure 1,25 |
+| `TENSION`, d'un à-coup au suivant | 1,5 dB | 1,6 dB ; l'os reste égal à 0,8 dB près |
+| `DÉCHIRURE`, au-dessus du dernier à-coup | 3 dB | 3,0 dB |
+| `SOBRE`, sous `wounded` à masses égales | 0 dB | 0,0 dB (peau cuirassée, petite bête) |
+| `FAUSSE ANNONCE`, montée | traction 80 ms au moins, déchirure 30 au plus | 126 et 24 ms |
+| `DÉBORDEMENT`, fin du son | 0,9 s | à-coup 0,74 s ; avaler 0,55 ; déchirure 0,34 |
+| `SANS NOTE`, tiers d'octave le plus fort | 50 % | 47 % |
+| `VARIANTES`, ressemblance | 0,7 | 0,70 (prise dans la chair) |
+| `DANS LE FOND`, vent à mi-force, 18 kg : prise, dernier à-coup, déchirure | 6 dB | 6 dB en prairie, 7 en forêt |
+| les premiers à-coups, lâcher, avaler | 3 dB | 3 dB |
+
+Centres médians : chair 201, 278 et 384 Hz (prise, à-coup, déchirure), peau nue 704, 708 et 1 012, os 2 024 et 2 097. Même graine, mêmes échantillons : 83 sons rendus deux fois. Les cibles de la morsure restent vertes, aux mêmes chiffres.
+
+Deux corrections de la mesure après le premier passage : les forces se comparent les deux oreilles à part, comme les issues, et la sobriété se compare à une prise à peau nue (une peau cuirassée étouffe `wounded` de 3 dB). Aucun seuil n'a bougé. Dans le moteur (`CARCASSE-NOEUD`) : sans suite, ni déchirure ni reste ; deux mangeurs ne se coupent pas ; cinq bêtes tiennent dans quatre voix ; l'os et la bouche en trou cèdent sans déchirure, les autres en font une.
+
+### Limites
+
+- Sous l'averse (hors cible), les premiers à-coups, `let_go` et `gulp` se perdent : 0 à 3 dB au-dessus du fond au pire.
+- Plusieurs cibles passent sans marge (peaux, déchirure, sobriété, vent en prairie) : monter un niveau de `tend-cuir` ou `cede-cuir` en fait tomber une autre.
+- **Rien ne les appelle encore** : le pont et le geste viennent avec les morceaux C et D1 de la spec 054. Jamais écoutés ni essayés en jeu ; sons provisoires.
+- `let_go` est le même pour les trois matières.
+- La masse s'entend surtout par la force : la hauteur ne varie que de 25 %, pour que la matière se reconnaisse.
+- La déchirure ne suit ni `grams` ni `tear_mm` (la lanière) : toujours 0,2 à 0,3 s.
+- Mélange avec les cris, et trois bêtes ou plus à l'oreille : pas mesurés.
+- Aucune mesure publiée trouvée d'une peau qu'on déchire, de dents sur un os ou d'une grande bête qui avale : timbres choisis.
+
 ## Refaire la preuve
 
 Sans fenêtre :
@@ -93,7 +160,9 @@ Sans fenêtre :
 ```bash
 godot --headless --path godot -s res://audio/ambience/bite_proof.gd -- --out=<dossier>
 godot --headless --path godot -s res://audio/ambience/bite_proof.gd -- --beds --out=<dossier>  # une fois
+godot --headless --path godot -s res://audio/ambience/bite_proof.gd -- --carcasse --out=<dossier>  # le nœud, et carcasse.wav
 python godot/audio/ambience/bite_measure.py <dossier>
+python godot/audio/ambience/bite_measure.py carcasse <dossier>  # la carcasse seule
 python godot/audio/ambience/bite_measure.py ordre
 ```
 
@@ -115,5 +184,9 @@ La mesure échoue, code de sortie compris, si l'une de ces cibles tombe : `TIMBR
 
 1. Son du contact entre les dents (gnathosonie), chez l'humain : un choc franc est simple et dure moins de 10 ms, un contact glissé dure plus longtemps. [Journal of the Japanese Society of Periodontology, 24-3](https://www.jstage.jst.go.jp/article/perio1968/24/3/24_3_456/_article/-char/en), [Japanese Journal of Pediatric Dentistry, 30-1](https://www.jstage.jst.go.jp/article/jspd1963/30/1/30_164/_article/-char/en).
 2. Résistance de la peau à la déchirure : [Nature Communications, 2015, ncomms7649](https://www.nature.com/articles/ncomms7649).
+3. Peau tirée : les fibres de collagène se redressent, s'alignent, puis glissent ; une entaille s'émousse au lieu de courir. [Nature Communications, 2015](https://pmc.ncbi.nlm.nih.gov/articles/PMC4389263), le même article que 2.
+4. Muscle de porc tiré jusqu'à la rupture sous un hydrophone : aucun changement du son avant qu'il cède. [Université de Strathclyde](https://strathprints.strath.ac.uk/65290).
+5. Papier, faute de peau : une matière de fibres cède par impulsions dont l'énergie suit une loi de puissance, beaucoup de petites, peu de grosses. [Émission acoustique du papier](https://arxiv.org/abs/cond-mat/0301299).
+6. Déglutition, chez l'humain : trois sons, d'environ 72, 185 et 106 ms. [Dysphagia, 2008](https://link.springer.com/doi/10.1007/s00455-007-9134-z). Rien trouvé pour une grande bête.
 
 Lu dans des résumés, pas dans les articles entiers. Aucune mesure publiée n'a été trouvée du claquement de mâchoires d'un animal terrestre dans l'air, ni du son d'une morsure dans la chair : les fréquences d'ici sont des choix, calés sur ces durées et sur les gestes de la rive.

@@ -18,6 +18,21 @@ Chantier de la décision 88 (Tom, 22/12/2026) : toutes les directions optimisent
 - **Arrêts nets, cause inconnue** : trois jeux sur 196 journaux du monde ouvert depuis le 28/12 se sont fermés sans un mot, tous le 31/12 au soir (20 h 01 `midi-4both`, 20 h 28 `tdra-3off`, 22 h 11 dans l'arbre du tri de l'herbe), pendant le chargement ou l'arrivée. Le troisième a rendu le code 139, erreur de segmentation, **sans le lot « ombre du feuillage »** : le jeu de base est suspect. Le silence venait de Git Bash, qui coupe les rapports de Windows pour tout ce qu'il lance ; `scripts/lance-rapport.py` les rétablit et `python scripts/lit-rapport.py` dit le module et l'adresse. Rejouer le passage.
 - L'arbre mesuré est `out/perf/tree`, préparé par `PERF_PREPARE=1 bash scripts/perf-ab.sh prep <commit> <commit>`. Il prend la DLL du jeu : un lot qui touche au Rust demande la sienne.
 
+## Première bête et bois couchés, 01/01/2027, 13 h 51 à 14 h 36
+
+**`perf/chauffe`** (`be823093` contre `eb76cd09`, même DLL `cac3fb292e58`, monde ouvert, « élevé », 1080p, toundra et forêt, en course sur 110 m, deux séries témoin, neuf, témoin, neuf) :
+
+| | Sans | Avec |
+|---|---|---|
+| Pose de la première bête (8 prises) | 38 à 66 ms | 3,4 à 5,3 ms |
+| Image longue entre 2,2 et 2,7 s après l'ouverture (4 prises) | 66 à 83 ms, à chaque fois | aucune |
+| Une ou deux premières images après l'ouverture | 55 à 109 ms | 58 à 85 ms : pas l'affaire des bêtes |
+| Lancement du jeu jusqu'au monde ouvert | 22 à 27 s | 23 à 29 s |
+
+Le chargement s'allonge de 0 à 2 s, sans plus de précision : une suite Rust tournait pendant la seconde série. Pas mesurés : la réouverture par « Continuer », le cache de shaders vide.
+
+**048, les bêtes contournent les troncs** (`4482f3c8` contre `7cd40882`, avant ses deux dernières corrections et son allègement) : preuve `--time` de `dir-monde`, 24 bêtes en bois serré, sans affichage, machine calme. Image entière : de +0,67 à +0,97 ms sur les passages 2 et 3, 0,79 en moyenne, **pour 1 ms permise** ; passage 1, +0,83 à +1,47, un tour dérangé. Règle seule : 0,65 à 0,69 ms au milieu, 1,0 à 95 %, 2,1 au pire. En fenêtre, forêt, « élevé » : 29,3 ms avec, 29,6 et 32,6 sans, à l'arrêt ; 28,6 et 28,7 contre 28,5 et 28,9 en course ; la carte graphique y limite l'image, et les bêtes éveillées n'ont pas été comptées.
+
 ## Corps neufs des bêtes, 01/01/2027, 7 h 50 (`a2884538`)
 
 Forêt en marche, « ultra », machine seule, trois passages CLEAN.
@@ -201,7 +216,7 @@ Une mesure à la fois, au calme, par `dir-technique`. Un lot se mesure contre so
 
 | Quand | Ce qui tient l'image | Durée | Suite |
 |---|---|---|---|
-| Première bête posée (dans les 30 passages de la nuit) | `OpenHerds._settle`, la toute première fois | 126 à 186 ms par image, machine seule | `perf/chauffe` (`dir-creatures`) |
+| Première bête posée (dans les 30 passages de la nuit) | `OpenHerds._settle`, la toute première fois | 126 à 186 ms par image, machine seule | **entré** le 01/01 : 3,4 à 5,3 ms |
 | Une bête apparaît en train de brouter | `Creature.feed_spot` cherche avant que le pont ne soit branché sur le corps (`Rig._hire`, au premier `advance`) : calcul GDScript, des dizaines de fois plus lent | le plus souvent 1 à 14 ms ; pires **44 ms (67 essais, toundra)** et **67 ms (55 essais, plaine)** | **corrigé**, spec 051 : une image d'attente ; pire 43 → 3,0 ms (toundra) et 57 → 0,6 ms (plaine) |
 | Première bête de chaque espèce suivante | `_settle` | 10 à 50 ms, les ailées le plus | `perf/chauffe` n'en couvre que la toute première |
 | Isolées, une fois sur plusieurs passages : 157 ms à 100 m, 180 ms à 172 m (forêt), 328 ms à 26 m (plaine) | **inconnu** : pas revues sous la sonde | | à reprendre |

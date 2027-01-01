@@ -4,6 +4,33 @@
 
 **Version jouable de Tom** : `fe82f8e2`, ronde du 01/01 à 11 h 55 (vérification et parcours réussis, 933 essais Rust, 21 images regardées, aucune erreur au journal). Elle ajoute le museau corrigé (décision 329) : à la charge, le nez de S15 entre de 2,9 cm dans le joueur au lieu de 7,2, une seule charge filmée ; les antennes du joueur traversent encore sa gueule. Le parcours ne montre aucune bête. Version d'avant : `f957e19c`, 10 h 14 (Strate du monde ouvert, gorgée du nageur, bêtes neuves, broutage).
 
+## Fermeture des lots ouverts (décision 337, depuis le 01/01/2027, 13 h 08)
+
+**Ordre des entrées sur `open_world.gd` et `open_herds.gd`, une à la fois** : la nuit (`nuit/n1`), `perf/chauffe`, la 048, le lac, puis la carcasse (D1, C, D2). La marche redressée et la tête de l'Éventail (`dir-creatures`) se glissent entre deux entrées dès que leurs relectures sont bonnes. Fusions à blanc du 01/01 à 13 h 20 : aucun conflit entre la nuit, `perf/chauffe` et ces deux lots ; la 048 et le lac restent à essayer.
+
+| Lot ouvert ici | Ce qui manque |
+|---|---|
+| `perf/chauffe` | entrée le 01/01 à 15 h 08, derrière la nuit (`0bd60bae`) ; mesures dans [perf.md](perf.md) ; reste la ronde, « Continuer » et un cache de shaders vide, pas mesurés |
+| Coût de la 048 | +0,8 ms pour 1 permise sur `7cd40882` ; reste la règle seule sur la version finale |
+| Coût de la marche et des ailes | à leur entrée |
+| Coût de la carcasse (spec 054, règles 23 et 24) | les bancs attendent le code de `dir-creatures` |
+| Veille de la mémoire | fin du relevé à 22 h, puis une conclusion |
+| Rondes | une par groupe d'entrées, puis la dernière, qui pose la version à essayer |
+| Copie `out/perf/tree` | à rendre après la dernière mesure |
+
+**Ce qui est entré depuis la version jouable `fe82f8e2`** (pour la fiche d'essai de Tom, tenu à chaque entrée) :
+
+| Lot | Commit | Dans une ronde réussie |
+|---|---|---|
+| La nuit loin du gîte (spec 050) | `80619617`, `0bd60bae` | pas encore |
+| La première bête sans à-coup (`perf/chauffe`) | `cfa88920` | pas encore |
+| Sons de la carcasse, **pas encore appelés par le jeu** | `bccc232c`, `879d6387` | pas encore |
+| 048, lac, herbe, carcasse (D1, C, D2, F1), poitrail, tête de l'Éventail, oreilles, marche | pas entrés | |
+
+**Rondes du 01/01, chiffres à garder pour la suite (décision 342)** : 10 h 14 et 11 h 55 réussies avec 0,6 et 1,0 `cargo` de front en moyenne ; 15 h 45 ratée avec 2,6 (4 au plus) : essais Rust 1 987 s, preuves de sauvegarde au-delà de 600 s, plus une vraie erreur de type. Depuis `fb08f27c`, un seul autre `cargo` pendant une ronde.
+
+Rangés, pas ouverts : images isolées de 157 à 328 ms, toundra à 111 m, herbe à l'arrêt ([perf.md](perf.md)).
+
 ## Campagne d'optimisation (depuis le 31/12/2026, 18 h 25)
 
 Reprise sur ordre de Tom, **pour l'optimisation seulement** ; arrêt complet quand c'est fini. Consigne : `out/essaim/producteur/perf-2812/DIRECTIONS.md`. Chiffres et file de mesure : [perf.md](perf.md).
@@ -34,7 +61,10 @@ Reprise sur ordre de Tom, **pour l'optimisation seulement** ; arrêt complet qua
 
 - **Garde-fou dans les files depuis 11 h 09 (`9bff0728`)** : 8 Go de marge pour une fenêtre, 5 pour cargo, 1 pour un moteur sans fenêtre ; après 20 minutes de refus, `REFUSED` (75), qui n'accuse pas le commit. Six essais simulés et une vraie prise dans chaque file ; joué dans une ronde entière à 11 h 30, sans refus, pic à 55,3 Go sur 56,9 (la ronde n'a donc pas essayé le cas d'un refus). Reste ouvert : un moteur sans fenêtre parti au même instant qu'une fenêtre peut dépasser de 1 à 3 Go, et un cargo lancé sans jeton échappe à tout.
 
-- **Les 30 Go sans propriétaire, piste très probable (12 h 30)** : le service Windows `RunSwUSB` (`C:\Windows\runSW.exe`, signé Realtek, même jour que le pilote de la clé Wi-Fi TP-Link Archer T3U Plus, 19/07/2021 ; aucune carte Wi-Fi USB présente) garde 230 712 prises ouvertes et en ajoute 26,5 par minute depuis le démarrage. Windows compte 243 989 zones de mémoire partagée en tout. À 140 Ko chacune, cela ferait les 31 Go manquants, et environ 5 Go de plus par jour. **Pas prouvé** : seul l'arrêt du service le dira. C'est à Tom ; rien n'a été touché.
+- **Les 30 Go sans propriétaire : trouvés et prouvés (01/01, 12 h 33)**. Le service Windows `RunSwUSB` (`C:\Windows\runSW.exe`, Realtek, installé avec le pilote de la clé Wi-Fi TP-Link Archer T3U Plus, absente) ouvrait 26,5 zones de mémoire partagée par minute sans les fermer, environ 5 Go par jour. Arrêté par le producteur sur l'accord de Tom : la mémoire promise passe de **48,6 à 19,8 Go** en quinze secondes, et les zones partagées de 243 989 à 14 155. Le réseau n'a pas bougé. Désactivé vers 12 h 35 sur le oui de Tom : il ne repart plus au démarrage. **Pas un logiciel malveillant, d'après ce qu'on a lu** : signature Realtek valide (contrôlée deux fois), 59 Ko, version de 2018, posé en juillet 2021 avec le pilote de la clé ; un utilitaire légitime qui fuit. **Le lien avec le gel de 7 h 30 reste probable, pas prouvé.** Le garde-fou des files reste en place.
+
+- **Plafonds des files relevés (01/01, 13 h 16, `19716572` et `ceefd1d3`, décision 338)**, à la demande de Tom : jusqu'à 6 passages Rust quand rien ne compile (4 d'office), 4 places sans fenêtre, copie neuve dès 90 Go libres ; toujours 2 fenêtres. Ce qui limite maintenant : la mémoire vive (7 à 9 Go libres avec deux fenêtres et deux `cargo`, plancher 8), puis la carte graphique. Six de front : essai simulé seulement.
+- **À surveiller** : la mémoire promise sans propriétaire est passée de 7,7 à 10,0 Go entre 12 h 51 et 13 h 17, `RunSwUSB` arrêté. À 13 h 19 elle redescend (9,8 Go, et 18 008 zones partagées au lieu de 22 796) : plutôt l'activité qu'une fuite, à confirmer (`out/studio/fuite.log`).
 
 ### Avant et après un redémarrage (décidé par Tom)
 

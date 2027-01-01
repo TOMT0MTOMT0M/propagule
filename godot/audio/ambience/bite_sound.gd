@@ -8,6 +8,7 @@ extends Node
 ##   bite(outcome, by, on, by_kg, on_kg, at, …)   quand la règle rend l'issue
 ##   fall(id, kg, ground, glide, at, after)       une bête tuée touche le sol
 ##   mouthful(by, kg, at)                         une bouchée prise sur une carcasse
+##   grip, tug, gave, let_go, gulp, hush          une carcasse qu'on mange (spec 054), plus bas
 ##   follow(delta, ear)                           à chaque image, après les bêtes : tout sonne ici
 ##   moved(by) ; clear()                          l'origine s'est rapprochée de `by` ; voyage
 
@@ -36,6 +37,17 @@ const NOBODY := -1
 
 ## Pris à la rive : la bouchée de chair, déjà faite pour le joueur.
 const MEAL: Array[String] = ["bite_chair", "chew_chair"]
+## Ce que les dents tiennent sur une carcasse, dans l'ordre de la couche atteinte (spec 054,
+## `layer`) : une peau encore entière, une chair déjà ouverte, un os.
+const HIDE := &"hide"
+const FLESH := &"flesh"
+const BONE := &"bone"
+const MATTERS: Array[StringName] = [HIDE, FLESH, BONE]
+const MATTER_SOUND := {HIDE: "peau", FLESH: "chair", BONE: "os"}
+const EATING: Array[StringName] = [&"grip", &"tug", &"gave", &"let_go", &"gulp"]
+## Ceux qui font taire la traction en cours du même mangeur.
+const ENDS_TUG: Array[StringName] = [&"tug", &"gave", &"let_go", &"hush"]
+
 ## Ce que le corps froisse en glissant ; l'eau ne garde que son clapot, le reste est souple.
 const SLIDES := {
 	"sable": "traine-grain",
@@ -62,6 +74,17 @@ const LEVELS := {
 	"chute": -16.0,
 	"traine": -16.0,
 	"meal": -21.0,
+	"croc-peau": -10.5,
+	"croc-chair": -12.0,
+	"croc-os": -10.5,
+	"tend-peau": -12.2,
+	"tend-cuir": -10.2,
+	"tend-chair": -13.6,
+	"tend-os": -9.5,
+	"cede-peau": -12.2,
+	"cede-chair": -12.5,
+	"cede-cuir": -10.24,
+	"gorge": -14.0,
 }
 const MOST_DB := -6.0
 ## Retrait (dB) des coups où nous ne sommes pas, en plus de la distance.
@@ -78,8 +101,19 @@ const TEETH_PITCH := Vector2(0.85, 1.12)
 ## Une peau épaisse (`hide` à 1) étouffe la prise de tant de dB, et durcit la butée (hauteur).
 const HIDE_DB := -3.0
 const HIDE_PITCH := Vector2(0.93, 1.07)
+## Le premier de quatre à-coups est à tant de dB du dernier : ce qui reste à tirer s'entend.
+const SLACK_DB := -6.6
+## Une carcasse change moins de hauteur avec la masse qu'une morsure : la matière d'abord.
+const EAT_PITCH := Vector2(0.88, 1.1)
+## Une peau cuirassée sonne plus haut à la prise. À partir de `PLATED`, ses plaques s'entendent.
+const THICK_PITCH := 1.2
+const PLATED := 0.5
+const PLATED_PITCH := 1.006
 
 # --- Temps (s) ---
+## Un à-coup, compté par la règle (spec 054, règle 10). Sert seulement à prendre en route celui
+## d'une bête qui arrive à portée ; rien n'en déduit la fin.
+const TUG_S := 0.9
 ## Les dents lâchent après une prise : passé la place laissée au cri (200 ms).
 const RELEASE_S := 0.24
 ## Le tronc suit le premier appui d'une chute (corps de 20 kg), puis le corps glisse.
@@ -218,6 +252,81 @@ func mouthful(by: int, kg: float, at: Vector3) -> void:
 		_ask({"kind": &"meal", "by": by, "on": NOBODY, "kg": kg, "on_kg": kg, "at": at})
 
 
+# --- Une carcasse qu'on mange ---
+# `by` et `kg` : qui mange ; `on_kg` : la carcasse ; `at` : sa gueule ; `matter` : un de `MATTERS`.
+# Rien ici ne compte le temps ni ne devine la suite : chaque son attend son appel.
+
+
+## Les dents se ferment, une fois. `hide` 0 à 1 : la peau, de nue à cuirassée ; lu sur `HIDE` seul.
+func grip(
+	by: int, kg: float, on_kg: float, at: Vector3, matter: StringName, hide := 0.0, force := 0.6
+) -> void:
+	_eat(&"grip", by, kg, on_kg, at, matter, hide, {"force": force})
+
+
+## Un à-coup commence : `index` à partir de 0, sur `tugs`. Une fois par à-coup, pas par image.
+## `pull_pm` : ce qui en est déjà passé (0 à 1000), pour une bête qu'on prend en route.
+func tug(
+	by: int,
+	kg: float,
+	on_kg: float,
+	at: Vector3,
+	matter: StringName,
+	index: int,
+	tugs: int,
+	hide := 0.0,
+	pull_pm := 0
+) -> void:
+	var near := clampf((index + 1.0) / maxi(tugs, 1), 0.0, 1.0)
+	var from := clampf(pull_pm / 1000.0, 0.0, 1.0) * TUG_S
+	_eat(&"tug", by, kg, on_kg, at, matter, hide, {"near": near, "from": from})
+
+
+## La règle a dit « cédé » : le seul appel qui déchire. `tear_mm` : la longueur arrachée ; 0 (une
+## bouche en trou), rien ne se déchire, la bouche se ferme sur ce qu'elle prend. Sur l'os non plus,
+## toujours : un os creusé partout qui a encore des grammes se laisse ronger.
+func gave(
+	by: int, kg: float, on_kg: float, at: Vector3, matter: StringName, hide := 0.0, tear_mm := -1
+) -> void:
+	var gnawed := matter == BONE
+	var torn := tear_mm != 0 and not gnawed
+	_eat(&"gave", by, kg, on_kg, at, FLESH if gnawed else matter, hide, {"torn": torn})
+
+
+## La prise lâche sans rien emporter : dérangé, os, ou plus de chair.
+func let_go(by: int, kg: float, on_kg: float, at: Vector3, matter: StringName) -> void:
+	_eat(&"let_go", by, kg, on_kg, at, matter)
+
+
+## Le morceau descend.
+func gulp(by: int, kg: float, at: Vector3) -> void:
+	_eat(&"gulp", by, kg, kg, at, FLESH)
+
+
+## La traction s'éteint, sans rien d'autre : le mangeur est mort, parti ou remplacé.
+func hush(by: int) -> void:
+	_ask({"kind": &"hush", "by": by, "at": Vector3.ZERO})
+
+
+func _eat(
+	kind: StringName,
+	by: int,
+	kg: float,
+	on_kg: float,
+	at: Vector3,
+	matter: StringName,
+	hide := 0.0,
+	more := {}
+) -> void:
+	if matter not in MATTERS:
+		push_warning("BiteSound: unknown matter '%s'" % matter)
+		return
+	var event := {"kind": kind, "by": by, "on": NOBODY, "kg": kg, "on_kg": on_kg, "at": at}
+	event["matter"] = matter
+	event["hide"] = hide if matter == HIDE else 0.0
+	_ask(event.merged(more))
+
+
 func _ask(event: Dictionary) -> void:
 	if event["at"].is_finite() and not _away:
 		_queue.append(event)
@@ -304,6 +413,8 @@ static func parts_of(event: Dictionary, inside := false) -> Array[Array]:
 	var teeth := _bend(kg, -0.05, TEETH_PITCH)
 	var flesh := _bend(sqrt(kg * on_kg), -0.12, FLESH_PITCH)
 	var parts: Array[Array] = []
+	if event["kind"] in EATING:
+		parts = _eating_parts(event, kg, on_kg, hide, push)
 	match event["kind"]:
 		&"lunge":
 			parts.append(_part("elan", 0.0, _bend(kg, -0.05, Vector2(1.0, 1.12)), 0.0))
@@ -346,8 +457,44 @@ static func parts_of(event: Dictionary, inside := false) -> Array[Array]:
 	return parts
 
 
+## Une carcasse : la matière choisit la famille, ce qui reste à tirer choisit la tension.
+static func _eating_parts(
+	event: Dictionary, kg: float, on_kg: float, hide: float, push: float
+) -> Array[Array]:
+	var parts: Array[Array] = []
+	var matter: String = MATTER_SOUND[event["matter"]]
+	var teeth := _bend(kg, -0.05, EAT_PITCH)
+	var flesh := _bend(sqrt(kg * on_kg), -0.05, EAT_PITCH)
+	var thick := lerpf(1.0, THICK_PITCH, hide)
+	var skin := "cuir" if hide >= PLATED else matter
+	match event["kind"]:
+		&"grip":
+			parts.append(_part("croc-" + matter, push, flesh * thick, 0.0))
+		&"tug":
+			var near: float = event["near"]
+			# L'os ne se tend pas : toujours pareil, pour ne rien promettre.
+			var db := 0.0 if event["matter"] == BONE else SLACK_DB * (1.0 - near) / 0.75
+			var tight := "-%d" % roundi(2.0 * (near - 0.25) / 0.75) if matter == "peau" else ""
+			var pitch := teeth * PLATED_PITCH if skin == "cuir" else teeth
+			parts.append(_part("tend-" + skin + tight, db, pitch, 0.0))
+		&"gave":
+			var family := "cede-" + skin if event.get("torn", true) else "croc-chair"
+			parts.append(_part(family, 0.0, flesh, 0.0))
+		&"let_go":
+			# Les dents glissent hors de la prise et se rejoignent, sans rien entre elles.
+			parts.append(_part("lache", 10.5, teeth, 0.0))
+			parts.append(_part("claque", -8.0, teeth, 0.09))
+		&"gulp":
+			parts.append(_part("gorge", 0.0, _bend(kg, -0.12, FLESH_PITCH), 0.0))
+	return parts
+
+
+## Le niveau du nom entier s'il en a un, sinon celui de sa famille (`tend-peau-2` : `tend-peau`).
 static func _part(family: String, db: float, pitch: float, late: float) -> Array:
-	return [Recipes.PREFIX + family, LEVELS[family.get_slice("-", 0)] + db, pitch, late]
+	var level := family
+	while not LEVELS.has(level):
+		level = level.get_slice("-", 0) if level.count("-") < 2 else level.rsplit("-", true, 1)[0]
+	return [Recipes.PREFIX + family, LEVELS[level] + db, pitch, late]
 
 
 static func _bend(kg: float, power: float, most: Vector2) -> float:
@@ -362,6 +509,9 @@ static func _fall_db(event: Dictionary, ear: Transform3D) -> float:
 
 ## Une chute porte par la masse qui tombe, une morsure par la plus lourde des deux.
 static func _reach(event: Dictionary) -> float:
+	if event["kind"] in EATING:
+		# La carcasse ne fait que retenir : c'est le mangeur qui s'entend.
+		return HerdSteps.reach_of(event["kg"]).y
 	return HerdSteps.reach_of(maxf(event["kg"], event["on_kg"])).y
 
 
@@ -369,11 +519,20 @@ static func _reach(event: Dictionary) -> float:
 
 
 func _sound(event: Dictionary, ear: Transform3D) -> void:
+	# Chaque voix suit son mangeur : sa traction se tait, celle d'un autre continue.
+	var held := {}
+	if event["kind"] in ENDS_TUG:
+		for slot in _slots:
+			if slot["by"] == event["by"] and slot["event"].get("kind") == &"tug" and _busy(slot):
+				_leave(slot)
+				held = slot
+		if event["kind"] == &"hush":
+			return
 	var inside: bool = event["on"] == _me
 	var own: bool = inside or event["by"] == _me
 	var parts := parts_of(event, inside)
 	var fall := 0.0 if own else _fall_db(event, ear)
-	if not own and event["kind"] in [&"lunge"] + OUTCOMES:
+	if not own and event["kind"] in [&"lunge"] + OUTCOMES + EATING:
 		fall += OTHERS_DB
 	var loud: float = parts[0][1] + fall
 	if loud < HerdSteps.HUSH_DB:
@@ -382,7 +541,7 @@ func _sound(event: Dictionary, ear: Transform3D) -> void:
 	for slot in _slots:
 		if slot["by"] == event["by"] and event["kind"] == &"lunge":
 			_leave(slot)
-	var slot := _free_slot(_own, INF) if own else _free_slot(_herd, loud)
+	var slot := _free_slot(_own, INF, held) if own else _free_slot(_herd, loud, held)
 	if slot.is_empty():
 		return
 	_awake = true
@@ -396,7 +555,7 @@ func _sound(event: Dictionary, ear: Transform3D) -> void:
 	slot["leaving"] = false
 	slot["db"] = -80.0
 	_place(slot, ear)
-	var spread := OUTCOME_JITTER_DB if event["kind"] in OUTCOMES else JITTER_DB
+	var spread := OUTCOME_JITTER_DB if event["kind"] in OUTCOMES + EATING else JITTER_DB
 	var shift := _rng.randf_range(spread.x, spread.y)
 	var tune := _rng.randf_range(1.0 - JITTER_PITCH, 1.0 + JITTER_PITCH)
 	for i in PARTS:
@@ -415,23 +574,27 @@ func _sound(event: Dictionary, ear: Transform3D) -> void:
 		if part[3] > 0.0:
 			slot["late"].append([_time + part[3], player])
 		else:
-			player.play()
+			player.play(event.get("from", 0.0) * player.pitch_scale)
 	if slot["db"] > -80.0:
 		heard.emit(event["kind"], event["by"], event["on"], event["at"], slot["db"], own)
 
 
 ## Une voix libre ; sinon la plus éteinte, si elle est assez loin sous `db`. Vide : on se tait.
-func _free_slot(slots: Array[Dictionary], db: float) -> Dictionary:
+## `held` : la traction du même mangeur, qui cède avant celle d'un autre.
+func _free_slot(slots: Array[Dictionary], db: float, held := {}) -> Dictionary:
 	var found := {}
 	var lowest := db - HerdSteps.STEAL_DB
 	for slot in slots:
 		if not _busy(slot):
 			return slot
-		var left: float = slot["db"] - DECAY_DB_S * (_time - slot["since"])
+		# Une traction ne s'éteint pas comme un choc : elle garde son niveau.
+		var steady: bool = slot["event"]["kind"] == &"tug" and not slot["leaving"]
+		var fade := 0.0 if steady else DECAY_DB_S
+		var left: float = slot["db"] - fade * (_time - slot["since"])
 		if left < lowest:
 			lowest = left
 			found = slot
-	return found
+	return found if held.is_empty() else held
 
 
 static func _busy(slot: Dictionary) -> bool:

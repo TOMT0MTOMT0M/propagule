@@ -23,8 +23,10 @@ if [ "${1:-}" = --suite ]; then
 fi
 
 SHA="$(git rev-parse --short HEAD)"
-# La ronde passe devant tout le studio : compilations et fenêtres.
-WINDOW_FIRST=1 RUST_FIRST=1 VERIFY_ALONE=1 bash scripts/verify-commit.sh "$SHA" > "$ROOT/out/studio/ronde-verif.log" 2>&1
+# La ronde passe devant tout le studio : compilations et fenêtres. Tant qu'elle tourne (ronde.pid), les files laissent un seul
+# autre cargo et deux moteurs sans fenêtre. Ses preuves de sauvegarde, en priorité basse, ont vingt minutes au lieu de dix.
+echo "$$" > "$ROOT/out/studio/ronde.pid"; trap 'rm -f "$ROOT/out/studio/ronde.pid"' EXIT
+HEADLESS_CHECK_SAVES_TIMEOUT=1200 WINDOW_FIRST=1 RUST_FIRST=1 VERIFY_ALONE=1 bash scripts/verify-commit.sh "$SHA" > "$ROOT/out/studio/ronde-verif.log" 2>&1
 if ! grep -q '^VERIFY: PASS' "$ROOT/out/studio/ronde-verif.log" || grep -q '^VERIFY: FAIL' "$ROOT/out/studio/ronde-verif.log"; then
   note "$SHA VERIFY FAIL : $(grep -E '^VERIFY: (FAIL|REFUSED|UNVERIFIED)|^WORLD-CHECK: FAIL|^SHORE-CHECK: FAIL|^SMOKE: FAIL' "$ROOT/out/studio/ronde-verif.log" | head -2 | tr '\n' ' ')"
   exit 1

@@ -5,6 +5,9 @@ extends Node
 ## Avec `--race=<secondes>`, une course à la place (`_race`) : ce que la vie garde au lieu de le relire
 ## doit valoir ce qu'elle relirait. Avec `--drink`, seulement l'eau : le repère, boire au bord, boire
 ## en nageant. La course se lance dans un lieu boisé (`--site=two_water_lake`), 40 s au moins.
+## Avec `--night-out`, seulement la nuit loin du gîte (spec 050) : trois images, en prairie s'il
+## y en a. Avec `--night-beside`, de vraies bêtes poussent le corps couché dehors, transi, que le froid
+## tient éveillé.
 
 const Creature := preload("res://locomotion/creature.gd")
 const Life := preload("res://world/open_life.gd")
@@ -24,6 +27,11 @@ const AFLOAT := 0.84
 ## La phrase d'essai de la nuit, et `_cut` avant la coupure.
 const READ := "Une phrase d'essai."
 const WAITS := -2
+## Loin du gîte : les distances essayées (m), et la place de la prairie dans `WorldGround.heard`.
+const FAR_OFF: Array[float] = [5400.0, 6500.0, 8000.0]
+const PRAIRIE := 5
+## Sous cette chaleur, le froid réveille bientôt un corps couché (la règle : 15 %).
+const SHAKING := 0.17
 
 var _life: Life
 var _into := ""
@@ -37,6 +45,8 @@ var _all := 0
 var _cut := -1
 var _cut_hour := 0.0
 var _after := 0
+## Numéro de bête -> l'ordre que lui donne le pilote.
+var _led := {}
 var _late := 0
 
 
@@ -59,6 +69,10 @@ func _play() -> void:
 	elif world.options.has("drink"):
 		await _drink(world)
 		await _swim(world)
+	elif world.options.has("night-out"):
+		await _night_out(world)
+	elif world.options.has("night-beside"):
+		await _beside(world)
 	else:
 		await _eat(world)
 		await _drink(world)
@@ -431,6 +445,178 @@ func _sleep(world: Node3D) -> void:
 	await _picture("aube")
 
 
+## Trop loin pour rentrer : se coucher là où l'on est, et voir l'aube. Ce que l'écran dit, lui, se
+## prouve sans fenêtre (`night_out_proof.gd`).
+func _night_out(world: Node3D) -> void:
+	if not ClassDB.class_has_integer_constant("WildSim", "ROUSED"):
+		_check("the bridge knows the halt", false)
+		return
+	var at := _far_prairie(world)
+	_check("dry land far from the den", at != Vector2i.MAX)
+	if at == Vector2i.MAX:
+		return
+	_life._sim.call("force_hour", 0.96)
+	_life._sim.call("refill")
+	await world.travel(Vector2(at) / 1000.0, 0.0)
+	# Le crépuscule passe, puis l'invite se pose.
+	for i in 60:
+		if _life.hour() >= 1.0 and _life.offered() == _life.REST:
+			break
+		await _wait(0.5)
+	await _wait(3.0)
+	_check("too far to go home", _life._far())
+	_check("the halt is offered", _life.offered() == _life.REST)
+	await _picture("halte-invite")
+	_life.held = true
+	await _wait(3.0)
+	_check("lying, out there", _life.is_lying() and not _life.is_denned())
+	_check("the camera stays outside", not world._camera._found)
+	# En pleine nuit, sans la dormir en entier d'abord.
+	for i in 120:
+		if _life.hour() >= 2.3 or not _life.is_lying():
+			break
+		await _wait(0.2)
+	await _picture("halte-nuit")
+	# De profil et de près : de derrière, l'herbe cache la pose.
+	var behind: float = world.player.motor.heading
+	var reach: float = world._camera.reach
+	world._camera.face(behind + PI * 0.5)
+	world._camera.reach = reach * 0.6
+	await _wait(0.8)
+	await _picture("halte-profil")
+	world._camera.face(behind)
+	world._camera.reach = reach
+	for i in 240:
+		if _life.heard.has(10) or _life.now["over"]:
+			break
+		await _wait(0.5)
+	_life.held = false
+	print("LIFE: a night out, woken %d times" % _life.heard.get(26, 0))
+	_check("the dawn, alive", _life.heard.has(10) and not _life.now["over"])
+	await _wait(3.0)
+	await _picture("halte-aube")
+
+
+## Trois bêtes, menées par le pilote, marchent sur un corps couché que le froid réveille : il ne bouge
+## pas, et elles le contournent ou s'arrêtent.
+func _beside(world: Node3D) -> void:
+	var at := _far_prairie(world)
+	_check("dry land far from the den", at != Vector2i.MAX)
+	if at == Vector2i.MAX:
+		return
+	_life._sim.call("force_hour", 1.0)
+	_life._sim.call("refill")
+	await world.travel(Vector2(at) / 1000.0, 0.0)
+	var pack := await _gather(world, at)
+	_check("three beasts are there", pack.size() == 3)
+	if pack.size() < 3:
+		return
+	# Debout dans la nuit jusqu'à être transie, en quelques images : la règle compte ces pas-là comme
+	# les autres. L'aube n'arrive pas avant.
+	for i in 12000:
+		if _life.now["heat"] < SHAKING:
+			break
+		if _life.hour() < 2.0 or _life.hour() > 2.5:
+			_life._sim.call("force_hour", 2.1)
+		_life.follow(1.0 / 30.0)
+		if i % 100 == 0:
+			await get_tree().process_frame
+	_life.held = true
+	for i in 100:
+		if _life.is_lying():
+			break
+		await _wait(0.1)
+	var told := ["hour", "heat", "hunger", "thirst", "target", "outlook", "over"]
+	var state := told.map(func(key: String) -> String: return "%s %s" % [key, _life.now.get(key)])
+	print("LIFE: in bed: %s, hour %.2f" % [", ".join(state), _life.hour()])
+	_check("lying, out there", _life.is_lying() and not _life.is_denned())
+	var hero: Node3D = world.player
+	var bed: Vector2 = hero.motor.position
+	var moved := 0.0
+	var touched := {true: 0, false: 0}
+	var from := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - from < 25000 and touched[true] < 120 and _life.is_lying():
+		for id: int in pack:
+			var way: Vector2 = bed - pack[id].body.motor.position
+			_led[id] = {"pace": 1.2, "posture": 2, "heading": atan2(way.x, way.y)}
+		await get_tree().process_frame
+		moved = maxf(moved, hero.motor.position.distance_to(bed))
+		if world._herds._bodies.depth > -0.02:
+			var shaken: bool = not _life.is_resting()
+			touched[shaken] += 1
+			if shaken and touched[true] == 40:
+				await _picture("couche-betes")
+	print("LIFE: pushed %d frames asleep, %d shaken" % [touched[false], touched[true]])
+	_check("beasts push it while the cold shakes it", touched[true] >= 40)
+	_check("it stays where it lies (%.3f m)" % moved, moved < 0.02)
+	_check("still lying", _life.is_lying() and not _life.now["over"])
+	_life.held = false
+
+
+## Trois bêtes paisibles, la plus proche du poids du joueur, devant lui et tenues immobiles.
+func _gather(world: Node3D, at: Vector2i) -> Dictionary:
+	var herds: Node3D = world._herds
+	var species := -1
+	var best := INF
+	for k: int in herds._sim.call("species_count"):
+		var entry: Dictionary = herds._sim.call("body", k)
+		var share: float = entry.get("mass_g", 0) / 1000.0 / world.player.motor.mass
+		if entry.get("temperament", 1) in [0, 3] and share > 0.5 and absf(share - 1.5) < best:
+			best = absf(share - 1.5)
+			species = k
+	if species < 0:
+		return {}
+	herds.witness = _lead
+	var spot := at + Vector2i(0, 6000)
+	herds._sim.call("summon", species, spot, 3)
+	herds.at_once = 60.0
+	var pack := {}
+	for i in 600:
+		for id: int in herds._beasts:
+			var beast: RefCounted = herds._beasts[id]
+			if (
+				beast.told["species"] == species
+				and Vector2(beast.told["at"] - spot).length() < 9000.0
+			):
+				if not _led.has(id):
+					_led[id] = {"pace": 0.0, "posture": 1}
+				if beast.placed and not beast.unseen:
+					pack[id] = beast
+		if pack.size() >= 3:
+			break
+		await _wait(0.1)
+	print("LIFE: %d beasts of species %d" % [pack.size(), species])
+	return pack
+
+
+func _lead(orders: Array[Dictionary]) -> void:
+	for order in orders:
+		if _led.has(order["id"]):
+			order.merge(_led[order["id"]], true)
+			order["strikes"] = false
+
+
+## Le lieu sec le plus en prairie, loin du gîte (mm) ; `MAX` si tout est sous l'eau.
+func _far_prairie(world: Node3D) -> Vector2i:
+	var source: RefCounted = world.land.ground.source
+	var den: Vector2i = _life._sim.call("den")
+	var best := Vector2i.MAX
+	var most := -1.0
+	for far: float in FAR_OFF:
+		for k in 32:
+			var at := den + Vector2i(Vector2.from_angle(TAU * k / 32.0) * far * 1000.0)
+			var level: int = source.call("height_mm", at.x, at.y)
+			var wet: float = _life._sim.call("fresh_level", at)
+			if level < DRY_LAND or wet * 1000.0 > level - 1000:
+				continue
+			var share: float = source.call("heard", at.x, at.y)["biomes"][PRAIRIE]
+			if share > most:
+				most = share
+				best = at
+	print("LIFE: %.0f %% of grassland there" % (most * 100.0))
+	return best
+
+
 ## L'annonce de la Strate en plein jour, sur fond clair, pour la juger à l'image : le fait est soufflé.
 func _by_day() -> void:
 	_life.happened.emit({"type": 25, "detail": 0, "by": -1})
@@ -494,7 +680,6 @@ func _fall(world: Node3D) -> void:
 
 ## Sprint sous les arbres, cap changé à chaque bout, recentrages et voyages compris.
 func _race(world: Node3D, seconds: float) -> void:
-	_life._sim.call("set_untouchable", true)
 	var woods: Node3D = world.land.woods
 	var seen := {"frames": 0, "under": 0, "wrong": 0, "run": 0.0, "last": Vector2.INF}
 	_life.witness = func(at: Vector2, shade: bool) -> void:
