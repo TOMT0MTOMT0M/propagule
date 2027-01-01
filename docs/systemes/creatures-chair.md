@@ -95,7 +95,7 @@ Ajouter un type : une ligne dans `TALLS`, `SHORTS`, `GNAWS`, `LONGS`, `TUBES`, `
 
 **L'œil** affiché est à la place de la famille, nuancée de 5 % de la longueur au plus par la place écrite. Sa taille suit la masse (globe de 14,7·M^0,16 mm), nuancée par la famille, entre un plancher (`least_eye`, de 0,03 à 0,07 de l'os de la tête) et 0,095, et jamais sous 46 mm de diamètre (`SEEN_EYE` : trois points à quinze mètres, en 1080 lignes). Une petite tête passe avant ce plancher : le globe ne dépasse pas 0,40 du rayon du crâne (`MOST_EYE`). Le regard ne monte pas à moins de 49° de la verticale (`HIGHEST_EYE`), sinon l'œil perce le profil. L'orbite (`Spec::socket`) est peu profonde, de 0,3 à 0,6 rayon d'œil selon la famille ; elle s'ouvre vers l'avant et le bas par un larmier, l'arcade la ferme en haut et la joue la remplit derrière. Les sens lisent toujours la place et la taille écrites dans la recette.
 
-**La bouche** est droite : la lèvre du haut déborde de celle du bas, et la peau peint l'ombre sous elle. Un bourrelet plus mince fait la lèvre du bas sur le devant, le menton sort un peu dessous. La fente est un trait de la peau, long comme la pièce `Mouth` de la recette et arrêté à la commissure ; la faune tire cette longueur sur l'os du crâne (`Front::gape`), pour qu'elle l'atteigne. La bouche s'ouvre jusque sous l'œil chez un chasseur, à mi-chemin du museau et de l'œil ou plus chez un brouteur. La commissure n'a pas de creux à elle : il laissait une boule sur la joue. Une fente creusée dans le champ a été essayée quatre fois et retirée : à cette maille elle bâille, se déchire et coûte 500 à 700 triangles. Sous une trompe, la bouche est courte et reste à sa base, sous le crâne : la peau peindrait sinon sa ligne en travers de la trompe. Un bec se ferme par le pli de ses deux mandibules, posées sur la face sans s'y fondre, narine en fente sur le bec. Les autres narines ont un bord, un bourrelet que le trou perce (`nostril_rim`).
+**La bouche** est droite, sauf celle de la roussette, qui remonte vers la commissure (`Dressed::smile` ; la peau, la mâchoire qui s'ouvre et le poil du menton suivent la même courbe, `slit_height` du shader) : la lèvre du haut déborde de celle du bas, et la peau peint l'ombre sous elle. Un bourrelet plus mince fait la lèvre du bas sur le devant, le menton sort un peu dessous. La fente est un trait de la peau, long comme la pièce `Mouth` de la recette et arrêté à la commissure ; sous un type de tête écrit, elle en couvre la part que la bouche a de son plafond (`HeadType::gape_pm`) ; la faune tire cette longueur sur l'os du crâne (`Front::gape`), pour qu'elle l'atteigne. La bouche s'ouvre jusque sous l'œil chez un chasseur, à mi-chemin du museau et de l'œil ou plus chez un brouteur. La commissure n'a pas de creux à elle : il laissait une boule sur la joue. Une fente creusée dans le champ a été essayée quatre fois et retirée : à cette maille elle bâille, se déchire et coûte 500 à 700 triangles. Sous une trompe, la bouche est courte et reste à sa base, sous le crâne : la peau peindrait sinon sa ligne en travers de la trompe. Un bec se ferme par le pli de ses deux mandibules, posées sur la face sans s'y fondre, narine en fente sur le bec. Les autres narines ont un bord, un bourrelet que le trou perce (`nostril_rim`).
 
 **Une forme fine coûte cher** : `refine::subdivide` coupe toute arête trop longue pour le rayon de la forme la plus proche. Un relief discret est donc une forme large et bien enfouie, pas un fil. Un creux compte son raccord : `sunk` donne l'enfoncement pour une profondeur voulue.
 
@@ -103,9 +103,9 @@ Voir les têtes : `cargo run --release -p creature_mesh --example heads_board --
 
 Une narine n'est jamais plus petite que ce que la grille montre. Toutes les têtes vont au moins jusqu'au bout de l'os : la mâchoire du squelette affiché reste dans la chair.
 
-Pas de tête, l'avant garde sa forme : sans régime écrit, ou sur un corps du joueur, des pédoncules, un mât, un dôme, un arthropode. **Un corps du joueur n'a jamais de tête, quel que soit son régime** : le chapelet porte un croissant, qui ressemble aux joues d'une salamandre ; il en diffère par un os qui s'évase et des cornes longues, et `crown_of` exige l'inverse. `tests/heads.rs` le garde sur les quatre plans, composés à leurs proportions extrêmes avec chaque régime. `Head::crown` donne la place des oreilles et des cornes (lot C4).
+Pas de tête, l'avant garde sa forme : sans régime écrit, ou sur un corps du joueur sans type de tête écrit, des pédoncules, un mât, un dôme, un arthropode. **Sans type écrit, un corps du joueur n'a jamais de tête, quel que soit son régime** ; l'Éventail en écrit un (voir « La tête de l'Éventail ») : le chapelet porte un croissant, qui ressemble aux joues d'une salamandre ; il en diffère par un os qui s'évase et des cornes longues, et `crown_of` exige l'inverse. `tests/heads.rs` le garde sur les quatre plans, composés à leurs proportions extrêmes avec chaque régime. `Head::crown` donne la place des oreilles et des cornes (lot C4).
 
-La forme de la tête dépend de la recette par `Face` seulement. Le pont garde donc un corps par tête portée (`creature_mesh::face`) ; les corps du joueur n'ont pas de museau, et changer leur visage ne refait toujours que les pièces.
+La forme de la tête dépend de la recette par `Face` seulement. Le pont garde donc un corps par tête portée (`creature_mesh::face`) ; les corps du joueur sans type de tête n'ont pas de museau, et changer leur visage ne refait toujours que les pièces.
 
 `flesh_bench <dossier> gueules <monde ou dossier de recettes> [numéros]` écrit les bustes, `compte` donne le nombre de bêtes par famille, `os` l'axe et les pièces de chaque bête.
 
@@ -139,6 +139,25 @@ La forme de la tête dépend de la recette par `Face` seulement. Le pont garde d
 | `heavy` | poignet au sol | 0.184 | 0.180 | +2 % |
 
 Le coureur pèse 50 kg pour 0,82 m au garrot, le lourd 1 057 kg pour 1,27 m. Ces mesures viennent d'un script jetable du lot, pas d'un test ; le test `bench_bodies_keep_the_joints_read_on_the_references` garde les articulations, la masse et le nombre d'appuis.
+
+## La tête de l'Éventail (01/01/2027)
+
+Specs [047](../specs/047-un-crane-pour-les-corps-de-depart.md) (le crâne) et [052](../specs/052-la-tete-dans-la-trame.md) (le choix).
+
+- **Ce que ça fait** : l'Éventail naît avec un vrai crâne, celui d'une roussette : deux yeux dans leurs orbites, des paupières fines, une fente qui remonte vers la commissure. Le joueur peut en prendre un autre parmi seize dans La Trame ([l'onglet](la-trame.md)). Le type est écrit dans la recette (format 4). Les trois autres corps de départ n'ont pas encore de crâne.
+- **La fente courbe** (`Dressed::smile`, `[creux, part ouverte]`) est lue au même endroit par la peau, la mâchoire, le poil du menton (`down_body.gdshaderinc`, entier ou entamé) et la commissure des plaies (`eater_mouth`, `rig/flesh_table.rs`).
+- **Réglages** :
+
+| Réglage | Où | Effet |
+|---|---|---|
+| `SMILE` | `creature_mesh/src/heads.rs` | creux de la fente, en parts de la tête |
+| `CHEEK_EYE` | `creature_mesh/src/heads.rs` | jusqu'à quel œil la joue suit (135 %) |
+| `HeadType::gape_pm` | `creature_core/src/head.rs` | la plus grande bouche de chaque type |
+| `ORBIT_ROOM_PC` | `creature_core/src/trame.rs` | place laissée autour de l'orbite par la seconde paire |
+| `HEADS` | `godot/editor/trame_rules.gd` | les têtes proposées, par régime : copie de la table Rust |
+
+- **Limites** : crânes proches (bélier et bœuf, loup et blaireau, loup et gazelle, lièvre et bélier) ; tête de varan ronde et courte ; ni oreilles ni cornes à choisir ; pendant la construction, le muscle de la bouche suit encore une fente droite.
+- **Pas essayé** : rien de compilé ni de lancé depuis la réunion avec les plaies (`b40586ca`) : ni les tests de `creature_mesh`, ni le jeu. Jamais vus : une carcasse à tête d'Éventail mordue près de la bouche ; la gueule grande ouverte de profil avec le poil ; les 17 têtes avec l'œil à 130 %.
 
 ## Limites
 

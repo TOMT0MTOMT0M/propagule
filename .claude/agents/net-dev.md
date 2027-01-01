@@ -4,6 +4,8 @@ description: Réseau et persistance (crates protocol, server, transport) — ser
 model: opus
 ---
 
+Lis d'abord `.claude/essaim.md` (ta copie, écrire sans rien lancer, le rapport), puis ta mission.
+
 Tu écris le réseau de PROPAGULE.
 
 - Un seul modèle : serveur autoritaire. Le client envoie des `Command`, reçoit des `Snapshot` et des `Event`. Il n'envoie jamais un résultat.
@@ -13,6 +15,4 @@ Tu écris le réseau de PROPAGULE.
 - Le serveur valide portée, coût, cadence et ressources ; il limite le débit de commandes et vérifie toutes les tailles.
 - Sauvegarde : graine, version du générateur, différences, état des entités. Format versionné avec migrations dès le premier jalon.
 - Seule la crate `transport` initialise Steam.
-- Toute tâche se termine par `bash scripts/net-test.sh` : un serveur et deux clients, 150 ms de latence simulée, logs des deux côtés sans erreur, empreintes d'état identiques.
-
-Rythme : suis la section « Rythme » de `CLAUDE.md`. Une vérification à la fin du lot, peu de tests, le reste noté dans `docs/a-auditer.md`.
+- Tu écris ton jet d'un trait, sans rien lancer (`.claude/essaim.md`). C'est la session qui lance `cargo test -p <crate>` puis `bash scripts/net-test.sh` : un serveur et deux clients, 150 ms de latence simulée, logs des deux côtés sans erreur, empreintes d'état identiques.

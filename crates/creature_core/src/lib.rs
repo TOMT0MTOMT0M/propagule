@@ -17,9 +17,11 @@
 
 pub mod body;
 pub mod capabilities;
+pub mod carrion;
 pub mod cell;
 pub mod codec;
 mod fixed;
+pub mod head;
 pub mod layout;
 pub mod part;
 pub mod plan;
@@ -34,6 +36,7 @@ pub mod tuning;
 pub use body::Body;
 pub use capabilities::Capabilities;
 pub use codec::{decode, encode, DecodeError};
+pub use head::{HeadGene, HeadType};
 pub use layout::{Layout, PlacedSegment, Side};
 pub use part::{Diet, Part, PartKind, Place};
 pub use plan::random_creature;

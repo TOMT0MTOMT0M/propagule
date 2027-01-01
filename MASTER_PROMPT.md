@@ -161,6 +161,7 @@ Chaque jalon se termine par une démonstration à Tom. Tu ne passes au suivant q
 
 ## 8. Façon de travailler
 
+- **La façon de travailler a changé le 1/01/2027 (décision 349) : c'est la charte `docs/studio/README.md` et `CLAUDE.md` qui font foi, pas les trois lignes ci-dessous.** Aucune PR.
 - Une spec par tâche (`/spec`), un ADR par décision durable (`/adr`), une branche et une PR par tâche.
 - Délégation : `sim-dev`, `procgen-dev`, `net-dev`, `render-dev`, `godot-dev`, `architecte`, `test-runner`, `reviewer`. Deux agents en parallèle par défaut, davantage seulement pour des tâches sans fichier commun.
 - Une tâche est finie quand `/verify` rend PASS, que la preuve adaptée existe (capture, test réseau, mesure) et que le `reviewer` l'a relue contre sa spec.

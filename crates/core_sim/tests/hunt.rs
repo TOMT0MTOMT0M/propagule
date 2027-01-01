@@ -3,14 +3,18 @@
 mod solo;
 
 use core_sim::herds::{Load, PLAYER};
-use core_sim::hunt::{Bite, Carcass, Hunt, Outcome, Quarry, Shape, Sight};
+use core_sim::hunt::{
+    Bite, Carcass, End, Fate, Feeder, Hunt, Outcome, Quarry, Shape, Sight, Which, Why,
+};
 use core_sim::planet::WIDTH_MM;
 use core_sim::vitals::{Body, FLESH, FULL, WOUND};
 use core_sim::wild::{Meal, Senses, WildConfig, WildEvent, STAGGER};
 use core_sim::{Rng, Vec2};
+use creature_core::carrion::{three_bones, Mouth, MouthShape};
 use creature_core::{Diet, Senses as BodySenses};
 use solo::Solo;
 use std::f32::consts::{FRAC_PI_2, PI};
+use std::sync::Arc;
 
 const PREY: u32 = 8;
 const SPECIES: u32 = 3;
@@ -618,32 +622,6 @@ fn another_species_under_the_same_number_is_alive() {
 }
 
 #[test]
-fn the_last_mouthful_feeds_as_much() {
-    let bites = |grams: u64| {
-        let mut hunt = Hunt::new();
-        hunt.lay_down(dead(PREY, 0.0, 1, grams), NOWHERE);
-        (0..1_000).filter(|_| hunt.eat(PREY, 2_500)).count()
-    };
-    // 10 % de notre masse : un repas ; 40 % : le ventre plein, à 13 % par bouchée.
-    assert_eq!((bites(6_000), bites(24_000)), (3, 10));
-    assert_eq!(
-        (bites(5_000), bites(5_001), bites(1), bites(0)),
-        (2, 3, 1, 0)
-    );
-
-    let mut hunt = Hunt::new();
-    hunt.lay_down(dead(PREY, 0.0, 1, 3), NOWHERE);
-    // Même une bouchée de rien prend un gramme.
-    assert!(hunt.eat(PREY, 0) && hunt.carcasses().next().unwrap().grams == 2);
-    assert!(hunt.eat(PREY, 2) && !hunt.eat(PREY, 2) && !hunt.eat(99, 1));
-    // Vidée, elle reste couchée jusqu'à l'aube.
-    let left = *hunt.carcasses().next().unwrap();
-    assert_eq!(left, dead(PREY, 0.0, 1, 0));
-    hunt.dawn(2, NOWHERE);
-    assert_eq!(lying(&hunt), []);
-}
-
-#[test]
 fn a_carcass_lasts_until_dawn_or_until_we_leave() {
     let mut hunt = deadly();
     hunt.lay_down(dead(1, 0.0, 4, 500), NOWHERE);
@@ -820,7 +798,8 @@ fn senseless_bodies_and_numbers_are_harmless() {
     assert!(
         !hunt.is_wounded(7, SPECIES)
             && !hunt.is_missing(7, SPECIES)
-            && !hunt.eat(7, 10)
+            && hunt.grip_of(7).is_none()
+            && !hunt.let_go(7)
             && hunt.pace(7, SPECIES) == 100
     );
     // Une gueule sans corps se referme sur rien, et ne reste pas ouverte.
@@ -834,12 +813,51 @@ fn senseless_bodies_and_numbers_are_harmless() {
     assert!(hunt.open_jaws(7));
 }
 
+/// Une gueule ordinaire, à longue portée.
+const EATER: Feeder = Feeder {
+    mouth: Mouth {
+        jaw_mm: 60,
+        mouth_mm: 90,
+        gape_mm: 36,
+        shape: MouthShape::Crescent,
+    },
+    mass_g: 9_600,
+    base_g: 400,
+    hip_mm: 3_000,
+    eats_flesh: true,
+};
+
+/// Une bête mordue lâche la carcasse, et la morsure qui glisse sur elle n'y change rien.
+#[test]
+fn a_bitten_beast_lets_go_of_its_carcass() {
+    for (gap, lets) in [(0, true), (9, false)] {
+        let mut hunt = Hunt::new();
+        assert!(hunt.set_species(SPECIES, EATER, Some(Arc::new(three_bones()))));
+        hunt.lay_down(dead(9, 1.0, 1, 50_000), NOWHERE);
+        let beast = across(PREY, 1.0);
+        let eater = hunt.eater(&beast, SPECIES).unwrap();
+        let on = Which { id: 9, day: 1 };
+        let place = hunt.any_place(&eater, on).unwrap();
+        hunt.grip(&eater, on, place);
+        assert!(hunt.grip_of(PREY).is_some());
+        bite(&mut hunt, gap);
+        assert_eq!(hunt.grip_of(PREY).is_none(), lets);
+        let why = Why::Hurt;
+        let hurt = |end: &End| end.fate == Fate::LetGo { mark: Some(0), why };
+        assert_eq!(
+            hunt.take_ends().iter().filter(|e| hurt(e)).count(),
+            usize::from(lets)
+        );
+    }
+}
+
 /// Une longue partie de chasse tirée d'une graine : dix bêtes qui courent, mordent, meurent et sont
 /// mangées. Les deux premiers jours, personne ne meurt ; de temps en temps, toutes mordent à la fois.
 /// `turned` : les corps arrivent dans un autre ordre.
 fn story(seed: u64, turned: bool) -> (Hunt, Vec<Bite>, u32) {
     let mut rng = Rng::new(seed);
     let mut hunt = deadly();
+    assert!(hunt.set_species(SPECIES, EATER, Some(Arc::new(three_bones()))));
     let mut told = Vec::new();
     let (mut day, mut eaten) = (1, 0);
     let mut herd: Vec<Shape> = (0..10)
@@ -847,7 +865,8 @@ fn story(seed: u64, turned: bool) -> (Hunt, Vec<Bite>, u32) {
         .collect();
     for image in 0..15_000 {
         hunt.set_deadly(image >= 3_000);
-        if image % 40 == 0 {
+        // Mordre fait lâcher la carcasse : trois secondes, le temps qu'une prise cède.
+        if image % 100 == 0 {
             for id in 0..10 {
                 let _ = hunt.open_jaws(id);
             }
@@ -857,7 +876,7 @@ fn story(seed: u64, turned: bool) -> (Hunt, Vec<Bite>, u32) {
             shape.at.x = (shape.at.x + rng.range(-150, 150)).clamp(0, 3_000);
             shape.at.y = (shape.at.y + rng.range(-150, 150)).clamp(0, 3_000);
         }
-        if rng.below(3) == 0 {
+        if rng.below(12) == 0 {
             let _ = hunt.open_jaws(rng.below(10));
         }
         let mut near: Vec<Quarry> = (herd.iter())
@@ -869,14 +888,27 @@ fn story(seed: u64, turned: bool) -> (Hunt, Vec<Bite>, u32) {
             near.reverse();
             jaws.rotate_left(near.len() / 2);
         }
-        let bites = hunt.snap(rng.range(5, 60) as f32 / 1_000.0, day, &jaws, &near);
+        let delta = rng.range(5, 60) as f32 / 1_000.0;
+        let bites = hunt.snap(delta, day, &jaws, &near);
         for bite in bites.iter().filter(|b| b.outcome == Outcome::Killed) {
             let id = bite.on.unwrap();
             hunt.lay_down(dead(id, id as f32, day, 3_000), NOWHERE);
         }
         told.extend(bites);
         hunt.advance(rng.below(30));
-        eaten += u32::from(hunt.eat(rng.below(10), 400));
+        let on = Which {
+            id: rng.below(10),
+            day,
+        };
+        let beast = herd[rng.below(10) as usize];
+        if let Some(eater) = hunt.eater(&beast, SPECIES) {
+            if let Ok(place) = hunt.any_place(&eater, on) {
+                hunt.grip(&eater, on, place);
+            }
+        }
+        let gave = |end: &&End| matches!(end.fate, Fate::Gave { .. });
+        hunt.pull(delta, &jaws);
+        eaten += hunt.take_ends().iter().filter(gave).count() as u32;
         if image % 1_500 == 1_499 {
             day += 1;
             // Trois mètres autour d'une place tirée : quelques carcasses en vue.
@@ -907,12 +939,12 @@ fn the_same_story_ends_the_same_whatever_the_order_of_the_bodies() {
             let count = one.1.iter().filter(|b| b.outcome == outcome).count();
             assert!(count > 3, "{outcome:?} : {count}");
         }
-        assert!(one.2 > 20);
+        assert!(one.2 > 20, "{} prises", one.2);
     }
 }
 
 #[test]
-fn fresh_flesh_feeds_the_omnivore_alone_and_never_sickens() {
+fn fresh_flesh_feeds_by_the_grip_alone_and_never_sickens() {
     let eats = |diet: Option<Diet>, kind: u8| {
         let mut wild = Solo::new(WildConfig {
             body: Body {
@@ -941,7 +973,12 @@ fn fresh_flesh_feeds_the_omnivore_alone_and_never_sickens() {
         let before = wild.vitals().reserves()[0];
         wild.step(&senses);
         (0..29).for_each(|_| wild.step(&senses));
-        let first = wild.vitals().reserves()[0] - before;
+        // Mâcher ne rend rien : seule la prise qui cède nourrit.
+        assert!(kind != FLESH || wild.vitals().reserves()[0] <= before);
+        let hunger = wild.vitals().reserves()[0];
+        let fed = wild.feed_flesh(333_333);
+        let first = wild.vitals().reserves()[0] - hunger;
+        assert_eq!(fed, first > 0);
         (0..570).for_each(|_| wild.step(&senses));
         let told = wild.drain_events();
         let ill = told.iter().any(|e| {
@@ -951,7 +988,7 @@ fn fresh_flesh_feeds_the_omnivore_alone_and_never_sickens() {
         (told.contains(&WildEvent::Ate { kind }), first, ill)
     };
     let (ate, first, ill) = eats(Some(Diet::Omnivore), FLESH);
-    // Une bouchée de trois rend 13 % de la faim, sans la décote des plantes.
+    // Un tiers de repas rend 13 % de la faim, sans la décote des plantes.
     assert!(
         ate && !ill && (first - FULL * 13 / 100).abs() < 30,
         "{first}"

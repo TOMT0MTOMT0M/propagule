@@ -10,6 +10,10 @@ extends SceneTree
 ## - au bord où le monde se recentre, chaque calcul contre lui-même, l'un recentré comme dans le jeu
 ##   (`Rebase.carry`), l'autre jamais : à `STILL` près. Le décalage à l'envers doit se remarquer.
 ##
+## Et en pente, montée puis descente, le pont contre `rig.gd` encore : la marche redressée
+## (décision 325) s'y éloigne le plus de celle du plat. Chaque corps y dit quelle marche il a prise, et le
+## même corps porté comme le joueur sert de témoin : il doit trotter plus bas que la bête.
+##
 ## Les deux calculs ne se comparent pas loin de zéro : à 760 m, un nombre f32 avance par pas de
 ## 0,06 mm, et les seuils de la pose (lever d'un pied, butées de la queue) grossissent cet arrondi.
 ## Déplacé de 752 m, chacun s'écarte de lui-même jusqu'à 136 mm.
@@ -62,6 +66,18 @@ const ALIKE := 0.003
 const STILL := 0.002
 ## Le décalage à l'envers doit se voir d'au moins autant (m).
 const GROSS := 0.5
+## Corps comparés en pente, les bêtes puis des témoins portés comme le joueur ; et les seuls qui prennent
+## la marche redressée, demandée à toutes les bêtes : quatre pattes dressées.
+const SLOPED := [
+	[0, true], [1, true], [2, true], [3, true], [4, true], [4, false], [0, false], [5, false]
+]
+const UPRIGHT := [[0, true], [3, true]]
+## Pentes (m par m), et leurs actes : ceux du plat, et le petit trot, où la marche redressée cède le plus.
+const SLOPES := [0.14, -0.14]
+const SLOPE_ACTS := [[1.5, "stand"], [4.5, "walk"], [7.5, "trot"], [10.0, "run"], [11.5, "stop"]]
+const TROT_FROUDE := 0.53
+## Le témoin trotte plus bas que la bête d'au moins autant, en part de la hauteur debout.
+const STOOPS := 0.01
 ## Hauteurs de sol (m) où un corps naît, se déplace, voit son sol arriver ou se remet : la première
 ## sert de mesure aux autres. Au-delà de 100 m du premier rayon, il était enfoui.
 const HEIGHTS := [7.0, 0.0, 139.0, 141.0, 300.0, -70.0]
@@ -81,6 +97,8 @@ var _due := 0
 var _done := 0
 var _judged := 0
 var _beat := 0
+## Bassin moyen au petit trot en pente, par corps et pente.
+var _trots := {}
 
 
 func _initialize() -> void:
@@ -123,10 +141,13 @@ func _run() -> void:
 			"body %s exists" % one, CAST.any(func(row: Array) -> bool: return str(row[0]) == one)
 		)
 	_beat = Time.get_ticks_msec()
-	_due = 2 * asked.size() + 3
+	var tilted: Array = SLOPED.filter(func(one: Array) -> bool: return one in asked)
+	_due = 2 * asked.size() + tilted.size() + 3
 	for one: Array in asked:
 		await _alike(one[0], one[1])
 		await _shifted(one[0], one[1])
+	for one: Array in tilted:
+		await _sloped(one[0], one[1])
 	await _backwards()
 	await _let_go()
 	await _heights()
@@ -150,6 +171,8 @@ func _raise(number: int, herd: bool, ours: bool, at: Vector2) -> Node3D:
 	while not body.is_grown():
 		await _alive()
 	root.add_child(body)
+	body.stands_tall = herd
+	body.links_hocks = herd
 	body.setup(at, PI * 0.5)
 	if herd:
 		_stance.new(false).fit(body)
@@ -158,11 +181,11 @@ func _raise(number: int, herd: bool, ours: bool, at: Vector2) -> Node3D:
 	return body
 
 
-func _act_at(time: float) -> String:
-	for act: Array in ACTS:
+func _act_at(time: float, acts := ACTS) -> String:
+	for act: Array in acts:
 		if time < act[0]:
 			return act[1]
-	return ACTS[-1][1]
+	return acts[-1][1]
 
 
 ## Les ordres de cet instant, les mêmes pour chaque exemplaire.
@@ -175,6 +198,8 @@ func _order(body: Node3D, act: String, time: float) -> void:
 	match act:
 		"walk":
 			pace = motor.walk_speed
+		"trot":
+			pace = sqrt(TROT_FROUDE * 9.81 * body.plan.hip_height)
 		"run":
 			pace = motor.top_speed
 		"jump":
@@ -268,6 +293,66 @@ func _alike(number: int, herd: bool) -> void:
 	for body in cast:
 		body.free()
 	_done += 1
+
+
+## Le pont et `rig.gd` sur un plan incliné, debout, au pas, lancé puis arrêté, droit dans la pente.
+func _sloped(number: int, herd: bool) -> void:
+	for slope: float in SLOPES:
+		var title := "%s, slope %.2f" % [_title(number, herd), slope]
+		await _tilt(slope)
+		var cast: Array[Node3D] = [
+			await _raise(number, herd, false, NEAR), await _raise(number, herd, true, NEAR)
+		]
+		var falls := [0, 0]
+		for k in 2:
+			cast[k].rig.footfall.connect(
+				func(_a: Vector3, _n: Vector3, _y: float, _r: float) -> void: falls[k] += 1
+			)
+		var gazing := _gazing(cast[0].plan)
+		var worst := {}
+		var steepest := 0.0
+		var trot := 0.0
+		var trots := 0
+		for k in int(SLOPE_ACTS[-1][0] / FRAME):
+			var act := _act_at(k * FRAME, SLOPE_ACTS)
+			for body in cast:
+				_order(body, act, 0.0)
+				body.advance(FRAME)
+			worst[act] = maxf(worst.get(act, 0.0), _apart(cast[0], cast[1], Vector3.ZERO, gazing))
+			steepest = maxf(steepest, cast[1].rig.gait.grade)
+			if act == "trot":
+				trot += cast[1].rig.gait.low
+				trots += 1
+			if k % 30 == 0:
+				await _alive()
+		var told := ""
+		for act: String in worst:
+			told += " %s %.2f" % [act, worst[act] * 1000.0]
+			_check("%s, %s" % [title, act], worst[act] <= ALIKE)
+		print("POSE-BRIDGE: %s: against rig.gd, worst mm:%s, footfalls %s" % [title, told, falls])
+		_check("%s: the bridge poses it" % title, cast[0].rig.rust != null)
+		_check("%s: rig.gd poses its twin" % title, cast[1].rig.rust == null)
+		_check("%s: the slope is felt" % title, steepest > 0.1)
+		# Le pont, lui, ne dit pas sa marche : la même pose que son jumeau la prouve.
+		var tall: bool = cast[1].rig.gait.upright()
+		_trots[[number, herd, slope]] = trot / trots
+		print("POSE-BRIDGE: %s: upright %s, hips at a trot %.3f" % [title, tall, trot / trots])
+		_check("%s: upright or not" % title, tall == ([number, herd] in UPRIGHT))
+		if not herd and [number, true] in UPRIGHT:
+			var beast: float = _trots[[number, true, slope]]
+			_check("%s: stoops more than the beast" % title, trot / trots < beast - STOOPS)
+		_check("%s: as many footfalls" % title, falls[0] == falls[1] and falls[0] > 0)
+		for body in cast:
+			body.free()
+	await _tilt(0.0)
+	_done += 1
+
+
+## Le sol monte de `slope` par mètre vers +X, où les corps marchent.
+func _tilt(slope: float) -> void:
+	var plane: WorldBoundaryShape3D = _slab.get_child(0).shape
+	plane.plane = Plane(Vector3(-slope, 1.0, 0.0).normalized(), 0.0)
+	await _settle_ground()
 
 
 ## Chaque calcul recentré contre lui-même, jamais recentré.

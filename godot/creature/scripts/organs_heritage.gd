@@ -4,6 +4,10 @@ extends "organs.gd"
 
 ## Lueur d'un bulbe : une réserve de graisse n'éclaire pas, à peine une braise sous la peau.
 const BULB_GLOW := 0.04
+## Antennes et leurre se mesurent sur cette part d'un crâne sculpté : ce que faisait toute la tête
+## des premiers corps, 52 mm pour 150 (spec 047). Une tête sans crâne compte toujours en entier.
+## Un essai de `creature_mesh::families` lit ce nombre.
+const ORGAN_SPAN := 0.345
 
 # --- Héritage de la cellule ---
 
@@ -22,13 +26,14 @@ func grow_heritage(genes: Dictionary, data: Dictionary, plan: RefCounted) -> voi
 	var chest: float = plan.bones[plan.trunk[-1]].tail.z
 	var winged: bool = not plan.wings.is_empty()
 	_shade_only = true
-	_antennae(data, head, genes["beater"])
+	var span: float = head * (ORGAN_SPAN if data.get("sculpted", false) else 1.0)
+	_antennae(data, span, genes["beater"])
 	if genes["beater"] > 1.05:
 		var tall: float = u * clampf(0.26 + 0.24 * (genes["beater"] - 1.0), 0.26, 0.55)
 		_crest(plan, u, tall, winged)
 	_gills(plan, u, genes["retort"])
 	_bulbs(plan, u, back, chest, genes["garner"], winged)
-	_lure(plan, u, genes["ember"])
+	_lure(plan, u, span, genes["ember"])
 	finish()
 
 
@@ -304,7 +309,7 @@ func _bulbs(
 
 ## Le leurre : une perle au bout d'une tige dressée devant le front, loin des voiles, avec ses
 ## filaments et sa lueur sur le sol.
-func _lure(plan: RefCounted, u: float, force: float) -> void:
+func _lure(plan: RefCounted, u: float, span: float, force: float) -> void:
 	var skull: RefCounted = plan.bones[plan.head]
 	var head: float = skull.length()
 	material(
@@ -335,8 +340,8 @@ func _lure(plan: RefCounted, u: float, force: float) -> void:
 	var seat := settle(brow + Vector3.UP * head, held, head * 2.0)
 	var i: int = seat["at"]
 	var way := Vector3(0.0, 1.0, 1.05).normalized()
-	var long := minf(head * clampf(1.0 + 0.5 * (force - 1.0), 0.95, 1.4), u * 0.55)
-	var width := head * 0.11
+	var long := minf(span * clampf(1.0 + 0.5 * (force - 1.0), 0.95, 1.4), u * 0.55)
+	var width := span * 0.11
 	# Un pied de chair large comme deux fois la tige, qui s'y effile, puis une hampe qui se courbe.
 	var bend := Vector3(0.0, -0.14, 0.08)
 	var root: Vector3 = seat["place"] - seat["normal"] * width * 0.5
@@ -350,7 +355,7 @@ func _lure(plan: RefCounted, u: float, force: float) -> void:
 		soft.append(s)
 	tube("stalk", PackedInt32Array([i]), path, radii, soft, way, long, 0.0, 9)
 	var tip := path[-1]
-	var size := head * clampf(0.11 * force, 0.10, 0.20)
+	var size := span * clampf(0.11 * force, 0.10, 0.20)
 	var pearl := SphereMesh.new()
 	pearl.radius = 1.0
 	pearl.height = 2.0
@@ -373,7 +378,7 @@ func _lure(plan: RefCounted, u: float, force: float) -> void:
 	for k in 7:
 		var around := TAU * k / 7.0
 		var out := Vector3(cos(around) * 0.5, -0.8, sin(around) * 0.5)
-		_hang("lure", i, tip, out, head * _random.randf_range(0.2, 0.42), head * 0.022)
+		_hang("lure", i, tip, out, span * _random.randf_range(0.2, 0.42), span * 0.022)
 	var lamp := OmniLight3D.new()
 	lamp.light_color = _tones["glow"]
 	lamp.light_energy = 0.22 * force

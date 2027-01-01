@@ -18,7 +18,7 @@ Code : `crates/creature_core/src/senses.rs` (`Senses::measure`, `look`, `gaze`, 
 | `eye_height_mm` | œil le plus haut au-dessus du sol, au repos | place de l'œil |
 | `night_pm` | portée de nuit, en millièmes de celle de jour | diamètre du plus grand œil à la puissance 2/3, plafonné à 1000 |
 | `mouth_reach_mm` | jusqu'où la bouche va devant l'appui avant | longueur de l'épaule à la bouche, cou penché vers le sol |
-| `bite_pm` | masse d'une bouchée, en millièmes de la masse du corps | longueur de fente au carré, fois la largeur que la tête permet |
+| `bite_pm` | masse d'une bouchée, en millièmes de la masse du corps | longueur de fente au carré, fois la largeur que la tête permet ; sous un type de tête écrit, la fente s'arrête à la commissure (`full_mouth_mm`) |
 | `head_down` | faux si la bouche est sous la tête | bouche à 128 (dessous) et pas trop au bout |
 | `diet` | régime écrit dans la recette, ou rien | recette |
 
@@ -37,7 +37,18 @@ La capsule de la tête est presque un cylindre. Pour avoir un « crâne ovoïde 
 | Faune tirée, graines 1 à 3 | champ 66 à 303°, recouvrement 0 à 111°, nuit 150 à 1000 | journaux du lot R2 sous `out/essaim/dir-creatures/lot-r2/` |
 | Œil de 20 mm | environ 45 % de la portée de jour | commentaire de `tuning.rs` |
 
-Les valeurs des quatre plans de `families.rs` ne sont pas relevées ici (non vérifié). Pour les imprimer : `cargo run -p creature_mesh --example senses`.
+**L'Éventail, avant et après son crâne de roussette** (spec 047, mesuré le 01/01 sur le corps hérité, yeux à 100 %) :
+
+| | Yeux sur le mât | Crâne de roussette | Pour le joueur |
+|---|---|---|---|
+| Champ total | 255° | 219° | perd 36° : 18° de plus derrière lui, de chaque côté, échappent à sa vue |
+| Vu des deux yeux | 27° | 57° | gagne 30° droit devant, là où il vise un fruit ou un saut |
+| Portée de nuit | 701 | 689 | perd 2 % (règle 11 de la spec : 20 % au plus) |
+| Hauteur des yeux | 530 mm | 565 mm | voit de 35 mm plus haut |
+| Bouche devant l'épaule | 252 mm | 387 mm | atteint plus loin, mais baisse la tête pour manger au sol |
+| Bouchée | 21 | 22 | inchangée, à un millième près |
+
+Les valeurs des trois autres plans de `families.rs` ne sont pas relevées ici (non vérifié). Pour les imprimer : `cargo run -p creature_mesh --example senses`.
 
 ## Réglages
 

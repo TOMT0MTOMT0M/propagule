@@ -135,7 +135,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         // Les bipèdes de la faune de ces mondes, à leur pointe : là où deux pieds voisins au repos
         // s'écartent le plus.
         for world in &wanted[1..] {
-            for beast in draw(world.parse()?, 20, &Reference::of(&families::fan_wing()?)) {
+            for beast in draw(world.parse()?, 20, &Reference::ORDINARY) {
                 let recipe = &beast.recipe;
                 let mesh = build(recipe, Quality::Baked)?;
                 if feet(&mesh.skeleton) != 2 {
@@ -211,7 +211,7 @@ fn beasts(sources: &[String]) -> Result<Vec<Beast>, Box<dyn Error>> {
     };
     let mut list = Vec::new();
     if let Ok(world) = source.parse() {
-        for beast in draw(world, 20, &Reference::of(&families::fan_wing()?)) {
+        for beast in draw(world, 20, &Reference::ORDINARY) {
             let told = format!("{} {} {:?}", beast.number, beast.breed, beast.front);
             list.push((format!("{:02}", beast.number), told, beast.recipe));
         }

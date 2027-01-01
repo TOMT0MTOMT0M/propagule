@@ -6,6 +6,9 @@ use creature_core::{random_creature, Capabilities, Recipe, SplitMix64};
 
 const STEP: f64 = 1.0 / 60.0;
 
+mod hocks;
+mod walking;
+
 fn rig_of(recipe: &Recipe) -> Result<Rig, RigError> {
     let plan = BodyPlan::read(recipe, &Skeleton::of(recipe))?;
     let capsules = Flesh::bare(&plan);
@@ -170,7 +173,19 @@ fn a_body_stands_where_it_is_put() {
 }
 
 /// Avance `images` fois sur une pente de tangente `slope` (selon z). `watch` lit chaque image.
-fn go(rig: &mut Rig, motion: &mut Motion, slope: f32, images: usize, mut watch: impl FnMut(&Rig)) {
+fn go(rig: &mut Rig, motion: &mut Motion, slope: f32, images: usize, watch: impl FnMut(&Rig)) {
+    go_at(rig, motion, slope, images, STEP, watch);
+}
+
+/// [`go`] à un autre pas de temps.
+fn go_at(
+    rig: &mut Rig,
+    motion: &mut Motion,
+    slope: f32,
+    images: usize,
+    step: f64,
+    mut watch: impl FnMut(&Rig),
+) {
     let hill = &mut |from: Vec3, _: Vec3| {
         let normal = Vec3::new(0.0, 1.0, slope).normalize();
         Some((Vec3::new(from.x, -slope * from.z, from.z), normal))
@@ -180,13 +195,13 @@ fn go(rig: &mut Rig, motion: &mut Motion, slope: f32, images: usize, mut watch: 
         to: [0.3, -0.1],
     };
     for _ in 0..images {
-        motion.heading += motion.turn_rate * STEP;
-        let way = motion.forward() * (motion.speed * STEP) as f32;
+        motion.heading += motion.turn_rate * step;
+        let way = motion.forward() * (motion.speed * step) as f32;
         motion.position[0] += way.x;
         motion.position[1] += way.y;
         motion.floor_height = f64::from(-slope * motion.position[1]);
         motion.height = motion.floor_height;
-        rig.advance(motion, STEP, None, hill, whim);
+        rig.advance(motion, step, None, hill, whim);
         watch(rig);
     }
 }
@@ -382,6 +397,71 @@ fn a_mouth_without_weight_changes_nothing() {
             });
         }
     }
+}
+
+/// Un corps sans cou qui mange (prêt, sans cible) se tient d'aplomb : pris au plus fort de son balancement,
+/// l'articulation de sa tête est à moins de 2 cm de l'axe une seconde et demie après, et y reste. Elle y va et
+/// en repart sans saut ; au repos, avant comme après, elle balance.
+#[test]
+fn a_neckless_body_stands_upright_while_it_eats() {
+    let (mut rig, mut motion) = settled(&families::slab().unwrap());
+    assert!(rig.plan().neck.is_empty());
+    let aside = |rig: &Rig| f64::from(rig.pose()[rig.plan().head].origin.x);
+    let most = |rig: &mut Rig, motion: &mut Motion, images: usize| {
+        let (mut far, mut leap, mut was) = (0.0_f64, 0.0_f64, aside(rig));
+        go(rig, motion, 0.0, images, |rig| {
+            let now = aside(rig);
+            far = far.max(now.abs());
+            leap = leap.max((now - was).abs());
+            was = now;
+        });
+        assert!(leap < 0.01, "{leap} m in one image");
+        far
+    };
+    // Deux balancements et plus.
+    let mut worst = rig.clone();
+    go(&mut rig, &mut motion, 0.0, 1_440, |rig| {
+        if aside(rig).abs() > aside(&worst).abs() {
+            worst = rig.clone();
+        }
+    });
+    let resting = aside(&worst).abs();
+    assert!(resting > 0.05, "at rest: {resting} m");
+    worst.reach(Reach {
+        brace: true,
+        ..Reach::default()
+    });
+    most(&mut worst, &mut motion, 90);
+    let eating = most(&mut worst, &mut motion, 1_440);
+    assert!(eating < 0.02, "while it eats: {eating} m");
+    worst.reach(Reach::default());
+    let after = most(&mut worst, &mut motion, 1_440);
+    assert!(after > 0.05, "after its meal: {after} m");
+}
+
+/// Le même ordre ne change pas un bit d'un corps à cou.
+#[test]
+fn a_necked_body_still_shifts_its_weight() {
+    let mut necks = 0;
+    for recipe in samples() {
+        let (mut plain, mut motion) = settled(&recipe);
+        if plain.plan().neck.is_empty() {
+            continue;
+        }
+        necks += 1;
+        let mut told = plain.clone();
+        told.reach(Reach {
+            brace: true,
+            ..Reach::default()
+        });
+        let mut twin = motion;
+        for _ in 0..600 {
+            go(&mut plain, &mut motion, 0.0, 1, |_| {});
+            go(&mut told, &mut twin, 0.0, 1, |_| {});
+            assert_eq!(plain.pose(), told.pose());
+        }
+    }
+    assert!(necks > 0);
 }
 
 /// À la bonne distance, la bouche touche le sol et y reste quand la cible tremble ; les pieds ne
@@ -645,7 +725,7 @@ const JOINTED: [&str; 7] = [
 /// Une bête de chaque bâti nommé, au niveau où ils vivent tous.
 fn beasts(names: &[&'static str]) -> Vec<(&'static str, Recipe)> {
     use crate::species::{species_of, Climate, Habitat, Reference};
-    let own = Reference::of(&families::fan_wing().unwrap());
+    let own = Reference::ORDINARY;
     let mut found: Vec<(&str, Recipe)> = Vec::new();
     for name in names {
         let made = (0..100).find_map(|seed| {
@@ -669,12 +749,13 @@ fn a_body_without_a_skull_ends_with_its_bone() {
         assert_eq!(plan.muzzle, plan.bones[plan.head].tail);
     };
     // Sans régime, une recette n'essaie même pas de porter une tête.
-    for recipe in samples() {
+    for recipe in samples().into_iter().filter(|r| r.head().is_none()) {
         same(&recipe, &Skeleton::of(&recipe));
     }
     let mut tried = 0;
     for diet in [Diet::Grazer, Diet::Omnivore] {
-        for bare in families::all().unwrap() {
+        // L'éventail sans son type en a encore les proportions : `Face::read` lui trouve une tête.
+        for bare in (families::all().unwrap().into_iter()).filter(|r| r.head().is_none()) {
             let (segments, parts) = (bare.segments().to_vec(), bare.parts().to_vec());
             let recipe = Recipe::with_parts(segments, parts, Some(diet)).unwrap();
             let skeleton = Skeleton::of(&recipe);
@@ -682,13 +763,13 @@ fn a_body_without_a_skull_ends_with_its_bone() {
             same(&recipe, &skeleton);
         }
     }
-    assert!(tried >= 6, "only {tried} bodies of 8 tried a head");
+    assert!(tried >= 4, "only {tried} bodies of 6 tried a head");
 }
 
 /// La première bête de ce bâti à tête ordinaire : ni trompe, ni étoile, ni avant trop trapu pour un vrai type.
 fn plain_headed(name: &str) -> Recipe {
     use crate::species::{species_of, Climate, Habitat, Reference};
-    let own = Reference::of(&families::fan_wing().unwrap());
+    let own = Reference::ORDINARY;
     let found = (0..200).find_map(|seed| {
         let climate = Climate::draw(Habitat::Savanna, &mut SplitMix64::new(seed));
         let recipe = species_of(name, seed, None, climate, 0, &own)?.recipe;

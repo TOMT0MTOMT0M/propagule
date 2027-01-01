@@ -85,7 +85,6 @@ const LEASH := 1024.0
 const HOME := "meltwater_pool"
 ## Le corps de la rive sans voiles : aucun calcul de tissu ne garde de place à part.
 const FAMILY := 1
-const SKIN_SIZE := 0.44
 const NOWHERE := Vector2(1.0e7, 1.0e7)
 ## Attente entre deux lectures du temps qu'il fait (s), et saut de l'horloge au-delà duquel il se pose d'un
 ## coup (ms) : au gîte, elle avance de quatre secondes d'une lecture à l'autre.
@@ -298,7 +297,7 @@ func _grow_player() -> void:
 	var look := Looks.walker(3 + FAMILY)
 	for key: String in Looks.SIZES:
 		if look["skin"].has(key):
-			look["skin"][key] *= SKIN_SIZE
+			look["skin"][key] *= CreatureBody.heir_size(FAMILY)
 	player.grow(CreatureBody.sample(3 + FAMILY), look)
 
 
@@ -460,6 +459,9 @@ func _wake(saved: Dictionary) -> void:
 		var senses: Dictionary = player.body.capabilities().get("senses", {})
 		build = load(PASSAGE).build_of(_record["trame"], senses)
 		build["temper"] = int(_record.get("temper", 1))
+	_herds.lakes = _lakes
+	if _trunks != null:
+		_trunks.lakes = _lakes
 	_herds.stir = _stir
 	_herds.trunks = _trunks
 	_open_herds(born)
@@ -743,12 +745,15 @@ func _process(delta: float) -> void:
 	_herds.step_aside(step)
 	_moves.meet_ground(step)
 	player.set_night(_light.night)
+	_life.lunge(step)
 	player.advance(step)
+	_life.unlunge()
 	if _trunks != null:
 		_trunks.rest()
 	if _debug != null:
 		_debug.tools.hasten(step)
 	_life.follow(step)
+	_sound.danger(_life.danger())
 	_moves.follow(step)
 	_heed_weather(step)
 	_light.day = _life.now.get("day", 1)
@@ -756,6 +761,7 @@ func _process(delta: float) -> void:
 		_light.country.follow(Vector2(place_mm()) / 1000.0, step)
 	_light.apply(_life.hour())
 	_camera.follow(step, player, _life.is_denned(), false, _pilot != null, _time, 0.0)
+	_life.jolt(land.walker.camera, step)
 	_look_under(step)
 	_blow(player.motor.forward() * player.motor.speed, delta)
 	if land.woods != null:
@@ -766,6 +772,7 @@ func _process(delta: float) -> void:
 			land.woods.understory.clear_view(seen, step)
 	_herds.night = _light.night
 	_herds.follow(step)
+	_life.dine(step)
 	OpenNight.hurry(self, step)
 	if _stir != null:
 		_stir.daylight = 1.0 - _light.night

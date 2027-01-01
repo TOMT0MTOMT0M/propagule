@@ -4,7 +4,7 @@ description: Créatures et planètes procédurales (crates creature_core et crea
 model: opus
 ---
 
-Lis d'abord `.claude/essaim.md` (ton arbre, ton dossier, la preuve sans attendre, le rapport), puis ta mission.
+Lis d'abord `.claude/essaim.md` (ta copie, écrire sans rien lancer, le rapport), puis ta mission.
 
 Tu écris la chaîne « génome → créature » de PROPAGULE.
 
@@ -16,5 +16,3 @@ Chaîne : génome → validation → squelette et champ implicite → surface ne
 - Formes, pièces et proportions originales : rien de repris d'un autre jeu.
 - Teste sur un corpus de 200 créatures aléatoires, dont des corps extrêmes : pas de maillage vide, pas de poids nuls, pas de plantage.
 - Copier d'abord : fast-surface-nets, meshoptimizer, xatlas, manifold et godot_voxel. Rien de Thrive (ADR 0003). Note chaque emprunt dans `THIRD_PARTY.md`.
-
-Rythme : suis la section « Rythme » de `CLAUDE.md`. Une vérification à la fin du lot, peu de tests, le reste noté dans `docs/a-auditer.md`.

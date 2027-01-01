@@ -6,12 +6,14 @@ use core_sim::herds::{
     apart, is_player, squares_around, Beast, Bodies, Body, Build, Group, Herds, Load, Player,
     Posture, Terrain, PLAYER,
 };
-use core_sim::hunt::{Bite, Carcass, Outcome, Sight};
+use core_sim::hunt::{Bite, Carcass, Feeder, Outcome, Shape, Sight};
 use core_sim::planet::WIDTH_MM;
 use core_sim::shore::Temper;
 use core_sim::Vec2;
+use creature_core::carrion::{three_bones, Mouth, MouthShape};
 use std::collections::{BTreeMap, BTreeSet};
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
+use std::sync::Arc;
 
 use Temperament::{Fearful, Hunting, Sociable, Territorial};
 
@@ -734,6 +736,23 @@ fn nothing_is_bitten_from_a_refuge_nor_in_flight() {
     assert_eq!(s.bites[0].outcome, Outcome::Missed);
 }
 
+/// Règle 25 : là où une bête ne peut pas venir nous frapper, on ne peut pas la mordre. Une patte de 0,6 m
+/// nous suit dans 30 cm d'eau.
+#[test]
+fn nobody_bites_from_water_the_beast_cannot_enter() {
+    for (gap, water_mm, outcome) in [
+        (0, 300, Outcome::Wounded),
+        (0, 301, Outcome::Missed),
+        (0, 500, Outcome::Missed),
+        // À +2, aucune eau ne l'arrête : la morsure glisse, comme à terre.
+        (2, 500, Outcome::Slipped),
+    ] {
+        let mut s = Stage::new(Hunting, gap, &[[0.0, 0.0]], flat);
+        s.player.water_mm = water_mm;
+        assert_eq!(s.snap_at(0, 1.0).outcome, outcome, "{gap} {water_mm}");
+    }
+}
+
 /// Règle 23 : une plaie, une charge. Ni la distance, ni le sommeil, ni une nouvelle morsure n'en rendent.
 #[test]
 fn neither_sleep_nor_a_new_bite_gives_the_charge_back() {
@@ -1009,7 +1028,8 @@ fn a_hunt_that_started_is_always_followed_by_its_rest() {
         }
         assert_eq!(s.beasts[0].posture, Posture::Hunt);
         stop(&mut s);
-        s.play(0.5);
+        // L'eau n'arrête une chasse qu'au bout d'une demi-seconde.
+        s.play(0.6);
         (s.player.in_water, s.player.sheltered) = (false, false);
         for _ in 0..28 {
             s.stand_off(0, 39.0);
@@ -1511,14 +1531,48 @@ fn only_a_harsh_game_lets_them_all_press() {
 fn a_carcass_feeds_a_fifth_more_or_less() {
     let bites = PACES.map(|temper| {
         let mut s = Stage::paced(temper, Fearful, 0, &[[0.0, 0.0]], flat, 8.0, 77);
-        let id = s.kill(0, 1.0).id;
-        let mouthful = s.herds.mouthful_g(60_000, 3);
+        let carcass = s.kill(0, 1.0);
+        let on = carcass.which();
         assert_eq!(s.herds.mouthful_g(0, 0), 1);
-        (0..100)
-            .filter(|_| s.herds.hunt_mut().eat(id, mouthful))
-            .count()
+        // Une gueule si grande qu'elle prend toujours deux bouchées à la fois.
+        let mouth = Mouth {
+            jaw_mm: 400,
+            mouth_mm: 400,
+            gape_mm: 400,
+            shape: MouthShape::Crescent,
+        };
+        // Un petit mangeur : assez de prises pour que cinq pour cent se voient.
+        let feeder = Feeder::new(&s.herds, mouth, 6_000, 9_000, true);
+        let table = Some(Arc::new(three_bones()));
+        // Une bête qui n'a pas mordu, un pas au sud d'elle, tournée vers elle.
+        let shape = Shape {
+            id: 5,
+            at: Vec2 {
+                y: carcass.at.y + 1_000,
+                ..carcass.at
+            },
+            heading: PI,
+            front: 0.6,
+            back: 0.6,
+            girth: 0.2,
+            radius: 0.6,
+            feet: 0.0,
+            lift: 0.0,
+            tall: 0.8,
+        };
+        let hunt = s.herds.hunt_mut();
+        assert!(hunt.set_species(0, feeder, table));
+        let eater = hunt.eater(&shape, 0).unwrap();
+        let mut bites = 0;
+        while let Ok(place) = hunt.any_place(&eater, on) {
+            hunt.grip(&eater, on, place);
+            assert!(hunt.grip_of(5).is_some(), "{:?}", hunt.end_of(5));
+            (0..60).for_each(|_| hunt.pull(0.1, &[]));
+            bites += hunt.take_ends().len();
+        }
+        bites
     });
-    assert_eq!(bites, [12, 10, 8]);
+    assert_eq!(bites, [58, 48, 39]);
 }
 
 /// À chaque allure, la même partie se rejoue à l'identique ; et les trois ne se ressemblent pas.

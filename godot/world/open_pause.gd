@@ -4,8 +4,8 @@ extends "res://ui/cell_ui.gd"
 ## (`set_paused`), garde la vie (`show_menu`) et laisse partir (`_may_leave`).
 ## Page : `docs/systemes/menu-et-ecrans.md`, « La pause du monde ouvert ».
 
-## Ce qui ne règle rien ici, donc caché : le pointeur de la cellule, et l'orage, qui n'existe pas
-## encore dans ce monde.
+## Ce qui ne règle rien ici, donc caché : le pointeur de la cellule, et les éclairs d'un orage qui
+## n'existe pas encore dans ce monde. Les secousses restent : la morsure bouge la caméra.
 const IDLE_ROWS := {
 	&"controls": ["Pointeur, en cellule"],
 	&"comfort": ["Réduire les éclairs"],

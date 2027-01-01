@@ -9,6 +9,9 @@ use std::f64::consts::PI;
 
 /// Pli du genou, en radians, sous lequel une patte restée en arrière quitte le sol.
 const TOE_OFF: f64 = 0.60;
+/// Bête redressée : de combien on prévoit ce pli, en secondes. Compté en images, le pied partait d'autant plus tôt que le
+/// jeu était lent, et manquait des appuis.
+const TAUT_AHEAD: f64 = 1.0 / 120.0;
 /// Patte au repos, en parts de sa longueur : écart à sa place qui la fait repartir, puis écart à
 /// ce qu'elle peut atteindre sous lequel elle est arrivée ; le corps qui bouge d'autant la libère.
 const REST_FROM: f64 = 0.10;
@@ -57,6 +60,8 @@ pub struct Foot {
     pub(super) flex_from: f64,
     pub(super) flex_push: f64,
     pub(super) duration: f64,
+    /// Ce que dure ce pas, en part d'un pas ordinaire : plus d'un quand le pied a quitté le sol avant l'heure.
+    pub(super) stretch: f64,
     /// Écart qui garde le pied levé hors du tronc, lissé.
     pub(super) aside: Vec3,
     /// Sol à dégager sous le pied levé.
@@ -102,6 +107,7 @@ impl Default for Foot {
             flex_from: 0.0,
             flex_push: 0.0,
             duration: 0.3,
+            stretch: 1.0,
             aside: Vec3::ZERO,
             clear: 0.0,
             spread: None,
@@ -145,6 +151,7 @@ impl Foot {
             flex_from: _,
             flex_push: _,
             duration: _,
+            stretch: _,
             aside: _,
             clear,
             spread: _,
@@ -407,7 +414,8 @@ impl Rig {
                     let late = foot.excess > 0.05 * scale && phase > duty * 0.4;
                     // Presque tendue derrière lui, elle quitte le sol avant que le genou ne
                     // claque.
-                    let taut = foot.flex + 2.0 * foot.flex_rate * delta < TOE_OFF;
+                    let soon_taut = lerp(2.0 * delta, TAUT_AHEAD, self.gait.upright());
+                    let taut = foot.flex + foot.flex_rate * soon_taut < TOE_OFF;
                     lift = (into > 0.0 && into < 0.6)
                         || (foot.excess > 0.015 * scale && behind)
                         || late
@@ -424,6 +432,13 @@ impl Rig {
                 foot.lift(foot.hang_rate + self.velocity);
             }
             if !foot.planted {
+                if foot.progress == 0.0 {
+                    // Parti avant l'heure, il se pose à l'heure. Au bout d'un pas ordinaire il retomberait dans le temps du
+                    // lever, qui le relève aussitôt : l'appui suivant serait sauté.
+                    let late = ((1.0 - phase) / (1.0 - duty)).max(1.0);
+                    foot.stretch = lerp(1.0, late, self.gait.upright());
+                }
+                let swing = if walking { swing * foot.stretch } else { swing };
                 self.swing(plan, i, &mut foot, motion, swing, delta, ground);
             }
             self.shape_foot(plan, leg, &mut foot, phase, walking, delta);

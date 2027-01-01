@@ -17,8 +17,20 @@ step() {
   echo "   ($name : $((SECONDS - start)) s)"
 }
 
-step "format Rust"   cargo fmt --all --check
-step "lint Rust"     bash scripts/rust.sh clippy --workspace --all-targets -q -- -D warnings
+# VERIFY_SOFT=1 (la ronde de nuit) : un fichier mal formaté ou un avertissement de clippy se note et n'arrête rien ; le reste est
+# prouvé quand même. Un code qui ne compile pas tombe ensuite aux tests. Ligne « VERIFY: NOTED (…) », reprise par scripts/ronde.sh.
+NOTED=""
+style() {
+  [ "${VERIFY_SOFT:-0}" = 1 ] || { step "$@"; return; }
+  local start=$SECONDS name="$1" code=0; echo "== $name"; shift
+  "$@" || code=$?
+  [ "$code" != 75 ] || { echo "VERIFY: REFUSED ($*)"; exit 75; }
+  [ "$code" = 0 ] || NOTED="$NOTED${NOTED:+, }$name"
+  echo "   ($name : $((SECONDS - start)) s)"
+}
+style "format Rust"   cargo fmt --all --check
+style "lint Rust"     bash scripts/rust.sh clippy --workspace --all-targets -q -- -D warnings
+[ -z "$NOTED" ] || echo "VERIFY: NOTED ($NOTED)"
 
 SMOKE=""
 if [ -n "${PROPAGULE_GODOT:-T:/tools/godot/4.8/Godot_v4.8-stable_win64_console.exe}" ]; then

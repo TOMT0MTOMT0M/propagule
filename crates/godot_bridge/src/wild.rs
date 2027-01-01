@@ -12,20 +12,23 @@ use std::sync::Arc;
 use std::thread::JoinHandle;
 
 use core_sim::country::Country;
+use core_sim::herds::apart;
 use core_sim::planet::height::Ground;
 use core_sim::planet::lakes::Lakes;
 use core_sim::planet::sky::{Birth, Moment};
 use core_sim::planet::{fresh_level_mm, WorldMap, WIDTH_MM};
-use core_sim::vitals::{Body, FULL};
+use core_sim::shore::Target;
+use core_sim::vitals::{Body, FLESH, FULL};
 use core_sim::wild::forage::{self, Plant};
 use core_sim::wild::water::{basin_within, Seek, Springs, FILM_MM};
-use core_sim::wild::{self, Blow, Outlook, Senses, Water, Wild, WildConfig, WildEvent};
+use core_sim::wild::{self, Blow, Meal, Outlook, Senses, Water, Wild, WildConfig, WildEvent};
 use core_sim::{Vec2, TICK_HZ};
 use godot::prelude::*;
 
 use crate::country::{clock_at, hour_of, CountrySim, Land};
 use crate::creature::senses_in;
 use crate::deal::temper_of;
+use crate::herds::HerdSim;
 use crate::one_world::slot;
 use crate::weather::{self, later};
 use crate::world_ground::WorldGround;
@@ -52,7 +55,14 @@ struct Life {
     squares: BTreeMap<u32, Vec<Plant>>,
     /// Où et quand la lignée est née : la trêve du premier matin (spec 028, règle 6).
     births: [Birth; 1],
+    /// Une carcasse à portée de gueule, ou déjà tenue, et sa distance (mm) : `HerdSim::flesh_at_hand`.
+    carcass: Option<i32>,
+    /// Ce que le corps sentait au dernier appel : `may_bite` et `provoke` le lisent entre deux.
+    last: Option<Senses>,
 }
+
+/// Ce qu'un coup change : blessé, et le répit de qui vient d'être relevé d'une mort.
+type Hurt = (bool, u32);
 
 impl Life {
     fn new(wild: Wild, springs: Springs, home: Vec2, country: &Country) -> Self {
@@ -68,6 +78,8 @@ impl Life {
                 at: on_map(home),
                 moment: Moment::of(first, 0),
             }],
+            carcass: None,
+            last: None,
         }
     }
 
@@ -99,13 +111,61 @@ impl Life {
     /// Le repas à portée : tout ce qu'un pas de règle peut changer autour d'un corps qui n'a pas bougé.
     fn find_meal(&self, country: &Country, s: &mut Senses) {
         let near = forage::squares_around(s.player, NEAR_MM);
-        let plants = near
-            .iter()
-            .filter_map(|square| self.squares.get(square))
-            .flatten();
-        s.meal = forage::at_hand(plants, &self.wild, country, s.player);
+        let plants = || {
+            let near = near.iter().filter_map(|square| self.squares.get(square));
+            near.flatten()
+        };
+        s.meal = forage::at_hand(plants(), &self.wild, country, s.player);
+        // Spec 026, règle 33 : ce que ce corps digère d'abord, puis le plus proche. Une carcasse n'est
+        // proposée qu'à qui la digère.
+        let Some(flesh) = self.carcass else {
+            return;
+        };
+        let body = self.wild.vitals().body();
+        let chosen = s.meal.filter(|meal| body.digests(meal.kind));
+        let plant = chosen.and_then(|meal| plants().find(|plant| Some(plant.id) == meal.plant));
+        if plant.is_none_or(|plant| apart(s.player, plant.at).length() >= flesh) {
+            s.meal = Some(CARCASS);
+        }
+    }
+
+    fn hurt(&self) -> Hurt {
+        (self.wild.vitals().wounded(), self.wild.respite())
+    }
+
+    /// L'action proposée est bien cette carcasse, et rien d'autre ne nourrirait en même temps.
+    fn eats_flesh(&self, s: &Senses, country: &Country) -> bool {
+        s.meal.is_some_and(|meal| meal.kind == FLESH) && self.wild.target(s, country) == Target::Eat
+    }
+
+    /// Sa prise ne tient plus : en l'air ou sous l'eau, couché, mort, un autre repas en bouche, ou un coup
+    /// reçu depuis `before`.
+    fn must_let_go(&self, s: &Senses, country: &Country, before: Hurt) -> bool {
+        let (wounded, respite) = self.hurt();
+        let struck = wounded && !before.0 || respite > before.1;
+        let away = s.airborne || s.flying || s.under || self.wild.resting();
+        struck || away || self.wild.death().is_some() || !self.eats_flesh(s, country)
+    }
+
+    /// Il va mordre : son répit finit, et voici ce que les bêtes doivent en savoir (abri, blessure). Rien, et
+    /// le répit reste, si sa gueule n'est pas prête ou s'il ne peut pas mordre d'ici.
+    fn provoke(&mut self, country: &Country, ready: bool) -> Option<[bool; 2]> {
+        let s = self.last.filter(|_| ready)?;
+        if !self.wild.provoke(&s) {
+            return None;
+        }
+        let prey = self.wild.prey(&s, country, 0);
+        Some([prey.sheltered, prey.wounded || self.wild.limping()])
     }
 }
+
+/// Une carcasse, dans [`Senses::meal`] : elle ne nourrit que par ses prises (`Wild::feed_flesh`).
+const CARCASS: Meal = Meal {
+    kind: FLESH,
+    food: 0,
+    water: 0,
+    plant: None,
+};
 
 /// Une place où l'on boit, et sa distance (mm).
 type Spring = (i32, Vec2);
@@ -358,6 +418,8 @@ struct WildSim {
     ahead: f64,
     /// Essai : secondes d'avance de l'heure lue par `weather`. Ni la règle ni la sauvegarde ne le voient.
     lead: i64,
+    /// Les bêtes de ce monde, et leurs carcasses.
+    herds: Option<Gd<HerdSim>>,
 }
 
 #[godot_api]
@@ -500,6 +562,42 @@ impl WildSim {
         sound
     }
 
+    /// Les bêtes de ce monde, une fois après `open` : la chair se compte de Rust à Rust. `tick` propose
+    /// alors une carcasse à portée, nourrit quand une prise cède et lâche quand le corps ne peut plus tenir.
+    /// Sans cet appel, aucune carcasse ne se mange.
+    #[func]
+    fn follow_herds(&mut self, herds: Gd<HerdSim>) {
+        self.herds = Some(herds);
+    }
+
+    /// Peut-il mordre d'ici ? Ni au gîte, ni dans l'eau, ni en vol, ni couché, ni mort. Lit le dernier `tick`.
+    /// La gueule peut ne pas être prête : `HerdSim.can_bite`.
+    #[func]
+    fn may_bite(&self) -> bool {
+        let life = self.life.as_ref();
+        life.is_some_and(|life| life.last.is_some_and(|s| life.wild.may_bite(&s)))
+    }
+
+    /// Il va mordre : son répit finit, et les bêtes le savent aussitôt. À suivre de `HerdSim.bite()` dans la
+    /// même image, sans rappeler `set_prey` avec le `safe` d'avant. Faux, et le répit reste, s'il ne peut pas
+    /// mordre d'ici, si sa gueule n'est pas prête ou sans `follow_herds`.
+    #[func]
+    fn provoke(&mut self) -> bool {
+        let (Some(life), Some(herds)) = (&mut self.life, &mut self.herds) else {
+            return false;
+        };
+        let country = self.country.as_ref().map(|country| country.bind());
+        let Some(land) = country.as_ref().and_then(|held| held.land.as_ref()) else {
+            return false;
+        };
+        let mut herds = herds.bind_mut();
+        let Some([sheltered, wounded]) = life.provoke(&land.country, herds.is_ready()) else {
+            return false;
+        };
+        herds.see_prey(sheltered, wounded);
+        true
+    }
+
     #[func]
     fn is_open(&self) -> bool {
         self.life.is_some()
@@ -523,16 +621,19 @@ impl WildSim {
         vdict! { "at" => Vector2i::new(at.x, at.y), "mouth" => mouth }
     }
 
-    /// Avance avec la place d'aujourd'hui : `player` (Vector2i, mm du monde), `speed` (m/s), `depth`,
-    /// `fall` (m), `sun` (0 à 1), et les drapeaux `running`, `airborne`, `flying`, `crouching`,
-    /// `swimming`, `under` (en plongée), `spring` (on connaît de l'eau douce), `winded`, `acting`,
-    /// `raining`, `cover`, `moving` (le joueur pousse le manche, que le corps avance ou non : couché à la
-    /// halte, cela le lève ; faux si Godot ne le dit pas), `chased` (une bête au moins charge ou chasse,
-    /// d'après sa posture) et `threatened` (menace, charge ou chasse). La nourriture, l'eau et l'air du
+    /// Avance avec la place d'aujourd'hui : `player` (Vector2i, mm du monde), `speed` (m/s), `depth` (m,
+    /// l'eau à cette place, même survolée : la vie en tire celle où est le corps), `fall` (m), `sun` (0 à 1),
+    /// et les drapeaux `running`, `airborne` (en l'air, d'un bond ou en vol), `flying`, `crouching`, `swimming`,
+    /// `under` (en plongée), `spring` (on connaît de l'eau douce), `winded`, `acting`, `raining`, `cover`,
+    /// `moving` (le joueur pousse le manche, que le corps avance ou non : couché à la halte, cela le lève ;
+    /// faux si Godot ne le dit pas), `chased` (une bête au moins charge ou chasse, d'après sa posture) et `threatened` (menace, charge ou chasse). La nourriture, l'eau et l'air du
     /// lieu sont lus ici, sur la carte. Rend l'état (voir `state`), avec `target`, `gait`, `noise`, `water`
-    /// (ce que la bouche atteint : 0 rien, 1 eau douce, 2 croupie, 3 salée), `safe`
-    /// (aucune bête ne le chasse) et `camping_offered` (`target` vaut `REST`, et c'est la halte, non le
-    /// gîte ; `outlook` dit alors ce que vaudrait la nuit).
+    /// (ce que la bouche atteint : 0 rien, 1 eau douce, 2 croupie, 3 salée), `meal` (la sorte du repas à
+    /// portée, 6 une carcasse, -1 rien ; `target` dit s'il se mange), `safe`
+    /// (aucune bête ne le chasse), `water_mm` (l'eau où est le corps, en mm), `in_water`
+    /// (à la nage ou dans plus de 55 cm d'eau : les bêtes d'écart +1 ou moins y renoncent, et
+    /// n'y mordent pas) et `camping_offered` (`target` vaut `REST`, et c'est la halte, non le gîte ;
+    /// `outlook` dit alors ce que vaudrait la nuit).
     #[func]
     fn tick(&mut self, senses: VarDictionary, delta: f64) -> VarDictionary {
         let flag = |key: &str| {
@@ -576,6 +677,15 @@ impl WildSim {
             threatened: flag("threatened") && !self.untouchable,
             ..Senses::default()
         };
+        let mut herds = self.herds.as_mut().map(|herds| herds.bind_mut());
+        if let Some(herds) = &mut herds {
+            // Une fois par prise qui a cédé, dans l'ordre.
+            for meal_ppm in herds.take_meals() {
+                life.wild.feed_flesh(meal_ppm);
+            }
+        }
+        life.carcass = herds.as_ref().and_then(|herds| herds.flesh_at_hand());
+        let before = life.hurt();
         life.look_around(known, &land.country, &mut s);
         if delta.is_finite() && delta > 0.0 {
             self.backlog += delta * f64::from(TICK_HZ);
@@ -595,6 +705,13 @@ impl WildSim {
         }
         self.backlog = self.backlog.min(1.0);
         let country = &land.country;
+        if let Some(herds) = &mut herds {
+            if life.must_let_go(&s, country, before) {
+                herds.drop_grip();
+            }
+            herds.wait_for_place(delta, s.acting, life.eats_flesh(&s, country));
+        }
+        life.last = Some(s);
         let mut state = describe(&life.wild, country);
         let gait = life.wild.gait(&s);
         state.set("target", life.wild.target(&s, country) as i64);
@@ -604,12 +721,16 @@ impl WildSim {
             Water::Salt => 3,
         });
         state.set("water", water);
+        state.set("meal", s.meal.map_or(-1, |meal| i64::from(meal.kind)));
         state.set("gait", gait as i64);
         state.set("noise", life.wild.noise(&s) as f32 / 1_000.0);
         state.set("camping_offered", life.wild.camp_offered(&s, country));
         state.set("cold_place", life.wild.cold_place(&s, country));
         foretell(&mut state, life.wild.outlook(&s, country));
-        state.set("safe", life.wild.prey(&s, country, 0).sheltered);
+        let prey = life.wild.prey(&s, country, 0);
+        state.set("safe", prey.sheltered);
+        state.set("in_water", prey.in_water);
+        state.set("water_mm", i64::from(prey.water_mm));
         state
     }
 
@@ -1338,6 +1459,180 @@ mod tests {
             ate > 20 && emptied > 5 && drank > 0,
             "{ate} bites, {emptied} plants emptied, {drank} sips"
         );
+    }
+
+    /// Une vie à un kilomètre de son gîte, devant une carcasse qu'elle digère.
+    fn at_a_carcass() -> (Life, Land, Senses) {
+        let world = slot(1);
+        let ground = world.get_or_init(|| Ground::world(1));
+        let home = ground.landing(ground.map().birthplaces()[1].1);
+        let config = WildConfig {
+            home,
+            body: Body {
+                senses: Some(creature_core::Senses {
+                    diet: Some(creature_core::Diet::Omnivore),
+                    ..creature_core::Senses::default()
+                }),
+                ..Body::default()
+            },
+            ..WildConfig::default()
+        };
+        let land = Land::new(Country::new(1));
+        let springs = Springs::read(ground.map());
+        let mut life = Life::new(Wild::new(config), springs, home, &land.country);
+        life.carcass = Some(900);
+        let mut s = Senses {
+            player: Vec2 {
+                x: home.x + 1_000_000,
+                ..home
+            },
+            warmth: 200,
+            ..Senses::default()
+        };
+        life.find_meal(&land.country, &mut s);
+        life.last = Some(s);
+        (life, land, s)
+    }
+
+    #[test]
+    fn a_grip_holds_until_the_body_cannot() {
+        let (mut life, mut land, s) = at_a_carcass();
+        let acting = Senses { acting: true, ..s };
+        for _ in 0..90 {
+            let before = life.hurt();
+            life.step(&mut land, &mut { acting });
+            assert!(!life.must_let_go(&acting, &land.country, before));
+        }
+        // Tenir la touche ne nourrit pas : seule une prise qui cède le fait.
+        let ate = |life: &mut Life| {
+            let events = life.wild.drain_events();
+            let ate = |e: &&WildEvent| matches!(e, WildEvent::Ate { kind: FLESH });
+            events.iter().filter(ate).count()
+        };
+        assert_eq!(ate(&mut life), 0);
+        assert!(life.wild.feed_flesh(300_000));
+        assert_eq!(ate(&mut life), 1);
+
+        let calm = life.hurt();
+        let country = &land.country;
+        let lets_go = |s: Senses| life.must_let_go(&s, country, calm);
+        let berry = Meal {
+            kind: 0,
+            food: 1,
+            water: 1,
+            plant: None,
+        };
+        for (why, s) in [
+            (
+                "a hop",
+                Senses {
+                    airborne: true,
+                    ..s
+                },
+            ),
+            ("a flight", Senses { flying: true, ..s }),
+            ("a dive", Senses { under: true, ..s }),
+            (
+                "afloat",
+                Senses {
+                    swimming: true,
+                    ..s
+                },
+            ),
+            (
+                "a berry",
+                Senses {
+                    meal: Some(berry),
+                    ..s
+                },
+            ),
+            ("no carcass", Senses { meal: None, ..s }),
+        ] {
+            assert!(lets_go(s), "{why}");
+        }
+        assert!(!lets_go(s));
+        // De jour, on mange aussi à son gîte.
+        let home = life.wild.den();
+        assert!(!lets_go(Senses { player: home, ..s }));
+    }
+
+    #[test]
+    fn a_blow_a_death_and_sleep_end_the_grip() {
+        let blow = Blow { species: 2, gap: 0 };
+        let struck = |life: &mut Life, land: &mut Land, mut s: Senses| {
+            let before = life.hurt();
+            life.wild.strike(blow);
+            life.step(land, &mut s);
+            life.must_let_go(&s, &land.country, before)
+        };
+        let (mut life, mut land, s) = at_a_carcass();
+        assert!(struck(&mut life, &mut land, s), "the first wound");
+        let before = life.hurt();
+        life.step(&mut land, &mut { s });
+        let still = life.must_let_go(&s, &land.country, before);
+        assert!(!still, "a wound from before does not count");
+        // Le second coup tue ; la première mort est rattrapée, sans plaie neuve, si la vie l'offre.
+        for _ in 0..120 {
+            life.step(&mut land, &mut { s });
+        }
+        assert!(struck(&mut life, &mut land, s), "the second blow");
+
+        let (mut life, mut land, mut s) = at_a_carcass();
+        s.player = life.wild.den();
+        s.acting = true;
+        land.country.force_time(clock_at(2.0));
+        for _ in 0..90 {
+            life.step(&mut land, &mut s);
+        }
+        assert!(life.wild.resting());
+        let calm = life.hurt();
+        assert!(life.must_let_go(&s, &land.country, calm), "asleep");
+    }
+
+    #[test]
+    fn only_a_bite_that_leaves_ends_the_respite() {
+        let (mut life, land, s) = at_a_carcass();
+        // Une vie reposée ailleurs a son répit.
+        life.wild.resettle();
+        life.last = Some(s);
+        let respite = life.wild.respite();
+        assert!(respite > 0);
+        assert_eq!(life.provoke(&land.country, false), None, "too early");
+        assert_eq!(life.wild.respite(), respite);
+        life.last = Some(Senses { flying: true, ..s });
+        assert_eq!(life.provoke(&land.country, true), None, "in flight");
+        assert_eq!(life.wild.respite(), respite);
+        life.last = None;
+        assert_eq!(life.provoke(&land.country, true), None, "no tick yet");
+        life.last = Some(s);
+        assert!(life.wild.prey(&s, &land.country, 0).sheltered);
+        assert_eq!(life.provoke(&land.country, true), Some([false; 2]));
+        assert_eq!(life.wild.respite(), 0);
+    }
+
+    #[test]
+    fn the_nearer_of_a_plant_and_a_carcass_is_offered() {
+        let (mut life, land, mut s) = at_a_carcass();
+        let berry = Plant {
+            id: 1,
+            kind: 0,
+            at: Vec2 {
+                x: s.player.x + 400,
+                ..s.player
+            },
+        };
+        let square = forage::squares_around(s.player, 0)[0];
+        life.squares.insert(square, vec![berry]);
+        let mut kind = |far| {
+            life.carcass = far;
+            life.find_meal(&land.country, &mut s);
+            s.meal.map(|meal| meal.kind)
+        };
+        assert_eq!(kind(None), Some(0));
+        assert_eq!(kind(Some(900)), Some(0));
+        assert_eq!(kind(Some(200)), Some(FLESH));
+        // Une prise en cours vaut zéro : aucune plante ne la fait lâcher.
+        assert_eq!(kind(Some(0)), Some(FLESH));
     }
 
     /// Ce que le fil rend pour ce carré, attendu.

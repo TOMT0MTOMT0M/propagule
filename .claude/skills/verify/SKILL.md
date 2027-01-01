@@ -1,24 +1,45 @@
 ---
 name: verify
-description: Choisit et lance la preuve d'un lot de PROPAGULE selon l'échelle de preuve, et rend PASS, FAIL ou UNVERIFIED avec preuves. Utiliser avant de dire qu'une tâche est finie.
+description: L'essai d'un jet de PROPAGULE en cinq minutes - le projet se lit (`lire-tout.sh`, fils), le monde s'ouvre, une capture est regardée ; pour du Rust, format, lint et tests de la crate touchée - et rend PASS, FAIL ou UNVERIFIED. Utiliser après l'écriture d'un jet et après chaque tour de correction.
 ---
 
-Règle : **la preuve la moins chère qui répond à la question** (`docs/technique/echelle-de-preuve.md`). Monte l'échelle seulement jusqu'au barreau du lot, et arrête-toi au premier échec. Avant de lancer : `bash scripts/machine.sh`.
+Trois contrôles bon marché ont trouvé toutes les fautes de code des deux essais du 1er janvier (décisions 345 et 348). On ne lance rien d'autre pour un jet. Avant de lancer : `bash scripts/machine.sh`.
 
-| Lot | Preuve |
+| Contrôle | Commande, depuis la copie du jet | Durée |
+|---|---|---|
+| **Le projet se lit-il ?** | 1. `LECTURE_WHO="<chantier>-<jet>" bash /t/propagule/scripts/lire-tout.sh` depuis la copie du jet → `LECTURE: PASS (<n> scripts)`. Il fait l'import puis charge **chaque** script, et donne toutes les fautes d'un coup, avec fichier et ligne. **Pas `--import` seul** : mesuré le 1/01/2027, il n'a montré qu'une faute sur 24 plantées, il ne compile que les scripts reliés au démarrage. 2. `bash scripts/verif-fils.sh` → `FILS: PASS` : il voit le calcul sans type qui ferme le jeu net, sans une ligne au journal, et que la lecture ne voit pas. Les deux prennent leur place tout seuls | 2 à 3 min |
+| **Le monde s'ouvre-t-il ?** | `bash scripts/world-check.sh 20` → `WORLD-CHECK: PASS` | 1 min |
+| **Est-ce ce qu'on voulait ?** | une capture ou une courte série, regardée (`/capture`) | 3 min |
+
+**Une preuve existe déjà pour le système touché ?** Lance-la, elle seule. Elle voit ce que l'ouverture du monde ne joue pas (boire, manger, la nuit, la sauvegarde). Pour la trouver : `grep -rl "<nom du système>" godot --include=*_proof.gd`. **Lis son en-tête avant** : certaines se lancent par `--script` sans fenêtre (`UNDER-WATER`, `DRINK`), d'autres sont un nœud du jeu ouvert par une option (`LIFE` : `--life=<dossier>`), et plusieurs écrivent dans le dossier du joueur : pose toujours `APPDATA=<dossier du jet>/essai` devant la commande, pour ne jamais toucher la partie de Tom. Tu n'es pas tenu d'en écrire une neuve.
+
+Selon le jet :
+
+| Jet | À la place ou en plus |
 |---|---|
-| Règle Rust | `cargo test -p <crate>` |
-| Script hors du monde ouvert (menu, globe, cellule, éditeur) | `bash scripts/headless-check.sh [--start=…]` |
-| Monde ouvert, shader, matériau, paysage | `bash scripts/world-check.sh` (décision 291 : la rive ne prouve plus rien) |
-| Beau, seul | le banc du métier (scène isolée, `godot/props/_preview.gd`, banc des créatures, rendu sonore hors ligne) |
-| Beau dans le jeu | `bash scripts/vue-monde.sh <lieu> <png>` (pleine qualité, place de capture prise toute seule) |
-| Nuit, aube, portée, changement d'âge | aucun parcours automatique ne le prouve depuis la décision 291 : dis « non prouvé en jeu » |
+| Règle Rust | `cargo fmt --all` (l'auteur n'a pas pu formater, et la ronde de nuit s'arrête au premier fichier mal formaté), puis `bash scripts/rust.sh clippy -p <crate> --all-targets -- -D warnings`, puis `bash scripts/rust.sh test -p <crate>` : **la seule crate touchée**. Les crates qui en dépendent, pont compris, sont compilées par la pose de la version jouable |
+| Pont changé dans le jet | `bash scripts/rust.sh build --release --locked -p godot_bridge`, copie de `target/release/godot_bridge.dll` dans `godot/addons/propagule/bin/` de la copie, puis les trois contrôles |
+| Sauvegarde, format de partie | en plus : `bash scripts/headless-check.sh` (2 min, il joue les preuves de panne des sauvegardes). La partie de Tom est commune à toutes les versions : dis « sauvegarde touchée » à la session d'essai, qui copie son dossier avant la pose |
+| Menu, globe, cellule, éditeur | `bash scripts/headless-check.sh [--start=…]` au lieu de l'ouverture du monde |
+| Son | lecture par Godot, puis `bash scripts/verif-fils.sh` (`FILS: PASS`) et un extrait déposé dans `out/studio/son/` |
+| Un objet ou un corps seul | le banc du métier (`godot/props/_preview.gd`, banc des créatures) pour la capture |
 
-Ce que tu ne lances pas pour un lot : `verify-commit.sh`, un parcours complet, une mesure d'images par seconde. La ronde de `dir-technique` vérifie HEAD avant chaque version jouable ; son verdict est dans `out/studio/rondes.log` et `out/verif/pass-<commit>.txt`.
+Le premier import d'une copie neuve écrit quatre `ERROR:` de police : ce n'est pas une faute.
 
-Verdict :
-- **PASS** : le barreau du lot a tourné et réussi. Dis lequel.
+**Ce que la lecture ne voit pas** : ce qui ne sort qu'en jouant (un nœud absent, une valeur nulle, une faute d'exécution) et les shaders. C'est pour cela que le monde s'ouvre et que la capture se prend **en jouant le chemin du jet**, pas ailleurs. Pour un seul fichier, en une à trois secondes : `godot --headless --path godot --check-only --script res://<fichier>.gd`.
+
+**Avant la fusion** : `git status` dans la copie ; les `.uid` neufs se commitent avec leur script (`bash scripts/uid.sh <fichier>` s'il manque). Un lancement de fil neuf (`WorkerThreadPool`, `Thread`) demande une ligne dans `scripts/fils.txt` : c'est la session qui l'ajoute, pas l'auteur.
+
+## Ce que tu ne lances pas
+
+`verify-commit.sh`, `rust-tests.sh`, un parcours complet, la ronde, une mesure d'images par seconde. La ronde tourne une fois par jour, la nuit, par la session d'essai ; son verdict est dans `out/studio/rondes.log`. Aucune mesure de coût sans demande de Tom (décision 119).
+
+## Verdict
+
+- **PASS** : les contrôles du jet ont tourné et réussi. Dis lesquels.
 - **FAIL** : la commande, la ligne utile du journal, le fichier et la ligne.
-- **UNVERIFIED** : le barreau n'a pas pu tourner, ou le lot touche ce que seule la ronde prouve. Dis lequel et pourquoi. Ce n'est pas un PASS.
+- **UNVERIFIED** : un contrôle n'a pas pu tourner (place refusée cinq minutes, fenêtre impossible). Dis lequel. Ce n'est pas un PASS.
 
-Un code de sortie 0 de Godot ne prouve rien : journal sans `SCRIPT ERROR`, `SHADER ERROR` ni `ERROR:`. Sans affichage, aucune erreur de shader n'apparaît. Au plus 5 tentatives de correction, puis explique le blocage. N'attends jamais un verrou en boucle : au bout de cinq minutes, rends UNVERIFIED avec ce qui reste à prouver.
+Dis aussi ce que l'essai ne couvre pas : la nuit, l'aube, la portée, boire, manger, la chasse n'ont aucun parcours automatique. C'est Tom qui les essaie ; écris-le dans la page du système, « pas essayé ».
+
+Un code de sortie 0 de Godot ne prouve rien : seul le journal compte. Sans affichage, aucune erreur de shader n'apparaît à l'exécution : c'est l'ouverture du monde qui les montre. Au plus cinq tentatives sur une même faute, puis explique le blocage.

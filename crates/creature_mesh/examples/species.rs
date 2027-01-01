@@ -12,7 +12,7 @@
 //! `… -- milieux <graines>` : le même plan dans chaque milieu, en moyenne.
 
 use creature_core::{encode, Capabilities, Recipe, SplitMix64};
-use creature_mesh::fauna::{hide, hunter_drawn, HunterKind, Presence, Silhouette};
+use creature_mesh::fauna::{hide, hunter_drawn, stands_tall, HunterKind, Presence, Silhouette};
 use creature_mesh::robe::Robe;
 use creature_mesh::species::{
     draw, gap, menace, species, species_of, Climate, Habitat, Reference, Species, LEAST_GAP, TRIES,
@@ -29,7 +29,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let player = families::fan_wing()?;
-    let own = Reference::of(&player);
+    let own = Reference::ORDINARY;
     match args[..] {
         ["monde", worlds] => survey(worlds.parse()?, COUNT, &own),
         ["monde", worlds, count] => survey(worlds.parse()?, count.parse()?, &own),
@@ -270,8 +270,8 @@ fn entry(s: &Species, player: &Presence) -> Result<String, std::fmt::Error> {
     );
     write!(
         out,
-        "\"stature\": \"{}\", \"breed\": \"{}\", \"quirk\": \"{}\", \"trunk\": \"{}\", \"front\": \"{}\", \"legs\": {}, \"tail\": \"{}\", \"veils\": {}, \"cover\": \"{}\", ",
-        s.stature.name(), s.breed, s.quirk.name(), s.trunk.name(), s.front.name(), s.legs, s.tail.name(), s.veils, s.cover.name()
+        "\"stature\": \"{}\", \"breed\": \"{}\", \"quirk\": \"{}\", \"trunk\": \"{}\", \"front\": \"{}\", \"legs\": {}, \"tail\": \"{}\", \"veils\": {}, \"cover\": \"{}\", \"stands_tall\": {}, ",
+        s.stature.name(), s.breed, s.quirk.name(), s.trunk.name(), s.front.name(), s.legs, s.tail.name(), s.veils, s.cover.name(), stands_tall(s.breed)
     )?;
     // Taille qu'on voit, en % du joueur.
     write!(

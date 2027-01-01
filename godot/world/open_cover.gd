@@ -36,13 +36,17 @@ const LEAP := 32.0
 ## Place où rien n'a encore été posé (`cover.gd`, `_lay`).
 const NEVER := Vector2i(1 << 20, 0)
 ## Familles qui ont un maillage arrondi : de combien leur pointe retombe (part de la longueur), et portée de
-## l'arrondi (parts de `ROUND`) : un roseau, trois fois plus haut, montre ses angles de plus loin. `mid` ne
+## l'arrondi (parts de `ROUND` ou de `ROUND_LIGHT`) : un roseau, trois fois plus haut, montre ses angles de plus loin. `mid` ne
 ## s'arrondit que si elle pousse jusque sous l'œil : les grands corps, qui n'ont plus `near`.
 const ROUNDED := {
 	"near": Vector2(0.14, 1.0), "mid": Vector2(0.14, 1.0), "reeds": Vector2(0.08, 1.6)
 }
 ## Du brin arrondi au brin ordinaire : début et fin (m, pour le corps de référence).
 const ROUND := Vector2(2.0, 3.0)
+## La même chose quand le profil donne l'herbe en deux segments (« bas », « moyen », « élevé ») : par vent fort, deux
+## segments font un piquet coupé net. Plus loin, c'est mieux et plus cher : un brin arrondi vaut six brins ordinaires.
+## À 3,6, 5 % de triangles d'herbe en plus dans le champ ; à 6,5, un tiers.
+const ROUND_LIGHT := Vector2(2.9, 3.6)
 ## Un quart de tuile change de maillage un peu avant : la liste n'est refaite que si l'œil a bougé d'autant (m).
 const ROUND_SLACK := 0.3
 
@@ -60,6 +64,13 @@ var _twins := {}
 var _plain := {}
 ## L'œil de la dernière liste des quarts arrondis ; INF : à refaire.
 var _rounded_from := Vector2.INF
+## Une preuve arrondit plus loin que l'échange (m) ; zéro en jeu.
+var round_more := 0.0:
+	set(value):
+		round_more = value
+		_rounded_from = Vector2.INF
+		if sorted != null:
+			sorted._rounded_from = Vector2.INF
 
 ## Le tri, et la pose qui va avec ; nuls s'il est éteint ou impossible : l'herbe se dessine alors comme avant.
 var _cook: GrassCook
@@ -194,12 +205,17 @@ func _apply() -> void:
 
 ## Du brin arrondi au brin ordinaire, pour une famille.
 func _near_band(bed: Dictionary) -> Vector2:
-	var wide: float = ROUNDED[bed.name].y if ROUNDED.has(bed.name) else 1.0
-	return ROUND * wide * bed.stretch if _rounds else Vector2.ZERO
+	if not _rounds:
+		return Vector2.ZERO
+	if not ROUNDED.has(bed.name):
+		return ROUND * bed.stretch
+	var light: bool = bed.sets[0].mesh != bed.meshes[0]
+	return (ROUND_LIGHT if light else ROUND) * ROUNDED[bed.name].y * bed.stretch
 
 
 func set_geometry(light_blades: bool, light_litter: bool, plant_shade: float, grass_shade: float) -> void:
 	super(light_blades, light_litter, plant_shade, grass_shade)
+	_rounded_from = Vector2.INF
 	if sorted != null:
 		sorted.set_meshes()
 
@@ -382,7 +398,8 @@ func _shadow_double(_mesh: Mesh) -> void:
 
 
 ## Donne le maillage arrondi aux quarts de tuile proches de l'œil, et le reprend à ceux qui s'éloignent. Le shader
-## a déjà ramené leurs brins à la forme ordinaire à cette distance : l'échange ne se voit pas.
+## a déjà ramené leurs brins à la forme ordinaire à cette distance, rang pour rang (`Shapes.rounded`) : les deux maillages
+## donnent alors les mêmes triangles, vent compris. Preuve : `open_grass_film.gd`, une passe `tout` contre une sans.
 func _round_near() -> void:
 	if not _rounds or _rounded_from.distance_to(_eye) < ROUND_SLACK:
 		return
@@ -396,7 +413,7 @@ func _round_near() -> void:
 			var size: float = bed.size
 			var side: int = bed.side
 			var part := size / SPLIT
-			var reach: float = ROUND.y * ROUNDED[bed.name].y * bed.stretch + ROUND_SLACK
+			var reach := _near_band(bed).y + ROUND_SLACK + round_more
 			var low := Vector2i(((_eye - Vector2.ONE * reach) / size).floor())
 			var high := Vector2i(((_eye + Vector2.ONE * reach) / size).floor())
 			for y in range(low.y, high.y + 1):

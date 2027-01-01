@@ -9,7 +9,7 @@ const SKELETON := 0
 const FLESH := 1
 const FACE := 2
 const COAT := 3
-const NAMES := ["Squelette", "Chair et peau", "Yeux et bouche", "Robe"]
+const NAMES := ["Squelette", "Chair et peau", "Visage", "Robe"]
 
 var _chips: Array[Button] = []
 

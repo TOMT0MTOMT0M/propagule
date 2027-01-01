@@ -10,6 +10,7 @@ config/features=PackedStringArray("4.8", "Forward Plus")
 [autoload]
 
 PerfProbe="*res://tools/perf_probe.gd"
+ExitDrain="*res://game/exit_drain.gd"
 
 [gui]
 

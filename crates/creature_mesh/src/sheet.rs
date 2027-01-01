@@ -493,7 +493,7 @@ fn short(value: u32) -> u16 {
     value.min(u16::MAX.into()) as u16
 }
 
-/// Une longueur sur deux octets, puis les octets. Une recette en tient 2 488 au plus.
+/// Une longueur sur deux octets, puis les octets. Une recette en tient 2 570 au plus.
 fn push_sized(out: &mut Vec<u8>, value: &[u8]) {
     let value = &value[..value.len().min(u16::MAX.into())];
     out.extend((value.len() as u16).to_le_bytes());

@@ -1,45 +1,62 @@
 ---
 name: fin-de-lot
-description: Clore un lot dans le studio PROPAGULE - vérifier qu'il est vraiment fini, commiter, documenter, une ligne au producteur. À utiliser par une direction à chaque fin de lot, et avant d'écrire à une autre session.
+description: Faire entrer un jet dans le jeu - contrôles passés, page du système, commit sur la branche de travail, version jouable, tableau du chantier, une ligne au producteur. À utiliser par une session à la fin de chaque jet.
 ---
 
-# Fin de lot
+# L'entrée d'un jet
 
-Chaque message reçu par une session lui fait relire tout son contexte. La règle : écrire dans les fichiers, parler peu.
+Un jet entre dès qu'il tient debout. Il n'attend ni Tom, ni relecture, ni ronde : Tom essaie dans la version jouable, et ses retours font un tour de plus.
 
-## 1. Le lot est-il fini ?
+## 1. Peut-il entrer ?
 
-Les six points de `CLAUDE.md` :
+1. **Les trois contrôles passent**, dans la copie du jet : Godot lit tout, le monde s'ouvre, les captures ont été regardées (`/verify`). Pour du Rust : les tests de la crate touchée.
+2. **Branché dans le jeu** : rien que le joueur ne puisse atteindre. Une pièce que rien n'appelle n'existe pas.
+3. **La page `docs/systemes/`** dit ce que le jet fait, ses réglages, ses limites, et en clair **ce qui n'a pas été essayé** (nuit, mouvement, autre lieu, coût).
+4. Une décision prise à la place de Tom est dans `docs/propositions/decisions.md` (provisoire). Prends le numéro au moment du commit, après `git pull --ff-only` : deux sessions ont pris le même le 1er janvier.
 
-1. **Commité**, avec sa preuve écrite : quel barreau, quel verdict.
-2. **Branché dans le jeu.** Un son, un objet, une règle ou un écran que rien n'appelle n'est pas fini. Si le branchement est chez une autre direction : écris-lui le point exact (fichier, fonction) dans son tableau, et marque le lot « non branché » dans le tien.
-3. **Vu ou entendu** : image regardée, réglage vidéo noté, `juge` passé ou lancé pour ce qui se voit (le commit ne l'attend pas, ses défauts deviennent le lot suivant), trois `reviewer` lancés de front si le lot touche aux règles, aux sauvegardes ou au générateur ; extrait déposé dans `out/studio/son/` pour ce qui s'entend.
-4. **Documenté dans le même commit** : page `docs/systemes/` du système, spec si la règle a changé, décision provisoire si tu as tranché.
-5. **Ce qui manque est dit** : pas prouvé, pas essayé en jeu, pas mesuré.
-6. **La copie de travail du lot est supprimée**, après le commit : `bash scripts/menage.sh --faire`. Il ne supprime que ce qui est déjà dans le projet et dit pourquoi il garde le reste ; s'il garde la copie de ton lot, lis la raison : c'est qu'un fichier de l'agent n'a pas été commité. Les images, notes et correctifs du lot (`out/essaim/<direction>/<lot>/`) restent. Avant de rendre la main, les images, films et extraits de ce dossier sont compressés : `bash scripts/compresser.sh out/essaim/<direction>/<lot>` (skill `/compresser`, décision 162) ; aucun film brut ne reste.
+## 2. Entrer
 
-## 2. Commit
+Dans l'arbre principal `T:\propagule`, sur la branche de travail :
 
-Fichiers nommés, jamais `git add -A`. `git -c user.name="Tom" commit`, message en anglais, `Co-Authored-By` du modèle qui a travaillé. Tu n'attends pas la ronde : elle vérifiera HEAD avant la prochaine version jouable. Lance tout de suite le lot suivant.
+- si d'autres entrées sont passées depuis la coupe de ta copie : d'abord, dans la copie, `git merge <branche de travail>` puis la lecture par Godot ; c'est là que deux jets se marchent dessus ;
+- `git pull --ff-only`, puis `git merge --no-ff jet/<chantier>-<jet>`. Pas de `cherry-pick` : le ménage ne reconnaîtrait plus la copie comme entrée ;
+- **annonce ton entrée à la session d'essai AVANT de fusionner**, et attends sa réponse « la place est libre » : une entrée, une pose, puis la suivante. Le 1er janvier, deux entrées passées à huit minutes d'écart ont dû être posées ensemble, sans savoir laquelle serait fautive ;
+- un fichier carrefour (`open_world.gd`, `open_herds.gd`, `project.godot`, réglages, pont) : dans l'ordre du tableau ;
+- rien ne traîne sans commit dans l'arbre principal (git refuse la fusion sinon) ;
+- conflit : **`git merge --abort` d'abord**, l'arbre commun ne reste jamais en fusion ; tu règles le conflit dans ta copie (en y ramenant la branche de travail), et s'il touche le fichier d'un autre jet, une ligne à sa session ;
+- commits : fichiers nommés, `git -c user.name="Tom" commit`, message en anglais, `Co-Authored-By` du modèle qui a travaillé.
 
-## 3. Tableau
+Puis une ligne à la session d'essai : « entré : `<commit>`, Rust changé : oui/non ». Elle pose la version jouable (dix minutes). **Si la pose échoue sur ton entrée**, tu corriges dans le quart d'heure ou tu la retires (`git revert -m 1 <commit de fusion>`) : aucune autre entrée ne passe entre-temps.
 
-`docs/studio/<direction>.md`, section « Reprise à neuf » en tête : fait et prouvé, fait non prouvé, non branché, en cours, reste à faire dans l'ordre, images à regarder.
+## 3. Ranger
 
-## 4. Une ligne au producteur
+- `bash scripts/menage.sh --faire <copie du jet>`, **toujours avec le chemin** : la copie part, la branche `jet/…` reste, les images et journaux restent sous `out/essaim/<chantier>/<jet>/`.
+- Images compressées (`/compresser`).
 
-`fait : <quoi>, <commit>, image : <chemin ou aucune>, preuve : <barreau et verdict, ou non>, branché : <oui/non>`
+## Reprendre un jet entré
 
-Rien d'autre. Pas d'accusé de réception, pas de « l'agent tourne encore », pas de récit. Blocage : une ligne qui dit ce qui bloque et ce que tu proposes.
+- **Retour de Tom, ou défaut trouvé par la relecture** : `git worktree add out/essaim/<chantier>/<jet>/tree jet/<chantier>-<jet>` (sans `-b` : la branche existe), `git merge <branche de travail>` dans la copie, un tour avec le même auteur, nouvelle entrée.
+- **Auteur perdu** (conversation vidée, programme arrêté) : un auteur neuf, avec l'intention, le plan et le diff du jet (`git diff <base>...jet/<chantier>-<jet>`).
+- **Jet retiré par `git revert`** : pour le faire rentrer, annule d'abord l'annulation (`git revert <commit du revert>`), puis fusionne la correction. Sinon git tient les anciens commits pour déjà entrés et ne ramène que la correction.
 
-## Entre directions
+## 4. Le tableau du chantier
 
-Dans les tableaux. Un message seulement pour une demande qui bloque, en une fois, avec le fichier et la fonction.
+`docs/studio/chantier.md` : la ligne de ton jet (étape « entré », commit), et **une ligne dans « À essayer par Tom »** : ce qui est neuf, comment y aller (lieu, touche, réglage, commande de départ), ce qui n'a pas été regardé.
 
-## Si la ronde casse sur ton commit
+## 5. Une ligne au producteur
 
-`dir-technique` te nomme le commit. Tu corriges ou tu retires dans l'heure, avant tout autre lot.
+`jet : <nom>, étape : entré, commit : <numéro>, image : <chemin ou aucune>, reste : <ce qui n'est pas fait ou pas essayé>`
+
+Rien d'autre. Le producteur envoie l'image à Tom.
+
+## 6. Ce qui ne se voit pas
+
+Le jet touche aux règles du jeu, aux sauvegardes, au générateur ou au réseau : **un** `reviewer`, une fois. Il part **dès que le jet est écrit**, à côté de l'essai, pas après l'entrée : le 1er janvier, une règle entrée à 17 h 03 a montré à la relecture de 17 h 21 une bête cachée qui mordait sans être vue. L'entrée ne l'attend pas ; seul un défaut **bloquant déjà rendu** la retient (le jeu ment, triche, perd une partie ou casse une autre règle). Le reste va au tour suivant ou dans `docs/studio/reste-a-faire.md`.
+
+## Si la ronde de nuit casse sur ton commit
+
+La session d'essai te nomme le commit au matin. C'est ton premier travail du jour.
 
 ## Contexte à 70 %, ou fin de chantier
 
-Plus rien qui tourne, « Reprise à neuf » à jour et commitée, correctifs non commités rangés sous `out/essaim/<direction>/`, puis une ligne « à vider » au producteur. Il vide la conversation et renvoie une consigne de départ : tu repars du tableau, mémoire vide.
+Plus rien qui tourne, ta ligne du tableau à jour et commitée, puis une ligne « à vider » au producteur. Il vide la conversation et renvoie une consigne de départ : tu repars du tableau, mémoire vide, avec un nom neuf.

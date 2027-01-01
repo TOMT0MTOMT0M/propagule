@@ -21,18 +21,22 @@ const RESERVE_CLOTH: i32 = 10;
 
 /// Le corps hérité, sans rien changer.
 pub const INHERITED: i32 = 60;
+/// Les plus grandes tailles du réglage, en % de l'hérité : celles de `creature_mesh::trame`, que cette crate ne voit
+/// pas. Un essai du pont les tient égales.
+pub const MOUTH_LARGEST: i32 = 160;
+pub const EYES_LARGEST: i32 = 130;
 /// Prix et faim d'une bouche ou d'yeux à leur plus grande taille, et cette taille.
 ///
 /// Les prix se règlent ensemble : quatre choix forts (grande bouche, grands yeux, seconde paire,
 /// régime contraire). Le budget de base en paie deux, un budget de 120 en paie trois, le plus
 /// grand les paie tous.
 const MOUTH: Growth = Growth {
-    largest: 160,
+    largest: MOUTH_LARGEST,
     cloth: 16,
     hunger: 3,
 };
 const EYES: Growth = Growth {
-    largest: 200,
+    largest: EYES_LARGEST,
     cloth: 18,
     hunger: 4,
 };
@@ -152,6 +156,8 @@ impl Leanings {
 pub struct Choices {
     /// `None` : le joueur n'a rien dit, rien n'est dû.
     pub diet: Option<Diet>,
+    /// Celle que le corps montre : au-delà de sa fente, rien n'est dû (décision 330). L'appelant la borne
+    /// (`creature_mesh::trame::paid_mouth`), cette crate ne voit pas le crâne.
     pub mouth_size: u8,
     /// Déplacer est gratuit : gardé pour l'affichage du prix, geste par geste.
     pub mouth_moved: bool,
@@ -340,17 +346,23 @@ mod tests {
         assert_eq!((cost(four_eyes), upkeep(&cell, &four_eyes)), (78, 3));
         let big = Choices {
             mouth_size: 160,
-            eyes_size: 200,
+            eyes_size: 130,
             ..kept
         };
         assert_eq!((cost(big), upkeep(&cell, &big)), (94, 7));
         assert_eq!(price(&cell, 5, &big), 85);
         let small = Choices {
             mouth_size: 60,
-            eyes_size: 60,
+            eyes_size: 80,
             ..kept
         };
         assert_eq!((cost(small), upkeep(&cell, &small)), (60, 0));
+        // Un cran d'yeux, de 10 %, coûte le tiers du plus grand.
+        let notch = Choices {
+            eyes_size: 110,
+            ..kept
+        };
+        assert_eq!((cost(notch), upkeep(&cell, &notch)), (66, 2));
         assert!(accept(100, 100) && !accept(100, 101));
     }
 
@@ -376,7 +388,7 @@ mod tests {
             let has = |bit: u32| mask & (1 << bit) != 0;
             let choices = Choices {
                 mouth_size: if has(0) { 160 } else { 100 },
-                eyes_size: if has(1) { 200 } else { 100 },
+                eyes_size: if has(1) { 130 } else { 100 },
                 eye_pairs: if has(2) { 2 } else { 1 },
                 diet: has(3).then_some(Diet::Omnivore),
                 ..Choices::default()
@@ -398,7 +410,7 @@ mod tests {
     fn an_inherited_frame_changes_nothing_and_no_frame_is_cheaper() {
         let kept = Choices::default();
         let big = Choices {
-            eyes_size: 200,
+            eyes_size: 130,
             eye_pairs: 2,
             ..kept
         };
@@ -431,7 +443,7 @@ mod tests {
     fn a_stronger_notch_never_costs_less() {
         let cell = leanings(&CellLife::default());
         let eyes = Choices {
-            eyes_size: 200,
+            eyes_size: 130,
             ..Choices::default()
         };
         for codes in every_frame() {
@@ -468,7 +480,7 @@ mod tests {
                 let notch = |bit| if has(bit) { 3 } else { 0 };
                 let choices = Choices {
                     mouth_size: if has(0) { 160 } else { 100 },
-                    eyes_size: if has(1) { 200 } else { 100 },
+                    eyes_size: if has(1) { 130 } else { 100 },
                     eye_pairs: if has(2) { 2 } else { 1 },
                     diet: has(3).then_some(against),
                     ..Choices::default()

@@ -1,7 +1,8 @@
 extends "res://shore/shore_camera.gd"
 ## La caméra de la rive sur un sol nu : aucune herbe par-dessus laquelle lever l'œil, et l'eau des
-## lacs à leur niveau.
+## lacs à leur niveau. Ce que la morsure et le repas y ajoutent est dans `open_bite_view.gd`.
 
+const OpenBiteView := preload("res://world/open_bite_view.gd")
 const OpenLakes := preload("res://world/open_lakes.gd")
 const OpenDive := preload("res://world/open_dive.gd")
 
@@ -22,6 +23,7 @@ const DEN_AHEAD := 0.3
 var lakes: OpenLakes
 ## La vue aux yeux, sous l'eau ; nulle quand la caméra est bâtie seule.
 var dive: OpenDive
+var bite_view := OpenBiteView.new()
 ## Durée de l'image, bras lissé de `_go_round` (négatif : rien à suivre), et s'il a servi.
 var _step := 0.0
 var _round_arm := -1.0
@@ -48,14 +50,40 @@ func follow(
 	_went_round = false
 	var asleep := resting and _find_bed(player.motor.speed)
 	_found = asleep
+	bite_view.yields = dive_share() > 0.0
+	bite_view.hand_over(self)
 	if pitch > 0.4 and not _is_at_eyes():
 		pitch = maxf(lerpf(pitch, 0.35, _ease(LOOK_BACK, delta)), 0.35)
 	super(delta, player, asleep, brooding, autopilot, clock, jolt)
 	if not _went_round:
 		_round_arm = -1.0
-	# En dernier : la vue de derrière est prête, la plongée part d'elle et y revient.
+	bite_view.follow(self, player, delta)
+	# En dernier : la vue de derrière est prête, morsure et repas compris ; la plongée part d'elle et y revient.
 	if dive != null:
 		dive.follow(delta, player, _land.walker.camera, yaw, pitch)
+
+
+func snap() -> void:
+	super()
+	bite_view.reset()
+
+
+func look_mouse(move: Vector2) -> void:
+	var was := Vector2(yaw, pitch)
+	super(move)
+	bite_view.turned(was.distance_to(Vector2(yaw, pitch)))
+
+
+func look_pad(delta: float) -> void:
+	var was := Vector2(yaw, pitch)
+	super(delta)
+	bite_view.turned(was.distance_to(Vector2(yaw, pitch)))
+
+
+## Part de la vue que tient la plongée, de 0 (derrière le corps) à 1 (aux yeux). Au-dessus de 0, la morsure et le
+## repas ne prennent plus la caméra.
+func dive_share() -> float:
+	return dive._near if dive != null else 0.0
 
 
 func _is_at_eyes() -> bool:

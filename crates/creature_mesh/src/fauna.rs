@@ -2292,7 +2292,7 @@ impl Model {
             }
         }
         let parts = self.recipe.parts().to_vec();
-        let model = Recipe::with_parts(segments, parts, self.recipe.diet())?;
+        let model = self.recipe.remade(segments, parts)?;
         rebuilt(&model, &Build::uniform(scale))
     }
 }
@@ -2636,6 +2636,11 @@ pub(crate) fn breed_named(name: &str) -> Option<&'static Breed> {
 /// Un bâti ne naît jamais dans les milieux que sa niche exclut. `None` : nom inconnu.
 pub fn breed_lives_in(name: &str, habitat: crate::habitat::Habitat) -> Option<bool> {
     breeds::named(name).map(|breed| breed.life.never & (1 << habitat as u16) == 0)
+}
+
+/// Une bête de ce bâti marche-t-elle redressée (décision 325) ? Faux pour un nom inconnu.
+pub fn stands_tall(breed: &str) -> bool {
+    breeds::stands_tall(breed)
 }
 
 /// Combien de bâtis ouverts ont une masse de cette bande, en grammes ; sous [`LEAST_BREEDS`], le tirage y ajoute

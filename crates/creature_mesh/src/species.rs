@@ -33,7 +33,8 @@ use creature_core::{Body, Capabilities, PartKind, Recipe, Segment, SegmentKind, 
 /// 2 : arthropodes, salamandre et tortue basse. 3 : arthropodes à leur vraie masse, et hors du
 /// tirage. 4 : la matière de la peau vient du bâti. 5 : bâti choisi par la niche, hauteur libre, corps
 /// refusés loin de leur animal, robes tirées de la niche et de tous les milieux de l'espèce (spec 045).
-pub const SPECIES_VERSION: u32 = 5;
+/// 6 : genou des sabots légers ouvert à 115° (décision 326).
+pub const SPECIES_VERSION: u32 = 6;
 /// Corps trop proches d'un autre avant de changer de lignée de graines.
 pub const TRIES: u32 = 32;
 /// Graines d'une recherche. Avec les échanges de cartes ([`SWAPS`]), une espèce en essaie quatre fois
@@ -304,18 +305,28 @@ impl Reference {
     }
 }
 
-/// Masse et carrure d'un corps ordinaire : celles du premier voilier.
-const ORDINARY: (u64, u64) = (15_086, 1_116);
-
 impl Reference {
-    /// Côté d'un corps ordinaire de la même carrure, en millièmes de [`ORDINARY`].
+    /// Le premier voilier, mesuré le 01/01/2027, avant que les corps du joueur aient un crâne (spec 047) : le
+    /// corps ordinaire de ces règles, et le joueur des essais de faune. Figé : ce que devient l'Éventail ne
+    /// déplace aucune empreinte.
+    pub const ORDINARY: Self = Self {
+        mass_g: 15_086,
+        bulk_cm2: 1_116,
+        menace: 7_411,
+        sprint_mm_s: 6_544,
+        height_mm: 498,
+        mouth_mm: 69,
+        flies: true,
+    };
+
+    /// Côté d'un corps ordinaire de la même carrure, en millièmes de [`Self::ORDINARY`].
     fn side_pm(&self) -> u64 {
-        (self.bulk_cm2 * 1_000_000 / ORDINARY.1).isqrt()
+        (self.bulk_cm2 * 1_000_000 / Self::ORDINARY.bulk_cm2).isqrt()
     }
 
     /// Ce que pèserait un corps ordinaire de la même carrure.
     fn built_g(&self) -> u64 {
-        ORDINARY.0 * self.side_pm().pow(3) / 1_000_000_000
+        Self::ORDINARY.mass_g * self.side_pm().pow(3) / 1_000_000_000
     }
 
     /// Menace à laquelle se mesurent celles de la faune : la sienne, moins une part de ce qu'il doit à
@@ -960,7 +971,7 @@ fn born(
     let stature = breed.stature;
     let gear = gear(&mut rng, stature, level);
     // Le plan ne dépend ni du joueur, ni de la masse que le milieu donne.
-    let middle = ORDINARY.0 * u64::from([38u16, 120, 450][rank]) / 100;
+    let middle = Reference::ORDINARY.mass_g * u64::from([38u16, 120, 450][rank]) / 100;
     let plain = SpeciesTraits {
         size: size_of(middle),
         ..*traits
@@ -1218,14 +1229,13 @@ pub fn lightness(color: [u8; 3]) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::families;
     use crate::fauna::{Fault, Fit, Identity};
 
     /// Écarter une graine avant de bâtir son corps ne perd jamais une espèce que l'on garderait. Les aperçus
     /// sont ceux que `born` montre, robe comprise.
     #[test]
     fn a_doomed_glimpse_is_never_apart() {
-        let player = Reference::of(&families::fan_wing().unwrap());
+        let player = Reference::ORDINARY;
         let (mut doomed, mut unsure) = (0, 0);
         let mut all: Vec<(Species, Vec<Glimpse>)> = Vec::new();
         for seed in 0..240u64 {
@@ -1286,7 +1296,7 @@ mod tests {
     /// Spec 045, règle 6 : un corps étiré est refusé pour ce qui l'étire, le même à ses proportions passe.
     #[test]
     fn a_stretched_body_is_refused() {
-        let player = Reference::of(&families::fan_wing().unwrap());
+        let player = Reference::ORDINARY;
         let (mut seen, mut refused) = (0, 0);
         for breed in ["courser", "hound", "stalker", "camelid", "ratite", "tatou"] {
             for (seed, level) in (0..12).flat_map(|seed| [(seed, 0), (seed, 1)]) {
@@ -1335,7 +1345,7 @@ mod tests {
         assert!(is_stuck(200, (60, 150), 100, (100, 900)));
         assert!(!is_stuck(100, (60, 150), 900, (100, 900)));
 
-        let own = Reference::of(&families::fan_wing().unwrap());
+        let own = Reference::ORDINARY;
         // Trois fois trop fort, un tiers des graines donnent encore une bête (26 sur 78) ; quarante fois, plus
         // aucune, et le tirage s'arrête quand même.
         for (by, least) in [(3, 20), (40, 0), (2_000, 0)] {
@@ -1365,7 +1375,7 @@ mod tests {
     /// Un joueur d'un gramme, puis de trois : les bornes de masse ne se croisent pas, et rien ne tombe.
     #[test]
     fn a_tiny_player_has_a_fauna_or_none() {
-        let own = Reference::of(&families::fan_wing().unwrap());
+        let own = Reference::ORDINARY;
         for (mass_g, bulk_cm2) in [(1, 1), (3, 1), (1, own.bulk_cm2), (3, 4)] {
             let player = Reference {
                 mass_g,

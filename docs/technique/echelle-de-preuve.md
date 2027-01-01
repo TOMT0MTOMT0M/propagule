@@ -1,5 +1,7 @@
 # L'échelle de preuve : la preuve la moins chère qui suffit
 
+> **Depuis le 1er janvier 2027 (décision 349), un jet ne monte plus cette échelle.** Son essai tient en trois contrôles : Godot lit tout (barreau 1), le monde s'ouvre (barreau 3), une capture est regardée (barreaux 4 ou 5). Pour du Rust : les tests de la seule crate touchée (barreau 0). Mode d'emploi : `/verify`. Le barreau 6 (la ronde) tourne une fois par jour, la nuit ; le barreau 7 (mesure) seulement si Tom le demande. Cette page reste la référence des outils : ce que chacun montre, ce qu'il ne montre pas, ses durées.
+
 Demande de Tom (23/12, 1 h 45) : aller plus vite, utiliser moins la carte graphique, mener plus de tâches de front, « comme au début avec notre espace test ». Constat de la nuit : on prouvait tout avec l'outil le plus cher (le jeu entier, en pleine qualité, du menu à l'aube), à plusieurs en même temps.
 
 Règle : **pour chaque lot, on monte l'échelle seulement jusqu'au barreau qui répond à la question posée.** Un barreau plus haut ne remplace pas un barreau plus bas : il coûte plus cher et dit autre chose.

@@ -3,6 +3,7 @@
 
 use super::Terrain;
 use crate::planet::WIDTH_MM;
+use crate::shore::HUNTER_DEPTH;
 use crate::slope::TUNING;
 use crate::Vec2;
 
@@ -41,8 +42,16 @@ pub fn turn(from: f32, to: f32) -> f32 {
 
 /// Part de la patte où l'eau commence à gêner : on n'y va pas. À 0,75, le corps nagerait.
 const WADE: f32 = 0.35;
+/// Qui charge ou chasse va plus loin, sans perdre pied : un corps aux pattes étalées flotte bien avant 0,75.
+const RUSH: f32 = 0.5;
 /// Un corps mal placé (à l'eau, sur une paroi) cherche un sol sûr jusque-là, en mètres.
 const ESCAPE: f32 = 12.0;
+
+/// Jusqu'à cette eau, en mm, une bête de cette patte suit qui elle charge ou chasse. Au-delà de
+/// [`HUNTER_DEPTH`], le joueur est hors d'atteinte de toutes, sauf des plus fortes.
+pub fn rush_mm(leg: f32) -> i32 {
+    ((RUSH * leg * 1_000.0).round() as i32).min(HUNTER_DEPTH)
+}
 
 /// Une ligne droite : mètres libres, et mètres de mauvais sol à quitter d'abord.
 #[derive(Clone, Copy, Debug, Default)]
@@ -56,6 +65,8 @@ pub struct Eyes<'a, T> {
     /// Origine du repère du groupe, en millimètres du monde.
     pub origin: Vec2,
     pub leg: f32,
+    /// Elle court après quelqu'un : elle entre jusqu'à [`rush_mm`].
+    pub rushes: bool,
 }
 
 impl<T: Terrain> Eyes<'_, T> {
@@ -98,15 +109,26 @@ impl<T: Terrain> Eyes<'_, T> {
         })
     }
 
-    fn deep(&mut self, p: V2) -> bool {
+    /// L'eau où elle accepte d'entrer, en mètres.
+    fn wade(&self) -> f32 {
+        let calm = WADE * self.leg;
+        if self.rushes {
+            calm.max(rush_mm(self.leg) as f32 / 1_000.0)
+        } else {
+            calm
+        }
+    }
+
+    /// Elle y perd pied, ou l'eau la gêne.
+    pub fn deep(&mut self, p: V2) -> bool {
         let (x, y) = self.place(p);
-        self.terrain.depth_mm(x, y) as f32 / 1_000.0 > WADE * self.leg
+        self.terrain.depth_mm(x, y) as f32 / 1_000.0 > self.wade()
     }
 
     /// [`Eyes::deep`] là où [`Eyes::height_mm`] vient de rendre `ground`.
     fn deep_over(&mut self, p: V2, ground: i32) -> bool {
         let (x, y) = self.place(p);
-        self.terrain.depth_over(x, y, ground) as f32 / 1_000.0 > WADE * self.leg
+        self.terrain.depth_over(x, y, ground) as f32 / 1_000.0 > self.wade()
     }
 
     /// Ce sol ne porte pas la bête, ou elle y perd pied.
@@ -121,7 +143,7 @@ impl<T: Terrain> Eyes<'_, T> {
         let water = self.terrain.depth_mm(x, y) as f32 / 1_000.0;
         [
             (length(self.lean(p)) - TUNING.perch.to_radians().tan()).max(0.0),
-            (water - WADE * self.leg).max(0.0),
+            (water - self.wade()).max(0.0),
         ]
     }
 

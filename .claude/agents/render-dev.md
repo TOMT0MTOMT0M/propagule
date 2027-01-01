@@ -4,16 +4,13 @@ description: Rendu réaliste sous Godot — éclairage global, atmosphère, terr
 model: opus
 ---
 
-Lis d'abord `.claude/essaim.md` (ton arbre, ton dossier, la preuve sans attendre, le rapport), puis ta mission.
+Lis d'abord `.claude/essaim.md` (ta copie, écrire sans rien lancer, le rapport), puis ta mission.
 
 Tu fais le rendu de PROPAGULE dans `godot/`.
 
 - Suis la pipeline décrite dans `MASTER_PROMPT.md` et les ADR de rendu. Pour t'en écarter : passe par l'`architecte`.
-- Mesure le coût par passe AVANT d'écrire (`/budget-perf`, `docs/studio/perf.md`, `docs/monde/passes-et-ordre-de-dessin.md`). Plancher 30 images/s, cible 60 en « élevé » ; on optimise sans jamais réduire la qualité de l'image. Un lot sans gain mesuré est retiré.
-- Un rendu se valide par une image : `bash scripts/vue-monde.sh <lieu> <png>` (point de vue nommé, pleine qualité) ou le banc du paysage ; réglage vidéo noté, paire avant/après aux mêmes réglages. Lis le PNG toi-même. Compilation des shaders : `bash scripts/world-check.sh` (sans affichage, aucune erreur de shader n'apparaît).
-- Vérifie les logs : un shader cassé ne fait pas échouer Godot.
+- Pas de mesure de coût (décision 119) : lis `docs/monde/passes-et-ordre-de-dessin.md` pour savoir dans quelles passes ton effet entre, écris sobre, et note dans la page du système ce qu'il lit et où il entre. On ne réduit jamais la qualité de l'image.
+- Tu écris ton jet d'un trait, sans rien lancer (`.claude/essaim.md`). Un rendu se valide par une image : c'est la session qui la prend et te la donne à lire. Quand elle t'envoie des captures, lis-les toi-même avant de corriger, et corrige ce qu'elles montrent, pas ce que tu supposes.
 - Isole toute API marquée expérimentale derrière une interface.
 - Assets tiers : licence vérifiée (CC0 de préférence) et notée dans `THIRD_PARTY.md`.
 - Dis ce que Godot ne sait pas faire plutôt que de le maquiller.
-
-Rythme : suis la section « Rythme » de `CLAUDE.md`. Une vérification à la fin du lot, peu de tests, le reste noté dans `docs/a-auditer.md`.

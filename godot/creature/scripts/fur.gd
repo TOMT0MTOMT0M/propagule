@@ -119,6 +119,25 @@ const PELT := {
 	"translucency": 0.0,
 }
 
+## Tout ce que le semis lit d'un corps, et sa valeur sur un corps qui ne la donne pas (`null` : elle
+## est due). `living_skin.gd` transmet et compare cette liste entière : une clé lue par `sow`
+## s'ajoute ici et nulle part ailleurs, et `sow` ne la lit que par `data["clé"]`.
+## `creature/build/fur_keys_check.gd` le vérifie.
+const SOWN := {
+	"vertices": null,
+	"normals": null,
+	"indices": null,
+	"coat": null,
+	"life": null,
+	"muscle": null,
+	"bones": null,
+	"weights": null,
+	"eyes": null,
+	"mouth": null,
+	"smile": Vector2(0.0, 1.0),
+	"nostril": null,
+}
+
 static var _tufts: Texture2D
 ## Vrai quand le jeu se ferme : un semis en cours s'arrête là.
 static var closing := false
@@ -259,6 +278,7 @@ static func tint(material: ShaderMaterial, look: Dictionary, data: Dictionary) -
 		if not (skin["color_base"] as Color).is_equal_approx(skin["flush_for"]):
 			material.set_shader_parameter("flush_zone", 0.0)
 	material.set_shader_parameter("mouth", data["mouth"])
+	material.set_shader_parameter("smile", data.get("smile", SOWN["smile"]))
 	material.set_shader_parameter("tufts", _tuft_image())
 	material.set_shader_parameter("grizzle", look.get("grizzle", 0.0))
 
@@ -346,6 +366,7 @@ static func sow(data: Dictionary, map: Dictionary, longest: float) -> ArrayMesh:
 	var triangles: PackedInt32Array = data["indices"]
 	var eyes: Array = data["eyes"]
 	var mouth: Vector4 = data["mouth"]
+	var smile: Vector2 = data["smile"]
 	var nostril: Vector4 = data["nostril"]
 	var reach := _reach(data, map)
 	var table := _table(points, triangles, reach, longest)
@@ -395,7 +416,7 @@ static func sow(data: Dictionary, map: Dictionary, longest: float) -> ArrayMesh:
 		if part * longest < SHORTEST:
 			continue
 		var root := points[ia] * share.x + points[ib] * share.y + points[ic] * share.z
-		if not _is_open(root, eyes, mouth, nostril):
+		if not _is_open(root, eyes, mouth, smile, nostril):
 			continue
 		var out := (
 			(normals[ia] * share.x + normals[ib] * share.y + normals[ic] * share.z).normalized()
@@ -595,7 +616,9 @@ static func _sweep(
 
 
 ## Faux sur les paupières, les lèvres et les narines : la peau y reste nue.
-static func _is_open(root: Vector3, eyes: Array, mouth: Vector4, nostril: Vector4) -> bool:
+static func _is_open(
+	root: Vector3, eyes: Array, mouth: Vector4, smile: Vector2, nostril: Vector4
+) -> bool:
 	for eye: Dictionary in eyes:
 		# Devant l'œil, une touffe couchée vers l'arrière passerait dessus ; derrière, elle borde la
 		# paupière.
@@ -606,7 +629,10 @@ static func _is_open(root: Vector3, eyes: Array, mouth: Vector4, nostril: Vector
 			return false
 	if mouth.z > 0.0:
 		var back := mouth.x - root.z
-		if back < mouth.z and absf(root.y - mouth.y - mouth.w * back) < mouth.z * 0.09:
+		# `slit_height` de `skin_body.gdshaderinc` : la même fente courbe que la peau.
+		var run := clampf(back / mouth.z, 0.0, 1.0)
+		var sag := mouth.z * smile.x * 4.0 * run * (1.0 - run * smile.y)
+		if back < mouth.z and absf(root.y - mouth.y - mouth.w * back + sag) < mouth.z * 0.09:
 			return false
 	if nostril.w > 0.0:
 		var near := Vector3(absf(root.x), root.y, root.z)

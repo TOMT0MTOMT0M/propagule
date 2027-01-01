@@ -121,7 +121,7 @@ Le tronc s'arrête quand une patte posée serait trop pliée ou trop tendue, ou 
 
 ### Pattes écartées, couronne, pas du repas
 
-- `brace` : le corps se prépare. Si la prise coucherait ses métapodes de plus de moitié (échasses), le tronc fléchit, les pattes avant gagnent une à une leur place écartée, puis `braced()` (`ready()` au pont) devient vrai. Les autres corps sont prêts tout de suite et gardent la pose d'avant. `brace` à faux : elles reviennent, un vrai pas chacune.
+- `brace` : le corps se prépare. Si la prise coucherait ses métapodes de plus de moitié (échasses), le tronc fléchit, les pattes avant gagnent une à une leur place écartée, puis `braced()` (`ready()` au pont) devient vrai. Les autres corps sont prêts tout de suite et gardent la pose d'avant. `brace` à faux : elles reviennent, un vrai pas chacune. `brace` sans cible : le script mène la bouche (la Dalle sur une carcasse) ; un corps sans cou cesse de passer son poids d'une patte à l'autre, tous les autres l'ignorent.
 - Entre des pattes écartées, le tronc se porte au-dessus de sa cible au lieu de se balancer, et le genou monte au-dessus de l'épaule. Un corps étalé (dalle, six pattes) se porte aussi de côté.
 - Organes portés par la tête, ou par l'os de la bouche, qui s'écartent de son axe de moins de 80°, sauf les pièces buccales d'une bête à pattes articulées et les joues (`Bone::petal`) : ils s'ouvrent en couronne dès que le poids est positif, en décalé, et se referment ensuite. Le mât (yeux) ne bouge pas. Le sol n'est connu que sous les pieds : une garde le relève devant eux.
 - Une bête à pattes articulées (`BodyPlan::shelled`) ne pique pas du nez : le tronc penche de 15° au plus, puis il descend entre ses genoux, abdomen bas ; pinces et faux restent au-dessus du sol. Elle n'atteint donc pas toujours une cible au ras du sol. Sur les sept bêtes de la planche, le bas de la tête reste à 158 mm de la cible (araignée), 145 (scorpion), 91 (`scarab`), 94 (mante), 38 (fourmi), 15 au plus (scolopendre, cloporte). La cible est au bas de la tête, pas au bout des pièces : les mandibules et le dessous du thorax de la fourmi, la tête de la scolopendre et l'avant du cloporte entrent un peu dans le sol.
@@ -175,6 +175,7 @@ rust.write(skeleton, position)
 | Méthode | Rend |
 |---|---|
 | `setup(body: CreatureBody, thick: PackedFloat32Array, taper: PackedFloat32Array) -> bool` | `false` si le corps est refusé. Capsules : une valeur par os, ou deux tableaux vides (rayons de la recette) |
+| `stand_tall(tall: bool) -> void` | marche redressée (décision 325), sur quatre pattes dressées seulement ; faux sans cet appel. Pour une bête, son bâti décide : clé `stands_tall` de sa fiche. Entre `setup` et `reset`, qui la garde |
 | `reset(space: PhysicsDirectSpaceState3D) -> void` | repose le corps là où `place_at` l'a mis |
 | `advance(delta: float, look: Vector3, space: PhysicsDirectSpaceState3D) -> Array[Transform3D]` | pose monde, un repère par os. `look` à `Vector3.INF` : pas de cible |
 | `frame(delta, look, space, rest, bone, target, weight, brace, step, led) -> PackedFloat32Array` | **l'appel de chaque image du jeu** : `lead` (si `led` n'est pas vide), `reach`, `stance` et `advance` d'un coup. Voir « Une image, un appel » |
@@ -337,7 +338,7 @@ Le pont pose le joueur (`open_world.gd`) et les bêtes (`open_herds.gd`). Avant,
 godot --headless --path godot --script res://world/pose_bridge_proof.gd     # tous ; -- --only=0,3 pour deux corps
 ```
 
-Sept corps d'essai portés comme le joueur, cinq comme une bête ; arrêt, pas, course en courbe, freinage, saut et vol, repos, menace, nage, flottaison. Aucune pose n'est enregistrée : les deux calculs se comparent dans le même état du code. Un numéro inconnu, un acte ou un essai qui ne va pas au bout (erreur de script comprise) refusent.
+Sept corps d'essai portés comme le joueur, cinq comme une bête ; arrêt, pas, course en courbe, freinage, saut et vol, repos, menace, nage, flottaison. Les cinq bêtes et trois corps du joueur sont comparés aussi en montée et en descente de 14 %, petit trot compris. Là, chaque corps dit quelle marche il a prise (décision 325) : redressée pour les bêtes 0 et 3, celle d'avant pour tous les autres, sinon l'essai refuse ; et le corps 0 porté comme le joueur doit trotter plus bas que le même porté comme une bête. Aucune pose n'est enregistrée : les deux calculs se comparent dans le même état du code. Un numéro inconnu, un acte ou un essai qui ne va pas au bout (erreur de script comprise) refusent.
 
 | Ce qui est comparé, à chaque image, au pire de chaque acte | Admis | Relevé du 27/12 |
 |---|---|---|

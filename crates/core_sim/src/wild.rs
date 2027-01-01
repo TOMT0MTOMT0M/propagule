@@ -28,7 +28,8 @@ use crate::herds::{self, apart};
 use crate::planet::{DEPTH_MM, WIDTH_MM};
 use crate::shore::{plenty, Pressure, Target, Temper, DEN_REACH, HUNTER_DEPTH};
 use crate::vitals::{
-    Around, Body, Cause, Event, Gait, Source, Vitals, FULL, RESPITE, REST_PACE, SECOND, WETTING,
+    Around, Body, Cause, Event, Gait, Source, Vitals, FLESH, FULL, RESPITE, REST_PACE, SECOND,
+    WETTING,
 };
 use crate::Vec2;
 use deeds::{Deeds, LEAP};
@@ -73,7 +74,8 @@ pub enum Water {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Meal {
     /// Sorte, comme sur la rive : 0 baies, 1 pousses (elles soignent), 2 champignons, 3 œufs,
-    /// 4 charogne ; au-delà, une plante sans autre effet.
+    /// 4 charogne ; [`FLESH`], une carcasse, qui ne nourrit que par [`Wild::feed_flesh`] ; au-delà, une
+    /// plante sans autre effet.
     pub kind: u8,
     /// Faim et soif rendues par tiers de repas, avant ce que le régime en tire.
     pub food: i32,
@@ -120,7 +122,8 @@ pub struct Senses {
     /// Porté par ses voiles.
     pub flying: bool,
     pub crouching: bool,
-    /// Eau sous le corps, en mm.
+    /// Eau entre le sol et la surface à cette place, en mm, que le corps y soit ou passe au-dessus : la vie
+    /// en tire l'eau où il est.
     pub depth: i32,
     pub swimming: bool,
     /// En plongée, la tête sous l'eau.
@@ -217,6 +220,8 @@ pub struct Wild {
     /// Aubes vues, mort compris. Une absence n'en compte aucune.
     dawns: u32,
     place: Option<Vec2>,
+    /// L'eau où était le corps au dernier pas, en mm : un bond garde celle d'où il part.
+    stood: i32,
     /// Le dernier gîte où l'on a dormi.
     den: Vec2,
     sheltered: bool,
@@ -242,6 +247,7 @@ impl Wild {
             vitals: Vitals::new(config.body.clone(), config.mercy),
             dawns: 0,
             place: None,
+            stood: 0,
             den: config.home,
             sheltered: false,
             resting: false,
@@ -443,7 +449,8 @@ impl Wild {
             wounded: self.vitals.wounded(),
             // Mort, plus rien à chasser jusqu'à la reprise.
             sheltered: self.dead() || self.respite > 0 || self.den_near(s).is_some(),
-            in_water: in_water(s),
+            in_water: self.in_water(s),
+            water_mm: self.water(s),
             night: country.clock().is_night(),
             young: false,
             struck: None,
@@ -461,10 +468,42 @@ impl Wild {
         self.blows.push(blow);
     }
 
+    /// Peut-il mordre d'ici (spec 026, règle 20) ? Ni au gîte, ni dans l'eau, ni porté par ses voiles, ni
+    /// endormi, ni mort. Le répit ne l'empêche pas, un simple bond non plus ; mais un bond au gîte y reste.
+    pub fn may_bite(&self, s: &Senses) -> bool {
+        let home = self.dens(s).any(|den| within(s.player, den, DEN_REACH));
+        let away = s.flying || s.under || self.in_water(s) || home;
+        !(self.dead() || self.resting || self.camping() || away)
+    }
+
+    /// Il va mordre : son répit finit là. À appeler avant la morsure, puis relire [`Wild::prey`] dans la même
+    /// image et le donner aux bêtes : elles le voient alors hors de l'abri. Faux s'il ne peut pas mordre, et
+    /// le répit reste.
+    #[must_use]
+    pub fn provoke(&mut self, s: &Senses) -> bool {
+        let may = self.may_bite(s);
+        if may {
+            self.respite = 0;
+        }
+        may
+    }
+
+    /// Sa prise sur une carcasse vient de céder (`hunt::Fate::Gave::meal_ppm`) : il est nourri aussitôt. Un
+    /// appel par prise. Faux s'il est mort ou si son régime ne prend pas la chair.
+    pub fn feed_flesh(&mut self, meal_ppm: u32) -> bool {
+        let eats = !self.dead() && self.vitals.body.digests(FLESH);
+        if eats {
+            self.vitals.savour(meal_ppm);
+            self.relay(None);
+        }
+        eats
+    }
+
     /// Un pas, après celui du pays ([`Country::step`]), qui a rendu `turn`. Rend la plante que cette vie
     /// vient de vider. Mort, on entend encore le pays, et rien d'autre ne bouge : voir [`Wild::retry`].
     fn step(&mut self, s: &Senses, country: &mut Country, turn: Option<Turn>) -> Option<u32> {
         let blows = std::mem::take(&mut self.blows);
+        self.stood = self.water(s);
         self.heed(s, turn);
         if self.dead() {
             return None;
@@ -577,10 +616,28 @@ impl Wild {
         den.filter(|_| !s.swimming && !s.airborne)
     }
 
+    /// L'eau où est le corps, en mm. En vol, celle qu'il survole ne mouille ni ne cache. Un bond garde celle
+    /// d'où il part : on ne quitte pas un refuge en sautant sur place, et sauter une mare depuis le sec ne
+    /// mouille pas.
+    fn water(&self, s: &Senses) -> i32 {
+        if s.flying {
+            0
+        } else if s.airborne {
+            self.stood
+        } else {
+            s.depth
+        }
+    }
+
+    /// Assez d'eau pour arrêter une bête qui n'y entre pas.
+    fn in_water(&self, s: &Senses) -> bool {
+        s.swimming || self.water(s) > HUNTER_DEPTH
+    }
+
     /// Rigueur du froid de la nuit pour ce corps, en pour cent.
     fn cold(&self, s: &Senses) -> i32 {
         let cold = s.cold.clamp(25, 300);
-        let dry = !self.vitals.soaked() && s.depth <= WETTING;
+        let dry = !self.vitals.soaked() && self.water(s) <= WETTING;
         let huddled = s.crouching && s.cover && dry;
         let standing = if huddled {
             cold.min(HUDDLED_COLD)
@@ -620,8 +677,16 @@ impl Wild {
                 self.events.push(WildEvent::Salted);
             }
         }
-        let bite = self.vitals.chew(s.acting && target == Target::Eat);
-        let meal = self.meal_near(s, country).filter(|_| bite);
+        let eats = s.acting && target == Target::Eat;
+        let meal = self.meal_near(s, country);
+        let bite = if eats && meal.is_some_and(|meal| meal.kind == FLESH) {
+            // La carcasse a son horloge : c'est la prise qui nourrit ([`Wild::feed_flesh`]).
+            self.vitals.gnaw();
+            false
+        } else {
+            self.vitals.chew(eats)
+        };
+        let meal = meal.filter(|_| bite);
         if let Some(meal) = meal {
             let value = (meal.food, meal.water);
             self.vitals.swallow(meal.kind, value, 100);
@@ -638,7 +703,7 @@ impl Wild {
             swimming: s.swimming,
             winded: s.winded,
             crouching: s.crouching,
-            depth: s.depth,
+            depth: self.water(s),
             raining: s.raining && !s.cover,
             cover: s.cover,
             sheltered: self.sheltered,
@@ -662,7 +727,7 @@ impl Wild {
     /// dans
     /// l'eau devant une bête qui n'y entre pas, ni juste après un premier coup.
     fn suffer(&mut self, s: &Senses, blow: Blow) {
-        let out_of_reach = s.airborne || in_water(s) && blow.gap <= SHY_OF_WATER;
+        let out_of_reach = s.airborne || self.in_water(s) && blow.gap <= SHY_OF_WATER;
         let spared = self.sheltered || self.respite > 0 || self.stagger > 0;
         if self.dead() || spared || out_of_reach {
             return;
@@ -782,8 +847,10 @@ impl Wild {
         }
     }
 
-    /// La poursuite, la nage, le sommeil de la nuit et la halte repartent de zéro, comme à une relecture.
+    /// La poursuite, la nage, l'eau d'un bond, le sommeil de la nuit et la halte repartent de zéro, comme à
+    /// une relecture.
     pub fn forget_unsaved(&mut self) {
+        self.stood = 0;
         self.deeds.clear();
         self.camp = Camp::default();
         self.resting &= self.sheltered;
@@ -819,11 +886,6 @@ pub fn leaps<'a>(lives: impl IntoIterator<Item = &'a Wild>) -> bool {
 /// On ne boit pas en courant.
 fn can_sip(s: &Senses) -> bool {
     s.speed < 1_500
-}
-
-/// Assez d'eau pour arrêter une bête qui n'y entre pas.
-fn in_water(s: &Senses) -> bool {
-    s.swimming || s.depth > HUNTER_DEPTH
 }
 
 /// À cette distance au plus, au plus court : l'est rejoint l'ouest.

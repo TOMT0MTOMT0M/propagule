@@ -93,25 +93,42 @@ pub fn settle(
 }
 
 /// L'arête la plus longue admise à chaque sommet, d'après la forme la plus proche.
-fn edge_limits(index: &FieldIndex, positions: &[Vec3], workers: usize) -> Vec<f32> {
+/// `fine` : un os, et l'arête qu'aucun de ses sommets ne dépasse.
+fn edge_limits(
+    index: &FieldIndex,
+    positions: &[Vec3],
+    fine: Option<(usize, f32)>,
+    workers: usize,
+) -> Vec<f32> {
     let mut limits = vec![0.0f32; positions.len()];
     by_slices(&mut limits, 1, workers, |first, slice| {
         for (limit, p) in slice.iter_mut().zip(&positions[first..]) {
             let mut best = (f32::MAX, f32::MAX);
-            index.for_each_shape(*p, |_, s| {
+            let mut bone = usize::MAX;
+            index.for_each_shape(*p, |shape, s| {
                 if s.distance < best.0 {
                     best = (s.distance, s.radius);
+                    bone = shape.bone;
                 }
             });
             *limit = best.1 * EDGE_PER_RADIUS;
+            if let Some((_, edge)) = fine.filter(|(fine, _)| *fine == bone) {
+                *limit = limit.min(edge);
+            }
         }
     });
     limits
 }
 
 /// Coupe en deux les arêtes trop longues pour le rayon local. Rend `false` si rien n'a changé.
-pub fn subdivide(index: &FieldIndex, positions: &mut Vec<Vec3>, indices: &mut Vec<u32>) -> bool {
-    let limits = edge_limits(index, positions, WORKERS);
+/// `fine` : un os à mailler plus fin que son rayon ne le demande, et sa plus longue arête.
+pub fn subdivide(
+    index: &FieldIndex,
+    positions: &mut Vec<Vec3>,
+    indices: &mut Vec<u32>,
+    fine: Option<(usize, f32)>,
+) -> bool {
+    let limits = edge_limits(index, positions, fine, WORKERS);
     // Les arêtes les plus fautives d'abord, dans la limite du budget. Une arête coupée ajoute
     // deux triangles.
     let mut long: Vec<(f32, u32, u32)> = Vec::new();
@@ -246,7 +263,7 @@ mod tests {
             let field = Field::new(&anatomy::pieces(&mesh.skeleton, 0.0), 0.0);
             let index = field.index(&mesh.grid);
             let bits = |workers| -> Vec<u32> {
-                let limits = edge_limits(&index, &mesh.positions, workers);
+                let limits = edge_limits(&index, &mesh.positions, Some((0, 0.004)), workers);
                 limits.iter().map(|l| l.to_bits()).collect()
             };
             let alone = bits(1);

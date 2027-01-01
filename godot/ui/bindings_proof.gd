@@ -24,6 +24,7 @@ const WANTED := [
 	["cyst", "creature_act", KEY_E],
 	["cyst", "creature_act", ["button", JOY_BUTTON_X]],
 	["divide", "creature_call", ["button", JOY_BUTTON_Y]],
+	["divide", "creature_bite", KEY_F],
 ]
 ## Le regard n'est pas réassignable, mais s'écoute à terre avec le reste.
 const LOOKS: Array[String] = ["look_left", "look_right", "look_up", "look_down"]
@@ -74,6 +75,7 @@ func _run() -> void:
 	_every_key()
 	_many_in_a_row()
 	Bindings.restore()
+	_late_gesture()
 	_guide()
 	_cyst()
 	Bindings.restore()
@@ -162,6 +164,24 @@ func _many_in_a_row() -> void:
 		var entry: Variant = entries[rng.randi() % entries.size()]
 		_press(group, action, entry)
 		_check("in a row", _clean(), "%d: %s" % [i, _mess()])
+
+
+## Des réglages d'avant « Mordre » : les touches du joueur restent, le geste neuf prend une touche
+## libre.
+func _late_gesture() -> void:
+	Bindings.Prefs.put(Bindings.PATH, "keys", "swim_up", KEY_F)
+	Bindings.Prefs.put(Bindings.PATH, "keys", "creature_run", KEY_G)
+	Bindings.Prefs.put(
+		Bindings.PATH, "pads", "creature_jump", ["button", JOY_BUTTON_RIGHT_SHOULDER]
+	)
+	Bindings.apply()
+	_check("an old key stays", _keys("swim_up") == [KEY_F] and _keys("creature_run") == [KEY_G])
+	_check("the new gesture yields", _keys("creature_bite") == [KEY_T], str(_keys("creature_bite")))
+	var pad := ["button", JOY_BUTTON_LEFT_SHOULDER]
+	_check("on the pad too", _pads("creature_bite") == [pad], str(_pads("creature_bite")))
+	_check("nothing twice on land", _doubles(_names("shore")).is_empty())
+	Bindings.restore()
+	_check("its own key comes back", _keys("creature_bite") == [KEY_F])
 
 
 ## Le guide nomme les touches du joueur, pas celles d'origine.

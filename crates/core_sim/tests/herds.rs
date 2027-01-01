@@ -655,6 +655,84 @@ fn a_stronger_one_warns_before_it_charges_and_only_two_press() {
     assert_eq!(s.count(Posture::Hunt) + s.count(Posture::Threaten), 0);
 }
 
+/// Règle 11 de la spec 026 : une chasseuse entre dans l'eau où le joueur a pied et le frappe, l'eau
+/// profonde juste derrière lui. Trop courte sur pattes pour l'y suivre, elle ne l'attaque pas.
+#[test]
+fn a_hunter_wades_to_who_stands_in_the_water() {
+    // Le bord est à 10 m ; quatre centimètres de fond de plus par mètre.
+    let shore = |x: f32, _: f32| (0.04 * (10.0 - x)).clamp(-3.0, 2.0);
+    for (leg, comes) in [(1.1, true), (0.6, false)] {
+        let mut s = scene(Temperament::Hunting, 1, 1, shore, [23.0, 0.0]);
+        s.build = Build { leg, ..BUILD };
+        s.herds.embody(0, s.build);
+        (s.player.radius_mm, s.player.water_mm) = (500, 520);
+        let (mut pressed, mut hits) = (0, 0);
+        for _ in 0..(12.0 / DT) as u32 {
+            s.tick();
+            pressed += s.count(Posture::Threaten) + s.count(Posture::Hunt);
+            hits += s.beasts.iter().filter(|b| b.strikes).count();
+        }
+        println!("patte {leg} m : {hits} coups, {:.2} m d'eau", s.deepest());
+        assert_eq!((pressed > 0, hits > 0), (comes, comes), "patte {leg}");
+        // Plus loin que 0,35 patte, sans perdre pied.
+        assert!(!comes || (0.39..0.55).contains(&s.deepest()), "{leg}");
+    }
+}
+
+/// La limite d'une courte sur pattes, au millimètre : la même pour elle et pour notre morsure
+/// (`Herds::can_reach`). Une plus forte ne s'arrête à aucune eau.
+#[test]
+fn a_short_legged_one_gives_up_where_she_would_lose_her_footing() {
+    for (gap, water_mm, comes) in [(1, 300, true), (1, 301, false), (2, 301, true)] {
+        let mut s = scene(Temperament::Hunting, gap, 1, meadow, [10.0, 0.0]);
+        s.player.water_mm = water_mm;
+        let mut pressed = 0;
+        for _ in 0..(4.0 / DT) as u32 {
+            s.tick();
+            pressed += s.count(Posture::Threaten) + s.count(Posture::Hunt);
+        }
+        assert_eq!(pressed > 0, comes, "{gap} {water_mm}");
+        assert_eq!(s.herds.can_reach(0, &s.player), comes, "{gap} {water_mm}");
+    }
+}
+
+/// Lancée, une chasseuse ne renonce qu'après une demi-seconde d'eau de suite : ni une image, ni dix vagues
+/// n'arrêtent sa chasse. Dans l'eau, son coup ne part pas.
+#[test]
+fn a_single_wave_stops_no_hunt() {
+    // Images dans l'eau, puis au sec ; combien de fois ; chasse-t-elle encore ?
+    for (wet, dry, times, goes_on) in [(1, 1, 1, true), (12, 1, 4, true), (18, 0, 1, false)] {
+        let mut s = scene(Temperament::Hunting, 1, 1, meadow, [30.0, 0.0]);
+        while s.count(Posture::Hunt) == 0 {
+            s.tick();
+            assert!(s.time < 4.0, "elle ne part pas");
+        }
+        for _ in 0..times {
+            for (frames, in_water) in [(wet, true), (dry, false)] {
+                s.player.in_water = in_water;
+                for _ in 0..frames {
+                    // Il reste hors de portée.
+                    let at = s.bodies.values().next().expect("elle vit").at;
+                    s.player.at.x = at.x + 15_000;
+                    s.tick();
+                }
+            }
+        }
+        assert_eq!(s.count(Posture::Hunt) > 0, goes_on, "{wet} {dry} {times}");
+    }
+    let mut s = scene(Temperament::Hunting, 1, 1, meadow, [12.0, 0.0]);
+    while s.nearest() > 2.5 {
+        s.tick();
+        assert!(s.time < 8.0, "elle ne vient pas");
+    }
+    s.player.in_water = true;
+    for _ in 0..30 {
+        s.tick();
+        assert!(!s.beasts[0].strikes, "un coup dans l'eau");
+    }
+    assert_eq!(s.count(Posture::Hunt), 0);
+}
+
 #[test]
 fn an_even_territorial_one_charges_once_and_a_sociable_one_comes_to_see() {
     let mut s = scene(Temperament::Territorial, 0, 1, meadow, [5.0, 0.0]);
@@ -806,6 +884,10 @@ fn a_siege_ends_and_never_pays_for_the_next_charge() {
         };
         hide(&mut s, true);
         assert!(s.nearest() < 15.0, "{what} : elle l'a suivi");
+        if water {
+            // Lancée, elle lui laisse une demi-seconde d'eau.
+            s.play(0.6, None, STILL);
+        }
         let (mut threat, mut longest) = (0.0_f32, 0.0_f32);
         for _ in 0..(if patient { 60.0 / DT } else { 6.0 / DT }) as u32 {
             s.play(DT * 1.5, None, STILL);
@@ -1007,6 +1089,59 @@ fn beasts_cut_off_by_a_bank_do_not_pace_up_and_down() {
             assert!(steps > 5 && looks > 5, "figée : {steps}, {looks}");
         }
     }
+}
+
+/// Une bête au large d'un lac, d'où aucune rive n'est à douze mètres, regagne la terre où est son
+/// groupe ; seule de son groupe aussi. Une paroi en travers, que le sol ne montre pas et d'où aucune rive
+/// n'est en vue, se longe : la plage est à trente mètres de côté.
+#[test]
+fn a_beast_far_from_any_shore_swims_home() {
+    // Le pré s'arrête à 20 m ; plus loin, trois mètres d'eau.
+    let lake = |x: f32, _: f32| (2.0 - 0.4 * (x - 20.0).max(0.0)).max(-3.0);
+    for (places, rank) in [(&FOUR[..], 3), (&FOUR[..1], 0)] {
+        for (out, wall, most) in [
+            (45.0, None, 120),
+            (80.0, None, 120),
+            // Mesuré : 142 s en groupe, 192 s seule, qui essaie les deux côtés.
+            (60.0, Some([45.0, 40.0]), 230),
+        ] {
+            let mut s = herd_at(places, BUILD, lake);
+            s.wall = wall;
+            // Assez près pour qu'une bête seule au large ne s'endorme pas.
+            s.player.at = place([-40.0, 0.0]);
+            s.play(1.0, None, STILL);
+            let body = s.bodies.values_mut().nth(rank).expect("elle vit");
+            (body.at, body.heading) = (place([out, 10.0]), PI / 2.0);
+            let mut took = None;
+            for second in 1..=240 {
+                s.play(1.0, None, STILL);
+                let at = s.bodies.values().nth(rank).expect("elle vit").at;
+                let (x, y) = (i64::from(at.x), i64::from(at.y));
+                if took.is_none() && s.land.depth_mm(x, y) < 0 {
+                    took = Some(second);
+                }
+            }
+            let many = places.len();
+            println!("{many} bêtes, {out} m, paroi {wall:?} : à terre en {took:?} s");
+            assert!(took.is_some_and(|s| s < most), "{out} {wall:?} {took:?}");
+        }
+    }
+}
+
+/// Un groupe dont la place même est sous l'eau, comme un creux au sec sous le niveau d'un lac voisin : nager
+/// vers elle n'en sortirait pas. Chacune garde son cap et gagne la rive.
+#[test]
+fn a_herd_laid_under_water_leaves_it() {
+    // Trois mètres d'eau sur douze mètres, puis une rive douce tout autour, au sec à vingt mètres.
+    let hollow = |x: f32, z: f32| (0.4 * (x.hypot(z) - 20.0)).clamp(-3.0, 2.0);
+    let mut s = herd_at(&[[0.0, 0.0], [4.0, 0.0], [0.0, 4.0]], BUILD, hollow);
+    let ashore = (1..=120).find(|_| {
+        s.play(1.0, None, STILL);
+        let mut all = s.bodies.values().map(|b| b.at);
+        all.all(|at| s.land.depth_mm(at.x.into(), at.y.into()) < 0)
+    });
+    println!("posées sous l'eau : toutes à terre en {ashore:?} s");
+    assert!(s.bodies.len() == 3 && ashore.is_some());
 }
 
 /// Une voisine qui ne bouge pas tient la place d'une autre : celle-ci s'arrête à côté.

@@ -1,5 +1,7 @@
 # Tableau de `dir-technique`
 
+> **Fermé le 1/01/2027 (décision 349).** Ce tableau garde l'état du 1er janvier et ne s'écrit plus : le chantier en cours est dans [chantier.md](chantier.md), les lots rangés dans [reste-a-faire.md](reste-a-faire.md).
+
 **Copie locale du dépôt** : `out/studio/depot/propagule.bundle` (autre disque, toutes les branches), refaite après chaque ronde réussie par `bash scripts/copie-depot.sh`. Dernière : 01/01 à 17 h 02, 87 têtes.
 
 **Version jouable de Tom** : `565132aa`, ronde du 01/01 à 16 h 54 (vérification et parcours réussis, 965 essais Rust, 21 images regardées, aucune erreur au journal, pont `07f2d76bb09d`). Elle ajoute la nuit loin du gîte (spec 050) et la première bête posée sans à-coup. Vu dans le parcours : le message de la nuit et l'invite « Te coucher ici ». **Pas joué** : se coucher, puis l'aube. Les sons de la carcasse y sont, mais rien ne les appelle encore. Avant elle : `fe82f8e2`, 11 h 55.
@@ -11,10 +13,10 @@
 | Lot ouvert ici | Ce qui manque |
 |---|---|
 | `perf/chauffe` | entrée le 01/01 à 15 h 08, derrière la nuit (`0bd60bae`) ; mesures dans [perf.md](perf.md) ; reste la ronde, « Continuer » et un cache de shaders vide, pas mesurés |
-| Coût de la 048 | fini : +0,99 ms au milieu pour 1 permise sur `c0d44881`, sans marge ([perf.md](perf.md)) |
+| Coût de la 048 | `c0d44881` : +0,99 ms au milieu pour 1 permise ([perf.md](perf.md)) ; version corrigée `7fdcb3dc` : à remesurer |
 | Coût de la marche et des ailes | à leur entrée |
 | Coût de la carcasse (spec 054, règles 23 et 24) | les bancs attendent le code de `dir-creatures` |
-| Veille de la mémoire | fin du relevé à 22 h, puis une conclusion |
+| Veille de la mémoire | relevé arrêté à la pause, 17 h 57 ; aucune seconde fuite vue pendant l'heure de veille |
 | Rondes | une par groupe d'entrées, puis la dernière, qui pose la version à essayer |
 | Copie `out/perf/tree` | à rendre après la dernière mesure |
 
@@ -28,12 +30,20 @@
 | Les bêtes contournent les troncs (spec 048) | `5256fadc`, `64cdb9ae` (tête `9a36527f`) | **à corriger avant toute ronde** (voir dessous) |
 | Lac, herbe, carcasse (D1, C, D2, F1), poitrail, tête de l'Éventail, oreilles, marche | pas entrés | |
 
+**PAUSE demandée par Tom le 01/01 à 17 h 57, jusqu'à son mot.** Aucune ronde, aucune entrée. À 17 h 59 : plus aucun Godot, `cargo` ni `rustc`, files vides. Le drapeau `TOM-JOUE` est retiré depuis pour la seule carte du producteur (exception de Tom) : **ce n'est pas la reprise**, elle viendra d'un message du producteur, en toutes lettres.
+
+- **Version jouable** : `565132aa`, inchangée. La DLL de l'arbre principal est la même (`07f2d76bb09d`), et aucun Rust n'a bougé depuis.
+- **Entré depuis, côté jeu** : la 048 seule (`5256fadc`, `64cdb9ae`), avec ses deux défauts connus. Le reste n'est que documents.
+- **Première chose à la reprise** : après ce message de reprise, le PC au calme, mesurer la 048 tour à tour : `bash out/essaim/dir-technique/bois-0101/paires.sh /t/propagule /t/propagule/out/essaim/dir-monde/troupeaux-bois/eau/tree` (six minutes). À 1 ms ou moins, `dir-monde` entre `7fdcb3dc` ; au-dessus, elle retire la 048 et la rallège (`048b/allege/1-longueur.patch`, écrit, pas posé).
+- **Ce qu'on sait déjà de ce coût, mesuré sur un PC occupé** : `7fdcb3dc` +1,17 ms au milieu de douze blocs, puis +1,03 sur quatre ; l'ancienne version, juste avant, +1,47 sur quatre. Rien ne montre que la correction coûte plus cher, rien ne prouve qu'elle tient la limite.
+- **Ordre ensuite** : 048 corrigée ou retirée ; puis, le premier prêt d'abord, plaies de la carcasse (verdict à prendre sur `f94af366`, dans une copie de `godot/` seul, accordée), tête de l'Éventail avec l'onglet de `dir-jeu`, lac, poitrail ; oreilles après la tête ; la marche en dernier. Une ronde dès que la 048 est réglée et qu'un autre lot est entré, puis la dernière, qui pose la version à essayer.
+
 **Avant de donner le mot pour entrer** (depuis le 01/01 à 17 h 30 : la 048 est entrée sans le OUI de `dir-son`, que je n'avais pas demandé) : ces cinq points écrits ici, sinon pas de mot.
 
 | Lot | Numéro définitif | OUI de `dir-son`, sur quel numéro | Preuves sur la base du moment | Coût | DLL |
 |---|---|---|---|---|---|
-| Correction de la 048 | attendu avant 18 h 30, sinon retrait | | | à remesurer, 1 ms au plus | sans objet |
-| Tête de l'Éventail, avec l'onglet de `dir-jeu` | attendu, sans doute après 18 h 30 | oui sous conditions ; il en faut un sur le numéro final | | sans objet | à poser |
+| Correction de la 048 | `7fdcb3dc`, sur `9a36527f` ; retrait prêt à côté | oui, sur `7fdcb3dc` | rouges puis vertes, selon `dir-monde` | **pas tranché**, 1 ms au plus (voir la pause) | sans objet |
+| Tête de l'Éventail, avec l'onglet de `dir-jeu` | attendu ; ne prend pas la première ronde de la reprise | oui sous conditions ; il en faut un sur le numéro final | | sans objet | à poser |
 | Lac | attendu, pas avant 18 h | | | dire s'il touche la règle des troncs | à poser |
 | Poitrail | en correction (chair sous le cou) | | | triangles des 52 bêtes | à poser |
 

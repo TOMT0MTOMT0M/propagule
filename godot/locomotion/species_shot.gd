@@ -95,7 +95,7 @@ func _grow_fauna(folder: String, data: Dictionary) -> Dictionary:
 		var body := Creature.new()
 		var look: Dictionary
 		if number == 0:
-			look = _look(3, Stage.HEIR_SIZES[0])
+			look = _look(3, CreatureBody.heir_size(0))
 			look["heritage"] = {"beater": 1.0, "retort": 1.0, "garner": 1.0, "ember": 1.0}
 			body.species_seed = 11
 		else:
@@ -104,6 +104,8 @@ func _grow_fauna(folder: String, data: Dictionary) -> Dictionary:
 			)
 			look = Looks.species(entry, size)
 			body.species_seed = int(entry["seed"])
+			body.stands_tall = entry.get("stands_tall", false)
+			body.links_hocks = true
 		var recipe := FileAccess.get_file_as_bytes("%s/%s" % [folder, entry["recipe"]])
 		if body.grow(recipe, look):
 			out["%02d" % number] = body

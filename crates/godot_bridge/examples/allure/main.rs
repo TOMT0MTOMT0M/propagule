@@ -7,7 +7,8 @@
 //! - `lieu` : un lieu de naissance ; sans lui, les dix passent à tour de rôle.
 //!
 //! Écrit `especes.csv` (une ligne par espèce) et `resume.md`, identiques à l'octet d'un passage à l'autre,
-//! puis `temps.csv`, qui ne l'est pas. Le corps vient du chemin du jeu ([`draw`]) ; le générateur ne sait
+//! `vitesses.csv` (patte, allures, pointe et saut des quatre corps de départ puis de chaque espèce), identique lui
+//! aussi, puis `temps.csv`, qui ne l'est pas. Le corps vient du chemin du jeu ([`draw`]) ; le générateur ne sait
 //! rien de ce relevé. Tout ce qu'il faut pour photographier une bête est sur sa ligne : monde, lieu,
 //! numéro, ou bien graine du corps, traits et climat à donner à `FaunaSim.species`.
 
@@ -18,7 +19,7 @@ mod summary;
 use core_sim::fauna::{births, Diet, Temperament};
 use core_sim::planet::WorldMap;
 use creature_core::cell::presets;
-use creature_core::Recipe;
+use creature_core::{Capabilities, Recipe};
 use creature_mesh::families;
 use creature_mesh::species::{Reference, Species, TRIES};
 use draw::Order;
@@ -105,6 +106,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     std::fs::write(folder.join("temps.csv"), times)?;
     std::fs::write(folder.join("especes.csv"), table(&rows)?)?;
+    std::fs::write(folder.join("vitesses.csv"), speeds(&rows)?)?;
     let told = summary::write(&rows, word(2, "heritier"), &own)?;
     std::fs::write(folder.join("resume.md"), told)?;
 
@@ -210,6 +212,41 @@ fn survey(
 
 fn ms(clock: Instant) -> f64 {
     clock.elapsed().as_secs_f64() * 1_000.0
+}
+
+/// Ce que le jeu lit d'un corps pour le faire courir et sauter, unités dans l'en-tête. `rang` vide : un corps du joueur ;
+/// `tenue_pointe_ms` vide : une pointe tenue sans limite.
+fn speeds(rows: &[Row]) -> Result<String, Box<dyn Error>> {
+    let mut out = String::from(
+        "monde,rang,corps,stature,masse_g,patte_mm,marche_mm_s,croisiere_mm_s,pointe_mm_s,\
+         tenue_pointe_ms,saut_mm,elan_mm\n",
+    );
+    let mut line = |who: &str, recipe: &Recipe| {
+        let c = Capabilities::of(recipe);
+        let g = &c.ground;
+        let lasts = g.sprint_ms.map_or(String::new(), |ms| ms.to_string());
+        writeln!(
+            out,
+            "{who},{},{},{},{},{},{lasts},{},{}",
+            c.mass_g,
+            g.leg_length_mm,
+            g.walk_mm_s,
+            g.cruise_mm_s,
+            g.sprint_mm_s,
+            c.jump.height_mm,
+            c.jump.running_length_mm,
+        )
+    };
+    for name in ["eventail", "dalle", "echasses", "chapelet"] {
+        line(&format!(",,{name},joueur"), &player(name)?)?;
+    }
+    for row in rows {
+        let Some(f) = &row.found else { continue };
+        let (s, name) = (&f.made, f.made.stature.name());
+        let who = format!("{},{},{},{name}", row.world, row.number, s.breed);
+        line(&who, &s.recipe)?;
+    }
+    Ok(out)
 }
 
 /// Une ligne par espèce. Les cases vides : sans objet, ou aucun corps.
