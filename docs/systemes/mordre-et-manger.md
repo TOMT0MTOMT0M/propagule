@@ -114,8 +114,8 @@ Essayés dans le vrai monde, avec un corps à tête de varan de 14,5 kg sur une 
 
 Défauts vus, à reprendre :
 
-- **un repas peut ne jamais commencer** (session d'essai, 1/01/2027 : un passage sur deux, Éventail à tête de varan) : « Manger » est affiché, la touche est tenue, aucune bouchée. Cause cherchée ;
-- **la nuit, « Te coucher ici » prend la touche** devant une morte : la tenir endort au lieu de faire manger ;
+- **la nuit, le ventre à plus de 50 %, « Te coucher ici » prend la touche** devant une morte. C'est la règle 1 de la [spec 050](../specs/050-la-nuit-loin-du-gite.md), pas une panne ; devant une bête qu'on vient de tuer elle surprend : à reprendre ;
+- un repas resté bloqué une fois pendant un essai (1/01/2027) : la fenêtre d'un autre essai s'est ouverte deux secondes avant, et Godot relâche les touches d'une fenêtre qui perd le focus. En jeu, perdre le focus met en pause. L'essai retient désormais la touche ;
 - « Manger » qui ne venait qu'après quelques pas : lu dans le code, c'était l'essai. Il regardait avant que le jeu ait fait une seule image depuis que la bête gisait, puis tournait la caméra par `face`, qui remet la vue derrière. La portée pour manger dépasse celle pour mordre de 0,6 hanche. L'essai attend maintenant une demi-seconde, et dit si « Manger » est offert sur place ;
 - `JAWS` reste rouge d'un cheveu : tout contre une bête basse, la gueule de l'Éventail la dépasse de 0,110 à 0,114 hanche, pour 0,100 admis (un demi-centimètre).
 
