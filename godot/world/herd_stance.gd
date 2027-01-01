@@ -10,6 +10,10 @@ const Creature := preload("res://locomotion/creature.gd")
 const THREATEN := 4
 const CHARGE := 5
 const HUNT := 6
+## Morte : `open_herds.gd` la couche, rien ici ne la mène.
+const DOWN := 7
+## Celles qui nous menacent. Leur numéro ne suffit pas : la morte et la mangeuse viennent après.
+const DANGERS: Array[int] = [THREATEN, CHARGE, HUNT]
 ## `temperament` de `HerdSim.body`.
 const HUNTING := 2
 
@@ -98,14 +102,15 @@ func strike() -> void:
 
 ## Avant `Creature.advance`.
 func take(body: Creature, posture: int, hero: Creature, delta: float) -> void:
-	if posture >= THREATEN and _was < THREATEN:
+	var danger := posture in DANGERS
+	if danger and not _was in DANGERS:
 		# La peau et les organes s'alarment ; ce qu'elle mâchait attendra.
 		body._skin.call_out()
 		body._feeding = null
 		_clock = 0.0
 	_was = posture
 	_blow += delta
-	_since = 0.0 if posture >= THREATEN else _since + delta
+	_since = 0.0 if danger else _since + delta
 	_clock += delta
 	body.brake = body.wish_speed == 0.0 and _since < SKID
 	var hip: float = body.plan.hip_height
