@@ -96,6 +96,8 @@ const RAIN_LEAD := 20
 ## Temps le plus long passé fermé, à l'ouverture comme en voyage (s) ; au-delà, `_give_up`. C'est la
 ## seule limite de toutes ces attentes. L'ouverture prend 40 à 55 s sur la machine de Tom.
 const PATIENCE := 300.0
+## Une étape du chargement qui dure plus (ms) se dit au journal (`_tell_slow_stage`).
+const SLOW_STAGE := 30000
 
 ## Posé par le menu (`game/open_door.gd`) : `seed`, `site`, `fresh` (une vie neuve), `menu` (on y
 ## retourne par la pause), `record` (le fichier d'une lignée). Les arguments de la ligne de commande
@@ -191,6 +193,9 @@ var _warned := false
 var _unkept := false
 ## Temps passé fermé depuis le début de l'ouverture ou du voyage (s).
 var _shut_for := 0.0
+## Étape du chargement en cours, et quand elle a commencé (ms) ; vide : déjà dite, ou aucune.
+var _stage := ""
+var _stage_from := 0
 
 
 func _ready() -> void:
@@ -248,6 +253,7 @@ func _ready() -> void:
 	loader.timings_path = "user://cache/timings_open.json"
 	add_child(loader)
 	land.build_steps(loader)
+	_enter("the land")
 	await loader.run()
 	loader.queue_free()
 	if land.is_blind():
@@ -290,6 +296,7 @@ func _leave_blind() -> void:
 
 ## Le corps naît sur un sol déjà là.
 func _wake(saved: Dictionary) -> void:
+	_enter("the relief")
 	var ground := land.ground
 	while not ground.source.call("is_ready"):
 		await get_tree().process_frame
@@ -329,8 +336,10 @@ func _wake(saved: Dictionary) -> void:
 	await _lay_around(local, heading)
 	var leg: float = player.body.capabilities()["leg_length"]
 	land.settle(leg, leg * 2.1)
+	_enter("the skin of the player")
 	while not player.is_grown():
 		await get_tree().process_frame
+	_enter("two physics frames")
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	_den.place = NOWHERE
@@ -350,12 +359,15 @@ func _wake(saved: Dictionary) -> void:
 		_sea.wear_stir(_stir)
 	_under.setup(land, [land._water, _lakes._matter], _water_over, _water_kind)
 	add_child(_under)
+	_enter("the shaders under water")
 	await _under.warm()
+	_enter("the shaders of the water")
 	await _warm_waters()
 	if options.get("rain", "") != "off":
 		_rain = OpenRain.new()
 		_rain.setup(land, _water_over)
 		add_child(_rain)
+		_enter("the shaders of the rain")
 		await _rain.warm()
 	add_child(player)
 	_camera.fit(player)
@@ -409,14 +421,18 @@ func _wake(saved: Dictionary) -> void:
 	if _pilot == null:
 		var same := int(saved.get("seed", _seed)) == _seed
 		_old_life = str(saved.get("life", "")) if same else ""
+		_enter("the plants around")
 		await _life.open(self, home, _old_life)
 		if not options.has("no-music"):
 			add_child(Conductor.new(self, true))
 	_rain_now = options.has("rain-now")
+	_enter("the weather")
 	await _meet_weather()
 	if _clouds != null:
+		_enter("the clouds")
 		# L'heure et la course du soleil sont connues : la vie est ouverte.
 		await _clouds.warm(_cloud_clock(), _cloud_eye())
+	_enter("the first creature")
 	await warmth.warm()
 	warmth.queue_free()
 	is_open = true
@@ -450,6 +466,7 @@ func _check_place(saved: Dictionary) -> void:
 
 ## Pose tout le sol autour d'une place du repère de Godot, sans compter le temps.
 func _lay_around(local: Vector2, heading: float) -> void:
+	_enter("the ground around")
 	var ground := land.ground
 	land.walker.camera.position = Vector3(local.x, 0.0, local.y)
 	var from := Time.get_ticks_msec()
@@ -649,6 +666,7 @@ func _exit_tree() -> void:
 
 func _process(delta: float) -> void:
 	if not is_open:
+		_tell_slow_stage()
 		_lose_patience(delta)
 		return
 	var step := minf(delta, 1.0 / 25.0)
@@ -703,6 +721,23 @@ func _process(delta: float) -> void:
 	if _since_save > SAVE_EVERY:
 		_since_save = 0.0
 		_write()
+
+
+## Une étape du chargement commence.
+func _enter(stage: String) -> void:
+	_stage = stage
+	_stage_from = Time.get_ticks_msec()
+
+
+## Au journal, une fois par étape : laquelle traîne. Une fenêtre réduite ne dessine plus, et la
+## chauffe des shaders l'attend. Aucune ligne dans un monde resté fermé : c'est le fil
+## principal qui est arrêté.
+func _tell_slow_stage() -> void:
+	if _stage.is_empty() or Time.get_ticks_msec() - _stage_from < SLOW_STAGE:
+		return
+	var drawn := DisplayServer.get_name() != "headless" and DisplayServer.window_can_draw()
+	print("OPEN WORLD: still waiting for %s, the window can draw: %s" % [_stage, drawn])
+	_stage = ""
 
 
 ## Un monde fermé compte son temps ici, et non dans chaque attente : aucune n'échappe à la limite,
