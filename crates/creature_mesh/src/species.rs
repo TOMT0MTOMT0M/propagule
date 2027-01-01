@@ -33,7 +33,8 @@ use creature_core::{Body, Capabilities, PartKind, Recipe, Segment, SegmentKind, 
 /// 2 : arthropodes, salamandre et tortue basse. 3 : arthropodes à leur vraie masse, et hors du
 /// tirage. 4 : la matière de la peau vient du bâti. 5 : bâti choisi par la niche, hauteur libre, corps
 /// refusés loin de leur animal, robes tirées de la niche et de tous les milieux de l'espèce (spec 045).
-pub const SPECIES_VERSION: u32 = 5;
+/// 6 : genou des sabots légers ouvert à 115° (décision 326).
+pub const SPECIES_VERSION: u32 = 6;
 /// Corps trop proches d'un autre avant de changer de lignée de graines.
 pub const TRIES: u32 = 32;
 /// Graines d'une recherche. Avec les échanges de cartes ([`SWAPS`]), une espèce en essaie quatre fois

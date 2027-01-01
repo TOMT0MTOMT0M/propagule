@@ -141,7 +141,7 @@ Limites connues :
 
 - **Cadence en fuite au-dessus de la loi de plus de 15 %** : 30 espèces sur 104 (102 avant). Leurs pattes sont trop courtes pour leur vitesse de pointe : corps 45 (+27 %, accepté), tatous, tortues (+74 %), belettes, blaireau, loutres. Monitors et tritons ont les pattes étalées et gardent leur loi (plus de deux fois la cadence).
 - Au poser, patte presque tendue, la cuisse dépasse encore sa borne : l'abaisser plus ferait manquer l'appui (au pire 12° au pas, 17° au trot, 29° en fuite sur les corps du test, genou sous la hanche).
-- **Genou à l'appui trop fermé** chez les pattes à sabot : il part de 101° debout (`HOOF_HIND`), et la pose ne change pas les os. Relever la hanche ne l'ouvre que de quelques degrés.
+- **Genou à l'appui** chez les pattes à sabot : la pose ne change pas les os, il ne s'ouvre donc guère plus que debout. Le gabarit `HOOF_HIND` est passé de 101 à 115° (décision 326). Calculé à mi-appui, à plat : 92 → 104° en broutant, 87 → 97,5° au pas, 84 → 93,5° au petit trot ; l'essai demande au moins 98, 92 et 88° (provisoire, à régler sur la mesure). Le bison (`HEAVY_HOOF_HIND`) n'a pas été revu.
 - **Trois paires de pattes et plus : inchangées**, donc non corrigées. Un petit corps tiré à six pattes (3 kg) marche hanche à 60 % de sa hauteur, genou au-dessus de la hanche.
 - Un renflement reste au genou du corps 45, au pas.
 - Dalle et chapelet : mêmes mesures qu'avant, à plat et en pente. Leurs poses avaient été comparées au bit près sur la première version, pas sur celle-ci.

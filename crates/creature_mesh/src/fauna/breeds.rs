@@ -156,12 +156,16 @@ const MUCUS: &[Cover] = &[Cover::Slick];
 /// Triton, crapaud : la même, lisse ou à verrues.
 const MUCUS_OR_WARTS: &[Cover] = &[Cover::Slick, Cover::Warts];
 
-/// Antilope, cerf : un pied (tarse et métatarse) de 1,2 fémur, le jarret aux deux cinquièmes de la hanche.
+/// Gazelle : un pied (tarse et métatarse) de 1,3 fémur, le jarret aux deux cinquièmes de la hanche. Un cerf a le pied
+/// plus court, 1,13 à 1,20 fémur : tous nos sabots légers prennent celui de la gazelle, par choix.
 /// Mesuré : métatarse seul de 0,78 à 1,14 fémur chez les cerfs et les antilopes, plus 0,2 pour le tarse
-/// (spec 045, règle 1).
+/// (spec 045, règle 1). Genou ouvert à 115° debout (décision 326), pour toutes les masses, par choix :
+/// les fiches estiment 110° vers 1 kg, puis 125° (`anatomie-mammiferes` § 2) ou 135° (`plans-de-corps`) vers 50 kg. Le
+/// jarret s'ouvre de 127 à 133°. La patte arrière y perd 5 % de longueur ;
+/// la moyenne des quatre, celle que lit le jeu, moins de 3 %, et la bête un peu de vitesse.
 const HOOF_HIND: &Limb = &[
     ([0, 1_000, 19], (125, 125)),
-    ([8, 705, 199], (120, 74)),
+    ([8, 711, 146], (120, 74)),
     ([-18, 440, -91], (72, 31)),
     ([-22, 32, -50], (31, 29)),
     ([-20, 25, 37], (31, 22)),
@@ -2535,6 +2539,18 @@ mod tests {
             ["courser", "hound", "stalker", "prowler"]
         );
         assert_eq!(names(HunterKind::Sky), ["glider", "soarer", "pelican"]);
+    }
+
+    /// Décision 326 : debout, le genou d'un sabot léger est ouvert comme celui d'une antilope, ni plié ni raide.
+    #[test]
+    fn a_light_hoofed_beast_stands_on_an_open_knee() {
+        let at = |k: usize| HOOF_HIND[k].0.map(f64::from);
+        let way = |from: usize, to: usize| [0, 1, 2].map(|axis| at(to)[axis] - at(from)[axis]);
+        let dot = |a: [f64; 3], b: [f64; 3]| a.iter().zip(b).map(|(x, y)| x * y).sum::<f64>();
+        let (thigh, shank) = (way(1, 0), way(1, 2));
+        let cosine = dot(thigh, shank) / (dot(thigh, thigh) * dot(shank, shank)).sqrt();
+        let knee = cosine.acos().to_degrees();
+        assert!((113.0..=117.0).contains(&knee), "{knee:.1}");
     }
 
     /// Spec 045, règle 1 : le pied sur le fémur, tarse compris, d'un sabot léger, puis lourd, puis d'un tapir.

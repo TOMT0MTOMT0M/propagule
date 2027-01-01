@@ -631,7 +631,7 @@ fn species_are_frozen() {
     }
     assert_eq!(
         (SPECIES_VERSION, print),
-        (5, 0x8d72_da63_80c0_371d),
+        (6, 0x8d72_da63_80c0_371d),
         "{print:#018x}"
     );
 }

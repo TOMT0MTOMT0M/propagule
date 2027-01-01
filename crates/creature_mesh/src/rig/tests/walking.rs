@@ -15,6 +15,12 @@ const LEAST_HIP: f64 = 0.885;
 /// Un pied avant, au plus haut, au petit trot à plat, en hauteurs de hanche : 0,15 avant la décision.
 const MOST_LIFT: f64 = 0.135;
 
+/// Genou arrière le plus fermé, pied posé, à plat, à chacune de ces allures, en degrés (décision 326). Provisoire :
+/// calculé à mi-appui, à 5° près, 104, 97,5 et 93,5, contre 92, 87 et 84 avec le genou d'avant, qui doit tomber ici.
+const LEAST_KNEE: [f64; 3] = [98.0, 92.0, 88.0];
+/// Au-delà, la patte marcherait raide : debout, le genou est à 115°.
+const MOST_KNEE: [f64; 3] = [114.0, 109.0, 106.0];
+
 /// Ce qu'on lit d'une allure établie, en moyennes sur cinq secondes.
 #[derive(Debug, Default)]
 struct Walk {
@@ -80,7 +86,7 @@ fn walk(recipe: &Recipe, froude: f64, slope: f32, tall: bool) -> (Walk, f64) {
 /// trottine pas. À l'allure où elle broute, à plat, la loi d'avant est gardée.
 #[test]
 fn a_walking_beast_does_not_crouch() {
-    for (name, recipe) in beasts(&["camelid", "courser"]) {
+    for (name, recipe) in beasts(&["camelid", "courser", "sloper"]) {
         let natural = Gait::passage(Ability::of(&Capabilities::of(&recipe)).mass);
         for (k, froude) in PACES.into_iter().enumerate() {
             for slope in SLOPES {
@@ -94,6 +100,11 @@ fn a_walking_beast_does_not_crouch() {
                 assert!(seen.slip < 0.004, "{case}");
                 if (k, slope) == (0, 0.0) {
                     assert!(low > 0.955, "{case}");
+                }
+                if slope == 0.0 {
+                    // Aucun pied lu laisserait le genou à 180 : le plafond le voit.
+                    let open = LEAST_KNEE[k]..MOST_KNEE[k];
+                    assert!(open.contains(&seen.knee), "{case}: knee not in {open:?}");
                 }
                 if (k, slope) == (2, 0.0) {
                     assert!(seen.lift < MOST_LIFT, "{case}");
