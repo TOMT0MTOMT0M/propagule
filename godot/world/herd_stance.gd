@@ -180,8 +180,9 @@ func _air_of(posture: int, away: float) -> Air:
 	return Air.new()
 
 
-## Le corps du joueur encaisse un coup venu de `from` : il plie, bascule du côté opposé, et ses
-## chairs tremblent. Il ne change pas de place : le recul et la blessure sont à la règle (spec 026).
+## Un corps, le joueur ou une bête mordue, encaisse un coup venu de `from` : il plie, bascule du côté
+## opposé, et ses chairs tremblent. Il ne change pas de place : le recul et la blessure sont à la
+## règle (spec 026).
 static func flinch(hero: Creature, from: Vector2) -> void:
 	var hip: float = hero.plan.hip_height
 	var push := (hero.motor.position - from).normalized().rotated(hero.motor.heading)

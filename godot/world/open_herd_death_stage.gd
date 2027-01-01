@@ -288,6 +288,22 @@ func _tell_dead(id: int, at: Vector2) -> Vector2:
 	return _herds._to_local(order["at"])
 
 
+## Une morsure du joueur, de cette issue : vrai si le corps mordu tressaille.
+func _winces(beast: OpenHerds.Beast, outcome: int) -> bool:
+	var body := beast.body
+	var real := _herds._sim
+	var mouth := Mouth.new()
+	mouth.told.append({"by": 0xFFFFFFFF, "on": beast.told["id"], "outcome": outcome, "species": 5})
+	_herds._sim = mouth
+	body._jolt_force = 0.0
+	_herds.call("_tell_bites")
+	_herds._sim = real
+	var winced := body._jolt_force > 0.0
+	body._jolt_force = 0.0
+	body._jolt_pace = 0.0
+	return winced
+
+
 func _lying(id: int) -> Creature:
 	return _herds.call("lying_body", id) if _herds.has_method("lying_body") else null
 

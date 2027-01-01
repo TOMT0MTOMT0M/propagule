@@ -11,7 +11,8 @@ extends "res://world/open_herd_death_stage.gd"
 ## Rend `HERD DEATH: PASS` ou `HERD DEATH: FAIL …`. `--part=` : `fall` (une légère, une moyenne, une
 ## de plus d'une tonne, à plat et sur 15 à 25° : chute, repos, éloignement, retour ; `--only=0,2` :
 ## celles-là), `origin` (l'origine bouge pendant la chute, puis après), `again` (tuée un autre jour,
-## puis revenue vivante), `asked` (mordre, qui est devant, quelle carcasse ; sur un faux pont),
+## puis revenue vivante), `asked` (mordre, qui tressaille, qui est devant, quelle carcasse ; sur un
+## faux pont),
 ## `solid` (le joueur au sprint, puis une bête vivante, lancés droit sur une morte de chaque taille,
 ## de flanc et de bout, puis menés autour ; `--only=` comme `fall`), `seam` (sa carcasse est donnée
 ## dans l'autre tour du monde ; la liste n'est relue que si le compteur a bougé, ou si le pont est
@@ -494,8 +495,17 @@ func _asked_for() -> void:
 	_herds.call("_tell_bites")
 	_herds._sim = real
 	_check("asked: the player's two bites, once: %s" % [heard], heard == [[2, 5, id], [0, -1, -1]])
+	for outcome in 5:
+		var winced := _winces(beast, outcome)
+		_check("asked: outcome %d, winces: %s" % [outcome, winced], winced == (outcome in [2, 4]))
+	beast.unseen = true
+	_check("asked: a hidden one does not wince", not _winces(beast, 2))
+	beast.unseen = false
+	# Blessée, puis tuée au même pas : la chute l'emporte.
+	_winces(beast, 2)
 	_kill(beast, 1, 3)
 	_turn()
+	_check("asked: a dead one does not wince", not _winces(beast, 2))
 	_check("asked: a dead one is not to bite", _herds.call("nearest_ahead", 3.0) == -1)
 	_check("asked: its carcass, as the rule tells it", _herds.call("carcass", id) == _carcasses[id])
 	_check("asked: no carcass for another", _herds.call("carcass", id + 1).is_empty())

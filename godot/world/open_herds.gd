@@ -45,6 +45,8 @@ const LEAP := 30.0
 const ASK_EVERY := 1.0
 ## Numéro du joueur pour la règle (`core_sim::herds::PLAYER`).
 const PLAYER := 0xFFFFFFFF
+## Issues d'une morsure que le corps mordu montre : blessée, et elle se débat (`bitten`).
+const WINCES: Array[int] = [2, 4]
 ## Ce que l'image lit d'une carcasse ; le reste va tel quel à qui le demande (`carcass`). Ni place
 ## ni cap : la fiche les a.
 const LAID: Array[String] = ["day", "side", "seed"]
@@ -384,6 +386,10 @@ func _tell_bites() -> void:
 		var by: int = one.get("by", -1)
 		_voices.bitten(by, one["on"], one["outcome"])
 		if by == PLAYER:
+			var hurt: Beast = _beasts.get(one["on"])
+			var shown := hurt != null and hurt.placed and not hurt.unseen
+			if shown and not _is_down(hurt.told) and one["outcome"] in WINCES:
+				HerdStance.flinch(hurt.body, _hero.motor.position)
 			bitten.emit(one["outcome"], one["species"], one["on"])
 
 
