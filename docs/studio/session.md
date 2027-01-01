@@ -497,3 +497,25 @@ Mots de Tom : « Seulement de l'optimisation de performances sur ce qui existe d
 **31/12, 18 h 10 : reprise.** Les ouvriers du 28/12 ont été coupés par la limite du compte : la clé de la machine est un jeton du forfait, pas une clé de la console (les 20 € d'usage supplémentaire y sont passés). Un lot fini (`perf/de-tampons`), six à reprendre dans leur copie ; relancés sur le forfait remis à zéro. Demande de Tom sur le « Frame Warp » de NVIDIA : décision 288 (pas activable tant que le kit n'est pas public). État : `out/essaim/producteur/perf-2812/REPRISE.md`.
 
 **31/12, 18 h 35 : directions relancées pour l'optimisation seulement.** Ordre de Tom : « Tu peux relancer les directions pour accélérer ce qu'on fait sur l'optimisation mais ne relance rien ensuite. » Consigne commune et part de chacune : `out/essaim/producteur/perf-2812/DIRECTIONS.md` (fichiers réservés aux six ouvriers jusqu'au message « paquet 1 réuni » ; deux agents par direction ; mesures par `dir-technique` seule). Quand leurs lots d'optimisation sont finis, les directions s'arrêtent : rien d'autre ne repart (ni solo, ni multijoueur) sans un nouveau mot de Tom.
+
+## 1/01/2027, 2 h : un seul lot à la fois (décision 314 de Tom)
+
+Ordre de Tom, dans la nuit : chaque direction finit ses lots ouverts, puis tout le studio travaille sur un seul lot à la fois. Une direction mène et écrit, les autres aident (relecture, preuve, mesure, image, jugement). Qui n'a rien d'utile à y faire attend.
+
+**Ordre des lots communs**
+
+1. Fin des arrêts nets du jeu (`scripts/verif-fils.sh` à zéro, en strict, dans la version jouable). Mené par `dir-technique`. Relevé de départ : 415 calculs sans type (son 240, monde 175). Ronde à 3 h au plus tard, sur les arbres et le sous-bois.
+2. Herbe : le tri (spec 029), puis l'herbe calculée une fois sur la carte (décision 303). Mené par `dir-monde`, mesuré par `dir-technique`.
+3. À nommer par le producteur quand le lot 2 est entré.
+
+**Ce que chaque direction finit avant**
+
+| Direction | Finit | Range avec une note |
+|---|---|---|
+| `dir-technique` | le lot n° 1, la ronde de la nuit | `1-profils`, temps de processeur sans voisin |
+| `dir-monde` | arbres, sous-bois et décor typés ; preuve du tri de l'herbe | étape 3 de l'herbe (au lot n° 2), `7c-relief` |
+| `dir-creatures` | corps (L1), robes (L6), têtes (L4a), planche réunie de huit espèces en jeu ; à-coup de la première bête si le gain est net | silhouettes faibles (L1b) ; pas ouverts : oreilles, voisines, corps du joueur, bête du film, ailes |
+| `dir-son` | sons typés, sauvegardes (spec 046) ; bois couchés si deux essais suffisent | bois couchés sinon |
+| `dir-jeu` | trois textes de cartes, gîte absurde (B2), lignes de `game.gd`, G1 après `dir-son` | 9, 17, G5, moitié de G2, zoom à la manette |
+
+Mesures de la campagne à cette heure, « ultra », 1080p : ombre du feuillage entrée (`ccbae507`), forêt 80,1 → 69,5 ms au soleil bas, 68,1 → 63,8 à midi. Tri de l'herbe, pas entré : forêt 81,9 → 57,9, toundra 58,3 → 46,4, plaine 63,0 → 57,3 à l'arrêt. Deux fenêtres de jeu à la fois (308), trois contrôles sans fenêtre et quatre passages Rust hors mesure (307).
