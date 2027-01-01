@@ -16,8 +16,8 @@ pub const MOST_MOUTHFULS: usize = 24;
 /// En travers d'un os, l'empreinte fait au plus cette part de l'épaisseur du corps, en millièmes.
 const ACROSS_PM: i64 = 800;
 /// Un point est sur la peau à tant de mm près, ou à cette part de l'épaisseur du corps, le plus grand.
-const OFF_SKIN_MM: i64 = 60;
-const OFF_SKIN_PART: i64 = 5;
+const OFF_SKIN_MM: i64 = 100;
+const OFF_SKIN_PART: i64 = 3;
 /// Empreinte et lanière ensemble, en millièmes de la longueur de la bouche. Mille : pas de lanière.
 const STRIP_PM: [i64; 5] = [2_000, 2_000, 2_000, 1_500, 1_000];
 /// Et jamais plus de tant de largeurs du creux, déjà bornées par l'os.
@@ -327,9 +327,14 @@ fn outward(bone: &BoneFlesh, along_pm: i16, turn_pm: u16) -> [i64; 3] {
     })
 }
 
-/// `dir` à plat sur la peau, longueur 127. Droit dans la peau ou nul : le sens de l'os.
+/// `dir` à plat sur la peau, longueur 127. Droit dans la peau ou nul : le sens de l'os. Ce qui est déjà à
+/// plat, à l'arrondi près, ne bouge plus.
 fn flat(bone: &BoneFlesh, along_pm: i16, turn_pm: u16, dir: [i64; 3]) -> [i8; 3] {
     let out = outward(bone, along_pm, turn_pm);
+    let long = (126 * 126..=128 * 128).contains(&square(dir));
+    if long && dot(dir, out).pow(2) <= square(out) {
+        return dir.map(|v| v.clamp(-127, 127) as i8);
+    }
     let (deep, whole) = (i128::from(dot(dir, out)), i128::from(square(out)));
     let on_skin: [i128; 3] = std::array::from_fn(|i| {
         let along = i128::from(dir[i]) * whole.max(1);
@@ -654,7 +659,7 @@ impl Flesh {
         self.table()?.bones.get(usize::from(rank))
     }
 
-    /// Cette place tient-elle, sur la peau que donne la table ? La rend avec un sens à la bonne longueur.
+    /// Cette place tient-elle, sur la peau que donne la table ? La rend avec un sens à plat sur cette peau.
     pub(super) fn checked(&self, place: Place) -> Option<Place> {
         let bone = self.bone(place.bone)?;
         let [low, high] = bone.along_pm;
@@ -666,10 +671,8 @@ impl Flesh {
         if far > slack(bone, place.along_pm, place.turn_pm) {
             return None;
         }
-        let way = match place.way {
-            [0, 0, 0] => flat(bone, place.along_pm, place.turn_pm, [0; 3]),
-            way => unit(way.map(i128::from)),
-        };
+        let way = place.way.map(i64::from);
+        let way = flat(bone, place.along_pm, place.turn_pm, way);
         Some(Place { way, ..place })
     }
 
@@ -708,19 +711,31 @@ impl Flesh {
             .is_none_or(|to| to.are_met(bite))
     }
 
-    /// Le creux où tombe ce point : d'abord un qui peut encore grandir, puis le plus proche.
-    fn under(&self, at: [i16; 3], full: impl Fn(usize) -> bool) -> Option<usize> {
+    /// Les creux où tombe ce point.
+    fn open_at(&self, at: [i16; 3]) -> impl Iterator<Item = (usize, &Mouthful)> {
         let all = self.mouthfuls.iter().enumerate();
-        let here = all.filter(|(_, bite)| !bite.is_mark() && bite.holds(at));
+        all.filter(move |(_, bite)| !bite.is_mark() && bite.holds(at))
+    }
+
+    /// Celui où l'on mordrait : d'abord un qui peut encore grandir, puis le plus proche. Jamais celui d'un os
+    /// vidé, que plus aucun gramme ne peut creuser.
+    fn under(&self, at: [i16; 3], full: impl Fn(usize) -> bool) -> Option<usize> {
+        let fed = |bite: &Mouthful| {
+            let meat = self.meat.as_ref();
+            meat.is_some_and(|meat| meat.left_g[usize::from(bite.place.bone)] > 0)
+        };
+        let here = self.open_at(at).filter(|(_, bite)| fed(bite));
         here.map(|(rank, bite)| (full(rank), square(between(bite.place.at_mm, at)), rank))
             .min()
             .map(|(.., rank)| rank)
     }
 
-    /// Ce qu'il y a sous les dents ici, et si c'est de la peau épaisse.
+    /// Ce qu'il y a sous les dents ici, même au fond du creux d'un os vidé, et si c'est de la peau épaisse.
     pub(super) fn cover(&self, place: &Place) -> (Layer, bool) {
-        let open = self.under(place.at_mm, |_| false);
-        let layer = open.map_or(Layer::Skin, |rank| self.mouthfuls[rank].layer);
+        let near = |bite: &Mouthful| square(between(bite.place.at_mm, place.at_mm));
+        let open = self.open_at(place.at_mm);
+        let open = open.min_by_key(|(rank, bite)| (near(bite), *rank));
+        let layer = open.map_or(Layer::Skin, |(_, bite)| bite.layer);
         let thick = self.bone(place.bone).is_some_and(|bone| bone.thick);
         (layer, layer == Layer::Skin && thick)
     }
@@ -890,7 +905,8 @@ impl Flesh {
         Some(Taken {
             grams,
             rank: rank.map(|rank| rank as u8),
-            torn_mm: rank.map_or(0, |rank| self.mouthfuls[rank].tear_mm),
+            // Un autre a pu passer avant, avec une plus longue lanière.
+            torn_mm: rank.map_or(0, |rank| self.mouthfuls[rank].tear_mm.min(strip_mm(mouth))),
         })
     }
 
@@ -973,6 +989,13 @@ impl Flesh {
         self.mouthfuls.push(bite);
         Some((self.mouthfuls.len() - 1) as u8)
     }
+}
+
+/// La plus longue lanière que cette gueule arrache.
+fn strip_mm(mouth: &Mouth) -> u16 {
+    let [jaw, long] = [mouth.jaw_mm, mouth.mouth_mm].map(i64::from);
+    let whole = long * STRIP_PM[usize::from(mouth.shape.code())] / 1_000;
+    (whole.min(STRIP_WIDES * jaw) - long).clamp(0, u16::MAX.into()) as u16
 }
 
 /// L'empreinte seule, au creux que donne l'ouverture.

@@ -464,9 +464,10 @@ impl Wild {
     }
 
     /// Peut-il mordre d'ici (spec 026, règle 20) ? Ni au gîte, ni dans l'eau, ni porté par ses voiles, ni
-    /// endormi, ni mort. Le répit ne l'empêche pas, et un simple bond non plus.
+    /// endormi, ni mort. Le répit ne l'empêche pas, un simple bond non plus ; mais un bond au gîte y reste.
     pub fn may_bite(&self, s: &Senses) -> bool {
-        let away = s.flying || s.under || in_water(s) || self.den_near(s).is_some();
+        let home = self.dens(s).any(|den| within(s.player, den, DEN_REACH));
+        let away = s.flying || s.under || in_water(s) || home;
         !(self.dead() || self.resting || self.camping() || away)
     }
 

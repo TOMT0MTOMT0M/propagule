@@ -196,6 +196,8 @@ pub struct Hunt {
     grips: BTreeMap<u32, grip::Held>,
     rests: BTreeMap<u32, u32>,
     ends: BTreeMap<u32, End>,
+    /// Les fins que [`Hunt::take_ends`] n'a pas encore rendues.
+    told: Vec<End>,
     /// Numéro des prises et des changements de liste. Ne repart jamais.
     numbers: grip::Numbers,
 }
@@ -206,7 +208,10 @@ impl Hunt {
         Self::default()
     }
 
-    /// Faux tant que la mort ne se montre pas : un second coup rouvre alors la plaie (règle 39).
+    /// Faux tant que la mort ne se montre pas : un second coup rouvre alors la plaie (règle 39). **Jamais vrai
+    /// en jeu tant que ces trois choses ne sont pas entrées** : [`Hunt::pull`] à chaque image, les prises dans
+    /// le pont, et le repas du joueur ([`crate::wild::Wild::feed_flesh`]). Sans elles, une carcasse ne nourrit
+    /// personne.
     pub fn set_deadly(&mut self, on: bool) {
         self.deadly = on;
     }

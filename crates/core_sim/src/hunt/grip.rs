@@ -1,12 +1,12 @@
 //! La prise sur une carcasse (spec 054, annexe, § 3 et 5) : elle tient, puis cède ou lâche.
 //!
 //! Une seule horloge, celle de [`Hunt::pull`]. Le joueur, un bot et une bête passent par les mêmes appels.
-//! Toute prise finit une fois, et une seule : [`Hunt::end_of`].
+//! Toute prise finit une fois, et une seule, dans la file de [`Hunt::take_ends`].
 
 use super::flesh::{Flesh, Layer, Place};
 use super::{is_sound, micros, offset, offset_mm, Carcass, Hunt, Shape, LONG_REACH, REACH, SPREAD};
-use crate::herds::is_player;
 use crate::herds::way::{add, dot, length, toward, V2};
+use crate::herds::{is_player, Herds};
 use crate::Vec2;
 use creature_core::carrion::{flank, FleshTable, Mouth, BEARINGS};
 use std::sync::Arc;
@@ -31,6 +31,8 @@ pub const MEAL_PPM: u64 = 1_000_000;
 
 /// Dernières fins gardées, une par mangeur.
 const MOST_ENDS: usize = 64;
+/// Fins en attente d'être lues. Au-delà, le plus ancien refus s'oublie, ou la plus ancienne fin.
+const MOST_TOLD: usize = 256;
 /// Pas du contact entre la gueule et le bord du corps couché, en mètres, et nombre de pas au plus.
 const GRAIN: f32 = 0.05;
 const MOST_GRAINS: f32 = 400.0;
@@ -48,6 +50,19 @@ pub struct Feeder {
     pub hip_mm: u16,
     /// Son régime prend la chair.
     pub eats_flesh: bool,
+}
+
+impl Feeder {
+    /// Avec la bouchée de l'allure de cette partie. À refaire si la masse change.
+    pub fn new(herds: &Herds, mouth: Mouth, mass_g: u64, hip_mm: u16, eats_flesh: bool) -> Self {
+        Self {
+            mouth,
+            mass_g,
+            base_g: herds.mouthful_g(mass_g, BITES),
+            hip_mm,
+            eats_flesh,
+        }
+    }
 }
 
 /// Un mangeur à cet instant ([`Hunt::eater`]).
@@ -143,16 +158,26 @@ pub enum Fate {
     LetGo { mark: Option<u8>, why: Why },
 }
 
-/// Comment une prise a fini. Lisible jusqu'à la prise suivante du même mangeur.
+/// Comment une prise a fini. Un refus n'a jamais commencé : `tugs` y vaut 0, et rien ne se joue.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct End {
     pub grip_no: u32,
     pub eater: u32,
     pub on: Which,
     pub place: Place,
+    /// L'à-coup où elle a fini, sur `tugs`.
+    pub tug: u8,
+    pub tugs: u8,
     pub layer: Layer,
     pub thick: bool,
     pub fate: Fate,
+}
+
+impl End {
+    /// La prise n'a pas commencé.
+    pub fn is_refusal(&self) -> bool {
+        self.tugs == 0
+    }
 }
 
 /// La carcasse la plus proche où il reste de la chair.
@@ -208,6 +233,7 @@ impl Hunt {
     /// Ce que cette espèce est pour la règle : comment elle mange, et ce qu'elle laisse à manger. À donner
     /// quand elle prend corps. Une carcasse déjà couchée reçoit la table ; celle qui en a une la garde. Faux
     /// si la table est fausse : elle est refusée, le reste est pris.
+    #[must_use]
     pub fn set_species(
         &mut self,
         species: u32,
@@ -317,7 +343,8 @@ impl Hunt {
     }
 
     /// La place la plus charnue de son côté, hors du sol, sans tirage : pour une bête sans corps posé, et pour
-    /// le joueur dont la gueule renonce à portée.
+    /// le joueur dont la gueule renonce à portée. Le côté passe par des sinus en `f32` : deux machines
+    /// pourraient ne pas choisir la même, c'est le serveur qui tranche.
     pub fn any_place(&self, eater: &Eater, on: Which) -> Result<Place, Why> {
         let (carcass, flesh) = self.offered(eater, on)?;
         let from = offset(carcass.at, eater.shape.at);
@@ -354,8 +381,8 @@ impl Hunt {
     }
 
     /// Les dents touchent, à la place qu'a rendue [`Hunt::aim`] ou [`Hunt::any_place`]. Rend le numéro de la
-    /// prise. **Un refus est une prise qui a déjà lâché**, sans marque et sans repos : [`Hunt::end_of`] le
-    /// dit sous ce numéro. S'il tient déjà, rien ne change : c'est le numéro de la prise en cours.
+    /// prise. **Un refus est une prise qui a déjà lâché**, sans marque, sans repos et sans à-coup : il entre
+    /// dans la file de [`Hunt::take_ends`] sous ce numéro. S'il tient déjà, rien ne change : c'est le numéro de la prise en cours.
     pub fn grip(&mut self, eater: &Eater, on: Which, place: Place) -> u32 {
         let id = eater.shape.id;
         if let Some(held) = self.grips.get(&id) {
@@ -363,7 +390,6 @@ impl Hunt {
         }
         let grip_no = self.numbers.next();
         let started = self.start(eater, on, place);
-        self.ends.remove(&id);
         let mut grip = Grip {
             grip_no,
             eater: id,
@@ -390,10 +416,11 @@ impl Hunt {
                     grams,
                     feeder: eater.feeder,
                 };
+                self.ends.remove(&id);
                 self.grips.insert(id, held);
             }
             Err(why) => {
-                self.tell(&grip, Fate::LetGo { mark: None, why });
+                self.tell(grip, Fate::LetGo { mark: None, why });
             }
         }
         grip.grip_no
@@ -431,21 +458,29 @@ impl Hunt {
         self.grips.values().map(Held::told)
     }
 
-    /// Comment sa dernière prise a fini ; rien pendant la suivante. À lire après chaque [`Hunt::pull`], avant
-    /// tout nouveau [`Hunt::grip`] : un `grip_no` déjà lu ne se rejoue pas.
+    /// Toutes les fins depuis le dernier appel, dans l'ordre, d'où qu'elles viennent : cédé, lâché, refusé,
+    /// mordu, carcasse partie. À vider **une fois par image**, par un seul lecteur : c'est ici que l'on
+    /// nourrit, et c'est ici que l'écran et le son apprennent une fin.
+    pub fn take_ends(&mut self) -> Vec<End> {
+        std::mem::take(&mut self.told)
+    }
+
+    /// Comment sa dernière prise a fini ; rien pendant la suivante. Un refus n'y remplace jamais la fin d'une
+    /// vraie prise. Pour regarder, pas pour nourrir : elle se relit d'une image à l'autre.
     pub fn end_of(&self, eater: u32) -> Option<&End> {
         self.ends.get(&eater)
     }
 
     /// Il lâche : touche relâchée, fuite, menace, coup reçu, mort. Vrai s'il tenait.
     pub fn let_go(&mut self, eater: u32) -> bool {
-        self.drop_grip(eater, Why::Released).is_some()
+        self.drop_grip(eater, Why::Released)
     }
 
     /// Le temps des prises. À appeler **une fois par image**, après [`Hunt::snap`], par celui qui mène les
-    /// bêtes. `bodies` : les corps de l'image, joueurs compris ; qui n'y est pas n'est pas vérifié. Rend les
-    /// prises finies, dans l'ordre : l'instant exact, puis le plus petit numéro de mangeur.
-    pub fn pull(&mut self, delta: f32, bodies: &[Shape]) -> Vec<End> {
+    /// bêtes. `bodies` : les corps de l'image, joueurs compris. Un joueur qui n'y est pas lâche ; une bête, dont
+    /// le groupe peut manquer une image, n'est pas vérifiée. Les prises finies vont à [`Hunt::take_ends`] dans
+    /// l'ordre : l'instant exact, puis le plus petit numéro de mangeur.
+    pub fn pull(&mut self, delta: f32, bodies: &[Shape]) {
         let step = micros(delta);
         self.rests.retain(|_, left| {
             *left = left.saturating_sub(step);
@@ -454,13 +489,15 @@ impl Hunt {
         let gone: Vec<u32> = (self.grips.values())
             .filter(|held| {
                 let shape = bodies.iter().find(|shape| shape.id == held.grip.eater);
-                shape.is_some_and(|shape| !self.holds_on(held, shape))
+                match shape {
+                    Some(shape) => !self.holds_on(held, shape),
+                    None => is_player(held.grip.eater),
+                }
             })
             .map(|held| held.grip.eater)
             .collect();
-        let mut told = Vec::new();
         for eater in gone {
-            told.extend(self.drop_grip(eater, Why::Far));
+            self.drop_grip(eater, Why::Far);
         }
         let mut done = Vec::new();
         for (eater, held) in &mut self.grips {
@@ -476,10 +513,9 @@ impl Hunt {
             if let Some(held) = self.grips.remove(&eater) {
                 self.rests
                     .insert(eater, SWALLOW - (step - at).min(SWALLOW - 1));
-                told.extend(self.give(&held));
+                self.give(&held);
             }
         }
-        told
     }
 
     fn holds_on(&self, held: &Held, shape: &Shape) -> bool {
@@ -491,8 +527,8 @@ impl Hunt {
             .is_ok_and(|(carcass, flesh)| reaches(&eater, carcass, flesh, true))
     }
 
-    /// La prise cède. Rend sa fin, puis celles des mangeurs à qui il ne reste rien.
-    fn give(&mut self, held: &Held) -> Vec<End> {
+    /// La prise cède ; ceux à qui il ne reste rien lâchent après elle.
+    fn give(&mut self, held: &Held) {
         let Grip {
             grip_no, on, place, ..
         } = held.grip;
@@ -507,7 +543,8 @@ impl Hunt {
             });
         let Some((taken, left)) = taken else {
             let why = Why::Gone;
-            return vec![self.tell(&held.grip, Fate::LetGo { mark: None, why })];
+            self.tell(held.told(), Fate::LetGo { mark: None, why });
+            return;
         };
         let meal = u128::from(held.feeder.base_g.max(1)) * u128::from(BITES);
         let meal_ppm = u128::from(taken.grams) * u128::from(MEAL_PPM) / meal;
@@ -517,16 +554,17 @@ impl Hunt {
             grams: taken.grams,
             meal_ppm: meal_ppm.min(u128::from(MEAL_PPM)) as u32,
         };
-        let mut told = vec![self.tell(&held.grip, fate)];
+        self.tell(held.told(), fate);
         if left == 0 {
-            told.extend(self.drop_grips_on(on.id, Why::Emptied));
+            self.drop_grips_on(on.id, Why::Emptied);
         }
-        told
     }
 
-    /// Cette prise lâche.
-    pub(super) fn drop_grip(&mut self, eater: u32, why: Why) -> Option<End> {
-        let held = self.grips.remove(&eater)?;
+    /// Cette prise lâche. Faux s'il ne tenait rien.
+    pub(super) fn drop_grip(&mut self, eater: u32, why: Why) -> bool {
+        let Some(held) = self.grips.remove(&eater) else {
+            return false;
+        };
         self.rests.insert(eater, SWALLOW);
         let Grip {
             grip_no, on, place, ..
@@ -541,36 +579,49 @@ impl Hunt {
                 }
             }
         }
-        Some(self.tell(&held.grip, Fate::LetGo { mark, why }))
+        self.tell(held.told(), Fate::LetGo { mark, why });
+        true
     }
 
-    fn drop_grips_on(&mut self, carcass: u32, why: Why) -> Vec<End> {
+    fn drop_grips_on(&mut self, carcass: u32, why: Why) {
         let on = |held: &&Held| held.grip.on.id == carcass;
         let eaters: Vec<u32> = (self.grips.values().filter(on))
             .map(|held| held.grip.eater)
             .collect();
-        let ends = eaters.into_iter().filter_map(|e| self.drop_grip(e, why));
-        ends.collect()
+        for eater in eaters {
+            self.drop_grip(eater, why);
+        }
     }
 
-    fn tell(&mut self, grip: &Grip, fate: Fate) -> End {
+    /// Le seul endroit où une fin s'écrit.
+    fn tell(&mut self, grip: Grip, fate: Fate) {
         let end = End {
             grip_no: grip.grip_no,
             eater: grip.eater,
             on: grip.on,
             place: grip.place,
+            tug: grip.tug,
+            tugs: grip.tugs,
             layer: grip.layer,
             thick: grip.thick,
             fate,
         };
-        self.ends.insert(grip.eater, end);
+        self.told.push(end);
+        if self.told.len() > MOST_TOLD {
+            let refusal = self.told.iter().position(End::is_refusal);
+            self.told.remove(refusal.unwrap_or(0));
+        }
+        let old = self.ends.get(&end.eater);
+        if end.is_refusal() && old.is_some_and(|old| !old.is_refusal()) {
+            return;
+        }
+        self.ends.insert(end.eater, end);
         if self.ends.len() > MOST_ENDS {
             let oldest = self.ends.values().min_by_key(|end| end.grip_no);
             if let Some(eater) = oldest.map(|end| end.eater) {
                 self.ends.remove(&eater);
             }
         }
-        end
     }
 
     // ------------------------------------------------------------ les carcasses vont et viennent

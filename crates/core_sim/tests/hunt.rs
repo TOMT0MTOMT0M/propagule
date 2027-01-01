@@ -4,7 +4,7 @@ mod solo;
 
 use core_sim::herds::{Load, PLAYER};
 use core_sim::hunt::{
-    Bite, Carcass, End, Fate, Feeder, Hunt, Outcome, Quarry, Shape, Sight, Which,
+    Bite, Carcass, End, Fate, Feeder, Hunt, Outcome, Quarry, Shape, Sight, Which, Why,
 };
 use core_sim::planet::WIDTH_MM;
 use core_sim::vitals::{Body, FLESH, FULL, WOUND};
@@ -827,6 +827,30 @@ const EATER: Feeder = Feeder {
     eats_flesh: true,
 };
 
+/// Une bête mordue lâche la carcasse, et la morsure qui glisse sur elle n'y change rien.
+#[test]
+fn a_bitten_beast_lets_go_of_its_carcass() {
+    for (gap, lets) in [(0, true), (9, false)] {
+        let mut hunt = Hunt::new();
+        assert!(hunt.set_species(SPECIES, EATER, Some(Arc::new(three_bones()))));
+        hunt.lay_down(dead(9, 1.0, 1, 50_000), NOWHERE);
+        let beast = across(PREY, 1.0);
+        let eater = hunt.eater(&beast, SPECIES).unwrap();
+        let on = Which { id: 9, day: 1 };
+        let place = hunt.any_place(&eater, on).unwrap();
+        hunt.grip(&eater, on, place);
+        assert!(hunt.grip_of(PREY).is_some());
+        bite(&mut hunt, gap);
+        assert_eq!(hunt.grip_of(PREY).is_none(), lets);
+        let why = Why::Hurt;
+        let hurt = |end: &End| end.fate == Fate::LetGo { mark: Some(0), why };
+        assert_eq!(
+            hunt.take_ends().iter().filter(|e| hurt(e)).count(),
+            usize::from(lets)
+        );
+    }
+}
+
 /// Une longue partie de chasse tirée d'une graine : dix bêtes qui courent, mordent, meurent et sont
 /// mangées. Les deux premiers jours, personne ne meurt ; de temps en temps, toutes mordent à la fois.
 /// `turned` : les corps arrivent dans un autre ordre.
@@ -883,7 +907,8 @@ fn story(seed: u64, turned: bool) -> (Hunt, Vec<Bite>, u32) {
             }
         }
         let gave = |end: &&End| matches!(end.fate, Fate::Gave { .. });
-        eaten += hunt.pull(delta, &jaws).iter().filter(gave).count() as u32;
+        hunt.pull(delta, &jaws);
+        eaten += hunt.take_ends().iter().filter(gave).count() as u32;
         if image % 1_500 == 1_499 {
             day += 1;
             // Trois mètres autour d'une place tirée : quelques carcasses en vue.

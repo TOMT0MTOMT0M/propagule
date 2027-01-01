@@ -70,8 +70,10 @@ for beast in herds.step(delta, &players, &mut terrain) {
     // beast.comes : elle vient nous voir. Posture::Down : la coucher là, sans Walker, côté et chair
     // dans herds.hunt().carcasses().
 }
-// Manger une carcasse : herds.mouthful_g(masse du mangeur, bouchées par repas), puis
-// herds.hunt_mut().eat(id, grammes) : la bouchée suit l'allure de la partie.
+// Manger une carcasse (spec 054) : set_species et set_player donnent à herds.hunt_mut() la table de chair
+// et la gueule (Feeder::new : la bouchée suit l'allure de la partie). Puis aim corrige la place et grip
+// prend ; pull, une fois par image, fait durer la prise ; take_ends rend ce qui a cédé ou lâché, et
+// Wild::feed_flesh nourrit d'après les grammes. Une carcasse touchée autrement ne nourrit personne.
 // Mordre : herds.can_bite(PLAYER) d'abord, sinon l'appui ne fait rien ; puis finir le répit et relire
 // l'état du joueur (au gîte ou dans l'eau, la morsure manque), puis herds.bite(PLAYER) ; herds.bites() rend ce que chaque gueule a fait.
 // Un numéro absent de la liste s'est endormi : retirer son corps.

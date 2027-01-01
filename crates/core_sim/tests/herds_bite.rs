@@ -1517,18 +1517,14 @@ fn a_carcass_feeds_a_fifth_more_or_less() {
         let on = carcass.which();
         assert_eq!(s.herds.mouthful_g(0, 0), 1);
         // Une gueule si grande qu'elle prend toujours deux bouchées à la fois.
-        let feeder = Feeder {
-            mouth: Mouth {
-                jaw_mm: 400,
-                mouth_mm: 400,
-                gape_mm: 400,
-                shape: MouthShape::Crescent,
-            },
-            mass_g: 60_000,
-            base_g: s.herds.mouthful_g(60_000, 3),
-            hip_mm: 9_000,
-            eats_flesh: true,
+        let mouth = Mouth {
+            jaw_mm: 400,
+            mouth_mm: 400,
+            gape_mm: 400,
+            shape: MouthShape::Crescent,
         };
+        // Un petit mangeur : assez de prises pour que cinq pour cent se voient.
+        let feeder = Feeder::new(&s.herds, mouth, 6_000, 9_000, true);
         let table = Some(Arc::new(three_bones()));
         // Une bête qui n'a pas mordu, un pas au sud d'elle, tournée vers elle.
         let shape = Shape {
@@ -1553,11 +1549,12 @@ fn a_carcass_feeds_a_fifth_more_or_less() {
         while let Ok(place) = hunt.any_place(&eater, on) {
             hunt.grip(&eater, on, place);
             assert!(hunt.grip_of(5).is_some(), "{:?}", hunt.end_of(5));
-            (0..60).for_each(|_| bites += hunt.pull(0.1, &[]).len());
+            (0..60).for_each(|_| hunt.pull(0.1, &[]));
+            bites += hunt.take_ends().len();
         }
         bites
     });
-    assert_eq!(bites, [6, 5, 4]);
+    assert_eq!(bites, [58, 48, 39]);
 }
 
 /// À chaque allure, la même partie se rejoue à l'identique ; et les trois ne se ressemblent pas.
