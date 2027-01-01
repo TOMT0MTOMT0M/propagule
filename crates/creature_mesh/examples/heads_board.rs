@@ -53,8 +53,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         let whole: Vec<usize> = (dressed.levels.iter())
             .map(|l| l.indices.len() / 3)
             .collect();
+        let eye = dressed.eyes.first().map_or(0.0, |e| 2000.0 * e.radius);
         println!(
-            "{name}\t{kind:?}\t{}\t{}\t{levels:?}\t{whole:?}",
+            "{name}\t{kind:?}\t{}\t{}\t{levels:?}\t{whole:?}\teye {eye:.0} mm",
             full.0, full.1
         );
         write(

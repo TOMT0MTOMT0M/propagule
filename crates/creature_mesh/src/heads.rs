@@ -1196,14 +1196,14 @@ impl Head {
         // d'une bête qui regarde devant elle.
         let eye = hit - self.base;
         let lip = (self.mouth_at(0.0) - self.base).dot(self.up) + 1.6 * r;
-        let ends = [(1.1, 0.7), (2.5, 1.5)].map(|(a, low)| {
+        let ends = [(1.2, 0.6), (2.6, 1.2)].map(|(a, low)| {
             let high = (eye.dot(self.up) - low * r).max(lip);
             self.base + self.axis * (eye.dot(self.axis) + a * r) + self.up * high
         });
         let wide = |p: &Vec3| (self.skin(solid, *p, self.side) - self.base).dot(self.side);
         if tear > 0.0 && ends.iter().all(|p| wide(p) > 1.5 * r) {
             let deep = tear * r / self.thick(1.0);
-            pieces.push(self.dent(solid, ends, self.side, 0.8 * r, deep));
+            pieces.push(self.dent(solid, ends, self.side, 1.9 * r, deep));
         }
         // L'orbite : le globe s'y enfonce, l'arcade le couvre. Une sphère large la garde peu profonde ; décalée vers
         // l'avant et le bas, elle n'entame pas l'arcade et ne fait plus un rond autour de l'œil.
@@ -1266,7 +1266,8 @@ impl Head {
             up,
             ahead,
             r,
-            e: r.max(self.thick(0.05)),
+            // Bien plus gros que l'œil, l'os ferait un puits autour de lui.
+            e: r.max(self.thick(0.05)).min(1.4 * r),
         }
     }
 
