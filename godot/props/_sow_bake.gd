@@ -142,7 +142,7 @@ static func suited(raw: Array, thing: Dictionary) -> Array:
 		var normals: PackedVector3Array = from[Mesh.ARRAY_NORMAL]
 		var colors: PackedColorArray = from[Mesh.ARRAY_COLOR]
 		var order := PackedInt32Array()
-		if from[Mesh.ARRAY_INDEX] != null:
+		if from[Mesh.ARRAY_INDEX] is PackedInt32Array:
 			order = from[Mesh.ARRAY_INDEX]
 		if order.is_empty():
 			order.resize(points.size())
@@ -187,7 +187,8 @@ static func suited(raw: Array, thing: Dictionary) -> Array:
 		faces += (arrays[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
 		surfaces.append([skin, arrays, lods])
 	var contacts := _contacts(surfaces, box)
-	if not thing.get("upright", false):
+	var upright: bool = thing.get("upright", false)
+	if not upright:
 		contacts.append_array(_sides(surfaces, box))
 	return [surfaces, contacts, box, faces]
 
@@ -282,7 +283,8 @@ static func _contacts(surfaces: Array, box: AABB) -> PackedVector3Array:
 				continue
 			var out := Vector2(p.x - middle.x, p.z - middle.z)
 			var sector := int(floorf((out.angle() + PI) / TAU * 8.0)) % 8
-			if not best.has(sector) or out.length_squared() > (best[sector] as Array)[0]:
+			var farthest: float = (best[sector] as Array)[0] if best.has(sector) else -1.0
+			if out.length_squared() > farthest:
 				best[sector] = [out.length_squared(), p]
 	var found := PackedVector3Array()
 	for entry: Array in best.values():

@@ -735,7 +735,7 @@ func _under(x: float, z: float) -> Array:
 		var cell := Vector2(x, z) / SIDE[ring]
 		var local := cell.floor()
 		var chunk: Variant = chunks[ring].get(Vector2i(local) + anchor * PER_STEP[ring])
-		if chunk != null:
+		if chunk is Dictionary:
 			var at := (cell - local) * (POINTS - 1)
 			return [chunk, at.x, at.y]
 	return []
@@ -747,10 +747,12 @@ func height(x: float, z: float) -> float:
 	if found.is_empty():
 		return 0.0
 	var heights: PackedFloat32Array = found[0]["heights"]
-	var i := mini(int(found[1]), POINTS - 2)
-	var j := mini(int(found[2]), POINTS - 2)
-	var u: float = found[1] - i
-	var v: float = found[2] - j
+	var x_in: float = found[1]
+	var z_in: float = found[2]
+	var i := mini(int(x_in), POINTS - 2)
+	var j := mini(int(z_in), POINTS - 2)
+	var u := x_in - i
+	var v := z_in - j
 	var at := j * POINTS + i
 	var right := heights[at + 1]
 	var down := heights[at + POINTS]
@@ -773,13 +775,18 @@ func sample_extra(x: float, z: float) -> Vector4:
 
 func _read(x: float, z: float, map: String, stride: int) -> Vector4:
 	var found := _under(x, z)
-	if found.is_empty() or not found[0].has(map):
+	if found.is_empty():
 		return Vector4.ZERO
-	var bytes: PackedByteArray = found[0][map]
-	var i := mini(int(found[1]), POINTS - 2)
-	var j := mini(int(found[2]), POINTS - 2)
-	var u: float = found[1] - i
-	var v: float = found[2] - j
+	var chunk: Dictionary = found[0]
+	if not chunk.has(map):
+		return Vector4.ZERO
+	var bytes: PackedByteArray = chunk[map]
+	var x_in: float = found[1]
+	var z_in: float = found[2]
+	var i := mini(int(x_in), POINTS - 2)
+	var j := mini(int(z_in), POINTS - 2)
+	var u := x_in - i
+	var v := z_in - j
 	var out := Vector4.ZERO
 	for k in 4:
 		var weight := (u if k & 1 else 1.0 - u) * (v if k >> 1 else 1.0 - v)

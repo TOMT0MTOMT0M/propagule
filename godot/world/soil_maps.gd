@@ -310,7 +310,7 @@ static func _bake(
 	fields: Array[PackedByteArray], images: Array[Image], textures: Array[ImageTexture]
 ) -> void:
 	var device := RenderingServer.create_local_rendering_device()
-	if device == null:
+	if not is_instance_valid(device):
 		push_error("OPEN WORLD: no compute device for the soil maps")
 		return
 	var source := RDShaderSource.new()

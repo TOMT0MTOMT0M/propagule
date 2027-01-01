@@ -1,9 +1,2 @@
 # Calculs sans type encore admis dans chaque script à fils (docs/technique/gdscript-et-fils.md). Ne fait que descendre :
 # bash scripts/verif-fils.sh --baisser, jamais à la main. Un script absent d'ici n'a droit à aucun.
-7 godot/landscape/cover.gd
-6 godot/landscape/obstacles.gd
-4 godot/landscape/footprints.gd
-3 godot/props/_sow_bake.gd
-2 godot/satellite/planet_data.gd
-1 godot/world/soil_maps.gd
-1 godot/satellite/planet_view.gd

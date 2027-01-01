@@ -54,7 +54,8 @@ Un seul cas fait preuve : `arbres`. Le cas `sous-bois` (jeunes arbres, troncs co
 ## Corrigé dans le décor
 
 - 01/01/2027, premier morceau : tout `landscape/trees/` (arbres, ombre du feuillage, sous-bois, semis), `shapes`, `bake_cache`, `gpu_bake`. Maillages et semis identiques à l'octet, 512 empreintes avant et après.
-- À faire, second morceau : `obstacles`, `cover`, `footprints`, `world/open_ground` (hauteur du sol, lue par les fils).
+- 01/01/2027, second morceau : `obstacles`, `cover`, `footprints`, `world/open_ground` (hauteur du sol, lue par les fils), `props/_sow_bake`, `satellite/planet_data`, `planet_view`, `world/soil_maps`. Sol, obstacles, tapis, traces de pas et petits objets identiques à l'octet avant et après, sur un sol et des formes d'essai ; les trois derniers fichiers n'ont changé que le test « le fichier est ouvert » ou « la carte graphique répond ». Le contrôle ne trouve plus aucun défaut.
+- Le contrôle ne suit pas `_ground.height(...)` (sol sans type déclaré) : `world/open_ground` et `landscape/ground` sont donc écrits à la main dans `scripts/fils.txt`.
 
 ## Quand un jeu se ferme net
 
