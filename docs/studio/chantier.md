@@ -16,7 +16,7 @@ Presque tout est déjà écrit, à l'ancienne façon, et attend dans des copies.
 
 | Session (nom neuf) | Avant | Jet | Fichiers | Ce qui existe | Étape |
 |---|---|---|---|---|---|
-| **Morsure · les bêtes** | `dir-monde` | Troupeaux corrigés (048), lac, mort affichée (D1), mangeuses (D2) | `godot/world/open_herds.gd`, `herd_stance.gd`, `core_sim/src/herds.rs`, `herds/**`, eau du lac | `7fdcb3dc` (048 corrigée), `e0f967e5` (lac), D1 et D2 écrits (étiquettes `monde-pause/…`) | à faire entrer, dans cet ordre |
+| **Morsure · les bêtes** | `dir-monde` | Troupeaux corrigés (048), lac, mort affichée (D1), mangeuses (D2) | `godot/world/open_herds.gd`, `herd_stance.gd`, `core_sim/src/herds.rs`, `herds/**`, eau du lac | 048 corrigée **entrée** (`e8434241`) ; `e0f967e5` (lac), D1 et D2 écrits (étiquettes `monde-pause/…`) | lac en cours, puis D1, D2 |
 | **Morsure · règle, pont, geste du joueur** | `dir-jeu` | Règle de la bouchée (A), pont (B), puis **mordre et manger en jeu (C), seul vrai jet à écrire** | `core_sim/src/hunt.rs`, `wild.rs`, `vitals.rs`, `godot_bridge/src/herds.rs`, `wild.rs`, `open_life.gd`, `open_table.gd`, `open_jaws.gd` (neuf), `shore/controls.gd`, `ui/bindings.gd` | A `6a0b16db`, B `a93e49b4` ; C pas commencé | A et B à faire entrer ; C : plan, puis jet |
 | **Morsure · gueule, plaies, carcasse** | `dir-creatures` | Tête de l'Éventail et onglet « Tête », plaies (F), geste qui mord, tire et avale (E5) | `creature_mesh/**`, `godot/locomotion/**`, `godot/creature/**`, shaders de peau, onglet de La Trame (`trame/fusion`) | tête `a9439ca7`, onglet `30dc3dbc`, plaies `f94af366`, E5 `567b1813` (jamais lancé) | à faire entrer ; E5 après B |
 | **Morsure · sons et relecture des règles** | `dir-son` | Brancher les sons de la prise (G) sur le geste C ; **l'unique relecture** des jets de règles (048, lac, A, B, D2), une fois chacun, sans retenir l'entrée | `godot/audio/**` | sons déjà dans le jeu, rien ne les appelle | après C |
@@ -40,5 +40,6 @@ Chaque session donne, dans l'heure qui suit l'ouverture, un verdict par lot ouve
 
 Une ligne par étape franchie, la plus récente en haut : `heure · session · jet · étape · commit · ce que Tom peut essayer · ce qui n'est pas essayé`.
 
+- 19 h 40 · les bêtes · troupeaux et bois corrigés (048) · **entré** · `e8434241`, pas de Rust · près d'un bois serré, s'approcher d'un troupeau et se faire charger : plus de coup d'une bête qu'on ne voit pas, et une bête arrêtée contre un tronc te fait face · Godot lit tout, le monde s'ouvre (sur `f1075142`) ; **capture pas prise**, Tom jouait : preuve du branchement et film d'une bête contre un arbre à jouer dès qu'il a fini ; coût environ 1 ms, machine occupée, pas tranché
 - 19 h 35 · règle, pont, geste · règle de la bouchée (A) · **entrée** · `b85b6f09` · rien à essayer seule : le jeu l'appelle avec le pont (B) · essais de `core_sim` verts ; ceux de `creature_core` (la table, un fichier neuf) n'ont pas tourné, refusés parce que Tom joue : à lancer dès qu'il a fini
 - 19 h 25 · producteur · chantier ouvert, cinq sessions renommées, charte neuve `b58cbdef` · rien de neuf à essayer encore · première entrée attendue : la 048 corrigée
