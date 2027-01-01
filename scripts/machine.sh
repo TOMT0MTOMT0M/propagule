@@ -27,11 +27,12 @@ play=non; [ -e "$main/out/studio/TOM-JOUE" ] && { play=oui; }
 . "$(dirname "$0")/rust-token.sh"
 rust_token_count; cargo="$_used"; rust_token_cap
 # ram en Go entiers ; disque de out/ (le SSD C:, décision 144) en % de temps occupé.
-read -r ram disk <<<"$(powershell -NoProfile -Command '
-  $r = [math]::Floor((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB)
+read -r ram disk promised limit <<<"$(powershell -NoProfile -Command '
+  $o = Get-CimInstance Win32_OperatingSystem; $r = [math]::Floor($o.FreePhysicalMemory / 1MB)
+  $l = [math]::Round($o.TotalVirtualMemorySize / 1MB); $p = [math]::Round(($o.TotalVirtualMemorySize - $o.FreeVirtualMemory) / 1MB)
   $i = (Get-CimInstance Win32_PerfFormattedData_PerfDisk_LogicalDisk | Where-Object Name -eq "C:").PercentIdleTime
   if ($null -eq $i) { $d = "?" } else { $d = 100 - [math]::Min(100, $i) }
-  "$r $d"' | tr -d '\r')"
+  "$r $d $p $l"' | tr -d '\r')"
 # Fenêtres ouvertes et signes d'alerte : même lecture que le jeton.
 . "$(dirname "$0")/window-token.sh"
 _window_signs; full=0; _window_full photo && full=1; windows="$_open"; most="$_window_max"; alarm=""
@@ -42,6 +43,9 @@ video="$(nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits 2>/dev
 room="$(df -BG "$main/out" 2>/dev/null | awk 'NR==2{print $4}' | tr -dc 0-9)"
 echo "MACHINE: $cargo passage(s) Rust sur $_cap (dont $_raw sans jeton), ${ram:-?} Go de mémoire libre, ${room:-?} Go libres pour out/, disque de out/ (C:) occupé à ${disk:-?} %, ${video:-?} Mo de mémoire vidéo libre, fenêtres pleines : $windows sur $most (petites : $((_open - _large))), Tom joue : $play"
 [ -z "$alarm" ] || echo "ALERTE: une seule fenêtre, $alarm"
+# Mémoire promise aux programmes, physique et fichier d'échange : près de sa limite, Windows agrandit le fichier d'échange
+# du disque lent (piste du gel du 01/01/2027). Un avis, pas un refus.
+[ -n "${limit:-}" ] && { near=; [ $((limit - promised)) -lt 8 ] && near=" : MOINS DE 8 Go DE MARGE, n'ajouter ni fenêtre ni compilation"; echo "PROMISE: $promised Go sur $limit$near"; }
 soft=; most_light=3; [ -e "$main/out/studio/MACHINE-DOUCE" ] && { soft=" (MACHINE-DOUCE : une seule de chaque)"; most_light=1; }
 light=0; for f in "$main"/out/studio/leger-*.lock/pid; do pid=; read -r pid 2>/dev/null < "$f"; [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && light=$((light + 1)); done
 echo "SANS FENÊTRE: $light place(s) prise(s) sur $most_light$soft"

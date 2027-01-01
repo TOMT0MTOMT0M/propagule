@@ -184,7 +184,7 @@ window_token_release() {
   return 0
 }
 # --- Limite (décisions 171 et 308) ---
-_window_max=2       # fenêtres en tout, petites comprises ; une seule si out/studio/UNE-FENETRE existe
+_window_max=2       # fenêtres en tout, petites comprises ; une seule si out/studio/UNE-FENETRE ou MACHINE-DOUCE existe
 _window_ram_min=8   # Go de mémoire libre pour en ouvrir une
 _window_all="1 2 photo1 photo2 photo3 photo4 small1 small2 small3"
 # Vrai si aucune fenêtre de la classe $1 (longue, photo, legere, ou toutes : mesure au calme) ne doit partir ; `_why`
@@ -193,7 +193,7 @@ _window_all="1 2 photo1 photo2 photo3 photo4 small1 small2 small3"
 # au bout de cinq minutes. Les siennes ne comptent pas.
 _window_full() {
   local k name value rest _dir same=0 alone=0 heavy=0
-  { [ -e "$_window_studio/UNE-FENETRE" ] || [ "$1" = toutes ]; } && alone=1
+  { [ -e "$_window_studio/UNE-FENETRE" ] || [ -e "$_window_studio/MACHINE-DOUCE" ] || [ "$1" = toutes ]; } && alone=1
   _why=""; _open=0; _large=0
   for k in $_window_all; do
     _window_dir $k
@@ -378,7 +378,7 @@ _window_my_turn() {
   local mine="${WINDOW_TICKET##*/}" k _dir _first_at
   # Une seule fenêtre en tout : une seule file aussi, dans l'ordre d'arrivée, toutes sortes confondues. Une petite ne
   # reste pas derrière une pleine que les passages Rust retiennent.
-  if [ -e "$_window_studio/UNE-FENETRE" ]; then
+  if [ -e "$_window_studio/UNE-FENETRE" ] || [ -e "$_window_studio/MACHINE-DOUCE" ]; then
     for k in "" -photo -legere; do
       [ "$_window_studio/window.queue$k" = "$queue" ] && continue
       _window_before "$_window_studio/window.queue$k" || continue
