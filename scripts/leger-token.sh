@@ -17,6 +17,8 @@ _leger_note() { printf '%(%F %T)T %s\n' -1 "$1" >> "$_leger_home/leger.log"; }
 _leger_ready() { # la voie est-elle libre ? sinon _why dit pourquoi
   local f k name value rest pid who dir free=0 held="" open=0 first="" second="" most=4
   [ -e "$_leger_home/MACHINE-DOUCE" ] && most=1
+  pid=""; read -r pid 2>/dev/null < "$_leger_home/ronde.pid" # une ronde tourne : deux places au plus pour les autres
+  [ "${RUST_FIRST:-0}" != 1 ] && [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && [ "$most" -gt 2 ] && most=2
   for f in "$_leger_home"/window*.lock/seule; do [ -e "$f" ] && { _why="mesure au calme"; return 1; }; done
   while read -r name value rest; do [ "$name" = MemFree: ] && { free=$value; break; }; done 2>/dev/null < /proc/meminfo
   [ "$free" -ge 8388608 ] || { _why="moins de 8 Go de mémoire libre"; return 1; }
