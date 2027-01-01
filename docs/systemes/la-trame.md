@@ -8,7 +8,7 @@
 
 - **Budget d'étoffe** : 100, jusqu'à 130 selon le palier, le surcroît et les réserves de la cellule.
 - **Penchants** : la cellule offre un régime (mêle-tout à partir de 25 % de proies dans la matière mangée), une bouche sans faim en plus (Cornue), une vue de nuit + 15 % (Braise), un sens (ouïe, flair ou yeux en avant).
-- **Prix** : corps hérité 60 ; bouche agrandie jusqu'à 16, yeux jusqu'à 18 (moitié sur un site sombre), seconde paire 18, régime contraire 16. Placer est gratuit. Un corps trop cher est refusé (`accept`).
+- **Prix** : corps hérité 60 ; bouche agrandie jusqu'à 16, yeux jusqu'à 18 pour 130 % (moitié sur un site sombre), seconde paire 18, régime contraire 16. Placer est gratuit. Un corps trop cher est refusé (`accept`).
 - **Entretien** : grossir et ajouter donne faim plus vite.
 - **Squelette et chair** (23/12, valeurs provisoires ; appelée par le pont dès que la DLL la porte, voir « Replis sans pont »), tableau ci-dessous.
 - **Étoffe non dépensée** : jusqu'à 15 % de réserves au départ (`spare`, `Shore::stock`).
@@ -126,7 +126,9 @@ Code : `trame_breath.gd` (quand), `trame_stage.gd` (le nœud [`BodyBuild`](creat
 
 - Les sens qui changent viennent en tête (barre, repère hérité, pastille) ; les autres en gris sur une ligne. Faim en hausse : pastille ambre (un coût) ; nuit en forte baisse : rouge-orangé.
 - Sur la ligne du dos, l'œil est unique et médian : rien n'est « vu des deux yeux » (règle de `creature_core::senses`), le cadran montre un œil et la phrase le dit.
-- Le cadran dessine autant d'yeux que le corps en porte. Si le corps hérité n'en a pas deux, le bouton dit « Yeux hérités : N » et prévient que les placer les remplace tous par une paire.
+- Le cadran dessine autant d'yeux que le corps en porte.
+- **Les yeux d'un crâne** (spec 047) : la première paire est dans ses orbites, sa taille va de 80 à 130 % de l'œil normal, et elle ne se place pas. Le point, les lignes et « Reprendre la place d'office » n'existent qu'avec une seconde paire, la seule que l'écran envoie (`trame_rules.gd`, `settled`). Un corps encore sans crâne (dalle, échasses, chapelet) place toujours sa paire comme avant : si le corps hérité n'en a pas deux, le bouton dit « Yeux hérités : N » et prévient que les placer les remplace tous. Un cran d'œil (10 %) coûte donc 6 d'étoffe, contre 1,8 quand la taille montait à 200 % (décision provisoire 322).
+- **Un choix que le pont ne connaît pas** ne bloque rien : l'erreur va au journal, la phrase du haut dit « Ce choix ne marche pas. Ta créature reste comme elle était. », et le choix d'après passe. Preuve : `trame_proof.tscn -- --case=stranger`, ligne `STRANGER: PASS`.
 - Un choix trop cher : le bouton visé se cercle de rouge-orangé, avec la barre d'étoffe.
 
 ### Ce que le jeu appelle

@@ -22,7 +22,7 @@ const MOST_BUDGET := 130
 const GOAL_TIER := 6
 const INHERITED := 60
 const MOUTH := {"largest": 160, "cloth": 16, "hunger": 3}
-const EYES := {"largest": 200, "cloth": 18, "hunger": 4}
+const EYES := {"least": 80, "largest": 130, "cloth": 18, "hunger": 4}
 const EXTRA_PAIR := 18
 const EXTRA_PAIR_HUNGER := 3
 const AGAINST_DIET := 16
@@ -205,6 +205,16 @@ func fresh_choices() -> Dictionary:
 		"flesh": 0,
 		"leather": 0,
 	}
+
+
+## Les choix tels que le pont les prend : la seule paire d'yeux d'un crâne (`skull`) est dans ses
+## orbites, sans place à elle, et leur taille tient dans ses bornes.
+static func settled(choices: Dictionary, skull: bool) -> Dictionary:
+	var out := choices.duplicate(true)
+	if skull and int(out.get("eye_pairs", 1)) < 2:
+		out["eyes"] = {}
+	out["eyes_size"] = clampi(int(out.get("eyes_size", 100)), EYES["least"], EYES["largest"])
+	return out
 
 
 ## Les choix du squelette et de la chair seuls, parmi `choices`.

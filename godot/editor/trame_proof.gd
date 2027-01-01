@@ -1,6 +1,7 @@
 extends Node
 ## La Trame seule, pour les captures et les essais. Arguments après `--` :
 ## `--case=open|side|front|one|mouth|refuse|wait|input|perf|time|lines|setup|build|steps`,
+## `stranger` (une clé inconnue, refusée et dite ; rend PASS ou FAIL),
 ## `heads`, `frame` (os et chair : temps et images), `choices` (touches des deux premiers temps),
 ## `coats` (planches de robes), `flesh` (délai d'une chair neuve ; `--noahead` : sans préparation),
 ## `--family=0..3` (lignée héritée),
@@ -10,6 +11,7 @@ extends Node
 const Trame := preload("res://editor/trame.gd")
 const CellRecipe := preload("res://editor/recipe.gd")
 const Steps := preload("res://editor/trame_steps.gd")
+const Words := preload("res://editor/trame_words.gd")
 
 var _screen := Trame.new()
 var _case := ""
@@ -94,7 +96,7 @@ func _play() -> void:
 	if _case == "input":
 		await _commands()
 		return
-	if _case in ["perf", "heads", "frame", "choices", "coats", "flesh"]:
+	if _case in ["perf", "heads", "frame", "choices", "coats", "flesh", "stranger"]:
 		await _measured_or_shown()
 		return
 	if _case == "time" or _case == "lines":
@@ -108,19 +110,19 @@ func _play() -> void:
 		# La scène est arrêtée juste après le geste : la goutte d'attente reste à l'écran.
 		_screen.select_gesture(Trame.EYES)
 		await _frames(120)
-		_screen.try_choices({"eyes_size": 160})
+		_screen.try_choices({"eyes_size": 130})
 		_screen.get("_stage").process_mode = Node.PROCESS_MODE_DISABLED
 		return
 	var start := Time.get_ticks_msec()
 	if _case == "one":
-		# Le cran le plus en avant de la ligne du dos : un œil unique.
+		# Le cran le plus en avant de la ligne du dos : un œil unique, en plus de la paire.
 		_screen.select_gesture(Trame.EYES)
 		var line: Dictionary = _screen.get("_lines")[0]
 		var last: int = line["positions"].size() - 1
 		var place := {}
 		for key: String in ["segment", "attach", "angle"]:
 			place[key] = line[key][last]
-		_screen.try_choices({"eyes": place, "eyes_size": 160})
+		_screen.try_choices({"eye_pairs": 2, "eyes": place, "eyes_size": 120})
 	elif _case == "side":
 		_screen.select_gesture(Trame.EYES)
 		_place_eyes("field")
@@ -128,7 +130,7 @@ func _play() -> void:
 		_screen.try_choices({"diet": 2})
 		_screen.select_gesture(Trame.EYES)
 		_place_eyes("overlap")
-		_screen.try_choices({"eyes_size": 170})
+		_screen.try_choices({"eyes_size": 120})
 	elif _case == "mouth":
 		_screen.select_gesture(Trame.MOUTH)
 		_screen.try_choices({"mouth_size": 140})
@@ -136,7 +138,7 @@ func _play() -> void:
 		_walk(Vector2.DOWN, 6)
 	elif _case == "refuse":
 		_screen.select_gesture(Trame.EYES)
-		_screen.try_choices({"eyes_size": 140})
+		_screen.try_choices({"eyes_size": 130, "mouth_size": 160})
 		await _settled()
 		await _frames(60)
 		_screen.try_choices({"eye_pairs": 2})
@@ -215,6 +217,8 @@ func _measured_or_shown() -> void:
 		await _coats()
 	elif _case == "flesh":
 		await _new_flesh()
+	elif _case == "stranger":
+		await _stranger()
 	else:
 		await _frame_keys()
 	get_tree().quit()
@@ -433,6 +437,7 @@ func _frame_keys() -> void:
 	await _tap_key(KEY_R)
 	said.call("R au temps 3 (yeux %d)" % _screen.choices["eyes_size"])
 	# Une place que ce corps n'a pas : elle revient à l'héritée, et l'écran le dit.
+	_screen.try_choices({"eye_pairs": 2})
 	_screen.choices["eyes"] = {"segment": 60, "attach": 0, "angle": 0}
 	_screen.go_to(Steps.SKELETON)
 	_screen.try_choices({"size": 1})
@@ -479,7 +484,8 @@ func _cell_of(family: int) -> PackedByteArray:
 ## La lignée héritée : au repos, au geste des yeux, puis les yeux placés au mieux devant.
 func _heads() -> void:
 	await _seconds(2.0)
-	print("HEADS: eyes %d, said %s" % [_screen.get("_heir_eyes"), _screen.get("_said")])
+	var own: int = _screen.call("_eyes_of", _screen.get("_body"))
+	print("HEADS: eyes %d, said %s" % [own, _screen.get("_said")])
 	print("HEADS: senses %s" % [_screen.get("_inherited")])
 	_screen.select_gesture(Trame.DIET)
 	await _seconds(1.0)
@@ -510,6 +516,8 @@ func _aids(title: String) -> void:
 func _pad_places() -> void:
 	for part: String in ["mouth", "eyes"]:
 		_screen.select_gesture(Trame.MOUTH if part == "mouth" else Trame.EYES)
+		if part == "eyes":
+			_screen.try_choices({"eye_pairs": 2})
 		await _frames(60)
 		var moved := 0
 		for way: Array in [[0, 1.0], [1, 1.0], [0, -1.0], [1, -1.0]]:
@@ -673,13 +681,44 @@ func _perf() -> void:
 ## Temps jusqu'au corps à l'écran : premier choix, retour, choix survolé.
 func _times() -> void:
 	await _frames(30)
-	await _timed("premier choix", {"eyes_size": 140})
+	await _timed("premier choix", {"eyes_size": 130})
 	await _timed("retour au corps vu", {"eyes_size": 100})
-	await _timed("choix deja vu", {"eyes_size": 140})
+	await _timed("choix deja vu", {"eyes_size": 130})
 	if _screen.has_method("prepare"):
 		_screen.prepare({"mouth_size": 140})
 		await _frames(360)
 	await _timed("choix survole", {"mouth_size": 140})
+	await _wheeled()
+
+
+## Cinq crans de molette d'affilée, un toutes les trois images : aucun ne doit retenir l'image
+## plus de 50 ms.
+func _wheeled() -> void:
+	_screen.go_to(Steps.FACE)
+	_screen.select_gesture(Trame.EYES)
+	await _settled()
+	_screen.try_choices({"eyes_size": 80})
+	await _settled()
+	var called := 0
+	var longest := 0
+	for i in 5:
+		var start := Time.get_ticks_usec()
+		_screen.call("_step_size", 1)
+		called = maxi(called, Time.get_ticks_usec() - start)
+		for k in 3:
+			var last := Time.get_ticks_usec()
+			await get_tree().process_frame
+			longest = maxi(longest, Time.get_ticks_usec() - last)
+	while not _screen.get("_stage").is_settled():
+		var last := Time.get_ticks_usec()
+		await get_tree().process_frame
+		longest = maxi(longest, Time.get_ticks_usec() - last)
+	print(
+		(
+			"TIME: cinq crans, yeux %d %%, appel %d ms, image la plus longue %d ms"
+			% [_screen.choices["eyes_size"], called / 1000, longest / 1000]
+		)
+	)
 
 
 func _timed(title: String, wanted: Dictionary) -> void:
@@ -719,6 +758,7 @@ func _eye_notches() -> void:
 			for key: String in ["segment", "attach", "angle"]:
 				place[key] = line[key][i]
 			var wanted: Dictionary = _screen.choices.duplicate()
+			wanted["eye_pairs"] = 2
 			wanted["eyes"] = place
 			var made: Dictionary = _screen.call("_compose", wanted)
 			if made.is_empty():
@@ -752,6 +792,7 @@ func _place_eyes(sense: String) -> void:
 			for key: String in ["segment", "attach", "angle"]:
 				place[key] = line[key][i]
 			var wanted: Dictionary = _screen.choices.duplicate()
+			wanted["eye_pairs"] = 2
 			wanted["eyes"] = place
 			var made: Dictionary = _screen.call("_compose", wanted)
 			tried += 1
@@ -764,7 +805,37 @@ func _place_eyes(sense: String) -> void:
 				best = place
 	print("TRAME: %d places, %d refused" % [tried, refused])
 	print("TRAME: best %s %.0f deg at %s" % [sense, rad_to_deg(most), best])
-	_screen.try_choices({"eyes": best})
+	_screen.try_choices({"eye_pairs": 2, "eyes": best})
+
+
+## Une clé que le pont ne connaît pas : rien ne change, une phrase le dit, et le choix d'après
+## passe.
+## Le journal garde une ligne `TRAME: unknown choice`, attendue ici et nulle part ailleurs.
+func _stranger() -> void:
+	var before: Dictionary = _screen.choices.duplicate(true)
+	var wrong: Array[String] = []
+	_screen.prepare({"third_eye": 1})
+	if _screen.try_choices({"third_eye": 1}):
+		wrong.append("accepted")
+	if _screen.choices != before:
+		wrong.append("choices changed")
+	if _screen.get("_said") != Words.NOT_UNDERSTOOD:
+		wrong.append("said « %s »" % _screen.get("_said"))
+	_screen.go_to(Steps.FACE)
+	_screen.select_gesture(Trame.EYES)
+	for wanted: Dictionary in [{"eyes_size": 120}, {"eye_pairs": 2}, {"eye_pairs": 1}]:
+		if not _screen.try_choices(wanted):
+			wrong.append("then refused %s" % wanted)
+	await _settled()
+	# Un corps d'avant le crâne : des yeux à 200 % et une place pour eux, au format d'alors.
+	var old := PackedByteArray([1, 1, 255, 0, 0, 100, 4, 200, 40, 200, 1])
+	old.resize(32)
+	var back: Dictionary = ClassDB.class_call_static("TrameSim", "choices", old)
+	if back.is_empty() or int(back["eyes_size"]) != 130 or not back["eyes"].is_empty():
+		wrong.append("old eyes came back as %s" % back)
+	elif (_screen.call("_compose", back) as Dictionary).is_empty():
+		wrong.append("an old body does not open")
+	print("STRANGER: %s" % ("PASS" if wrong.is_empty() else "FAIL " + ", ".join(wrong)))
 
 
 ## Ce que le pont répond, pour le rapport.
@@ -777,7 +848,7 @@ func _probe() -> void:
 		return
 	var budget: int = ClassDB.class_call_static("TrameSim", "budget", life)
 	var lean: Dictionary = ClassDB.class_call_static("TrameSim", "leanings", life)
-	var big := {"diet": 2, "mouth_size": 160, "eyes_size": 200, "eye_pairs": 2}
+	var big := {"diet": 2, "mouth_size": 160, "eyes_size": 130, "eye_pairs": 2}
 	var price: int = ClassDB.class_call_static("TrameSim", "price", lean, "brine", big)
 	var upkeep: int = ClassDB.class_call_static("TrameSim", "upkeep", lean, big)
 	var fits: bool = ClassDB.class_call_static("TrameSim", "accept", budget, price)
@@ -804,7 +875,10 @@ func _frames(count: int) -> void:
 
 
 ## La peau pousse dans un fil : on l'attend avant de poser.
+## Sans fenêtre, aucune peau ne vient : les cas qui ne lisent que les choix s'en passent.
 func _settled() -> void:
 	var stage: Node = _screen.get("_stage")
+	if DisplayServer.get_name() == "headless":
+		return
 	while not stage.is_settled():
 		await get_tree().process_frame

@@ -19,12 +19,17 @@ const DIET := 0
 const MOUTH := 1
 const EYES := 2
 ## Clé de la taille, la plus petite, la plus grande.
-const SIZES := {MOUTH: ["mouth_size", 60, 160], EYES: ["eyes_size", 60, 200]}
+const SIZES := {
+	MOUTH: ["mouth_size", 60, Rules.MOUTH["largest"]],
+	EYES: ["eyes_size", Rules.EYES["least"], Rules.EYES["largest"]],
+}
 
 var tabs: Array[Button] = []
 
 ## Les choix montrés, pour savoir ce que « − » et « + » donneraient.
 var _choices := {}
+## Vrai si le corps porte un crâne.
+var _skull := false
 var _pages: Array[VBoxContainer] = []
 var _diets: Array[Button] = []
 var _pairs: Array[Button] = []
@@ -32,6 +37,7 @@ var _size_words := {}
 var _more := {}
 var _place_words := {}
 var _extra_words := {}
+var _backs := {}
 
 
 func _init() -> void:
@@ -56,7 +62,7 @@ func _init() -> void:
 		_pages[DIET].add_child(button)
 		_diets.append(button)
 	_build_part(MOUTH, "mouth", "Reprendre la place héritée")
-	_build_part(EYES, "eyes", "Reprendre les yeux hérités")
+	_build_part(EYES, "eyes", "Reprendre la place d'office")
 	for count: int in [1, 2]:
 		var button := Chip.make("", true)
 		_offers(button, func() -> Dictionary: return {"eye_pairs": count})
@@ -98,9 +104,10 @@ func flash_refused(refused: Dictionary) -> void:
 		Chip.refuse(button, Cloth.SHOWN)
 
 
-## `heir_eyes` : nombre d'yeux du corps hérité.
-func show_choices(rules: Rules, choices: Dictionary, heir_eyes: int) -> void:
+## `skull` : sa première paire d'yeux est dans ses orbites ; `heir_eyes` : yeux du corps hérité.
+func show_choices(rules: Rules, choices: Dictionary, skull: bool, heir_eyes: int) -> void:
 	_choices = choices
+	_skull = skull
 	var leaning: int = rules.leanings()["diet"]
 	var names := ["Brouteur", "Mêle-tout"]
 	for i in 2:
@@ -109,7 +116,7 @@ func show_choices(rules: Rules, choices: Dictionary, heir_eyes: int) -> void:
 		_diets[i].text = "%s\n%s" % [names[i], note]
 		_diets[i].set_pressed_no_signal(int(choices["diet"]) == i + 1)
 	var extra := rules.price(_with("eye_pairs", 2)) - rules.price(_with("eye_pairs", 1))
-	var kept: bool = choices["eyes"].is_empty() and heir_eyes != 2
+	var kept: bool = not skull and choices["eyes"].is_empty() and heir_eyes != 2
 	_pairs[0].text = "Yeux hérités : %d" % heir_eyes if kept else "Une paire d'yeux"
 	_pairs[1].text = "Deux paires · étoffe %d" % extra
 	for i in 2:
@@ -122,9 +129,19 @@ func show_choices(rules: Rules, choices: Dictionary, heir_eyes: int) -> void:
 	_place_words[MOUTH].text = (
 		"Place : héritée" if choices["mouth"].is_empty() else "Place : choisie"
 	)
-	_place_words[EYES].text = (
-		"Place : héritée" if choices["eyes"].is_empty() else "Place : choisie"
-	)
+	var added := int(choices["eye_pairs"]) > 1
+	_place_words[EYES].text = "Place : dans l'orbite"
+	if not skull:
+		_place_words[EYES].text = (
+			"Place : héritée" if choices["eyes"].is_empty() else "Place : choisie"
+		)
+	elif added:
+		_place_words[EYES].text = (
+			"Seconde paire : place d'office"
+			if choices["eyes"].is_empty()
+			else "Seconde paire : place choisie"
+		)
+	_backs[EYES].visible = added or not skull
 	var lean := rules.leanings()
 	_extra_words[MOUTH].text = (
 		"Ta Cornue : l'agrandir ne donne pas plus faim."
@@ -143,7 +160,7 @@ func show_choices(rules: Rules, choices: Dictionary, heir_eyes: int) -> void:
 func _with(key: String, value: Variant) -> Dictionary:
 	var other := _choices.duplicate()
 	other[key] = value
-	return other
+	return Rules.settled(other, _skull)
 
 
 ## Un bouton qui demande ce choix d'un appui, et l'annonce au survol ou au focus.
@@ -166,6 +183,7 @@ func _build_part(which: int, key: String, back_words: String) -> void:
 	var back := Chip.make(back_words, false)
 	_offers(back, func() -> Dictionary: return {key: {}})
 	page.add_child(back)
+	_backs[which] = back
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	var less := Chip.make("−", false)

@@ -305,15 +305,20 @@ func _grab_default() -> void:
 		_frames[step].first().grab_focus()
 
 
-## Vrai quand un point se pose sur la peau.
+## Vrai quand un point se pose sur la peau : la bouche, ou des yeux. La première paire d'un crâne
+## est dans ses orbites.
 func _placing() -> bool:
+	return _sizing() and (gesture != EYES or not _skulled() or int(choices["eye_pairs"]) > 1)
+
+
+## Vrai quand une taille se règle.
+func _sizing() -> bool:
 	return step == Steps.FACE and gesture != DIET
 
 
 ## Essaie ces choix ; faux s'ils sont trop chers ou refusés.
 func try_choices(wanted: Dictionary) -> bool:
-	var next := choices.duplicate(true)
-	next.merge(wanted, true)
+	var next := _merged(wanted)
 	if next == choices:
 		return true
 	var asked := _rules.price(next)
@@ -330,6 +335,10 @@ func try_choices(wanted: Dictionary) -> bool:
 	var lost := Placing.forget_lost(next, _compose)
 	var made := _compose(next)
 	if made.is_empty():
+		# Le pont a écrit pourquoi au journal. Rien ne change, et l'écran reste utilisable.
+		_sound.refuse()
+		_show_controls()
+		_say(Words.NOT_UNDERSTOOD)
 		return false
 	choices = next
 	_body = made
@@ -349,16 +358,30 @@ func try_choices(wanted: Dictionary) -> bool:
 
 ## Fait pousser d'avance le corps que donneraient ces choix, s'ils sont abordables.
 func prepare(wanted: Dictionary) -> void:
-	var next := choices.duplicate(true)
-	next.merge(wanted, true)
+	var next := _merged(wanted)
 	if _done:
 		return
-	_cloth.aim(_rules.price(next))
-	if next == choices or not _rules.accepts(_rules.price(next)):
+	var asked := _rules.price(next)
+	if asked < 0:
+		return
+	_cloth.aim(asked)
+	if next == choices or not _rules.accepts(asked):
 		return
 	var made := _compose(next)
 	if not made.is_empty():
 		_stage.prepare(made["recipe"])
+
+
+## Les choix du joueur avec ceux-là.
+func _merged(wanted: Dictionary) -> Dictionary:
+	var next := choices.duplicate(true)
+	next.merge(wanted, true)
+	return Rules.settled(next, _skulled())
+
+
+## Vrai si ce corps porte un crâne : sa première paire d'yeux est dans ses orbites.
+func _skulled() -> bool:
+	return int(_body.get("head", 0)) > 0
 
 
 func _fresh() -> Dictionary:
@@ -542,7 +565,7 @@ func _foresee() -> void:
 
 
 func _show_controls() -> void:
-	_face.show_choices(_rules, choices, _heir_eyes)
+	_face.show_choices(_rules, choices, _skulled(), _heir_eyes)
 	if step < _frames.size():
 		_frames[step].show_choices(_rules, choices)
 	_show_hint()
@@ -554,14 +577,12 @@ func _reshaped() -> bool:
 
 
 func _with(key: String, value: Variant) -> Dictionary:
-	var other := choices.duplicate()
-	other[key] = value
-	return other
+	return _merged({key: value})
 
 
 ## Les commandes du temps en cours, pour le périphérique en main.
 func _show_hint() -> void:
-	_hints.show_for(_pad, step, _placing())
+	_hints.show_for(_pad, step, _placing(), _sizing())
 
 
 func _sentence(senses: Dictionary) -> String:
@@ -573,7 +594,7 @@ func _sentence(senses: Dictionary) -> String:
 		return Words.diet(int(choices["diet"]))
 	if gesture == MOUTH:
 		return Words.mouth(senses, _inherited)
-	return Words.eyes(senses, _eyes_of(_body))
+	return Words.eyes(senses, _eyes_of(_body), _placing())
 
 
 func _say(words: String) -> void:
@@ -607,10 +628,10 @@ func _process(delta: float) -> void:
 	if step == Steps.COAT and not (_spun or warming or Membrane.reduced):
 		_stage.yaw = wrapf(_stage.yaw + SPIN * delta, -180.0, 180.0)
 	var senses := _senses_of(_body)
-	var living := _placing() and not _stage.shows_build()
+	var living := _sizing() and not _stage.shows_build()
 	_stage.show_field(senses["field"], senses["overlap"], gesture == EYES and living)
 	_stage.show_reach(senses["mouth_reach"], gesture == MOUTH and living)
-	_stage.look_toward(Vector3.INF if _placing() else _stage.camera.position)
+	_stage.look_toward(Vector3.INF if _sizing() else _stage.camera.position)
 	if _holding != "":
 		_held += delta
 		# Le remplissage écrit « Inspire… » : les mots du bouton s'effacent dessous.
@@ -709,10 +730,17 @@ func _spots() -> Array:
 	return Placing.spots(_stage, _lines, "mouth" if gesture == MOUTH else "eyes")
 
 
+## Les pièces qui glissent : toutes, sauf la paire d'yeux d'un crâne, que le pont désigne.
+func _sliding() -> Array:
+	return _body.get("parts", []).filter(
+		func(part: Dictionary) -> bool: return not part.get("orbit", false)
+	)
+
+
 ## D'où le point part : le premier de la pièce du geste, même caché.
 func _placed() -> Vector2:
 	var kind := PART_MOUTH if gesture == MOUTH else PART_EYES
-	var worn := Placing.worn(_stage, _body.get("parts", []), kind, true)
+	var worn := Placing.worn(_stage, _sliding(), kind, true)
 	return Vector2.INF if worn.is_empty() else worn[0]
 
 
@@ -723,7 +751,7 @@ func _show_marks() -> void:
 		return
 	_marks.lines = Placing.runs(_stage, _lines, "mouth" if gesture == MOUTH else "eyes")
 	var kind := PART_MOUTH if gesture == MOUTH else PART_EYES
-	_marks.points = Placing.worn(_stage, _body.get("parts", []), kind)
+	_marks.points = Placing.worn(_stage, _sliding(), kind)
 
 
 func _draw_fill() -> void:
@@ -775,7 +803,7 @@ func _finish(chosen: Dictionary) -> void:
 
 
 func _step_size(way: int) -> void:
-	if not _placing():
+	if not _sizing():
 		return
 	var size_key: String = FacePanel.SIZES[gesture][0]
 	try_choices({size_key: FacePanel.sized_to(choices, gesture, way)})
@@ -843,7 +871,7 @@ func _key(event: InputEventKey) -> bool:
 			if not event.echo:
 				revert()
 		KEY_LEFT, KEY_RIGHT:
-			taken = _placing()
+			taken = _sizing()
 			if taken:
 				_step_size(-1 if code == KEY_LEFT else 1)
 		_:
@@ -890,7 +918,7 @@ func _button(event: InputEventJoypadButton) -> bool:
 				return false
 			select_gesture(gesture + 1)
 		JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT:
-			if not _placing():
+			if not _sizing():
 				return false
 			_step_size(-1 if event.button_index == JOY_BUTTON_DPAD_LEFT else 1)
 		_:

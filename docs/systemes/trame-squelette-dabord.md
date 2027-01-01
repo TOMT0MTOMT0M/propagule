@@ -109,7 +109,7 @@ Sortie : « Inspirer » tenu 3 s. La construction ne rejoue pas : le corps prend
 |---|---|---|
 | Régime | `TrameChoices.diet`, `Recipe::diet`, `core_sim::trame::price` | rien |
 | Taille bouche et yeux, nombre | `mouth_size`, `eyes_size`, `eye_pairs` | rien |
-| Place bouche et yeux | `Place { segment, attach, angle }`, `creature_core::trame::seat` | zones libres (section 4) : `dir-creatures`, pont |
+| Place de la bouche et de la seconde paire d'yeux | `Place { segment, attach, angle }`, `creature_core::trame::seat` | zones libres (section 4) : `dir-creatures`, pont |
 | Teinte, motif | `FaunaSim.hide(seed)` (pont) et `Looks.dyed` : **faisable côté écran** | gène de robe dans la recette, plus tard : `dir-creatures` |
 | Duvet, iris | clés `down_*` et `eye` de l'apparence (`skin_presets.gd`) : côté écran | idem |
 | Corps (taille) | `samples::Build.trunk` / `girth`, `rebuilt` | pas dans `TrameChoices` : `dir-creatures` |

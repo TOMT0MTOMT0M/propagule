@@ -20,9 +20,12 @@ const CAPTIONS := [
 const NOTES := ["", "", "", "La robe ne change ni ses sens ni sa faim."]
 ## Une place que le nouveau corps n'a plus.
 const LOST := {
-	"eyes": "Ses yeux n'ont plus leur place sur ce corps : ils reprennent celle de ta lignée.",
+	"eyes": "Ses yeux n'ont plus leur place sur ce corps : ils en reprennent une d'office.",
 	"mouth": "Sa bouche n'a plus sa place sur ce corps : elle reprend celle de ta lignée.",
 }
+
+## Le pont n'a pas compris ce choix : l'erreur est au journal, le joueur garde son corps.
+const NOT_UNDERSTOOD := "Ce choix ne marche pas. Ta créature reste comme elle était."
 
 ## Ce qui se compare entre deux corps : [mot, clé des capacités, « en plus », « en moins »].
 const MEASURES := [
@@ -112,8 +115,8 @@ static func mouth(senses: Dictionary, inherited: Dictionary) -> String:
 	return "Plus bas : tu guettes en mangeant. En avant : tu atteins plus loin."
 
 
-## `eyes` : nombre d'yeux du corps montré.
-static func eyes(senses: Dictionary, count: int) -> String:
+## `count` : nombre d'yeux du corps montré ; `free` : une paire se place.
+static func eyes(senses: Dictionary, count: int, free: bool) -> String:
 	var field := roundi(rad_to_deg(float(senses["field"])))
 	if count == 1:
 		return "Un seul œil au milieu : %d° de vue, et rien n'est vu à deux yeux." % field
@@ -121,6 +124,8 @@ static func eyes(senses: Dictionary, count: int) -> String:
 		return "Des yeux sur les côtés : tu la verras venir, tu jugeras mal ton saut."
 	if rad_to_deg(float(senses["overlap"])) >= 90.0:
 		return "Des yeux devant : tu juges bien la distance, mais derrière toi, rien."
+	if not free:
+		return "Deux yeux dans leurs orbites. Une seconde paire se pose où tu veux."
 	return "Fais glisser tes yeux : sur les côtés pour veiller, devant pour viser."
 
 

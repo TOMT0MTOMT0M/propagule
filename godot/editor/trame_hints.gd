@@ -15,19 +15,20 @@ func _init() -> void:
 	add_theme_constant_override("separation", 6)
 
 
-func show_for(pad: bool, step: int, placing: bool) -> void:
-	var key := "%s %d %s" % [pad, step, placing]
+## `placing` : un point glisse sur la peau ; `sizing` : une taille se règle.
+func show_for(pad: bool, step: int, placing: bool, sizing: bool) -> void:
+	var key := "%s %d %s %s" % [pad, step, placing, sizing]
 	if key == _shown:
 		return
 	_shown = key
 	for row in get_children():
 		row.free()
-	for row: Array in _rows(pad, step, placing):
+	for row: Array in _rows(pad, step, placing, sizing):
 		_add(row[0], row[1])
 
 
 ## [[[sorte, mot, bras], ...], ce que cela fait].
-func _rows(pad: bool, step: int, placing: bool) -> Array:
+func _rows(pad: bool, step: int, placing: bool, sizing: bool) -> Array:
 	var rows: Array = []
 	var face := step == Steps.FACE
 	var last := step == Steps.COAT
@@ -41,6 +42,7 @@ func _rows(pad: bool, step: int, placing: bool) -> Array:
 			rows.append([[["pad", "Y"]], "régime, bouche, yeux"])
 		if placing:
 			rows.append([[["pad", "Stick G"]], "placer"])
+		if sizing:
 			rows.append([[["dpad", "", 0], ["dpad", "", 2]], "taille"])
 		if step <= Steps.FLESH:
 			rows.append([[["dpad", "", 0], ["dpad", "", 2]], "lignes et valeurs"])
@@ -64,6 +66,7 @@ func _rows(pad: bool, step: int, placing: bool) -> Array:
 		rows.append([[["key", "Tab"]], "régime, bouche, yeux"])
 	if placing:
 		rows.append([[["key", "Glisser"]], "placer"])
+	if sizing:
 		rows.append([[["key", "Molette"]], "taille"])
 	if step <= Steps.FLESH:
 		var ways: Array = []
