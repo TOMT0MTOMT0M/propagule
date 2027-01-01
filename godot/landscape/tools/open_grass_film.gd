@@ -3,9 +3,9 @@ extends SceneTree
 ## d'un lancement à l'autre. À lancer avec `--fixed-fps 30` (le pire cas réel), une fois par variante, puis à comparer :
 ## `godot --path godot --resolution 1920x1080 --fixed-fps 30 --script res://landscape/tools/open_grass_film.gd --
 ##   --world=open --seed=1 --quality=2 --no-herds --at=24,23784 --ribbon=run --ribbon-speed=0.0001
-##   --ribbon-length=1000 --ribbon-out=<jetable.csv> --film=<dossier> [--hour=0|2] [--frames=24] [--rate=30]
+##   --ribbon-length=1000 --ribbon-out=<jetable.csv> --film=<dossier> [--hour=0|2] [--frames=24] [--settle=240] [--rate=30]
 ##   [--scenes=fixe-moyen,fixe-fort,tourne-moyen,tourne-fort,marche-moyen,marche-fort] [--heading=<degrés>]
-##   [--look] [--vectors] [--passes=a,b,c:avant+entier] (un dossier par passe ; après les deux-points, l'herbe
+##   [--look] [--vectors] [--passes=a,b,c:avant+sans] (un dossier par passe ; après les deux-points, l'herbe
 ##   de cette passe : `_wear`) [--places=<nom>/<x>,<y>/<cap>[/<passes>[/<scènes>]];… (un seul lancement pour
 ##   plusieurs lieux ; `?` pour la place : celle que `grass_cook_proof.gd` trouve)] [--cook] (sa preuve, à
 ##   chaque lieu)`
@@ -24,13 +24,18 @@ const LEAD := 45
 const FIRST := 400.0
 const APART := 20.0
 const CROP := Rect2i(320, 320, 1280, 720)
+## Le mot `cuit` : le premier arrondi du hachage fait de l'autre façon, celle qu'un noyau de calcul peut choisir.
+const HASH: Array[String] = [
+	"vec3 q = fract(vec3(p.xyx) * 0.1031);",
+	"vec3 q = vec3(fma(p, vec2(0.1031), -floor(p * 0.1031)), 0.0).xyx;"
+]
 
 var _options := {}
 var _world: Node3D
 var _wind: Array = WINDS.moyen
-## Texte du shader par variante, et listes entières pendant la passe en cours.
+## Texte du shader par variante.
 var _codes := {}
-var _whole := false
+var _tris := {}
 
 
 func _init() -> void:
@@ -59,7 +64,7 @@ func _run() -> void:
 		var checker: Variant = load(finder) if _options.has("cook") else null
 		var wanted: bool = checker != null or "?" in str(_options.places)
 		var spots: Dictionary = load(finder).spots(_world) if wanted else {}
-		var good := checker != null and spots.size() == 5
+		var good := checker != null and spots.size() == 6
 		for place in str(_options.places).split(";"):
 			var told := place.split("/")
 			var at := told[1]
@@ -117,10 +122,11 @@ func _place(where: String, folder: String, turn: float, passes: String, scenes: 
 		var into := folder.path_join(entry.get_slice(":", 0))
 		DirAccess.make_dir_recursive_absolute(into)
 		_stand(start, heading)
-		for i in 240:
+		for i in int(_options.get("settle", "240")):
 			await process_frame
 		for n in names.size():
 			await _film(names[n], start, heading, rate, frames, FIRST + APART * n, into)
+		_census(folder.get_file())
 		if _options.has("vectors"):
 			# Qui écrit un vecteur de mouvement : en couleur inversée, les pixels au vecteur déduit de la caméra.
 			_stand(start, heading)
@@ -133,17 +139,62 @@ func _place(where: String, folder: String, turn: float, passes: String, scenes: 
 	_wear(PackedStringArray())
 
 
-## L'herbe d'une passe. `entier` : les listes entières au lieu des classes de portée (`open_cover.gd`). Tout
-## autre mot nomme une copie jetable des deux fichiers du shader : `landscape/shaders/zz_<mot>.gdshader` et
-## `world/shaders/zz_<mot>.gdshaderinc`. Rien : l'herbe du jeu.
+## Ce que l'herbe envoie à la carte de cet œil : touffes et millions de triangles par lit, tout autour puis dans le
+## champ. Une passe ; prépasse, mouvement et ombres les refont.
+func _census(title: String) -> void:
+	var planes := root.get_camera_3d().get_frustum()
+	var line := PackedStringArray()
+	var all := [0, 0.0, 0, 0.0]
+	for bed: Dictionary in _world.land._cover._beds:
+		var sent := [0, 0]
+		var faces := [0.0, 0.0]
+		for node: MultiMeshInstance3D in bed.nodes:
+			if not node.visible:
+				continue
+			var list := node.multimesh
+			var count := list.visible_instance_count if list.visible_instance_count >= 0 else list.instance_count
+			var made := count * _faces(list.mesh) / 1e6
+			sent[0] += count
+			faces[0] += made
+			if _in_view(planes, node.global_transform * node.custom_aabb):
+				sent[1] += count
+				faces[1] += made
+		if sent[0] > 0:
+			line.append("%s %d %.2f / %d %.2f" % [bed.name, sent[0], faces[0], sent[1], faces[1]])
+		all = [all[0] + sent[0], all[1] + faces[0], all[2] + sent[1], all[3] + faces[1]]
+	line.append("all %d %.2f / %d %.2f" % all)
+	print("GRASS FILM: census %s: %s" % [title, "; ".join(line)])
+
+
+func _faces(mesh: Mesh) -> int:
+	if not _tris.has(mesh):
+		var arrays := mesh.surface_get_arrays(0)
+		var index: Variant = arrays[Mesh.ARRAY_INDEX]
+		_tris[mesh] = (index.size() if index != null else arrays[Mesh.ARRAY_VERTEX].size()) / 3
+	return _tris[mesh]
+
+
+static func _in_view(planes: Array[Plane], box: AABB) -> bool:
+	for plane in planes:
+		if plane.distance_to(box.get_support(-plane.normal)) > 0.0:
+			return false
+	return true
+
+
+## L'herbe d'une passe. `sans` : le tri de la carte graphique éteint (`open_cover.gd`). Tout autre mot nomme une
+## copie jetable (sauf `cuit`, voir `HASH`) des deux fichiers du shader, que seule l'herbe non triée lit : `landscape/shaders/zz_<mot>.gdshader`
+## et `world/shaders/zz_<mot>.gdshaderinc`. Rien : l'herbe du jeu.
 func _wear(words: PackedStringArray) -> void:
 	var cover: Node3D = _world.land._cover
+	var plain: Shader = cover._plain_grass
 	if not _codes.has(""):
-		_codes[""] = cover.GRASS.code
+		_codes[""] = plain.code
 	var name := ""
 	for word in words:
-		if word != "entier" and word != "":
+		if word != "sans" and word != "":
 			name = word
+	if name == "cuit":
+		_codes[name] = (_codes[""] as String).replace(HASH[0], HASH[1])
 	if not _codes.has(name):
 		_codes[name] = (
 			cover
@@ -156,34 +207,17 @@ func _wear(words: PackedStringArray) -> void:
 			)
 			. code
 		)
-	if cover.GRASS.code != _codes[name]:
-		cover.GRASS.code = _codes[name]
-	var whole := "entier" in words
+	if plain.code != _codes[name]:
+		plain.code = _codes[name]
+	cover.sort_grass(not "sans" in words)
 	print(
-		"GRASS FILM: shader %s, text %s, lists %s"
+		"GRASS FILM: shader %s, text %s, %s"
 		% [
-			"grass.gdshader" if name == "" else "zz_%s.gdshader" % name,
+			"grass.gdshader" if name in ["", "cuit"] else "zz_%s.gdshader" % name,
 			(cover.GRASS.code as String).md5_text().left(8),
-			"whole" if whole else "by reach"
+			"sorted" if cover._cook != null else "unsorted"
 		]
 	)
-	if _whole and not whole:
-		_lists(false)
-	_whole = whole
-
-
-func _lists(whole: bool) -> void:
-	for bed: Dictionary in _world.land._cover._beds:
-		if not bed.on or not bed.has("flat"):
-			continue
-		for index: int in bed.nodes.size():
-			var ring: int = bed.rings[index]
-			if ring > 0:
-				var slot: int = bed.slots[index]
-				var last: int = _world.land._cover.RINGS
-				var shown := last if whole else ring
-				bed.nodes[index].visible = bed.counts[slot + shown] > 0
-				bed.nodes[index].multimesh = bed.flat[slot + shown]
 
 
 func _film(title: String, start: Vector2, heading: float, rate: float, frames: int, when: float, folder: String) -> void:
@@ -211,8 +245,6 @@ func _film(title: String, start: Vector2, heading: float, rate: float, frames: i
 func _blow() -> void:
 	RenderingServer.global_shader_parameter_set("wx_wind", _wind[0])
 	RenderingServer.global_shader_parameter_set("wx_gust", _wind[1])
-	if _whole:
-		_lists(true)
 
 
 ## `heading` : depuis l'est vers le sud.

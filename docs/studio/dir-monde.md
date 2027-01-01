@@ -9,7 +9,7 @@ Optimisation seulement, dans le monde ouvert seulement (décisions 285 à 288 et
 | Lot | État | Raison |
 |---|---|---|
 | Place de l'herbe écrite seulement si elle change (`open_cover.gd`) | Livré (`8d2ac3f`), mesuré, gardé | 2,1 ms de fil principal en « élevé » ; image inchangée, la carte limite ; recentrage à voir à la ronde |
-| Tri de l'herbe sur la carte (spec 029), `far` et `sweep`, puis `mid` | En cours | L'herbe coûte 38 ms sur 61 en plaine, 40 sur 80 en forêt |
+| Tri de l'herbe sur la carte (spec 029) | Livré, lot commun n° 1, première moitié | Forêt en marche, « ultra », au calme (`dir-technique`, version `6a793cbf`, même coût attendu) : **71,3 → 49,0 ms, 99e 80,5 → 63,7**. Corps qui grandit : pire image 225 → 16 ms (non officiel). `juge` : ACCEPTÉ en plaine, forêt, toundra, prairie. Pas jugé : vraie lisière, marais, plage, nuit, pluie, vent fort, caméra qui tourne |
 | Ombre du feuillage des arbres (`--leaf-shade=off` pour l'ancienne) | Livré (`ccbae507`), mesuré en forêt, « ultra » : 10,5 ms de moins par image au soleil bas (80,1 → 69,5), 4,2 à midi (68,1 → 63,8) | `juge` 9,5 ; contrôles PASS en forêt et aux réglages ; en épicéas, un sapin proche un peu plus clair à deux endroits du chemin (`docs/monde/arbres/ombre-des-arbres.md`) |
 | Arrêts nets : calculs sans type sur les fils (`docs/technique/gdscript-et-fils.md`) | Livré : arbres et sous-bois (`6f3c5ee8`), puis tout le décor | Formes, semis et lectures du sol identiques ; 1 550 tours de l’essai sans arrêt (il cassait 2 fois sur 3 en 250) ; 300 chargements réels sans arrêt (3 sur 270 avant) ; le contrôle ne trouve plus rien dans le jeu. Panne non provoquée sur le décor : seul le contrôle y fait foi |
 | 8-1, touffes hors de l'anneau | Arrêté, correctif gardé | Ne sert que la rive ; le tri contient déjà cette coupe |
@@ -48,7 +48,6 @@ Note complète, écrite pour repartir de zéro : `out/essaim/dir-monde/REPRISE.m
 | **Galets étirés au ras du sol** (vu par le producteur, 26/12) | Pas commencé, après les lots en cours. Image : `out/essaim/dir-jeu/corps/world/1-lourde-profil-b.jpg`. | Cause probable, pas prouvée : le relief creusé dans `terrain_body.gdshaderinc` (`relief_depth`) lit la couleur vue de dessus ; au ras du sol, les flancs raides des pierres l'étirent en traînées, avec des marches. Gêne surtout les petits corps |
 
 - **Météo** (spec 028) : **la règle, le pont et la pluie visible sont commités** (`e070ebb`, `76091a8`, `c2010e0`). `juge` : flaques 8, arbres au loin 8, ensemble 7 avant l'éclaircissement du sol. Le corps ne se mouille pas encore (étape 5) ; ni neige, ni orage, ni carte du sol mouillé (étapes 3 et 4). **Air de chaque pays : commité** (`docs/systemes/air-des-pays.md`), `juge` : matins 8, midis 8 ; restes dans sa page. **M5, M6** : écrits, jamais lancés, à reporter sur la branche.
-- **Tri de l'herbe** : attend le retour de Tom ; gardé en correctif (`m7-triangles/attente-16h20-tree.patch`), copie vidée.
 
 ## Où part le temps de la carte graphique (`dir-technique`, 26/12, 4 h 23, à lire avant de choisir un lot)
 

@@ -11,11 +11,18 @@ extends "res://landscape/cover.gd"
 ##
 ## Tout près de l'œil, les touffes prennent un maillage arrondi (`_round_near`) et s'écartent du corps du joueur
 ## (`open_spare` d'`open_grass.gdshaderinc`). `--near-grass=off` rend l'herbe d'avant.
+##
+## L'herbe triée par la carte graphique (spec 029) : le noyau est dans `grass_cook.gd`, la pose dans
+## `grass_beds.gd`. Ici, seulement qui pose. `--grass-cook=off` : les tuiles se posent comme avant le tri.
 
 const OpenShader := preload("res://world/open_shader.gd")
 const PATCH := "res://world/shaders/open_ground.gdshaderinc"
 const OURS := "res://world/shaders/open_grass.gdshaderinc"
 const OpenGround := preload("res://world/open_ground.gd")
+const GrassCook := preload("res://world/grass_cook.gd")
+const GrassBeds := preload("res://world/grass_beds.gd")
+const LAND := "res://landscape/shaders/grass.gdshader"
+const CHECK := "res://world/grass_sort_check.gd"
 const STEP := 1536.0
 ## Points lus par côté pour encadrer la hauteur d'une tuile, et marge (m) pour ce qui passe entre eux.
 const PROBES := 5
@@ -54,6 +61,25 @@ var _plain := {}
 ## L'œil de la dernière liste des quarts arrondis ; INF : à refaire.
 var _rounded_from := Vector2.INF
 
+## Le tri, et la pose qui va avec ; nuls s'il est éteint ou impossible : l'herbe se dessine alors comme avant.
+var _cook: GrassCook
+var sorted: GrassBeds
+## Le shader d'avant, pour les touffes des vasques, qui ne sont pas triées.
+var _plain_grass: Shader
+## Le tri, sa pose et son shader, gardés pendant qu'une preuve l'éteint (`sort_grass`).
+var _aside := []
+## Valeur de `--grass-cook=` ; vide : rien n'est écrit au journal.
+var _told := ""
+## Le coût de la pose (spec 029). `spent` : µs de `follow` à la dernière image ; `worst` : son pire par cas,
+## `arrival` (chargement ou voyage), `recentre` (l'origine vient de changer), `run` (tout le reste).
+var spent := 0
+var worst := {"arrival": 0, "recentre": 0, "run": 0}
+var _recentred := false
+var _arrival := {}
+var _last := Time.get_ticks_usec()
+## Toutes les valeurs de `spent`, par cas : tenues seulement si `--grass-cook=` est donné.
+var _log := {"arrival": PackedInt32Array(), "recentre": PackedInt32Array(), "run": PackedInt32Array()}
+
 
 func build(
 	ground: Node3D,
@@ -67,10 +93,72 @@ func build(
 	_plants = plants
 	_plant_detail = plant_detail
 	_rng.seed = 2200
-	GRASS = OpenShader.new().build_grass("res://landscape/shaders/grass.gdshader", PATCH, OURS)
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--grass-cook="):
+			_told = argument.get_slice("=", 1)
+	_plain_grass = OpenShader.new().build_grass(LAND, PATCH, OURS)
+	GRASS = _plain_grass
+	if _told != "off" and RenderingServer.get_rendering_device() != null:
+		GRASS = OpenShader.new().build_grass(LAND, PATCH, OURS, true)
+		_cook = GrassCook.new()
+		if _told in GrassCook.Floor.MODES:
+			GrassCook.Floor.shader(GRASS, _told)
 	_blades()
+	if _cook != null:
+		_start_cook()
 	_ground.moved.connect(_on_moved)
 	_ground.laid.connect(_on_laid)
+
+
+## Tout ce que le tri a de long, au chargement : programmes, touffes rangées, échelles.
+func _start_cook() -> void:
+	if not _cook.start(_beds[0].material, false, _told == "floor"):
+		push_error("GRASS-COOK: the sort cannot run here, grass is drawn unsorted")
+		_cook = null
+		GRASS = _plain_grass
+		for bed in _beds:
+			bed.material.shader = GRASS
+		return
+	sorted = GrassBeds.new(self, _cook, _told)
+	if _told == "check":
+		var check: Node = load(CHECK).new()
+		check.watch(self, _cook)
+		add_child(check)
+
+
+## La carte n'a plus de place pour un atlas : l'herbe d'avant le tri, posée dans la même image, et rien du tri sur la carte.
+func _give_up() -> void:
+	push_error("GRASS-COOK: no room for a list of tufts, grass is drawn unsorted")
+	sort_grass(false)
+	_aside[0].close()
+	_aside = []
+
+
+## Éteint ou rallume le tri en marche : le témoin d'une preuve, dans le même monde et au même instant.
+func sort_grass(on: bool) -> void:
+	if on == (_cook != null) or (on and _aside.is_empty()):
+		return
+	if on:
+		for bed in _beds:
+			for node: Node in bed.nodes:
+				node.free()
+			bed.nodes = [] as Array[MultiMeshInstance3D]
+			bed.side = 0
+			if bed.has("rounded"):
+				bed.rounded = {}
+		_early.clear()
+		_queue.clear()
+	else:
+		sorted.clear()
+		_aside = [_cook, sorted, GRASS]
+	_cook = _aside[0] if on else null
+	sorted = _aside[1] if on else null
+	GRASS = _aside[2] if on else _plain_grass
+	for pair: Array in _aside[1]._skins:
+		for material: ShaderMaterial in pair:
+			material.shader = GRASS
+	_eye = Vector2.INF
+	_apply()
 
 
 ## Les mêmes familles, même tirage ; les maillages arrondis se tirent de ceux qu'elles ont déjà.
@@ -96,15 +184,38 @@ func _blades() -> void:
 
 
 func _apply() -> void:
+	if sorted != null:
+		sorted.apply()
+		return
 	super()
 	for bed in _beds:
-		var wide: float = ROUNDED[bed.name].y if ROUNDED.has(bed.name) else 1.0
-		var band: Vector2 = ROUND * wide * bed.stretch if _rounds else Vector2.ZERO
-		bed.material.set_shader_parameter("near_grass", band)
+		bed.material.set_shader_parameter("near_grass", _near_band(bed))
+
+
+## Du brin arrondi au brin ordinaire, pour une famille.
+func _near_band(bed: Dictionary) -> Vector2:
+	var wide: float = ROUNDED[bed.name].y if ROUNDED.has(bed.name) else 1.0
+	return ROUND * wide * bed.stretch if _rounds else Vector2.ZERO
+
+
+func set_geometry(light_blades: bool, light_litter: bool, plant_shade: float, grass_shade: float) -> void:
+	super(light_blades, light_litter, plant_shade, grass_shade)
+	if sorted != null:
+		sorted.set_meshes()
+
+
+func set_scale_factor(layers: RefCounted) -> void:
+	super(layers)
+	for material in living:
+		if material.shader == _plain_grass:
+			material.set_shader_parameter("dew", 0.3 * layers.weight("grain"))
 
 
 func _grass(reed: float) -> ShaderMaterial:
 	var material := super(reed)
+	# Demandée une fois les familles posées : les touffes d'une vasque, que rien ne trie.
+	if not _beds.is_empty() and _beds[-1].name == "reeds":
+		material.shader = _plain_grass
 	_ground.share(material)
 	# Pour les touffes des vasques aussi (`open_banks.gd`), qui ne sont pas une famille d'ici : elles raccourcissent
 	# devant le corps qui boit. `_apply` règle ensuite les familles sur la taille du corps.
@@ -117,12 +228,16 @@ func follow(eye: Vector3) -> void:
 	if _ground.soil_maps.is_waiting():
 		return
 	var start := Time.get_ticks_usec()
-	# À valeur égale, l'écriture prévient quand même les 7 000 nœuds d'herbe : 3 ms par image.
+	# À valeur égale, l'écriture prévient quand même les 7 000 nœuds d'herbe : 2 ms par image environ.
 	var home := _home()
 	if position != home:
 		position = home
 	var at := eye - position
 	var flat := Vector2(at.x, at.z)
+	if sorted != null:
+		_follow_sorted(eye, flat, start)
+		if sorted != null:
+			return
 	_at_once = not _eye.is_finite() or flat.distance_to(_eye) > LEAP
 	_eye = flat
 	super(at)
@@ -131,6 +246,92 @@ func follow(eye: Vector3) -> void:
 	_round_near()
 	for material in living:
 		material.set_shader_parameter("focus", eye)
+	_note(start, "arrival" if _at_once else ("recentre" if _recentred else "run"))
+
+
+## La même image, la pose confiée à `grass_beds.gd`. `flat` : l'œil vu de dessus, repère du monde.
+func _follow_sorted(eye: Vector3, flat: Vector2, start: int) -> void:
+	var lens := _lens_fade(eye - position)
+	for material in living:
+		material.set_shader_parameter("focus", eye)
+		material.set_shader_parameter("clear", clear)
+		material.set_shader_parameter("lens", lens)
+	_eye = flat
+	# Le joueur tel que le shader le tient à cette image.
+	var walker: Vector2 = _beds[0].material.get_shader_parameter("open_eye")
+	sorted.follow(flat, walker - Vector2(position.x, position.z), start)
+	if _cook.broken:
+		_give_up()
+		return
+	var kind := "arrival" if sorted._whole else ("recentre" if _recentred else "run")
+	_note(start, kind)
+	if _told == "":
+		return
+	_watch(start, kind == "arrival")
+	sorted.say_settled()
+	if spent > 2000:
+		print(
+			"GRASS-COOK: %s, %s, %.1f ms, %d quarters laid, %d ms, tiles, pressed, shared, send (us): %s, %s"
+			% [_told, kind, spent / 1000.0, sorted.laid, start / 1000, sorted.parts, sorted.done]
+		)
+
+
+## Après une arrivée ou un voyage : les quarts posés, l'image la plus chère au processeur, à la carte, et la plus longue
+## des deux secondes qui suivent. La carte n'est connue que si quelqu'un la mesure (`--ribbon-passes`), sinon 0.
+func _watch(now: int, arrives: bool) -> void:
+	if arrives:
+		if _arrival.is_empty():
+			_arrival = {"quarters": 0, "cpu": 0, "longest": 0, "card": 0.0}
+			# La première image d'un monde suit tout le chargement : elle ne compte pas.
+			_last = now
+		_arrival.until = now + 2000000
+		_arrival.quarters += sorted.laid
+	if not _arrival.is_empty():
+		_arrival.cpu = maxi(_arrival.cpu, spent)
+		_arrival.longest = maxi(_arrival.longest, now - _last)
+		var view := get_viewport().get_viewport_rid()
+		_arrival.card = maxf(_arrival.card, RenderingServer.viewport_get_measured_render_time_gpu(view))
+		if now > _arrival.until:
+			print(
+				"GRASS-COOK: arrival %s, %d quarters, cpu %.2f ms, card %.2f ms, longest frame %.1f ms"
+				% [_told, _arrival.quarters, _arrival.cpu / 1000.0, _arrival.card, _arrival.longest / 1000.0]
+			)
+			_arrival = {}
+	_last = now
+
+
+func _note(start: int, kind: String) -> void:
+	spent = Time.get_ticks_usec() - start
+	worst[kind] = maxi(worst[kind], spent)
+	_recentred = false
+	if _told != "":
+		_log[kind].append(spent)
+
+
+func _exit_tree() -> void:
+	super()
+	if _cook != null:
+		_cook.close()
+	elif not _aside.is_empty():
+		_aside[0].close()
+	if _told != "":
+		for kind: String in _log:
+			_tell(kind, _log[kind])
+
+
+func _tell(kind: String, all: PackedInt32Array) -> void:
+	if all.is_empty():
+		return
+	var ranked := all.duplicate()
+	ranked.sort()
+	var over := all.size() - ranked.bsearch(BUDGET, false)
+	print(
+		"GRASS-COOK: %s, %s: %d images, median %d us, 95%% %d, 99%% %d, worst %d, %d over %d us"
+		% [
+			_told, kind, all.size(), ranked[all.size() / 2], ranked[all.size() * 95 / 100],
+			ranked[all.size() * 99 / 100], ranked[-1], over, BUDGET
+		]
+	)
 
 
 func _home() -> Vector3:
@@ -139,8 +340,11 @@ func _home() -> Vector3:
 
 ## L'origine change au milieu d'une image déjà préparée : l'œil du shader suit aussitôt.
 func _on_moved() -> void:
+	_recentred = true
 	var shift := position - _home()
 	position -= shift
+	if sorted != null:
+		sorted.moved(Vector2(-shift.x, -shift.z))
 	for material in living:
 		var eye: Variant = material.get_shader_parameter("focus")
 		if eye != null:
@@ -148,6 +352,9 @@ func _on_moved() -> void:
 
 
 func _on_laid(_ring: int, _waited: float) -> void:
+	if sorted != null:
+		sorted.ground_came()
+		return
 	var again := _early
 	_early = []
 	for entry in again:
