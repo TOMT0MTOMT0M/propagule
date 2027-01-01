@@ -92,6 +92,8 @@ mod tuning {
     /// l'attirance d'un but et le recul s'annulent.
     pub const ROOM: f32 = 1.5;
     pub const YIELD: f32 = 3.0;
+    /// D'aussi loin, une bête en sortie fait le tour d'un joueur en travers de son chemin.
+    pub const SKIRT: f32 = 8.0;
     /// Entre deux déplacements du groupe, et leur longueur.
     pub const STAY: (f32, f32) = (35.0, 80.0);
     pub const SHIFT: (f32, f32) = (12.0, 24.0);
@@ -621,6 +623,8 @@ impl Mind {
         eyes: &mut Eyes<T>,
         delta: f32,
     ) -> bool {
+        let people = around.iter().filter(|near| near.person);
+        let wish = people.fold(wish, |wish, near| skirt(self.at, wish, near));
         // Les voisines d'abord : on s'en écarte avant de regarder le sol.
         let mut way = unit(wish);
         for near in around {
@@ -710,6 +714,23 @@ impl Mind {
     }
 }
 
+/// Ce cap, détourné de quelqu'un qui se tient en travers : du côté où la bête passe déjà, et au large.
+fn skirt(from: V2, wish: V2, near: &Around) -> V2 {
+    let (ahead, far) = (unit(wish), length(wish));
+    let aside = [ahead[1], -ahead[0]];
+    let to = sub(near.at, from);
+    let (along, off) = (dot(to, ahead), dot(to, aside));
+    let clear = near.reach + ROOM;
+    // S'il est contre le but, en faire le tour n'y mènerait pas : elle y va, et cède en arrivant.
+    let waits = length(sub(near.at, add(from, wish, 1.0))) < clear;
+    if along <= 0.0 || along > SKIRT.min(far) || off.abs() >= clear || waits {
+        return wish;
+    }
+    let past = ahead.map(|v| v * along.max(1.0));
+    let way = unit(add(past, aside, off - clear.copysign(off)));
+    way.map(|v| v * far)
+}
+
 /// L'espèce nous tolère : même une craintive ne fuirait plus. Lu dans `react`, pour ne pas recopier
 /// ses paliers.
 fn at_peace(kind: &Kind) -> bool {
@@ -735,6 +756,8 @@ struct Around {
     at: V2,
     velocity: V2,
     reach: f32,
+    /// Un joueur : il ne cède pas la place, on passe à côté de lui.
+    person: bool,
 }
 
 /// La foule d'un pas, et de quoi la trier. Les listes gardent leur place d'un pas à l'autre, jamais
@@ -1039,8 +1062,7 @@ impl Herd {
             mind.cowed = mind.hurt && kind.gap <= 0;
             if mind.hurt && kind.gap <= 0 {
                 mind.charged |= hunt.has_charged(mind.id, self.species);
-            } else if nearest > 60.0 && errand.is_none() {
-                // En sortie, sa charge vaut jusqu'au retour (spec 054, règle 12 septies).
+            } else if nearest > 60.0 {
                 mind.charged = false;
             }
             let faced = seen.iter().map(|(id, at, player, zeal)| {
@@ -1130,6 +1152,8 @@ impl Herd {
         terrain: &mut T,
     ) {
         if self.up().next().is_none() {
+            // Tué en entier : plus personne n'est en sortie.
+            self.errand = None;
             return;
         }
         let mut eyes = Eyes {
@@ -1162,6 +1186,7 @@ impl Herd {
                 at: self.rel(n.at),
                 velocity: n.velocity,
                 reach: n.radius + build.radius,
+                person: false,
             };
             (n.id, around)
         }));
@@ -1174,6 +1199,9 @@ impl Herd {
             };
             near.clear();
             near.extend(seen.iter().filter(close).map(|(_, around)| *around));
+            if let Some(errand) = &errand {
+                near.extend(errand.people(mind, build.radius));
+            }
             mind.since_look += delta;
             let mut on = Turn {
                 delta,
@@ -1221,7 +1249,7 @@ impl Herd {
                 }
             }
         }
-        self.errand = errand;
+        self.errand = errand.filter(|errand| !errand.is_spent());
     }
 
     /// Quand un tiers du groupe s'est heurté à un solide que le sol ne montre pas, tout le groupe

@@ -837,8 +837,9 @@ impl Herds {
                 let paused = self.paused.remove(&group.id);
                 let same = paused.filter(|(species, _)| *species == group.species);
                 if let Some((_, mut errand)) = same {
-                    // Un autre groupe a pu prendre sa place entre-temps.
-                    if self.awake.values().any(|h| h.target() == errand.target()) {
+                    // Un autre groupe a pu prendre sa place entre-temps. Sur le retour, il n'en a plus.
+                    let target = errand.target();
+                    if target.is_some() && self.awake.values().any(|h| h.target() == target) {
                         errand.turn_back();
                     }
                     herd.resume(errand);

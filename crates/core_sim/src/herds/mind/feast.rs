@@ -65,6 +65,7 @@ pub mod tuning {
     pub const AWAY: f32 = 2.0;
     pub const AGAIN: f32 = 10.0;
 
+    // `UNFED` ne court que pendant qu'un joueur tient la carcasse ; ensuite, `STUCK` et `NO_PLACE` jugent.
     // Trois durées liées : le repas du joueur (spec 054, règle 10 ; tenu par `dir-jeu`), la menace avant la
     // charge d'une plus forte, et l'attente avant de rentrer. Si l'une change, les autres suivent : un
     // repas doit pouvoir finir sous la menace, et la charge venir avant que le groupe se lasse.
@@ -76,7 +77,8 @@ pub mod tuning {
     // Le voyage.
     /// Après une alerte, tant de secondes têtes levées avant de reprendre.
     pub const REGROUP: f32 = 2.0;
-    /// Arrivé à tant du corps couché. Sans gagner un mètre pendant tant de secondes, il n'arrivera pas.
+    /// Arrivé à tant du corps couché. Sans gagner un mètre pendant tant de secondes, à l'aller ou du départ du
+    /// joueur à la table, il n'arrivera pas.
     pub const HERE: f32 = 6.0;
     pub const STUCK: f32 = 20.0;
     /// Rentré à tant de sa place ; et tant d'essais, chacun de deux fois le temps de la ligne droite et
@@ -115,6 +117,19 @@ struct Plate {
     asks: bool,
     /// La prise en cours, ou dont la fin n'est pas encore lue.
     grip: Option<u32>,
+    /// Elle a chargé. À force égale, elle ne recharge plus de toute la sortie, même après un sommeil.
+    spent: bool,
+}
+
+/// Un joueur qui compte devant la carcasse : à moins de [`FREE`] d'elle, ou contre une mangeuse.
+#[derive(Clone, Copy, Debug)]
+struct Near {
+    id: u32,
+    at: V2,
+    /// De lui au bord du corps couché.
+    gap: f32,
+    /// À moins de [`CLAIMED`] d'une mangeuse.
+    crowds: bool,
 }
 
 /// Ce que l'appelant répond à une bête qui demande sa place ([`super::super::Herds::serve`]).
@@ -132,6 +147,8 @@ pub enum Serve {
 #[derive(Clone, Copy, Debug)]
 struct Vow {
     id: u32,
+    /// Le joueur qu'elle va charger.
+    on: u32,
     /// Ce qui reste du temps d'arrêt.
     breath: f32,
     /// À combien de la carcasse il était.
@@ -147,18 +164,21 @@ pub struct Errand {
     spot: V2,
     trunk: Trunk,
     plates: [Plate; MOST as usize],
-    /// Le joueur qui tient la carcasse, où il est, et depuis quand il y reste sous la menace.
+    /// Tous les joueurs : numéro, place, demi-longueur ; et ceux qui comptent devant la carcasse.
+    people: Vec<(u32, V2, f32)>,
+    about: Vec<Near>,
+    /// Celui qui la tient, et où il est.
     holder: Option<u32>,
     foe: V2,
+    /// Depuis quand quelqu'un reste contre elle sous la menace, et qui va le charger pour cela.
     stayed: f32,
-    /// À combien du bord il en est, et qui va le charger pour y être resté.
-    far: f32,
     vow: Option<Vow>,
     /// Il a déjà fait annuler une charge en reculant d'un pas.
     backed: bool,
     /// Distance à laquelle le groupe se tient de lui.
     keep: f32,
-    /// Le groupe est arrivé, et depuis quand aucune des siennes n'a pris de bouchée.
+    /// Le groupe est arrivé, et depuis quand aucune des siennes n'a pris de bouchée, compté tant qu'un joueur
+    /// tient la carcasse.
     arrived: bool,
     unfed: f32,
     /// Le plus près qu'il en a été, et le temps passé sans faire mieux.
@@ -335,10 +355,11 @@ impl Errand {
             spot,
             trunk: Trunk::guessed(&flesh),
             plates: [Plate::default(); MOST as usize],
+            people: Vec::new(),
+            about: Vec::new(),
             holder: None,
             foe: [0.0; 2],
             stayed: 0.0,
-            far: f32::MAX,
             vow: None,
             backed: false,
             keep: STAND_OFF,
@@ -362,8 +383,7 @@ impl Errand {
 
     pub fn turn_back(&mut self) {
         (self.leg, self.tries) = (Leg::Back, 0);
-        self.let_off();
-        self.holder = None;
+        self.release();
         for plate in &mut self.plates {
             (plate.seat, plate.asks, plate.grip) = (None, false, None);
         }
@@ -391,15 +411,32 @@ impl Errand {
         (self.stayed, self.vow) = (0.0, None);
     }
 
+    /// Assez d'essais pour rentrer : la sortie est finie où qu'il soit.
+    pub(super) fn is_spent(&self) -> bool {
+        self.leg == Leg::Back && self.tries >= tuning::TRIES
+    }
+
+    /// Une bête de ce rayon, là, est arrêtée par la carcasse : elle n'ira pas plus près.
+    fn is_by(&self, at: V2, radius: f32) -> bool {
+        self.rim_gap(at) <= 2.0 * radius + 2.0
+    }
+
     /// Du bord du corps couché à cette place.
     fn rim_gap(&self, at: V2) -> f32 {
         let to = sub(at, self.spot);
         (length(to) - rim(&self.flesh, heading_of(to))).max(0.0)
     }
 
-    /// Qui tient la carcasse : la personne la plus proche de son bord, puis le plus petit numéro. Au gîte, en
-    /// répit, morte ou dans l'eau, elle ne la tient pas. `threatened` : une des nôtres menace. `eating` : où
-    /// sont celles à table.
+    /// Plus personne ne tient la carcasse.
+    fn release(&mut self) {
+        self.holder = None;
+        self.about.clear();
+        self.let_off();
+    }
+
+    /// Qui tient la carcasse : celui qui la tenait déjà, sinon la personne la plus proche de son bord, puis le
+    /// plus petit numéro. Au gîte, en répit, morte ou dans l'eau, elle ne la tient pas. `threatened` : une des
+    /// nôtres menace. `eating` : où sont celles à table.
     pub(super) fn watch(
         &mut self,
         delta: f32,
@@ -408,41 +445,76 @@ impl Errand {
         eating: &[V2],
         hunt: &Hunt,
     ) {
+        self.people.clear();
+        let people = seen.iter();
+        self.people
+            .extend(people.map(|(id, at, p, _)| (*id, *at, p.radius_mm as f32 / 1_000.0)));
+        if !self.is_out() {
+            return self.release();
+        }
         let on = self.flesh.carcass.which();
+        self.about.clear();
+        let count = (seen.iter()).filter(|(_, _, p, _)| !p.sheltered && !p.in_water);
+        self.about.extend(count.filter_map(|(id, at, player, _)| {
+            let gap = hunt.edge_gap(player.at, on)?;
+            let crowds = eating
+                .iter()
+                .any(|eater| length(sub(*eater, *at)) < CLAIMED);
+            (gap < FREE || crowds).then_some(Near {
+                id: *id,
+                at: *at,
+                gap,
+                crowds,
+            })
+        }));
         let free = if self.holder.is_some() || !self.arrived {
             FREE
         } else {
             CLAIMED
         };
-        let near = (seen.iter())
-            .filter(|(_, _, player, _)| !player.sheltered && !player.in_water)
-            .filter_map(|(id, at, player, _)| {
-                let far = hunt.edge_gap(player.at, on)?;
-                let crowds = eating
-                    .iter()
-                    .any(|eater| length(sub(*eater, *at)) < CLAIMED);
-                (far < free || crowds).then_some((far, *id, *at))
-            })
-            .min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-        let Some((far, id, at)) = near.filter(|_| self.is_out()) else {
-            self.holder = None;
-            return self.let_off();
+        let kept = self.about.iter().find(|n| Some(n.id) == self.holder);
+        let claims = self.about.iter().filter(|n| n.gap < free || n.crowds);
+        let Some(holder) = kept.or_else(|| nearest_of(claims)).copied() else {
+            return self.release();
         };
-        if self.holder != Some(id) {
-            self.holder = Some(id);
-            self.let_off();
-        }
-        (self.foe, self.far) = (at, far);
+        (self.holder, self.foe) = (Some(holder.id), holder.at);
         if let Some(vow) = &mut self.vow {
             vow.breath = (vow.breath - delta).max(0.0);
-            let back = !self.backed && far >= vow.from + AWAY;
-            if far >= CLAIMED || back {
-                self.backed |= far < CLAIMED;
+            let target = self.about.iter().find(|n| n.id == vow.on);
+            let gap = target.map_or(f32::MAX, |n| n.gap);
+            let back = !self.backed && gap >= vow.from + AWAY;
+            if gap >= CLAIMED || back {
+                self.backed |= gap < CLAIMED;
                 (self.vow, self.stayed) = (None, AGAIN);
             }
-        } else if threatened && far < CLAIMED {
+        } else if threatened && self.about.iter().any(|n| n.gap < CLAIMED) {
             self.stayed += delta;
         }
+    }
+
+    /// Qui reste contre la carcasse : celui qui la tient, sinon le plus proche d'elle.
+    fn staying(&self) -> Option<Near> {
+        let close = || self.about.iter().filter(|n| n.gap < CLAIMED);
+        let holder = close().find(|n| Some(n.id) == self.holder);
+        holder.or_else(|| nearest_of(close())).copied()
+    }
+
+    /// Les joueurs que cette bête contourne : tous, sauf celui qu'elle presse. `radius` : le sien.
+    pub(super) fn people<'a>(
+        &'a self,
+        m: &Mind,
+        radius: f32,
+    ) -> impl Iterator<Item = Around> + 'a {
+        let (here, pressed) = (m.at, m.reaction.presses().then_some(m.foe_id));
+        let people = self.people.iter().copied();
+        people
+            .filter(move |(id, at, _)| Some(*id) != pressed && length(sub(*at, here)) < 14.0)
+            .map(move |(_, at, wide)| Around {
+                at,
+                velocity: [0.0; 2],
+                reach: wide + radius,
+                person: true,
+            })
     }
 
     /// `ease` : la distance d'écart de l'espèce, si elle en a une.
@@ -478,13 +550,17 @@ impl Errand {
             Temperament::Territorial | Temperament::Hunting
         );
         let dares = fierce && !at_peace(kind) && (kind.gap >= 1 || (kind.gap == 0 && many));
-        if self.holder != Some(player.id) || !dares || m.rest > 0.0 {
+        let counts = self.about.iter().any(|near| near.id == player.id);
+        if !counts || !dares || m.rest > 0.0 {
             return Reaction::Ignore;
         }
         let runs = same && m.pressing > 0.0;
-        let vowed = self.vow.is_some_and(|vow| vow.id == m.id);
-        // En route, elle vient d'abord jusqu'à sa distance.
-        let reach = if m.pace > 0.0 {
+        let vowed = (self.vow).is_some_and(|vow| vow.id == m.id && vow.on == player.id);
+        // En route, elle vient d'abord jusqu'à sa distance. Arrêtée par la carcasse, elle est arrivée.
+        let blocked = (kind.build).is_some_and(|build| self.is_by(m.at, build.radius));
+        let reach = if blocked {
+            f32::MAX
+        } else if m.pace > 0.0 {
             STAND_OFF + SLACK
         } else {
             CLOSE_IN
@@ -492,12 +568,15 @@ impl Errand {
         if (far > reach && !runs && !vowed) || self.is_breathing(m.id) {
             return Reaction::Ignore;
         }
-        // À force égale, une seule charge par rencontre, comme dans `react`.
-        let spent = kind.gap == 0 && m.charged;
+        // À force égale, une seule charge par sortie.
+        let spent = kind.gap == 0 && self.plates[(m.id % MOST) as usize].spent;
+        let holds = self.holder == Some(player.id);
         if !spent && (runs || vowed || far < TOO_CLOSE) {
             Reaction::Charge
-        } else {
+        } else if holds || (same && m.warned > 0.0) {
             Reaction::Threaten
+        } else {
+            Reaction::Ignore
         }
     }
 
@@ -577,11 +656,11 @@ impl Herd {
             *plate = Plate {
                 eaten: plate.eaten,
                 quit: plate.quit,
+                spent: plate.spent,
                 ..Plate::default()
             };
         }
-        errand.holder = None;
-        errand.let_off();
+        errand.release();
         (errand.nearest, errand.vain) = (f32::MAX, 0.0);
         Some(errand)
     }
@@ -604,8 +683,6 @@ impl Herd {
         let Some(errand) = &self.errand else {
             return;
         };
-        let holder = player_by(players, errand.holder);
-        let bold = kind.gap >= 1 && holder.is_some_and(|p| p.day >= BOLD_DAY);
         let keeps = errand.vow.is_some_and(|vow| {
             let mut all = self.up();
             vow.breath > 0.0 || all.any(|m| m.id == vow.id && m.reaction.presses())
@@ -613,20 +690,28 @@ impl Herd {
         if keeps {
             return;
         }
+        let bold = |near: &Near| {
+            kind.gap >= 1 && player_by(players, near.id).is_some_and(|p| p.day >= BOLD_DAY)
+        };
+        let stays = (errand.staying()).filter(|near| errand.stayed >= PATIENCE && bold(near));
         let threatens = |m: &&Mind| m.reaction == Reaction::Threaten && m.warned > 0.0;
-        let next = (self.up().filter(threatens))
-            .min_by(|a, b| a.far.total_cmp(&b.far).then(a.id.cmp(&b.id)))
-            .filter(|_| bold && errand.stayed >= PATIENCE && errand.far < CLAIMED)
-            .map(|m| m.id);
+        let next = stays.and_then(|near| {
+            let far = |m: &Mind| length(sub(near.at, m.at));
+            let all = self.up().filter(threatens);
+            let first = all.min_by(|a, b| far(a).total_cmp(&far(b)).then(a.id.cmp(&b.id)))?;
+            Some(Vow {
+                id: first.id,
+                on: near.id,
+                breath: BREATH,
+                from: near.gap,
+            })
+        });
         let Some(errand) = &mut self.errand else {
             return;
         };
-        errand.vow = next.map(|id| Vow {
-            id,
-            breath: BREATH,
-            from: errand.far,
-        });
-        if let Some(mind) = self.up_mut().find(|m| Some(m.id) == next) {
+        errand.vow = next;
+        let leaves = |m: &&mut Mind| next.is_some_and(|vow| vow.id == m.id);
+        if let Some(mind) = self.up_mut().find(leaves) {
             mind.reaction = Reaction::Ignore;
         }
     }
@@ -650,11 +735,15 @@ impl Herd {
         }
     }
 
-    /// L'humeur pendant une sortie. Une fuite la finit : il ne reste qu'à rentrer.
+    /// L'humeur pendant une sortie. Une fuite la finit : il ne reste qu'à rentrer. Sur le retour, chaque
+    /// nouvelle fuite compte comme un essai : devant un joueur qui reste en travers, il finit par renoncer.
     pub(super) fn follow_errand(&mut self, delta: f32, build: &Build, errand: &mut Errand) {
+        let fled = self.mood == Mood::Flight;
         if self.flees(delta) {
             if errand.is_out() {
                 errand.turn_back();
+            } else if !fled {
+                errand.tries += 1;
             }
             return;
         }
@@ -698,11 +787,10 @@ impl Herd {
         }
     }
 
-    /// Le retour s'est arrêté là. Vrai si la sortie est finie : rentré, ou trop d'essais.
+    /// Un essai de retour s'est arrêté là. Vrai s'il est rentré.
     pub(super) fn is_back(&self, errand: &mut Errand) -> bool {
         errand.tries += 1;
-        errand.leg == Leg::Back
-            && (errand.tries >= tuning::TRIES || length(sub(self.home, self.inmost())) <= HOME)
+        errand.leg == Leg::Back && length(sub(self.home, self.inmost())) <= HOME
     }
 
     /// Une place à chacune, la plus proche d'elle : le long des flancs d'abord, aux bouts quand ils sont
@@ -745,6 +833,9 @@ impl Herd {
         let plate = errand.plates[(m.id % MOST) as usize];
         if self.clock < m.reflex {
             return look_at(m, spot);
+        }
+        if !on.leave_bad_ground(m, self.home) {
+            return;
         }
         if errand.is_breathing(m.id) {
             return m.watch(errand.foe);
@@ -814,7 +905,7 @@ impl Herd {
         } else {
             (keep - SLACK, CLOSE_IN.max(keep + SLACK))
         };
-        let short = errand.rim_gap(m.at) > 2.0 * build.radius + 2.0;
+        let short = !errand.is_by(m.at, build.radius);
         let wish = if far < near {
             away
         } else if far > distant && short {
@@ -839,13 +930,23 @@ impl Herd {
             // Après une charge, le compte repart de zéro.
             errand.let_off();
         }
+        for mind in self.up() {
+            errand.plates[(mind.id % MOST) as usize].spent |= mind.charged;
+        }
         let near = self.up().map(|m| errand.rim_gap(m.at));
         let near = near.fold(f32::MAX, f32::min) - build.radius;
         let (foe, faces) = (errand.foe, CLOSE_IN.max(errand.keep + SLACK));
         let faced = |m: &Mind| length(sub(m.at, foe)) <= faces;
-        errand.arrived |= near <= HERE || (errand.holder.is_some() && self.up().any(faced));
-        if errand.arrived {
+        let held = errand.holder.is_some();
+        errand.arrived |= near <= HERE || (held && self.up().any(faced));
+        let waits = errand.arrived && held;
+        let grips = errand.plates.iter().any(|plate| plate.grip.is_some());
+        if waits && !grips {
             errand.unfed += delta;
+        }
+        if waits || grips || self.up().any(|m| m.posture == Posture::Feed) {
+            // Aller à table, ou à une autre place, sera un nouveau trajet.
+            (errand.nearest, errand.vain) = (f32::MAX, 0.0);
         } else if near < errand.nearest - 1.0 {
             (errand.nearest, errand.vain) = (near, 0.0);
         } else if self.mood == Mood::Feed {
@@ -925,8 +1026,13 @@ impl Herd {
     }
 }
 
-fn player_by(players: &[Player], id: Option<u32>) -> Option<&Player> {
-    players.iter().find(|p| Some(p.id) == id)
+fn player_by(players: &[Player], id: u32) -> Option<&Player> {
+    players.iter().find(|p| p.id == id)
+}
+
+/// Le plus proche de la carcasse, puis le plus petit numéro.
+fn nearest_of<'a>(all: impl Iterator<Item = &'a Near>) -> Option<&'a Near> {
+    all.min_by(|a, b| a.gap.total_cmp(&b.gap).then(a.id.cmp(&b.id)))
 }
 
 /// Arrêtée, tête levée vers cette place.
