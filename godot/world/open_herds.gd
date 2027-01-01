@@ -1,4 +1,4 @@
-extends Node3D
+extends "res://world/herd_floor.gd"
 ## Les bêtes du monde ouvert, à l'écran. Les règles (`HerdSim`, en Rust) disent lesquelles vivent
 ## autour du joueur et ce que chacune veut : un cap, une allure de 0 à 1, une posture, un regard.
 ## Ici, le corps suit cette intention par son `Walker`, sur le sol vu, et rend sa place réelle.
@@ -22,9 +22,7 @@ const HerdStance := preload("res://world/herd_stance.gd")
 const LivingSkin := preload("res://creature/scripts/living_skin.gd")
 const Looks := preload("res://creature/scripts/skin_presets.gd")
 const OpenBodies := preload("res://world/open_bodies.gd")
-const OpenGround := preload("res://world/open_ground.gd")
 const OpenLakes := preload("res://world/open_lakes.gd")
-const OpenLand := preload("res://world/open_land.gd")
 const OpenTrunks := preload("res://world/open_trunks.gd")
 const Rebase := preload("res://world/rebase.gd")
 const HerdVoices := preload("res://audio/voice/herd_voices.gd")
@@ -49,11 +47,6 @@ const RUSHING: Array[int] = [3, 5, 6]
 const PRESSING: Array[int] = [5, 6]
 ## Une prise d'herbe, puis la suivante un peu plus loin : bouchées avant de changer de touffe.
 const MOUTHFULS := 2
-## Le sol qui porte s'arrête à une centaine de mètres du joueur : au-delà, on pose une dalle de plus
-## sous chaque bête, avec cette marge autour d'elle (m).
-const MARGIN := 3.0
-const TILE := OpenGround.TILE
-const PER_ANCHOR: int = OpenGround.PER_STEP[OpenGround.FINE] * OpenGround.SPLIT
 ## Après la pose d'une bête, repos de tant de fois ce qu'elle a coûté : une ailée prend 130 ms, et
 ## un groupe entier posé d'affilée gelait l'image une seconde.
 const REST := 4.0
@@ -128,15 +121,11 @@ var trunks: OpenTrunks
 ## L'allure choisie pour cette vie (0 calme, 1 vive, 2 rude), posée avant `open`.
 var temper := 1
 
-var _land: OpenLand
 var _hero: Creature
 var _sim: RefCounted
 ## Numéro d'espèce -> `Kind`, et numéro de bête -> `Beast`.
 var _kinds := {}
 var _beasts := {}
-## Dalles de collision posées ici : numéro de dalle dans le monde -> corps ; et celles à reprendre.
-var _slabs := {}
-var _spare: Array[StaticBody3D] = []
 var _since_ask := ASK_EVERY
 ## L'image de la dernière recherche d'une place parmi les bois : une seule par image, toutes bêtes
 ## confondues.
@@ -342,10 +331,7 @@ func recentre(by: Vector2i) -> void:
 	_hero_was -= Vector2(shift.x, shift.z)
 	_voices.moved(shift)
 	steps.moved(shift)
-	for slab: StaticBody3D in _slabs.values():
-		slab.position -= shift
-		# La collision doit suivre avant le premier rayon de cette image.
-		slab.force_update_transform()
+	_shift_slabs(shift)
 	for id: int in _beasts.keys():
 		var beast: Beast = _beasts[id]
 		if not beast.placed:
@@ -397,80 +383,6 @@ func _drop(id: int) -> void:
 	else:
 		body.free()
 	_beasts.erase(id)
-
-
-# --- Le sol sous les bêtes lointaines ---
-
-
-## Pose les dalles qui manquent sous ces places, une par image, et reprend celles qui ne portent
-## plus personne. Les hauteurs sont celles du sol déjà là, donc celles des règles.
-func _lay_slabs(places: Array[Vector2]) -> void:
-	var needed := {}
-	for at in places:
-		for index in _tiles_of(at):
-			if not _land.ground.bears(_middle_of(index)):
-				needed[index] = true
-	for index: Vector2i in _slabs.keys():
-		if not needed.has(index):
-			_spare.append(_slabs[index])
-			_slabs[index].position.y = -2.0e4
-			_slabs.erase(index)
-	for index: Vector2i in needed:
-		if not _slabs.has(index) and _lay_slab(index):
-			return
-
-
-func _lay_slab(index: Vector2i) -> bool:
-	var parent := Vector2i((Vector2(index) / OpenGround.SPLIT).floor())
-	var chunk: Dictionary = _land.ground.chunks[OpenGround.FINE].get(parent, {})
-	if not chunk.has("heights"):
-		return false
-	var slab: StaticBody3D = _spare.pop_back() if not _spare.is_empty() else _new_slab()
-	var first := (index - parent * OpenGround.SPLIT) * (OpenGround.SLAB_POINTS - 1)
-	var field: HeightMapShape3D = (slab.get_child(0) as CollisionShape3D).shape
-	field.map_data = _land.ground.source.call("slab", chunk["heights"], first.x, first.y)
-	var middle := _middle_of(index)
-	slab.position = Vector3(middle.x, 0.0, middle.y)
-	slab.force_update_transform()
-	_slabs[index] = slab
-	return true
-
-
-## Comme celles de `open_ground.gd`.
-func _new_slab() -> StaticBody3D:
-	var slab := StaticBody3D.new()
-	var holder := CollisionShape3D.new()
-	var field := HeightMapShape3D.new()
-	field.map_width = OpenGround.SLAB_POINTS
-	field.map_depth = OpenGround.SLAB_POINTS
-	holder.shape = field
-	slab.add_child(holder)
-	slab.scale = Vector3.ONE * OpenGround.PITCH[OpenGround.FINE]
-	add_child(slab)
-	return slab
-
-
-## Dalles que touche une bête à cette place.
-func _tiles_of(at: Vector2) -> Array[Vector2i]:
-	var found: Array[Vector2i] = []
-	for side: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
-		var index: Vector2i = (
-			Vector2i(((at + side * MARGIN) / TILE).floor()) + _land.ground.anchor * PER_ANCHOR
-		)
-		if not index in found:
-			found.append(index)
-	return found
-
-
-func _middle_of(index: Vector2i) -> Vector2:
-	return (Vector2(index - _land.ground.anchor * PER_ANCHOR) + Vector2.ONE * 0.5) * TILE
-
-
-func _bears(at: Vector2) -> bool:
-	for index in _tiles_of(at):
-		if not _slabs.has(index) and not _land.ground.bears(_middle_of(index)):
-			return false
-	return true
 
 
 # --- Naître ---
