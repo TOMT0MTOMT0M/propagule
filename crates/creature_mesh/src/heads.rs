@@ -201,7 +201,7 @@ const SEEN_EYE: f32 = 0.023;
 const HIGHEST_EYE: f32 = 0.85;
 
 /// Le plus gros globe, en part du rayon du crâne : au-delà, une tête fine n'est plus que deux yeux.
-const MOST_EYE: f32 = 0.46;
+const MOST_EYE: f32 = 0.4;
 
 /// Le rayon de l'orbite à fleur de peau, en rayons de l'œil.
 const OPEN: f32 = 1.15;
@@ -1058,7 +1058,13 @@ impl Head {
     fn hole(&self, r: f32, finest: f32) -> f32 {
         let r = r.max((2.6 * finest).min(self.widest_nostril() * r));
         if self.links.is_empty() && !self.is_shovel() && self.spec.bill.is_none() {
-            r.min(self.thick(0.34 * self.spec.nose[2]))
+            // Un bout plat est plein derrière elle.
+            let most = if matches!(self.spec.tip, Tip::Disc(..)) {
+                0.5
+            } else {
+                0.34
+            };
+            r.min(self.thick(most * self.spec.nose[2]))
         } else {
             r
         }
@@ -1172,7 +1178,7 @@ impl Head {
             over - ahead * (1.6 * r) + up * (0.8 * r) - way * (0.1 * e),
         );
         let mut brow = Shape::cone(self.bone, a, b, (0.8 * roof, 0.85 * roof), self.up, 0.8 * e);
-        let rise = up * (2.2 * r) + way * (0.6 * e);
+        let rise = up * (1.9 * r) + way * (0.6 * e);
         brow.bend = [rise, -rise].map(|b| b - brow.axis * b.dot(brow.axis));
         pieces.push(self.both(brow));
         // La joue remplit le bas et l'arrière de l'orbite ; devant, le larmier reste ouvert.
@@ -1186,11 +1192,18 @@ impl Head {
             pieces.push(self.both(lid));
         }
         let [deep, tear] = s.socket;
-        if tear > 0.0 {
-            let ends = [(1.2, 0.9), (2.6, 1.9)];
-            let ends = ends.map(|(a, low)| hit + ahead * (a * r) - up * (low * r));
+        // Le larmier se creuse sur le flanc, au-dessus de la lèvre : dans le sens du regard, il percerait le museau
+        // d'une bête qui regarde devant elle.
+        let eye = hit - self.base;
+        let lip = (self.mouth_at(0.0) - self.base).dot(self.up) + 1.6 * r;
+        let ends = [(1.1, 0.7), (2.5, 1.5)].map(|(a, low)| {
+            let high = (eye.dot(self.up) - low * r).max(lip);
+            self.base + self.axis * (eye.dot(self.axis) + a * r) + self.up * high
+        });
+        let wide = |p: &Vec3| (self.skin(solid, *p, self.side) - self.base).dot(self.side);
+        if tear > 0.0 && ends.iter().all(|p| wide(p) > 1.5 * r) {
             let deep = tear * r / self.thick(1.0);
-            pieces.push(self.dent(solid, ends, way, 0.8 * r, deep));
+            pieces.push(self.dent(solid, ends, self.side, 0.8 * r, deep));
         }
         // L'orbite : le globe s'y enfonce, l'arcade le couvre. Une sphère large la garde peu profonde ; décalée vers
         // l'avant et le bas, elle n'entame pas l'arcade et ne fait plus un rond autour de l'œil.
@@ -1232,7 +1245,7 @@ impl Head {
         let floor = jaw.dot(self.up) + 2.2 * self.thick(1.3 * r);
         let high = eye.dot(self.up);
         let low = (high - 0.9 * seat.r - 0.7 * sunk).max(floor.min(high - 1.2 * seat.r));
-        let from = self.base + self.axis * (eye.dot(self.axis) + 1.2 * seat.e) + self.up * low;
+        let from = self.base + self.axis * (eye.dot(self.axis) + 0.4 * seat.e) + self.up * low;
         let front = self.skin(solid, from, self.side) - self.side * (1.3 * sunk);
         let joint =
             self.skin(solid, self.at(ahead, hinge, 0.0), self.side) - self.side * (1.16 * sunk);
