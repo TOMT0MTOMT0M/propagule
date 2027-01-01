@@ -183,6 +183,18 @@ Une mesure à la fois, au calme, par `dir-technique`. Un lot se mesure contre so
 - Même à ce plafond, « ultra » reste loin des 16,7 ms : il faudra d'autres postes, dont l'ombre des bois (21 ms en forêt) et la prépasse.
 - Pas mesuré en marche : des à-coups à la pose sont en correction. Aucune erreur, aucun arrêt net.
 
+**Images longues du monde ouvert : deux causes trouvées, une reste** (`56c3551e`, « élevé », 110 m en marche, 01/01 de 6 h 08 à 6 h 21, six passages instrumentés dans `out/perf/tree`, machine non réservée : les noms sont sûrs, les durées à 20 % près). Sonde : `out/essaim/dir-technique/herbe-0101/sonde.{sh,patch}`.
+
+| Quand | Ce qui tient l'image | Durée | Suite |
+|---|---|---|---|
+| Première bête posée (dans les 30 passages de la nuit) | `OpenHerds._settle`, la toute première fois | 126 à 186 ms par image, machine seule | `perf/chauffe` (`dir-creatures`) |
+| Une bête se met à brouter | `Creature.feed_spot` : chaque place essayée appelle `rig.foresee`, toutes dans la même image | le plus souvent 1 à 14 ms ; pires **44 ms (67 essais, toundra)** et **67 ms (55 essais, plaine)** | à faire, après l'entrée des bêtes |
+| Première bête de chaque espèce suivante | `_settle` | 10 à 50 ms, les ailées le plus | `perf/chauffe` n'en couvre que la toute première |
+| Isolées, une fois sur plusieurs passages : 157 ms à 100 m, 180 ms à 172 m (forêt), 328 ms à 26 m (plaine) | **inconnu** : pas revues sous la sonde | | à reprendre |
+
+- Ce n'est ni l'herbe ni la pose du sol (2 ms au plus en marche). Aucun shader ne se prépare pendant les images de brouterie.
+- La toundra a une image de 55 à 70 ms à 111 m dans ses quatre passages « élevé », avec ou sans tri. Cause pas établie : le trajet de la sonde s'arrêtait là.
+
 **Herbe triée et ombre du feuillage, cumul en marche** (`56c3551e`, version jouable, 330 m, soleil à 14°, 01/01 de 5 h 27 à 6 h 05 ; `h-*-course-*`, 24 passages, machine seule, tous propres). Moyenne et 99e centile, en ms par image.
 
 | Lieu | Réglage | Ni l'une ni l'autre | Ombre seule | **Les deux (le jeu)** | Cumul | Images/s |
