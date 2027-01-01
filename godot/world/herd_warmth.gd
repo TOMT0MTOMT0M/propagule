@@ -14,6 +14,8 @@ extends Node
 const Creature := preload("res://locomotion/creature.gd")
 const Fur := preload("res://creature/scripts/fur.gd")
 const LivingSkin := preload("res://creature/scripts/living_skin.gd")
+const Wounds := preload("res://creature/scripts/wounds.gd")
+const WoundSpill := preload("res://creature/scripts/wound_spill.gd")
 const OpenHerds := preload("res://world/open_herds.gd")
 
 ## Carrés semés d'un coup autour de la naissance : tous ceux où la règle cherche ses espèces.
@@ -158,6 +160,7 @@ func warm() -> void:
 			body.global_position = eye.global_position - eye.global_basis.z * away
 	for i in SHOWN:
 		await get_tree().process_frame
+	await _wound(eye)
 	var late := _growing.size()
 	_leave_out()
 	print(
@@ -166,6 +169,22 @@ func warm() -> void:
 			% [_dressed.size(), late, Time.get_ticks_msec() - from, waited]
 		)
 	)
+
+
+## Les mêmes corps, entamés (spec 054, règle 24) : peau, duvet et leurs ombres, os, lambeau, tache et fragments. Sans
+## cela, la première bouchée de la partie les compile sous les yeux du joueur.
+func _wound(eye: Camera3D) -> void:
+	if eye == null or _dressed.is_empty():
+		return
+	var spill := WoundSpill.new()
+	add_child(spill)
+	for body in _dressed:
+		Wounds.rehearse(body._skin)
+		var at := body.global_position
+		spill.spill(at, at + Vector3(0.1, -0.2, 0.0), 0.05)
+	for i in SHOWN:
+		await get_tree().process_frame
+	spill.queue_free()
 
 
 ## L'image des touffes et le shader du poil ; déjà là si une bête à poil était prête.

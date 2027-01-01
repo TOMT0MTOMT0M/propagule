@@ -20,6 +20,9 @@ class Piece:
 	## Moment où la pièce commence à pousser et durée, en unités de la pousse (0 à 1).
 	var start := 0.0
 	var dur := 0.1
+	## Ses sommets, dans son propre repère ; gardés seulement pour une carcasse (`shape`, `hide`).
+	var points := PackedVector3Array()
+	var arrays := []
 	## Côtes : se tracent le long d'elles-mêmes au lieu de grossir.
 	var drawn := false
 	## Place au repos, dans le repère de l'os.
@@ -60,6 +63,14 @@ const SHAFT: Array[Vector2] = [
 	Vector2(1.0, 1.08)
 ]
 
+## Sur une carcasse, les côtes s'ouvrent jusqu'à cette part de ce qu'il y a de l'axe à la peau ; et au bord de l'échine.
+## Ce sont les nombres de `rig/flesh_table.rs` : la gueule s'arrête là où l'image montre la côte.
+const RIB_UNDER := 0.84
+const RIB_ROOT := 0.62
+## Le tour de la peau autour d'un os du tronc : places le long de l'os, secteurs du ventre au dos.
+const GIRTH_PLACES := 9
+const GIRTH_SECTORS := 17
+
 var pieces: Array[Piece] = []
 ## Instant (0 à 1) où chaque os est posé, sa longueur et son milieu au repos.
 var done := PackedFloat32Array()
@@ -87,12 +98,18 @@ var _verts := PackedVector3Array()
 var _norms := PackedVector3Array()
 var _uvs := PackedVector2Array()
 var _index := PackedInt32Array()
+## Tour de la peau par os du tronc (`_read_girth`) ; vide : les côtes de la pousse, au milieu de la chair.
+var _girth := {}
+var _hide := {}
 
 
 ## Calcule les pièces, sans la scène : peut tourner dans un fil. `eyes` et `mouth` : ceux de
-## `take_skin()`, ou ceux de `head_guess.gd`.
-func shape(plan: Plan, eyes: Array, mouth: Vector4) -> void:
+## `take_skin()`, ou ceux de `head_guess.gd`. `hide` : la peau au repos (`vertices`, `bones`, `weights`, `web_from`),
+## pour une carcasse : ses côtes s'ouvrent alors vers elle, chacune à sa façon, sur les os de `ribbed`
+## (`BodyCarcass.ribbed`, la même cage que la table de chair) ; la pousse, elle, en met sur tout le tronc.
+func shape(plan: Plan, eyes: Array, mouth: Vector4, hide := {}) -> void:
 	_plan = plan
+	_hide = hide
 	_eyes = eyes
 	_mouth = mouth
 	_material.shader = BONE
@@ -101,12 +118,17 @@ func shape(plan: Plan, eyes: Array, mouth: Vector4) -> void:
 	var trunk := {}
 	for i in plan.trunk:
 		trunk[i] = true
+	if not hide.is_empty():
+		_read_girth(trunk)
+		var ribbed: PackedInt32Array = hide["ribbed"]
+		for i in plan.trunk:
+			trunk[i] = ribbed.has(i)
 	for i in plan.bones.size():
 		var bone := plan.bones[i]
 		if i == plan.head:
 			_skull(i)
 		elif bone.kind == Plan.Kind.AXIS:
-			_vertebrae(i, trunk.has(i))
+			_vertebrae(i, trunk.get(i, false))
 		elif bone.fused:
 			_blade(i)
 		else:
@@ -116,6 +138,7 @@ func shape(plan: Plan, eyes: Array, mouth: Vector4) -> void:
 		var nth: int = count.get(piece.key, 0)
 		count[piece.key] = nth + 1
 		piece.key += "#%d" % nth
+	_hide = {}
 
 
 ## Pose les pièces sur `skeleton`, qui porte les os du plan.
@@ -394,17 +417,18 @@ func _schedule() -> void:
 # --- Pièces ---
 
 
+## Les vertèbres dessinées le long de cet os ; une carcasse porte deux paires de côtes par vertèbre.
+static func vertebrae_in(bone: Plan.Bone) -> int:
+	return clampi(roundi(bone.length() / ((bone.radius_head + bone.radius_tail) * 0.17)), 2, 7)
+
+
 ## Une file de vertèbres, et sur le tronc une paire de côtes par vertèbre.
 func _vertebrae(i: int, ribbed: bool) -> void:
 	var bone := _plan.bones[i]
 	var dir := bone.direction()
-	var up := Vector3.UP - dir * dir.y
-	if up.length() < 0.35:
-		up = Vector3(0.0, 0.0, -1.0) - dir * -dir.z
-	up = up.normalized()
+	var up := _up_of(dir)
 	var side := up.cross(dir).normalized()
-	var mean := (bone.radius_head + bone.radius_tail) * 0.5
-	var count := clampi(roundi(bone.length() / (mean * 0.34)), 2, 7)
+	var count := vertebrae_in(bone)
 	for k in count:
 		var s := (k + 0.5) / count
 		var r := lerpf(bone.radius_head, bone.radius_tail, s)
@@ -430,7 +454,12 @@ func _vertebrae(i: int, ribbed: bool) -> void:
 			_tube([out * 0.2, out], [core * 0.36, core * 0.2], 6)
 		_add(i, at, basis, start, dur, "vertebra")
 		if ribbed and count > 0:
-			_ribs(i, at, r, dir, up, side, start + dur * 0.55, thick)
+			if _girth.has(i):
+				# Une bête en a treize à dix-huit paires : deux par vertèbre dessinée.
+				for half: float in [-0.25, 0.25]:
+					_ribs(i, at + dir * thick * half, r, dir, up, side, start, thick * 0.5)
+			else:
+				_ribs(i, at, r, dir, up, side, start + dur * 0.55, thick)
 
 
 func _ribs(
@@ -449,20 +478,132 @@ func _ribs(
 		var path: Array[Vector3] = []
 		var radii: Array[float] = []
 		var wide := minf(r * 0.050, thick * 0.2)
+		var open := _girth.has(i)
+		var along := (centre - _plan.bones[i].head).dot(dir) / maxf(_plan.bones[i].length(), 0.001)
+		var under := RIB_UNDER
+		var lean := 0.0
+		var bow := 0.0
+		var flat := 1.0
+		var sweep := 0.30
+		if open:
+			# Égales, elles font une échelle.
+			var dice := RandomNumberGenerator.new()
+			dice.seed = pieces.size() * 7919 + i
+			under += dice.randf_range(-0.045, 0.02)
+			lean = dice.randf_range(-0.22, 0.12)
+			bow = dice.randf_range(0.5, 1.1)
+			# Une vraie côte est une lame : large le long du corps, mince vers la peau, couchée vers l'arrière et le bas.
+			wide = thick * dice.randf_range(0.17, 0.40)
+			flat = 0.38
+			sweep = dice.randf_range(0.42, 0.62)
+			centre += dir * thick * dice.randf_range(-0.24, 0.24)
+			# La tête de la côte, contre la vertèbre.
+			path.append(centre + side * flank * r * 0.06 + up * r * 0.42 - at)
+			radii.append(wide * 0.7)
 		for k in 9:
 			var s := k / 8.0
 			var angle := lerpf(1.32, -0.9, s)
 			var reach := r * lerpf(0.46, 0.62, sin(s * PI * 0.75))
-			if k == 0:
+			if open:
+				# Couchée vers l'arrière, la côte passe sous la peau d'une autre place, parfois d'un autre os.
+				var rise := sin(angle) * r
+				var shift := rise * lean - bow * rise * rise - s * s * r * sweep
+				reach = _skin_at(i, along + shift / maxf(_plan.bones[i].length(), 0.001), angle) * lerpf(RIB_ROOT, under, sin(s * PI * 0.75))
+			elif k == 0:
 				reach = r * 0.36
 			var p := centre + side * flank * cos(angle) * reach + up * sin(angle) * reach
-			p -= dir * s * s * r * 0.30
+			p -= dir * s * s * r * sweep
+			var high := sin(angle) * reach
+			p += dir * (high * lean - bow * high * high)
 			path.append(p - at)
-			radii.append(wide * lerpf(1.15, 0.45, s))
+			radii.append(wide * (lerpf(0.85, 1.0, sin(s * PI)) if open else lerpf(1.15, 0.45, s)))
 		_begin()
-		_tube(path, radii, 7)
+		_tube(path, radii, 9 if open else 7, flat, up if open else Vector3.ZERO)
 		var piece := _add(i, at, Basis(), start, _span[i] * 0.42, "rib%+d" % flank)
 		piece.drawn = true
+
+
+## Le tour de la peau autour de chaque os du tronc : distance du plus proche des sommets que cet os porte le plus, par
+## place et par secteur, les deux flancs ensemble : une moyenne ferait sortir la côte là où le dos se creuse. Une case sans sommet (l'épaule la couvre) prend la plus proche.
+func _read_girth(trunk: Dictionary) -> void:
+	var points: PackedVector3Array = _hide["vertices"]
+	var bones: PackedInt32Array = _hide["bones"]
+	var weights: PackedFloat32Array = _hide["weights"]
+	var own: int = _hide["web_from"]
+	var slots := roundi(float(bones.size()) / maxi(points.size(), 1))
+	var least_of := {}
+	for i: int in trunk:
+		var none := PackedFloat32Array()
+		none.resize(GIRTH_PLACES * GIRTH_SECTORS)
+		none.fill(INF)
+		least_of[i] = none
+	for v in mini(own, points.size()):
+		var best := v * slots
+		for k in range(best + 1, v * slots + slots):
+			if weights[k] > weights[best]:
+				best = k
+		if not trunk.has(bones[best]):
+			continue
+		# La peau au droit d'un os est parfois portée par son voisin.
+		for b: int in trunk:
+			var bone := _plan.bones[b]
+			var dir := bone.direction()
+			var off := points[v] - bone.head
+			var t := off.dot(dir) / maxf(bone.length(), 0.001)
+			if t < -0.05 or t > 1.05:
+				continue
+			off -= dir * off.dot(dir)
+			var up := _up_of(dir)
+			var high := off.dot(up)
+			var angle := atan2(high, absf(off.dot(up.cross(dir).normalized())))
+			var place := clampi(roundi(t * (GIRTH_PLACES - 1)), 0, GIRTH_PLACES - 1)
+			var sector := clampi(roundi((angle / PI + 0.5) * (GIRTH_SECTORS - 1)), 0, GIRTH_SECTORS - 1)
+			var near_by: PackedFloat32Array = least_of[b]
+			var cell := place * GIRTH_SECTORS + sector
+			near_by[cell] = minf(near_by[cell], off.length())
+			least_of[b] = near_by
+	for i: int in trunk:
+		var found: PackedFloat32Array = least_of[i]
+		var bone := _plan.bones[i]
+		var girth := PackedFloat32Array()
+		for cell in found.size():
+			var near := -1
+			var least := 1 << 20
+			for other in found.size():
+				var aside := absi(other / GIRTH_SECTORS - cell / GIRTH_SECTORS) * 2
+				aside += absi(other % GIRTH_SECTORS - cell % GIRTH_SECTORS)
+				if found[other] < INF and aside < least:
+					least = aside
+					near = other
+			girth.append(found[near] if near >= 0 else (bone.radius_head + bone.radius_tail) * 0.5)
+		_girth[i] = girth
+
+
+## De l'axe de l'os à la peau, à `t` le long de l'os et `angle` au-dessus de l'horizontale. Passé un bout, l'os suivant.
+func _skin_at(i: int, t: float, angle: float) -> float:
+	var rank := _plan.trunk.find(i)
+	var step := -1 if t < 0.0 else 1
+	if (t < 0.0 or t > 1.0) and rank + step >= 0 and rank + step < _plan.trunk.size():
+		var over := (-t if t < 0.0 else t - 1.0) * _plan.bones[i].length()
+		i = _plan.trunk[rank + step]
+		over = minf(over / maxf(_plan.bones[i].length(), 0.001), 1.0)
+		t = 1.0 - over if step < 0 else over
+	var girth: PackedFloat32Array = _girth[i]
+	var x := clampf(t, 0.0, 1.0) * (GIRTH_PLACES - 1)
+	var y := clampf(angle / PI + 0.5, 0.0, 1.0) * (GIRTH_SECTORS - 1)
+	var a := mini(int(x), GIRTH_PLACES - 2)
+	var b := mini(int(y), GIRTH_SECTORS - 2)
+	var first := lerpf(girth[a * GIRTH_SECTORS + b], girth[a * GIRTH_SECTORS + b + 1], y - b)
+	var next := lerpf(girth[(a + 1) * GIRTH_SECTORS + b], girth[(a + 1) * GIRTH_SECTORS + b + 1], y - b)
+	return lerpf(first, next, x - a)
+
+
+## Le haut d'un os : vers le dos, ou vers la nuque s'il est dressé.
+static func _up_of(dir: Vector3) -> Vector3:
+	var up := Vector3.UP - dir * dir.y
+	if up.length() < 0.35:
+		up = Vector3(0.0, 0.0, -1.0) - dir * -dir.z
+	return up.normalized()
 
 
 ## Os long : diaphyse fine et un peu arquée, têtes renflées à condyles. Les voiles ont des rayons
@@ -680,6 +821,9 @@ func _add(
 	var piece := Piece.new()
 	piece.mesh = mesh
 	piece.bone = bone
+	if not _hide.is_empty():
+		piece.points = _verts
+		piece.arrays = arrays
 	piece.key = "%s:%s" % [_names[bone], kind]
 	piece.start = start
 	piece.dur = maxf(dur, 0.01)

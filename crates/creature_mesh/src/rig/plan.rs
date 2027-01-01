@@ -197,6 +197,12 @@ impl BodyPlan {
         });
     }
 
+    /// Les os du tronc qui portent des côtes : tous, sauf les lombes, le premier, dès que le tronc en a trois.
+    /// La chair de la table et les os que montre l'image s'arrêtent à la même cage : c'est d'ici qu'elle se lit.
+    pub fn ribbed(&self) -> &[usize] {
+        &self.trunk[usize::from(self.trunk.len() > 2)..]
+    }
+
     fn read_axis(&mut self) {
         // La tête est le bout d'axe le plus en avant, la queue le plus en arrière.
         let (mut front, mut rear) = (0, 0);
