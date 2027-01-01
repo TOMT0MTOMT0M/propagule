@@ -13,8 +13,9 @@ argument-hint: <vue ou scène> [lieu] [heure] [réglage]
 4. **Regarder l'image toi-même** avec Read. Dis ce que tu vois vraiment, pas ce que le code devrait produire. On ne juge pas en petit format ni en basse qualité.
 5. **Comparer** à l'image précédente du même point de vue. Nomme les différences.
 6. **Compresser avant de ranger** : `bash scripts/compresser.sh <dossier du lot>` (skill `/compresser`). Le PNG devient un JPG quatre à cinq fois plus petit ; une mesure au pixel près se fait avant, sur l'original (fichier `GARDER-PNG` dans le dossier). Une paire avant/après se compresse ensemble.
-7. **Donner le chemin au producteur** dans la ligne de fin de lot : c'est lui qui envoie à Tom (SendUserFile), avec un avis franc. Le producteur n'envoie pas une image qui n'a pas changé.
+7. **Donner le chemin au producteur** dans la ligne de ton jet : c'est lui qui envoie à Tom (SendUserFile), avec un avis franc. Le producteur n'envoie pas une image qui n'a pas changé.
+8. **Pour un tour de correction** (`/boucle-qualite`) : une capture ou une courte série aux mêmes instants qu'au tour d'avant suffit. L'auteur du jet lit tes images ; il n'en prend pas lui-même.
 
-Images rangées sous `out/essaim/<direction>/<lot>/`, jamais dans un dossier temporaire.
+Images rangées sous `out/essaim/<chantier>/<jet>/`, jamais dans un dossier temporaire.
 
 Dis toujours ce que l'image ne montre pas : c'est une vue fixe, elle ne prouve ni le mouvement ni la fluidité.

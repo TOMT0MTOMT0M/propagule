@@ -17,6 +17,7 @@
 
 pub mod body;
 pub mod capabilities;
+pub mod carrion;
 pub mod cell;
 pub mod codec;
 mod fixed;

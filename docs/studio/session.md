@@ -546,3 +546,16 @@ Tom dort jusque vers midi et a dit de lancer la suite sans attendre. Personne n'
 | `dir-monde` | 1. l'herbe sous la neige, puis l'herbe calculée une fois sur la carte (décision 303) et sa ronde ; 2. les bêtes dans leur milieu ; 3. les troupeaux qui traversent les bois couchés, avec l'accord de `dir-creatures` sur les fichiers |
 
 Règles qui ne bougent pas : deux fenêtres de jeu au plus, une mesure seule, `out/studio/MACHINE-DOUCE` au premier signe de gel ; un lot qui se voit passe au `juge` ; rien hors de l'ordre de la décision 316 ; seul le producteur pousse sur `origin`.
+
+## 1/01/2027, 18 h : pause sur ordre de Tom, note de reprise (producteur)
+
+Tom a demandé à 17 h 56 de tout mettre en pause, sauf ses deux essais à l'aveugle (décisions 345 et 346). Les cinq directions ont confirmé entre 17 h 58 et 18 h 01 : aucun programme ne tourne, chaque lot est commité dans sa copie, chaque tableau dit où il s'arrête et la première commande de reprise. Le drapeau `out/studio/TOM-JOUE` a été posé de 17 h 58 à 18 h 02, puis retiré pour laisser une fenêtre à l'agent de la carte : **son retrait n'est pas la reprise**. La reprise se fait sur un message du producteur, après le mot de Tom.
+
+**Ce qui continue pendant la pause** : les retouches de la carte (`out/essaim/producteur/carte-one-shot`, branche `essai/carte-one-shot`) et le jet à l'aveugle de la plongée (`out/essaim/producteur/plongee-one-shot`, branche `essai/plongee-one-shot`, plan de branchement dans `branchement.md`, DLL de `565132aa` posée).
+
+**À la reprise, dans cet ordre** :
+1. La branche de travail contient la 048 **non corrigée** (`5256fadc`, `64cdb9ae` : une bête cachée peut mordre). `dir-technique` mesure la correction `7fdcb3dc` au calme, six minutes : elle entre à 1 ms au plus, sinon le lot est retiré par `git revert`. **Aucune ronde ni version jouable avant.**
+2. Version jouable de Tom : `565132aa` (16 h 54), inchangée.
+3. Chaque direction reprend par la première ligne de son tableau : `dir-son` `32873e64`, `dir-jeu` `5325d1ef`, `dir-monde` `365bdd64`, `dir-creatures` `970c04cd`, `dir-technique` `7fcaf0f6`.
+4. Plus aucun lot n'entre sans le OUI de `dir-son` écrit au tableau de `dir-technique`, avec le numéro relu.
+5. Tom a choisi le pied avant à 12 cm au trot. La carcasse vidée (F2) entre éteinte. Après la clôture : refonte de la façon de travailler (décision 342), rien n'est relancé.

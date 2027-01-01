@@ -1,49 +1,33 @@
 ---
 name: boucle-qualite
-description: Boucle produire → vérifier → juger → corriger, répétée jusqu'à ce que le juge soit satisfait. Utiliser pour tout résultat qui doit être vraiment bon et pas seulement passer les tests (rendu, capture, maillage, sensation de jeu, code délicat), ou quand Tom demande de « boucler jusqu'à ce que ce soit bon ».
-argument-hint: <ce qu'il faut rendre bon>
+description: Tours de correction sur captures - la session prend des images, écrit ce qui ne va pas, l'auteur du jet corrige sans rien lancer. Utiliser après l'essai d'un jet pour tout ce qui se voit, et pour porter un retour de Tom à l'auteur.
+argument-hint: <jet>
 ---
 
-Tu orchestres la boucle. L'auteur et le juge sont deux agents différents : celui qui produit ne se note jamais lui-même.
+# Les tours sur captures
 
-## 1. Avant de commencer : écrire les critères
+Le code se devine, l'image non : chaque défaut visuel demande une capture. Mais une capture par tour suffit, et l'auteur n'a pas besoin de lancer le jeu (décisions 345 et 348 : sept défauts d'image ramenés à zéro en quatre tours d'une à trois minutes).
 
-Écris 3 à 7 critères d'acceptation dans la spec de la tâche (`docs/specs/`), tirés des retours de Tom, des pages `docs/systemes/` et des fiches `docs/references/`. Chaque critère doit pouvoir se constater : sur une image, dans un log, par une mesure ou par un test.
+## Un tour
 
-- Bon : « la membrane ne montre aucune facette à la résolution de la capture de référence ».
-- Mauvais : « le rendu est joli ».
+1. **Prendre** une capture ou une courte série aux instants qui comptent (`/capture`). Même lieu, même heure, même réglage d'un tour à l'autre.
+2. **Regarder** toi-même, en pleine taille. Écris ce que tu vois, pas ce que le code devrait produire.
+3. **Écrire les défauts**, trois au plus, du plus gênant au moins gênant. Pour chacun : l'image et l'endroit (« `sortie-4.jpg`, tiers bas : bande brune sous la ligne d'eau »), ce qu'on devrait voir à la place, et jamais la cause supposée. Ajoute ce qui est bon et ne doit pas bouger.
+4. **Reprendre le même auteur** (SendMessage à l'agent du jet : il garde son contexte) avec les chemins des images et la liste. Il lit les images, corrige, commite, **sans rien lancer**.
+5. **Réessayer** : Godot lit tout, une capture aux mêmes instants.
 
-Les critères sont fixés ici. Ils ne changent plus pendant la boucle, sauf décision de Tom.
+## Un retour de Tom
 
-## 2. La boucle
+Il passe tel quel, dans ses mots, entre guillemets, avant ta propre lecture. Tom corrige l'intention (« ça fait dessin animé, la caméra c'est nos yeux ») : c'est ce qu'aucune capture ne t'aurait dit. Si son retour change l'intention, récris d'abord la page d'intention, puis donne-la à l'auteur.
 
-Pour chaque itération N (deux au plus, voir § 3) :
+## S'arrêter
 
-1. **Produire.** L'agent du domaine (`sim-dev`, `procgen-dev`, `net-dev`, `render-dev`, `godot-dev`) fait ou corrige le travail. À partir de l'itération 2, il reçoit seulement les défauts listés par le juge et la liste « à ne pas toucher ».
-2. **Vérifier.** Le barreau du lot (`/verify`, échelle de preuve). Un FAIL repart à l'étape 1 sans passer par le juge, et compte pour une itération.
-3. **Montrer.** Produis la preuve adaptée et garde-la sous `out/essaim/<direction>/<lot>/iter-N/` :
-   - image : `/capture` (point de vue nommé, banc du métier), en pleine qualité, réglage vidéo noté ; paire avant/après aux mêmes réglages ;
-   - comportement : log de la scène, mesures ;
-   - code : le diff.
-4. **Juger.** Lance l'agent `juge` avec les critères, les chemins des preuves, le numéro d'itération et ses défauts précédents. Ne lui donne pas l'avis de l'auteur.
-5. **Décider** selon son verdict :
-   - `SATISFAIT` : sors de la boucle.
-   - `À REPRENDRE` : itération suivante.
-   - `BLOQUÉ` : arrête et demande à Tom.
+- Plus de défaut sur les instants regardés : le jet entre (`/fin-de-lot`).
+- **Quatre tours** faits : le jet entre avec ses restes écrits dans sa page, ou Tom tranche.
+- Deux tours sans progrès sur le même défaut : l'approche est à revoir. Un éclaireur sur la cause (`/eclaireur`), pas un cinquième essai.
 
-## 3. Quand s'arrêter
+## Ce qui a changé
 
-- Le juge est **satisfait**.
-- **Deux itérations** sont faites (charte du studio, règle 9 ; davantage seulement si Tom le demande).
-- **Deux itérations de suite sans progrès** d'après le juge : l'approche est à revoir, pas à répéter. Passe par l'`architecte` ou demande à Tom.
-- Le juge est **bloqué**.
+Plus de `juge` dans la boucle : la session regarde, Tom juge. Le `juge` ne sert que si Tom le demande, ou pour trier des images quand Tom est absent plus de deux heures. Pas de critères rédigés en plusieurs tours : l'intention d'une page suffit.
 
-Ne déclare jamais la tâche finie sur un autre motif. N'assouplis pas un critère pour sortir de la boucle.
-
-## 4. À la fin
-
-- Donne au producteur le chemin de la preuve finale (image de la dernière itération, et celle de la première pour comparer) : il l'envoie à Tom.
-- Rapporte en trois lignes : verdict, nombre d'itérations, défauts restants s'il y en a.
-- Si la boucle s'arrête sans `SATISFAIT`, dis-le en premier, avec ce qui bloque et ce que tu proposes.
-- Une image validée par Tom devient la référence dans `tests/visual/`.
-- La relecture par le `reviewer` contre la spec reste due : le juge note la qualité du résultat, le `reviewer` la conformité du changement.
+Dis toujours ce que les captures ne montrent pas : mouvement, nuit, autres lieux, coût.

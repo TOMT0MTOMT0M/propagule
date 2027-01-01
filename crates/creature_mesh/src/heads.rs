@@ -10,6 +10,7 @@
 //! ne change pas. Sans régime écrit, un corps garde la tête d'avant. Ni oreilles ni cornes ici : leur place
 //! est derrière l'œil, sur le haut du crâne ([`Head::crown`]).
 
+mod bite;
 mod measures;
 
 use crate::anatomy::Piece;

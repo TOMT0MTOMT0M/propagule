@@ -6,6 +6,20 @@
 // finesse des tissus, courbure. Longueurs en mètres de créature.
 
 #include "organic.gdshaderinc"
+#ifdef SKIN_BITTEN
+#include "bite.gdshaderinc"
+varying vec3 whole; // la peau d'avant les bouchées, au repos
+varying vec3 whole_n; // sa normale, corps posé
+// Une carte graphique ne passe que 32 `varying` du sommet au pixel : ces quatre-là voyagent ensemble.
+varying vec4 wound_at;
+#define bite_sunk wound_at.x // de combien ce point est descendu dans une plaie
+#define lean_here wound_at.y // de combien il a maigri
+#define open_edge wound_at.z // le bord de la peau partie d'un seul tenant : `open_at`
+varying vec4 open_told;
+varying vec3 open_axis;
+varying vec3 open_grain; // sens de l'os, au repos
+#define open_size wound_at.w // de la peau à l'axe du tronc
+#endif
 
 uniform float unit_scale = 1.0; // mètres de créature -> unités de scène
 
@@ -382,6 +396,61 @@ void vertex() {
 		NORMAL = normal;
 		rest = still;
 	}
+#ifdef SKIN_BITTEN
+	whole = CUSTOM0.xyz;
+	whole_n = NORMAL;
+	vec3 bite_move = vec3(0.0);
+	int bite_held;
+	float bite_gone;
+	vec2 bite_q;
+	float bite_torn, bite_bed;
+	float bite_in = bite_edge(whole, NORMAL, bite_held, bite_gone, bite_q, bite_torn, bite_bed);
+	bite_sunk = 0.0;
+	if (bite_held >= 0) {
+		// Une bouche plus petite que la maille n'a presque aucun sommet : son dessin vient du pixel, le relief s'efface.
+		float fits = smoothstep(0.7, 1.7, min(bite_ahead[bite_held].w, bite_wide[bite_held].x) / max(bite_grain[bite_held].w, 1e-4));
+		vec3 glide = fits > 0.3 ? bite_slide(bite_held, bite_q, bite_in) : vec3(1.0);
+		if (length(glide) < 0.60 * bite_grain[bite_held].w) {
+			// Un sommet tout près du bord glisse dessus : la paroi part de la déchirure, pas d'une arête plus loin.
+			whole += glide;
+			bite_move = bite_posed(bite_held, glide);
+		} else if (bite_in > 0.0) {
+			bite_sunk = bite_gone * mix(0.25, 1.0, fits);
+		}
+	}
+	vec3 dip;
+	lean_here = lean_sink(CUSTOM0.xyz, held, CUSTOM3, dip);
+	VERTEX -= NORMAL * lean_here;
+	open_edge = -1.0;
+	if (open_most > 0.0) {
+		vec4 told;
+		vec3 along_way;
+		float size;
+		open_edge = open_at(CUSTOM0.xyz, whole_n.y, held, CUSTOM3, told, along_way, size);
+		open_told = told;
+		open_axis = along_way;
+		open_grain = vec3(0.0);
+		for (int k = 0; k < 4; k++) {
+			vec3 run_by = lean_tail[held[k]].xyz - lean_head[held[k]].xyz;
+			open_grain += CUSTOM3[k] * run_by * (dot(run_by, open_grain) < 0.0 ? -1.0 : 1.0);
+		}
+		open_size = size;
+		// La chair d'alentour est partie aussi : les bouchées n'y sont plus des trous.
+		float flat_by = smoothstep(-0.01, 0.05, open_edge);
+		bite_sunk *= 1.0 - flat_by;
+		bite_move *= 1.0 - flat_by;
+	}
+	if (bite_sunk > 0.0) {
+		// Le fond d'un creux ne maigrit pas : il est déjà à l'os.
+		bite_move -= bite_posed(bite_held, bite_out[bite_held].xyz) * max(bite_sunk - lean_here, 0.0);
+	}
+	// Une plaie ne pousse jamais la peau au-delà de la peau saine.
+	VERTEX += bite_move - whole_n * max(dot(bite_move, whole_n), 0.0);
+	NORMAL = normalize(NORMAL + dip);
+	vec3 pull_slope;
+	VERTEX += bite_pull(CUSTOM0.xyz, VERTEX, NORMAL, pull_slope);
+	NORMAL = normalize(NORMAL - pull_slope);
+#endif
 	depth_under = water_y - (MODEL_MATRIX * vec4(VERTEX, 1.0)).y;
 	vec4 spoke = ray_at[own];
 	ray = spoke.w > 0.0 ? vec2(1.0, clamp(distance(CUSTOM0.xyz, spoke.xyz) / spoke.w, 0.0, 1.0)) : vec2(0.0);

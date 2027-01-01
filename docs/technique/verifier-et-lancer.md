@@ -2,6 +2,8 @@
 
 État au 22/12/2026. Écrit d'après les scripts de `scripts/`, lus sans les lancer. Toutes les commandes se lancent en Git Bash, depuis la racine du dépôt (`T:\propagule`).
 
+> **Depuis le 1er janvier 2027 (décision 349)** : pour un jet, on ne lance que les trois contrôles de `/verify` (lecture par Godot, ouverture du monde, capture). `verify-commit.sh`, `rust-tests.sh` et la ronde ne tournent qu'une fois par jour, la nuit, par la session d'essai. Les places et les files de la machine : [la-machine.md](la-machine.md).
+
 ## La règle avant tout
 
 **Un code de sortie 0 de Godot ne prouve rien.** Un script ou un shader cassé sort quand même en 0. Seuls comptent :
