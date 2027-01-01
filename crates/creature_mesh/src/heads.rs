@@ -16,12 +16,13 @@ mod measures;
 use crate::anatomy::Piece;
 use crate::field::{Blend, Field, Section, Shape};
 use crate::skeleton::Bone;
+use creature_core::head::{main_eye, HeadGene, HeadType};
 use creature_core::tissue::Foot;
 use creature_core::{Body, Diet, PartKind, Recipe, SegmentKind, Side};
 use fast_surface_nets::glam::Vec3;
 use measures::{
-    Bill, Knob, Spec, Tip, BEAKS, GAPE, GNAWS, LONGS, RAPTORS, SHORTS, STAR, STUB, TALLS, TRUNK,
-    TUBES,
+    Bill, Knob, Spec, Tip, BEAKS, FLYING_FOX, GAPE, GNAWS, LONGS, RAPTORS, SHORTS, STAR, STUB,
+    TALLS, TRUNK, TUBES,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -73,6 +74,11 @@ pub struct Face {
     pub hooked: bool,
     /// Le rayon du globe, en mètres, que veut la masse du corps. Absent sur une tête de banc.
     pub globe: Option<f32>,
+    /// Le rayon du globe que la recette écrit, en mètres, sur une tête au type écrit : le maillage et les
+    /// sens lisent le même nombre.
+    pub orb: Option<f32>,
+    /// Le type vient de la recette, pas de la forme de l'os.
+    pub written: bool,
     /// Ce qui distingue deux têtes d'une même famille, de -1 à 1 : profil du chanfrein, force de la mâchoire,
     /// longueur du bec ou épaisseur du museau, hauteur du crâne, chute du nez.
     pub turn: [f32; 5],
@@ -91,6 +97,8 @@ impl Face {
             blind: false,
             hooked: false,
             globe: None,
+            orb: None,
+            written: false,
             turn: [0.0; 5],
             mould: 0,
         }
@@ -118,9 +126,83 @@ impl Face {
         }
     }
 
+    /// Le renard d'une recette est une roussette ; la faune, qui n'écrit pas son type, garde le sien.
+    fn is_flying_fox(&self) -> bool {
+        self.written && self.kind == HeadKind::Long && self.mould == FOX
+    }
+
+    /// Ce que la fente de la bouche descend sous sa corde en son milieu, en part de sa longueur : les coins
+    /// remontent. Nul : droite.
+    pub fn smile(&self) -> f32 {
+        if self.is_flying_fox() {
+            SMILE
+        } else {
+            0.0
+        }
+    }
+
+    /// Les mesures de cette tête ordinaire.
+    fn spec(&self) -> &'static Spec {
+        if self.is_flying_fox() {
+            return &FLYING_FOX;
+        }
+        &self.moulds()[usize::from(self.mould % self.types())]
+    }
+
     /// Combien de types a cette famille.
     pub fn types(&self) -> u8 {
         self.moulds().len() as u8
+    }
+
+    /// La tête que la recette écrit. Le type et la nuance font tout le profil : ni les yeux, ni la pente de
+    /// l'os, ni le nombre de pattes n'y touchent. Seul l'avant (une étoile) se lit encore sur le corps.
+    pub(crate) fn written(recipe: &Recipe, gene: HeadGene, bones: &[Bone]) -> Option<Self> {
+        let tip = tip_of(bones)?;
+        let (_, form) = crown_of(recipe, bones, tip);
+        let (kind, hooked, mould) = match gene.kind {
+            HeadType::Hare => (HeadKind::Short, false, 0),
+            HeadType::Marmot => (HeadKind::Short, false, 1),
+            HeadType::Gerbil => (HeadKind::Short, false, 2),
+            HeadType::Draught => (HeadKind::Tall, false, 0),
+            HeadType::Courser => (HeadKind::Tall, false, 1),
+            HeadType::Ram => (HeadKind::Tall, false, 2),
+            HeadType::Moose => (HeadKind::Tall, false, 3),
+            HeadType::Gazelle => (HeadKind::Tall, false, 4),
+            HeadType::Ox => (HeadKind::Tall, false, 5),
+            HeadType::Cat => (HeadKind::Short, true, 0),
+            HeadType::Bear => (HeadKind::Short, true, 1),
+            HeadType::Hyena => (HeadKind::Short, true, 2),
+            HeadType::Badger => (HeadKind::Short, true, 3),
+            HeadType::Wolf => (HeadKind::Long, true, 0),
+            HeadType::Hound => (HeadKind::Long, true, 1),
+            HeadType::Fox => (HeadKind::Long, true, FOX),
+            HeadType::Monitor => (HeadKind::Long, true, 3),
+        };
+        let mut mark = 0x9E37_u32 ^ u32::from(gene.nuance);
+        let mut next = || {
+            mark = mark.wrapping_mul(0x0100_0193);
+            mark ^= mark >> 15;
+            ((mark >> 8) & 0xFF) as f32 / 127.5 - 1.0
+        };
+        let turn = match gene.nuance {
+            0 => [0.0; 5],
+            _ => std::array::from_fn(|_| next()),
+        };
+        let main = main_eye(recipe);
+        let eyed = recipe.parts().iter().any(|p| p.kind == PartKind::Eye);
+        Some(Self {
+            // Une trompe ou une collerette ne s'écrit pas encore : leurs os gardent leur chair.
+            form: if form == Form::Star {
+                form
+            } else {
+                Form::Plain
+            },
+            blind: eyed && main.is_none(),
+            written: true,
+            orb: main.map(|i| f32::from(recipe.parts()[i].size) * 0.0005),
+            turn,
+            ..Self::typed(kind, hooked, mould)
+        })
     }
 
     /// Lit la famille sur le corps : l'avant, les pieds, le nombre d'appuis, les proportions du crâne, le
@@ -173,6 +255,8 @@ impl Face {
             blind: eyes.peek().is_some() && !eyes.any(|p| on_crown(&p)),
             hooked: diet == Diet::Omnivore,
             globe: Some(globe_of(Body::of(recipe).mass_g)),
+            orb: None,
+            written: false,
             turn: [part(8), part(20), part(14), part(0), part(24)],
             mould: (mark / MOULDS % 60) as u8,
         })
@@ -204,6 +288,9 @@ const HIGHEST_EYE: f32 = 0.85;
 /// Le plus gros globe, en part du rayon du crâne : au-delà, une tête fine n'est plus que deux yeux.
 const MOST_EYE: f32 = 0.4;
 
+/// Le plus gros œil que la joue et la pommette suivent, en part de l'œil normal : plus gros, elles passeraient sous un
+/// crâne étroit et y feraient une bosse. À régler.
+const CHEEK_EYE: f32 = 1.35;
 /// Le rayon de l'orbite à fleur de peau, en rayons de l'œil.
 const OPEN: f32 = 1.15;
 
@@ -216,6 +303,9 @@ const MOST_BOW: f32 = 0.2;
 /// Le tirage du type. Choisi pour que les bêtes hautes de la planche (S01, S04, S08, S12, S41, S42) aient chacune
 /// le leur et que S42 garde sa tête : le changer redistribue les types de toutes les espèces.
 const MOULDS: u32 = 3101;
+/// Rang du renard parmi les museaux longs.
+const FOX: u8 = 2;
+const SMILE: f32 = 0.045;
 
 /// Bout sur nuque : au-dessous, l'os du crâne est un tube.
 const TAPERED: f32 = 0.48;
@@ -388,6 +478,8 @@ struct Seat {
     ahead: Vec3,
     r: f32,
     e: f32,
+    /// Le rayon que suivent la joue et la pommette.
+    c: f32,
 }
 
 /// Une tête posée sur son os.
@@ -524,11 +616,12 @@ impl Head {
         let up = (Vec3::Y - axis * axis.y).try_normalize()?;
         let spec = match (face.form, face.kind) {
             (Form::Trunk, _) => &TRUNK,
-            (Form::Star, _) => &STAR,
+            // Un type écrit garde son crâne sous ses rayons.
+            (Form::Star, _) if !face.written => &STAR,
             (Form::Gape, _) => &GAPE,
             (Form::Frill, _) => &STUB,
             (Form::Plain, HeadKind::Beak) if nape > STUBBY * bone_long => &STUB,
-            (Form::Plain, _) => &face.moulds()[usize::from(face.mould % face.types())],
+            (Form::Plain | Form::Star, _) => face.spec(),
         };
         let stub = nape > STUBBY * bone_long;
         let long = bone_long * spec.reach;
@@ -653,6 +746,11 @@ impl Head {
         self.bone
     }
 
+    /// La recette a écrit ce type de tête.
+    pub(crate) fn is_written(&self) -> bool {
+        self.face.written
+    }
+
     /// Des rayons charnus sortent du bout.
     pub(crate) fn is_star(&self) -> bool {
         self.face.form == Form::Star
@@ -725,11 +823,18 @@ impl Head {
         self.face.form == Form::Gape
     }
 
+    /// Des paupières fines, presque à fleur de peau, au lieu d'un capuchon posé dans une orbite creuse.
+    pub(crate) fn has_thin_lids(&self) -> bool {
+        self.face.is_flying_fox()
+    }
+
     /// La forme de l'os : de la nuque au crâne.
     pub fn skull(&self, blend: Blend) -> Shape {
         let s = &self.spec;
         let mut skull = self.between([0.0, 0.0, 0.0], s.skull, 0.0);
-        skull.radius_a = 0.94 * self.nape;
+        // Sous une roussette, la nuque est mince : le crâne redescend d'une seule courbe jusqu'au cou.
+        let hold = if self.face.is_flying_fox() { 0.7 } else { 0.94 };
+        skull.radius_a = hold * self.nape;
         let nape = if self.is_shovel() {
             oval(1.15, 0.7)
         } else {
@@ -936,6 +1041,11 @@ impl Head {
 
     /// Le rayon du globe : la masse le donne, la famille le nuance, et la tête doit pouvoir le loger.
     pub fn eye_radius(&self) -> f32 {
+        self.face.orb.unwrap_or_else(|| self.normal_eye())
+    }
+
+    /// Le globe que la tête aurait sans celui que la recette écrit.
+    fn normal_eye(&self) -> f32 {
         let scale = self.spec.eye[4];
         let globe = self.face.globe.unwrap_or(0.044 * self.long);
         let bone = self.long / self.spec.reach;
@@ -1144,6 +1254,7 @@ impl Head {
             ahead,
             r,
             e,
+            c,
         } = seat;
         // La tempe se creuse derrière l'œil, la joue devant son muscle.
         let [temple, cheek] = s.hollows;
@@ -1182,18 +1293,21 @@ impl Head {
             over + ahead * (1.35 * r) + up * (0.95 * r) - way * (0.25 * e),
             over - ahead * (1.6 * r) + up * (0.8 * r) - way * (0.1 * e),
         );
-        let mut brow = Shape::cone(self.bone, a, b, (0.8 * roof, 0.85 * roof), self.up, 0.8 * e);
-        let rise = up * (1.9 * r) + way * (0.6 * e);
-        brow.bend = [rise, -rise].map(|b| b - brow.axis * b.dot(brow.axis));
-        pieces.push(self.both(brow));
+        if roof > 0.0 {
+            let radii = (0.8 * roof, 0.85 * roof);
+            let mut brow = Shape::cone(self.bone, a, b, radii, self.up, 0.8 * e);
+            let rise = up * (1.9 * r) + way * (0.6 * e);
+            brow.bend = [rise, -rise].map(|b| b - brow.axis * b.dot(brow.axis));
+            pieces.push(self.both(brow));
+        }
         // La joue remplit le bas et l'arrière de l'orbite ; devant, le larmier reste ouvert.
         if s.bill.is_none() {
             let under = |along: f32| {
-                let inside = hit - up * (1.5 * r) + ahead * (along * r) - way * (2.0 * r);
-                self.skin(solid, inside, way) - way * (0.42 * r)
+                let inside = hit - up * (1.5 * c) + ahead * (along * c) - way * (2.0 * c);
+                self.skin(solid, inside, way) - way * (0.42 * c)
             };
             let (a, b) = (under(0.1), under(-1.3));
-            let lid = Shape::cone(self.bone, a, b, (0.5 * r, 0.5 * r), self.up, 0.9 * r);
+            let lid = Shape::cone(self.bone, a, b, (0.5 * c, 0.5 * c), self.up, 0.9 * c);
             pieces.push(self.both(lid));
         }
         let [deep, tear] = s.socket;
@@ -1209,6 +1323,9 @@ impl Head {
         if tear > 0.0 && ends.iter().all(|p| wide(p) > 1.5 * r) {
             let deep = tear * r / self.thick(1.0);
             pieces.push(self.dent(solid, ends, self.side, 1.9 * r, deep));
+        }
+        if deep == 0.0 {
+            return;
         }
         // L'orbite : le globe s'y enfonce, l'arcade le couvre. Une sphère large la garde peu profonde ; décalée vers
         // l'avant et le bas, elle n'entame pas l'arcade et ne fait plus un rond autour de l'œil.
@@ -1249,7 +1366,7 @@ impl Head {
         let jaw = self.at(0.5, self.spec.jowl[1] - self.spec.jowl[2], 0.0) - self.base;
         let floor = jaw.dot(self.up) + 2.2 * self.thick(1.3 * r);
         let high = eye.dot(self.up);
-        let low = (high - 0.9 * seat.r - 0.7 * sunk).max(floor.min(high - 1.2 * seat.r));
+        let low = (high - 0.9 * seat.c - 0.7 * sunk).max(floor.min(high - 1.2 * seat.c));
         let from = self.base + self.axis * (eye.dot(self.axis) + 0.4 * seat.e) + self.up * low;
         let front = self.skin(solid, from, self.side) - self.side * (1.3 * sunk);
         let joint =
@@ -1273,6 +1390,7 @@ impl Head {
             r,
             // Bien plus gros que l'œil, l'os ferait un puits autour de lui.
             e: r.max(self.thick(0.05)).min(1.4 * r),
+            c: r.min(CHEEK_EYE * self.normal_eye()),
         }
     }
 
@@ -1316,7 +1434,13 @@ impl Head {
         // La lèvre du bas, un bourrelet plus mince et en retrait, sur le devant seulement.
         let r = 0.7 * front;
         let under = |(p, way): (Vec3, Vec3)| p - self.up * (0.75 * r) - way * (1.12 * r);
-        for ends in path[FLANK.len() - 2..].windows(2) {
+        // Sous le museau d'une roussette, la mâchoire est si courte qu'il pendrait en deux boules.
+        let rolls = if self.face.is_flying_fox() {
+            0
+        } else {
+            path.len()
+        };
+        for ends in path[FLANK.len() - 2..].windows(2).take(rolls) {
             let (a, b) = (under(ends[0]), under(ends[1]));
             let lip = Shape::cone(self.bone, a, b, (r, r), self.up, 0.7 * r);
             pieces.push(self.both(lip));
@@ -1359,12 +1483,13 @@ impl Head {
             .collect()
     }
 
-    /// La ligne de la bouche dans le plan médian, droite, de la commissure (0) à la lèvre (1) : celle que la peau
-    /// peint au fond de la fente.
+    /// La ligne de la bouche dans le plan médian, de la commissure (0) à la lèvre (1) : celle que la peau peint au
+    /// fond de la fente. Droite, sauf [`Face::smile`].
     fn mouth_at(&self, part: f32) -> Vec3 {
         let [corner, lip] = self.spec.mouth;
         let at = |i: usize| corner[i] + (lip[i] - corner[i]) * part;
-        self.at(at(0), at(1), 0.0)
+        let sag = self.face.smile() * (lip[0] - corner[0]) * 4.0 * part * (1.0 - part);
+        self.at(at(0), at(1) - sag / self.girth, 0.0)
     }
 
     /// La fente sur la peau du flanc gauche, de la commissure au plan médian, et vers où la peau y regarde.
@@ -1564,5 +1689,91 @@ impl Head {
             .try_normalize()
             .unwrap_or_else(|| shape.axis.any_orthonormal_vector());
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{anatomy, compose, families, Skeleton, TrameChoices};
+    use creature_core::cell::{presets, random_cell};
+
+    /// `creature_core` ne voit pas les mesures des têtes : sa copie doit les suivre.
+    #[test]
+    fn the_written_orbits_are_the_measured_ones() {
+        let body = families::fan_wing().unwrap();
+        let bones = Skeleton::of(&body).bones;
+        for kind in HeadType::ALL {
+            let gene = HeadGene {
+                kind: *kind,
+                nuance: 0,
+            };
+            let face = Face::written(&body, gene, &bones).unwrap();
+            let spec = face.spec();
+            let skull = spec.skull[2] * spec.flat * spec.bulk / spec.nape;
+            let wanted = [
+                spec.eye[4] * 100.0,
+                spec.least_eye * 2_000.0,
+                skull * 1_000.0,
+                spec.eye[0] * spec.reach * 1_000.0,
+            ];
+            let orbit = kind.orbit();
+            let turn = spec.eye[1].atan2(spec.eye[2]) * 128.0 / std::f32::consts::PI;
+            assert!(
+                (f32::from(orbit.turn) - turn).abs() <= 1.0,
+                "{kind:?}: {turn}"
+            );
+            let told = [
+                orbit.globe_pc,
+                orbit.least_pm,
+                orbit.skull_pm,
+                orbit.along_pm,
+            ];
+            for (told, wanted) in told.iter().zip(wanted) {
+                let gap = (*told as f32 - wanted).abs();
+                assert!(gap <= 0.01 * wanted, "{kind:?}: {orbit:?}, not {wanted}");
+            }
+        }
+    }
+
+    /// Décision 330 : un seul plafond de bouche par type, rapporté à la fente mesurée.
+    #[test]
+    fn the_written_gapes_follow_the_measured_mouths() {
+        let body = families::fan_wing().unwrap();
+        let bones = Skeleton::of(&body).bones;
+        let slit = |kind| {
+            let gene = HeadGene { kind, nuance: 0 };
+            let spec = Face::written(&body, gene, &bones).unwrap().spec();
+            (spec.mouth[1][0] - spec.mouth[0][0]) * spec.reach
+        };
+        for kind in HeadType::ALL {
+            let share = slit(*kind) / slit(HeadType::Fox);
+            let wanted = HeadType::Fox.gape_pm() as f32 * share;
+            let gap = (kind.gape_pm() as f32 - wanted).abs();
+            assert!(gap <= 0.01 * wanted, "{kind:?}: not {wanted}");
+        }
+    }
+
+    /// Spec 047, règle 9 : l'œil du maillage a le diamètre que la recette écrit, et que les sens lisent.
+    #[test]
+    fn the_eye_paid_for_is_the_eye_seen() {
+        for cell in std::iter::once(presets::player()).chain((0..12).map(random_cell)) {
+            let mut last = 0.0;
+            for eyes_size in [80, 100, 130] {
+                let choices = TrameChoices {
+                    eyes_size,
+                    ..TrameChoices::default()
+                };
+                let body = compose(&cell, &choices).unwrap();
+                let Some(main) = main_eye(&body) else {
+                    continue;
+                };
+                let head = anatomy::head(&Skeleton::of(&body)).unwrap();
+                let paid = f32::from(body.parts()[main].size) * 0.0005;
+                assert_eq!(head.eye_radius(), paid);
+                assert!(paid > last, "{eyes_size}: {paid}");
+                last = paid;
+            }
+        }
     }
 }

@@ -1,6 +1,6 @@
 # Spec 047 : un vrai crâne pour les quatre corps de départ
 
-**Statut (01/01/2027) :** écrite par `dir-creatures`. Partie D (règles 13 et 14) écrite sur `allure/museau` et relue par `dir-son` ; règles Rust, pont et preuves sans fenêtre vertes, images et monde ouvert pas encore regardés ; parties A à C, rien de codé. Étape 2 du lot commun des bêtes (décision 318). Ne s'ouvre qu'après l'entrée de la [spec 045](045-allure-des-betes.md) (corps, têtes, robes), dont elle applique les règles 16, 17, 19 et 21 au joueur.
+**Statut (01/01/2027) :** écrite par `dir-creatures`. Partie D (règles 13 et 14) écrite sur `allure/museau` et relue par `dir-son` ; règles Rust, pont et preuves sans fenêtre vertes, images et monde ouvert pas encore regardés. Parties A à C : écrites pour l'Éventail (`allure/crane`, relues trois fois), pas encore entrées ; rien pour la Dalle, les Échasses et le Chapelet. Règle 4 : Rust et pont prêts ; le choix du type à l'écran et la phrase du changement de régime sont à `dir-jeu` ([spec 052](052-la-tete-dans-la-trame.md)). Étape 2 du lot commun des bêtes (décision 318). Ne s'ouvre qu'après l'entrée de la [spec 045](045-allure-des-betes.md) (corps, têtes, robes), dont elle applique les règles 16, 17, 19 et 21 au joueur.
 
 ## But
 
@@ -36,7 +36,7 @@ Lu dans le code par `dir-jeu` (`39973f32`), et vu sur une image de l'éditeur po
 6. **La Trame garde toutes les pièces** qu'elle ne règle pas, à leur place.
 7. **Une clé inconnue envoyée au pont est une erreur dite**, jamais un silence.
 8. **La taille d'une famille n'est écrite qu'une fois**, en Rust, et lue par le pont. Aujourd'hui `HEIR_SIZES` est écrit trois fois, plus `SKIN_SIZE`.
-9. **L'œil qu'on paie se voit.** Sur un crâne, le réglage de taille est un écart à l'œil normal de cette masse, de 80 à 130 % [P] ; le maillage et les sens lisent le même nombre. La première paire n'a plus de réglage de place : elle est dans l'orbite, et l'écran de La Trame cesse d'envoyer cette place dans le même lot. Une seconde paire se pose toujours.
+9. **L'œil qu'on paie se voit.** Sur un crâne, le réglage de taille va de 80 à 130 % [P] de l'œil **hérité** de ce corps ; une autre tête ramène d'abord cet œil à son crâne. L'Éventail hérite déjà de 130 % de l'œil normal d'une bête de sa masse : il va donc de 104 à 169 % de cet œil-là (décision de `dir-creatures`, 01/01/2027). Aucune recette à crâne n'écrit un œil, sur lui ou ailleurs, plus gros que 180 % du plus gros œil normal que ce crâne loge. Le maillage et les sens lisent le même nombre. La première paire n'a plus de réglage de place : elle est dans l'orbite, et l'écran de La Trame cesse d'envoyer cette place dans le même lot. Une seconde paire se pose toujours, mais ni dans l'orbite ni contre elle : elle y serait recouverte. Entre les deux globes, du centre de l'orbite à la place choisie, au moins 165 % [P] de l'œil normal de cette tête, et 220 % [P] vers le museau.
 
 **C. Ce qui ne doit pas bouger**
 
@@ -73,4 +73,4 @@ Les yeux payés sans effet dans le monde ouvert, où aucune règle ne lit la vue
 
 ## Choix provisoires
 
-Les quatre types de la règle 3, la perte des yeux sur tiges et du mât, les 80 à 130 % de la règle 9, les 20 % de la règle 11, la place de la première paire d'yeux retirée.
+Les quatre types de la règle 3, la perte des yeux sur tiges et du mât, les 80 à 130 % et les 180 % de la règle 9, les 20 % de la règle 11, la place de la première paire d'yeux retirée.

@@ -6,14 +6,16 @@
 //! - les échasses : un tronc court très haut, le cou court plongeant ;
 //! - le chapelet : tronc en perles, cinq paires de pattes.
 //!
-//! Aucun n'a de museau. Chacun a son avant ([`crate::fronts`]), d'à peu près la masse de la tête
-//! qu'il remplace : pédoncules, étoile, mât, bouclier. Le reste du corps n'en dépend pas.
+//! L'éventail a un cou et un crâne, aux proportions d'un bâti de la faune de même masse (spec 047) ;
+//! les trois autres ont encore un avant sans museau ([`crate::fronts`]). Le reste du corps n'en dépend pas.
 //!
 //! Ce que chacun sait faire n'est écrit nulle part : [`creature_core::Capabilities`] le déduit.
 
 use crate::fronts::{Front, STALK};
 use crate::samples::{muscle, rebuilt, Build, Draft};
-use creature_core::cell::{presets, CellRecipe, CellStats};
+use creature_core::cell::{self, presets, CellRecipe, CellStats};
+use creature_core::head::{main_eye, normal_eye_mm, HeadGene, HeadType};
+use creature_core::part::PART_SIZE_RANGE;
 use creature_core::tissue::{Foot, Joint, Organ, OrganKind, Veil, VeilKind};
 use creature_core::{Recipe, RecipeError, SegmentKind};
 
@@ -129,8 +131,10 @@ pub fn fan_wing() -> Result<Recipe, RecipeError> {
     let rump = d.axis((0, 0), 60, 170, (36, 56));
     let back = d.axis((rump, 255), 90, 170, (56, 70));
     let chest = d.axis((back, 255), 160, 210, (70, 60));
-    let nape = d.axis((chest, 255), 120, 52, (60, 59));
-    let head = d.axis((nape, 255), 0, 52, (59, 55));
+    // Un cou mince et dressé, puis une tête plus grosse que lui : ronde derrière l'œil, comme une roussette.
+    let neck = d.axis((chest, 255), 1_400, 84, (44, 27));
+    let nape = d.axis((neck, 255), 2_600, 74, (27, 21));
+    let head = d.axis((nape, 255), -300, 150, (40, 22));
     d.tail(rump, 4, 120, (30, 6), 60);
     // Une vessie de gaz allège le milieu du corps ; la poitrine garde ses muscles.
     d.segments[back].tissue.organ = Some(Organ {
@@ -182,15 +186,40 @@ pub fn fan_wing() -> Result<Recipe, RecipeError> {
         (0, 150),
         60,
     );
-    // Deux yeux au bout de pédoncules, un petit au milieu ; pas de tête marquée.
-    let stalk = (32, 235);
-    d.grow_front(Front::Stalks, head, 0, stalk, 0);
-    let parts = vec![
-        d.mouth(head, 130, 118),
-        d.eye((head, STALK / 2), stalk.0, 68, true),
-        d.eye((head, 90), 0, 34, false),
-    ];
-    Recipe::with_parts(d.segments, parts, None)
+    // L'œil est dans l'orbite, [`eyed`] lui donne sa taille. La bouche garde la bouchée du corps d'avant le crâne :
+    // elle règle la vitesse à manger.
+    let parts = vec![d.jaws(head, 205, 55), d.eye((head, 113), 40, 100, true)];
+    let head = HeadGene {
+        kind: HeadType::Fox,
+        nuance: 0,
+    };
+    eyed(
+        Recipe::with_parts(d.segments, parts, None)?.with_head(Some(head)),
+        0,
+    )
+}
+
+/// L'œil hérité de chaque plan, en % de l'œil normal de son crâne : une roussette a de grands yeux, et ils rendent
+/// une part de la vue de nuit perdue avec les pédoncules. Sans effet sur un corps sans type de tête.
+const HEIR_EYES_PC: [u32; 4] = [130, 100, 100, 100];
+
+/// Le corps de ce plan avec l'œil de son crâne. Un corps sans type de tête n'y change rien.
+fn eyed(body: Recipe, family: usize) -> Result<Recipe, RecipeError> {
+    let (Some(main), Some(size)) = (main_eye(&body), normal_eye_mm(&body)) else {
+        return Ok(body);
+    };
+    let mut parts = body.parts().to_vec();
+    let size = (u32::from(size) * HEIR_EYES_PC[family] + 50) / 100;
+    parts[main].size = (size as u16).max(PART_SIZE_RANGE.0);
+    body.remade(body.segments().to_vec(), parts)
+}
+
+/// D'où se tirent les nuances du visage : la cellule seule, que La Trame ne change pas. Jamais 0.
+fn nuance_of(cell: &CellRecipe) -> u8 {
+    let mark = (cell::encode(cell).iter()).fold(0x811C_9DC5_u32, |mark, byte| {
+        (mark ^ u32::from(*byte)).wrapping_mul(0x0100_0193)
+    });
+    ((mark ^ (mark >> 16)) % 255 + 1) as u8
 }
 
 /// Le plan de l'Aplomb : une faux. Une seule paire de voiles, longues et pointues, un bréchet
@@ -388,8 +417,9 @@ pub fn all() -> Result<[Recipe; 4], RecipeError> {
     Ok([fan_wing()?, slab()?, stilts()?, beads()?])
 }
 
-/// Taille de chaque plan pour une héritière d'une vingtaine de kilos, en millièmes.
-const HEIR_SIZES: [i32; 4] = [1_000, 440, 420, 620];
+/// Taille de chaque plan pour une héritière d'une vingtaine de kilos, en millièmes, dans l'ordre de [`all`].
+/// Écrite ici seulement : Godot la lit par `CreatureBody.heir_size` (spec 047, règle 8).
+pub const HEIR_SIZES: [i32; 4] = [1_000, 440, 420, 620];
 /// Écart au modèle, en millièmes, à partir duquel un trait de la cellule change le plan de corps.
 const TURN: i32 = 250;
 const HUNTER_SIZE: u32 = 520;
@@ -431,7 +461,11 @@ pub fn heir(cell: &CellRecipe) -> Result<(usize, Recipe), RecipeError> {
             fast: (1_000 + bend(traits[2], 80)) as u32,
         },
     )?;
-    Ok((family, body))
+    let head = body.head().map(|own| HeadGene {
+        nuance: nuance_of(cell),
+        ..own
+    });
+    Ok((family, eyed(body.with_head(head), family)?))
 }
 
 /// Le plan de la Coureuse : un trait horizontal. Bassin étroit, taille pincée, poitrail profond
@@ -535,4 +569,29 @@ pub fn ambusher() -> Result<Recipe, RecipeError> {
 /// L'Aplomb : son plan à lui, assez grand pour emporter une proie de vingt kilos.
 pub fn plunger() -> Result<Recipe, RecipeError> {
     rebuilt(&sickle()?, &Build::uniform(1_350))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use creature_core::Layout;
+
+    /// Antennes et leurre suivent la longueur de la tête (`organs_heritage.gd`). Un crâne est trois fois plus
+    /// long que les avants d'avant : ramenés par `ORGAN_SPAN`, ils gardent leur taille.
+    #[test]
+    fn a_skull_does_not_stretch_the_organs() {
+        let organs = include_str!("../../../godot/creature/scripts/organs_heritage.gd");
+        let told = organs.split("const ORGAN_SPAN := ").nth(1).unwrap();
+        let span: f64 = told.lines().next().unwrap().trim().parse().unwrap();
+        for (body, size) in all().unwrap().iter().zip(HEIR_SIZES) {
+            if body.head().is_none() {
+                continue;
+            }
+            let layout = Layout::of(body);
+            let skull = layout.segments()[layout.head()].length;
+            let long = f64::from(skull) * f64::from(size) * 0.001 * span;
+            // 52 mm sur le premier éventail.
+            assert!((45.0..=70.0).contains(&long), "{skull} mm: {long}");
+        }
+    }
 }

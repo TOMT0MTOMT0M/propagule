@@ -25,7 +25,7 @@ func _grow_fauna(folder: String, data: Dictionary) -> Dictionary:
 		var reach := maxf(float(tile["length_mm"]), float(tile["height_mm"]) * 1.7) / 1000.0
 		_need = maxf(_need, reach * 1.25)
 		var family := int(tile["row"])
-		var look := _look(3 + family, Stage.HEIR_SIZES[family])
+		var look := _look(3 + family, CreatureBody.heir_size(family))
 		look["heritage"] = {"beater": 1.0, "retort": 1.0, "garner": 1.0, "ember": 1.0}
 		var body := Creature.new()
 		body.species_seed = 11

@@ -1036,7 +1036,7 @@ impl<'a> Parent<'a> {
         let on_head = |p: &&Part| self.skull[usize::from(p.place.segment)];
         let own = head.parts().iter().filter(on_head);
         let rest = sized.parts().iter().filter(|p| !on_head(p));
-        Recipe::with_parts(segments, own.chain(rest).copied().collect(), sized.diet())
+        sized.remade(segments, own.chain(rest).copied().collect())
     }
 
     /// Les gènes de chair restent dans leurs bornes, ou dans ceux de la mère.
@@ -1064,7 +1064,7 @@ impl<'a> Parent<'a> {
         }
         let mut segments = body.segments().to_vec();
         self.temper(&mut segments);
-        Recipe::with_parts(segments, body.parts().to_vec(), body.diet())
+        body.remade(segments, body.parts().to_vec())
     }
 
     /// Ces proportions restent dans les bornes. Une mère déjà dehors : pas pire qu'elle, à l'arrondi
@@ -1510,7 +1510,7 @@ fn mend(
     }
     settle(&frame, &mut segments, parent);
     parent.temper(&mut segments);
-    Recipe::with_parts(segments, body.parts().to_vec(), body.diet())
+    body.remade(segments, body.parts().to_vec())
 }
 
 /// Chaque partie rentre sous sa borne, au plus sous celle de la mère si elle en sortait déjà.
@@ -2096,7 +2096,7 @@ fn vary(parent: &Parent, nature: Trait, notch: i32, free: Free) -> Option<Recipe
     }
     parent.temper(&mut g);
     let parts = parent.recipe.parts().to_vec();
-    Recipe::with_parts(g, parts, parent.recipe.diet()).ok()
+    parent.recipe.remade(g, parts).ok()
 }
 
 /// Les membres poussés à bout ne reculent pas de plus de [`HOLD_PM`] : des pattes qui s'allongent
