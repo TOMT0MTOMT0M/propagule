@@ -66,6 +66,14 @@ class DeadWorld:
 		await _wake({})
 
 
+## Le vrai monde, et un corps de joueur que rien ne sait bâtir.
+class BodilessWorld:
+	extends OpenWorld
+
+	func _grow_player() -> void:
+		player.grow(PackedByteArray(), {})
+
+
 func _initialize() -> void:
 	for argument in OS.get_cmdline_user_args():
 		var parts := argument.trim_prefix("--").split("=")
@@ -497,7 +505,7 @@ func _closed_world() -> void:
 ## (`--world=open`), la carte vient seule, et le jeu ne rouvre pas ce monde.
 func _late_world() -> void:
 	var late: String = LifeCards.REFUSALS.get(&"late", "?")
-	print("PASSAGE: expecting errors: OPEN WORLD: still closed")
+	print("PASSAGE: expecting errors: OPEN WORLD: giving up; Creature: invalid recipe")
 	_clean()
 	_write(_life(), DARTER)
 	var before := _all()
@@ -517,6 +525,11 @@ func _late_world() -> void:
 	_run_out(world)
 	await _refusal_told("ground that never comes", late)
 	_check("nothing is written", _all() == before)
+	OpenWorld.launch = {"menu": "", "fresh": ""}
+	change_scene_to_node(BodilessWorld.new())
+	await process_frame
+	await _refusal_told("a player without a body", LifeCards.REFUSALS[&"bodiless"])
+	_check("nothing is written either", _all() == before)
 	world = _dead_world()
 	_run_out(world)
 	var id := world.get_instance_id()

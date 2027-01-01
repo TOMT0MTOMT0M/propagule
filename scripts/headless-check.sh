@@ -6,7 +6,8 @@
 # « LANDSCAPE: no compute device ») et aucune erreur de shader n'apparaît ici. Pour eux et pour
 # le rendu : scripts/world-check.sh et scripts/shore-check.sh (petite fenêtre).
 # Usage : bash scripts/headless-check.sh [arguments du jeu en plus, ex. --start=play]
-# À côté du jeu, pas après : les preuves de panne des sauvegardes (spec 046), chacune avec son dossier du joueur.
+# À côté du jeu, pas après : les preuves de panne des sauvegardes (spec 046) et celle des peaux ratées
+# (locomotion/skin_grown_proof.gd), chacune avec son dossier du joueur.
 # Leur échec fait échouer le contrôle.
 # Rend « HEADLESS-CHECK: PASS » ou « FAIL ». Journaux : out/headless-check.log, out/headless-check-<preuve>.log.
 set -u
@@ -24,7 +25,7 @@ APPDATA="$(cd "$OWN" && pwd -W 2>/dev/null || pwd)"; export APPDATA
 python scripts/lance-rapport.py "$GODOT" --headless --path godot -- --autoplay --haste "$@" >"$LOG" 2>&1 &
 PID=$!
 # Deux files, en priorité basse : cinq moteurs de front ralentissent le jeu, et le contrôle de plus d'une minute.
-PROOFS=(verrou vies fichiers lignees strate)
+PROOFS=(verrou vies peau fichiers lignees strate)
 proofs() {
   local proof play pid=""
   trap '[ -z "$pid" ] || kill "$pid" 2>/dev/null; exit 1' TERM
@@ -35,6 +36,7 @@ proofs() {
       lignees) play=(res://game/save_safety_proof.gd -- --part=lineages) ;;
       vies) play=(res://game/save_safety_proof.gd -- --part=lives) ;;
       strate) play=(res://game/progress/profile_proof.gd) ;;
+      peau) play=(res://locomotion/skin_grown_proof.gd) ;;
     esac
     mkdir -p "$OWN/$proof"
     APPDATA="$APPDATA/$proof" nice -n 10 "$GODOT" --headless --path godot --script "${play[@]}" >"out/headless-check-$proof.log" 2>&1 &
@@ -42,10 +44,10 @@ proofs() {
   done
 }
 for proof in "${PROOFS[@]}"; do rm -f "out/headless-check-$proof.log"; done
-proofs "${PROOFS[@]:0:2}" & PROOFS_PIDS=($!)
-proofs "${PROOFS[@]:2}" & PROOFS_PIDS+=($!)
+proofs "${PROOFS[@]:0:3}" & PROOFS_PIDS=($!)
+proofs "${PROOFS[@]:3}" & PROOFS_PIDS+=($!)
 trap 'kill "$PID" "${PROOFS_PIDS[@]}" 2>/dev/null; wait 2>/dev/null; rm -rf "$OWN"' EXIT
-# Ces preuves font échouer des écritures exprès : leurs « ERROR: » sont attendues, pas un script cassé.
+# Ces preuves font échouer des écritures et une peau exprès : leurs « ERROR: » sont attendues, pas un script cassé.
 saves() {
   # Un délai à elles, compté une fois le jeu arrivé : en priorité basse, elles traînent sur une machine chargée.
   local proof log late=0
@@ -55,8 +57,8 @@ saves() {
   done
   for proof in "${PROOFS[@]}"; do
     log="out/headless-check-$proof.log"
-    if grep -qE "SCRIPT ERROR|Parse Error" "$log" || ! grep -q "^SAVE SAFETY: PASS" "$log"; then
-      echo "$log : $(grep -E "SCRIPT ERROR|Parse Error|^SAVE SAFETY: (NO|FAIL)" "$log" | head -n 3 | tr '\n' ';')"; return 1
+    if grep -qE "SCRIPT ERROR|Parse Error" "$log" || ! grep -qE "^(SAVE SAFETY|SKIN GROWN): PASS" "$log"; then
+      echo "$log : $(grep -E "SCRIPT ERROR|Parse Error|^(SAVE SAFETY|SKIN GROWN): (NO|FAIL)|^  FAUX" "$log" | head -n 3 | tr '\n' ';')"; return 1
     fi
     # Un pont d'avant n'est pas un échec (la ronde pose le neuf), mais il ne prouve ni verrou ni vidage : on le dit.
     grep -q "^SAVE SAFETY: PASS (sans verrou" "$log" && mode=" SANS VERROU NI VIDAGE (pont d'avant)"
@@ -90,8 +92,8 @@ while [ "$waited" -lt "${HEADLESS_CHECK_TIMEOUT:-300}" ]; do
   if grep -Eq "$DONE" "$LOG"; then
     game=$waited
     mode=""
-    saves || { echo "HEADLESS-CHECK: FAIL (une preuve des sauvegardes, voir ci-dessus)"; exit 1; }
-    echo "HEADLESS-CHECK: PASS (jusqu'à la $DOOR sans erreur, $game s, et les sauvegardes$mode, $waited s ; étapes : $(grep -cE '^(GLOBE|OPENING|GAME|GUIDE|TRAME|SHORE):' "$LOG") lignes)"
+    saves || { echo "HEADLESS-CHECK: FAIL (une preuve des sauvegardes ou des peaux, voir ci-dessus)"; exit 1; }
+    echo "HEADLESS-CHECK: PASS (jusqu'à la $DOOR sans erreur, $game s, les sauvegardes et les peaux$mode, $waited s ; étapes : $(grep -cE '^(GLOBE|OPENING|GAME|GUIDE|TRAME|SHORE):' "$LOG") lignes)"
     exit 0
   fi
   if ! kill -0 "$PID" 2>/dev/null; then

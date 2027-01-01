@@ -27,6 +27,8 @@ const REFUSALS := {
 	),
 	&"late":
 	"Il n'a pas fini de se préparer. Ta dernière sauvegarde est intacte : tu peux réessayer.",
+	&"bodiless":
+	"La peau de ta créature n'a pas pu se former. Ta partie est intacte : tu peux réessayer.",
 }
 const TITLES := {
 	&"busy": BUSY_TITLE,
@@ -34,6 +36,7 @@ const TITLES := {
 	&"spoiled": SPOILED_TITLE,
 	&"blind": "Le monde ouvert ne s'affiche pas",
 	&"late": "Le monde ouvert tarde trop",
+	&"bodiless": "Ta créature n'a pas de corps",
 }
 const HOME := [&"home", "Menu principal", &"back"]
 ## Au menu, sous le nom d'une lignée.

@@ -94,8 +94,10 @@ const WEATHER_WAIT := 3000
 ## `--rain-now` : on arrive tant de secondes avant l'averse.
 const RAIN_LEAD := 20
 ## Temps le plus long passé fermé, à l'ouverture comme en voyage (s) ; au-delà, `_give_up`. C'est la
-## seule limite de toutes ces attentes. L'ouverture prend 40 à 55 s sur la machine de Tom.
+## limite de toutes ces attentes. L'ouverture prend 40 à 55 s sur la machine de Tom.
 const PATIENCE := 300.0
+## De même pour une seule des étapes courtes, celles d'après la pose du sol : quelques secondes chacune.
+const STAGE_PATIENCE := 90.0
 ## Une étape du chargement qui dure plus (ms) se dit au journal (`_tell_slow_stage`).
 const SLOW_STAGE := 30000
 
@@ -105,7 +107,8 @@ const SLOW_STAGE := 30000
 static var launch := {}
 ## Ce qui passe devant la ligne de commande au prochain chargement (changement de graine du debug).
 static var again := {}
-## Pourquoi ce monde vient de rendre la place au menu : `busy`, `newer`, `spoiled`, `blind` ou `late`.
+## Pourquoi ce monde vient de rendre la place au menu : `busy`, `newer`, `spoiled`, `blind`, `late`
+## ou `bodiless`.
 ## Le menu le dit, puis l'oublie (`game/life_cards.gd`).
 static var refusal: StringName = &""
 ## La version de la planète (`PLANET_VERSION`), lue du pont à la première demande ; 0 avant.
@@ -195,9 +198,12 @@ var _warned := false
 var _unkept := false
 ## Temps passé fermé depuis le début de l'ouverture ou du voyage (s).
 var _shut_for := 0.0
-## Étape du chargement en cours, et quand elle a commencé (ms) ; vide : déjà dite, ou aucune.
+## Étape du chargement en cours, quand elle a commencé (ms), si elle est déjà dite au journal, et le
+## temps qu'il lui reste avant `_give_up` (s).
 var _stage := ""
 var _stage_from := 0
+var _is_stage_told := false
+var _stage_left := INF
 
 
 func _ready() -> void:
@@ -251,6 +257,10 @@ func _ready() -> void:
 		_know(saved)
 	_site = str(options.get("site", saved.get("site", HOME)))
 	_grow_player()
+	if player.has_failed:
+		# L'arbre se pose encore : au bout de l'image, comme `_leave_busy`.
+		_give_up.call_deferred(&"bodiless")
+		return
 	land = OpenLand.new()
 	land.world_seed = _seed
 	add_child(land)
@@ -267,7 +277,8 @@ func _ready() -> void:
 			_leave_blind()
 		return
 	await _wake(saved)
-	if _pilot == null:
+	# Rendu au menu en route, faute de corps : plus rien à mettre en pause.
+	if _pilot == null and is_open:
 		_add_pause()
 
 
@@ -359,10 +370,13 @@ func _wake(saved: Dictionary) -> void:
 	await _lay_around(local, heading)
 	var leg: float = player.body.capabilities()["leg_length"]
 	land.settle(leg, leg * 2.1)
-	_enter("the skin of the player")
+	_enter("the skin of the player", STAGE_PATIENCE)
 	while not player.is_grown():
 		await get_tree().process_frame
-	_enter("two physics frames")
+	if player.has_failed:
+		_give_up(&"bodiless")
+		return
+	_enter("two physics frames", STAGE_PATIENCE)
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	_den.place = NOWHERE
@@ -382,15 +396,15 @@ func _wake(saved: Dictionary) -> void:
 		_sea.wear_stir(_stir)
 	_under.setup(land, [land._water, _lakes._matter], _water_over, _water_kind)
 	add_child(_under)
-	_enter("the shaders under water")
+	_enter("the shaders under water", STAGE_PATIENCE)
 	await _under.warm()
-	_enter("the shaders of the water")
+	_enter("the shaders of the water", STAGE_PATIENCE)
 	await _warm_waters()
 	if options.get("rain", "") != "off":
 		_rain = OpenRain.new()
 		_rain.setup(land, _water_over)
 		add_child(_rain)
-		_enter("the shaders of the rain")
+		_enter("the shaders of the rain", STAGE_PATIENCE)
 		await _rain.warm()
 	add_child(player)
 	_camera.fit(player)
@@ -444,20 +458,21 @@ func _wake(saved: Dictionary) -> void:
 	if _pilot == null:
 		var same := int(saved.get("seed", _seed)) == _seed
 		_old_life = str(saved.get("life", "")) if same else ""
-		_enter("the plants around")
+		_enter("the plants around", STAGE_PATIENCE)
 		await _life.open(self, home, _old_life)
 		if not options.has("no-music"):
 			add_child(Conductor.new(self, true))
 	_rain_now = options.has("rain-now")
-	_enter("the weather")
+	_enter("the weather", STAGE_PATIENCE)
 	await _meet_weather()
 	if _clouds != null:
-		_enter("the clouds")
+		_enter("the clouds", STAGE_PATIENCE)
 		# L'heure et la course du soleil sont connues : la vie est ouverte.
 		await _clouds.warm(_cloud_clock(), _cloud_eye())
-	_enter("the first creature")
+	_enter("the first creature", STAGE_PATIENCE)
 	await warmth.warm()
 	warmth.queue_free()
+	_enter("")
 	is_open = true
 	print("OPEN WORLD: open, top speed %.1f m/s" % player.motor.top_speed)
 	if options.has("menu") and _pilot == null and not options.has("autoplay"):
@@ -748,20 +763,23 @@ func _process(delta: float) -> void:
 		_write()
 
 
-## Une étape du chargement commence.
-func _enter(stage: String) -> void:
+## Une étape du chargement commence, `limit` secondes au plus ; sans nom : c'est fini.
+func _enter(stage: String, limit := INF) -> void:
 	_stage = stage
 	_stage_from = Time.get_ticks_msec()
+	_is_stage_told = false
+	_stage_left = limit
 
 
 ## Au journal, une fois par étape : laquelle traîne, et si la fenêtre pouvait dessiner. Aucune ligne
-## dans un monde resté fermé : c'est le fil principal qui est arrêté.
+## dans un monde fermé depuis plus longtemps : le fil principal est arrêté, ou le jeu a été coupé.
 func _tell_slow_stage() -> void:
-	if _stage.is_empty() or Time.get_ticks_msec() - _stage_from < SLOW_STAGE:
+	var is_slow := Time.get_ticks_msec() - _stage_from >= SLOW_STAGE
+	if _stage.is_empty() or _is_stage_told or not is_slow:
 		return
 	var drawn := DisplayServer.get_name() != "headless" and DisplayServer.window_can_draw()
 	print("OPEN WORLD: still waiting for %s, the window can draw: %s" % [_stage, drawn])
-	_stage = ""
+	_is_stage_told = true
 
 
 ## Un monde fermé compte son temps ici, et non dans chaque attente : aucune n'échappe à la limite,
@@ -773,16 +791,17 @@ func _lose_patience(delta: float) -> void:
 	if _pilot != null or not is_seen:
 		return
 	_shut_for += delta
-	if _shut_for > PATIENCE:
-		_give_up()
+	_stage_left -= delta
+	if _shut_for > PATIENCE or _stage_left < 0.0:
+		_give_up(&"blind" if land != null and land.is_blind() else &"late")
 
 
 ## Rend la place au menu, qui dit pourquoi. Fermé, le monde n'écrit rien : la partie reste telle
 ## qu'elle était, et pendant le voyage du relèvement c'est la mort, d'où l'on peut se relever encore.
-func _give_up() -> void:
-	push_error("OPEN WORLD: still closed after %d s, giving up" % PATIENCE)
+func _give_up(why: StringName) -> void:
+	var told := [why, _stage, _shut_for]
+	push_error('OPEN WORLD: giving up, %s, at "%s", closed for %d s' % told)
 	set_process(false)
-	var why := &"blind" if land != null and land.is_blind() else &"late"
 	if options.has("menu") or not _record.is_empty():
 		refusal = why
 		get_tree().change_scene_to_file(GAME)

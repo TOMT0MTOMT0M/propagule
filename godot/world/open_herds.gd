@@ -263,6 +263,9 @@ func follow(delta: float) -> void:
 	for species: int in _kinds:
 		var kind: Kind = _kinds[species]
 		if not kind.ready and kind.first != null and kind.first.is_grown():
+			if kind.first.has_failed:
+				_set_aside(species)
+				continue
 			kind.ready = true
 			_sim.call("embody", species)
 			_voices.species(species, kind.entry)
@@ -462,6 +465,18 @@ func _give_back(at: Vector2) -> void:
 		print("HERDS: species %d given back" % species)
 
 
+## Une espèce dont un corps n'a pas de peau : ses bêtes s'endorment au pas suivant. Elle reste sans
+## corps, comme une espèce que la règle ne sait pas bâtir, tant que le joueur ne s'en éloigne pas.
+func _set_aside(species: int) -> void:
+	var kind: Kind = _kinds[species]
+	if kind.first != null:
+		kind.first.free()
+		kind.first = null
+	kind.ready = false
+	_sim.call("disembody", species)
+	push_warning("HERDS: species %d set aside, its skin failed" % species)
+
+
 ## Un corps à la fois : chaque peau occupe un fil plusieurs secondes.
 func _ask(at: Vector2) -> void:
 	for kind: Kind in _kinds.values():
@@ -592,6 +607,9 @@ func _bring(waiting: Array[Dictionary]) -> void:
 		var beast: Beast = _beasts.get(order["id"])
 		if beast == null or not beast.body.is_grown():
 			continue
+		if beast.body.has_failed:
+			_set_aside(order["species"])
+			return
 		var at := _to_local(order["at"])
 		if not _is_rested(at.distance_to(hero)):
 			break

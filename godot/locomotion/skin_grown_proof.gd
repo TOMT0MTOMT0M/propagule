@@ -1,7 +1,8 @@
 extends SceneTree
 ## `Creature.is_grown`, demandé de plusieurs endroits : une fois vrai, il le reste. Sans affichage :
 ##   godot --headless --path godot --script res://locomotion/skin_grown_proof.gd
-## Rend « SKIN GROWN: PASS » ou « FAIL ». Une ligne « came back empty » est attendue : la peau ratée.
+## Rend « SKIN GROWN: PASS » ou « FAIL » ; `headless-check.sh` le lance. Trois lignes « ERROR: » sont
+## attendues, celles du corps raté : sa peau vide, sa pose refusée, sa mauvaise recette.
 
 const PATIENCE := 60_000
 
@@ -26,15 +27,25 @@ func _run() -> void:
 	root.add_child(body)
 	body.setup(Vector2.ZERO, 0.0)
 	_check("once set, still grown", body.is_grown())
+	_check("and dressed", not body.has_failed and body._skin != null)
 	body.queue_free()
 
 	var failed: Node3D = _failing(creature).new()
 	failed.grow(recipe, looks.walker(4))
 	_check("an empty skin does not hold the loading", await _comes(failed))
 	_check("a second asker is not held either", failed.is_grown() and failed.is_grown())
-	failed.grow(recipe, looks.walker(4))
-	_check("grown again, the answer starts over", not failed.is_grown())
-	failed.free()
+	_check("but it is told apart", failed.has_failed)
+	root.add_child(failed)
+	failed.setup(Vector2.ZERO, 0.0)
+	_check("set all the same, it stays bare", failed._skin == null)
+	# Une recette jamais demandée ici : sa peau n'est pas déjà en réserve.
+	var other: PackedByteArray = ClassDB.class_call_static(&"CreatureBody", &"sample", 5)
+	_check("grown again", failed.grow(other, looks.walker(5)))
+	_check("the answer starts over", not failed.has_failed and not failed.is_grown())
+	_check("a damaged recipe is refused", not failed.grow(PackedByteArray(), looks.walker(5)))
+	_check("and nobody waits for it", failed.is_grown() and failed.has_failed)
+	failed.queue_free()
+	await process_frame
 	print("SKIN GROWN: %s" % ("PASS" if _faults == 0 else "FAIL (%d)" % _faults))
 	quit()
 

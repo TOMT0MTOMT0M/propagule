@@ -80,6 +80,9 @@ var shiver := 0.0
 var parched := 0.0
 ## Identité de la voix, à poser avant `setup` : l'espèce, puis l'individu.
 var species_seed: int = 0
+## La recette est refusée, ou la peau est revenue vide : ce corps ne tiendra pas debout. À lire une
+## fois `is_grown` vrai, avant `setup`, qui ne pose alors rien.
+var has_failed := false
 var individual_seed: int = 0
 
 ## Vent dans le monde, en m/s, senti par les voiles. Sans météo dans la scène, à donner soi-même.
@@ -167,8 +170,12 @@ func _notification(what: int) -> void:
 
 ## Lit la recette et lance le calcul de la peau ; `setup` termine le travail.
 func grow(recipe: PackedByteArray, look: Dictionary) -> bool:
-	if not body.load(recipe):
+	has_failed = not body.load(recipe)
+	if has_failed:
 		push_error("Creature: invalid recipe")
+		# Aucune peau ne viendra : que personne ne l'attende.
+		_is_taken = true
+		_ticket = {"ready": true}
 		return false
 	_look = look
 	_recipe = recipe
@@ -181,7 +188,8 @@ func grow(recipe: PackedByteArray, look: Dictionary) -> bool:
 
 
 ## Vrai quand `setup` n'a plus rien de long à calculer : à demander à chaque image jusque-là. Une
-## fois vrai, le reste pour tous ceux qui demandent, peau vide et corps déjà posé compris.
+## fois vrai, le reste pour tous ceux qui demandent, corps déjà posé et corps raté (`has_failed`)
+## compris.
 func is_grown() -> bool:
 	if not _is_taken:
 		if not body.skin_ready():
@@ -196,7 +204,8 @@ func _take() -> void:
 	_is_taken = true
 	_ticket = {"ready": true}
 	_taken = _skin_made()
-	if _taken.is_empty():
+	has_failed = _taken.is_empty()
+	if has_failed:
 		push_error("Creature: the skin of species %d came back empty" % species_seed)
 
 
@@ -205,12 +214,16 @@ func _skin_made() -> Dictionary:
 	return body.take_skin()
 
 
-## Pose la créature dans le monde. Attend la peau si elle n'est pas prête.
+## Pose la créature dans le monde. Attend la peau si elle n'est pas prête ; ne pose rien si elle est
+## ratée (`has_failed`).
 func setup(at: Vector2, heading: float) -> void:
 	Clock.start()
-	motor.setup(body, at, heading)
 	if not _is_taken:
 		_take()
+	if has_failed:
+		push_error("Creature: species %d has no skin, nothing to set up" % species_seed)
+		return
+	motor.setup(body, at, heading)
 	var skin := _taken
 	_taken = {}
 	Clock.mark(&"setup.take_skin")

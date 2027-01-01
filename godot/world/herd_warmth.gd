@@ -34,6 +34,8 @@ var _growing: Array[Creature] = []
 ## pas toujours la première : une peau prend de deux à sept secondes.
 var _ripe: Creature
 var _dressed: Array[Creature] = []
+## La plus proche espèce est choisie, même si son corps est déjà posé.
+var _has_nearest := false
 var _has_furred := false
 var _has_winged := false
 ## Prochaine espèce à regarder, quand aucune de celles des environs n'a d'ailes ; -1 : plus rien.
@@ -86,13 +88,16 @@ func _meet(species: int) -> void:
 	var furred: bool = entry["cover"] == "down"
 	var winged: bool = entry["stature"] == "winged"
 	var brings := (furred and not _has_furred) or (winged and not _has_winged)
-	if not brings and not _growing.is_empty():
+	if not brings and _has_nearest:
 		return
-	_has_furred = _has_furred or furred
-	_has_winged = _has_winged or winged
 	var body := Creature.new()
 	body.species_seed = entry["seed"]
-	body.grow(entry["recipe"], OpenHerds.look_of(entry, _hero))
+	if not body.grow(entry["recipe"], OpenHerds.look_of(entry, _hero)):
+		body.free()
+		return
+	_has_nearest = true
+	_has_furred = _has_furred or furred
+	_has_winged = _has_winged or winged
 	_growing.append(body)
 	print("HERDS: warming with species %d, %s, %s" % [species, entry["stature"], entry["cover"]])
 
@@ -114,7 +119,11 @@ func _process(_delta: float) -> void:
 				break
 	if _ripe != null and _ripe.is_grown():
 		_growing.erase(_ripe)
-		_dress(_ripe)
+		if _ripe.has_failed:
+			push_warning("HERDS: a warming body has no skin, left out")
+			_ripe.free()
+		else:
+			_dress(_ripe)
 		_ripe = null
 
 
@@ -149,10 +158,12 @@ func warm() -> void:
 			body.global_position = eye.global_position - eye.global_basis.z * away
 	for i in SHOWN:
 		await get_tree().process_frame
+	var late := _growing.size()
+	_leave_out()
 	print(
 		(
 			"HERDS: %d bodies warmed, %d left out, in %d ms, %d of them waiting"
-			% [_dressed.size(), _growing.size(), Time.get_ticks_msec() - from, waited]
+			% [_dressed.size(), late, Time.get_ticks_msec() - from, waited]
 		)
 	)
 
@@ -164,7 +175,15 @@ func _paint() -> void:
 	Fur.tint(fluff, {"skin": {}}, {"mouth": Vector4.ZERO})
 
 
-func _exit_tree() -> void:
+## Rend les corps dont la peau n'est pas venue à temps. Chacun arrête son fil et l'attend : sous le
+## rideau, et pas une fois le monde ouvert.
+func _leave_out() -> void:
 	for body in _growing:
 		body.free()
 	_growing.clear()
+	_ripe = null
+
+
+## Un monde quitté avant `warm` les rend ici.
+func _exit_tree() -> void:
+	_leave_out()
