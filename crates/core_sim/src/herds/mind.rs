@@ -9,7 +9,7 @@ use crate::fauna::{react, Diet, Reaction, Scene, Temperament};
 use crate::hunt::{is_level, Hunt, Shape};
 use crate::shore::{Pressure, Temper};
 use crate::{Rng, Vec2, TICK_HZ};
-use std::f32::consts::PI;
+use std::f32::consts::{FRAC_PI_2, PI};
 
 /// Réglages, provisoires. Mètres, secondes, ou parts du rayon de bruit du joueur.
 mod tuning {
@@ -78,6 +78,12 @@ mod tuning {
     pub const SHUN_OVER: f32 = 20.0;
     pub const SHUN_FOR: (f32, f32) = (3.0, 12.0);
     pub const TRIES: u32 = 4;
+    /// Au large : en tant de secondes, n'avoir pas gagné tant de mètres vers son but, c'est buter sur une
+    /// paroi. On la longe sur tant de mètres, deux fois plus à chaque essai manqué, jusqu'à tant.
+    pub const SWUM_IN: f32 = 4.0;
+    pub const SWUM_LEAST: f32 = 0.6;
+    pub const TACK: f32 = 20.0;
+    pub const TACK_MOST: f32 = 160.0;
     /// Un but dont on ne s'approche plus, de tant de mètres au moins, s'abandonne : après tant de
     /// secondes pour un petit pas ; pour aller plus loin, le temps d'un détour de tant de mètres à
     /// son allure, et jamais moins que devant un obstacle (`TRIES` fois plus). La même place ne se
@@ -257,6 +263,7 @@ struct Mind {
     /// Son dernier cap mène à un sol qui la porte.
     firm: bool,
     check: f32,
+    swim: Swim,
     /// Caps où quelque chose d'invisible l'a arrêtée, et temps qui reste à les éviter.
     shunned: Vec<(f32, f32)>,
     tries: u32,
@@ -298,6 +305,18 @@ struct Mind {
     besieged: f32,
     /// Depuis combien de secondes de suite il est dans une eau où elle ne vient pas.
     dipped: f32,
+}
+
+/// Le détour d'une bête au large, le long d'une paroi ([`Mind::swim_home`]).
+#[derive(Clone, Copy, Default)]
+struct Swim {
+    /// Longueur du détour en cours ou du dernier, en mètres ; son signe dit le côté. Nul : aucun.
+    tack: f32,
+    /// Le cap de ce détour et d'où il part, tant qu'il dure.
+    along: Option<(f32, V2)>,
+    /// Où elle était au dernier bilan, et le temps passé depuis.
+    mark: V2,
+    since: f32,
 }
 
 pub struct Herd {
@@ -403,6 +422,7 @@ impl Mind {
             lost: false,
             firm: true,
             check: 0.0,
+            swim: Swim::default(),
             shunned: Vec::new(),
             tries: 0,
             aim: None,
@@ -595,6 +615,47 @@ impl Mind {
         }
         self.vain += delta;
         self.vain < patience
+    }
+
+    /// Le cap d'une bête au large, d'où elle ne voit aucune terre : vers `home`. Une paroi l'arrête : elle la
+    /// longe, puis réessaie. Toujours du même côté, et deux fois plus loin à chaque essai : revenir droit
+    /// vers les siens la ramènerait sans fin au même endroit. Un cul-de-sac la fait changer de côté.
+    fn swim_home(&mut self, home: V2, delta: f32) -> V2 {
+        let to = unit(sub(home, self.at));
+        let mut swim = self.swim;
+        if swim.since <= 0.0 {
+            swim.mark = self.at;
+        }
+        swim.since += delta;
+        let way = swim.along.map_or(to, |(course, _)| toward(course));
+        let far = |(_, from): (f32, V2)| length(sub(self.at, from)) >= swim.tack.abs();
+        let past = swim.along.is_some_and(far);
+        if !past && swim.since < SWUM_IN {
+            self.swim = swim;
+            return way;
+        }
+        let stuck = dot(sub(self.at, swim.mark), way) < SWUM_LEAST;
+        if past {
+            swim.along = None;
+        } else if stuck {
+            let tack = if swim.tack == 0.0 {
+                // Du côté où elle a déjà commencé à la contourner.
+                TACK.copysign(self.side)
+            } else if swim.along.is_none() {
+                2.0 * swim.tack
+            } else {
+                -2.0 * swim.tack
+            };
+            swim.tack = tack.clamp(-TACK_MOST, TACK_MOST);
+            let along = heading_of(to) + FRAC_PI_2.copysign(tack);
+            swim.along = Some((along, self.at));
+        }
+        if past || stuck {
+            self.think = 0.0;
+        }
+        swim.since = 0.0;
+        self.swim = swim;
+        swim.along.map_or(to, |(course, _)| toward(course))
     }
 
     /// Elle a renoncé à cette place, et n'a pas assez bougé depuis pour l'aborder autrement.
@@ -1678,6 +1739,10 @@ impl<T: Terrain> Turn<'_, '_, T> {
 
     /// Va à `goal`, et s'y arrête. Celle qui ne s'en approche plus y renonce, sauf `stubborn`.
     fn walk_to(&mut self, m: &mut Mind, goal: V2, stubborn: bool) {
+        if m.swim.tack != 0.0 && !self.leave_bad_ground(m, goal) {
+            // Au large, elle finit d'abord de contourner la paroi qui l'a arrêtée.
+            return;
+        }
         let to = sub(goal, m.at);
         let far = length(to);
         // Broutant, elle marche tête basse ; pour aller plus loin, elle la relève.
@@ -1710,7 +1775,7 @@ impl<T: Terrain> Turn<'_, '_, T> {
 
     /// Vrai si la bête est bien où elle est. Sinon (poussée dans l'eau, sur un versant trop raide),
     /// elle gagne le sol sûr le plus proche. Au large, d'où elle n'en voit aucun, elle nage vers la
-    /// place de son groupe.
+    /// place de son groupe ([`Mind::swim_home`]).
     fn leave_bad_ground(&mut self, m: &mut Mind, home: V2) -> bool {
         m.check -= self.delta;
         if m.check <= 0.0 {
@@ -1724,13 +1789,16 @@ impl<T: Terrain> Turn<'_, '_, T> {
         if m.lost {
             let speed = 1.5 * self.build.stroll();
             let way = if m.firm || !self.eyes.deep(m.at) {
+                m.swim.since = 0.0;
                 toward(m.course)
             } else {
-                sub(home, m.at)
+                m.swim_home(home, self.delta)
             };
             m.go(way, speed, self.around, self.eyes, self.delta);
             m.posture = Posture::Walk;
             m.gaze = Gaze::Ahead;
+        } else {
+            m.swim = Swim::default();
         }
         !m.lost
     }

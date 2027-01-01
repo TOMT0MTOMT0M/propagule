@@ -1092,14 +1092,20 @@ fn beasts_cut_off_by_a_bank_do_not_pace_up_and_down() {
 }
 
 /// Une bête au large d'un lac, d'où aucune rive n'est à douze mètres, regagne la terre où est son
-/// groupe ; seule de son groupe aussi.
+/// groupe ; seule de son groupe aussi. Une paroi en travers, que le sol ne montre pas et d'où aucune rive
+/// n'est en vue, se longe : la plage est à trente mètres de côté.
 #[test]
 fn a_beast_far_from_any_shore_swims_home() {
     // Le pré s'arrête à 20 m ; plus loin, trois mètres d'eau.
     let lake = |x: f32, _: f32| (2.0 - 0.4 * (x - 20.0).max(0.0)).max(-3.0);
     for (places, rank) in [(&FOUR[..], 3), (&FOUR[..1], 0)] {
-        for out in [45.0, 80.0] {
+        for (out, wall, most) in [
+            (45.0, None, 120),
+            (80.0, None, 120),
+            (60.0, Some([45.0, 40.0]), 180),
+        ] {
             let mut s = herd_at(places, BUILD, lake);
+            s.wall = wall;
             // Assez près pour qu'une bête seule au large ne s'endorme pas.
             s.player.at = place([-40.0, 0.0]);
             s.play(1.0, None, STILL);
@@ -1114,8 +1120,9 @@ fn a_beast_far_from_any_shore_swims_home() {
                     took = Some(second);
                 }
             }
-            println!("{} bêtes, {out} m : à terre en {took:?} s", places.len());
-            assert!(took.is_some_and(|s| s < 120), "{out} {took:?}");
+            let many = places.len();
+            println!("{many} bêtes, {out} m, paroi {wall:?} : à terre en {took:?} s");
+            assert!(took.is_some_and(|s| s < most), "{out} {wall:?} {took:?}");
         }
     }
 }
