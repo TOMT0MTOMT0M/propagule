@@ -49,6 +49,7 @@ uniform vec2 jolt = vec2(0.0);
 uniform vec4 lag[80];
 uniform float tone[80];
 uniform vec4 mouth = vec4(0.0); // z du museau, y de la fente, longueur, pente
+uniform vec2 smile = vec2(0.0, 1.0); // courbe de la fente
 uniform vec2 jaw = vec2(0.0);
 uniform int jaw_bone = -1;
 uniform vec3 jaw_hinge = vec3(0.0);
@@ -144,7 +145,9 @@ void vertex() {
 		float carried = pull.x * float(held.x == jaw_bone) + pull.y * float(held.y == jaw_bone)
 				+ pull.z * float(held.z == jaw_bone);
 		float back = mouth.x - root.z;
-		float line = mouth.y + mouth.w * back;
+		// `slit_height` de `skin_body.gdshaderinc` : le poil du menton suit la même fente que la peau.
+		float run = clamp(back / mouth.z, 0.0, 1.0);
+		float line = mouth.y + mouth.w * back - mouth.z * smile.x * 4.0 * run * (1.0 - run * smile.y);
 		float blur = mouth.z * 0.05;
 		float lower = (1.0 - smoothstep(line - blur, line + blur, root.y))
 				* smoothstep(line - mouth.z * 0.9, line - mouth.z * 0.45, root.y)

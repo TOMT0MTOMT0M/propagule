@@ -256,6 +256,13 @@ float lid_seam(float x) {
 	return -0.30 * lid_arch(x);
 }
 
+// La fente de la bouche à cette distance du museau : sa pente, et la courbe de `smile`. Ce que la peau peint et ce que la
+// mâchoire ouvre suivent la même ligne.
+float slit_height(float back) {
+	float run = clamp(back / mouth.z, 0.0, 1.0);
+	return mouth.y + mouth.w * back - mouth.z * smile.x * 4.0 * run * (1.0 - run * smile.y);
+}
+
 void close_lids(vec3 at, inout vec3 posed, inout vec3 normal, inout vec3 still) {
 	for (int i = 0; i < orbit_count; i++) {
 		float shut = lid_up[i].w;
@@ -349,7 +356,7 @@ void vertex() {
 				+ CUSTOM3.z * float(held.z == jaw_bone) + CUSTOM3.w * float(held.w == jaw_bone);
 		vec3 at = CUSTOM0.xyz;
 		float back = mouth.x - at.z;
-		float line = mouth.y + mouth.w * back;
+		float line = slit_height(back);
 		float soft = mouth.z * 0.05;
 		float lower = (1.0 - smoothstep(line - soft, line + soft, at.y))
 				* smoothstep(line - mouth.z * 0.9, line - mouth.z * 0.45, at.y)

@@ -100,6 +100,7 @@ var _tone_said := PackedFloat32Array()
 var _data := {}
 var _kit := {}
 var _mouth := Vector4.ZERO
+var _smile := Vector2(0.0, 1.0)
 var _skeleton: Skeleton3D
 var _jaw_bone := -1
 var _gape := 0.0
@@ -170,6 +171,7 @@ func dress(
 	skeleton.add_child(_organs)
 	_organs.setup(data, _kit["grid"], skeleton, binds, look.get("mast_face", true))
 	_mouth = data["mouth"]
+	_smile = data.get("smile", Vector2(0.0, 1.0))
 	_material.shader = SKIN
 	for key: String in look["skin"]:
 		_material.set_shader_parameter(key, look["skin"][key])
@@ -189,7 +191,7 @@ func dress(
 	_material.set_shader_parameter("nostril", painted)
 	var sculpted: bool = data.get("sculpted", false)
 	_material.set_shader_parameter("sculpted", float(sculpted))
-	_material.set_shader_parameter("smile", data.get("smile", Vector2(0.0, 1.0)))
+	_material.set_shader_parameter("smile", _smile)
 	if data.has("lid_open"):
 		_material.set_shader_parameter("lid_open", data["lid_open"])
 	if data.get("beaked", false) or data.get("trunked", false):
@@ -365,7 +367,9 @@ func jaw(open: float, side: float) -> void:
 		* _skeleton.get_bone_global_rest(_jaw_bone).affine_inverse()
 	)
 	var back := _mouth.z
-	var hinge := Vector3(0.0, _mouth.y + _mouth.w * back, _mouth.x - back)
+	# La commissure, au bout de la fente courbe (`slit_height` du shader).
+	var drop := 4.0 * _smile.x * (1.0 - _smile.y)
+	var hinge := Vector3(0.0, _mouth.y + (_mouth.w - drop) * back, _mouth.x - back)
 	# Le poil du menton suit la mâchoire.
 	for worn: ShaderMaterial in [_material, _fluff]:
 		if worn == null:

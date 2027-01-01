@@ -259,6 +259,7 @@ static func tint(material: ShaderMaterial, look: Dictionary, data: Dictionary) -
 		if not (skin["color_base"] as Color).is_equal_approx(skin["flush_for"]):
 			material.set_shader_parameter("flush_zone", 0.0)
 	material.set_shader_parameter("mouth", data["mouth"])
+	material.set_shader_parameter("smile", data.get("smile", Vector2(0.0, 1.0)))
 	material.set_shader_parameter("tufts", _tuft_image())
 	material.set_shader_parameter("grizzle", look.get("grizzle", 0.0))
 
