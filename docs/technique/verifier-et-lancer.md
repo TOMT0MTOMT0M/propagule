@@ -272,7 +272,7 @@ Une copie de plus seulement si deux lots touchent les mêmes fichiers, ou pour u
 
 | Libre | Ce qui s'arrête |
 |---|---|
-| moins de 100 Go sur le SSD, ou de 12 Go de mémoire | `COPIE: NON` : ni copie ni agent de plus ; finir et ranger d'abord |
+| moins de 90 Go sur le SSD, ou de 12 Go de mémoire | `COPIE: NON` : ni copie ni agent de plus ; finir et ranger d'abord |
 | moins de 80 Go sur le SSD | plus aucune compilation : la file refuse (`RUST: REFUSED`, code 75), la ronde comprise |
 | moins de 8 Go de mémoire | ni compilation ni fenêtre ne part |
 

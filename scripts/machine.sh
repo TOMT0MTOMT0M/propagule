@@ -14,7 +14,7 @@ set -u
 # Passages cargo de front : quatre, moins un par grande fenêtre ouverte (décisions 170 et 171), réglé dans scripts/rust-token.sh.
 RAM_MIN="${MACHINE_RAM_MIN:-8}"           # Go libres pour lancer une compilation ou une fenêtre (décision 153)
 DISK_MIN="${MACHINE_DISK_MIN:-80}"        # Go libres sur le disque qui porte out/ (le SSD, décisions 144 et 159)
-COPY_DISK_MIN=100                        # Go libres pour ouvrir une copie : 20 de marge avant l'arrêt des compilations
+COPY_DISK_MIN=90                         # Go libres pour ouvrir une copie (1 à 5 Go chacune) : 10 de marge avant l'arrêt des compilations
 COPY_RAM_MIN=12                          # Go de mémoire libre pour ouvrir une copie ou un agent
 COPY_MAX=5                               # copies par direction
 VIDEO_MIN="${WINDOW_PHOTO_NEED:-3000}"    # Mo libres pour ouvrir une fenêtre (même seuil que window-token.sh)
