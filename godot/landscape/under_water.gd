@@ -179,6 +179,9 @@ func warm() -> void:
 		_warmup.add(plain, matter)
 		_warmup.add(PlaneMesh.new(), matter)
 	_warmup.add_canvas(_lens)
+	var grains := ShaderMaterial.new()
+	grains.shader = _motes.sown
+	_warmup.add(_motes.multimesh.mesh, grains, {"multimesh": true})
 	_warmup.add_tree(_motes)
 	await _warmup.run()
 
@@ -232,6 +235,7 @@ func follow(camera: Camera3D, body: Vector3, delta: float, night: float) -> void
 	veil_light = Vector3(water.r, water.g, water.b)
 	veil_density = _density
 	var low: bool = _land._profile.get("name", "") == "bas"
+	_motes.sow(shared)
 	_motes.fill(eye, level, kind, veil_light, night, low, delta)
 
 
