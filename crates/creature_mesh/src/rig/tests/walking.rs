@@ -32,8 +32,7 @@ const MOST_KNEE: [f64; 3] = [109.0, 103.0, 100.0];
 fn kin(breed: &str, each: usize) -> Vec<Recipe> {
     let (least, most) = breed_named(breed).unwrap().life.mass_g;
     let mut found = Vec::new();
-    for player in [families::fan_wing(), families::slab()] {
-        let player = Reference::of(&player.unwrap());
+    for player in [Reference::ORDINARY, Reference::of(&families::slab().unwrap())] {
         for level in -1..=1 {
             let made = (0..30).filter_map(|seed| {
                 let climate = Climate::draw(Habitat::Maquis, &mut SplitMix64::new(seed));
