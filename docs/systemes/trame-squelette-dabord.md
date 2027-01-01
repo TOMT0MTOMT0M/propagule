@@ -23,7 +23,7 @@ Tout ce qui suit vient d'une lecture du code, sans lancement ni capture. « Supp
 ## 2. Parcours voulu : un écran, quatre temps
 
 ```
-Squelette  ->  Chair et peau  ->  Yeux et bouche  ->  Robe  ->  Inspirer
+Squelette  ->  Chair et peau  ->  Visage  ->  Robe  ->  Inspirer
 ```
 
 Même scène, même créature au centre, même caméra libre. En haut, une frise des quatre temps. À gauche, les choix du temps : une ligne par choix, deux à quatre boutons lisibles, **pas de curseur**. À droite, les conséquences (`trame_readout.gd`). En bas, l'étoffe, « Retour », « Continuer », « Garder le corps hérité ».
@@ -75,7 +75,7 @@ Plus un bouton « Revoir la construction ». Effets : course et saut (muscle), m
 
 Aide : la phrase dit les effets du corps choisi face à l'hérité (« Plus lourde, saute plus haut, plus affamée. »), jamais une règle générale.
 
-### Temps 3 : Yeux et bouche
+### Temps 3 : Visage (régime, tête, bouche, yeux)
 
 Corps fini, caméra rapprochée. Deux sous-outils (Bouche, Yeux) et le régime.
 
@@ -109,7 +109,7 @@ Sortie : « Inspirer » tenu 3 s. La construction ne rejoue pas : le corps prend
 |---|---|---|
 | Régime | `TrameChoices.diet`, `Recipe::diet`, `core_sim::trame::price` | rien |
 | Taille bouche et yeux, nombre | `mouth_size`, `eyes_size`, `eye_pairs` | rien |
-| Place bouche et yeux | `Place { segment, attach, angle }`, `creature_core::trame::seat` | zones libres (section 4) : `dir-creatures`, pont |
+| Place de la bouche et de la seconde paire d'yeux | `Place { segment, attach, angle }`, `creature_core::trame::seat` | zones libres (section 4) : `dir-creatures`, pont |
 | Teinte, motif | `FaunaSim.hide(seed)` (pont) et `Looks.dyed` : **faisable côté écran** | gène de robe dans la recette, plus tard : `dir-creatures` |
 | Duvet, iris | clés `down_*` et `eye` de l'apparence (`skin_presets.gd`) : côté écran | idem |
 | Corps (taille) | `samples::Build.trunk` / `girth`, `rebuilt` | pas dans `TrameChoices` : `dir-creatures` |

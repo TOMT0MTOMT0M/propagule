@@ -161,7 +161,10 @@ fn five_hundred_species_come_back_whole() {
     sizes.sort_unstable();
     let (least, half, most) = (sizes[0], sizes[sizes.len() / 2], sizes[sizes.len() - 1]);
     println!("SHEET: {COUNT} species, {least} / {half} / {most} bytes, {skipped} on a later seed");
-    assert!(most <= 160 + 2_488, "{most}");
+    assert!(
+        most <= 160 + creature_core::codec::MAX_ENCODED_BYTES,
+        "{most}"
+    );
 }
 
 /// Règle 25 : la graine demandée et non celle du corps, l'écart ramené, les traits, et la référence figée.

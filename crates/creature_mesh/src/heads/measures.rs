@@ -823,6 +823,39 @@ pub(super) const LONGS: [Spec; 4] = [
     },
 ];
 
+/// Roussette : le renard des corps de départ. Crâne rond sans dôme, front et chanfrein d'un seul trait, grand œil
+/// tourné vers l'avant, museau qui se resserre devant lui, joue sous l'œil et pas plus large que le crâne.
+/// Proportions lues sur des photos de *Pteropus poliocephalus* vivants (Wikimedia Commons, IMG0525 à IMG0528).
+/// Hors de [`LONGS`] : la faune tire son renard dans la famille, celui-ci ne vient que d'une recette.
+pub(super) const FLYING_FOX: Spec = Spec {
+    bulk: 1.12,
+    reach: 1.0,
+    skull: [0.34, 0.045, 0.178],
+    skull_width: 1.3,
+    poll: [0.15, 0.04, 0.155],
+    bridge: [0.6, 0.0, 0.105],
+    nose: [0.93, -0.014, 0.062],
+    muzzle_width: [1.05, 1.3],
+    hump: 0.0,
+    jowl: [0.38, -0.06, 0.09],
+    chin: [0.82, -0.075, 0.03],
+    jaw_width: [0.95, 1.2],
+    angle: [0.27, -0.1, 0.075, 0.042],
+    cheek: [0.42, -0.055, 0.075, 0.085, 0.7],
+    zygoma: [0.2, -0.01, 0.004, 0.038],
+    hollows: [0.0, 0.004],
+    lips: [0.024, 0.022],
+    pad: [0.985, 0.012, 0.036, 1.5],
+    eye: [0.5, 0.68, 0.36, 0.95, 1.2],
+    // Aucune arcade : l'œil affleure, et rien ne gonfle quand il grandit.
+    brow: [0.0, 0.0],
+    socket: [0.0, 0.0],
+    // Le coin est devant l'œil sur ces photos ; un renard l'a dessous.
+    mouth: [[0.6, -0.044], [0.965, -0.068]],
+    nostril: [1.0, 0.012, 0.6, 0.008],
+    ..LONG
+};
+
 /// Museaux en tube. Le premier est le tamanoir.
 pub(super) const TUBES: [Spec; 3] = [
     TUBE,

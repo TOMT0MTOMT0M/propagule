@@ -5,7 +5,7 @@ use creature_mesh::fauna::{hunter_body, species_body, HunterKind, SpeciesTraits}
 use creature_mesh::glam::Vec3;
 use creature_mesh::skeleton::Skeleton;
 use creature_mesh::species::{draw, species_of, Climate, Habitat, Reference};
-use creature_mesh::{build, families, Quality};
+use creature_mesh::{build, Quality};
 use std::collections::HashMap;
 
 fn species(seed: u64) -> Recipe {
@@ -142,7 +142,7 @@ fn no_skin_between_two_legs() {
         })
     });
     let herds = (0..36).map(|seed| (format!("species {seed}"), species(seed)));
-    let player = Reference::of(&families::fan_wing().unwrap());
+    let player = Reference::ORDINARY;
     let world = (0..3).flat_map(|w| draw(w, 20, &player).into_iter().map(move |s| (w, s)));
     let world = world.map(|(w, s)| (format!("world {w}/{} {}", s.number, s.breed), s.recipe));
     // Les arthropodes sont fermés au tirage : on les nomme, deux graines de chacun.

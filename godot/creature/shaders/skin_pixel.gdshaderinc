@@ -463,9 +463,9 @@
 	if (mouth.z > 0.0 && siphon.w <= 0.0) {
 		float back = mouth.x - rest.z;
 		float run = clamp(back / mouth.z, 0.0, 1.0);
-		// Une tête sculptée a sa fente, droite : on ne fait que la foncer, sans l'onde qui lui donnait
+		// Une tête sculptée a sa fente (`slit_height`) : on ne fait que la foncer, sans l'onde qui lui donnait
 		// la moue, et rien devant la lèvre, où pend une trompe ou un bec.
-		float line = mouth.y + mouth.w * back + mouth.z * (0.06 * sin(run * 4.5) * (1.0 - sculpted) + 0.012 * mid.x);
+		float line = slit_height(back) + mouth.z * (0.06 * sin(run * 4.5) * (1.0 - sculpted) + 0.012 * mid.x);
 		float w = mouth.z * 0.022;
 		float d = (rest.y - line) / w;
 		float open = 1.0 - smoothstep(0.86, 1.0, back / mouth.z);
@@ -539,8 +539,8 @@
 			float x = dot(dir, cross(up, lid_out[own_eye]));
 			float y = dot(dir, up);
 			// Les deux bords là où ils en sont ; clos, ils n'en font plus qu'un.
-			float above = y - mix(LID_OPEN.y * lid_arch(x), lid_seam(x), shut);
-			float under = y - mix(-LID_OPEN.z * lid_arch(x), lid_seam(x), shut);
+			float above = y - mix(lid_open.y * lid_arch(x), lid_seam(x), shut);
+			float under = y - mix(-lid_open.z * lid_arch(x), lid_seam(x), shut);
 			float from = above > 0.0 ? above : (under < 0.0 ? under : min(-above, under));
 			float front = smoothstep(0.1, 0.4, dot(dir, lid_out[own_eye])) * smoothstep(0.3, 0.8, shut);
 			float fine = max(0.05, px / orbits[own_eye].w);

@@ -11,7 +11,7 @@
 | `godot/creature/scripts/organs_heritage.gd` | qui porte quoi : organes hérités de la cellule (`grow_heritage`), chasseuse, trois héritages (`grow`) |
 | `godot/creature/scripts/coat_tones.gd` | les teintes des pièces, déduites de la robe |
 | `godot/creature/scripts/skin_presets.gd` | préréglages de peau, d'œil, de duvet, de voix |
-| `godot/creature/scripts/fur.gd` | pelage : longueur et sens par os (`regions`), semis (`sow`), robe (`tint`), sens du poil pour la peau (`comb`), matière d'un corps à poil (`worn`) |
+| `godot/creature/scripts/fur.gd` | pelage : longueur et sens par os (`regions`), semis (`sow`, dans un fil ; `woven` en fait le maillage, sur le fil principal), robe (`tint`), sens du poil pour la peau (`comb`), matière d'un corps à poil (`worn`) |
 | `godot/creature/shaders/` | `skin`, `eye`, `down`, `appendage`, `sac` |
 | `godot/locomotion/creature.gd` | météo, mouillure, froid, souffle, réception |
 | `godot/locomotion/soft_flesh.gd` | chairs molles et plis |
@@ -51,6 +51,8 @@ La géométrie de la peau, le motif et les creux sont calculés en Rust (`creatu
 
 ## L'œil
 
+- Sous une tête de roussette, les paupières sont fines (`THIN_LIDS`, `coat.rs`) : pas d'orbite creuse, une amande presque
+  ronde, et une seule pente du bord de la paupière à la peau. Le shader en reçoit l'ouverture par `lid_open`.
 - Un globe et des paupières par œil, portés par l'os de l'œil, enfoncés dans la peau. Le bord de la paupière passe sous la
   surface du globe : aucun jour entre les deux, vu de face. La hauteur de la paupière est une seule
   fonction (`lid_rise` : ourlet arrondi, pli, arcade), lue par les sommets et par le relief de chaque pixel. Le dos du globe
@@ -67,7 +69,8 @@ La géométrie de la peau, le motif et les creux sont calculés en Rust (`creatu
   même peau que la joue, avec sa teinte, son poil et ses écailles : aucun disque. Globe et coque rentrent dessous à mesure
   (`hooded`, `eye.gdshader`). Avant, la coque se fermait seule et croisait ce capuchon resté ouvert : deux surfaces de
   deux matières, une tête de vis. Place, taille et sens viennent des yeux de la recette (`hoods`, `organs.gd`) ; seule
-  l'amande ouverte (`LID_OPEN`) recopie les constantes d'`eyelid` : les changer ensemble. Œil ouvert, rien n'est calculé
+  l'amande ouverte (`lid_open`) suit les angles d'`eyelid` : le pont la donne avec la peau (`take_skin`, paupières fines
+  de la roussette comprises), le défaut du shader vaut pour les autres. Les changer ensemble. Œil ouvert, rien n'est calculé
   (`lids_move`). Un mort garde les paupières à 0,8 : `lids_move` y reste vrai, sinon la peau se rouvrirait d'un coup ;
   une fois le corps posé, plus aucune pose n'est écrite, donc les paupières ne sont plus tournées. Un œil sans capuchon (visage de mât, yeux en plus, paupière qui se ferme de côté) garde l'ancienne coque.
   Éventail aussi (`lid_shell`, `skin_presets.gd`) : son globe, agrandi 1,35 fois, couvre le bout du pédoncule et
@@ -94,6 +97,7 @@ tête), et une place qui ne saute pas d'un sommet à l'autre. `along_bones` donn
 | Crête | une voile à deux joues, épaisse au pied, tendue entre des rayons ronds ; nulle aux deux bouts, bord entaillé entre les rayons ; du bassin au bas du cou, ou basse sur garrot et nuque pour un corps ailé | `_crest`, `crest` |
 | Branchies | trois panaches par côté : tige ronde courbée et deux rangs de filaments, sortis d'une fente bordée d'un pli de peau | `_gills`, `plume`, `welt` |
 | Leurre | hampe ronde sur un pied de chair, perle, filaments ronds | `_lure`, `tube` |
+| Taille des antennes et du leurre | une part du crâne (`ORGAN_SPAN`), environ 5 cm sur les corps de départ, comme avant qu'ils aient un museau | `grow_heritage`, `_lure` |
 | Bulbes | couchés sur la peau du tronc, enfoncés de presque la moitié ; bas sur les flancs pour un corps ailé ; une réserve de graisse n'éclaire pas : à peine une lueur (`BULB_GLOW`), le leurre seul brille | `_bulbs`, `sac` (`lean`) |
 
 `appendage.gdshader` lit la sorte de chaque sommet dans `CUSTOM0.w` (0 ruban, 1 tube, 2 peau de crête) ; tubes et peau portent
@@ -177,6 +181,7 @@ Une seule fonction, `coat_tones.gd` (`of`), déduit les teintes de la peau (`loo
 
 - **Clé** : l'empreinte des tableaux reçus (`vertices`, `coat`), pas la recette. Deux corps d'une recette dont la peau diffère (ébauche et cuit, autre motif) ont donc deux lots. Le maillage a sa clé à lui (`bones`, `life`...) : `VeilRig.add_bones` réécrit les os d'un corps ailé, l'éditeur range sa pousse dans `life`.
 - Rien de ce qui est gardé n'est modifié ensuite. Matières, squelette, `Skin` et organes restent propres à chaque bête.
+- **Un fil ne parle jamais au rendu** (01/01/2027). Le semis du poil et `prepare` rendent leurs tableaux ; le fil principal crée les maillages (`_planted`, `_store`), et rien si le jeu se ferme. Raison : en fenêtre, le jeu se figeait parfois à la sortie (essai `gape` de la Trame, réserve de pipelines Vulkan incomplète). Cause **supposée, pas prouvée** : le fil attend le rendu, que sert le fil principal, arrêté dans `_close` à attendre ce fil. Pas essayé : ni que la fermeture ne se fige plus, ni l'à-coup possible quand un maillage se monte sur le fil principal.
 - **En fond** : `prepare_ahead(données, apparence, avec_maillage)` fait ce travail dans un fil et rend un billet, `ready`. `prepare_here` sert à un appelant déjà dans un fil. Un corps posé avant la fin prépare tout lui-même, sans attendre.
 - **Buée** : volute, fondu et gonflement sont communs à tous les corps (`_brew`).
 - **Pelage** : la maille des touffes n'est posée qu'à moins de 10 m au-delà de `down_range` (35 m par défaut) et retirée passé 20 m (45 m), dans `_wear_down`. Le moteur garde une copie animée des touffes par corps, même quand ils sont hors de portée.
