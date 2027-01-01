@@ -80,7 +80,8 @@ func _open_dures(_variant: int, random_seed: int) -> AudioStreamWAV:
 		for side: float in [-0.25, 0.25]:
 			var rough := c.wander(length, 0.055, 0.0, 1.0)
 			var swell := _arc(length, strength * 0.5)
-			var amp := func(t: float) -> float: return swell.call(t) * pow(rough.call(t), 2.0)
+			var amp := func(t: float) -> float:
+				return float(swell.call(t)) * pow(rough.call(t), 2.0)
 			var tone := c.wander(length, 0.25, 800.0, 1900.0)
 			c.noise(at + c.rng.randf() * 0.2, length, tone, amp, 0.2, true, pan + side)
 		# Des feuilles qui glissent l'une sur l'autre : des grains longs, à l'attaque molle.
@@ -116,7 +117,7 @@ func _open_herbe(_variant: int, random_seed: int) -> AudioStreamWAV:
 			var when := at + length * 0.15 * step
 			var rough := c.wander(span, 0.09, 0.4, 1.0)
 			var swell := _arc(span, strength * 0.45)
-			var amp := func(t: float) -> float: return swell.call(t) * rough.call(t)
+			var amp := func(t: float) -> float: return float(swell.call(t)) * float(rough.call(t))
 			var tone := c.wander(span, 0.3, 900.0, 2100.0)
 			c.noise(when, span, tone, amp, 0.2, true, lerpf(from, -from, step / 3.0))
 		at += length + c.rng.randf_range(0.4, 2.8)
@@ -129,7 +130,7 @@ func _open_roche(_variant: int, random_seed: int) -> AudioStreamWAV:
 	for side: float in [-0.75, 0.75]:
 		var gust := c.wander(25.0, 1.9, 0.15, 1.0)
 		var flap := c.wander(25.0, 0.09, 0.45, 1.0)
-		var amp := func(t: float) -> float: return gust.call(t) * flap.call(t)
+		var amp := func(t: float) -> float: return float(gust.call(t)) * float(flap.call(t))
 		c.noise(0.0, 25.0, c.wander(25.0, 0.7, 90.0, 290.0), amp, 0.15, false, side)
 		var thin := func(t: float) -> float: return 0.16 * pow(gust.call(t), 2.0)
 		c.noise(0.0, 25.0, c.wander(25.0, 1.1, 350.0, 700.0), thin, 0.1, true, side)
@@ -147,7 +148,7 @@ func _open_sable(_variant: int, random_seed: int) -> AudioStreamWAV:
 		var strength := c.rng.randf_range(0.4, 1.0)
 		var rough := c.wander(length, 0.6, 0.5, 1.0)
 		var swell := _arc(length, strength)
-		var low := func(t: float) -> float: return 0.8 * swell.call(t) * rough.call(t)
+		var low := func(t: float) -> float: return 0.8 * float(swell.call(t)) * float(rough.call(t))
 		c.noise(at, length, c.wander(length, 0.8, 130.0, 330.0), low, 0.3, true, pan)
 		var grit := _arc(length * 0.6, strength * 0.07)
 		c.noise(at + length * 0.2, length * 0.6, 1400.0, grit, 0.1, true, -pan * 0.5)
@@ -234,7 +235,7 @@ func _open_vague(variant: int, random_seed: int) -> AudioStreamWAV:
 		return 0.55 * pow(t / rise, 2.0) * (1.0 - smoothstep(rise, rise + 0.6, t))
 	c.noise(0.0, rise + 0.6, swell, grow, 0.15, false, lean)
 	var lip_rough := c.wander(1.0, 0.05, 0.2, 1.0)
-	var lip := func(t: float) -> float: return 0.14 * pow(t, 2.0) * lip_rough.call(t)
+	var lip := func(t: float) -> float: return 0.14 * pow(t, 2.0) * float(lip_rough.call(t))
 	c.noise(rise - 0.7, 0.9, 900.0, lip, 0.2, true, lean - 0.3)
 	# La rupture : plusieurs paquets d'eau tombent l'un après l'autre, d'un bout à l'autre.
 	var way := -1.0 if c.rng.randf() < 0.5 else 1.0
@@ -254,7 +255,7 @@ func _open_vague(variant: int, random_seed: int) -> AudioStreamWAV:
 		var bright := func(t: float) -> float: return 700.0 + 3000.0 * exp(-t * 3.0)
 		var burst := c.wander(1.4, 0.035, 0.3, 1.0)
 		var shape := _pluck(0.025, 0.32, 0.55 * weight)
-		var spray := func(t: float) -> float: return shape.call(t) * burst.call(t)
+		var spray := func(t: float) -> float: return float(shape.call(t)) * float(burst.call(t))
 		c.noise(when + 0.02, 1.4, bright, spray, 0.0, false, side)
 		when += c.rng.randf_range(0.09, 0.28)
 	# L'étalement : une nappe d'écume remuée, qui s'assombrit.
@@ -262,7 +263,7 @@ func _open_vague(variant: int, random_seed: int) -> AudioStreamWAV:
 	for side: float in [-0.7, 0.0, 0.7]:
 		var boil := c.wander(wash + 1.0, 0.09, 0.35, 1.0)
 		var spread := func(t: float) -> float:
-			return 0.3 * smoothstep(0.0, 0.5, t) * exp(-t * 2.2 / wash) * boil.call(t)
+			return 0.3 * smoothstep(0.0, 0.5, t) * exp(-t * 2.2 / wash) * float(boil.call(t))
 		c.noise(rise + 0.15, wash + 1.0, foam, spread, 0.0, false, lean + side)
 	# L'écume crépite en bulles minuscules. Plus grosses, ce sont les bulles graves de la cellule.
 	for i in int(wash * 190.0):
@@ -275,7 +276,7 @@ func _open_vague(variant: int, random_seed: int) -> AudioStreamWAV:
 	for side: float in [-0.5, 0.5]:
 		var pull := c.wander(back, 0.13, 0.25, 1.0)
 		var bell := _arc(back, 0.17)
-		var water := func(t: float) -> float: return bell.call(t) * pull.call(t)
+		var water := func(t: float) -> float: return float(bell.call(t)) * float(pull.call(t))
 		c.noise(drain_at, back, drain, water, 0.15, true, lean + side)
 	for i in int(back * 85.0):
 		var x := c.rng.randf()
@@ -352,7 +353,7 @@ func _open_glisse_terre(_variant: int, random_seed: int) -> AudioStreamWAV:
 	var rough := c.wander(5.0, 0.07, 0.35, 1.0)
 	var modes := [[230.0, 0.0025, 0.7], [640.0, 0.0012, 0.5], [1300.0, 0.0008, 0.2]]
 	c.grind(0.0, 5.0, c.wander(5.0, 0.12, 180.0, 360.0), rough, modes, 0.0, 0.9)
-	var drag := func(t: float) -> float: return 0.45 * rough.call(t)
+	var drag := func(t: float) -> float: return 0.45 * float(rough.call(t))
 	c.noise(0.0, 5.0, c.wander(5.0, 0.09, 350.0, 800.0), drag, 0.25)
 	return _loop(c, 90.0, 2400.0, 1.0, 0.6)
 
@@ -362,7 +363,7 @@ func _open_glisse_herbe(_variant: int, random_seed: int) -> AudioStreamWAV:
 	var c := Canvas.new(5.0, 32000, random_seed)
 	var rough := c.wander(5.0, 0.11, 0.4, 1.0)
 	for side: float in [-0.3, 0.3]:
-		var soft := func(t: float) -> float: return 0.5 * rough.call(t)
+		var soft := func(t: float) -> float: return 0.5 * float(rough.call(t))
 		c.noise(0.0, 5.0, c.wander(5.0, 0.15, 800.0, 1800.0), soft, 0.25, true, side)
 	c.noise(0.0, 5.0, 220.0, rough, 0.3)
 	for i in 70:
@@ -393,10 +394,10 @@ func _open_glisse_neige(_variant: int, random_seed: int) -> AudioStreamWAV:
 	# Neige : un chuintement tassé et le crissement grave des grains écrasés.
 	var c := Canvas.new(5.0, 32000, random_seed)
 	var rough := c.wander(5.0, 0.16, 0.5, 1.0)
-	var hush := func(t: float) -> float: return 0.55 * rough.call(t)
+	var hush := func(t: float) -> float: return 0.55 * float(rough.call(t))
 	c.noise(0.0, 5.0, c.wander(5.0, 0.2, 700.0, 1400.0), hush, 0.1)
 	var modes := [[480.0, 0.0016, 0.7], [1100.0, 0.001, 0.35]]
-	var squeak := func(t: float) -> float: return 0.4 * rough.call(t)
+	var squeak := func(t: float) -> float: return 0.4 * float(rough.call(t))
 	c.grind(0.0, 5.0, c.wander(5.0, 0.2, 120.0, 240.0), squeak, modes, 0.0, 0.85)
 	return _loop(c, 100.0, 2500.0, 1.0, 0.6)
 

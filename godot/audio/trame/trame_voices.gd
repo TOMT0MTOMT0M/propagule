@@ -107,7 +107,7 @@ static func _rebound(
 ) -> void:
 	if take == 0:
 		return
-	var at: float = [0.0, 0.0085, 0.019][take] * gap * _vary(c, 0.2)
+	var at: float = float([0.0, 0.0085, 0.019][take]) * gap * _vary(c, 0.2)
 	# Loin du premier choc, le second repart en phase : sinon les deux creusent la note et
 	# l'oreille en entend une autre.
 	if gap > 1.0:
@@ -130,7 +130,7 @@ static func _contacts(c: Canvas, cutoff: float, level: float, span: float, pan :
 static func _bone(note: int, pan: float, take: int, random_seed: int) -> AudioStreamWAV:
 	var c := Canvas.new(0.058, RATE, random_seed)
 	var hz := _d(BONE_STEPS[note]) * _vary(c, PITCH_SPREAD)
-	var decay: float = lerpf(0.012, 0.0075, note / 7.0) * [0.78, 1.25][take] * _vary(c, 0.12)
+	var decay: float = lerpf(0.012, 0.0075, note / 7.0) * float([0.78, 1.25][take]) * _vary(c, 0.12)
 	c.ping(0.0, hz, decay, 0.8 * _vary(c, 0.2), pan, 0.0, c.rng.randf_range(0.0004, 0.002))
 	var late := c.rng.randf_range(0.0, 0.004)
 	var ratio := c.rng.randf_range(2.5, 2.9)
@@ -160,8 +160,8 @@ static func _suck(random_seed: int) -> AudioStreamWAV:
 static func _darken(
 	buffer: PackedFloat32Array, rate: int, from: float, to: float, length: float
 ) -> void:
-	var low := [0.0, 0.0]
-	var mid := [0.0, 0.0]
+	var low: Array[float] = [0.0, 0.0]
+	var mid: Array[float] = [0.0, 0.0]
 	for i in buffer.size():
 		var cutoff := from * pow(to / from, clampf(i / (length * rate), 0.0, 1.0))
 		var f := 2.0 * sin(PI * cutoff / rate)
@@ -186,12 +186,12 @@ static func _gesture(kind: StringName, tier: int, take: int, random_seed: int) -
 	var c := Canvas.new(0.32, RATE, random_seed)
 	var step := float(COST_STEPS[tier])
 	# Les trois prises se partagent la plage au lieu de la tirer au sort : jamais deux jumelles.
-	var long: float = (1.0 + 0.3 * tier) * [0.5, 1.8, 1.0][take] * _vary(c, 0.08)
+	var long: float = (1.0 + 0.3 * tier) * float([0.5, 1.8, 1.0][take]) * _vary(c, 0.08)
 	var tune := _vary(c, PITCH_SPREAD)
 	# Le second mode n'attaque pas tout à fait avec le premier, et son rapport bouge un peu.
 	var late := c.rng.randf_range(0.0, 0.005)
-	var loud: float = [1.9, 0.6, 1.1][take] * _vary(c, 0.1)
-	var bright: float = [1.0, 1.3, 0.72][take] * _vary(c, 0.1)
+	var loud: float = float([1.9, 0.6, 1.1][take]) * _vary(c, 0.1)
+	var bright: float = float([1.0, 1.3, 0.72][take]) * _vary(c, 0.1)
 	# Les prises gardent la note : elles diffèrent par la durée, l'éclat et l'instant des contacts.
 	var spread: float = [0.6, 1.9, 1.0][take]
 	var hz := 0.0
@@ -228,7 +228,7 @@ static func _gesture(kind: StringName, tier: int, take: int, random_seed: int) -
 		_:  # bois
 			hz = _d(step) * tune
 			c.ping(0.0, hz, 0.022 * long, 0.8, 0.0, 0.0, 0.001 * _vary(c, 0.6))
-			var knot: float = [2.76, 2.18, 3.4][take] * _vary(c, 0.05)
+			var knot: float = float([2.76, 2.18, 3.4][take]) * _vary(c, 0.05)
 			c.ping(late, hz * knot, 0.006 * long, 0.3 * _vary(c, 0.5))
 			c.noise(0.0, 0.02, 1300.0 * bright, _pluck(0.0004, 0.003 * long, 0.7 * loud), 0.25)
 			_contacts(c, 1700.0 * bright, 2.8, 0.03 * spread)

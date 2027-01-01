@@ -572,7 +572,8 @@ func _boulder(job: Job, sample: PackedVector3Array, level: float) -> Array:
 	var plate := oval_around(high)
 	var flat_part := 0.0
 	if not plate.is_empty():
-		flat_part = minf(plate[1].x * plate[1].y / (half.x * half.y), 1.0) * job.part
+		var wide: Vector2 = plate[1]
+		flat_part = minf(wide.x * wide.y / (half.x * half.y), 1.0) * job.part
 	return [_make(oval[0], half, oval[2], level, top, flat_part, job.kind)]
 
 
@@ -616,15 +617,17 @@ func _piece(job: Job, shape: Array) -> Array:
 		var flat := Vector2(p.x, p.z)
 		var key := Vector2i(floori(flat.dot(along) / COLUMN), floori(flat.dot(across) / COLUMN))
 		var held: Variant = columns.get(key)
-		if held == null:
-			columns[key] = [p, p, p]
-		else:
+		if held is Array:
 			var list: Array = held
-			if p.y < list[0].y:
+			var lowest: Vector3 = list[0]
+			var highest: Vector3 = list[1]
+			if p.y < lowest.y:
 				list[0] = p
-			elif p.y > list[1].y:
+			elif p.y > highest.y:
 				list[1] = p
 			list.append(p)
+		else:
+			columns[key] = [p, p, p]
 	var solid := []
 	var low := Vector2.INF
 	var high := -Vector2.INF
@@ -658,7 +661,8 @@ func _piece(job: Job, shape: Array) -> Array:
 		for column: Array in group:
 			base = minf(base, column[1])
 			top = maxf(top, (column[2][1] as Vector3).y)
-			var soil: float = column[1] - 0.02
+			var under: float = column[1]
+			var soil := under - 0.02
 			for p: Vector3 in column[2]:
 				if p.y > soil:
 					foot.append(Vector2(p.x, p.z))

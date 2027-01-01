@@ -371,14 +371,14 @@ static func colony(seed_value: int, rank: int, stalks: int, spread: float) -> Ar
 static func sapling(id: String, size: int, rank: int, seed_value: int) -> ArrayMesh:
 	var recipe: Dictionary = Species.SPECIES[id].duplicate(true)
 	recipe.young.merge(SAPLINGS[id][size], true)
+	var scale: float = recipe.young.get("scale", 1.0)
 	recipe.young.merge(
-		{"trunk": (0.016 + 0.012 * size) / recipe.young.get("scale", 1.0), "fork": 0.0, "stubs": 0},
-		true
+		{"trunk": (0.016 + 0.012 * size) / scale, "fork": 0.0, "stubs": 0}, true
 	)
 	recipe.young.merge({"twigs": 3, "leader": 4, "sweep": 0.05, "crook": 0.010}, false)
-	recipe.cells = recipe.leaf[0] in Species.CELLS
+	var layer: int = recipe.leaf[0]
+	recipe.cells = layer in Species.CELLS
 	var mesh := Trees.grow(recipe, "young", seed_value, rank)
-	var scale: float = recipe.young.get("scale", 1.0)
 	return mesh if scale == 1.0 else _shrunk(mesh, scale)
 
 
@@ -473,7 +473,8 @@ static func _snag(
 	var at := from
 	for i in 5:
 		path.append(at)
-		radii.append(thick * (1.35 if i == 0 else [1.0, 0.82, 0.6, 0.12][i - 1]))
+		var girth: float = 1.35 if i == 0 else [1.0, 0.82, 0.6, 0.12][i - 1]
+		radii.append(thick * girth)
 		way = (way + Vector3(rng.randfn(), rng.randfn(), rng.randfn()) * 0.16).normalized()
 		at += way * reach / 4.0 * (0.25 if i == 3 else 1.25)
 	var even := func(_i: int, _angle: float) -> float: return 1.0

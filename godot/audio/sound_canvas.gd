@@ -90,10 +90,10 @@ func grind(
 		t += maxf(0.001, (1.0 + rng.randf_range(-jitter, jitter)) / _at(speed, t))
 	for mode: Array in modes:
 		var r := exp(-1.0 / (float(mode[1]) * rate))
-		var w: float = TAU * mode[0] * rng.randf_range(0.97, 1.03) / rate
+		var w := TAU * float(mode[0]) * rng.randf_range(0.97, 1.03) / rate
 		var c1 := 2.0 * r * cos(w)
 		var c2 := -r * r
-		var level: float = mode[2] * sin(w) * 0.35
+		var level := float(mode[2]) * sin(w) * 0.35
 		var y1 := 0.0
 		var y2 := 0.0
 		for n in count:

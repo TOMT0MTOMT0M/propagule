@@ -14,8 +14,8 @@ Session `dir-creatures`. Périmètre : `godot/locomotion/**`, `godot/creature/**
 | L1 bâti, masse, refus | **accepté**, `151c654a` sur `allure/l1b`, quatre relectures, essais verts ; avant-bras refait sur de vraies mesures d'os (2,05 → 1,02 fois l'humérus), chasseurs et charognards sur sabots 22,9 → 0,5 % à 15 kg. Pas fusionné : attend L6. **Jamais vu en jeu**, silhouettes seulement |
 | L6 robe et œil | robes acceptées (`allure/l6/planche-cinq-pays.jpg`) ; en reprise : blanc hors du froid, œil fermé, écailles trop grosses, bords de motif ; puis **réunion avec L1** par le même agent, `allure/l6` |
 | L4a forme des têtes | types par famille faits (`cf83fb2`), jugés **trop timides** en jeu par le producteur : écart entre têtes à doubler, trois trompes différentes et rares, yeux, narines et bouche lisibles, S27 et S00 à corriger (`allure/l4a/REPRISE.md`) |
-| L1b silhouettes faibles | en cours, `allure/l1b` : fouisseur en boule (9 % des espèces), genou renflé, belette, loutre, sauteuse, pieds d'oiseau, paires confondues (`allure/l1/L1B.md`) |
-| **L4b oreilles** (une tête sur vingt en porte : le plus gros levier restant), **L3 corps du joueur et bête du film**, L2, L5, L7 | L4b suit L4a ; L5 prend aussi les espèces qui s'étendent vers un milieu étranger au leur |
+| L1b silhouettes faibles | **rangé** (décision 314), `4507f206` sur `allure/l1b`, pas fusionné : genoux, pieds d'oiseau, belette, loutre, sauteuse faits ; fouisseur et parts à moitié ; **deux essais rouges sans cause connue** (carcasse, monde 3 qui perd 6 espèces), dernière retouche pas compilée. Reprise : `out/essaim/dir-creatures/allure/l1/L1B-RANGE.md` |
+| **L4b oreilles** (une tête sur vingt en porte : le plus gros levier restant), **L3 corps du joueur et bête du film**, L2, L5, L7 | **pas ouverts** (décision 314) : lots communs plus tard, quand le producteur les nomme ; L5 prend aussi les espèces qui s'étendent vers un milieu étranger au leur |
 
 ## Campagne d'optimisation (depuis le 31/12, décisions 285 à 291)
 

@@ -52,11 +52,11 @@ static func as_read(arrays: Array) -> Array:
 		var n := normals[i]
 		var along := Vector3.ZERO
 		var turn := 1.0
-		if given == null:
-			along = Vector3(n.z, -n.x, n.y).cross(n.normalized()).normalized()
-		else:
+		if given is PackedFloat32Array:
 			along = Vector3(given[i * 4], given[i * 4 + 1], given[i * 4 + 2])
 			turn = given[i * 4 + 3]
+		else:
+			along = Vector3(n.z, -n.x, n.y).cross(n.normalized()).normalized()
 		normals[i] = Vector3.octahedron_decode(_packed(n.octahedron_encode()))
 		# The sign goes in the half of the second number (Vector3::octahedron_tangent_encode).
 		var flat := along.octahedron_encode()

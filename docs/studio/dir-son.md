@@ -8,6 +8,11 @@ Ligne de goût (Tom a jugé la première version « slop ») : sobre, peu de cou
 
 Historique : [archive de la nuit du 22 au 23](archives/dir-son-2212.md). Pages du système : [docs/son](../son/README.md).
 
+## Nuit du 31/12 au 01/01 : aider les autres, pas de son neuf
+
+- **Son sur les fils : commité.** Les 240 calculs sans type du son sont typés (défaut de Godot 4.8, [page](../technique/gdscript-et-fils.md)). `verif-fils` ne trouve plus rien dans `godot/audio` ; 2 338 sons fabriqués avant et après, tous identiques à l'octet ; `HEADLESS-CHECK: PASS`. 49 appels que l'outil ne suit pas ont été relus à l'œil. Préventif : aucun arrêt net ne venait du son. Pas essayé dans le monde ouvert.
+- **Sauvegardes** ([spec 046](../specs/046-solidite-des-sauvegardes.md)) **et bois couchés** ([page](../systemes/collisions-du-decor.md)) : en cours, dans des copies à part.
+
 ## À lire en premier (26/12/2026 au soir)
 
 Note de reprise complète : `out/essaim/dir-son/REPRISE.md`.

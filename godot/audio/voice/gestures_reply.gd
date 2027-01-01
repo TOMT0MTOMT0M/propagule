@@ -354,9 +354,10 @@ static func _voice(
 ) -> Dictionary:
 	var breath: float = float(gesture["breath"]) + float(how["breath"])
 	var rough: float = float(gesture["rough"]) + float(how["rough"])
-	if form["timbre"] == "soufflee":
+	var timbre: String = form["timbre"]
+	if timbre == "soufflee":
 		breath += 0.2
-	elif form["timbre"] == "rapee":
+	elif timbre == "rapee":
 		rough += 0.12
 	var pulse: float = how["pulse"]
 	# Une mourante ne gronde pas ; la charge a son propre battement (`climb`).

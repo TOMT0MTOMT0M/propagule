@@ -484,7 +484,7 @@ func _build() -> void:
 			return
 		var first := 0
 		for i in _jobs.size():
-			if _jobs[i]["turn"] < _jobs[first]["turn"]:
+			if int(_jobs[i]["turn"]) < int(_jobs[first]["turn"]):
 				first = i
 		var job: Dictionary = _jobs.pop_at(first)
 		_mutex.unlock()

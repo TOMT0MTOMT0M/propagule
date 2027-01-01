@@ -85,29 +85,33 @@ static func _raw(body: Body, emotion: String, now: RandomNumberGenerator) -> Pac
 	if mark.has("pitch"):
 		gesture.rough = float(gesture.rough) + float(mark.rough)
 		for syllable: Dictionary in syllables:
-			for p in syllable.pitch.size():
-				syllable.pitch[p] *= float(mark.pitch)
-			for p in syllable.open.size():
-				syllable.open[p] *= float(mark.open)
+			var pitch: PackedFloat32Array = syllable.pitch
+			for p in pitch.size():
+				pitch[p] *= float(mark.pitch)
+			syllable.pitch = pitch
+			var open: PackedFloat32Array = syllable.open
+			for p in open.size():
+				open[p] *= float(mark.open)
+			syllable.open = open
 	if body.ceiling_hz > 0.0:
 		_hold_under(syllables, body.ceiling_hz / body.base_pitch())
 	var source: int = body.source if tuned else int(mark.get("source", body.source))
 	var prelude: float = mark.get("prelude", 0.0)
 	for syllable: Dictionary in syllables:
-		syllable.at += prelude
+		syllable.at = float(syllable.at) + prelude
 	var ring := TAIL + (0.45 if body.sac else 0.0)
 	if not mark.is_empty() and not tuned:
 		_fit(syllables, prelude, HUNT_SPAN - ring)
 	var last: Dictionary = syllables[-1]
-	var seconds: float = last.at + last.length + ring
+	var seconds := float(last.at) + float(last.length) + ring
 	var frames := int(seconds * RATE)
 	var voiced := PackedFloat32Array()
 	voiced.resize(frames)
 	var openness := PackedFloat32Array()
 	openness.resize(frames / BLOCK + 1)
 	for syllable: Dictionary in syllables:
-		var first := int(syllable.at * RATE)
-		var count := mini(int(syllable.length * RATE), frames - first)
+		var first := int(float(syllable.at) * RATE)
+		var count := mini(int(float(syllable.length) * RATE), frames - first)
 		for b in range(first / BLOCK, mini((first + count) / BLOCK + 1, openness.size())):
 			var x := float(b * BLOCK - first) / count
 			openness[b] = Gestures.sample(syllable.open, x) * body.mouth
@@ -138,10 +142,12 @@ static func _raw(body: Body, emotion: String, now: RandomNumberGenerator) -> Pac
 		_presence(out, now)
 	var band: Array = mark.get("band", [0.0, 0.0])
 	var reach := clampf(pow(body.mass_kg / 40.0, -0.2), 0.6, 1.6)
-	if band[0] > 0.0:
-		_cut(out, band[0] * reach, true)
-	if band[1] > 0.0:
-		_cut(out, band[1] * reach, false)
+	var band_low: float = band[0]
+	var band_high: float = band[1]
+	if band_low > 0.0:
+		_cut(out, band_low * reach, true)
+	if band_high > 0.0:
+		_cut(out, band_high * reach, false)
 	# Grelottement, puis pulsation du genre.
 	if body.cold > 0.0:
 		_pulse(out, 11.0, 0.7 * body.cold)
@@ -182,20 +188,22 @@ static func _hold_under(syllables: Array, most: float) -> void:
 	if top <= most:
 		return
 	for syllable: Dictionary in syllables:
-		for p in syllable.pitch.size():
-			syllable.pitch[p] *= most / top
+		var pitch: PackedFloat32Array = syllable.pitch
+		for p in pitch.size():
+			pitch[p] *= most / top
+		syllable.pitch = pitch
 
 
 ## Resserre les syllabes (après le prélude du genre) pour que le cri finisse avant `end` (s).
 static func _fit(syllables: Array, prelude: float, end: float) -> void:
 	var last: Dictionary = syllables[-1]
-	var over: float = last.at + last.length
+	var over := float(last.at) + float(last.length)
 	if over <= end:
 		return
 	var keep := (end - prelude) / (over - prelude)
 	for syllable: Dictionary in syllables:
-		syllable.at = prelude + (syllable.at - prelude) * keep
-		syllable.length *= keep
+		syllable.at = prelude + (float(syllable.at) - prelude) * keep
+		syllable.length = float(syllable.length) * keep
 
 
 ## Corps voisé sous le roulement : un coup de gorge à chaque clic, qui monte avec lui. L'accident
@@ -206,18 +214,18 @@ static func _roll(out: PackedFloat32Array, syllables: Array, body: Body, jump: b
 	for i in syllables.size():
 		var syllable: Dictionary = syllables[i]
 		var last := i == syllables.size() - 1
-		var hz: float = base * syllable.pitch[0] / 1.5
+		var hz := base * float(syllable.pitch[0]) / 1.5
 		if jump and i >= syllables.size() - 3:
 			hz *= 1.66
 		var decay := 0.07 if last else 0.026
-		var first := int(syllable.at * RATE)
+		var first := int(float(syllable.at) * RATE)
 		var phase := 0.0
 		for k in mini(int(decay * 5.0 * RATE), out.size() - first):
 			var t := float(k) / RATE
 			phase += TAU * hz * (1.0 - 0.1 * minf(t / (decay * 3.0), 1.0)) / RATE
 			var v := sin(phase) + 0.2 * sin(2.0 * phase)
 			var shape := minf(1.0, t / 0.003) * exp(-t / decay)
-			out[first + k] += v * gain * syllable.level * shape
+			out[first + k] += v * gain * float(syllable.level) * shape
 
 
 ## Un accident bref, propre au genre : la guetteuse casse sur f0/2, l'éventail bat vers 30 Hz, la
@@ -232,13 +240,13 @@ static func _accident(
 	var known: StringName = Body.GENRE_ALIASES.get(genre, genre)
 	var longest: Dictionary = syllables[0]
 	for syllable: Dictionary in syllables:
-		if syllable.length > longest.length:
+		if float(syllable.length) > float(longest.length):
 			longest = syllable
-	var at: float = longest.at + longest.length * odd.randf_range(0.3, 0.5)
-	var span := minf(0.28, longest.length * 0.45)
+	var at := float(longest.at) + float(longest.length) * odd.randf_range(0.3, 0.5)
+	var span := minf(0.28, float(longest.length) * 0.45)
 	if known == &"raider":
 		at = syllables[-2].at
-		span = syllables[-1].at + syllables[-1].length - at
+		span = float(syllables[-1].at) + float(syllables[-1].length) - at
 	elif known != &"ambush" and known != &"fan" and known != &"rival":
 		return
 	var f0: float = body.base_pitch() * float(Body.hunter_trait(known).get("pitch", 1.0))
@@ -351,14 +359,14 @@ static func _hoot(out: PackedFloat32Array, syllables: Array, body: Body) -> void
 	var gain := _peak(out) * 0.36
 	var base := clampf(340.0 * pow(body.mass_kg / 40.0, -0.25) * body.tune, 150.0, 900.0)
 	for syllable: Dictionary in syllables:
-		var first := int(syllable.at * RATE)
-		var count := mini(int(syllable.length * RATE), out.size() - first)
+		var first := int(float(syllable.at) * RATE)
+		var count := mini(int(float(syllable.length) * RATE), out.size() - first)
 		var phase := 0.0
 		for k in count:
 			var x := float(k) / count
 			phase += TAU * base * Gestures.sample(syllable.pitch, x) / RATE
 			var v := sin(phase) + 0.5 * sin(2.0 * phase) + 0.3 * sin(3.0 * phase)
-			out[first + k] += v * gain * syllable.level * Gestures.sample(syllable.amp, x)
+			out[first + k] += v * gain * float(syllable.level) * Gestures.sample(syllable.amp, x)
 
 
 ## Choc résonant amorti, ajouté à l'instant `at`.
@@ -549,7 +557,7 @@ static func _phonate(
 			)
 			if shiver > 0.0:
 				hz *= 1.0 + shiver * sin(TAU * 10.0 * (first + n) / RATE)
-			amp = Gestures.sample(syllable.amp, x) * syllable.level
+			amp = Gestures.sample(syllable.amp, x) * float(syllable.level)
 		var step := minf(hz * cycle_pitch, RATE * 0.22) / RATE
 		phase += step
 		if phase >= 1.0:
@@ -632,7 +640,7 @@ static func _stridulate(
 		var bow := sin(PI * inside / 0.66) if inside < 0.66 else 0.0
 		if inside > 0.74 and inside < 0.96:
 			bow = 0.35
-		var hit: float = bow * Gestures.sample(syllable.amp, x) * syllable.level
+		var hit := bow * Gestures.sample(syllable.amp, x) * float(syllable.level)
 		var i := int(at)
 		for k in mini(12, count - i):
 			excite[i + k] += (
@@ -647,11 +655,11 @@ static func _stridulate(
 	for mode: Array in [
 		[1.0, 0.009, 1.0], [2.31, 0.004, 0.6], [3.87, 0.0022, 0.45], [0.47, 0.012, 0.4]
 	]:
-		var hz: float = minf(carrier * mode[0] * (1.0 + 0.12 * rough), RATE * 0.45)
-		var r := exp(-1.0 / (mode[1] * RATE))
+		var hz := minf(carrier * float(mode[0]) * (1.0 + 0.12 * rough), RATE * 0.45)
+		var r := exp(-1.0 / (float(mode[1]) * RATE))
 		var c1 := 2.0 * r * cos(TAU * hz / RATE)
 		var c2 := -r * r
-		var gain: float = mode[2] * (1.0 - r) * 4.0
+		var gain := float(mode[2]) * (1.0 - r) * 4.0
 		var y1 := 0.0
 		var y2 := 0.0
 		for n in count:
@@ -681,7 +689,7 @@ static func _click(
 	var at := 0.0
 	while at < count:
 		var x := at / count
-		var hit: float = (0.35 + 0.65 * Gestures.sample(syllable.amp, x)) * syllable.level
+		var hit := (0.35 + 0.65 * Gestures.sample(syllable.amp, x)) * float(syllable.level)
 		hit *= now.randf_range(0.5, 1.0) * 5.0
 		var i := first + int(at)
 		var width := 0.0004 * RATE * now.randf_range(0.6, 1.8)
@@ -771,10 +779,10 @@ static func _add_sac(
 ) -> void:
 	var hz := 190.0 * pow(maxf(body.sac_litres, 0.05), -0.33) * who.randf_range(0.9, 1.1)
 	for mode: Array in [[1.0, 0.09, 1.1], [1.58, 0.05, 0.6]]:
-		var r := exp(-1.0 / (mode[1] * RATE))
-		var c1: float = 2.0 * r * cos(TAU * hz * mode[0] / RATE)
+		var r := exp(-1.0 / (float(mode[1]) * RATE))
+		var c1 := 2.0 * r * cos(TAU * hz * float(mode[0]) / RATE)
 		var c2 := -r * r
-		var gain: float = mode[2] * (1.0 - r) * 3.0
+		var gain := float(mode[2]) * (1.0 - r) * 3.0
 		var y1 := 0.0
 		var y2 := 0.0
 		var swell := 0.0

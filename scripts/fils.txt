@@ -47,4 +47,6 @@ godot/shore/den_room.gd                      _sort                  | un seul fi
 # Appelées sur un fil par un Callable ou un objet sans type que l'outil ne suit pas (voir ses notes, --notes)
 godot/audio/voice/voice_body.gd              _read _draw
 godot/landscape/obstacles.gd                 _stone _piece _upright
+godot/landscape/ground.gd                    height sample sample_extra normal water_y
 godot/landscape/trees/understory_forms.gd    fern colony litter trunk stump uprooted branch sapling
+godot/world/open_ground.gd                   height sample sample_extra normal water_y
