@@ -19,7 +19,9 @@ pub(super) fn bodies() -> Vec<(Recipe, Dressed)> {
         steps: 0,
         seed: 1,
     };
-    let drawn = draw(3, 6, &Reference::ORDINARY).into_iter().map(|s| s.recipe);
+    let drawn = draw(3, 6, &Reference::ORDINARY)
+        .into_iter()
+        .map(|s| s.recipe);
     let all = families::all().unwrap().into_iter().chain(drawn);
     all.map(|recipe| {
         let mesh = build(&recipe, Quality::Preview).unwrap();
