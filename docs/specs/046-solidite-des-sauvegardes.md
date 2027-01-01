@@ -32,7 +32,7 @@ Un PC qui fige, un disque plein ou deux jeux ouverts ne coûtent ni une partie n
 
 **Le contrôle**
 
-14. `save_safety_proof.gd` couvre chaque règle ci-dessus et passe seul à chaque `headless-check.sh`. Un échec fait échouer le contrôle.
+14. `save_safety_proof.gd` (`files`, `lineages`, `lives`), `save_lock_proof.gd` (deux jeux) et `progress/profile_proof.gd` (Strate) couvrent ensemble chaque règle ci-dessus et passent seuls, de front, à chaque `headless-check.sh`. Un échec fait échouer le contrôle.
 
 ## Si le pont est d'avant
 
