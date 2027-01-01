@@ -26,11 +26,12 @@ void vertex() {
 void fragment() {
 	float kind = UV2.x;
 	vec3 tint = pigment_at(coat.xyz, coat.w, UV2.y, 0.0);
-	float soil = noise_d(coat.xyz / 0.045 + 3.0).x;
+	// Salie contre la gueule et par petites taches ; ailleurs, la robe de la bête se lit.
+	float soiled = max(1.0 - smoothstep(0.0, 0.16, UV.y), 0.7 * smoothstep(0.22, 0.40, noise_d(own / 0.018 + 3.0).x));
 	if (kind > 1.5) {
 		// Un poil : sa racine dans l'ombre, sali près de la gueule.
 		vec3 hair = tint * mix(0.70, 1.12, UV.x);
-		ALBEDO = mix(hair, hair * vec3(0.42, 0.25, 0.20), smoothstep(0.10, 0.45, soil + 0.35 * (1.0 - UV.y)));
+		ALBEDO = mix(hair, hair * vec3(0.62, 0.46, 0.41), soiled);
 		ROUGHNESS = 0.80;
 		SPECULAR = 0.12;
 		BACKLIGHT = tint * 0.5;
@@ -54,7 +55,8 @@ void fragment() {
 		float side = min(UV.x, 0.5 - UV.x) * 2.0;
 		float hide = kind > 0.5 ? -1.0 : min(side, (0.88 - UV.y) * 1.3) + 0.05 * belly_of.x + 0.04 * bundle.x;
 		vec3 leather = tint * (0.88 + 0.35 * thread_b.x + 0.2 * bundle.x);
-		leather = mix(leather, leather * vec3(0.42, 0.25, 0.20), smoothstep(0.10, 0.45, soil + 0.35 * (1.0 - UV.y)));
+		leather = mix(leather, leather * vec3(0.62, 0.46, 0.41), soiled);
+		meat *= 0.80; // mince et pleine de jour, elle paraîtrait plus vive que la plaie
 		float skin_side = smoothstep(0.025, 0.045, hide);
 		vec3 col = mix(meat, suet * (0.9 + 0.5 * thread_b.x), smoothstep(-0.045, -0.01, hide) * 0.75);
 		ALBEDO = clamp(mix(col, leather, skin_side), vec3(0.003), vec3(0.9));
@@ -63,6 +65,6 @@ void fragment() {
 		ROUGHNESS = mix(0.50, 0.78, skin_side);
 		SPECULAR = mix(0.32, 0.15, skin_side);
 		// Mince et mouillée, la chair prend la lumière des deux faces.
-		BACKLIGHT = mix(meat * 0.55, tint * 0.10, skin_side);
+		BACKLIGHT = mix(meat * 0.28, tint * 0.10, skin_side);
 	}
 }

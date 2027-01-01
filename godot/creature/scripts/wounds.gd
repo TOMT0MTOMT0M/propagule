@@ -18,10 +18,14 @@ const BONES := 80
 ## Secondes qu'un creux met à rejoindre sa nouvelle forme, et la peau à se rabattre de toute sa maigreur.
 const GLIDE := 0.5
 const SHRINK := 1.5
+## Pas le long d'une lanière, pour chercher où la peau cesse de la porter (m).
+const CARRY_STEP := 0.02
 ## De la peau au point du sol où tombe ce que lâche le mangeur (m).
 const FOOT := 0.10
 ## Étirement de la peau, au plus, en rayons moyens d'empreinte (règle 19), et rayon de la cloche, en plus grandes moitiés.
 const STRETCH := 1.0
+## Ce que la gueule pince : une ligne en travers, de cette part de sa demi-largeur de chaque côté.
+const PINCH := 0.7
 const BELL := 2.2
 
 ## Ce que l'image montre de la maigreur de la règle, de 0 à 1. À 0, une carcasse très mangée garde l'aspect « entamée, os
@@ -139,6 +143,9 @@ var _bones: WoundBones
 var _seed := 0.0
 ## Ce que le shader lit, et où il va.
 var _mesh := {}
+## Lanières déjà mesurées sur la peau, et combien la règle avait données trop longues.
+var _carried := {}
+var trimmed := 0
 var _shown := {}
 var _wanted := {}
 var _count := 0
@@ -223,8 +230,9 @@ func carry(turns: Array[Quaternion]) -> void:
 
 
 ## Une prise tire la peau sans l'avoir ouverte. `at` : son centre au repos ; `on` : le même, posé ; `by` : où il est
-## tiré, posé ; `wide`, `long` : les demi-mesures de l'empreinte. `by` nul : la peau est revenue.
-func tug(at: Vector3, on: Vector3, by: Vector3, wide: float, long: float) -> void:
+## tiré, posé ; `wide`, `long` : les demi-mesures de l'empreinte ; `across` : le travers de la gueule au repos (`away` x
+## `ahead`), `turn` : du repos à la pose. `by` nul : la peau est revenue.
+func tug(at: Vector3, on: Vector3, by: Vector3, wide: float, long: float, across := Vector3.ZERO, turn := Quaternion.IDENTITY) -> void:
 	var held := by.length_squared() > 1e-8
 	if not held and not _tugged:
 		return
@@ -232,6 +240,10 @@ func tug(at: Vector3, on: Vector3, by: Vector3, wide: float, long: float) -> voi
 	var ball := maxf(wide, long) * BELL if held else 0.0
 	_say(&"tug_at", Vector4(at.x, at.y, at.z, ball))
 	_say(&"tug_on", on)
+	var line := across * wide * PINCH
+	_say(&"tug_line", line)
+	_say(&"tug_line_on", turn * line)
+	_say(&"tug_rest", turn.inverse() * by)
 	_say(&"tug_by", by.limit_length((wide + long) * 0.5 * STRETCH))
 
 
@@ -264,6 +276,46 @@ func _process(delta: float) -> void:
 		_write()
 	if not busy and not thinner and not _bones.is_busy():
 		set_process(false)
+
+
+## Jusqu'où la peau porte une lanière de `tear` mètres, tirée à l'opposé de `ahead` : elle s'arrête où la peau se dérobe, se
+## retourne, ou remonte sur un autre membre. La règle compte sa lanière sur une table grossière ; une sur vingt dépasse.
+static func carried(points: PackedVector3Array, normals: PackedVector3Array, own: int, at: Vector3, away: Vector3, ahead: Vector3, long: float, tear: float) -> float:
+	var across := away.cross(ahead)
+	var middle := at - ahead * (long + tear) * 0.5
+	var reach := (long + tear) * 0.5 + 0.12
+	# À plat, puis en hauteur ; en travers, puis en long.
+	var near_by := PackedVector3Array()
+	var facing := PackedFloat32Array()
+	for i in own:
+		if points[i].distance_squared_to(middle) < reach * reach:
+			var face := normals[i].dot(away)
+			if face > 0.0:
+				var off := points[i] - at
+				near_by.append(Vector3(off.dot(across), off.dot(ahead), off.dot(away)))
+				facing.append(face)
+	var trail := PackedFloat32Array()
+	var last := 0.0
+	var y := 0.0
+	while y < long + tear:
+		y += CARRY_STEP
+		var near := INF
+		var high := 0.0
+		var face := 1.0
+		for i in near_by.size():
+			var spot := near_by[i]
+			var miss := spot.x * spot.x + (spot.y + y) * (spot.y + y)
+			if miss < near and absf(spot.z - last) < 0.10:
+				near = miss
+				high = spot.z
+				face = facing[i]
+		trail.append(high)
+		# La pente sur les douze derniers centimètres : au-delà de sept dixièmes, on grimpe sur l'épaule ou la cuisse.
+		var climb := (high - trail[maxi(trail.size() - 7, 0)]) / 0.12
+		if y > long and (near > 0.0025 or face < 0.5 or climb > 0.72):
+			return maxf(y - long - 0.03, 0.0)
+		last = high
+	return tear
 
 
 ## Le creux en ce point de la peau au repos ; 0 : elle est entière.
@@ -363,7 +415,7 @@ func _hole(from: Dictionary) -> Hole:
 	made.ahead = from["ahead"]
 	made.wide = maxf(from["wide"], 0.002)
 	made.long = maxf(from["long"], 0.002)
-	made.tear = from["tear"]
+	made.tear = _tear(from)
 	made.sag = from["sag"]
 	made.fibre = from["fibre"]
 	made.edge = from["edge"]
@@ -374,6 +426,21 @@ func _hole(from: Dictionary) -> Hole:
 	if made.layer == 2:
 		made.deep += minf(made.deep * PROUD, PROUD_MOST)
 	return made
+
+
+## La lanière de la règle, arrêtée à la dernière peau qui la porte. Cherchée une fois par lanière.
+func _tear(from: Dictionary) -> float:
+	var asked: float = from["tear"]
+	if asked <= 0.0 or not _mesh.has("normals"):
+		return asked
+	var key := [from["at"], from["ahead"], asked]
+	if not _carried.has(key):
+		var points: PackedVector3Array = _mesh["vertices"]
+		var normals: PackedVector3Array = _mesh["normals"]
+		_carried[key] = carried(points, normals, mini(normals.size(), _mesh.get("web_from", points.size())), from["at"], from["away"], from["ahead"], from["long"], asked)
+		if _carried[key] < asked - CARRY_STEP:
+			trimmed += 1
+	return _carried[key]
 
 
 ## Le même creux, plus grand ? Une marque qui s'ouvre ou une case rendue à une autre bouchée : non.

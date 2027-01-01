@@ -383,47 +383,22 @@ func _yield(skin: Dictionary, bite: Dictionary, axis: Vector3) -> void:
 	var best := -1.0
 	var kept := from
 	var turned := 0.0
+	# Comme `FleshTable::strip` : des pas de 10°, jamais plus loin que l'os ni que 40°.
 	for k in 5:
-		bite["ahead"] = from.rotated(away, total * k / 4.0)
-		var held := _hold(skin, bite)
+		var angle := signf(total) * deg_to_rad(10.0 * k)
+		if k > 0 and absf(angle) >= absf(total):
+			break
+		bite["ahead"] = from.rotated(away, angle)
+		var held: float = _wounds.carried(skin["vertices"], skin["normals"], skin["vertices"].size(), bite["at"], away, bite["ahead"], bite["long"], bite["tear"])
 		if held > best + 0.001:
 			best = held
 			kept = bite["ahead"]
-			turned = total * k / 4.0
+			turned = angle
 		if held >= bite["tear"]:
 			break
 	bite["ahead"] = kept
 	print("TEAR turned %.0f degrees, holds %.0f of %.0f mm" % [rad_to_deg(turned), best * 1000, bite["tear"] * 1000])
 	bite["tear"] = best
-
-
-## Jusqu'où la peau porte la lanière : elle s'arrête où le relief se dérobe ou remonte sur un autre membre.
-func _hold(skin: Dictionary, bite: Dictionary) -> float:
-	var points: PackedVector3Array = skin["vertices"]
-	var across: Vector3 = bite["away"].cross(bite["ahead"])
-	var trail := PackedFloat32Array()
-	var last := 0.0
-	var k := 0
-	while k * 0.02 < bite["long"] + bite["tear"]:
-		k += 1
-		var y := -k * 0.02
-		var near := INF
-		var high := 0.0
-		var turned := 1.0
-		for i in points.size():
-			var off: Vector3 = points[i] - bite["at"]
-			var miss := Vector2(off.dot(across), off.dot(bite["ahead"]) - y).length_squared()
-			if miss < near and absf(off.dot(bite["away"]) - last) < 0.10 and skin["normals"][i].dot(bite["away"]) > 0.0:
-				near = miss
-				high = off.dot(bite["away"])
-				turned = skin["normals"][i].dot(bite["away"])
-		# La pente sur les douze derniers centimètres : au-delà de sept dixièmes, on grimpe sur l'épaule ou la cuisse.
-		trail.append(high)
-		var climb: float = (high - trail[maxi(trail.size() - 7, 0)]) / 0.12
-		if -y > bite["long"] and (near > 0.0025 or turned < 0.5 or climb > 0.72):
-			return maxf(-y - bite["long"] - 0.03, 0.0)
-		last = high
-	return bite["tear"]
 
 
 ## Le galbe de la peau sous la bouchée et sa lanière : trois nombres, par moindres carrés.
@@ -541,6 +516,20 @@ func _scene(scene: Dictionary) -> void:
 			if not placed.is_empty():
 				bites.append(placed)
 		_facts["S%02d%s" % [one["number"], part.get("tag", "")]] = bites.map(_told)
+		if _options.has("strips") and not bites.is_empty():
+			var held := _open(one)
+			var piece: MeshInstance3D = held.morsel(bites[0])
+			var laid := piece.mesh.surface_get_arrays(0)
+			var text := JSON.stringify({"p": Array(laid[0]).map(func(v: Vector3) -> Array: return [v.x, v.y, v.z]), "uv": Array(laid[4]).map(func(v: Vector2) -> Array: return [v.x, v.y]), "uv2": Array(laid[5]).map(func(v: Vector2) -> Array: return [v.x, v.y]), "coat": Array(laid[6]), "i": Array(laid[12]), "level": held._wearers[0].get_shader_parameter("mark_level"), "soft": held._wearers[0].get_shader_parameter("mark_soft"), "amount": held._wearers[0].get_shader_parameter("mark_amount")})
+			FileAccess.open("%s/strip-S%02d%s.json" % [_options["strips"], one["number"], part.get("tag", "")], FileAccess.WRITE).store_string(text)
+			# La borne de l'image, sur des lanières que la règle aurait données trop longues.
+			for bite in bites:
+				var asked := bite.duplicate()
+				asked["tear"] = bite["tear"] + 0.12
+				print("OVER S%02d %s: asked %.0f mm, shown %.0f" % [one["number"], bite["name"], asked["tear"] * 1000, held._tear(asked) * 1000])
+			print("TRIMMED S%02d: %d strips of %d cut back to the skin" % [one["number"], held.trimmed, bites.size()])
+			held.close()
+			one.erase("wounds")
 		if _options.has("dump"):
 			_dump(one, bites, "%s/S%02d%s.json" % [_options["dump"], one["number"], part.get("tag", "")])
 		if _options.has("shots") and _camera != null and not bites.is_empty():
@@ -620,6 +609,7 @@ func _wear(one: Dictionary, bites: Array[Dictionary]) -> void:
 	# Les os viennent d'un fil, la maigreur d'une seconde et demie.
 	while wounds.is_processing():
 		await process_frame
+	print("TRIMMED S%02d: %d strips of %d cut back to the skin" % [one["number"], wounds.trimmed, wounds.holes.filter(func(h: RefCounted) -> bool: return h.tear > 0.0).size()])
 	_tell_bones(wounds)
 	var organs: Node3D = body._skin.get("_organs")
 	if organs != null:
@@ -730,7 +720,7 @@ func _story(scene: Dictionary, one: Dictionary, bites: Array[Dictionary]) -> voi
 				wounds.carry(_turns(bites))
 			var back := skeleton.global_basis.inverse() * (out * 0.8 - ahead * 0.6).normalized()
 			for k: int in [1, 2, 3, 4, 2, 0]:
-				wounds.tug(first["at"], first["turn"][1], back * (first["wide"] + first["long"]) * 0.5 * k / 4.0, first["wide"], first["long"])
+				wounds.tug(first["at"], first["turn"][1], back * (first["wide"] + first["long"]) * 0.5 * k / 4.0, first["wide"], first["long"], first["away"].cross(first["ahead"]), _turns([first])[0])
 				await _snap("%s-%d%s" % [tag, k, "b" if k < 3 and _done.has(tag + "-%d" % k) else ""], aim, way, far, 32.0)
 				_done[tag + "-%d" % k] = true
 		"gave", "stain":
@@ -768,6 +758,16 @@ func _story(scene: Dictionary, one: Dictionary, bites: Array[Dictionary]) -> voi
 				await _snap("%s-%d" % [tag, k + 1], aim, way, far, 32.0)
 				await _snap("%s-%d" % [tag, k + 4], held - Vector3(0, span.y * 0.5, 0), way, 0.9, 32.0)
 			strip.queue_free()
+		"over":
+			# La règle a donné une lanière trop longue : elle s'arrête à la dernière peau qui la porte.
+			var asked := first.duplicate()
+			asked["tear"] += scene["over_mm"] / 1000.0
+			wounds.mark(_rule_list([asked]), none)
+			wounds.carry(_turns([first]))
+			print("OVER %s: asked %.0f mm, shown %.0f, trimmed %d" % [tag, asked["tear"] * 1000, wounds.holes[0].tear * 1000, wounds.trimmed])
+			while wounds.is_processing():
+				await process_frame
+			await _snap(tag + "-1", aim, way, far, 32.0)
 		"merge":
 			wounds.mark(_rule_list([first]), none)
 			wounds.carry(_turns([first]))

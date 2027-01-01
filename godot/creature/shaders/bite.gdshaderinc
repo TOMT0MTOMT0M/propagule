@@ -21,6 +21,15 @@ uniform float bite_spent = 0.0; // part de la chair de toute la carcasse qui est
 uniform vec4 tug_at = vec4(0.0); // centre au repos ; rayon de la cloche, 0 : aucune prise
 uniform vec3 tug_on = vec3(0.0); // le même, sur le corps posé
 uniform vec3 tug_by = vec3(0.0); // où il est tiré, corps posé
+// Une gueule pince une ligne, pas un point : sa demi-longueur, au repos et sur le corps posé ; et `tug_by`, au repos.
+uniform vec3 tug_line = vec3(0.0);
+uniform vec3 tug_line_on = vec3(0.0);
+uniform vec3 tug_rest = vec3(0.0);
+
+// La place de `off` le long de la ligne pincée, de -1 à 1.
+float tug_share(vec3 off) {
+	return clamp(dot(off, tug_line) / max(dot(tug_line, tug_line), 1e-8), -1.0, 1.0);
+}
 
 // La maigreur (spec 054, « ce qui part se voit ») : la peau se rabat vers l'os, par os, mêlée par les poids.
 uniform vec4 lean_head[80]; // début de l'os au repos ; maigreur, de 0 à 1
@@ -71,6 +80,9 @@ float lean_sink(vec3 p, ivec4 held_by, vec4 pull_by, out vec3 dip) {
 vec3 bite_pull(vec3 p, vec3 posed, vec3 n, out vec3 slope) {
 	slope = vec3(0.0);
 	vec3 off = p - tug_at.xyz;
+	float share = tug_share(off);
+	off -= tug_line * share;
+	vec3 off_on = posed - tug_on - tug_line_on * share;
 	float r_sq = tug_at.w * tug_at.w;
 	float x = dot(off, off);
 	if (x >= r_sq) {
@@ -80,24 +92,31 @@ vec3 bite_pull(vec3 p, vec3 posed, vec3 n, out vec3 slope) {
 	// Une tente : une pointe sous les dents, un large pied. Une cloche seule est une bosse que rien ne dit tirée.
 	float k_sq = k * k;
 	float k_six = k_sq * k_sq * k_sq;
-	slope = (posed - tug_on) * (-2.0 / r_sq) * (0.56 * k + 8.64 * k_six * k_sq * k_sq * k) * dot(tug_by, n);
+	slope = off_on * (-2.0 / r_sq) * (0.56 * k + 8.64 * k_six * k_sq * k_sq * k) * dot(tug_by, n);
+	slope *= min(1.0, 1.1 / max(length(slope), 1e-4)); // plus raide que la maille ne le montre, elle noircit
 	// La peau vient vers la gueule de tous les côtés : les rayures se resserrent.
 	float drawn = min(length(tug_by) * 2.2 / tug_at.w, 1.0);
-	return tug_by * (0.28 * k_sq + 0.72 * k_six * k_six) - (posed - tug_on) * 0.30 * drawn * k_sq * k;
+	return tug_by * (0.28 * k_sq + 0.72 * k_six * k_six) - off_on * 0.30 * drawn * k_sq * k;
 }
 
-// Les plis que la traction fait autour de la gueule, en rayons : hauteur en mètres. Un bruit lu dans la seule direction
-// est constant le long de chaque rayon.
+// Les plis que la traction fait autour de la gueule : hauteur en mètres. Un bruit lu dans la seule direction, et le long
+// de la ligne pincée, est constant le long de chaque pli ; plus serré du côté où l'on tire, inégal partout.
 float tug_folds(vec3 p) {
 	vec3 off = p - tug_at.xyz;
+	float share = tug_share(off);
+	off -= tug_line * share;
 	float far = length(off);
 	if (far >= tug_at.w) {
 		return 0.0;
 	}
+	vec3 dir = off / max(far, 1e-4);
 	float most = tug_at.w / 2.2; // BELL de wounds.gd
-	float band = smoothstep(0.30 * most, 0.80 * most, far) * (1.0 - smoothstep(0.9 * most, tug_at.w, far));
-	float fold = noise_d(off / max(far, 1e-4) * 4.2 + 11.0).x;
-	return (fold - 0.5 * abs(fold)) * band * 0.45 * length(tug_by);
+	float toward = dot(dir, tug_rest) / max(length(tug_rest), 1e-4);
+	vec3 q = dir * (2.3 + 1.3 * toward) + normalize(tug_line + vec3(1e-6)) * share * 1.5;
+	float fold = noise_d(q + 11.0).x + 0.40 * noise_d(q * 2.4 + 29.0).x;
+	float uneven = mix(0.25, 1.25, smoothstep(-0.20, 0.25, noise_d(q * 0.8 + 53.0).x));
+	float band = smoothstep(0.15 * most, 0.75 * most, far) * (1.0 - smoothstep(0.8 * most, tug_at.w, far));
+	return (fold - 0.5 * abs(fold)) * band * uneven * 0.36 * length(tug_by);
 }
 
 vec3 bite_posed(int i, vec3 v) {
@@ -229,6 +248,10 @@ float bite_edge(vec3 p, vec3 n, out int which, out float gone, out vec2 flat_q, 
 		float kind = bite_wide[i].w;
 		loose *= close_to * (kind > 2.5 && kind < 3.5 ? 0.35 : kind > 1.5 && kind < 2.5 ? 1.5 : 1.0);
 		float ragged = (0.15 * broad.w + (0.60 * mid.x + 0.16 * fine) * tatter) * loose + 0.03 * fine * close_to;
+		// Au bout, la déchirure ne dépend que de la place en travers : des langues. Un bruit libre y détache des îlots et y
+		// perce des trous.
+		float tongue = noise_d(vec3(q.x / (least * 0.34), q.y / (least * 4.0), seed)).x + 0.4 * noise_d(vec3(q.x / (least * 0.12), q.y / (least * 2.0), seed + 5.0)).x;
+		ragged = mix(ragged, 0.55 * tongue * min(loose, 1.6), smoothstep(0.30, 0.55, far));
 		edge += least * (ragged > 0.0 ? ragged * 0.90 : ragged);
 		// Les dents, le long de l'arcade : rondes et écartées, serrées et droites pour des incisives, aucune pour un trou.
 		float walk = kind < 0.5 ? atan(q.x / w, max(q.y / l + 1.0, 0.0) * 0.5) * 5.5 : q.x / w * (kind < 1.5 ? 4.0 : 9.4);

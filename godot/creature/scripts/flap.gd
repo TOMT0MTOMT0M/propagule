@@ -10,9 +10,9 @@ const THREAD := 1.0
 const HAIR := 2.0
 
 const AROUND := 16
-const ALONG := 22
+const ALONG := 48
 const THREADS := 9
-const HAIRS := 260
+const HAIRS := 520
 ## Places de la peau gardées, au plus, pour y lire le motif.
 const PLACES := 260
 
@@ -41,7 +41,10 @@ class Hide:
 		var found := PackedInt32Array()
 		for i: int in mesh.get("web_from", points.size()):
 			if points[i].distance_squared_to(middle) < reach * reach:
-				found.append(i)
+				# Cette bande de peau seule : ni l'autre flanc, ni les côtés, sinon il ne reste que quelques points dessous.
+				var off := points[i] - at
+				if absf(off.dot(across)) < bite["wide"] * 1.3 and off.dot(away) > -0.12 - back * 0.25:
+					found.append(i)
 		var leap := maxi(ceili(found.size() / float(PLACES)), 1)
 		for k in range(0, found.size(), leap):
 			places.append(points[found[k]])
@@ -72,20 +75,22 @@ static func strip(span: Vector2, number: int, hide: Hide = null) -> ArrayMesh:
 	var spots := PackedVector3Array()
 	for j in ALONG + 1:
 		var v := j / float(ALONG)
-		# Étiré depuis les dents, plein au tiers, puis de plus en plus mince.
-		var girth := lerpf(0.34, 1.0, smoothstep(0.0, 0.34, v)) * (1.0 - 0.42 * smoothstep(0.35, 0.85, v))
-		girth *= sqrt(1.0 - 0.93 * pow(smoothstep(0.72, 1.0, v), 2.0))
-		var thick := span.x * 0.15 * girth * (1.0 + 0.5 * noise.get_noise_2d(v * 20.0, 90.0))
+		# À peine pincée par les dents, puis de largeur inégale : chaque bord a cédé pour son compte.
+		var girth := lerpf(0.72, 1.0, smoothstep(0.0, 0.25, v)) * (1.0 - 0.30 * smoothstep(0.45, 1.0, v))
+		girth *= sqrt(1.0 - 0.90 * pow(smoothstep(0.86, 1.0, v), 2.0))
+		var left := clampf(1.0 + 1.2 * noise.get_noise_2d(v * 17.0, 40.0) + 0.4 * noise.get_noise_2d(v * 46.0, 80.0), 0.35, 1.5)
+		var right := clampf(1.0 + 1.2 * noise.get_noise_2d(v * 17.0, 240.0) + 0.4 * noise.get_noise_2d(v * 46.0, 280.0), 0.35, 1.5)
+		var middle := span.x * 0.45 * noise.get_noise_2d(v * 14.0, 140.0) * smoothstep(0.0, 0.3, v)
+		var thick := span.x * 0.12 * girth * (1.0 + 0.5 * noise.get_noise_2d(v * 20.0, 90.0))
 		for i in row:
 			var angle := TAU * i / AROUND
 			var side := cos(angle)
-			# Chaque bord a cédé à sa façon, en longues courbes.
-			var half := span.x * 0.5 * girth * (1.0 + 0.55 * noise.get_noise_2d(v * 24.0, 40.0 * signf(side)))
+			var half := span.x * 0.5 * girth * lerpf(left, right, side * 0.5 + 0.5)
 			var lump := 1.0 + 0.5 * noise.get_noise_2d(side * 8.0 + 300.0, v * 30.0)
 			var deep := sin(angle) * thick * (0.40 if i <= AROUND / 2.0 else 1.5 * lump)
-			# Le bout : des langues de longueurs inégales.
-			var short := 0.34 * absf(noise.get_noise_2d(side * 22.0 + 500.0, 7.0)) * 2.0 * smoothstep(0.55, 1.0, v)
-			spots.append(_hang(Vector3(side * half, 0.0, deep), v * (1.0 - short), span))
+			# Le bout : coupé de biais, en langues de longueurs inégales.
+			var short := (0.16 * (side * 0.5 + 0.5) + 0.9 * absf(noise.get_noise_2d(side * 18.0 + 500.0, 7.0))) * smoothstep(0.45, 1.0, v)
+			spots.append(_hang(Vector3(middle + side * half, 0.0, deep), v * (1.0 - minf(short, 0.5)), span))
 	for j in ALONG + 1:
 		for i in row:
 			var k := j * row + i
@@ -130,8 +135,8 @@ static func strip(span: Vector2, number: int, hide: Hide = null) -> ArrayMesh:
 		var on := spots[j * row + i].lerp(spots[j * row + i + 1], turn - floorf(turn)).lerp(spots[(j + 1) * row + i], v * ALONG - j)
 		var out := made.normals[j * row + i]
 		var fall := (Vector3.DOWN + out * 0.30 + Vector3(dice.randf_range(-0.3, 0.3), 0, 0)).normalized()
-		var wide := fall.cross(out).normalized() * span.x * dice.randf_range(0.014, 0.028)
-		var long := span.x * dice.randf_range(0.16, 0.34)
+		var wide := fall.cross(out).normalized() * span.x * dice.randf_range(0.005, 0.010)
+		var long := span.x * dice.randf_range(0.10, 0.24)
 		var first := made.points.size()
 		var side := cos(TAU * turn / AROUND)
 		for corner: Array in [[-wide, 0.0], [wide, 0.0], [fall * long, 1.0]]:
@@ -140,9 +145,9 @@ static func strip(span: Vector2, number: int, hide: Hide = null) -> ArrayMesh:
 	return made.commit()
 
 
-## Il pend : presque droit, un peu courbe, vrillé d'un demi-tour au plus.
+## Il pend un peu courbe, et se vrille de plus d'un quart de tour : on voit le cuir, puis la chair.
 static func _hang(p: Vector3, v: float, span: Vector2) -> Vector3:
-	return p.rotated(Vector3.UP, 0.55 * v * v) + Vector3(0.07 * sin(v * 2.6) * span.y, -v * span.y, 0.05 * v * v * span.y)
+	return p.rotated(Vector3.UP, 1.9 * smoothstep(0.15, 1.0, v)) + Vector3(0.07 * sin(v * 2.6) * span.y, -v * span.y, 0.05 * v * v * span.y)
 
 
 class Sheet:

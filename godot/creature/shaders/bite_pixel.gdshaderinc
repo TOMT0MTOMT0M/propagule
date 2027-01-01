@@ -18,12 +18,14 @@
 		ROUGHNESS = mix(ROUGHNESS, 0.50, pressed * 0.7);
 	}
 	if (tug_at.w > 0.0) {
+		// La pente se lit sur la peau, pas d'un pixel à l'autre : de profil, elle se cassait en marches.
+		const float STEP = 0.003;
 		float high = tug_folds(whole);
-		vec3 by_x = dFdx(VERTEX), by_y = dFdy(VERTEX);
-		vec3 r_x = cross(by_y, NORMAL), r_y = cross(NORMAL, by_x);
-		float det = dot(by_x, r_x);
-		NORMAL = normalize(abs(det) * NORMAL - sign(det) * (dFdx(high) * r_x + dFdy(high) * r_y));
-		ALBEDO *= 1.0 - 0.45 * smoothstep(0.0, 0.012, -high);
+		vec3 steep = vec3(tug_folds(whole + vec3(STEP, 0.0, 0.0)), tug_folds(whole + vec3(0.0, STEP, 0.0)), tug_folds(whole + vec3(0.0, 0.0, STEP)));
+		steep = (steep - high) / STEP;
+		steep *= min(1.0, 0.65 / max(length(steep), 1e-4));
+		NORMAL = bump(VERTEX, NORMAL, whole, steep, 1.0);
+		ALBEDO *= 1.0 - 0.25 * smoothstep(0.0, 0.012, -high);
 	}
 	int bite_held;
 	float bite_gone, bite_torn, bite_bed;

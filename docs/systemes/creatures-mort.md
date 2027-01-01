@@ -83,7 +83,7 @@ Une carcasse mordue le montre ([spec 054](../specs/054-la-carcasse-entamee.md), 
 
   Réglage : `PROUD` (0,40 du creux, 34 mm au plus), qui fait ressortir les côtes. Le baisser réduit l'écart, et les côtes se lisent moins.
 - **Rien hors du corps** : aucun sommet ne dépasse la peau saine ; près de l'échine, `thick` (de la peau à l'axe) borne le fond, et la peau qui regarde ailleurs n'est pas mordue.
-- **Lanière** : de la longueur que dit la règle ; son sens tourne vers le long de l'os, de 40° au plus [P], pour que la peau la porte. Au-delà elle est plus courte.
+- **Lanière** : de la longueur que dit la règle ; son sens tourne vers le long de l'os, de 40° au plus [P], pour que la peau la porte. Au-delà elle est plus courte. La règle la compte sur une table grossière : `carried` (`wounds.gd`) arrête l'image à la dernière peau qui la porte, et `trimmed` dit combien l'ont été. Au banc, 120 mm de trop ont été ramenés à la peau dans 82 prises sur 120, et la peau portait le reste.
 - **Poil souillé** : jusqu'à 1,3 fois la demi-gueule (`STAIN`), 100 mm au plus, moitié plus loin vers le sol, en fondu.
 - **Creux nul** : une marque de dents, au pixel seulement.
 - **Rouge veut dire « il reste à manger »** : un creux arrivé au bout de la chair (couche 2) n'est plus rouge, sauf au bord. Membrane sèche, brun sombre, os blanc cassé ; il descend un peu plus à l'image (`PROUD`) pour que l'os en sorte. Les autres gardent la viande fraîche.
@@ -91,20 +91,22 @@ Une carcasse mordue le montre ([spec 054](../specs/054-la-carcasse-entamee.md), 
 - **Os** : ceux de `bone_view.gd`, côtes ouvertes à `RIB_UNDER` (0,84 de l'axe à la peau, `RIB_ROOT` 0,62 près de l'échine), comme `rig/flesh_table.rs` ; en lames couchées vers l'arrière, inégales, deux paires par vertèbre dessinée, aucune aux lombes. Calculés dans un fil ; seuls ceux qu'un creux arrivé à l'os découvre vraiment sont posés, et réduits à ce qui passe dessous : aucun éclat ne perce la viande.
 - **Brins, crêtes, poches** : ce dont la racine est partie se replie ou se cache ; une pièce dont l'attache est saine reste entière. Le moteur ne refait pas la maille d'un corps immobile : `prune` la repose exprès. Sans retour : un corps entamé se jette, il ne ressert pas.
 - **Marque de dents** (creux nul) : des trous le long de l'arcade, le poil autour mouillé et sombre. Rien n'est ouvert.
-- **La peau qu'on tire** (`bite_pull`, `tug_folds`) : une pointe sous la gueule, la peau d'alentour qui vient vers elle, des plis en rayons. Haut de la moyenne des deux demi-mesures de l'empreinte, au plus.
-- **Le morceau** (`flap.gd` pour la forme, `flap.gdshader` pour la matière) : une lanière au moins 2,7 fois plus longue que large, étirée depuis les dents, le bout en langues et en fils. D'un côté le cuir, avec le motif lu sur la peau sous la bouchée (`pigment.gdshaderinc`, partagé avec le duvet) et son poil qui dépasse des bords ; de l'autre, la chair du fond des plaies, qui prend la lumière des deux faces.
+- **La peau qu'on tire** (`bite_pull`, `tug_folds`) : la gueule pince une ligne (`PINCH`, 0,7 de sa demi-largeur de chaque côté), la peau d'alentour vient vers elle, des plis inégaux s'en écartent, plus serrés du côté où l'on tire. Haut de la moyenne des deux demi-mesures de l'empreinte, au plus.
+- **Le morceau** (`flap.gd` pour la forme, `flap.gdshader` pour la matière) : une lanière au moins 2,7 fois plus longue que large, aux bords inégaux, vrillée de plus d'un quart de tour, le bout en langues et en fils. D'un côté le cuir, avec le motif lu sur la peau sous la bouchée (`pigment.gdshaderinc`, partagé avec le duvet) et son poil qui dépasse des bords ; de l'autre, la chair du fond des plaies, qui prend la lumière des deux faces.
 - **Au sol** (`wound_spill.gd`) : sept fragments lâchés vers le mangeur, une tache de 70 cm au plus. Aucun jet. La tache (`stain.gdshader`) **multiplie** le sol déjà dessiné : elle le fonce au soleil comme à l'ombre, sur tout sol, et descend un peu la pente. Elle se pose au pied de la carcasse : sous la plaie, le corps la cacherait. Elle teinte aussi ce qui se dresse dans ses 12 premiers centimètres. Pas encore vue dans l'herbe du monde ouvert.
 
 | Appel de `wounds.gd` | Quand |
 |---|---|
 | `setup(skin, plan, skeleton, feet_mesh, numéro)` | à la première prise ; s'accroche seul sous la peau |
-| `tug(at, on, by, wide, long)` | à chaque image d'une prise ; `by` nul quand la peau est revenue |
+| `tug(at, on, by, wide, long, across, turn)` | à chaque image d'une prise ; `by` nul quand la peau est revenue ; `across` : `away` x `ahead`, au repos ; `turn` : du repos à la pose. Sans ces deux-là, elle pince un point |
 | `mark(list, lean_pm, left_pm, at_once)` | quand le compteur de la règle bouge ; `at_once` pour une carcasse retrouvée |
 | `carry(turns)` | quand le corps bouge, et une fois après `mark` |
 | `morsel(bite)` | le morceau entier, forme et matière, à accrocher à la gueule (il pend de son origine vers -Y, cuir vers +Z) ; à la prise, pas à la rupture : il se calcule |
 | `foot(on, toward)` | le point, au pied du corps, du côté du mangeur ; le monde le pose sur son sol |
 | `spill(at, ground, wide, up)` de `wound_spill.gd` | une fois, quand la bouchée cède ; `ground` : le point de `foot`, posé sur le sol ; `up` : la normale du sol |
 | `close()` | une prise qui n'a rien laissé |
+
+**Encore visible au banc, à revoir en jeu** : l'aisselle à moitié noire (à corriger si elle le reste sous la lumière du jeu) ; une voile coupée droit ; des côtes qui paraissent en brindilles sur le rouge ; des points de dents trop réguliers ; une tache sans coulure depuis la plaie, et trop ronde quand elle est petite ; à la rupture, le creux paraît entier d'une image à l'autre, ce que la gueule doit cacher.
 
 Réglages : `KEEP_*` (chair qui reste par partie), `LEAN_SHOWN`, `PROUD`, `STAIN`, `GLIDE`, `SHRINK`, `STRETCH` dans `wounds.gd` ; couleurs de la chair dans `skin_bitten.gdshader`.
 
