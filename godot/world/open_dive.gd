@@ -38,11 +38,12 @@ const SUNK := 1.5
 ## La vue de derrière déjà sous l'eau : elle rejoint les yeux en ce temps-là (s), le corps caché dès le départ.
 const JOIN := 0.12
 ## Flou de l'œil nu, rayon en part de la hauteur d'écran : l'eau sur la cornée, puis l'air à travers l'eau qui reste.
-## Bien moins que le vrai, qui ne laisserait rien voir ; et le temps que la netteté met à revenir (s).
+## Bien moins que le vrai, qui ne laisserait rien voir ; et le temps que la netteté met à revenir (s). À l'air, un
+## pixel de flou en 1080p au bout de 0,55 s, quand l'œil recule ; d'un bond il recule plus tôt, et le flou décroît.
 const HAZE_WET := 0.008
 const HAZE_DRY := 0.010
 const FOCUS_WET := 0.40
-const FOCUS_DRY := 0.45
+const FOCUS_DRY := 0.35
 ## La couche d'eau : ce qu'elle dévie au plus (part de la hauteur d'écran : douze pixels en 1080p, bord compris), ce
 ## qu'il en reste au bord de l'œil, le temps qu'elle s'amincisse, puis que le bord sèche (s).
 const FILM := 0.008
