@@ -31,7 +31,7 @@ const SPOILED := ".abimee"
 const MOVED := "Le monde a changé : tu repars de ton lieu de naissance."
 const ASTRAY := "On ne sait plus où tu étais : tu repars de ton lieu de naissance."
 ## Le gîte gardé n'est nulle part (`den_lost` de `WildSim`) : la vie, elle, reprend où elle était.
-const DEN_LOST := "Ta sauvegarde avait perdu ton gîte : c'est de nouveau celui de ta naissance."
+const DEN_LOST := "Ton gîte était introuvable : tu retrouves celui de ta naissance."
 const DESIGN_HEIGHT := 1080.0
 ## Rayon où les plantes existent, et au-delà duquel on les rend (m).
 const SEEN := 90.0
