@@ -26,6 +26,7 @@ const Grade := preload("grade.gd")
 const Lens := preload("lens.gd")
 const Optics := preload("optics.gd")
 const SkyBake := preload("sky_bake.gd")
+const DiveVeil := preload("dive_veil.gd")
 
 const SUN_HEIGHT := 14.0
 const SUN_TURN := 56.0
@@ -124,6 +125,8 @@ var _focus: Lens
 var _alarm := 0.0
 ## Chemins des pixels et soleil visible, pour la passe d'image.
 var _optics: Optics
+## Le voile des pixels mouillés quand l'œil passe la surface ; éteint, et réglé par `world/open_dive.gd`.
+var _dive_veil: DiveVeil
 var _grade: Grade
 ## `--grain=0`, `--vignette=0`, `--tint=0` : captures sans la passe d'image.
 var _muted := PackedStringArray()
@@ -711,7 +714,8 @@ func _light(clouds: ImageTexture) -> void:
 	_contact.sun = _sun.global_basis.z
 	var chain := Compositor.new()
 	_optics = Optics.new()
-	chain.compositor_effects = [_contact, _optics]
+	_dive_veil = DiveVeil.new()
+	chain.compositor_effects = [_contact, _dive_veil, _optics]
 	world.compositor = chain
 	_grade = Grade.new()
 	add_child(_grade)
