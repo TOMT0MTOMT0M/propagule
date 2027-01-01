@@ -613,9 +613,10 @@ func _depth(bite: Dictionary, q: Vector2) -> float:
 		return 0.0
 	var deep: float = bite["deep"] * fall * pow(1.0 - pow(q.x / half, 2.0), 0.42 if bite["layer"] == 2 else 0.55)
 	deep *= sqrt(clampf((l - q.y) / (0.38 * l), 0.0, 1.0))
+	var own := sqrt(clampf((l + q.y) / (0.75 * l), 0.0, 1.0))
 	if tear > 0.0:
-		return deep * lerpf(1.0, 0.10, pow(clampf((0.1 * l - q.y) / (1.1 * l + tear), 0.0, 1.0), 0.8))
-	return deep * sqrt(clampf(rear / (0.75 * l), 0.0, 1.0))
+		own = maxf(own, lerpf(1.0, 0.10, pow(clampf((0.1 * l - q.y) / (1.1 * l + tear), 0.0, 1.0), 0.8)))
+	return deep * own
 
 
 ## Les os que les creux mettent à nu : sur quatre centimètres au moins, et des côtes par deux au moins. Un seul bout qui

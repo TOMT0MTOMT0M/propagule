@@ -73,6 +73,8 @@ float bite_shape(int i, vec2 q, out float deep, out float torn) {
 	float u = clamp(q.y / l, -1.0, 1.0);
 	float back = -l - q.y; // passé la commissure : la lanière
 	torn = tear > 0.0 ? clamp(back / tear, 0.0, 1.0) : 0.0;
+	// La lanière s'ajoute à l'empreinte, sans jamais en remonter le fond : le volume croît avec elle, par degrés.
+	float pulled = clamp(tear / (0.5 * l), 0.0, 1.0);
 	float half_w = w, fall = 1.0;
 	float tip = l - q.y;
 	if (jaw_kind == 0) { // croissant : arcade large et ronde, les bords s'écartent
@@ -91,15 +93,15 @@ float bite_shape(int i, vec2 q, out float deep, out float torn) {
 	}
 	// La lanière s'effile et remonte : la chair cède de moins en moins profond.
 	half_w *= mix(1.0, 0.42, torn * sqrt(torn)) * sqrt(max(1.0 - pow(torn, 7.0), 0.0));
-	if (tear <= 0.0 && jaw_kind > 0 && jaw_kind < 4) {
+	if (pulled < 1.0 && jaw_kind > 0 && jaw_kind < 4) {
 		// Sans lanière, la chair a cédé d'elle-même derrière la gueule : un bout rond, jamais une coupe droite.
 		float heel = clamp((-u - 0.25) / 0.75, 0.0, 1.0);
-		half_w *= sqrt(max(1.0 - heel * heel * heel, 0.0));
+		half_w *= mix(sqrt(max(1.0 - heel * heel * heel, 0.0)), 1.0, pulled);
 	}
 	float side = half_w - abs(q.x);
-	float rear = tear > 0.0 ? tear - back : l + q.y;
-	if (jaw_kind == 0 && tear <= 0.0) {
-		rear -= 0.45 * l * max(1.0 - q.x * q.x / (w * w), 0.0); // le dos creusé du croissant
+	float rear = tear - back;
+	if (jaw_kind == 0) {
+		rear -= (1.0 - pulled) * 0.45 * l * max(1.0 - q.x * q.x / (w * w), 0.0); // le dos creusé du croissant
 	}
 	float edge = min(side, min(tip, rear));
 	float flatten = bite_wide[i].y > 1.5 ? 0.42 : 0.55; // arrêté par l'os, le fond est plus plat
@@ -107,12 +109,12 @@ float bite_shape(int i, vec2 q, out float deep, out float torn) {
 	deep = bite_at[i].w * fall * pow(max(1.0 - x * x, 0.0), flatten);
 	// Le plus profond est sous les dents, à l'avant ; de là, le fond remonte jusqu'au bout de la lanière.
 	deep *= sqrt(clamp(tip / (0.38 * l), 0.0, 1.0));
+	float floor_k = sqrt(clamp((l + q.y) / (0.75 * l), 0.0, 1.0));
 	if (tear > 0.0) {
 		float run = clamp((0.10 * l - q.y) / (1.10 * l + tear), 0.0, 1.0);
-		deep *= mix(1.0, 0.10, pow(run, 0.80)) * sqrt(clamp(rear / (0.15 * tear), 0.0, 1.0));
-	} else {
-		deep *= sqrt(clamp(rear / (0.75 * l), 0.0, 1.0));
+		floor_k = max(floor_k, mix(1.0, 0.10, pow(run, 0.80)) * sqrt(clamp(rear / (0.15 * tear), 0.0, 1.0)));
 	}
+	deep *= floor_k;
 	return edge;
 }
 
