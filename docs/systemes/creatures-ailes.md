@@ -33,7 +33,7 @@ Ordre par image (`creature.gd`, `_drape`) : le corps se pose, puis les voiles se
 - **Rayons** : raides à la racine, souples au bout.
 - **Collisions** : capsules du corps (`flesh.gd`), échine, sol (un rayon physique sous le pli et le bout de chaque rayon), aile du dessous.
 - **Air** : vent moins vitesse ; freiner gonfle la toile ; dans l'eau seul le fond compte.
-- Les deux côtés du corps se résolvent en parallèle (`WorkerThreadPool`).
+- Les ailes se résolvent l'une après l'autre, l'arrière d'abord. Le repli en GDScript ne passe plus par deux fils : un défaut de Godot 4.8 peut y fermer le jeu (`docs/technique/gdscript-et-fils.md`).
 
 ## Voir et juger
 
@@ -92,7 +92,7 @@ Mesures : `skin` 1,38 cm, `stretch` 1,77 (contre 1,69, pas tenu), `root` 1,36, `
 La toile se résout par défaut en Rust (`VeilSolver`, voir [pont.md](../technique/pont.md)), sur le fil principal, une aile après l'autre, l'arrière d'abord. Le GDScript mesure la forme, vise les rayons, puis écrit le résultat aux mêmes endroits (`sheet`, `_at`, `ray`).
 
 - **Réglage** : `static var rust` en tête de `veil_cloth.gd` ; `-- --veil=gdscript` ou `--veil=rust` l'emporte.
-- **Repli automatique** sur le GDScript (ailes en parallèle) : classe absente, `setup` ou `set_body` refusé, ou `step` vide (un avertissement, retour définitif pour cette aile).
+- **Repli automatique** sur le GDScript (plus lent, une aile après l'autre) : classe absente, `setup` ou `set_body` refusé, ou `step` vide (un avertissement, retour définitif pour cette aile).
 - **À maintenir** : les deux solveurs ont les mêmes règles ; un réglage se change des deux côtés.
 
 Mesures sur `veil_film` (corps 3, 4 ailes, 2701 images, machine partagée), planche `out/essaim/dir-creatures/lot-a6/planche.png` :

@@ -8,6 +8,17 @@ Ligne de goût (Tom a jugé la première version « slop ») : sobre, peu de cou
 
 Historique : [archive de la nuit du 22 au 23](archives/dir-son-2212.md). Pages du système : [docs/son](../son/README.md).
 
+## Nuit du 31/12 au 01/01 : aider les autres, pas de son neuf
+
+- **Son sur les fils : commité.** Les 240 calculs sans type du son sont typés (défaut de Godot 4.8, [page](../technique/gdscript-et-fils.md)). `verif-fils` ne trouve plus rien dans `godot/audio` ; 2 338 sons fabriqués avant et après, tous identiques à l'octet ; `HEADLESS-CHECK: PASS`. 49 appels que l'outil ne suit pas ont été relus à l'œil. Préventif : aucun arrêt net ne venait du son. Pas essayé dans le monde ouvert.
+- **Bois couchés du monde ouvert : commité** ([page](../systemes/collisions-du-decor.md), [semis](../monde/arbres/sous-bois.md)). On bute dessus, on monte, on passe par-dessus ; en pente, le dessus suit le tronc (erreur de 0,36 m ramenée à 0,09) ; un bois qui barrerait un gîte ne compte pas. Preuve `open_fallen_wood_proof.gd` : `table`, `slope`, `cross`, `other` PASS, et les deux coupures (`--cut=wood`, `--cut=lift`) échouent ; `verif-fils` et `headless-check` PASS. Deux relectures, sans défaut bloquant à la seconde. Coût : 0,05 ms par image en courant (médiane), 1,2 ms au pire.
+  - **Pas vu à l'image, pas joué.** À essayer : franchir un tronc au pas puis au sprint, droit et en biais, s'arrêter dessus, sauter par-dessus, sortir de l'eau dessus, avec un petit corps aussi. La nuit dormie à cheval sur un tronc (`open_night.gd`) est corrigée à la lecture, sans preuve.
+  - Reste connu : les bêtes des troupeaux traversent encore ces bois ; l'œil d'un très petit corps peut entrer dans un gros tronc.
+- **Sauvegardes : commité, en quatre pas** ([spec 046](../specs/046-solidite-des-sauvegardes.md), [page](../systemes/vivre-dans-le-monde.md)). Une partie est écrite jusqu'au disque, garde deux copies d'avant (la seconde a dix minutes ou plus), et une lignée n'est tenue que par un jeu à la fois ; le profil de la Strate s'écrit de la même façon. `headless-check.sh` joue les preuves à chaque passage. Trois relectures, deux fois ; chaque correction a son contrôle, vu échouer sans elle, sauf trois essayées à la main ou relues (carte sans menu, partie tenue entre deux lectures, invité).
+  - **Pas encore vrai partout** : la cellule et la rive ne se réservent qu'avec les lignes de `game.gd` (`dir-jeu`), et rien n'est tenu ni vidé jusqu'au disque avant la pose du nouveau pont par la ronde.
+  - **Pas essayé** : deux jeux en fenêtre, la carte « Partie déjà ouverte » à l'écran (`MONDE-OUVERT.cmd`), une vraie coupure de courant, un vrai secteur mort (simulé).
+  - Reste connu : si la partie d'une lignée devient tenue juste entre deux lectures, le menu dit « abîmée » au lieu d'« ouverte ailleurs » ; rien n'est écrit. Chaque organe neuf écrit le profil, environ 18 ms. `first_run.gd` ne regarde pas `.bak2`.
+
 ## À lire en premier (26/12/2026 au soir)
 
 Note de reprise complète : `out/essaim/dir-son/REPRISE.md`.

@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://game/lineage_proof_tools.gd"
 ## Preuve du passage des lignées vers le monde ouvert, par de vraies touches, menu compris :
 ##
 ##   godot --path godot --script res://game/world_passage_proof.gd -- --passage=… --out=<dossier>
@@ -9,15 +9,61 @@ extends SceneTree
 ## disque refuse la vie, la porte reste fermée, puis s'ouvre. `unsaved` : une cellule qui ne s'écrit plus
 ## retient la croix de la fenêtre, une fois. Rend `PASSAGE: PASS`.
 ##
+## `bare` : sans affichage (`--headless`), sur des parties qu'il écrit lui-même, donc dans un
+## dossier `APPDATA` dont le nom contient `essai` ; il s'arrête où il faudrait dessiner.
+## `--only=<cas>` ne joue qu'un cas (`_bare`).
+##
 ## `APPDATA` doit être un dossier d'essai : ce sont les fichiers d'un joueur qui servent.
 ## `--expect=<étiquette>` compare la faune et le corps à ceux d'un passage noté sous ce nom.
 
 const GAME := "res://scenes/game.tscn"
-const PATIENCE := 260.0
+const LifeCards := preload("res://game/life_cards.gd")
+const Bindings := preload("res://ui/bindings.gd")
+const World := preload("res://game/game_world.gd")
+const OpenLand := preload("res://world/open_land.gd")
+## Le monde ouvert met longtemps à venir (s).
+const LONG := 260.0
 
 var _options := {}
 var _out := ""
-var _bad: Array[String] = []
+var _missed: Array[String] = []
+
+
+## Un sol dont la carte n'arrive jamais, comme si son fil était mort.
+class DeadSource:
+	extends RefCounted
+
+	func is_ready() -> bool:
+		return false
+
+
+class DeadLand:
+	extends OpenLand
+
+	func _init() -> void:
+		ground = OpenGround.new()
+		ground.source = DeadSource.new()
+
+	func _ready() -> void:
+		add_child(ground)
+
+	func _process(_delta: float) -> void:
+		pass
+
+	func _exit_tree() -> void:
+		pass
+
+
+## Le vrai monde, sa vraie attente, sur ce sol-là.
+class DeadWorld:
+	extends OpenWorld
+
+	func _ready() -> void:
+		options = launch
+		launch = {}
+		land = DeadLand.new()
+		add_child(land)
+		await _wake({})
 
 
 func _initialize() -> void:
@@ -25,7 +71,15 @@ func _initialize() -> void:
 		var parts := argument.trim_prefix("--").split("=")
 		_options[parts[0]] = parts[1] if parts.size() > 1 else ""
 	_out = _options["out"]
+	var home := OS.get_environment("APPDATA").replace("\\", "/").get_file()
+	if _options["passage"] == "bare" and not home.contains("essai"):
+		print("PASSAGE: REFUSED (APPDATA n'est pas un dossier d'essai)")
+		quit(1)
+		return
 	DirAccess.make_dir_recursive_absolute(_out)
+	if _options["passage"] == "bare":
+		_bare.call_deferred()
+		return
 	change_scene_to_file(GAME)
 	_run.call_deferred()
 
@@ -45,8 +99,91 @@ func _run() -> void:
 			await _unsaved()
 		_:
 			await _shot("menu")
-	print("PASSAGE: %s" % ("PASS" if _bad.is_empty() else "FAIL " + ", ".join(_bad)))
+	_verdict()
+
+
+func _verdict() -> void:
+	print("PASSAGE: %s" % ("PASS" if _missed.is_empty() else "FAIL " + ", ".join(_missed)))
 	quit()
+
+
+# --- Sans affichage ---
+
+
+## Chaque cas pose ses parties, puis part d'un menu neuf.
+func _bare() -> void:
+	_first = CreatureBody.heir(Lineages.recipe("darter"))
+	_last = _first
+	var cases := {
+		"kyste": _kyste_stops,
+		"spoiled": _spoiled_life,
+		"spoiled-world": _spoiled_world,
+		"older": _older_copy,
+		"unkept": _unkept_cell,
+		"closed": _closed_world,
+		"late": _late_world,
+		"replaced": _replaced_world,
+		"globe": _back_from_the_globe,
+	}
+	# Un passage coupé en route a pu laisser le disque bouché.
+	_block(DARTER, false)
+	for name: String in cases:
+		if str(_options.get("only", name)) == name:
+			print("PASSAGE: --- %s" % name)
+			await cases[name].call()
+	_clean()
+	_verdict()
+
+
+## Le menu, comme au lancement, sur les parties du moment.
+func _home() -> Node:
+	var memory := ConfigFile.new()
+	memory.set_value("lineage", "last", "darter")
+	memory.save("user://memory.cfg")
+	change_scene_to_file(GAME)
+	await process_frame
+	await _menu()
+	return current_scene
+
+
+## « Continuer » dans la partie de cellule de la lignée.
+func _into_the_water() -> Node:
+	_clean()
+	SaveFile.new(DARTER).write(_cell())
+	var game := await _home()
+	await _choose("Continuer")
+	await _until(func() -> bool: return game._world != null and not game._changing)
+	await _until(func() -> bool: return game._world.me.get("id", 0) != 0)
+	await _wait(1.0)
+	return game
+
+
+## Dans le Kyste, l'eau et le guide attendent ; ils repartent quand il s'ouvre.
+func _kyste_stops() -> void:
+	var game := await _into_the_water()
+	var alive: bool = game._world.can_process() and game._guide.can_process()
+	_check("the water lives", alive)
+	await _pad(JOY_BUTTON_PADDLE1)
+	game._on_event({"type": World.DRAFTED})
+	var named := Bindings.pad_name("cyst") + " : former un Kyste"
+	_check("after the pad, its button is named", _notice_begins(game, named))
+	await _press(KEY_F9)
+	game._on_event({"type": World.DRAFTED})
+	named = Bindings.key_name("cyst") + " : former un Kyste"
+	_check("after the keyboard, its key is named", _notice_begins(game, named))
+	await _press(KEY_E)
+	_check("the Kyste is formed", game._kyste != null)
+	if game._kyste == null:
+		return
+	var asleep: bool = not game._world.can_process() and not game._guide.can_process()
+	_check("the water and the guide wait for it", asleep)
+	var before: Vector2 = game._world.me["pos"]
+	await _hold("swim_up", 1.0)
+	_check("a push of an organelle does not swim", game._world.me["pos"] == before)
+	game._kyste.closed.emit()
+	await _wait(0.3)
+	var back: bool = game._world.can_process() and game._guide.can_process()
+	_check("the water lives again", back and game._ui.screen == &"hud")
 
 
 func _resume() -> void:
@@ -181,6 +318,345 @@ func _again() -> void:
 	await _shot("menu-recommence")
 
 
+## Une vie de lignée dont rien ne se lit plus : le menu et les cartes le disent, « Continuer »
+## n'ouvre pas la cellule d'avant à sa place, et la rouvre si le joueur le demande.
+func _spoiled_life() -> void:
+	_lay_spoiled()
+	var before := _all()
+	var game := await _home()
+	_check("the menu says it", _shows(game._ui.home(), "Sauvegarde abîmée"))
+	var first := root.gui_get_focus_owner()
+	_check("a fresh start is held", first != null and _words(first).begins_with("Nouvelle"))
+	await _choose("Continuer")
+	await _wait(0.3)
+	_check("a card, and no water", game._ui.screen == &"result" and game._world == null)
+	_check("it is told", _shows(game._ui.root(), "Sauvegarde abîmée"))
+	var on := root.gui_get_focus_owner()
+	_check("the way that costs nothing is held", on != null and _words(on).begins_with("Menu"))
+	_check("nothing has moved", _all() == before)
+	await _shot("vie-abimee")
+	await _choose("Menu principal")
+	await _wait(0.3)
+	_check("back to the menu", game._ui.screen == &"home" and not game._changing)
+	_check("which still says it", _shows(game._ui.home(), "Sauvegarde abîmée"))
+	await _choose("Continuer")
+	await _wait(0.3)
+	await _choose("Reprendre la cellule")
+	await _until(func() -> bool: return game._world != null and not game._changing)
+	_check("the cell, when asked for", game._world.seed_text() == "5")
+	for name: String in before:
+		_check("%s is kept" % name, _all().values().has(before[name]))
+	_check("and is no longer in the way", not game.OpenDoor.is_spoiled(DARTER))
+	# Sans cellule non plus : rien à reprendre, et la place se laisse.
+	_lay_spoiled()
+	_halve(DARTER)
+	game = await _home()
+	await _choose("Continuer")
+	await _wait(0.3)
+	var there := _buttons()
+	_check("nothing before: only the menu, among %s" % [there], there == ["Menu principal"])
+
+
+func _lay_spoiled() -> void:
+	_clean()
+	_write(_life(), DARTER)
+	_write(_life({"day": 13}), DARTER, false)
+	_halve(OpenDoor.beside(DARTER))
+	_halve(OpenDoor.beside(DARTER) + ".bak")
+
+
+## La même chose pour la vie sans lignée : son bouton reste, et dit pourquoi il n'ouvre rien.
+func _spoiled_world() -> void:
+	_clean()
+	var file := OpenWorld.plain(OpenWorld.SAVE)
+	for day in [11, 12]:
+		file.write(OpenWorld.OpenSave.parted(_life({"day": day, "id": "a"})))
+	for end: String in ["", ".bak"]:
+		_halve(OpenWorld.SAVE + end)
+	var before := _all()
+	var game := await _home()
+	await _choose("Reprendre le monde ouvert")
+	await _wait(0.3)
+	_check("a card, and no door", current_scene == game and game._ui.screen == &"result")
+	_check("it is told", _shows(game._ui.root(), "Sauvegarde abîmée"))
+	await _choose("Menu principal")
+	await _wait(0.3)
+	_check("back to the menu", game._ui.screen == &"home" and not game._changing)
+	_check("nothing has moved", _all() == before)
+
+
+## La copie d'avant prend le relais : une phrase le dit au menu, et s'en va avec lui.
+func _older_copy() -> void:
+	_clean()
+	_write(_life({"day": 11}), DARTER)
+	_write(_life(), DARTER, false)
+	var game := await _home()
+	_check("a sound life: nothing to say", not _notice_begins(game, "Ta dernière"))
+	_halve(OpenDoor.beside(DARTER))
+	game = await _home()
+	_check("the day before", _shows(game._ui.home(), "Monde ouvert, jour 11, La Saumure"))
+	_check("the player knows why", _notice_begins(game, "Ta dernière sauvegarde est abîmée"))
+
+
+## Une cellule qui ne s'écrit pas : la pause le dit, « Réessayer de garder » ne part jamais, et seul
+## le bouton qui l'annonce part sans garder. Devant une carte, la croix est retenue une fois.
+func _unkept_cell() -> void:
+	var game := await _into_the_water()
+	var menu: Control = game._ui.pause_menu()
+	var before := FileAccess.get_file_as_bytes(DARTER)
+	_block(DARTER, true)
+	print("PASSAGE: expecting errors: GAME: the game could not be saved")
+	game._temper = 2
+	await _press(KEY_ESCAPE)
+	_check("the pause keeps, and says it could not", _shows(menu, game.LOST) and menu.lost)
+	var there := _buttons()
+	for words: String in ["Réessayer de garder", "Menu principal, sans garder"]:
+		_check("« %s » is there" % words, there.has(words))
+	_check("the retry has the hand", root.gui_get_focus_owner() == menu.retry)
+	await _press(KEY_ENTER)
+	await _wait(0.5)
+	_check("a failed retry does not leave", game._world != null and not game._changing)
+	_check("and counts", _shows(menu, game.LOST + " Essai 2."))
+	await _press(KEY_ESCAPE)
+	_check("back in the water", game._ui.screen == &"hud" and game._world.can_process())
+	await _press(KEY_ESCAPE)
+	_check("the pause still offers the retry", menu.retry.is_visible_in_tree())
+	_check("the game before is there", FileAccess.get_file_as_bytes(DARTER) == before)
+	_block(DARTER, false)
+	await _choose("Réessayer de garder")
+	await _wait(0.5)
+	_check("a good retry says so, and stays", _shows(menu, menu.KEPT) and game._world != null)
+	_check("it is written", SaveFile.new(DARTER).read()["temper"] == 2)
+	_check("the usual buttons again", not menu.lost and _buttons().has("Menu principal"))
+	_block(DARTER, true)
+	game._temper = 1
+	await _choose("Menu principal")
+	await _wait(0.5)
+	_check("held back, in the pause", game._world != null and game._ui.screen == &"pause")
+	_check("which says why", _shows(menu, game.LOST))
+	_block(DARTER, false)
+	game._temper = 2
+	await _choose("Réessayer de garder")
+	await _wait(0.5)
+	await _press(KEY_ESCAPE)
+	_block(DARTER, true)
+	game._store()
+	await _wait(game.UNSAVED_MS / 2000.0)
+	game._store()
+	await _wait(game.UNSAVED_MS / 2000.0 + 1.0)
+	_check("a second notice lives its own time", _notice_begins(game, game.UNSAVED))
+	await _wait(game.UNSAVED_MS / 2000.0)
+	_check("then goes", not _notice_begins(game, game.UNSAVED))
+	game._temper = 0
+	game._show_report()
+	await _wait(0.5)
+	root.propagate_notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+	await _wait(0.5)
+	_check("the cross is held back before a card", game._ui.screen == &"result" and game._warned)
+	_check("and says what the next one does", _notice_begins(game, game.UNSAVED_HERE))
+	game._on_report_choice(&"stay")
+	await _wait(0.3)
+	await _press(KEY_ESCAPE)
+	await _choose("Menu principal, sans garder")
+	await _until(func() -> bool: return game._ui.screen == &"home" and not game._changing)
+	_check("the button that says so leaves without keeping", game._world == null)
+	_check("nothing was written", SaveFile.new(DARTER).read()["temper"] == 2)
+	_check("the pause starts afresh", not menu.lost and not game._warned)
+	_block(DARTER, false)
+
+
+## Le monde rend la place au menu : une vie abîmée depuis qu'on l'a choisie, puis une machine qui ne
+## peut pas le dessiner, avec et sans lignée. Le menu dit pourquoi, une fois.
+func _closed_world() -> void:
+	_lay_spoiled()
+	await _home()
+	print("PASSAGE: expecting errors: OPEN WORLD: no life to read, this machine cannot draw")
+	OpenDoor.step_through(self, DARTER)
+	await _refusal_told("a damaged life", LifeCards.REFUSALS[&"spoiled"])
+	if DisplayServer.get_name() != "headless":
+		return
+	var blind: String = LifeCards.REFUSALS[&"blind"]
+	_clean()
+	_write(_life(), DARTER)
+	await _home()
+	var before := _all()
+	await _choose("Continuer")
+	await _refusal_told("no picture for a lineage", blind)
+	_check("its life is untouched", _all() == before)
+	OpenDoor.pass_through(self, {"seed": "5", "site": "brine", "fresh": ""})
+	await _refusal_told("no picture without a lineage", blind)
+	change_scene_to_file(GAME)
+	await process_frame
+	await _menu()
+	_check("told once", current_scene._ui.screen == &"home")
+
+
+## Le monde ne répond plus : passé la limite, le menu revient et le dit, sans rien écrire. Sans menu
+## (`--world=open`), la carte vient seule, et le jeu ne rouvre pas ce monde.
+func _late_world() -> void:
+	var late: String = LifeCards.REFUSALS.get(&"late", "?")
+	print("PASSAGE: expecting errors: OPEN WORLD: still closed")
+	_clean()
+	_write(_life(), DARTER)
+	var before := _all()
+	await _home()
+	await _choose("Continuer")
+	await _until(func() -> bool: return current_scene is OpenWorld)
+	# Tout de suite : sans carte graphique, le vrai monde rend la place un instant plus tard.
+	_run_out(current_scene, 0.0)
+	await _refusal_told("through the door", late)
+	await _wait(1.0)
+	_check("the curtain is gone", not root.get_children().any(_is_door))
+	_check("its life is untouched", _all() == before)
+	OpenWorld.launch = {"menu": "", "fresh": ""}
+	var world := _dead_world()
+	await _wait(1.0)
+	_check("it waits before the limit", current_scene == world and not world.is_open)
+	_run_out(world)
+	await _refusal_told("ground that never comes", late)
+	_check("nothing is written", _all() == before)
+	world = _dead_world()
+	_run_out(world)
+	var id := world.get_instance_id()
+	await _until(func() -> bool: return not is_instance_id_valid(id), 10.0)
+	await _wait(1.0)
+	_check("without a menu: the world is gone", not is_instance_id_valid(id))
+	_check("and does not come back", current_scene == null)
+	_check("the card says why", _shows_anywhere(late))
+	var there := _buttons()
+	_check("one way out, among %s" % [there], there == ["Quitter"])
+	var on := root.gui_get_focus_owner()
+	_check("which has the hand", on is Button and _words(on) == "Quitter")
+	for child in root.get_children():
+		if child is CanvasLayer:
+			child.queue_free()
+
+
+func _dead_world() -> OpenWorld:
+	if current_scene != null:
+		current_scene.free()
+	var world := DeadWorld.new()
+	root.add_child(world)
+	current_scene = world
+	return world
+
+
+## La limite, sans l'attendre : il n'en reste que `left` secondes.
+func _run_out(world: Node, left := 0.5) -> void:
+	var script: GDScript = OpenWorld
+	world.set("_shut_for", float(script.get_script_constant_map().get("PATIENCE", 0.0)) - left)
+
+
+func _is_door(node: Node) -> bool:
+	return node is OpenDoor and not node.is_queued_for_deletion()
+
+
+func _shows_anywhere(words: String) -> bool:
+	return root.find_children("*", "Label", true, false).any(
+		func(label: Label) -> bool: return label.is_visible_in_tree() and label.text == words
+	)
+
+
+## « Monde ouvert » quand une vie y attend : rien ne la remplace sans un avis.
+func _replaced_world() -> void:
+	_clean()
+	OpenWorld.plain(OpenWorld.SAVE).write(OpenWorld.OpenSave.parted(_life({"id": "a"})))
+	var before := _all()
+	var game := await _home()
+	await _choose("Monde ouvert")
+	await _wait(0.5)
+	_check("a card before the globe", game._ui.screen == &"result" and not game._to_open)
+	_check("it is told", _shows(game._ui.root(), "Une vie t'attend déjà"))
+	var on := root.gui_get_focus_owner()
+	_check("the way back has the hand", on is Button and _words(on) == "Retour")
+	await _press(KEY_ENTER)
+	await _wait(0.5)
+	_check("back to the menu", game._ui.screen == &"home" and not game._changing)
+	await _choose("Monde ouvert")
+	await _wait(0.5)
+	await _choose("Commencer une autre vie")
+	await _on_the_globe(game)
+	_check("then the globe", game._to_open)
+	_check("nothing has moved yet", _all() == before)
+	_clean()
+	game = await _home()
+	await _choose("Monde ouvert")
+	await _on_the_globe(game)
+	_check("no life waits: straight to the globe", game._to_open)
+
+
+## Échap ou B, sans fiche ouverte, ramène au menu tel qu'il était ; un lieu choisi compte.
+func _back_from_the_globe() -> void:
+	_lay_all()
+	var before := _all()
+	var game := await _home()
+	await _again_with(game, "gleaner")
+	await _press(KEY_RIGHT)
+	_check("a place is shown", game._stage._picked >= 0)
+	await _press(KEY_ESCAPE)
+	await _wait(0.3)
+	_check("Escape closes it first", game._stage._picked < 0 and not game._changing)
+	await _press(KEY_ESCAPE)
+	await _until(func() -> bool: return game._ui.screen == &"home" and not game._changing)
+	_check("then goes back to the menu", game._stage != null and not "world_seed" in game._stage)
+	_check("which offers the last lineage played", game._lineage == "darter" and not game._fresh)
+	await _choose("Monde ouvert")
+	await _on_the_globe(game)
+	_check("for a life without a lineage", game._to_open)
+	await _pad(JOY_BUTTON_B)
+	await _until(func() -> bool: return game._ui.screen == &"home" and not game._changing)
+	_check("B goes back too, and forgets it", not game._to_open)
+	_check("nothing has moved", _all() == before)
+	await _again_with(game, "gleaner")
+	await _press(KEY_RIGHT)
+	await _press(KEY_ENTER)
+	await _until(func() -> bool: return game._stage != null and "cell_scene" in game._stage)
+	_check("a place chosen leads to the opening, not to the open world", current_scene == game)
+	var memory := ConfigFile.new()
+	memory.load("user://memory.cfg")
+	_check("and is the last lineage", memory.get_value("lineage", "last") == "gleaner")
+
+
+## Recommence cette lignée, jusqu'au globe.
+func _again_with(game: Node, id: String) -> void:
+	await _open(id)
+	await _tap(KEY_RIGHT)
+	await _tap(KEY_ENTER)
+	await _settle()
+	await _tap(KEY_ENTER)
+	await _on_the_globe(game)
+
+
+func _on_the_globe(game: Node) -> void:
+	await _until(func() -> bool: return game._stage != null and "world_seed" in game._stage)
+	await _until(func() -> bool: return game._stage.is_planet_ready() and not game._changing)
+	await _wait(1.0)
+
+
+func _refusal_told(what: String, words: String) -> void:
+	var old := current_scene.get_instance_id()
+	await _until(
+		func() -> bool:
+			var ui: Variant = current_scene.get("_ui") if current_scene != null else null
+			return ui != null and current_scene.get_instance_id() != old and ui.screen == &"result"
+	)
+	var ui: Node = current_scene._ui
+	var title: String = LifeCards.TITLES[LifeCards.REFUSALS.find_key(words)]
+	_check("%s: told" % what, _shows(ui.root(), title))
+	_check("%s: why" % what, _shows(ui.root(), words))
+	await _wait(1.0)
+	await _choose("Menu principal")
+	await _wait(0.3)
+	_check("%s: then the menu" % what, ui.screen == &"home" and not current_scene._changing)
+
+
+func _notice_begins(game: Node, words: String) -> bool:
+	for label: Label in game._ui._notice.find_children("*", "Label", true, false):
+		if label.is_visible_in_tree() and label.text.begins_with(words):
+			return true
+	return false
+
+
 ## Un dossier au nom du fichier temporaire : plus rien ne s'écrit, comme sur un disque plein.
 func _block(path: String, on: bool) -> void:
 	if on:
@@ -222,8 +698,8 @@ func _unsaved() -> void:
 	game._temper = 2 if game._temper != 2 else 1
 	root.propagate_notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
 	await _wait(1.0)
-	_check("held back once", game._warned and game._ui.screen == &"hud")
-	_check("it says so", _shows(game._ui._notice, game.UNSAVED))
+	_check("held back once", game._warned and game._ui.screen == &"pause")
+	_check("it says so", _shows(game._ui.pause_menu(), game.LOST))
 	await _shot("pas-gardee")
 	_check("the game before", FileAccess.get_file_as_bytes(slot) == before)
 	_block(slot, false)
@@ -267,7 +743,7 @@ func _words(button: Button) -> String:
 
 ## Descend jusqu'au bouton avec les flèches, puis le presse.
 func _choose(words: String) -> void:
-	for key: Key in [KEY_DOWN, KEY_RIGHT, KEY_DOWN]:
+	for key: Key in [KEY_DOWN, KEY_UP, KEY_RIGHT, KEY_DOWN]:
 		for i in 14:
 			var on := root.gui_get_focus_owner()
 			if on is Button and _words(on).begins_with(words):
@@ -304,10 +780,10 @@ func _wait(seconds: float) -> void:
 	await create_timer(seconds).timeout
 
 
-func _until(done: Callable) -> void:
+func _until(done: Callable, most := LONG) -> void:
 	var since := Time.get_ticks_msec()
 	while not done.call():
-		if Time.get_ticks_msec() - since > PATIENCE * 1000.0:
+		if Time.get_ticks_msec() - since > most * 1000.0:
 			_check("in time", false)
 			return
 		await process_frame
@@ -323,4 +799,4 @@ func _shot(title: String) -> void:
 func _check(what: String, good: bool) -> void:
 	print("PASSAGE: %s: %s" % [what, "yes" if good else "NO"])
 	if not good:
-		_bad.append(what)
+		_missed.append(what)

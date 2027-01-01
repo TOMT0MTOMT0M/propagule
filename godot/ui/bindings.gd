@@ -3,7 +3,8 @@ extends RefCounted
 ## et de `shore/controls.gd` ; seuls les changements sont enregistrés (`user://settings.cfg`).
 
 const ShoreControls := preload("res://shore/controls.gd")
-const PATH := "user://settings.cfg"
+const Prefs := preload("res://ui/prefs.gd")
+const PATH := Prefs.SETTINGS
 ## [action, mots] ; les actions d'un même groupe ne partagent jamais une touche.
 const GROUPS := {
 	"water":
@@ -74,14 +75,15 @@ static var _defaults := {}
 ## À appeler au démarrage, et sans danger ensuite.
 static func apply() -> void:
 	_prepare()
-	var file := ConfigFile.new()
-	file.load(PATH)
+	var file := Prefs.read(PATH)
 	for action: String in _defaults:
 		_set_events(action, _defaults[action])
-		if file.has_section_key("keys", action):
-			_put_key(action, int(file.get_value("keys", action)))
-		if file.has_section_key("pads", action):
-			_put_pad(action, file.get_value("pads", action))
+		var code: int = Prefs.fit(file.get_value("keys", action, 0), 0)
+		if code > 0:
+			_put_key(action, code)
+		var packed: Variant = file.get_value("pads", action, [])
+		if _is_pad(packed):
+			_put_pad(action, packed)
 
 
 static func actions() -> Array:
@@ -99,12 +101,13 @@ static func rebind_pad(action: String, event: InputEvent) -> void:
 
 
 static func restore() -> void:
-	var file := ConfigFile.new()
-	file.load(PATH)
-	for section: String in ["keys", "pads"]:
-		if file.has_section(section):
-			file.erase_section(section)
-	file.save(PATH)
+	Prefs.change(
+		PATH,
+		func(file: ConfigFile) -> void:
+			for section: String in ["keys", "pads"]:
+				if file.has_section(section):
+					file.erase_section(section)
+	)
 	apply()
 
 
@@ -206,6 +209,15 @@ static func _put_key(action: String, code: int) -> void:
 	InputMap.action_add_event(action, made)
 
 
+## Ce que `_pack` a rangé, et non autre chose lu dans le fichier.
+static func _is_pad(packed: Variant) -> bool:
+	if packed is not Array or packed.size() < 2 or not (packed[1] is int or packed[1] is float):
+		return false
+	if packed[0] is not String or packed[0] != "axis":
+		return packed[0] is String and packed[0] == "button"
+	return packed.size() > 2 and (packed[2] is int or packed[2] is float)
+
+
 static func _put_pad(action: String, packed: Array) -> void:
 	for event in InputMap.action_get_events(action):
 		if event is InputEventJoypadButton or event is InputEventJoypadMotion:
@@ -290,7 +302,4 @@ static func _pack(event: InputEvent) -> Array:
 
 
 static func _store(section: String, action: String, what: Variant) -> void:
-	var file := ConfigFile.new()
-	file.load(PATH)
-	file.set_value(section, action, what)
-	file.save(PATH)
+	Prefs.put(PATH, section, action, what)

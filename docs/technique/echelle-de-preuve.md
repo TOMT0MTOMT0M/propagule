@@ -24,7 +24,7 @@ Toute mesure, toute preuve et toute image d'un lot se prend dans le monde ouvert
 | Barreau | Dans le monde ouvert | Rend |
 |---|---|---|
 | 3 | `bash scripts/world-check.sh [secondes]` | `WORLD-CHECK: PASS` ou `FAIL` |
-| 5 | `bash scripts/vue-monde.sh <naissance, toundra, prairie ou foret>[-sol ou -haut] <sortie.png> [--hour= --weather= --quality= --cap=]` ; le vent est au même instant d'un lancement à l'autre, donc avant et après se comparent | `VUE-MONDE: PASS <image>` ou `FAIL` |
+| 5 | `bash scripts/vue-monde.sh <plaine, toundra, prairie ou foret>[-sol ou -haut] <sortie.png> [--hour= --weather= --quality= --cap=]` ; le vent est au même instant d'un lancement à l'autre, donc avant et après se comparent | `VUE-MONDE: PASS <image>` ou `FAIL` |
 | 6 | la ronde (`dir-technique`) | une ligne dans `out/studio/rondes.log` |
 | 7 | `bash scripts/perf-open.sh` (`dir-technique`), protocole dans [perf.md](../studio/perf.md) | `PERF-OPEN: CLEAN` ou `DIRTY` |
 

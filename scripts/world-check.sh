@@ -21,7 +21,7 @@ PLACE="-$WINDOW_TOKEN_SLOT"; [ "$PLACE" = -small1 ] && PLACE=""
 # Dossier joueur propre à ce contrôle et à sa place, qualité basse : jamais pour juger une image ni pour mesurer.
 OWN="$MAIN/out/studio/monde-appdata$PLACE"; mkdir -p "$OWN"
 APPDATA="$(cd "$OWN" && pwd -W 2>/dev/null || pwd)"; export APPDATA
-"$GODOT" --path godot --max-fps 60 --windowed --resolution "$SIZE" --position 0,0 -- \
+python scripts/lance-rapport.py "$GODOT" --path godot --max-fps 60 --windowed --resolution "$SIZE" --position 0,0 -- \
   --world=open --seed=1 --quality=0 >"$LOG" 2>&1 &
 PID=$!
 stop() { kill "$PID" 2>/dev/null; wait "$PID" 2>/dev/null; }

@@ -6,7 +6,9 @@
 # « LANDSCAPE: no compute device ») et aucune erreur de shader n'apparaît ici. Pour eux et pour
 # le rendu : scripts/world-check.sh et scripts/shore-check.sh (petite fenêtre).
 # Usage : bash scripts/headless-check.sh [arguments du jeu en plus, ex. --start=play]
-# Rend « HEADLESS-CHECK: PASS » ou « FAIL ». Journal : out/headless-check.log.
+# À côté du jeu, pas après : les preuves de panne des sauvegardes (spec 046), chacune avec son dossier du joueur.
+# Leur échec fait échouer le contrôle.
+# Rend « HEADLESS-CHECK: PASS » ou « FAIL ». Journaux : out/headless-check.log, out/headless-check-<preuve>.log.
 set -u
 cd "$(dirname "$0")/.."
 # Tom joue (out/studio/TOM-JOUE dans l'arbre principal) : rien ne part, même sans affichage (26/12/2026).
@@ -19,9 +21,48 @@ mkdir -p out
 # Sauvegarde et réglages propres à CE lancement (plusieurs contrôles de front).
 OWN="$(mktemp -d)"
 APPDATA="$(cd "$OWN" && pwd -W 2>/dev/null || pwd)"; export APPDATA
-"$GODOT" --headless --path godot -- --autoplay --haste "$@" >"$LOG" 2>&1 &
+python scripts/lance-rapport.py "$GODOT" --headless --path godot -- --autoplay --haste "$@" >"$LOG" 2>&1 &
 PID=$!
-trap 'kill "$PID" 2>/dev/null; wait "$PID" 2>/dev/null; rm -rf "$OWN"' EXIT
+# Deux files, en priorité basse : cinq moteurs de front ralentissent le jeu, et le contrôle de plus d'une minute.
+PROOFS=(verrou vies fichiers lignees strate)
+proofs() {
+  local proof play pid=""
+  trap '[ -z "$pid" ] || kill "$pid" 2>/dev/null; exit 1' TERM
+  for proof in "$@"; do
+    case "$proof" in
+      verrou) play=(res://game/save_lock_proof.gd) ;;
+      fichiers) play=(res://game/save_safety_proof.gd -- --part=files) ;;
+      lignees) play=(res://game/save_safety_proof.gd -- --part=lineages) ;;
+      vies) play=(res://game/save_safety_proof.gd -- --part=lives) ;;
+      strate) play=(res://game/progress/profile_proof.gd) ;;
+    esac
+    mkdir -p "$OWN/$proof"
+    APPDATA="$APPDATA/$proof" nice -n 10 "$GODOT" --headless --path godot --script "${play[@]}" >"out/headless-check-$proof.log" 2>&1 &
+    pid=$!; wait "$pid"
+  done
+}
+for proof in "${PROOFS[@]}"; do rm -f "out/headless-check-$proof.log"; done
+proofs "${PROOFS[@]:0:2}" & PROOFS_PIDS=($!)
+proofs "${PROOFS[@]:2}" & PROOFS_PIDS+=($!)
+trap 'kill "$PID" "${PROOFS_PIDS[@]}" 2>/dev/null; wait 2>/dev/null; rm -rf "$OWN"' EXIT
+# Ces preuves font échouer des écritures exprès : leurs « ERROR: » sont attendues, pas un script cassé.
+saves() {
+  # Un délai à elles, compté une fois le jeu arrivé : en priorité basse, elles traînent sur une machine chargée.
+  local proof log late=0
+  while kill -0 "${PROOFS_PIDS[0]}" 2>/dev/null || kill -0 "${PROOFS_PIDS[1]}" 2>/dev/null; do
+    [ "$late" -lt "${HEADLESS_CHECK_SAVES_TIMEOUT:-600}" ] || { echo "sauvegardes : délai dépassé, $late s après le jeu"; return 1; }
+    sleep 1; waited=$((waited + 1)); late=$((late + 1))
+  done
+  for proof in "${PROOFS[@]}"; do
+    log="out/headless-check-$proof.log"
+    if grep -qE "SCRIPT ERROR|Parse Error" "$log" || ! grep -q "^SAVE SAFETY: PASS" "$log"; then
+      echo "$log : $(grep -E "SCRIPT ERROR|Parse Error|^SAVE SAFETY: (NO|FAIL)" "$log" | head -n 3 | tr '\n' ';')"; return 1
+    fi
+    # Un pont d'avant n'est pas un échec (la ronde pose le neuf), mais il ne prouve ni verrou ni vidage : on le dit.
+    grep -q "^SAVE SAFETY: PASS (sans verrou" "$log" && mode=" SANS VERROU NI VIDAGE (pont d'avant)"
+  done
+  return 0
+}
 # Chaque erreur et sa ligne « at: » sur une seule ligne. Écartées : le nom des touches, sans objet sans écran, et
 # les fuites signalées par le moteur à la fermeture (le parcours ferme le jeu lui-même ; mêmes motifs que tour.sh).
 errors() {
@@ -47,7 +88,10 @@ while [ "$waited" -lt "${HEADLESS_CHECK_TIMEOUT:-300}" ]; do
     exit 1
   fi
   if grep -Eq "$DONE" "$LOG"; then
-    echo "HEADLESS-CHECK: PASS (jusqu'à la $DOOR sans erreur, $waited s ; étapes : $(grep -cE '^(GLOBE|OPENING|GAME|GUIDE|TRAME|SHORE):' "$LOG") lignes)"
+    game=$waited
+    mode=""
+    saves || { echo "HEADLESS-CHECK: FAIL (une preuve des sauvegardes, voir ci-dessus)"; exit 1; }
+    echo "HEADLESS-CHECK: PASS (jusqu'à la $DOOR sans erreur, $game s, et les sauvegardes$mode, $waited s ; étapes : $(grep -cE '^(GLOBE|OPENING|GAME|GUIDE|TRAME|SHORE):' "$LOG") lignes)"
     exit 0
   fi
   if ! kill -0 "$PID" 2>/dev/null; then

@@ -7,6 +7,7 @@
 mod aloft;
 mod banks;
 mod body_rig;
+mod bone_room;
 mod carcass;
 mod country;
 mod creature;
@@ -20,6 +21,7 @@ mod planet_map;
 mod pond;
 mod pools;
 mod presenter;
+mod save_disk;
 mod shore;
 mod slope_places;
 mod solo;

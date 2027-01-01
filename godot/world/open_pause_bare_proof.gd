@@ -13,13 +13,43 @@ const Lands := preload("res://world/open_land.gd")
 const Grade := preload("res://landscape/grade.gd")
 const Sounds := preload("res://audio/ambience/open_world_sound.gd")
 const Eye := preload("res://world/open_camera.gd")
+const Forge := preload("res://world/planet_change_proof.gd")
+const LifeCards := preload("res://game/life_cards.gd")
 ## Événements de la vie : bu, mordu.
 const WATER := 1
 const BITTEN := 5
 ## Durée réelle d'une pause (s) : la faim, la soif et l'heure y bougeraient de bien plus que rien.
 const HELD := 2.0
+const ELSEWHERE := Vector2i(1_000_000, 2_000_000)
 const KEPT := "Partie gardée."
 const RETRY := "Réessayer de garder"
+## Ces contrôles se suivent dans un même monde ; les autres ont chacun le leur, `_cross` en dernier :
+## le jeu s'y ferme.
+const TOGETHER: Array[StringName] = [
+	&"_walk",
+	&"_pad_and_words",
+	&"_new_keys",
+	&"_echoes",
+	&"_unplugged",
+	&"_lost_window",
+	&"_wound",
+	&"_fly",
+	&"_swim",
+	&"_drink",
+	&"_sleep",
+	&"_menu_alone",
+	&"_no_disk",
+	&"_dawn",
+	&"_leave",
+]
+const ALONE: Array[StringName] = [
+	&"_away", &"_dead", &"_lost_journey", &"_astray", &"_lost_den", &"_leave_unkept", &"_cross"
+]
+
+## Les contrôles demandés qui n'ont pas encore tourné : au verdict, il n'en reste aucun.
+var _waiting: Array[StringName] = []
+## Combien étaient demandés : le verdict dit toujours combien ont tourné sur combien.
+var _asked := 0
 
 
 ## Un sol plat, à la hauteur de la carte sous le corps ; `deep` : l'eau qui le couvre (m).
@@ -81,12 +111,26 @@ class Walker:
 class Bare:
 	extends World
 
+	signal never
+
 	var flat := Flat.new()
 	## Images vécues, et ce que le corps a reçu à la dernière.
 	var lived := 0
 	var home := Vector2i.ZERO
+	## Sans écran, le moteur croit toujours tenir la main : c'est ici qu'on la lui retire.
+	var left := false
+	## Le sol du prochain voyage ne viendra jamais.
+	var stuck := false
+	## Le vrai réveil (`_wake`), arrêté au premier sol demandé : où il allait poser le corps (m).
+	var waking := false
+	var woke := Vector2.INF
+	var toward := 0.0
+
+	func _is_left() -> bool:
+		return left
 
 	func _ready() -> void:
+		Controls.ensure()
 		get_tree().auto_accept_quit = false
 		options = {"record": RECORD, "menu": ""}
 		_open_record(RECORD)
@@ -94,7 +138,8 @@ class Bare:
 		_site = str(_record["site"])
 		_grow_player()
 
-	func build_world() -> void:
+	## `woken` : la vie du fichier, à la place que le réveil lui donne ; sinon une neuve.
+	func build_world(woken := false) -> void:
 		flat.source = ClassDB.instantiate("WorldGround")
 		flat.source.call("configure", _seed)
 		while not flat.source.call("is_ready"):
@@ -118,8 +163,12 @@ class Bare:
 			land.add_child(part)
 		land.walker.add_child(land.walker.camera)
 		add_child(land)
+		var at := Vector2(home) / 1000.0
+		if woken:
+			wake_from(_record)
+			at = woke
 		_lakes = Water.new(flat)
-		_put(Vector2(home) / 1000.0)
+		_put(at)
 		var slab := StaticBody3D.new()
 		var shape := CollisionShape3D.new()
 		shape.shape = WorldBoundaryShape3D.new()
@@ -132,7 +181,7 @@ class Bare:
 		for i in 3:
 			await get_tree().physics_frame
 		add_child(player)
-		player.setup(Vector2(home) / 1000.0 - Vector2(flat.anchor) * STEP, 0.0)
+		player.setup(at - Vector2(flat.anchor) * STEP, 0.0)
 		_camera = Eye.new(land, _den)
 		_camera.fit(player)
 		_camera.face(0.0)
@@ -143,10 +192,24 @@ class Bare:
 		add_child(_moves)
 		add_child(_herds)
 		add_child(_life)
-		_open_country({})
-		await _life.open(self, home, "")
+		_open_country(_record if woken else {})
+		await _life.open(self, home, str(_record.get("life", "")) if woken else "")
 		is_open = true
 		_add_pause()
+
+	## Rien à poser autour : le sol d'essai est partout.
+	func _lay_around(local: Vector2, heading: float) -> void:
+		if waking:
+			woke = local + Vector2(flat.anchor) * STEP
+			toward = heading
+			await never
+		while stuck:
+			await get_tree().process_frame
+
+	func wake_from(saved: Dictionary) -> void:
+		waking = true
+		_wake(saved)
+		waking = false
 
 	## Le sol plat prend la hauteur de la carte à la naissance, et la garde.
 	func _put(at: Vector2) -> void:
@@ -155,6 +218,7 @@ class Bare:
 
 	func _process(delta: float) -> void:
 		if not is_open:
+			super(delta)
 			return
 		lived += 1
 		var step := minf(delta, 1.0 / 25.0)
@@ -176,55 +240,43 @@ class Bare:
 func _run() -> void:
 	# Sans fenêtre, 64 points de côté : les menus ne s'y rangent pas.
 	root.size = Vector2i(1920, 1080)
-	var world := await _open()
-	if world == null:
-		return
-	await _wait(1.0)
-	var steps: Array[Callable] = [
-		_walk,
-		_pad_and_words,
-		_new_keys,
-		_echoes,
-		_unplugged,
-		_lost_window,
-		_wound,
-		_fly,
-		_swim,
-		_drink,
-		_sleep,
-		_menu_alone,
-		_no_disk,
-		_leave
-	]
-	# `--only=_echoes` : un seul de ces contrôles.
-	var only := str(_options.get("only", ""))
-	for step in steps:
-		if only.is_empty() or step.get_method() == only:
-			await step.call(world)
-	if only.is_empty():
-		world = await _open()
-		if world != null:
-			await _dead(world)
-			world = await _open()
-		if world != null:
-			await _leave_unkept(world)
-			world = await _open()
-		if world != null:
-			await _cross(world)
+	# `--only=_echoes`, ou plusieurs avec des virgules : seulement ces contrôles.
+	var only := str(_options.get("only", "")).split(",", false)
+	for step in only:
+		_check("%s is one of these checks" % step, StringName(step) in TOGETHER + ALONE)
+	for step: StringName in TOGETHER + ALONE:
+		if only.is_empty() or String(step) in only:
+			_waiting.append(step)
+	_asked = _waiting.size()
+	var world: Bare = null
+	for step: StringName in _waiting.duplicate():
+		if world == null or step in ALONE:
+			world = await _open(step == &"_away")
+			if world == null:
+				return
+			await _wait(1.0)
+		_waiting.erase(step)
+		await call(step, world)
+		if _said:
+			return
 	_verdict()
 	quit()
 
 
-## Une vie neuve dans un monde neuf, à la place de ce qui était là.
-func _open() -> Bare:
+## Une vie neuve dans un monde neuf, à la place de ce qui était là. `watched` : devant un joueur ;
+## `kept` : la vie du fichier, au lieu d'une neuve.
+func _open(watched := false, kept := false) -> Bare:
 	_let_go()
 	if current_scene != null:
 		current_scene.free()
-	_new_life(CreatureBody.sample(3))
+	if not kept:
+		_new_life(CreatureBody.sample(3))
 	var world := Bare.new()
+	world.watched = watched
+	world.left = watched
 	root.add_child(world)
 	current_scene = world
-	await world.build_world()
+	await world.build_world(kept)
 	if _ready_for_life(world):
 		return world
 	_verdict()
@@ -234,7 +286,13 @@ func _open() -> Bare:
 
 func _verdict() -> void:
 	_said = true
-	print("PAUSE BARE: %s" % ("PASS" if _bad.is_empty() else "FAIL " + ", ".join(_bad)))
+	for step in _waiting:
+		_check("%s was tried" % step, false)
+	var all := TOGETHER.size() + ALONE.size()
+	var played := "%d played of %d asked, %d in all" % [_asked - _waiting.size(), _asked, all]
+	print("PAUSE BARE: %s (%s)" % ["PASS" if _bad.is_empty() else "FAIL", played])
+	if not _bad.is_empty():
+		print("PAUSE BARE: failed: " + ", ".join(_bad))
 
 
 ## Tout ce que la règle, le corps et le monde tiennent.
@@ -436,6 +494,56 @@ func _lost_window(world: Bare) -> void:
 	_check("Escape goes back", not world.in_menu and not paused)
 
 
+## Alt+Tab pendant l'attente ou un voyage, quand rien n'écoute la fenêtre.
+func _away(world: Bare) -> void:
+	_check("lost during the wait: the world opens on the pause", world.in_menu and paused)
+	var before := _state(world)
+	await _wait(0.5)
+	_check("and nothing is lived before it is closed", before == _state(world))
+	await _press(KEY_ESCAPE)
+	_check("Escape begins", not world.in_menu and not paused)
+	var here := Vector2(world.place_mm()) / 1000.0
+	await world.travel(here, 0.0)
+	await process_frame
+	_check("lost during a journey: the pause", world.in_menu and world.paused and paused)
+	await _press(KEY_ESCAPE)
+	for case: Array in [[false, true, "nobody watches"], [true, false, "the player is there"]]:
+		world.watched = case[0]
+		world.left = case[1]
+		await world.travel(here, 0.0)
+		await process_frame
+		_check("%s: no pause after a journey" % case[2], not world.in_menu and not paused)
+	world.watched = false
+	if not await _kill(world):
+		return
+	world.watched = true
+	world.left = true
+	# Le voile n'écoute qu'un peu après la chute.
+	await _wait(2.5)
+	_down("creature_act")
+	await _until(func() -> bool: return not world._life.now["over"], 60.0)
+	_let_go()
+	await process_frame
+	await process_frame
+	_check("lost while it rises: the pause", world.in_menu and world.paused and paused)
+	world.watched = false
+
+
+## Tue ce corps ; faux s'il n'a pas pu l'être.
+func _kill(world: Bare) -> bool:
+	var life: Node3D = world._life
+	# Au gîte, aucun coup ne porte ; la première mort est rattrapée, puis trente secondes de répit.
+	_to(world, Vector2(life._sim.call("den")) / 1000.0 + Vector2(40.0, 0.0), 0.0)
+	await _wait(0.5)
+	DirAccess.remove_absolute(RECORD)
+	for i in 120:
+		if life.now["over"]:
+			break
+		life._on_struck(0, 0)
+		await _wait(1.0)
+	return _able_to("the menu while dead", life.now["over"], "it did not die")
+
+
 func _repeat(action: String) -> void:
 	for bound: InputEvent in InputMap.action_get_events(action):
 		if bound is InputEventKey:
@@ -606,6 +714,21 @@ func _no_disk(world: Bare) -> void:
 	await _press(KEY_ESCAPE)
 
 
+## L'aube écrit la vie et le dit ; si rien ne s'écrit, c'est cela que le joueur lit.
+func _dawn(world: Bare) -> void:
+	var life: Node3D = world._life
+	var file: RefCounted = world._file
+	life._hear({"type": 10, "detail": 2, "by": 0})
+	_check("a dawn that is written says the day", life._queue[0].begins_with("Jour 2."))
+	world._file = _open_world.book(NOWHERE)
+	print("PAUSE: expecting 1 error: OPEN WORLD: cannot write %s" % RECORD)
+	life._hear({"type": 10, "detail": 3, "by": 0})
+	_check("a dawn that is not says so", life._queue == [_open_world.LOST])
+	world._file = file
+	life._hear({"type": 10, "detail": 4, "by": 0})
+	_check("and no longer, once written", life._queue[0].begins_with("Jour 4."))
+
+
 func _unkept_menu(when: String) -> void:
 	var on := root.gui_get_focus_owner()
 	_check("%s: the retry has the focus" % when, on is Button and _words(on) == RETRY)
@@ -643,21 +766,21 @@ func _leave_unkept(world: Bare) -> void:
 ## La mort s'écrit, son voile reste, et le menu s'ouvre devant sans arrêter le monde.
 func _dead(world: Bare) -> void:
 	var life: Node3D = world._life
-	# Au gîte, aucun coup ne porte ; la première mort est rattrapée, puis trente secondes de répit.
-	_to(world, Vector2(life._sim.call("den")) / 1000.0 + Vector2(40.0, 0.0), 0.0)
-	await _wait(0.5)
-	DirAccess.remove_absolute(RECORD)
-	for i in 120:
-		if life.now["over"]:
-			break
-		life._on_struck(0, 0)
-		await _wait(1.0)
-	if not _able_to("the menu while dead", life.now["over"], "it did not die"):
+	if not await _kill(world):
 		return
 	_check("the death is written", _place_kept() == world.place_mm())
 	await _press(KEY_ESCAPE)
 	_check("while dead, Escape opens the menu", world.in_menu and world._pause.screen == &"pause")
 	var lived := world.lived
+	var far: float = world._camera.reach
+	# La souris n'existe pas sans écran ; la molette passe par le même chemin que le clic.
+	var wheel := InputEventMouseButton.new()
+	wheel.button_index = MOUSE_BUTTON_WHEEL_UP
+	wheel.position = Vector2(20.0, 1060.0)
+	wheel.global_position = wheel.position
+	wheel.pressed = true
+	root.push_input(wheel)
+	_check("the wheel beside the menu stays out of the world", world._camera.reach == far)
 	await _wait(3.0)
 	_check("and the world goes on", not world.paused and not paused and world.lived > lived)
 	_down("creature_act")
@@ -678,6 +801,195 @@ func _dead(world: Bare) -> void:
 		return current_scene != null and current_scene.get_instance_id() != before
 	await _until(gone, 60.0)
 	_check("'Menu principal' leaves from there", gone.call())
+
+
+## Le sol ne vient jamais au bout du voyage du relèvement : passé la limite, le menu revient et le
+## dit ; la partie en est toujours à la mort, écrite avant de partir.
+func _lost_journey(world: Bare) -> void:
+	if not await _kill(world):
+		return
+	var before := FileAccess.get_file_as_bytes(RECORD)
+	var death: String = _open_world.lineage_life(RECORD).get("life", "")
+	world.stuck = true
+	await _wait(2.5)
+	_down("creature_act")
+	await _until(func() -> bool: return not world.is_open, 10.0)
+	_let_go()
+	_check("the journey begins", not world.is_open and world._life._rising)
+	_check("the rule has already revived it", world._life.saved() != death)
+	await _wait(1.0)
+	_check("it waits before the limit", current_scene == world)
+	# Sans lignée connue, le jeu passerait le menu pour sa première ouverture.
+	var memory := ConfigFile.new()
+	memory.set_value("lineage", "last", "darter")
+	memory.save("user://memory.cfg")
+	print("PAUSE: expecting 1 errors: OPEN WORLD: still closed")
+	# La limite, sans l'attendre.
+	var script: GDScript = World
+	world.set("_shut_for", float(script.get_script_constant_map().get("PATIENCE", 0.0)) - 0.5)
+	var id := world.get_instance_id()
+	var told := func() -> bool:
+		var ui: Variant = current_scene.get("_ui") if current_scene != null else null
+		return ui != null and current_scene.get_instance_id() != id and ui.screen == &"result"
+	await _until(told, 60.0)
+	print("PAUSE: no more errors expected")
+	if not _able_to("a journey that never ends", told.call(), "the menu did not come back"):
+		return
+	_check("the menu says why", _label_shows(LifeCards.REFUSALS.get(&"late", "?")))
+	_check("the game is where the death left it", FileAccess.get_file_as_bytes(RECORD) == before)
+	var life: Dictionary = _open_world.lineage_life(RECORD)
+	_check("and still reads", life.get("life", "") == death and not death.is_empty())
+
+
+## Une place gardée : celles du monde se reprennent telles quelles, jusqu'au bord ; une qui n'est
+## nulle part ramène au lieu de naissance, avec le reste de la vie.
+func _astray(world: Bare) -> void:
+	var turn := 64_512_000
+	var deep := 32_256_000
+	for case: Array in [
+		["any place", {}],
+		["the north edge", {"y_mm": 0.0}],
+		["the south edge", {"y_mm": float(deep)}],
+		["a step past the pole", {"y_mm": -20_000.0}],
+		["twice round the world", {"x_mm": 2.0 * turn + 5.0}],
+		["the other way round", {"x_mm": -3.0 * turn}],
+		["whole numbers", {"x_mm": 7000, "y_mm": 9000}],
+	]:
+		var life := _somewhere(case[1])
+		var there := Vector2(float(life["x_mm"]), float(life["y_mm"])) / 1000.0
+		world._moved = 0
+		world.wake_from(life)
+		var same := world.woke.distance_to(there) < 0.1 and world.toward == 0.5
+		_check("%s is kept" % case[0], same and world._moved == 0)
+	for case: Array in [
+		["a word", {"x_mm": "ailleurs"}],
+		["nothing", {"y_mm": null}],
+		["a list", {"x_mm": [1.0]}],
+		["a yes", {"y_mm": true}],
+		["not a number", {"x_mm": NAN}],
+		["without end", {"y_mm": INF}],
+		["far north", {"y_mm": -9.0e12}],
+		["far south", {"y_mm": 2.0 * deep}],
+		["far east", {"x_mm": 1.0e300}],
+		["a heading in words", {"heading": "nord"}],
+		["a heading of a thousand turns", {"heading": 6283.0}],
+	]:
+		var life := _somewhere(case[1])
+		world._moved = 0
+		world.woke = Vector2.INF
+		world.wake_from(life)
+		var born := Vector2(world.home) / 1000.0
+		var home := world.woke.distance_to(born) < 0.1
+		_check("%s: back to the birthplace" % case[0], home and world._moved == World.planet())
+	_to(world, Vector2(world._life._sim.call("den")) / 1000.0 + Vector2(400.0, 0.0), 1.0)
+	await _wait(3.0)
+	world._moved = 0
+	world._crowded = false
+	_check("a life is written", world.write_now())
+	var before: Dictionary = world._life._sim.call("state")
+	# Il écrit en partant : la place s'abîme après.
+	world.free()
+	current_scene = null
+	var told: Dictionary = _open_world.lineage_life(RECORD)
+	told.merge({"x_mm": "ailleurs", "y_mm": -9.0e12}, true)
+	var file: RefCounted = _open_world.book(RECORD)
+	_check("then spoiled", file.write(World.OpenSave.parted(told)))
+	var spoiled := FileAccess.get_file_as_bytes(RECORD)
+	world = await _open(false, true)
+	if world == null:
+		return
+	await _wait(1.0)
+	var now: Dictionary = world._life._sim.call("state")
+	var off := (Vector2(world.place_mm() - world.home) / 1000.0).length()
+	_check("it lives at its birthplace (%.1f m off)" % off, off < 5.0)
+	_check("and is told so", world._life.first_words == world._life.ASTRAY)
+	_check("dry", before["wet"] and not now["wet"])
+	for key: String in ["hunger", "thirst"]:
+		var gap := absf(float(now[key]) - float(before[key]))
+		_check("its %s is kept (%.4f)" % [key, gap], gap < 0.02 and float(now[key]) < 1.0)
+	_check("the day too", int(told["day"]) == world._life._sim.call("day"))
+	_check("the next writing is good", world.write_now() and _place_kept() == world.place_mm())
+	var aside: bool = world._file._has_twin(spoiled, World.SaveFile.ASIDE)
+	_check("the file before is kept beside", aside)
+
+
+## Un gîte gardé au-delà du pôle, puis en pleine mer : la vie reprend où elle était, avec le gîte de sa
+## naissance. Morte, elle l'apprend sous le voile, et c'est là qu'elle se relève.
+func _lost_den(world: Bare) -> void:
+	var born: Vector2i = world._life._sim.call("den")
+	var north := Vector2i(born.x, -0x80000000)
+	var sea := _open_sea(world, born)
+	if not _able_to("a den at sea", sea != Vector2i.MAX, "no deep sea on this row"):
+		return
+	_to(world, Vector2(born) / 1000.0 + Vector2(400.0, 0.0), 1.0)
+	await _wait(3.0)
+	for case: Array in [["beyond the pole", north], ["out at sea", sea]]:
+		world = await _with_den(world, case[0], case[1], born)
+		if world == null:
+			return
+		_check("%s: it is told" % case[0], world._life.first_words == world._life.DEN_LOST)
+	if not await _kill(world):
+		return
+	world = await _with_den(world, "once dead", north, born)
+	if world == null:
+		return
+	var life: Node3D = world._life
+	var veil: Control = life._veil
+	var told: bool = veil._cause.is_visible_in_tree() and life.DEN_LOST in veil._cause.text
+	_check("once dead: it is told under the veil", life.now["over"] and told)
+	await _wait(2.5)
+	_down("creature_act")
+	await _until(func() -> bool: return world.is_open and not life.now["over"], 15.0)
+	_let_go()
+	var off := Vector2(world.place_mm() - born).length() / 1000.0
+	_check("it rises at its birthplace (%.1f m off)" % off, not life.now["over"] and off < 5.0)
+
+
+## Écrit la vie de `world`, y met `den`, et la rouvre : ce qui vaut pour tout gîte perdu. Le nouveau
+## monde, ou rien s'il ne s'ouvre pas.
+func _with_den(world: Bare, what: String, den: Vector2i, born: Vector2i) -> Bare:
+	_check("%s: a life is written" % what, world.write_now())
+	world.free()
+	current_scene = null
+	var told: Dictionary = _open_world.lineage_life(RECORD)
+	var pairs: Array = Forge._fields(str(told["life"]))
+	var head: int = pairs.pop_front()[1]
+	for pair: Array in pairs:
+		if pair[0] == Forge.KEYS["den"]:
+			pair[1] = den.x
+		elif pair[0] == Forge.KEYS["den"] + 1:
+			pair[1] = den.y
+	told["life"] = Forge._sealed(head, pairs)
+	_check("%s: then spoiled" % what, _open_world.book(RECORD).write(World.OpenSave.parted(told)))
+	var spoiled := FileAccess.get_file_as_bytes(RECORD)
+	world = await _open(false, true)
+	if world == null:
+		return null
+	await _wait(1.0)
+	_check("%s: the den is the one of its birth" % what, world._life._sim.call("den") == born)
+	var there := Vector2(float(told["x_mm"]), float(told["y_mm"]))
+	var off := (Vector2(world.place_mm()) - there).length() / 1000.0
+	_check("%s: it stays where it was (%.1f m off)" % [what, off], off < 5.0 and world._moved == 0)
+	_check("%s: the next writing is good" % what, world.write_now())
+	var aside: bool = world._file._has_twin(spoiled, World.SaveFile.ASIDE)
+	_check("%s: the file before is kept beside" % what, aside)
+	return world
+
+
+## La pleine mer la plus proche vers l'est, d'après la carte : vingt mètres d'eau au moins, sans glace.
+func _open_sea(world: Bare, from: Vector2i) -> Vector2i:
+	var source: RefCounted = world.flat.source
+	for k in range(1, 320):
+		var at := Vector2i(from.x + k * 200_000, from.y)
+		if source.call("height_mm", at.x, at.y) < -20_000:
+			if source.call("heard", at.x, at.y)["altitude"] < -20.0:
+				return at
+	return Vector2i.MAX
+
+
+func _somewhere(other: Dictionary) -> Dictionary:
+	var place := {"x_mm": float(ELSEWHERE.x), "y_mm": float(ELSEWHERE.y), "heading": 0.5}
+	return place.merged(other, true)
 
 
 ## La croix de la fenêtre, menu ouvert : retenue une fois si rien ne s'écrit, libre ensuite. Le jeu

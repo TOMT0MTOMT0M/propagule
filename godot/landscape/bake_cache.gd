@@ -19,7 +19,7 @@ static func value(
 	var start := Time.get_ticks_usec()
 	var kept: Variant = DiskCache.load_var(path)
 	var read := (Time.get_ticks_usec() - start) / 1000.0
-	if kept != null and not checking():
+	if typeof(kept) != TYPE_NIL and not checking():
 		print("CACHE: HIT %s, read in %.1f ms" % [label, read])
 		return kept
 	start = Time.get_ticks_usec()
@@ -29,12 +29,12 @@ static func value(
 		print("CACHE: MISS %s, computed in %.1f ms" % [label, spent])
 		DiskCache.store_var(path, fresh)
 		return fresh
-	if kept == null:
+	if typeof(kept) == TYPE_NIL:
 		# Rien à relire d'un passage précédent : seul l'aller-retour du disque est éprouvé.
 		DiskCache.store_var(path, fresh)
 		kept = DiskCache.load_var(path)
 		label += " (round trip)"
-	var same: bool = kept != null and var_to_bytes(kept) == var_to_bytes(fresh)
+	var same := typeof(kept) != TYPE_NIL and var_to_bytes(kept) == var_to_bytes(fresh)
 	print(
 		(
 			"CACHE: %s %s, read %.1f ms, computed %.1f ms"

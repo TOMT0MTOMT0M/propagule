@@ -10,10 +10,12 @@ Session `dir-creatures`. Périmètre : `godot/locomotion/**`, `godot/creature/**
 |---|---|
 | Relevé chiffré, 40 mondes, 2 033 espèces | **fini** (`releve/passage-1/resume.md`) ; outil `allure` commité sur `allure/releve` (`03f6929`), 272 essais verts, à réunir avec L1 |
 | Trois fiches de référence corrigées | **commité** (`8a02f52`) |
-| Planche « avant » (`bd62b4e`, 1080p, « élevé ») | **faite**, 27 bêtes (`avant/images/*.jpg`), trois vues à recadrer ; `juge` : **3 admises sur 27**, sauvages 11,0 sur 20, joueur et film 3,9 (`avant/JUGE.md`, grille de l'« après » dans `GRILLE-JUGE.md`) |
-| L1 bâti, masse, refus | en cours, branche `allure/l1` |
-| L6 robe et œil, L4a forme des têtes | lancés, à côté de L1 |
-| L1b, L4b, L3, L2, L5, L7 | ensuite, dans l'ordre de la spec |
+| Planche « avant » (`bd62b4e`, 1080p, « élevé ») | **faite**, 27 bêtes (`avant/images/*.jpg`) ; à reprendre avec l'« après », même cadre, plus une série face à un joueur de 15 kg (`avant/REFAIRE.md`) ; `juge` : **3 admises sur 27**, sauvages 11,0 sur 20, joueur et film 3,9 (`avant/JUGE.md`, grille de l'« après » dans `GRILLE-JUGE.md`) |
+| L1 bâti, masse, refus | **accepté**, `151c654a` sur `allure/l1b`, quatre relectures, essais verts ; avant-bras refait sur de vraies mesures d'os (2,05 → 1,02 fois l'humérus), chasseurs et charognards sur sabots 22,9 → 0,5 % à 15 kg. Pas fusionné : attend L6. **Jamais vu en jeu**, silhouettes seulement |
+| L6 robe et œil | robes acceptées (`allure/l6/planche-cinq-pays.jpg`) ; en reprise : blanc hors du froid, œil fermé, écailles trop grosses, bords de motif ; puis **réunion avec L1** par le même agent, `allure/l6` |
+| L4a forme des têtes | types par famille faits (`cf83fb2`), jugés **trop timides** en jeu par le producteur : écart entre têtes à doubler, trois trompes différentes et rares, yeux, narines et bouche lisibles, S27 et S00 à corriger (`allure/l4a/REPRISE.md`) |
+| L1b silhouettes faibles | **rangé** (décision 314), `4507f206` sur `allure/l1b`, pas fusionné : genoux, pieds d'oiseau, belette, loutre, sauteuse faits ; fouisseur et parts à moitié ; **deux essais rouges sans cause connue** (carcasse, monde 3 qui perd 6 espèces), dernière retouche pas compilée. Reprise : `out/essaim/dir-creatures/allure/l1/L1B-RANGE.md` |
+| **L4b oreilles** (une tête sur vingt en porte : le plus gros levier restant), **L3 corps du joueur et bête du film**, L2, L5, L7 | **pas ouverts** (décision 314) : lots communs plus tard, quand le producteur les nomme ; L5 prend aussi les espèces qui s'étendent vers un milieu étranger au leur |
 
 ## Campagne d'optimisation (depuis le 31/12, décisions 285 à 291)
 
@@ -23,8 +25,11 @@ Seulement de l'optimisation, prouvée dans le monde ouvert. Les lots rangés le 
 |---|---|
 | Trame : pose lue une fois par image, os proches et cadrage gardés | **commité** ; script de l'écran de 2,75 à 0,77 ms (gueule) et de 3,02 à 1,11 ms (yeux), relevé sans affichage sur machine chargée ; calculs identiques sur 80 750 points et 2 050 cadrages, `headless-check.sh --start=trame` PASS. Aucun effet sur le monde ouvert ; aucune image prise |
 | Petites bêtes de la rive (7-D) | **arrêté** par la décision 291 : reste sur la branche `perf/creatures-libre` (`151df4e`), non réuni ; gain très faible |
-| 7-A, 2-F, 4-B, 4-G première moitié, 4-E | plans prêts (`out/essaim/dir-creatures/perf-prep/ORDRE.md`), attendent « paquet 1 réuni » |
-| 2-H (rayon au sol) | à chronométrer seul avant de décider ; monde ouvert seulement |
+| **4-G première moitié (gel à la première ailée)** | **fini**, `4439211`, mesuré en forêt « ultra » par `dir-technique` : espèce 9 de 219-236 à 167-172 ms, espèce 31 de 95-115 à 49-53 ms, le niveau d'avant le paquet 1 |
+| Calculs typés dans les scripts lancés sur des fils | **commité**, `dbd577d2` ; `headless-check`, banc du montage et corps identiques PASS ; `world-check` en file, `veil_birth_proof` à relancer après la pose de la DLL |
+| **Préchauffer la première créature** au chargement | en cours, `perf/chauffe` ; la première coûte 124 à 141 ms en toundra, les suivantes environ 5 |
+| 7-A, 2-F, 4-B, 4-E | plans prêts (`out/essaim/dir-creatures/perf-prep/ORDRE.md`), **après l'allure** : paquet 1 réuni et ronde PASS (`2a4b5f1`). Pose des bêtes mesurée le 31/12 : 8,3 → 7,0 ms pour 24 bêtes et le joueur en « ultra » ; la carte graphique limite, le gain ne se voit pas encore à l'image (`out/studio/bench/h1-*.log`). `motor` à 35 µs : 2-F utile |
+| 2-H (rayon au sol) | **abandonnée** : `motor` à 35 µs par corps, sous le seuil de 40 |
 | 4-F, 4-G seconde moitié | écartées, sauf mesure contraire |
 
 ## À lire en premier : arrêt du 27/12, par où reprendre

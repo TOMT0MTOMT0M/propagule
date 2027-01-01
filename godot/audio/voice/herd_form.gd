@@ -36,11 +36,13 @@ static func draw(species_seed: int, body: RefCounted) -> Dictionary:
 	rng.seed = hash("herd form %d" % species_seed)
 	var rhythm := RHYTHMS[rng.randi_range(0, RHYTHMS.size() - 1)]
 	# Une très grosse gorge ne hache pas trois coups serrés.
-	if rhythm == "trois" and body.mass_kg > 600.0:
+	var mass_kg: float = body.mass_kg
+	if rhythm == "trois" and mass_kg > 600.0:
 		rhythm = "coup-tenue"
 	var timbre := TIMBRES[rng.randi_range(0, TIMBRES.size() - 1)]
 	# Un mangeur de chair a la voix plus volontiers râpeuse.
-	if body.diet > 0.6 and rng.randf() < 0.5:
+	var diet: float = body.diet
+	if diet > 0.6 and rng.randf() < 0.5:
 		timbre = "rapee"
 	return {
 		"rhythm": rhythm,
@@ -59,13 +61,16 @@ static func figure(form: Dictionary, kind: String, mass_kg: float) -> Dictionary
 	var curve: Array = CURVES[form["contour"]]
 	var step: float = STEPS[form["contour"]]
 	var voice := {}
-	match form["timbre"]:
+	var timbre: String = form["timbre"]
+	match timbre:
 		"claire":
 			voice = {"breath": 0.02, "rough": 0.0, "pulse": 0.0}
 		"soufflee":
 			voice = {"breath": 0.6, "rough": 0.1, "pulse": 0.0}
 		"rapee":
 			voice = {"breath": 0.08, "rough": 0.5, "pulse_hz": 38.0, "pulse": 0.6}
+	var rhythm: String = form["rhythm"]
+	var pace: String = form["pace"]
 	var notes: Array = []
 	match kind:
 		"alert":
@@ -79,7 +84,7 @@ static func figure(form: Dictionary, kind: String, mass_kg: float) -> Dictionary
 			var soft := _scaled(curve, 0.7, 0.92)
 			notes.append([0.0, 0.07, 0.75, _scaled(curve, 0.0, 0.68), HIT])
 			notes.append([0.1 * size, 0.3 * size, 1.0, soft, SOFT])
-			if form["rhythm"] in ["deux", "trois"]:
+			if rhythm in ["deux", "trois"]:
 				notes.append([0.5 * size, 0.16 * size, 0.7, _scaled(soft, 1.0, step), SOFT])
 			voice["rough"] = minf(float(voice["rough"]), 0.2)
 			voice["pulse"] = 0.0
@@ -88,7 +93,7 @@ static func figure(form: Dictionary, kind: String, mass_kg: float) -> Dictionary
 			for i in int(form["hits"]):
 				var pitch := _scaled(curve, 0.6, 1.15 * pow(step, 0.5 * i))
 				notes.append([at * size, 0.075 * size, 1.0 - 0.06 * i, pitch, HIT])
-				match form["pace"]:
+				match pace:
 					"reguliere":
 						at += 0.15
 					"par-paires":

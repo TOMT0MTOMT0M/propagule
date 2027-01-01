@@ -2,13 +2,16 @@ extends Node3D
 ## Choix du lieu de naissance : la planète de la partie, tirée de sa graine, que l'on fait tourner.
 ## Souris : glisser, molette, clic sur un repère. Manette : stick gauche, gâchettes,
 ## croix ou LB/RB pour passer d'un site à l'autre, A pour valider, Y pour la nuit.
-## Clavier : flèches, Entrée, N, Échap.
+## Clavier : flèches, Entrée, N, Échap. Échap ou B referme la fiche d'un lieu ; sans fiche, on
+## renonce (`cancelled`).
 ## La planète se calcule en 8 à 17 s, une minute sur machine chargée : `is_planet_ready()`, puis
 ## le signal `planet_ready`.
 ## Arguments après `--` : `--seed=`, `--site=<id>`, `--night`, `--at=lon,lat`, `--far=2.6`.
 
 signal site_chosen(id: StringName)
-## L'attente est finie. Part toujours, même si la planète n'a pas pu se faire (erreur au journal).
+## Le joueur ne veut plus choisir : retour d'où il vient.
+signal cancelled
+## L'attente est finie. Part toujours, même si la planète n'a pas pu se faire (`has_planet`).
 signal planet_ready
 
 const Membrane := preload("res://ui/membrane.gd")
@@ -55,6 +58,8 @@ static var last_chosen: StringName = &""
 var world_seed := NO_SEED
 
 var _hidden := false
+## L'écran est quitté sans planète : il attend, caché, la fin de ses calculs.
+var _gone := false
 ## Un lieu est confirmé : la planète passe au film d'ouverture.
 var _sent := false
 var _view := PlanetView.new()
@@ -110,7 +115,31 @@ func is_planet_ready() -> bool:
 	return _done
 
 
+## Faux tant qu'elle n'est pas là, et pour toujours si l'attente a fini sans elle.
+func has_planet() -> bool:
+	return _drawn
+
+
+## L'écran s'en va sans sa planète. Ses calculs tournent peut-être encore : les attendre ici figerait
+## le jeu. Il reste donc dans l'arbre, caché et sourd, et se libère quand ils ont fini.
+func let_go() -> void:
+	_gone = true
+	hide()
+	set_process_input(false)
+	set_process_unhandled_input(false)
+	_view.camera.clear_current()
+	for part in find_children("*", "WorldEnvironment", true, false):
+		part.queue_free()
+	for part in get_children():
+		if part is CanvasLayer:
+			part.hide()
+
+
 func _process(delta: float) -> void:
+	if _gone:
+		if _weather.done() and _view.data.is_idle():
+			queue_free()
+		return
 	_clock += delta
 	if not _drawn:
 		_view.show_stars(delta)
@@ -178,7 +207,8 @@ func _reveal() -> void:
 	_announce()
 
 
-## Pas de planète : les fiches restent, et les flèches y mènent. La partie peut commencer.
+## Pas de planète : le jeu revient au menu (`game.gd`). Lancé seul, l'écran garde ses fiches, et les
+## flèches y mènent.
 func _give_up() -> void:
 	push_error("GLOBE: the planet of seed %d never came" % world_seed)
 	for i in Sites.ALL.size():
@@ -221,7 +251,10 @@ func _input(event: InputEvent) -> void:
 	elif event.is_action_pressed("ui_right") or _pad(event, JOY_BUTTON_RIGHT_SHOULDER):
 		_step(1)
 	elif event.is_action_pressed("ui_cancel"):
-		_release()
+		if _picked >= 0 or _hidden:
+			_release()
+		else:
+			cancelled.emit()
 	elif _pad(event, JOY_BUTTON_Y) or (event is InputEventKey and _key(event, KEY_N)):
 		_dusk_goal = 1.0 - _dusk_goal
 	else:
@@ -286,7 +319,7 @@ func _build_interface() -> void:
 	title.set_density(0.42)
 	title.set_dark(true)
 	var help := "Glisser ou stick : tourner     Molette ou gâchettes : approcher"
-	help += "     ◄ ► : site suivant     N ou Y : jour et nuit"
+	help += "     ◄ ► : site suivant     N ou Y : jour et nuit     Échap ou B : retour"
 	_foot.add_line(_words(help, 17, &"Small"))
 	_foot.anchor_left = 0.5
 	_foot.anchor_right = 0.5

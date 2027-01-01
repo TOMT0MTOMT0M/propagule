@@ -8,6 +8,9 @@ const Stock := preload("tree_stock.gd")
 ## Side of a square (m), and floats per plant: x, y, z, yaw, scale, row, crowd, trunk radius.
 const BUCKET := 32.0
 const STRIDE := 8
+## A shadow takes the screen of the relay at least this far before its band (m): the eye moves on before its square is
+## looked at again. More when it moves fast (`_margin`).
+const SMOOTH := 3.0
 
 var stock: Stock
 ## Square (Vector2i) -> PackedFloat32Array.
@@ -31,6 +34,9 @@ var _held := {} # square -> true while it owns nodes
 var _role_meshes := {}
 var _queue: Array[Vector2i] = []
 var _scan_at := Vector2.INF
+var _seen_from := Vector2.INF # where the eye was at the last look around
+var _stride := 0.0 # what it travels from one look around to the next (m), forgotten little by little
+var _margin := SMOOTH # twice that: a square seen first in one round may be last in the next
 
 
 ## Every frame; `eye` in the frame of this node, seen from above. `whole` finishes all pending work.
@@ -38,6 +44,8 @@ func update(eye: Vector2, whole := false) -> void:
 	var began := Time.get_ticks_usec()
 	if _queue.is_empty() and (_scan_at == Vector2.INF or _scan_at.distance_to(eye) > 1.0):
 		_scan_at = eye
+		_stride = 0.0 if whole else clampf(_seen_from.distance_to(eye), _stride * 0.7, stock.relay.x)
+		_seen_from = eye
 		var wanted := {}
 		for key in around(eye, stock.relay.y + 4.0):
 			wanted[key] = true
@@ -46,6 +54,7 @@ func update(eye: Vector2, whole := false) -> void:
 		_queue.assign(wanted.keys())
 		# Nearest last: it is popped first.
 		_queue.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return _gap(eye, a) > _gap(eye, b))
+	_margin = maxf(SMOOTH, 2.0 * maxf(_stride, _seen_from.distance_to(eye)))
 	while not _queue.is_empty():
 		var key: Vector2i = _queue.pop_back()
 		if not buckets.has(key):
@@ -63,6 +72,12 @@ func update(eye: Vector2, whole := false) -> void:
 ## Nothing left to place around the last eye.
 func is_settled() -> bool:
 	return _queue.is_empty() and _scan_at != Vector2.INF
+
+
+## The eye has gone half as far as the margin allows for since the last look around: the squares can wait no more. Any later,
+## the end of the round comes too late.
+func is_behind(eye: Vector2) -> bool:
+	return _seen_from != Vector2.INF and _seen_from.distance_to(eye) * 4.0 > _margin
 
 
 ## Looks around again at the next frame: squares have come.
@@ -195,6 +210,8 @@ func _bucket_nodes(key: Vector2i, eye: Vector2) -> void:
 				_give(row, role, trio[role])
 				trio[role] = null
 			any = any or trio[role] != null
+		if stock.roles[row].size() > Stock.ROLE_SMOOTH:
+			_dress(row, trio[Stock.ROLE_SHADE], d)
 		if any:
 			owns = true
 		else:
@@ -203,6 +220,21 @@ func _bucket_nodes(key: Vector2i, eye: Vector2) -> void:
 		_held[key] = true
 	else:
 		_held.erase(key)
+
+
+## A shadow nearer than the relay does without its screen. Nodes in the reserve wear any of the two.
+func _dress(row: int, node: MeshInstance3D, d: float) -> void:
+	if node == null:
+		return
+	var smooth: Array = stock.roles[row][Stock.ROLE_SMOOTH]
+	var worn: bool = node.get_surface_override_material(1) == smooth[1]
+	var end := minf(stock.relay.x, stock.shade_reach - 8.0) - _margin
+	# Two metres between the two: an eye that comes and goes does not change them each time.
+	var wanted := d < (end if worn else end - 2.0)
+	if wanted != worn:
+		var skins: Array = smooth if wanted else stock.roles[row][Stock.ROLE_SHADE]
+		for surface in 2:
+			node.set_surface_override_material(surface, skins[surface])
 
 
 func _give(row: int, role: int, node: MeshInstance3D) -> void:
@@ -217,7 +249,7 @@ func take(row: int, role: int, data: PackedFloat32Array, at: int, from := Vector
 	var node: MeshInstance3D
 	if _free[slot].is_empty():
 		node = MeshInstance3D.new()
-		node.mesh = stock.rows[row].meshes[0 if role == Stock.ROLE_CLOSE else 1]
+		node.mesh = stock.mesh_of(row, role)
 		for surface in node.mesh.get_surface_count():
 			node.set_surface_override_material(surface, stock.roles[row][role][surface])
 		node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
@@ -296,7 +328,7 @@ func _brushy() -> bool:
 func _role_mesh(row: int, role: int) -> ArrayMesh:
 	var slot := row * 3 + role
 	if not _role_meshes.has(slot):
-		var mesh := stock.rows[row].meshes[0 if role == Stock.ROLE_CLOSE else 1].duplicate() as ArrayMesh
+		var mesh := stock.mesh_of(row, role).duplicate() as ArrayMesh
 		for surface in mesh.get_surface_count():
 			mesh.surface_set_material(surface, stock.roles[row][role][surface])
 		_role_meshes[slot] = mesh

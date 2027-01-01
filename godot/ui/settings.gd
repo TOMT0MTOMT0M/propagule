@@ -5,7 +5,8 @@ extends RefCounted
 
 const Membrane := preload("res://ui/membrane.gd")
 const THEME := preload("res://ui/membrane_theme.tres")
-const PATH := "user://settings.cfg"
+const Prefs := preload("res://ui/prefs.gd")
+const PATH := Prefs.SETTINGS
 const SECTION := "comfort"
 const DEFAULTS := {
 	"text": 1.0,
@@ -40,29 +41,20 @@ static func value(key: String) -> Variant:
 static func put(key: String, wanted: Variant) -> void:
 	_load()
 	_values[key] = wanted
-	var file := ConfigFile.new()
-	file.load(PATH)
-	file.set_value(SECTION, key, wanted)
-	file.save(PATH)
+	Prefs.put(PATH, SECTION, key, wanted)
 	# Réécrire le thème prévient tous les contrôles, menus cachés compris : seulement s'il change.
 	if key == "text":
 		_scale_theme(wanted)
 	Membrane.set_contrast(_values["contrast"])
 
 
-## Volume d'un groupe de bus (`SoundBuses.GROUPS`), de 0 à 1.
+## Volume d'un groupe de bus (`SoundBuses.GROUPS`), ou `volume` pour le général, de 0 à 1.
 static func volume(group: StringName) -> float:
-	var file := ConfigFile.new()
-	file.load(PATH)
-	return file.get_value("sound", String(group), 1.0)
+	return clampf(Prefs.value(PATH, "sound", String(group), 1.0), 0.0, 1.0)
 
 
 static func put_volume(group: StringName, wanted: float) -> void:
-	# Relu à chaque fois : le guide écrit dans le même fichier.
-	var file := ConfigFile.new()
-	file.load(PATH)
-	file.set_value("sound", String(group), wanted)
-	file.save(PATH)
+	Prefs.put(PATH, "sound", String(group), wanted)
 
 
 ## Applique ce qui ne demande pas de scène : le thème et le verre.
@@ -75,12 +67,9 @@ static func apply() -> void:
 static func _load() -> void:
 	if not _values.is_empty():
 		return
-	_values = DEFAULTS.duplicate()
-	var file := ConfigFile.new()
-	if file.load(PATH) != OK:
-		return
+	var file := Prefs.read(PATH)
 	for key: String in DEFAULTS:
-		_values[key] = file.get_value(SECTION, key, DEFAULTS[key])
+		_values[key] = Prefs.fit(file.get_value(SECTION, key, DEFAULTS[key]), DEFAULTS[key])
 
 
 static func _scale_theme(factor: float) -> void:

@@ -22,6 +22,7 @@ pub(crate) use save::{seal, unseal, MOST};
 use crate::clock::Turn;
 use crate::country::Country;
 use crate::herds::{self, apart};
+use crate::planet::{DEPTH_MM, WIDTH_MM};
 use crate::shore::{plenty, Pressure, Target, Temper, DEN_REACH, HUNTER_DEPTH};
 use crate::vitals::{
     frost, Around, Body, Cause, Event, Gait, Source, Vitals, DUSK, FULL, RESPITE, REST_PACE,
@@ -29,6 +30,9 @@ use crate::vitals::{
 };
 use crate::Vec2;
 
+/// Aucun mur n'arrête le corps au pôle : on a pu dormir un peu plus loin (mm). `PAST_POLE_MM`
+/// d'`open_save.gd`, qui juge de même la place du joueur.
+pub const PAST_POLE: i32 = 1_536_000;
 /// Après un coup qui blesse, aucun autre ne porte pendant tant de pas : le temps de partir.
 pub const STAGGER: u32 = 2 * SECOND;
 /// Une bête de cet écart fait boiter en blessant (règle 9), tant de pas, et ralentit d'autant.
@@ -635,6 +639,22 @@ impl Wild {
         self.respite = self.respite.max(self.whole_respite());
         self.vitals.dry_off();
         (self.sheltered, self.resting) = (false, false);
+    }
+
+    /// Le gîte relu d'une sauvegarde, s'il n'est nulle part : au-delà d'un pôle de plus de [`PAST_POLE`],
+    /// trop près du bout des 32 bits pour un tour de plus, ou au fond de l'eau d'après `drowned`, lu
+    /// seulement pour un gîte qui n'est pas celui de la naissance. On se relèvera alors à la naissance,
+    /// et rien d'autre ne change. Rend le gîte refusé.
+    pub fn leave_lost_den(&mut self, drowned: impl FnOnce(Vec2) -> bool) -> Option<Vec2> {
+        let (den, home) = (self.den, self.config.home);
+        let south = -PAST_POLE..=DEPTH_MM + PAST_POLE;
+        let east = WIDTH_MM - i32::MAX..=i32::MAX - WIDTH_MM;
+        let found = south.contains(&den.y) && east.contains(&den.x);
+        if den == home || (found && !drowned(den)) {
+            return None;
+        }
+        self.den = home;
+        Some(den)
     }
 
     /// Remet les besoins à plein et soigne tout. Pour le monde ouvert de debug, jamais pour une partie.

@@ -2,20 +2,57 @@
 
 Périmètre d'écriture : `godot/game/**`, `godot/ui/**`, `godot/editor/**`, `godot/shore/**`, `crates/core_sim/**`, `crates/eco_sim/**`, `docs/specs/**`, `docs/propositions/**`. Charte : [README.md](README.md). Plan : [session.md](session.md). Lignes ouvertes : [reste-a-faire.md](reste-a-faire.md). Historique : [archives/dir-jeu-2212.md](archives/dir-jeu-2212.md).
 
+## Défauts corrigés le 31/12 (deux relectures du producteur)
+
+Notes : `out/essaim/producteur/fond-3112/8-bugs-scripts.md` et `9-sauvegardes.md`. Un commit par défaut, chacun avec un contrôle sans fenêtre qui échoue sans lui. **Rien n'a été regardé en jeu** : vrai Alt+Tab, vraie manette, vrai clavier français, vrai passage en plein écran, aspect des cartes et de l'aide du globe restent à voir.
+
+| Commit | Ce que voyait le joueur |
+|---|---|
+| `25d3283` | l'eau continuait pendant qu'on était dans le Kyste |
+| `9bcfcaf` | Alt+Tab pendant le chargement : le monde ouvert démarrait sans pause |
+| `dc21279` | une vie illisible rouvrait la cellule sans un mot (décision 304) |
+| `d67b63f` | cellule et rive : « Réessaie » partait sans garder (suite de la 254) |
+| `1deaec9` | retour au menu sans explication |
+| `383a6ec` | « Monde ouvert » remplaçait la vie en cours sans prévenir (305) |
+| `7b8f384` | le globe n'avait pas de retour au menu |
+| `ffc03fe` | souris perdue sous le menu pendant la mort ; échec de sauvegarde à l'aube effacé avant d'être lu ; un avis en effaçait un autre |
+| `026cf6e` | l'invite du Kyste ne nommait que la touche du clavier |
+| `da7da4b`, `0a72ab1` | changer une touche créait des doublons, entre l'eau et la terre et à la manette |
+| `e869707` | un plein écran raté restait enregistré si l'on fermait le jeu |
+| `f74e32f` | le guide et le Kyste nommaient des touches fixes |
+| `00bf7410` | mettre la cellule en pause ne gardait rien (312) |
+| `875e8cdf` | l'eau continuait pendant l'Alt+Tab (312) |
+| `65af3adb` | des réglages abîmés disparaissaient sans un mot (311) |
+| `1dce15fe` | une planète qui ne venait pas laissait le globe vide, sans fin (310) |
+| `8781e570` | attentes sans fin à l'ouverture du monde ouvert (310) |
+| `71a78c8b` | une place absurde ouvrait le monde dans le vide (310) |
+| `f90fce40` | Calme, Vive et Rude ne changeaient rien aux bêtes (313) ; trois relecteurs, commit oui ; DLL posée par la ronde `6f3c5ee8` |
+| `2fa6cd4d` | une partie ouverte ailleurs ou abîmée le disait mal, et le curseur partait sur une vie perdue |
+| `12895477` | « Quelle allure ? » : le texte de Rude sortait de sa carte, et l'écran parlait de la rive |
+| `f027fbbb`, `da832188` | un gîte absurde dans la sauvegarde restait au fond de la mer ou au-delà du pôle (310) ; trois relecteurs, commit oui ; **demande une DLL neuve (ronde)** |
+
+- **Constat faux** : à la manette, X ne fait pas l'effort. Le « bouton 2 » de `burst` est le clic droit de la souris.
+- **Reste à faire** : la pluie et le soleil lus par la règle dans l'image (9) et les seuils de règle en GDScript (17), à passer en Rust ; rendre une copie de sauvegarde depuis le menu (G5) ; une moitié de G2 ; le zoom à la manette (16) ; dire qu'une partie vient d'une version plus récente (G1), après la spec 046 de `dir-son`.
+- **Vu à la ronde du 01/01, à ne pas ouvrir seul** : la nuit, le repère peut dire « Gîte, 5429 m » avec « Rentre dormir à ton gîte ». Cinq kilomètres à pied de nuit : consigne impossible. Il faut une règle (dormir sur place, ou un gîte de fortune).
+- **Preuve qui mentait** : jusqu'au 01/01, `PAUSE BARE: PASS` du banc complet sautait ses deux dernières étapes (partie non gardée au retour au menu, croix de la fenêtre). Les PASS d'avant ne les couvrent pas. Le verdict dit maintenant combien d'étapes ont tourné.
+- **Limites connues** : quitter entre une division et le choix de la pièce perd cette pièce (règle Rust) ; si un fil de calcul ne répond plus, le jeu attend encore ce fil à la fermeture ; après une mémoire de menu perdue, « Continuer » ouvre la première lignée des cartes.
+- **Images** des cartes et des phrases (« élevé ») : `out/essaim/dir-jeu/cartes/images`.
+- **Petits défauts vus** : une partie de cellule illisible fait paraître sa lignée libre ; les cartes n'écoutent ni Échap ni B ; le son de danger reste figé pendant le Kyste ou la pause ; un doublon de touches déjà enregistré reste jusqu'à « Rétablir par défaut » ; La Trame et le globe ne lisent que la manette 0 ; quitter pendant que l'ouverture se précharge a bloqué le moteur une fois, sans écran.
+
 ## Campagne d'optimisation du 31/12 (décisions 285 à 288, 291)
 
 Mesures et images dans le monde ouvert seulement. **Aucun gain en images par seconde n'est prouvé** : la carte graphique limite, et seule `dir-technique` mesure.
 
 | Lot | Commit | Gain compté | Pas prouvé |
 |---|---|---|---|
-| Recentrage du monde, tous les 1 536 m : ne plus relire ce qui ne porte aucune place | `a5adfa0` | script du recentrage : toundra 38,1 à 9,6 ms, prairie 54,7 à 18,5, forêt (« bas ») 72,9 à 10,8 | `LIFE` en fenêtre ; aucun recentrage regardé en jeu |
+| Recentrage du monde, tous les 1 536 m : ne plus relire ce qui ne porte aucune place | `a5adfa0` | script du recentrage : toundra 38,1 à 9,6 ms, prairie 54,7 à 18,5, forêt (« bas ») 72,9 à 10,8 | ronde du 31/12, 21 h 02 (`2a4b5f1`) passée, course à travers un recentrage comprise ; aucun troupeau regardé pendant un recentrage |
 | Verre : un rectangle par groupe, écran lu sous le verre seulement, thème réécrit s'il change | `61ae338` | verre dessiné : 2 171 728 à 177 624 px avec une réserve à 35 %, 153 560 à 128 344 au repos | temps de carte graphique ; un anneau qui naît, en mouvement ; repas, annonces, cellule, globe. `juge` : passe |
 | Jauges : le cadran du jour à part des anneaux | `3cb3e46` | script des jauges : 520 à 345 µs avec une réserve à 12 %, rien au repos | |
 
 - **Écarté** : la liste des lacs relue moins souvent (0,15 à 0,2 ms par image au mieux, touche au niveau de l'eau). Prouvé identique, gardé dans `out/essaim/dir-jeu/opti-monde/lacs-seuls.patch`.
 - **À demander à `dir-technique` quand la machine se libère** : une course de plus de 1,5 km en prairie avec un troupeau (un vrai recentrage) ; une réserve sous 40 %, avant et après `61ae338`, avec le repos comme témoin.
 - **À rejouer** après tout changement de `rig.gd`, `soft_flesh.gd`, `veil_rig.gd` ou `creature.gd` : `godot --headless --path godot --script res://world/rebase_proof.gd` (`REBASE: PASS`).
-- **Suite, après « paquet 1 réuni »** : l'essentiel du coût des troupeaux est la pose, déjà confiée à la chaîne « pose ». Hors d'elle, il ne reste qu'un petit lot (sol et eau d'une bête lus une fois, dalles gardées, plus d'objet neuf par image) : 0,3 à 0,5 ms par image au mieux avec 15 bêtes, estimé. À remesurer avant de l'ouvrir. Plan : `out/essaim/dir-jeu/troupeaux-scripts/PLAN.md`.
+- **Scripts des troupeaux : pas de lot.** Paquet réuni, la pose a perdu 1,3 ms au banc des troupeaux sans que l'image change : la carte graphique limite. Les voix ont déjà été allégées par `dir-son` (`9f23655`). Ce qui reste hors de la pose vaut 0,3 à 0,5 ms au mieux, estimé : trop peu pour se mesurer, donc à ne pas ouvrir. À rouvrir si le processeur redevient la limite. Plan prêt : `out/essaim/dir-jeu/troupeaux-scripts/PLAN.md`.
 - **Défauts vus en passant, non corrigés** : la première bête posée a bloqué le jeu 5,3 s avec un dossier de données neuf (cause inconnue) ; une bête qui regarde le joueur à plus de 60 m peut sursauter au recentrage (`creature.gd:752`) ; changer un réglage efface le verre dense des menus ouverts ; `rebase_proof.gd:103` devrait exiger des listes non vides.
 - **Cinq lots de la campagne d'avant, écrits et jamais commités**, dans `out/essaim/dir-jeu/` : `verre/` (dépassé par `61ae338`), `trame-perf/` (la Trame), `regles/` (cellule et bois), `arrivee/arrivee.patch` (entrée dans le monde), `gueule/t2.patch` (geste de morsure du joueur). Aucun n'est à relancer sans accord du producteur.
 

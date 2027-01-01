@@ -60,7 +60,7 @@ for a in "$@"; do
   if [ "$a" = "--shots-full" ]; then SIZE=1920x1080; else ARGS+=("$a"); fi
 done
 case " ${ARGS[*]:-} " in *" --perf="*) SIZE=1920x1080 ;; esac
-timeout "$LIMIT" "$GODOT" --path godot --max-fps 60 --windowed --resolution "$SIZE" --position 0,0 -- \
+timeout "$LIMIT" python scripts/lance-rapport.py "$GODOT" --path godot --max-fps 60 --windowed --resolution "$SIZE" --position 0,0 -- \
   --autoplay --haste "--shots=$ABS" ${ARGS[@]+"${ARGS[@]}"} >"$LOG" 2>&1
 CODE=$?
 # Images compressées, parcours réussi ou non (GARDER-PNG dans le dossier pour garder les .png).

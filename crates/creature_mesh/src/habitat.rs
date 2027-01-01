@@ -132,12 +132,11 @@ impl Climate {
         let m = self.habitat.milieu();
         let step = |by: u8| usize::from(by.min(3));
         let fat = [82, 100, 126, 152][step(self.fat)];
-        let slim = if m.swims { 122 } else { 100 };
+        let slim = if m.swims { 112 } else { 100 };
         Fit {
             fat: if winged { (200 + fat) / 3 } else { fat },
-            stretch: [114, 100, 92, 86][step(self.fat)] * slim / 100,
+            stretch: [107, 100, 96, 93][step(self.fat)] * slim / 100,
             limbs: [52, 78, 112, 150][step(self.limbs)],
-            clearance: [(16, 95), (30, 170), (75, 400), (140, 1_000)][step(self.limbs)],
             sole: m.sole,
             web: m.web,
             swims: m.swims,

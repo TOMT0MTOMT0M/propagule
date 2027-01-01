@@ -4,14 +4,14 @@
 use core_sim::deal::Event;
 use core_sim::shore::{
     speed_bounds, Build, Cast, Kind, Phase, Senses, Shore, ShoreConfig, ShoreEvent, Sighting,
-    Temper, CARRION, DAWN, DUSK, EGGS, FULL, NIGHT, STOOP,
+    CARRION, DAWN, DUSK, EGGS, FULL, NIGHT, STOOP,
 };
 use core_sim::{Vec2, TICK_HZ};
 use godot::builtin::AnyArray;
 use godot::prelude::*;
 
 use crate::creature::senses_in;
-use crate::deal::{hunter_in, kind_of};
+use crate::deal::{hunter_in, kind_of, temper_of};
 
 /// Pas joués au plus en un appel : après un gel, le jeu reprend au lieu de rattraper.
 const MAX_STEPS: u32 = 10;
@@ -120,11 +120,7 @@ impl ShoreSim {
             plants: pairs.map(|(p, k)| (millimetres(*p), *k)).collect(),
             cold: whole("cold", 100).clamp(0, 1_000) as i32,
             day: whole("day", 1).clamp(1, 100_000) as u32,
-            temper: match whole("temper", 1) {
-                0 => Temper::Calm,
-                2 => Temper::Harsh,
-                _ => Temper::Brisk,
-            },
+            temper: temper_of(whole("temper", 1)),
             walk: length("walk"),
             cruise: length("cruise"),
             safe_fall: length("safe_fall"),

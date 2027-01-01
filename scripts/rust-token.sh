@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Jeton des passages Rust : trois de front sur la machine, moins un par grande fenêtre du jeu ouverte (décisions 160,
-# 170 et 171 : les deux gels du 26/12 mêlaient grandes fenêtres et compilations), tous arbres et projets confondus.
+# Jeton des passages Rust : quatre de front sur la machine (décision 307), moins un par grande fenêtre du jeu ouverte
+# (décisions 160, 170 et 171 : les deux gels du 26/12 mêlaient grandes fenêtres et compilations), tous arbres et projets
+# confondus. Le quatrième demande 14 Go libres. Un seul pendant une mesure au calme, ou si out/studio/MACHINE-DOUCE existe.
 # Appel direct : `bash scripts/rust.sh test -p creature_core` (au lieu de `cargo test …`).
 # Dans un script : `. scripts/rust-token.sh`, puis `rust_token_take <qui>` : attend une place, la prend, la rend
 # à la sortie du script. `rust_token_release` la rend plus tôt.
@@ -8,7 +9,7 @@
 #    `clippy` compte pour un, même s'il lance un second cargo ; un cargo qui attend le verrou d'un autre compte.
 #    `rust-tests.sh` compte pour un du début à la fin, même quand ses programmes de test tournent sans cargo.
 #  - Un cargo lancé à la main, sans jeton, n'est pas retenu, mais il est compté : les suivants l'attendent.
-#  - Places : dossiers out/studio/rust-1.lock à rust-3.lock de l'arbre principal. Une place dont le script est
+#  - Places : dossiers out/studio/rust-1.lock à rust-4.lock de l'arbre principal. Une place dont le script est
 #    mort est reprise tout de suite ; sans battement depuis 3 min (machine redémarrée), elle l'est aussi.
 #  - File : un tour par direction (aucune ne passe deux fois tant qu'une autre attend), puis les passages courts,
 #    puis l'ordre d'arrivée. Court : le dernier passage du même nom a duré moins de 2 min, ou, s'il n'a jamais
@@ -17,7 +18,7 @@
 #  - `RUST_MINUTES=<n>` annonce la durée d'un passage qui n'a jamais tourné (5 sinon). Au double de la durée prévue,
 #    le journal écrit « DÉPASSE ».
 #  - `RUST_FIRST=1` passe devant tous, et rien ne part, long ou court, tant qu'il attend : seulement si dir-technique l'a accordé pour ce lot.
-#  - Une place de plus, trois en tout au plus, quand une fenêtre en a retiré une mais que la machine a de la marge :
+#  - Une place de plus, quatre en tout au plus, quand une fenêtre en a retiré une mais que la machine a de la marge :
 #    14 Go libres, processeur occupé à moins de 60 % depuis 9 s, et aucun `rustc` en cours.
 #  - Journal : out/studio/rust.log.
 #  - Sous 80 Go libres sur le disque de out/ (celui de Windows) : le script s'arrête, code 75, « REFUSED ». Attendre ne
@@ -30,7 +31,7 @@ _rust_home="$(cd "$(dirname "${BASH_SOURCE[0]}")" && cd "$(git rev-parse --git-c
 if [ -f "$_rust_home" ] && ! [ "${BASH_SOURCE[0]}" -ef "$_rust_home" ]; then
   . "$_rust_home"; return 0
 fi
-RUST_MAX="${MACHINE_RUST_MAX:-3}"
+RUST_MAX="${MACHINE_RUST_MAX:-4}"
 RUST_RAM_MIN="${MACHINE_RAM_MIN:-8}"
 RUST_DISK_MIN="${MACHINE_DISK_MIN:-80}" # Go libres, le même seuil que machine.sh
 RUST_RAM_MORE=14
@@ -83,6 +84,10 @@ rust_token_cap() {
     _wanted=1; [ "$open" -ge "$most" ] || open=$((open + 1))
   fi
   _cap=$((RUST_MAX - open)); [ "$_cap" -ge 1 ] || _cap=1
+  # Mesure au calme, ou alerte : un seul, et pas de place de plus (_wanted l'interdit).
+  if [ -e "$_rust_studio/MACHINE-DOUCE" ] || [ -n "$(find "$_rust_studio"/window*.lock -maxdepth 1 -name seule 2>/dev/null)" ]; then
+    _cap=1; _wanted=1
+  fi
 }
 # Places tenues, dans _held.
 _rust_places() {
@@ -151,6 +156,7 @@ _rust_try() {
   _rust_free_ram
   if [ -n "$_ram" ] && [ "$_ram" -lt "$RUST_RAM_MIN" ]; then _why="moins de $RUST_RAM_MIN Go de mémoire libre"; return 1; fi
   _rust_places; rust_token_cap; _rust_cpu
+  if [ "$_held" -ge 3 ] && [ "${_ram:-0}" -lt "$RUST_RAM_MORE" ]; then _why="quatrième place : moins de $RUST_RAM_MORE Go libres"; return 1; fi
   # Jamais quand une fenêtre attend (elle ne s'ouvrirait pas), ni dans les 30 s d'une prise (son rustc n'est pas parti).
   if [ "$_held" -eq "$_cap" ] && [ "$_cap" -lt "$RUST_MAX" ] && [ "$_wanted" = 0 ] && _rust_settled && [ "${_ram:-0}" -ge "$RUST_RAM_MORE" ] &&
     [ -n "$_busy" ] && [ "$_busy" -lt "$RUST_CPU_MORE" ]; then

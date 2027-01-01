@@ -9,12 +9,15 @@ Optimisation seulement, dans le monde ouvert seulement (décisions 285 à 288 et
 | Lot | État | Raison |
 |---|---|---|
 | Place de l'herbe écrite seulement si elle change (`open_cover.gd`) | Livré (`8d2ac3f`), mesuré, gardé | 2,1 ms de fil principal en « élevé » ; image inchangée, la carte limite ; recentrage à voir à la ronde |
-| Tri de l'herbe sur la carte (spec 029), `far` et `sweep`, puis `mid` | En cours | L'herbe coûte 38 ms sur 61 à la naissance, 40 sur 80 en forêt |
-| Ombre du feuillage des arbres | En cours | 17,8 ms en forêt, dont 15 au plus à prendre |
+| Tri de l'herbe sur la carte (spec 029), `far` et `sweep`, puis `mid` | En cours | L'herbe coûte 38 ms sur 61 en plaine, 40 sur 80 en forêt |
+| Ombre du feuillage des arbres (`--leaf-shade=off` pour l'ancienne) | Livré (`ccbae507`), mesuré en forêt, « ultra » : 10,5 ms de moins par image au soleil bas (80,1 → 69,5), 4,2 à midi (68,1 → 63,8) | `juge` 9,5 ; contrôles PASS en forêt et aux réglages ; en épicéas, un sapin proche un peu plus clair à deux endroits du chemin (`docs/monde/arbres/ombre-des-arbres.md`) |
+| Arrêts nets : calculs sans type sur les fils (`docs/technique/gdscript-et-fils.md`) | Livré : arbres et sous-bois (`6f3c5ee8`), puis tout le décor | Formes, semis et lectures du sol identiques ; 1 550 tours de l’essai sans arrêt (il cassait 2 fois sur 3 en 250) ; 300 chargements réels sans arrêt (3 sur 270 avant) ; le contrôle ne trouve plus rien dans le jeu. Panne non provoquée sur le décor : seul le contrôle y fait foi |
 | 8-1, touffes hors de l'anneau | Arrêté, correctif gardé | Ne sert que la rive ; le tri contient déjà cette coupe |
 | 8-2, 8-4 | Abandonnés | 0,3 ms au plus et 0,1 ms |
 | 8-3, litière à erreur bornée | Abandonné, correctif gardé | Change l'ombrage des galets pour 0,1 à 0,2 ms par million de triangles ; rive seulement |
 | 8-7, 7-D | Arrêtés | Rive seulement |
+| Ce que le relief cache (7-C) | Rangé (décision 314) | Compté à la naissance seulement, rien codé ; note : `out/essaim/dir-monde/ultra/7c-relief/RELIEF.md` |
+| Touffes calculées une fois (décision 303) | Rangé, pour le lot commun de l'herbe | Écrit, jamais compilé ; note dans `out/essaim/dir-monde/ultra/029-e3/etape3/` |
 
 ## Où en est la direction (27/12, 9 h 20, journée arrêtée)
 
@@ -49,7 +52,7 @@ Note complète, écrite pour repartir de zéro : `out/essaim/dir-monde/REPRISE.m
 
 ## Où part le temps de la carte graphique (`dir-technique`, 26/12, 4 h 23, à lire avant de choisir un lot)
 
-Un seul passage, au calme : prairie de la naissance à l'arrêt (`24,23784`, graine 1), « élevé », 1080p, version `04e7cc7`. Une famille cachée à la fois, dans la même fenêtre. Total **34,3 ms** (quatre témoins : 34,1 à 34,5) ; 13,7 M de triangles, 4 180 appels. Il faut passer sous 33,3 ms partout, viser 16,7.
+Un seul passage, au calme : plaine de hautes herbes à l'arrêt (`24,23784`, graine 1), « élevé », 1080p, version `04e7cc7`. Une famille cachée à la fois, dans la même fenêtre. Total **34,3 ms** (quatre témoins : 34,1 à 34,5) ; 13,7 M de triangles, 4 180 appels. Il faut passer sous 33,3 ms partout, viser 16,7.
 
 | Rang | Famille | Gain si elle disparaît | Où | Triangles (vue + ombres) | Appels (vue + ombres) |
 |---|---|---|---|---|---|
@@ -87,7 +90,7 @@ Ce qu'elles disent :
 - **À-coups** : carte des empreintes refaite en entier tous les 30 cm ; herbe posée par paquets d'environ 52 tuiles (T3 de `dir-technique`) ; arbres proches relus à chaque mètre ; sol fin à 455 ms par morceau.
 - **Chargement** : une partie neuve calcule **deux fois** la même planète, le film la rend avant la cellule (relu : `opening_proof.gd`, `_leave_planet`, et `one_world.rs`, qui ne la garde pas). « Continuer » la refait en entier.
 
-**Mesure de référence** (`dir-technique`, 04:13, « élevé », 1080p) : la carte graphique limite. Prairie de la naissance, à l'arrêt : carte 34 ms, 29 images/s, 13,7 millions de triangles, 4 160 appels de dessin. D'où le lot M7 et l'ordre d'M4 (triangles d'abord).
+**Mesure de référence** (`dir-technique`, 04:13, « élevé », 1080p) : la carte graphique limite. Plaine de hautes herbes, à l'arrêt : carte 34 ms, 29 images/s, 13,7 millions de triangles, 4 160 appels de dessin. D'où le lot M7 et l'ordre d'M4 (triangles d'abord).
 
 **Lots de la phase 2, fichiers disjoints** : partis à 04:20, M1, M7, M3, M4 et la 3a de front ; M2, M5 et M6 ensuite, par les agents qui finissent. Consignes : `perf/CONSIGNE-phase2.md` et le dossier de chaque lot.
 

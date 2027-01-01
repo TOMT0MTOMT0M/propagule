@@ -221,7 +221,7 @@ func _tables() -> void:
 				if v.y < 0.0:
 					reach = maxf(reach, Vector2(v.x, v.z).length_squared())
 			pool.feet[row] = Vector2(sqrt(reach) * 1.12, _trunk[row] * SINK)
-			for role in 3:
+			for role: int in stock.roles[row].size():
 				var wood: ShaderMaterial = stock.roles[row][role][0]
 				var id: String = stock.species[stock.rows[row].species].id
 				wood.set_shader_parameter("foot_sink", _trunk[row] * SINK)
@@ -283,9 +283,11 @@ func follow(eye: Vector3) -> void:
 			stats.place = maxi(stats.place, Time.get_ticks_usec() - start)
 		if not whole:
 			break
-	# One heavy thing per frame: a block, or the trees around the eye.
+	# One heavy thing per frame: a block, or the trees around the eye, unless these fall behind.
+	var near := flat - Vector2(pool.position.x, pool.position.z)
+	if not busy or whole or pool.is_behind(near):
+		pool.update(near, whole)
 	if not busy or whole:
-		pool.update(flat - Vector2(pool.position.x, pool.position.z), whole)
 		if understory != null:
 			understory.follow(flat, whole)
 	if not whole:
@@ -505,6 +507,7 @@ func _prepare(plot: Plot) -> void:
 	var canopy := _canopy(plants, false)
 	var thicket := _canopy(plants, true)
 	var clumps := _clumps(plants)
+	var crowds: PackedInt32Array = clumps.count
 	var far := PackedFloat32Array()
 	var card := PackedFloat32Array()
 	card.resize(Stock.CARD)
@@ -534,7 +537,7 @@ func _prepare(plot: Plot) -> void:
 		var draw := fposmod(yaw * 7.13, 1.0)
 		var limit := SHRUB_LIMIT * (0.85 + 0.3 * draw)
 		var shade := maxf(crowd, 0.7 * thicket[spot])
-		var many: bool = _brush[row] == 1 and clumps.count[_clump_cell(x, z)] > 1
+		var many: bool = _brush[row] == 1 and crowds[_clump_cell(x, z)] > 1
 		var lone: bool = not many and crowd < 0.3 and _tall[row] * size > LONE
 		if many or lone:
 			limit = lerpf(stock.clump_band.x + 15.0, stock.clump_band.y + 15.0, draw)
@@ -544,7 +547,7 @@ func _prepare(plot: Plot) -> void:
 			stock.write_card(card, 0, origin, row, size, yaw, shade, 1e5)
 			far.append_array(card)
 	for cell in CLUMPS * CLUMPS:
-		var n: int = clumps.count[cell]
+		var n := crowds[cell]
 		if n < 2:
 			continue
 		var origin := Vector3(clumps.x[cell], clumps.y[cell], clumps.z[cell]) / n

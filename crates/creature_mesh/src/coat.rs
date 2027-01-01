@@ -7,6 +7,7 @@
 use crate::field::{smoothstep, Grid, WORKERS};
 use crate::heads::{Face, Head};
 use crate::lod::Level;
+use crate::markings::{self, Marks, Plan};
 use crate::mesher::{CreatureMesh, Stop};
 use crate::refine::Neighbours;
 use crate::skeleton::{Bone, Skeleton};
@@ -86,22 +87,33 @@ pub struct Grown {
 
 /// Fait pousser la peau d'un maillage.
 pub fn grow(mesh: CreatureMesh, pattern: &Pattern) -> Grown {
-    grown(mesh, pattern, &Stop::default())
+    grown(mesh, pattern, Marks::default(), &Stop::default())
 }
 
 /// [`grow`], qui rend `None` peu après que `stop` est levé.
 pub fn grow_until(mesh: CreatureMesh, pattern: &Pattern, stop: &Stop) -> Option<Grown> {
+    grow_marked(mesh, pattern, Marks::default(), stop)
+}
+
+/// [`grow_until`], sous le motif `marks`. Tout autre que [`Plan::Raw`] se passe de la réaction-diffusion :
+/// de `pattern`, il ne lit que la graine.
+pub fn grow_marked(
+    mesh: CreatureMesh,
+    pattern: &Pattern,
+    marks: Marks,
+    stop: &Stop,
+) -> Option<Grown> {
     if stop.raised() {
         return None;
     }
-    let grown = grown(mesh, pattern, stop);
+    let grown = grown(mesh, pattern, marks, stop);
     (!stop.raised()).then_some(grown)
 }
 
 /// Ne vaut rien si `stop` a été levé en chemin.
-fn grown(mesh: CreatureMesh, pattern: &Pattern, stop: &Stop) -> Grown {
+fn grown(mesh: CreatureMesh, pattern: &Pattern, marks: Marks, stop: &Stop) -> Grown {
     let near = Neighbours::of(&mesh.indices, mesh.positions.len());
-    let coat = attributes(&mesh, &near, pattern, stop);
+    let coat = attributes(&mesh, &near, (pattern, marks), stop);
     Grown { mesh, coat }
 }
 
@@ -167,7 +179,12 @@ fn smooth(near: &Neighbours, values: &mut Vec<f32>, passes: usize) {
     }
 }
 
-fn attributes(mesh: &CreatureMesh, near: &Neighbours, pattern: &Pattern, stop: &Stop) -> Vec<Coat> {
+fn attributes(
+    mesh: &CreatureMesh,
+    near: &Neighbours,
+    (pattern, marks): (&Pattern, Marks),
+    stop: &Stop,
+) -> Vec<Coat> {
     let bones = &mesh.skeleton.bones;
     let count = mesh.positions.len();
     let (lo, hi) = extent(&mesh.positions);
@@ -227,7 +244,10 @@ fn attributes(mesh: &CreatureMesh, near: &Neighbours, pattern: &Pattern, stop: &
         (dorsal(), joined(thin), joined(curve))
     });
 
-    let motif = gray_scott(mesh, near, &dorsal, pattern, (WORKERS, stop));
+    let motif = match marks.plan {
+        Plan::Raw => gray_scott(mesh, near, &dorsal, pattern, (WORKERS, stop)),
+        _ => markings::paint(mesh, &dorsal, marks, pattern.seed, head_bone(bones), stop),
+    };
     let girth = bones
         .iter()
         .filter(|b| b.kind == SegmentKind::Axis)
@@ -838,11 +858,16 @@ fn socket(dressed: &mut Dressed, eye: &Eye) {
     }
 }
 
+/// L'amande ouverte, en radians depuis l'axe de l'œil : au coin, puis en haut et en bas, où la paupière du haut
+/// est plus lourde. `LID_OPEN` (`skin_body.gdshaderinc`) en porte les sinus : la peau s'y ferme.
+const LID_CORNER: f32 = 0.98;
+const LID_LOW: f32 = 0.58;
+const LID_TOP: f32 = 0.80 * LID_LOW;
+
 /// Capuchon ouvert en amande autour de l'œil, porté par le même os que lui.
 fn eyelid(dressed: &mut Dressed, eye: &Eye) {
     const SEGMENTS: usize = 40;
     const RINGS: usize = 12;
-    const OPENING: f32 = 0.58;
     const THICK: f32 = 1.17;
     let pole = eye.center + eye.out * eye.radius;
     let mut nearest = 0;
@@ -871,9 +896,8 @@ fn eyelid(dressed: &mut Dressed, eye: &Eye) {
         for segment in 0..SEGMENTS {
             let phi = segment as f32 / SEGMENTS as f32 * std::f32::consts::TAU;
             let (sin, cos) = phi.sin_cos();
-            // Paupière du haut plus lourde.
-            let half = if sin > 0.0 { 0.80 } else { 1.0 } * OPENING;
-            let open = 1.0 / ((cos / 0.98).powi(2) + (sin / half).powi(2)).sqrt();
+            let half = if sin > 0.0 { LID_TOP } else { LID_LOW };
+            let open = 1.0 / ((cos / LID_CORNER).powi(2) + (sin / half).powi(2)).sqrt();
             let quarter = lip * std::f32::consts::FRAC_PI_2;
             let theta = open + (1.75 - open) * back.powf(1.2) + 0.10 * (1.0 - quarter.cos()) - 0.03;
             let around = eye.up * sin + eye.forward * cos;
@@ -921,6 +945,19 @@ mod tests {
         steps: 401,
         seed: 9,
     };
+
+    /// La peau se ferme sur l'amande que le maillage a laissée ouverte.
+    #[test]
+    fn the_shader_closes_the_almond_the_mesh_opens() {
+        let shader = include_str!("../../../godot/creature/shaders/skin_body.gdshaderinc");
+        let told = shader.split("LID_OPEN = vec3(").nth(1).unwrap();
+        let told = told.split(')').next().unwrap().split(',');
+        let told: Vec<f32> = told.map(|v| v.trim().parse().unwrap()).collect();
+        let cut = [LID_CORNER, LID_TOP, LID_LOW].map(f32::sin);
+        for (told, cut) in told.iter().zip(cut) {
+            assert!((told - cut).abs() < 0.002, "{told} {cut}");
+        }
+    }
 
     #[test]
     fn pattern_ignores_the_number_of_workers() {

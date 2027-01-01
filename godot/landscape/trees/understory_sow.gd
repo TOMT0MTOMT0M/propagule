@@ -1,6 +1,7 @@
 extends RefCounted
 ## Decides what grows and lies on one block of the forest floor (spec 027). Runs on a worker thread:
-## reads its tables and what `Block` was given, writes only in that block. Everything comes from the
+## reads its tables and what `Block` was given, writes only in that block; what comes out of a table gets
+## its type before any sum or test (docs/technique/gdscript-et-fils.md). Everything comes from the
 ## trees, the heights, the soils and draws tied to a cell of the world (grids of 1.5, 3 and 12 m,
 ## all repeating every 1,536 m): never from the order of the blocks. `open_understory.gd` calls it.
 ##
@@ -61,6 +62,23 @@ const PATH := Vector2(0.035, 0.065)
 ## Steepest ground, as a rise per metre (40 degrees), and largest share of soils that bear nothing.
 const STEEP := 0.84
 const BARREN := 0.62
+## Wood that shows less than this is no obstacle (m), as in `landscape/obstacles.gd`.
+const LOW := 0.03
+
+
+## A piece of the big wood as a body meets it (docs/systemes/collisions-du-decor.md): an oval on the
+## ground and its heights. In `outlines`: from the origin of its shape; in a block: from its corner.
+class Lump:
+	var at := Vector2.ZERO
+	## Half axes; `half.x` follows the heading `turn`.
+	var half := Vector2.ONE
+	var turn := 0.0
+	## Ground under its middle, top of the wood there, and share of that top where one can stand.
+	var base := 0.0
+	var top := 0.0
+	var flat := 0.0
+	## What a lying trunk climbs per metre along `turn`: it follows the slope, and so does its top.
+	var rise := 0.0
 
 
 class Block:
@@ -76,8 +94,10 @@ class Block:
 	var buffers := {}  # form -> PackedFloat32Array
 	var low := 0.0
 	var high := 0.0
-	## Trunks, stumps and plates: (x, z, radius), from the corner.
+	## Trunks, stumps and plates: (x, z, radius), from the corner. Only read by the prints.
 	var big := PackedVector3Array()
+	## The same, as a body meets them.
+	var lumps: Array[Lump] = []
 	var counts := PackedInt32Array()
 	var took := 0
 	## Nodes: form -> [full, simple].
@@ -115,6 +135,8 @@ class Shelter:
 
 ## Shapes that take room: name -> (half length, radius).
 var sizes := {}
+## What a body meets of them: name -> its `Lump`s (`open_understory.gd` measures the meshes).
+var outlines := {}
 var world_seed := 1
 ## Per row of `tree_stock.gd`: family (-1: no influence), young tree, bark, shrub, reach of the
 ## crown,
@@ -358,8 +380,11 @@ func _sow_timber(block: Block, s: Shelter) -> void:
 		var z := (n / CELLS + _draw(cell, 2)) * CELL
 		var wood := _wood_at(s, x, z)
 		var rates: Array = PER_HA[int(wood.y)]
+		var trunks: float = rates[0]
+		var stumps: float = rates[1]
+		var plates: float = rates[2]
 		var draw := _draw(cell, 3) / maxf(share * wood.x, 1e-6)
-		if draw > rates[0] + rates[1] + rates[2] or _barren(block, x, z) > BARREN:
+		if draw > trunks + stumps + plates or _barren(block, x, z) > BARREN:
 			continue
 		var row := _neighbour(s, x, z)
 		if row < 0:
@@ -371,12 +396,12 @@ func _sow_timber(block: Block, s: Shelter) -> void:
 		if int(wood.y) == DRY:
 			worn = lerpf(0.75, 1.1, worn)
 		var look := Color(_bark[row], damp, lerpf(0.05, 0.95, worn), _draw(cell, 6))
-		if draw < rates[1]:
+		if draw < stumps:
 			var title := &"stump_a" if _draw(cell, 7) < 0.55 else &"stump_b"
 			_add_stump(
 				block, s, title, x, z, _draw(cell, 8), lerpf(0.8, 1.35, _draw(cell, 9)), look
 			)
-		elif draw < rates[1] + rates[2]:
+		elif draw < stumps + plates:
 			look.b *= 0.4
 			_add_lying(block, s, &"plate", cell, x, z, lerpf(0.85, 1.15, _draw(cell, 9)), look, 2)
 		else:
@@ -398,10 +423,12 @@ func _add_stump(
 	var slope := _slope(block, x, z)
 	if slope.length() > STEEP or s.room(x, z) < 0.5 * size:
 		return
+	var room: Vector2 = sizes[title]
 	var place := Transform3D(Basis(Vector3.UP, turn * TAU).scaled(Vector3.ONE * size), Vector3.ZERO)
 	place.origin = Vector3(x, _height(block, x, z) - 0.03 - slope.length() * 0.18 * size, z)
 	_add(block, title, place, look)
-	block.big.append(Vector3(x, z, sizes[title].y * size))
+	_file(block, title, place)
+	block.big.append(Vector3(x, z, room.y * size))
 	_stand(s, Vector4(x, z, 0.4 * size, -1))
 	block.counts[1] += 1
 
@@ -419,8 +446,9 @@ func _add_lying(
 	look: Color,
 	count: int
 ) -> void:
-	var half: float = sizes[title].x * size
-	var thick: float = sizes[title].y * size
+	var room: Vector2 = sizes[title]
+	var half := room.x * size
+	var thick := room.y * size
 	var slope := _slope(block, x, z)
 	if slope.length() > STEEP:
 		return
@@ -461,6 +489,7 @@ func _add_lying(
 		Basis(way, side.cross(way), side).scaled(Vector3.ONE * size), Vector3(x, chosen.y, z)
 	)
 	_add(block, title, place, look)
+	_file(block, title, place)
 	block.counts[count] += 1
 	var reach := int(half * 2.0)
 	for k in reach + 1:
@@ -471,6 +500,33 @@ func _add_lying(
 		var p := Vector2(x, z) - Vector2(way.x, way.z) * half
 		block.big.append(Vector3(p.x, p.y, thick * 4.0))
 		_stand(s, Vector4(p.x, p.y, thick * 4.5, -1))
+
+
+## Notes what a body meets of a shape laid at `place`: nothing where the ground swallows it.
+func _file(block: Block, title: StringName, place: Transform3D) -> void:
+	var size := place.basis.y.length()
+	var way := Vector2(place.basis.x.x, place.basis.x.z)
+	# Of the tilt: 1 on the flat.
+	var lean := place.basis.y.y / size
+	# Runs on workers: every term typed (docs/technique/gdscript-et-fils.md).
+	var parts: Array = outlines.get(title, [])
+	for part: Lump in parts:
+		# At mid height: a tilted trunk is not above its foot.
+		var middle := place * Vector3(part.at.x, part.top * 0.5, part.at.y)
+		var lump := Lump.new()
+		lump.at = Vector2(middle.x, middle.z)
+		lump.half = Vector2(part.half.x * way.length(), part.half.y * size)
+		lump.turn = way.angle() + part.turn
+		lump.base = _height(block, middle.x, middle.z)
+		lump.flat = part.flat
+		if part.flat > 0.0:
+			# Straight up from the axis to the bark of a tilted trunk.
+			lump.top = middle.y + part.top * size * 0.5 / lean
+			lump.rise = place.basis.x.y / way.length()
+		else:
+			lump.top = middle.y + part.top * size * 0.5 * lean
+		if lump.top - lump.base > LOW:
+			block.lumps.append(lump)
 
 
 ## Branches near the trees; under cold forests, dry twigs by patches.
@@ -484,7 +540,8 @@ func _sow_branches(block: Block, s: Shelter) -> void:
 		var wood := _wood_at(s, x, z)
 		var family := int(wood.y)
 		var draw := _draw(cell, 33)
-		var chance: float = PER_HA[family][3] * CELL * CELL / 1.0e4 * LOST * wood.x
+		var rate: float = PER_HA[family][3]
+		var chance := rate * CELL * CELL / 1.0e4 * LOST * wood.x
 		var twigs := 0.0
 		if family == COLD:
 			twigs = 0.40 * wood.x * smoothstep(0.42, 0.62, _noise(block, x, z, 8.0, 34))
@@ -532,7 +589,8 @@ func _sow_young(block: Block, s: Shelter) -> void:
 		var light := smoothstep(0.92, 0.45, s.read(s.cover, x, z))
 		var patch := _noise(block, x, z, 12.0, 54) * 0.7 + _noise(block, x, z, 4.0, 55) * 0.3
 		var edge: Vector2 = YOUNG_PATCH[family]
-		var chance: float = [0.20, 0.24, 0.09][family] * wood.x * light
+		var most: float = [0.20, 0.24, 0.09][family]
+		var chance := most * wood.x * light
 		chance *= smoothstep(edge.x, edge.y, patch) * _path(block, x, z)
 		if draw > chance or _barren(block, x, z) > BARREN or s.room(x, z) < 0.5:
 			continue

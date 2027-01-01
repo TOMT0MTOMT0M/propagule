@@ -62,8 +62,11 @@ const SAVE_EVERY := 45.0
 ## L'âge écrit dans la vie d'une lignée.
 const AGE := "world"
 ## Ce qu'une naissance porte toujours (`game/open_door.gd`, `settle`).
-## Options qui jouent à la place du joueur.
-const PILOTED: Array[String] = ["ribbon", "autoplay", "shots", "life", "debug-shots", "debug-keys"]
+## Options qui jouent à la place du joueur ; `quality` : un contrôle en petite fenêtre, sans personne
+## devant (`scripts/world-check.sh`).
+const PILOTED: Array[String] = [
+	"ribbon", "autoplay", "shots", "life", "debug-shots", "debug-keys", "quality"
+]
 const LOST := "La partie n'a pas pu être gardée."
 const BIRTH: Array[String] = ["seed", "site", "cell", "born", "body", "trame"]
 const GAME := "res://scenes/game.tscn"
@@ -89,6 +92,9 @@ const WEATHER_LEAP := 20_000
 const WEATHER_WAIT := 3000
 ## `--rain-now` : on arrive tant de secondes avant l'averse.
 const RAIN_LEAD := 20
+## Temps le plus long passé fermé, à l'ouverture comme en voyage (s) ; au-delà, `_give_up`. C'est la
+## seule limite de toutes ces attentes. L'ouverture prend 40 à 55 s sur la machine de Tom.
+const PATIENCE := 300.0
 
 ## Posé par le menu (`game/open_door.gd`) : `seed`, `site`, `fresh` (une vie neuve), `menu` (on y
 ## retourne par la pause), `record` (le fichier d'une lignée). Les arguments de la ligne de commande
@@ -96,6 +102,9 @@ const RAIN_LEAD := 20
 static var launch := {}
 ## Ce qui passe devant la ligne de commande au prochain chargement (changement de graine du debug).
 static var again := {}
+## Pourquoi ce monde vient de rendre la place au menu : `busy`, `spoiled`, `blind` ou `late`. Le menu
+## le dit, puis l'oublie (`game/life_cards.gd`).
+static var refusal: StringName = &""
 ## La version de la planète (`PLANET_VERSION`), lue du pont à la première demande ; 0 avant.
 static var planet_now := 0
 
@@ -170,6 +179,8 @@ var _file: SaveFile
 var _crowded := false
 ## La planète d'où vient cette vie si ce n'est plus celle-ci ; 0 sinon.
 var _moved := 0
+## La vie d'ici est tenue ailleurs : ce monde ne prendra jamais sa place, même rendue.
+var _shut := false
 ## Ce que `WildSim` avait écrit : une vie qui ne s'ouvre pas ne l'efface pas.
 var _old_life := ""
 var _kept := OpenSave.new()
@@ -179,6 +190,8 @@ var _id := ""
 var _warned := false
 ## La dernière écriture a raté.
 var _unkept := false
+## Temps passé fermé depuis le début de l'ouverture ou du voyage (s).
+var _shut_for := 0.0
 
 
 func _ready() -> void:
@@ -210,17 +223,22 @@ func _ready() -> void:
 		_open_record(options["record"])
 		if _record.is_empty():
 			push_error("OPEN WORLD: no life to read in " + _save)
+			refusal = &"busy" if _file.locked else &"spoiled"
 			get_tree().change_scene_to_file.call_deferred(GAME)
 			return
 		saved = _record
 		for key: String in ["seed", "site"]:
 			options[key] = _record[key]
-	elif _pilot == null and not options.has("fresh"):
-		if options.has("menu") and _file.is_busy():
-			push_error("OPEN WORLD: another program holds " + _save)
-			get_tree().change_scene_to_file.call_deferred(GAME)
+	elif _pilot == null:
+		# Un invité n'écrit rien chez lui (`VisitorBook`) : il ne prend pas le verrou.
+		var guest := options.has("join")
+		_shut = not guest and (not _file.hold() or _file.is_busy())
+		if not options.has("fresh"):
+			saved = _ours(_file.read())
+			_shut = _shut or _file.locked and not guest
+		if _shut and (watched or options.has("menu")):
+			_leave_busy()
 			return
-		saved = kept(_save)
 	_moved = int(saved.get("moved", 0))
 	_seed = int(options.get("seed", saved.get("seed", 1)))
 	if _record.is_empty() and _pilot == null:
@@ -238,7 +256,7 @@ func _ready() -> void:
 	loader.queue_free()
 	if land.is_blind():
 		print("OPEN WORLD: no compute device or no WorldGround, nothing to draw")
-		if not _record.is_empty():
+		if not _record.is_empty() or options.has("menu"):
 			_leave_blind()
 		return
 	await _wake(saved)
@@ -262,6 +280,19 @@ func _grow_player() -> void:
 	player.grow(CreatureBody.sample(3 + FAMILY), look)
 
 
+## Retour au menu, qui le dit ; ouvert sans lui (`MONDE-OUVERT.cmd`), la carte vient seule, comme
+## dans `_give_up`. Sans écran, personne ne la fermerait : le jeu se ferme, avec le code 1.
+func _leave_busy() -> void:
+	push_error("OPEN WORLD: another program holds " + _save)
+	if options.has("menu"):
+		refusal = &"busy"
+		get_tree().change_scene_to_file.call_deferred(GAME)
+	elif DisplayServer.get_name() == "headless":
+		get_tree().quit(1)
+	else:
+		_refuse_alone(&"busy")
+
+
 ## Rien ne se dessinera. Sans écran, c'est la fin attendue d'un parcours ; sinon, retour au menu.
 func _leave_blind() -> void:
 	var expected := DisplayServer.get_name() == "headless" and ClassDB.class_exists("WorldGround")
@@ -270,6 +301,7 @@ func _leave_blind() -> void:
 		get_tree().quit()
 		return
 	push_error("OPEN WORLD: this machine cannot draw the open world")
+	refusal = &"blind"
 	get_tree().change_scene_to_file(GAME)
 
 
@@ -285,6 +317,7 @@ func _wake(saved: Dictionary) -> void:
 	# Un pont compilé avant la planète 8 ne connaît pas ce cap.
 	if ground.source.has_method("home_heading"):
 		heading = float(ground.source.call("home_heading", _site))
+	_check_place(saved)
 	if options.has("at"):
 		var parts: PackedStringArray = options["at"].split(",")
 		at = Vector2(float(parts[0]), float(parts[1]))
@@ -381,8 +414,7 @@ func _wake(saved: Dictionary) -> void:
 		build["temper"] = int(_record.get("temper", 1))
 	_herds.stir = _stir
 	_open_country(saved)
-	_herds.open(land, player, country, _seed, _site, born, _kept.species)
-	_heed_species()
+	_open_herds(born)
 	_herds.steps.setup(_sound.ambience(), _ground_sound)
 	add_child(_life)
 	if _pilot == null:
@@ -406,6 +438,23 @@ func _wake(saved: Dictionary) -> void:
 	if options.has("debug") and _pilot == null:
 		_debug = load("res://world/debug/debug_menu.gd").new(self)
 		add_child(_debug)
+
+
+## Une place gardée qui n'est nulle part (`OpenSave.is_somewhere`) s'oublie, et se dit. Comme pour une
+## vie d'une autre planète (`_moved`), ce qui tient au lieu repart à neuf, la règle ramène au gîte de
+## naissance, réveillé et sec, et l'ancien fichier est copié avant la première écriture.
+func _check_place(saved: Dictionary) -> void:
+	var told := {}
+	for key in OpenSave.PLACE:
+		if saved.has(key):
+			told[key] = saved[key]
+	if told.is_empty() or OpenSave.is_somewhere(told):
+		return
+	push_warning("OPEN WORLD: no such place in %s, back to the birthplace: %s" % [_save, told])
+	for key: String in told:
+		saved.erase(key)
+	_moved = planet()
+	_crowded = true
 
 
 ## Pose tout le sol autour d'une place du repère de Godot, sans compter le temps.
@@ -466,6 +515,7 @@ func _tread() -> void:
 ## Repose le corps, immobile et reposé, à une place du monde (m), une fois son sol posé.
 func travel(at: Vector2, heading: float) -> void:
 	is_open = false
+	_shut_for = 0.0
 	_under.clear()
 	_sound.quiet()
 	if _stir != null:
@@ -486,6 +536,8 @@ func travel(at: Vector2, heading: float) -> void:
 	_life.settle()
 	_read_weather(true)
 	is_open = true
+	# Plus tard dans l'image : qui se relève est encore mort ici, et la mort n'admet pas de pause.
+	_heed_window.call_deferred()
 
 
 ## Debug : met à la place du joueur un corps déjà bâti (`is_grown`).
@@ -525,6 +577,17 @@ func _add_pause() -> void:
 		if child is Conductor:
 			# La musique baisse sans se couper.
 			child.process_mode = PROCESS_MODE_ALWAYS
+	_heed_window()
+
+
+## La main est partie ailleurs pendant l'attente ou un voyage, quand rien ne l'écoutait : la pause.
+func _heed_window() -> void:
+	if watched and _pause != null and can_pause() and _is_left():
+		_pause.show_pause()
+
+
+func _is_left() -> bool:
+	return not get_window().has_focus()
 
 
 ## Le menu peut s'ouvrir : ni pendant un voyage, ni sous le menu de debug, qu'Échap ferme d'abord.
@@ -595,6 +658,7 @@ func _exit_tree() -> void:
 
 func _process(delta: float) -> void:
 	if not is_open:
+		_lose_patience(delta)
 		return
 	var step := minf(delta, 1.0 / 25.0)
 	_time += step
@@ -617,6 +681,8 @@ func _process(delta: float) -> void:
 	_moves.meet_ground(step)
 	player.set_night(_light.night)
 	player.advance(step)
+	if _trunks != null:
+		_trunks.rest()
 	if _debug != null:
 		_debug.tools.hasten(step)
 	_life.follow(step)
@@ -648,6 +714,39 @@ func _process(delta: float) -> void:
 	if _since_save > SAVE_EVERY:
 		_since_save = 0.0
 		_write()
+
+
+## Un monde fermé compte son temps ici, et non dans chaque attente : aucune n'échappe à la limite,
+## même celle d'une fonction arrêtée par une erreur. Une image très longue compte peu (le moteur
+## borne `delta`), une fenêtre réduite, où les shaders ne se préparent pas, pas du tout.
+func _lose_patience(delta: float) -> void:
+	var is_seen := DisplayServer.get_name() == "headless" or DisplayServer.window_can_draw()
+	if _pilot != null or not is_seen:
+		return
+	_shut_for += delta
+	if _shut_for > PATIENCE:
+		_give_up()
+
+
+## Rend la place au menu, qui dit pourquoi. Fermé, le monde n'écrit rien : la partie reste telle
+## qu'elle était, et pendant le voyage du relèvement c'est la mort, d'où l'on peut se relever encore.
+func _give_up() -> void:
+	push_error("OPEN WORLD: still closed after %d s, giving up" % PATIENCE)
+	set_process(false)
+	var why := &"blind" if land != null and land.is_blind() else &"late"
+	if options.has("menu") or not _record.is_empty():
+		refusal = why
+		get_tree().change_scene_to_file(GAME)
+		return
+	_refuse_alone(why)
+
+
+## Venu de `--world=open` : le jeu rouvrirait ce monde aussitôt, sans fin. La carte vient seule, à
+## la fin de l'image : pendant `_ready`, l'arbre se pose encore et ne la prendrait pas.
+func _refuse_alone(why: StringName) -> void:
+	set_process(false)
+	load("res://game/life_cards.gd").refused_alone.call_deferred(get_tree(), why)
+	queue_free()
 
 
 ## La règle dit-elle le temps ici ? Pas sous un temps d'essai, ni devant un pont d'avant.
@@ -916,6 +1015,9 @@ func _drive(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	# Pendant la mort, le menu n'arrête pas le monde : la souris est au menu quand même.
+	if in_menu:
+		return
 	if not is_open or _pilot != null or (_debug != null and _debug.is_menu_open()):
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -935,7 +1037,11 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## La vie gardée ; vide s'il n'y en a pas, ou si elle vient d'une version qu'on ne lit plus.
 static func kept(path := SAVE) -> Dictionary:
-	var found := OpenSave.joined(plain(path).read())
+	return _ours(plain(path).read())
+
+
+static func _ours(read: Dictionary) -> Dictionary:
+	var found := OpenSave.joined(read)
 	var ours := found.has("seed") and int(found.get("version", 0)) == SAVE_VERSION
 	return _on_this_planet(found) if ours else {}
 
@@ -980,26 +1086,31 @@ static func lineage_life(path: String) -> Dictionary:
 	return _on_this_planet(found)
 
 
-## La vie d'une lignée, dans son fichier. Ce qui vient d'une autre version ou d'une autre planète
-## sera copié avant la première écriture.
+## La vie d'une lignée, dans son fichier, tenue tant que ce monde est ouvert ; vide si un autre jeu
+## la tient. Ce qui vient d'une autre version ou d'une autre planète sera copié avant la première
+## écriture.
 func _open_record(path: String) -> void:
 	_save = path
 	_file = book(path)
+	if not _file.hold():
+		_record = {}
+		return
 	_crowded = int(_file.read().get("version", SAVE_VERSION)) != SAVE_VERSION
 	_record = lineage_life(path)
 	_crowded = _crowded or _record.has("moved")
 
 
-## Quelle vie sans lignée est-ce ? Le fichier, ou sa copie d'avant, peut en porter une autre.
+## Quelle vie sans lignée est-ce ? Le fichier, ou une copie d'avant, peut en porter une autre.
 func _know(saved: Dictionary) -> void:
 	_id = str(saved.get("id", ""))
 	if _id.is_empty() or int(saved.get("seed", _seed)) != _seed:
 		_id = "%d-%d" % [int(Time.get_unix_time_from_system()), randi()]
 	_crowded = saved.has("moved")
 	if not options.has("debug"):
-		var spare := plain(_save + ".bak").read()
-		var other := not spare.is_empty() and str(spare.get("id", "")) != _id
-		_crowded = _crowded or other or str(saved.get("id", "")) != _id
+		_crowded = _crowded or str(saved.get("id", "")) != _id
+		for end: String in [SaveFile.COPY, SaveFile.OLD_COPY]:
+			var spare := plain(_save + end).read()
+			_crowded = _crowded or (not spare.is_empty() and str(spare.get("id", "")) != _id)
 
 
 func _notification(what: int) -> void:
@@ -1058,6 +1169,14 @@ func _open_country(saved: Dictionary) -> void:
 	country = _kept.country
 
 
+## Les bêtes de cette partie, à l'allure que sa vie a choisie ; Vive sans lignée. Après `build` et
+## `_open_country`.
+func _open_herds(born: PackedByteArray) -> void:
+	_herds.temper = build.get("temper", 1)
+	_herds.open(land, player, country, _seed, _site, born, _kept.species)
+	_heed_species()
+
+
 ## Ce que les troupeaux n'ont pas su relire se garde à côté avant d'être remplacé, et se dit.
 func _heed_species() -> void:
 	match _herds.recalled():
@@ -1069,10 +1188,12 @@ func _heed_species() -> void:
 			push_warning("OPEN WORLD: species of a newer game, left untouched; none is kept today")
 
 
-## Copie la partie, dont un morceau ne se lit plus, et sa `.bak`, avant d'écrire. Copie ratée :
+## Copie la partie, dont un morceau ne se lit plus, et ses copies, avant d'écrire. Copie ratée :
 ## rien ne s'écrit tant qu'aucune ne réussit (`_keep`).
 func spare_spoiled(what: String, then: String) -> void:
-	var safe := _file.put_aside(OpenLife.SPOILED) and _file.put_aside(OpenLife.SPOILED, ".bak")
+	var safe := (
+		_file.put_aside(OpenLife.SPOILED) and _file.put_aside(OpenLife.SPOILED, SaveFile.COPY)
+	)
 	_crowded = _crowded or not safe
 	var told := "kept in %s%s" % [_save, OpenLife.SPOILED] if safe else "no copy yet"
 	push_warning("OPEN WORLD: unreadable %s, %s, %s" % [what, told, then])
@@ -1092,8 +1213,10 @@ func _marked(life: String, place: Dictionary) -> Dictionary:
 
 
 func _keep(told: Dictionary) -> bool:
-	var clear := not _crowded or (_file.put_aside() and _file.put_aside(SaveFile.ASIDE, ".bak"))
-	if not clear or not _file.write(OpenSave.parted(told)):
+	var clear := (
+		not _crowded or (_file.put_aside() and _file.put_aside(SaveFile.ASIDE, SaveFile.COPY))
+	)
+	if _shut or not clear or not _file.write(OpenSave.parted(told)):
 		push_error("OPEN WORLD: cannot write " + _save)
 		_life._say_words(LOST)
 		_unkept = true

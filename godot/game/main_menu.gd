@@ -67,14 +67,15 @@ func _ready() -> void:
 
 
 ## `where` : ce qu'on reprendrait ; vide s'il n'y a pas de partie. `world` : une vie attend dans le
-## monde ouvert. `shore` : les mots de l'ancienne rive ; vide si aucune lignée n'y a droit.
-func offer(where: String, world := false, shore := "") -> void:
+## monde ouvert. `shore` : les mots de l'ancienne rive ; vide si aucune lignée n'y a droit. `lost` :
+## ce qu'on reprendrait est abîmé, la main va à « Nouvelle lignée ».
+func offer(where: String, world := false, shore := "", lost := false) -> void:
 	_world.visible = world
 	_shore.visible = not shore.is_empty()
 	_shore.text = shore
 	_where.text = where
 	_resume.visible = not where.is_empty()
-	focus_first(_resume if _resume.visible else _fresh)
+	focus_first(_resume if _resume.visible and not lost else _fresh)
 
 
 ## Rien n'est effacé ici : on choisit d'abord la lignée.

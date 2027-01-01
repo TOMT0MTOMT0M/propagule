@@ -16,7 +16,6 @@ use core_sim::planet::height::Ground;
 use core_sim::planet::lakes::Lakes;
 use core_sim::planet::sky::{Birth, Moment};
 use core_sim::planet::{fresh_level_mm, WorldMap, WIDTH_MM};
-use core_sim::shore::Temper;
 use core_sim::vitals::{Body, FULL};
 use core_sim::wild::forage::{self, Plant};
 use core_sim::wild::water::{basin_within, Seek, Springs, FILM_MM};
@@ -26,6 +25,7 @@ use godot::prelude::*;
 
 use crate::country::{clock_at, hour_of, CountrySim, Land};
 use crate::creature::senses_in;
+use crate::deal::temper_of;
 use crate::one_world::slot;
 use crate::weather::{self, later};
 use crate::world_ground::WorldGround;
@@ -350,6 +350,8 @@ struct WildSim {
     backlog: f64,
     /// Chute vue entre deux pas de la règle : elle compte une fois, au pas suivant.
     fall: i32,
+    /// Le gîte gardé n'était nulle part : celui de la naissance l'a remplacé.
+    den_lost: bool,
     /// Debug : ni besoins ni coups.
     untouchable: bool,
     /// Debug : part de pas que `hasten` n'a pas encore rendue.
@@ -406,7 +408,8 @@ impl WildSim {
     /// (`saved` vient d'une autre planète : `Wild::resettle`, ce qui tient au lieu repart à neuf). `saved` :
     /// octets de `save()`, ou vide. Rend faux si la carte ou le pays manque (`is_open` est alors faux), ou
     /// si ces octets sont abîmés ou d'une autre version : une vie neuve est alors commencée, à
-    /// l'appelant de garder les anciens à part. Une vie neuve naît à l'aube : `country` y passe.
+    /// l'appelant de garder les anciens à part. Une vie neuve naît à l'aube : `country` y passe. Un gîte
+    /// gardé qui n'est nulle part se dit au journal et redevient celui de la naissance : `den_lost`.
     #[func]
     fn open(
         &mut self,
@@ -431,11 +434,7 @@ impl WildSim {
         let senses = place.get("senses").unwrap_or_default();
         let config = WildConfig {
             home: millimetres(home.try_to::<Vector2i>().unwrap_or_default()),
-            temper: match whole("temper", 1) {
-                0 => Temper::Calm,
-                2 => Temper::Harsh,
-                _ => Temper::Brisk,
-            },
+            temper: temper_of(whole("temper", 1)),
             mercy: flag("mercy", true),
             body: Body {
                 walk: length("walk"),
@@ -447,6 +446,7 @@ impl WildSim {
             },
         };
         (self.backlog, self.fall) = (0.0, 0);
+        self.den_lost = false;
         if let Some(sower) = &mut self.sower {
             sower.ask([]);
             // Une réponse encore en route serait celle d'une autre vie.
@@ -466,6 +466,17 @@ impl WildSim {
         if let Some(wild) = old.as_mut().filter(|_| flag("moved", false)) {
             wild.resettle();
         }
+        let lost = {
+            let ground = self.ground.as_ref().map(|ground| ground.bind());
+            let known = ground.as_ref().and_then(|ground| ground.known());
+            old.as_mut()
+                .zip(known)
+                .and_then(|(wild, known)| wild.leave_lost_den(|den| springs.drowns(known, den)))
+        };
+        if let Some(den) = lost {
+            godot_warn!("WildSim.open: no such den, back to the birthplace: {den:?}");
+        }
+        self.den_lost = lost.is_some();
         let sound = saved.is_empty() || old.is_some();
         let wild = land.settle(old, || Wild::new(config));
         self.life = Some(Life::new(wild, springs, home, &land.country));
@@ -475,6 +486,12 @@ impl WildSim {
     #[func]
     fn is_open(&self) -> bool {
         self.life.is_some()
+    }
+
+    /// La vie vient-elle de s'ouvrir sur un gîte qui n'était nulle part (`open`) ? Le joueur l'apprend.
+    #[func]
+    fn den_lost(&self) -> bool {
+        self.den_lost
     }
 
     /// Où poser un gîte près de `near` (mm) : le sol sec le plus plat entre 7 et 25 m. `at` (mm), et

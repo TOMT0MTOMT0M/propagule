@@ -364,7 +364,7 @@ func _wear(id: String) -> void:
 		return
 	var slot: String = Catalog.find(id)["slot"]
 	# Une chaîne « none » retient le choix de ne rien porter.
-	profile.prefs[slot] = "none" if profile.prefs.get(slot, "") == id else id
+	profile.choose(slot, "none" if profile.prefs.get(slot, "") == id else id)
 	profile.save()
 	_refresh()
 	worn_changed.emit()
@@ -375,6 +375,6 @@ func _next_title() -> void:
 	if titles.is_empty():
 		return
 	var at := titles.find(_tracker.profile.prefs.get("title", ""))
-	_tracker.profile.prefs["title"] = titles[(at + 1) % titles.size()]
+	_tracker.profile.choose("title", titles[(at + 1) % titles.size()])
 	_tracker.profile.save()
 	_refresh()

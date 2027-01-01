@@ -39,6 +39,7 @@ La géométrie de la peau, le motif et les creux sont calculés en Rust (`creatu
 
 - `living_skin.gd`, `box_of` : les os tournent sans s'allonger, donc aucun sommet ne s'éloigne du milieu du corps de plus que le chemin, d'articulation en articulation, jusqu'à lui. S'y ajoutent l'allongement des rayons d'aile (`RAY_STRETCH`), la chair (`FLESH`), la mâchoire et une marge (`SPARE`). La boîte vaut pour toutes les poses, sans en essayer aucune.
 - Calculée une fois par espèce, gardée avec sa peau (`held`). Pelage : la même, plus la longueur du poil. Organes : plus leur pousse et leur balancement (`organs.gd`, `_around`). Voiles et ailes : la même, plus leur étoffe (`veil_sheet.gd`, `_room`).
+- **Coût (31/12/2026)** : ce que porte chaque os (`held_by`) demande de lire chaque poids de chaque sommet. Une peau sans ailes le fait dans le fil de `prepare` ; celle d'une ailée, dont `VeilRig.add_bones` réécrit les os, et les nappes le font sur le fil principal, à la première bête de l'espèce. Sur ce fil, `held_by` appelle `CreatureBody.bone_room` (`crates/godot_bridge/src/bone_room.rs`), moins de 1 ms pour 40 000 sommets, au bit près ; sans cette fonction, ou dans un fil, la boucle GDScript `_met_here`, 11 à 55 ms.
 - Un mort finit à côté de son nœud : ses boîtes s'élargissent de `FALLEN`, puis reviennent s'il revit (`_spread`).
 - Mesuré sans affichage, sommets posés un à un pendant marche, course, saut, vol, nage et mort, 7 corps connus et 20 espèces de quatre mondes : tout reste dedans, 0,5 m de marge au moins. Tailles de la peau : 2,6 à 5,5 m pour une petite espèce, 7 à 8 m pour une lourde, 26 à 28 m pour une grande ailée.
 - Limite : c'est une borne, pas la taille vue ; le corps n'en occupe que 50 à 75 %. Les organes longs du quadrupède, du bipède et du six-pattes gardent une boîte de 10 à 11 m, comme avant.
@@ -54,9 +55,21 @@ La géométrie de la peau, le motif et les creux sont calculés en Rust (`creatu
   surface du globe : aucun jour entre les deux, même au bout d'un pédoncule. La hauteur de la paupière est une seule
   fonction (`lid_rise` : ourlet arrondi, pli, arcade), lue par les sommets et par le relief de chaque pixel. Le dos du globe
   est rentré de 16 % : il ne dépasse plus dessous. Bord de paupière mouillé, larme contre la paupière du bas.
-- Sclère sombre, iris fibreux, pupille réglable (`pupil` : fente, barre, rond).
+- Sclère sombre, iris fibreux, pupille réglable (`pupil` : fente, barre, rond), qui s'ouvre la nuit.
+- **Cornée** : un seul point de soleil, net. Le ciel n'y laisse qu'un voile (`SKY_LEFT`), éteint vers le sol et sous la
+  paupière du haut, qui assombrit aussi le tiers haut de l'iris (`brow`) : tête, arcade et cils cachent presque tout le
+  ciel d'un œil réel. Miroir plein sur une grande pupille noire, c'était une bille chromée. Seul le bord même de la
+  paupière est mouillé (`skin_pixel.gdshaderinc`) : verni, le relief des écailles autour faisait du verre brisé.
 - Éclat de nuit (`shine`, `shine_tone`, `night`), visible selon l'angle.
-- La paupière porte le grain de la joue, avec une fente sombre quand elle est close.
+- **L'œil se ferme par la peau du corps** (`close_lids`, `skin_body.gdshaderinc`) : le capuchon que `coat.rs::eyelid` cuit
+  autour de chaque œil glisse jusqu'à une seule ligne courbe, creusée vers le bas, avec un pli léger au-dessus. C'est la
+  même peau que la joue, avec sa teinte, son poil et ses écailles : aucun disque. Globe et coque rentrent dessous à mesure
+  (`hooded`, `eye.gdshader`). Avant, la coque se fermait seule et croisait ce capuchon resté ouvert : deux surfaces de
+  deux matières, une tête de vis. Place, taille et sens viennent des yeux de la recette (`hoods`, `organs.gd`) ; seule
+  l'amande ouverte (`LID_OPEN`) recopie les constantes d'`eyelid` : les changer ensemble. Œil ouvert, rien n'est calculé
+  (`lids_move`). Un œil sans capuchon (visage de mât, yeux en plus, paupière qui se ferme de côté) garde l'ancienne coque.
+  Limites : la ligne peut se décaler au coin où la joue passe devant le capuchon ; non vu au bout d'un pédoncule.
+- La fente peinte de la bouche s'arrête à la lèvre sur un bec ou une trompe (`lip_ahead` à 0, clés `beaked` et `trunked`).
 - Clignement irrégulier, plus rapide à l'alerte (`organs.gd`, `live`).
 - La chasseuse : fente verticale et éclat rouge-orangé (dans `_add_eyes`).
 - Une orbite par œil dans la peau, 8 au plus (`MAX_ORBITS`, tableau `orbits`).

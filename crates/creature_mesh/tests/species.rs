@@ -4,15 +4,16 @@ use creature_core::capabilities::Flight;
 use creature_core::{encode, Capabilities, Part, PartKind, SegmentKind, SplitMix64};
 use creature_mesh::anatomy::{horns, pieces};
 use creature_mesh::fauna::{
-    species_body, Hide, Presence, Quirk, Silhouette, SpeciesTraits, Stature,
+    breed_lives_in, species_body, Hide, Presence, Quirk, Silhouette, SpeciesTraits, Stature,
 };
 use creature_mesh::heads::{Face, Head};
 use creature_mesh::rig::BodyPlan;
+use creature_mesh::robe::Robe;
 use creature_mesh::samples::{rebuilt, Build};
 use creature_mesh::species::{
     draw, gap, is_hidden, is_reserved, lightness, species, species_from, species_of, Climate,
-    Cover, Habitat, Reference, Species, CLOSE_HIDES, LEAST_GAP, LEAST_LIGHT, LEAST_SHAPE_GAP,
-    LIGHTEST, SPECIES_VERSION,
+    Cover, Habitat, Reference, Species, CLOSE_HIDES, LEAST_GAP, LEAST_LIGHT, LEAST_PELT_LIGHT,
+    LEAST_SHAPE_GAP, LIGHTEST, SPECIES_VERSION, TRIES,
 };
 use creature_mesh::{build, families, HeadKind, Quality, Skeleton};
 use std::sync::OnceLock;
@@ -25,23 +26,30 @@ fn player() -> Reference {
     Reference::of(&families::fan_wing().unwrap())
 }
 
+/// La dalle : 230 kg.
+fn heavy() -> Reference {
+    Reference::of(&families::slab().unwrap())
+}
+
 /// Les cent premières faunes de vingt, tirées une seule fois pour tous les tests.
 fn worlds() -> &'static [Vec<Species>] {
     static ALL: OnceLock<Vec<Vec<Species>>> = OnceLock::new();
-    ALL.get_or_init(|| {
-        let player = player();
-        let mut all: Vec<(u64, Vec<Species>)> = std::thread::scope(|scope| {
-            let some = |t: u64| {
-                let mine = (t..100).step_by(6);
-                scope.spawn(move || mine.map(|w| (w, draw(w, COUNT, &player))).collect())
-            };
-            let running: Vec<_> = (0..6).map(some).collect();
-            let done = running.into_iter().map(|r| r.join().unwrap());
-            done.flat_map(|v: Vec<_>| v).collect()
-        });
-        all.sort_by_key(|(world, _)| *world);
-        all.into_iter().map(|(_, fauna)| fauna).collect()
-    })
+    ALL.get_or_init(|| faunas(100))
+}
+
+fn faunas(worlds: u64) -> Vec<Vec<Species>> {
+    let player = player();
+    let mut all: Vec<(u64, Vec<Species>)> = std::thread::scope(|scope| {
+        let some = |t: u64| {
+            let mine = (t..worlds).step_by(6);
+            scope.spawn(move || mine.map(|w| (w, draw(w, COUNT, &player))).collect())
+        };
+        let running: Vec<_> = (0..6).map(some).collect();
+        let done = running.into_iter().map(|r| r.join().unwrap());
+        done.flat_map(|v: Vec<_>| v).collect()
+    });
+    all.sort_by_key(|(world, _)| *world);
+    all.into_iter().map(|(_, fauna)| fauna).collect()
 }
 
 fn bytes(all: &[Species]) -> Vec<(Vec<u8>, Hide, u64)> {
@@ -65,22 +73,32 @@ fn hue([r, g, b]: [u8; 3]) -> (i32, i32) {
 /// Règles 3 et 4. Dans un même milieu : ni même plan, ni fonds voisins, sans exception.
 fn never_mistaken(s: &Species, o: &Species, told: &str) {
     assert!(gap(s, o) >= LEAST_GAP, "{told}");
+    // L'écart des fonds, refait ici : l'essai ne demande rien à la règle qu'il juge.
+    let ((a, vivid), (b, bright)) = (hue(s.hide.base), hue(o.hide.base));
+    let turn = (a - b).rem_euclid(360);
+    let turned = vivid.min(bright) >= 12 && turn.min(360 - turn) >= 40;
+    let light = (lightness(s.hide.base) - lightness(o.hide.base)).abs();
+    // Deux poils : vingt-deux points de clarté, ou un autre motif de loin.
+    let pelts = s.cover == Cover::Down && o.cover == Cover::Down;
+    let apart = if pelts {
+        light >= LEAST_PELT_LIGHT || s.far() != o.far()
+    } else {
+        turned || light >= LEAST_LIGHT
+    };
     if s.climate.habitat == o.climate.habitat {
-        let ((a, vivid), (b, bright)) = (hue(s.hide.base), hue(o.hide.base));
-        let turn = (a - b).rem_euclid(360);
-        let turned = vivid.min(bright) >= 12 && turn.min(360 - turn) >= 40;
-        let light = (lightness(s.hide.base) - lightness(o.hide.base)).abs();
         let grounds = (s.hide.base, o.hide.base);
         assert!(!s.same_plan(o), "{told}");
-        assert!(turned || light >= LEAST_LIGHT, "{told} {grounds:?}");
+        assert!(apart, "{told} {grounds:?}");
     } else {
         let shaped = s.trunk != o.trunk && s.shape_gap(o) >= LEAST_SHAPE_GAP;
-        assert!(s.hide_gap(o) >= CLOSE_HIDES || shaped, "{told}");
+        let robed = s.hide_gap(o) >= CLOSE_HIDES || (pelts && apart);
+        assert!(robed || shaped, "{told}");
     }
 }
 
 /// Une planète de quarante espèces, puis plus que de couples d'un tronc et d'un avant : une espèce
-/// peut manquer, jamais deux ne se confondent. Cinq manquantes sur 268, comme avec les arthropodes.
+/// peut manquer, jamais deux ne se confondent. Ce qui manque alors est une couleur : dans un même milieu, les
+/// fonds de robe s'épuisent (lot L6).
 #[test]
 fn a_whole_planet_has_no_lookalikes() {
     let player = player();
@@ -259,8 +277,9 @@ const JOINTED: [(&str, u64, u64); 7] = [
 ];
 
 /// Fermés au tirage (`Breed::drawn`).
-const CLOSED: [&str; 7] = [
+const CLOSED: [&str; 8] = [
     "ant",
+    "glider",
     "mantis",
     "scarab",
     "scolopendra",
@@ -302,7 +321,9 @@ fn a_closed_breed_is_never_drawn() {
                 assert!(!CLOSED.contains(&s.breed), "{name}, {seed}: {}", s.breed);
             }
         }
-        for breed in CLOSED {
+        // Un volant ne se bâtit pas au-delà de 20 kg (spec 045, règle 5), même nommé.
+        let light = own.mass_g * 20 / 100 < 10_000;
+        for breed in CLOSED.into_iter().filter(|b| *b != "glider" || light) {
             let made = (0..10).find_map(|seed| named(breed, seed, Habitat::Savanna.code(), &own));
             assert_eq!(made.map(|s| s.breed), Some(breed), "{name}");
         }
@@ -315,9 +336,7 @@ fn a_closed_breed_is_never_drawn() {
     ];
     for (shut, breeds) in kinds {
         if breeds.iter().all(|b| CLOSED.contains(b)) {
-            for level in -1..=1 {
-                assert!((0..5_000).all(|seed| Stature::of(seed, level) != shut));
-            }
+            assert!(worlds().iter().flatten().all(|s| s.stature != shut));
         }
     }
     assert!(named("unknown", 1, Habitat::Savanna.code(), &player()).is_none());
@@ -541,11 +560,13 @@ fn every_breed_wears_its_own_matter() {
             _ => &[Down],
         }
     };
-    let own = player();
+    let (own, heavy) = (player(), heavy());
     let mut met = std::collections::BTreeSet::new();
-    let drawn = (0..1_300).filter_map(|seed| {
+    let drawn = (0..2_600).filter_map(|seed| {
         let level = (seed / 13 % 3) as i32 - 1;
-        Some((seed, at_home(seed, (seed % 13) as u8, level, &own)?))
+        // Un rhinocéros n'existe qu'autour d'un joueur lourd (spec 045, règle 5).
+        let own = if seed % 2 == 0 { &own } else { &heavy };
+        Some((seed, at_home(seed, (seed % 13) as u8, level, own)?))
     });
     // Les bâtis fermés au tirage, par leur nom.
     let shut = CLOSED.iter().flat_map(|breed| {
@@ -575,9 +596,11 @@ fn species_are_frozen() {
     let mut print = 0xcbf2_9ce4_8422_2325_u64;
     let mut eat = |byte: u8| print = (print ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3);
     let mut met = std::collections::BTreeSet::new();
-    for level in -1..=1 {
+    // Les masses d'un joueur léger, puis d'un lourd : le rhinocéros ne naît que chez le second.
+    let (light, heavy) = (player(), heavy());
+    for (level, own) in (-1..=1).flat_map(|level| [(level, &light), (level, &heavy)]) {
         for seed in 0..120 {
-            let Some(s) = at_home(seed, (seed % 13) as u8, level, &player()) else {
+            let Some(s) = at_home(seed, (seed % 13) as u8, level, own) else {
                 eat(0);
                 continue;
             };
@@ -585,6 +608,8 @@ fn species_are_frozen() {
             encode(&s.recipe).into_iter().for_each(&mut eat);
             let seen = format!("{:?} {:?} {:?} {:?}", s.hide, s.cover, s.belly, s.grain);
             seen.bytes().for_each(&mut eat);
+            // Motif, dos, gorge et œil : la fiche ne les dit pas.
+            format!("{:?}", Robe::of(&s)).bytes().for_each(&mut eat);
         }
     }
     let mut open = BREEDS.to_vec();
@@ -595,7 +620,7 @@ fn species_are_frozen() {
     }
     assert_eq!(
         (SPECIES_VERSION, print),
-        (4, 0xbe91_5a64_3e83_8538),
+        (5, 0xc0a8_f62c_5282_bb19),
         "{print:#018x}"
     );
 }
@@ -604,18 +629,23 @@ fn species_are_frozen() {
 /// milieu amphibie s'ajoute à ceux du cloporte.
 #[test]
 fn every_breed_lives_in_every_habitat() {
-    let own = player();
+    let (own, heavy) = (player(), heavy());
     let mut most = std::collections::BTreeMap::new();
     let some = |habitat: u8| {
         let mut most: Vec<(&str, usize)> = Vec::new();
         for level in -1..=1 {
-            for seed in 0..500 {
-                if let Some(s) = at_home(seed, habitat, level, &own) {
+            for seed in 0..1_200 {
+                // Le rhinocéros ne naît qu'autour d'un joueur lourd.
+                let own = if seed % 2 == 0 { &own } else { &heavy };
+                if let Some(s) = at_home(seed, habitat, level, own) {
                     most.push((s.breed, Skeleton::of(&s.recipe).bones.len()));
                 }
             }
         }
-        for (breed, seed) in (JOINTED.iter()).flat_map(|j| (0..30).map(move |seed| (j.0, seed))) {
+        for (breed, seed) in CLOSED
+            .iter()
+            .flat_map(|b| (0..30).map(move |seed| (*b, seed)))
+        {
             if let Some(s) = named(breed, seed, habitat, &own) {
                 most.push((s.breed, Skeleton::of(&s.recipe).bones.len()));
             }
@@ -636,13 +666,18 @@ fn every_breed_lives_in_every_habitat() {
     assert_eq!(most.keys().copied().collect::<Vec<_>>(), BREEDS);
     for (breed, bones) in most {
         assert!(bones.iter().all(|n| *n <= 80), "{breed}: {bones:?}");
-        // Au désert, le ventre se porte haut : les pattes du cloporte devraient s'allonger de plus de 2,2
-        // fois (`frame.rs`, `settled`). `wader` n'y tient jamais sa carrure. Une autre graine les remplace.
+        // Un bâti ouvert naît partout où sa niche le permet, et nulle part ailleurs (spec 045, règle 3). Fermé,
+        // il se bâtit partout par son nom. Le cloporte tient maintenant au désert : le milieu n'y allonge plus
+        // ses pattes de plus de 14 %.
         let missing = (0..13).filter(|h| bones[*h] == 0).collect::<Vec<_>>();
-        let known: &[usize] = if matches!(breed, "trundler" | "wader") {
-            &[Habitat::Desert as usize]
-        } else {
-            &[]
+        let known: Vec<usize> = match breed {
+            _ if CLOSED.contains(&breed) => Vec::new(),
+            _ => (0..13)
+                .filter(|h| {
+                    let habitat = Habitat::from_code(*h as u8).unwrap();
+                    breed_lives_in(breed, habitat) == Some(false)
+                })
+                .collect(),
         };
         assert_eq!(missing, known, "{breed}: {bones:?}");
     }
@@ -689,9 +724,9 @@ fn a_tarsus_ends_in_two_hooks() {
 fn the_rig_walks_on_the_counted_legs() {
     let (mut seen, mut squats) = ([0; JOINTED.len()], 0);
     for (name, own) in players() {
-        let squat = (0..600)
-            .filter(|seed| Stature::of(*seed, -1) == Stature::Squat)
-            .filter_map(|seed| at_home(seed, (seed % 13) as u8, -1, &own));
+        let squat = (0..900)
+            .filter_map(|seed| at_home(seed, (seed % 13) as u8, -1, &own))
+            .filter(|s| s.stature == Stature::Squat);
         for s in squat.chain(jointed(0..15, &own)) {
             let plan = BodyPlan::read(&s.recipe, &Skeleton::of(&s.recipe)).unwrap();
             let told = format!("{name}, {}: {} of {} g", s.seed, s.breed, s.mass_g);
@@ -712,8 +747,7 @@ fn the_rig_walks_on_the_counted_legs() {
 /// ou nombreuses, et au moins huit plans d'ensemble dans une faune de vingt.
 #[test]
 fn a_fauna_mixes_its_statures() {
-    let player = player();
-    let (mut strong, mut veiled) = (0, 0);
+    let mut veiled = 0;
     for (world, all) in worlds().iter().enumerate() {
         let count = |test: &dyn Fn(&Species) -> bool| all.iter().filter(|s| test(s)).count();
         let mut plans: Vec<Stature> = all.iter().map(|s| s.stature).collect();
@@ -738,24 +772,17 @@ fn a_fauna_mixes_its_statures() {
         assert!(count(&spiked) <= 4, "{told}");
         for s in all {
             let told = format!("{world}/{} {:?} {:+}", s.number, s.stature, s.level);
-            let height = s.presence.height_mm * 100 / player.height_mm;
-            let low = matches!(s.stature, Stature::Long | Stature::Sprawled);
-            assert!(s.level < 1 || !low, "{told}");
-            assert!(
-                s.stature != Stature::Tall || height >= 113,
-                "{told} {height}"
-            );
-            assert_eq!(Stature::of(s.seed, s.level), s.stature, "{told}");
             let flies = Capabilities::of(&s.recipe).flight.mode != Flight::None;
             assert!(s.veils == 0 || flies, "{told}");
-            strong += u32::from(s.level == 1);
-            veiled += u32::from(s.level == 1 && s.veils > 0);
+            // Un volant pèse 20 kg au plus (spec 045, règle 5) : aucune bête plus forte que ce joueur ne vole.
+            assert!(
+                s.veils == 0 || (s.level < 1 && s.mass_g <= 20_000),
+                "{told}"
+            );
+            veiled += u32::from(s.veils > 0);
         }
     }
-    assert!(
-        veiled * 7 >= strong,
-        "{veiled} of {strong} strong ones glide"
-    );
+    assert!(veiled >= 100, "{veiled} fliers in a hundred worlds");
 }
 
 /// Plante, doigts et sabot se partagent chaque faune : l'allure et le sol choisissent, pas l'habitude.
@@ -800,25 +827,14 @@ fn no_coat_is_white_and_every_motif_still_shows() {
 /// propre masse ([`an_arthropod_keeps_its_own_mass`]) : la carrure et la hauteur de son niveau ne le
 /// concernent pas.
 fn sized_as_its_level(s: &Species, player: &Reference, told: &str) {
-    let share = |own: u64, whole: u64| own * 100 / whole;
-    let bulk = share(s.presence.bulk_cm2, player.bulk_cm2);
-    let height = share(s.presence.height_mm, player.height_mm);
-    let mass = share(s.mass_g, player.mass_g);
-    let told = format!("{told} {:+}: {bulk} {height} {mass}", s.level);
+    let mass = s.mass_g * 100 / player.mass_g;
     let fits = match s.level {
         -1 if jointed_as(s.breed).is_some() => mass <= 60,
-        -1 => (25..=60).contains(&bulk) && height <= 90 && (20..=60).contains(&mass),
-        0 => {
-            // Basse seulement si elle est large.
-            let tall = height >= 85 || (height >= 70 && bulk > 115);
-            (95..=130).contains(&bulk) && tall && height <= 130 && (70..=180).contains(&mass)
-        }
-        _ => {
-            let huge = height >= 100 && bulk > 240;
-            bulk >= 180 && (height >= 125 || huge) && (250..=800).contains(&mass)
-        }
+        -1 => (20..=60).contains(&mass),
+        0 => (70..=180).contains(&mass),
+        _ => (250..=800).contains(&mass),
     };
-    assert!(fits, "{told}");
+    assert!(fits, "{told} {:+}: {mass}", s.level);
 }
 
 /// Les quatre corps que peut avoir le joueur, puis les mêmes à la taille d'une héritière d'une
@@ -866,18 +882,6 @@ fn every_player_body_gets_its_fauna() {
             let all = draw(world, COUNT, &own);
             assert_eq!(all.len(), COUNT as usize, "{told}, world {world}");
             for s in &all {
-                let bulk = s.presence.bulk_cm2 * 100 / own.bulk_cm2;
-                let (low, high) = match s.level {
-                    -1 if jointed_as(s.breed).is_some() => (0, u64::MAX),
-                    -1 => (24, 60),
-                    0 => (94, 130),
-                    _ => (184, 400),
-                };
-                assert!(
-                    (low..=high).contains(&bulk),
-                    "{told}: {bulk} at {}",
-                    s.level
-                );
                 menaces[(s.level + 1) as usize].push(s.menace);
                 heights[(s.level + 1) as usize].push(s.presence.height_mm);
             }
@@ -917,7 +921,8 @@ fn presence_ignores_tail_and_veils() {
 /// confondrait dans une même faune.
 #[test]
 fn two_worlds_share_almost_nothing() {
-    let all = &worlds()[..WORLDS as usize];
+    // Un jumeau toutes les trois paires : sur quarante mondes, le compte allait de 16 à 25 pour le même tirage.
+    let all = faunas(400);
     let (mut close, mut twins, mut placed) = (0, 0, 0);
     for pair in all.windows(2) {
         for s in &pair[0] {
@@ -932,10 +937,11 @@ fn two_worlds_share_almost_nothing() {
         let levels = |a: &[Species]| a.iter().map(|s| s.level).collect::<Vec<_>>();
         assert_ne!(levels(&pair[0]), levels(&pair[1]));
     }
-    let worlds = WORLDS as u32 - 1;
+    let worlds = all.len() as u32 - 1;
+    println!("TWINS: {twins} in {worlds} pairs of worlds");
     let pairs = worlds * COUNT * COUNT;
     assert!(close * 100 <= pairs * 5, "{close} close pairs of {pairs}");
-    // Provisoire : 19 jumeaux pour 39 paires de mondes. Mesuré : 16, contre 7 avec la matière tirée au
+    // Provisoire : 19 jumeaux pour 39 paires de mondes. Mesuré : 140 pour 399, soit 14 pour 39, contre 7 avec la matière tirée au
     // hasard d'avant. La matière vient du bâti, elle ne sépare donc plus deux bêtes du même bâti. R3
     // doit ramener la limite à 9.
     assert!(
@@ -968,10 +974,13 @@ fn a_habitat_shapes_the_same_plan() {
     let mut swims = 0;
     for seed in 0..200u64 {
         let level = (seed % 3) as i32 - 1;
-        let at = |habitat| {
-            let climate = Climate::draw(habitat, &mut SplitMix64::new(seed));
-            species(seed, climate, level, &player)
+        // Le milieu choisit aussi le bâti (spec 045, règle 3) : ici, celui de la taïga partout.
+        let climate = |habitat| Climate::draw(habitat, &mut SplitMix64::new(seed));
+        let Some(first) = species(seed, climate(Habitat::Taiga), level, &player) else {
+            refused += 1;
+            continue;
         };
+        let at = |habitat| species_of(first.breed, seed, None, climate(habitat), level, &player);
         let made = [Habitat::Taiga, Habitat::Desert, Habitat::Amphibious].map(at);
         let [Some(taiga), Some(desert), Some(shore)] = &made else {
             refused += 1;
@@ -1030,4 +1039,54 @@ fn given_traits_make_the_same_body_in_its_level() {
         sized_as_its_level(&a, &player, &format!("{seed}"));
     }
     assert!(made >= 45, "{made} of 60");
+}
+
+/// Spec 045, règle 4 : la hauteur vient du bâti. Un faible échassier dépasse le joueur, un fort reste bas.
+#[test]
+fn a_level_does_not_set_the_height() {
+    let own = player();
+    let taller = |s: &&Species| s.presence.height_mm > own.height_mm;
+    let all = || worlds().iter().flatten();
+    let weak = all().filter(|s| s.level < 0).filter(taller).count();
+    let low = all().filter(|s| s.level > 0 && !taller(s)).count();
+    assert!(
+        weak > 0 && low > 0,
+        "{weak} weak ones taller, {low} strong ones lower"
+    );
+}
+
+/// Spec 045, règle 8 : aucune espèce demandée ne se perd, et trois graines de plus en moyenne suffisent.
+#[test]
+fn no_wanted_species_is_lost() {
+    for (name, own) in players() {
+        let (mut skipped, mut worst) = (0, 0);
+        for wanted in 0..260u64 {
+            let mut rng = SplitMix64::new(wanted ^ 0x10_57);
+            let level = (wanted % 3) as i32 - 1;
+            let climate = Climate::draw(Habitat::from_code((wanted % 13) as u8).unwrap(), &mut rng);
+            let mut gene = |low: i32, high: i32| rng.range(low, high) as u8;
+            let traits = SpeciesTraits {
+                size: gene(0, 40),
+                speed: gene(10, 60),
+                defence: gene(0, 48),
+                tempo: gene(4, 31),
+                flesh: gene(0, 64),
+                light: gene(0, 100),
+            };
+            let turn = (0..TRIES).position(|turn| {
+                let seed = wanted * 7_919 + u64::from(turn) * 56;
+                species_from(seed, &traits, climate, level, &own).is_some()
+            });
+            let Some(turn) = turn else {
+                panic!("{name}: {traits:?} {climate:?} {level} is lost");
+            };
+            skipped += turn;
+            worst = worst.max(turn);
+        }
+        println!(
+            "{name}, {} g: {skipped} seeds skipped for 260, worst {worst}",
+            own.mass_g
+        );
+        assert!(skipped <= 3 * 260, "{name}: {skipped}");
+    }
 }

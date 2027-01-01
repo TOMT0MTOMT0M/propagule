@@ -45,9 +45,7 @@ static func worn(plan: Plan, parts: Array) -> Array:
 		out.append({"kind": MOUTH, "place": {"attach": 255, "angle": UNDER}, "size": size})
 	if not said.has(EYE):
 		var r := lerpf(head.radius_head, head.radius_tail, EYE_ALONG)
-		var attach := roundi(
-			head.length() * EYE_ALONG / (head.length() + head.radius_tail) * 255.0
-		)
+		var attach := roundi(head.length() * EYE_ALONG / (head.length() + head.radius_tail) * 255.0)
 		(
 			out
 			. append(
@@ -69,7 +67,7 @@ static func eyes(plan: Plan, parts: Array) -> Array:
 		if int(part["kind"]) != EYE:
 			continue
 		var seat := _seat(plan, part)
-		var radius: float = part["size"] * 0.5
+		var radius := float(part["size"]) * 0.5
 		var hit := _surface(plan, seat, radius * 9.6)
 		var tilt := pow(float(part["place"]["attach"]) / 255.0, 3.0)
 		tilt = GAZE_TILT.x + GAZE_TILT.y * tilt + GAZE_TILT.z * tilt * tilt
@@ -100,7 +98,7 @@ static func mouth(plan: Plan, parts: Array) -> Vector4:
 		var way := -seat.up if int(part["place"]["angle"]) == UNDER else seat.up
 		var lip := seat.from + way * (0.22 + 0.6 * under) * seat.radius
 		var front := snout - seat.ahead * seat.length * flat
-		return Vector4(front, lip.y - slope * (front - lip.z), part["size"] * flat, slope)
+		return Vector4(front, lip.y - slope * (front - lip.z), float(part["size"]) * flat, slope)
 	return Vector4.ZERO
 
 
@@ -163,7 +161,9 @@ static func _surface(plan: Plan, seat: Seat, far: float) -> PackedVector3Array:
 			if bone.veil != 0:
 				continue
 			var line := bone.tail - bone.head
-			var s := clampf((at - bone.head).dot(line) / maxf(line.length_squared(), 1e-6), 0.0, 1.0)
+			var s := clampf(
+				(at - bone.head).dot(line) / maxf(line.length_squared(), 1e-6), 0.0, 1.0
+			)
 			var off := at - bone.head - line * s
 			if off.length() < lerpf(bone.radius_head, bone.radius_tail, s):
 				normal = off.normalized() if off.length() > 0.001 else seat.way

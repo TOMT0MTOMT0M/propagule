@@ -105,7 +105,7 @@ L'image ne change pas : dans un même lancement, l'écart entre carrés cachés 
 
 ## Pour les autres systèmes
 
-`understory.obstacles(at, radius)` rend les troncs, souches et galettes en cercles (x, z, rayon), comme les troncs de `open_woods.gd`. Rien ne l'appelle encore : **on traverse le bois mort**.
+`understory.obstacles(at, radius)` rend les troncs, souches et galettes tels qu'un corps les rencontre : chaque morceau (`Sower.Lump` : ovale, sol, dessus) et sa place. `world/open_trunks.gd` les range avec les arbres ([collisions-du-decor.md](../../systemes/collisions-du-decor.md), « Le bois couché du sous-bois »).
 
 ## L'âge et le vert des fougères
 

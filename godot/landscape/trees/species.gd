@@ -196,13 +196,15 @@ static func variants(id: String) -> int:
 
 
 ## Rank 0 under 20 m, rank 1 from 20 to 82 m and for shadows.
-static func mesh(id: String, variant: int, rank: int, rng_seed := 0) -> ArrayMesh:
+## `kept`: receives the arrays of the two surfaces, for who needs them again: reading them back stalls the card.
+static func mesh(id: String, variant: int, rank: int, rng_seed := 0, kept: Array = []) -> ArrayMesh:
 	var s: Dictionary = SPECIES[id]
 	var v := posmod(variant, s.ports.size())
-	if s.leaf[0] in CELLS and not s.has("cells"):
+	var layer: int = s.leaf[0]
+	if layer in CELLS and not s.has("cells"):
 		s = s.duplicate()
 		s.cells = true
-	return Forms.grow(s, s.ports[v], id.hash() % 100000 + 101 * v + 1000003 * rng_seed, clampi(rank, 0, 1))
+	return Forms.grow(s, s.ports[v], id.hash() % 100000 + 101 * v + 1000003 * rng_seed, clampi(rank, 0, 1), kept)
 
 
 static func skins(id: String) -> Array[ShaderMaterial]:

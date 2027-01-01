@@ -44,11 +44,21 @@ const WEB := 3
 ## Rayon le plus fin d'un rayon d'aile, mètres.
 const RAY_LEAST := 0.0022
 ## Bout d'un os long : [distance à l'articulation et rayon, en rayons de tête ; part du fût].
-const KNOB: Array[Array] = [
-	[-0.35, 0.40, 0.4], [-0.15, 0.80, 0.6], [0.35, 1.0, 0.9], [1.0, 0.86, 1.0], [1.9, 0.56, 1.06]
+const KNOB: Array[Vector3] = [
+	Vector3(-0.35, 0.40, 0.4),
+	Vector3(-0.15, 0.80, 0.6),
+	Vector3(0.35, 1.0, 0.9),
+	Vector3(1.0, 0.86, 1.0),
+	Vector3(1.9, 0.56, 1.06),
 ]
 ## Le fût entre les deux têtes : [place, rayon].
-const SHAFT: Array[Array] = [[0.0, 1.0], [0.25, 0.94], [0.5, 0.90], [0.75, 0.94], [1.0, 1.08]]
+const SHAFT: Array[Vector2] = [
+	Vector2(0.0, 1.0),
+	Vector2(0.25, 0.94),
+	Vector2(0.5, 0.90),
+	Vector2(0.75, 0.94),
+	Vector2(1.0, 1.08)
+]
 
 var pieces: Array[Piece] = []
 ## Instant (0 à 1) où chaque os est posé, sa longueur et son milieu au repos.
@@ -233,9 +243,7 @@ func glide(u: float) -> void:
 	_slid = clampf(u, 0.0, 1.0)
 	var s := smoothstep(0.0, 1.0, _slid)
 	for piece in pieces:
-		piece.node.transform = _between(
-			piece.from, Transform3D(piece.basis, piece.origin), s
-		)
+		piece.node.transform = _between(piece.from, Transform3D(piece.basis, piece.origin), s)
 		if piece.born:
 			piece.node.set_instance_shader_parameter("fresh", 1.0 - s)
 	for leaver in _leavers:
@@ -290,9 +298,7 @@ static func _maps(
 		elif bone.parent < 0:
 			out.append(Transform3D(Basis.from_scale(Vector3.ONE * STUB), bone.head * (1.0 - STUB)))
 		elif named.has(names[bone.parent]):
-			var fold := Transform3D(
-				Basis.from_scale(Vector3.ONE * STUB), bone.head * (1.0 - STUB)
-			)
+			var fold := Transform3D(Basis.from_scale(Vector3.ONE * STUB), bone.head * (1.0 - STUB))
 			out.append(out[bone.parent] * fold)
 		else:
 			out.append(out[bone.parent])
@@ -325,10 +331,10 @@ func _name_bones() -> void:
 	for i in count:
 		if _names[i].is_empty():
 			var bone := _plan.bones[i]
-			var stem := "%s/%d%+d" % [
-				_names[bone.parent] if bone.parent >= 0 else "", bone.kind, bone.side
-			]
-			ranks[stem] = ranks.get(stem, 0) + 1
+			var stem := (
+				"%s/%d%+d" % [_names[bone.parent] if bone.parent >= 0 else "", bone.kind, bone.side]
+			)
+			ranks[stem] = int(ranks.get(stem, 0)) + 1
 			_names[i] = "%s.%d" % [stem, ranks[stem]]
 		_named[_names[i]] = i
 
@@ -440,8 +446,8 @@ func _ribs(
 	# Le cercle des côtes est centré sur l'os (la vertèbre est plus haut).
 	var centre := at - up * r * 0.34
 	for flank: float in [-1.0, 1.0]:
-		var path: Array = []
-		var radii: Array = []
+		var path: Array[Vector3] = []
+		var radii: Array[float] = []
 		var wide := minf(r * 0.050, thick * 0.2)
 		for k in 9:
 			var s := k / 8.0
@@ -481,22 +487,22 @@ func _long_bone(i: int) -> void:
 	var bow := basis.inverse() * Vector3(0.0, 0.0, -1.0)
 	bow.y = 0.0
 	bow = bow.normalized() * length * 0.045
-	var path: Array = []
-	var radii: Array = []
+	var path: Array[Vector3] = []
+	var radii: Array[float] = []
 	# Les têtes se mesurent en rayons et non en part de l'os : un os long garde un bout rond, qui
 	# dépasse un peu son articulation et touche l'os voisin.
 	var room := minf(1.0, length / maxf(3.2 * (head_r + tail_r), 0.0001))
-	for key: Array in KNOB:
-		path.append(Vector3(0.0, key[0] * head_r * room, 0.0))
-		radii.append(maxf(head_r * key[1], shaft * key[2]))
-	for key: Array in SHAFT:
-		var s := lerpf(3.0 * head_r * room, length - 3.0 * tail_r * room, key[0])
+	for key in KNOB:
+		path.append(Vector3(0.0, key.x * head_r * room, 0.0))
+		radii.append(maxf(head_r * key.y, shaft * key.z))
+	for key in SHAFT:
+		var s := lerpf(3.0 * head_r * room, length - 3.0 * tail_r * room, key.x)
 		path.append(Vector3(0.0, s, 0.0))
-		radii.append(shaft * key[1])
+		radii.append(shaft * key.y)
 	for k in range(KNOB.size() - 1, -1, -1):
-		var key: Array = KNOB[k]
-		path.append(Vector3(0.0, length - key[0] * tail_r * room, 0.0))
-		radii.append(maxf(tail_r * key[1], shaft * key[2]))
+		var key := KNOB[k]
+		path.append(Vector3(0.0, length - key.x * tail_r * room, 0.0))
+		radii.append(maxf(tail_r * key.y, shaft * key.z))
 	for k in path.size():
 		path[k] += bow * sin(clampf(path[k].y / length, 0.0, 1.0) * PI)
 	_begin()
@@ -537,7 +543,9 @@ func _digits(i: int) -> void:
 			[r * 0.13, r * 0.085, r * 0.12, r * 0.07, r * 0.015],
 			8
 		)
-		_add(i, bone.tail, Basis(), _start[i] + _span[i] * (0.75 + 0.08 * k), _span[i] * 0.4, "digit")
+		_add(
+			i, bone.tail, Basis(), _start[i] + _span[i] * (0.75 + 0.08 * k), _span[i] * 0.4, "digit"
+		)
 
 
 ## Ceinture soudée (omoplate, bassin) : une lame évasée bordée d'un bourrelet.
@@ -546,8 +554,8 @@ func _blade(i: int) -> void:
 	var length := bone.length()
 	var basis := Basis(Quaternion(Vector3.UP, bone.direction()))
 	var r := maxf(bone.radius_head, bone.radius_tail)
-	var path: Array = []
-	var radii: Array = []
+	var path: Array[Vector3] = []
+	var radii: Array[float] = []
 	for k in 8:
 		var s := k / 7.0
 		path.append(Vector3(0.0, s * length, 0.0))
@@ -574,25 +582,25 @@ func _skull(i: int) -> void:
 		front = maxf(
 			(Vector3(0, _mouth.y, _mouth.x) - bone.head).dot(dir) - r1 * 0.18, bone.length()
 		)
-	var path: Array = []
-	var radii: Array = []
-	var keys := [
-		[-0.45, 0.06],
-		[-0.34, 0.40],
-		[-0.08, 0.60],
-		[0.22, 0.58],
-		[0.42, 0.40],
-		[0.58, 0.31],
-		[0.78, 0.25],
-		[0.93, 0.20],
-		[1.0, 0.06]
+	var path: Array[Vector3] = []
+	var radii: Array[float] = []
+	var keys: Array[Vector2] = [
+		Vector2(-0.45, 0.06),
+		Vector2(-0.34, 0.40),
+		Vector2(-0.08, 0.60),
+		Vector2(0.22, 0.58),
+		Vector2(0.42, 0.40),
+		Vector2(0.58, 0.31),
+		Vector2(0.78, 0.25),
+		Vector2(0.93, 0.20),
+		Vector2(1.0, 0.06)
 	]
-	for key: Array in keys:
-		var s: float = key[0]
+	for key in keys:
+		var s := key.x
 		var along := s * front if s >= 0.0 else s * r0
 		var r := lerpf(r0, r1, clampf(along / maxf(front, 0.001), 0.0, 1.0))
 		path.append(dir * along + up * r * lerpf(0.14, 0.05, maxf(s, 0.0)))
-		radii.append(r * key[1])
+		radii.append(r * key.y)
 	_begin()
 	_tube(path, radii, 20, 0.78, up)
 	_add(i, bone.head, Basis(), _start[i], _span[i] * 0.8, "skull")
@@ -602,11 +610,12 @@ func _skull(i: int) -> void:
 			continue
 		var out: Vector3 = eye["out"]
 		var rad := float(eye["radius"]) * 1.12
-		var centre: Vector3 = eye["center"] - out * float(eye["radius"]) * 0.7
+		var seen: Vector3 = eye["center"]
+		var centre := seen - out * float(eye["radius"]) * 0.7
 		var across := out.cross(Vector3.UP).normalized()
 		var tall := across.cross(out).normalized()
-		var ring: Array = []
-		var wide: Array = []
+		var ring: Array[Vector3] = []
+		var wide: Array[float] = []
 		for k in 17:
 			var a := k * TAU / 16.0
 			ring.append((across * cos(a) + tall * sin(a)) * rad)
@@ -631,8 +640,8 @@ func _jaw(
 		low = clampf(-slit.dot(up) + r1 * 0.14, r1 * 0.1, r1 * 0.5)
 	var chin := bone.head + dir * front * 0.95 - up * low
 	for flank: float in [-1.0, 1.0]:
-		var path: Array = []
-		var radii: Array = []
+		var path: Array[Vector3] = []
+		var radii: Array[float] = []
 		for k in 9:
 			var s := k / 8.0
 			var p := hinge.lerp(chin, s)
@@ -682,8 +691,8 @@ func _add(
 
 
 func _ball(at: Vector3, radius: float) -> void:
-	var path: Array = []
-	var radii: Array = []
+	var path: Array[Vector3] = []
+	var radii: Array[float] = []
 	for k in 6:
 		var a := PI * k / 5.0
 		path.append(at - Vector3(0, cos(a) * radius, 0))
@@ -693,12 +702,14 @@ func _ball(at: Vector3, radius: float) -> void:
 
 ## Tube à section elliptique le long d'un chemin, bouts fermés. `flat` écrase la section sur la
 ## direction `up` (ou le second axe du repère).
-func _tube(path: Array, radii: Array, sides: int, flat := 1.0, up := Vector3.ZERO) -> void:
+func _tube(
+	path: Array[Vector3], radii: Array[float], sides: int, flat := 1.0, up := Vector3.ZERO
+) -> void:
 	var count := path.size()
 	var first := _verts.size()
 	var normal := up
 	for k in count:
-		var tangent: Vector3 = path[mini(k + 1, count - 1)] - path[maxi(k - 1, 0)]
+		var tangent := path[mini(k + 1, count - 1)] - path[maxi(k - 1, 0)]
 		tangent = tangent.normalized() if tangent.length() > 0.00001 else Vector3.UP
 		if normal == Vector3.ZERO or absf(normal.dot(tangent)) > 0.98:
 			normal = Vector3.FORWARD if absf(tangent.z) < 0.9 else Vector3.RIGHT
@@ -708,7 +719,7 @@ func _tube(path: Array, radii: Array, sides: int, flat := 1.0, up := Vector3.ZER
 		var step: float = maxf(
 			path[mini(k + 1, count - 1)].distance_to(path[maxi(k - 1, 0)]), 0.0001
 		)
-		var slope: float = (radii[mini(k + 1, count - 1)] - radii[maxi(k - 1, 0)]) / step
+		var slope := (radii[mini(k + 1, count - 1)] - radii[maxi(k - 1, 0)]) / step
 		for j in sides + 1:
 			var a := TAU * j / sides
 			var out := normal * cos(a) * flat + across * sin(a)
@@ -724,7 +735,7 @@ func _tube(path: Array, radii: Array, sides: int, flat := 1.0, up := Vector3.ZER
 	# Bouchons.
 	for end: int in [0, count - 1]:
 		var next := 1 if end == 0 else count - 2
-		var way: Vector3 = (path[end] - path[next]).normalized()
+		var way := (path[end] - path[next]).normalized()
 		var hub := _verts.size()
 		_verts.append(path[end] + way * radii[end] * 0.5)
 		_norms.append(way)

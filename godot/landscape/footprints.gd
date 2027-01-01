@@ -341,8 +341,11 @@ static func _draw(
 			lowest[leg] = minf(lowest[leg], points[v].y)
 	# La plante et les doigts : ce qui descend à moins d'un demi-rayon du point le plus bas.
 	var bands := PackedFloat64Array()
+	var girths := PackedFloat64Array()
 	for leg in legs:
-		bands.append(maxf(0.002, leg["radius"] * 0.6))
+		var girth: float = leg["radius"]
+		girths.append(girth)
+		bands.append(maxf(0.002, girth * 0.6))
 	# La palmure, tendue un peu au-dessus de la plante au repos, s'écrase au sol sous le poids. Elle
 	# reste à la limite de la bande (hauteur nulle dans la tuile) : elle marque à peine, et ne porte
 	# rien dans la pression.
@@ -351,7 +354,7 @@ static func _draw(
 		var leg := mine[v]
 		if leg < 0 or lowest[leg] == INF:
 			continue
-		if points[v].y <= lowest[leg] + legs[leg]["radius"] * 1.4:
+		if points[v].y <= lowest[leg] + girths[leg] * 1.4:
 			pressed[v].y = lowest[leg] + bands[leg]
 	var faces: Array[PackedVector3Array] = []
 	for leg in legs:

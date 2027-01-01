@@ -5,11 +5,12 @@ mod solo;
 use core_sim::country::Country;
 use core_sim::fauna::{Diet as Feeds, Fauna, Province, Temperament};
 use core_sim::herds::{self, squares_around, Group, Herds, Load, Posture, Terrain, SIDE_MM};
-use core_sim::planet::WIDTH_MM;
+use core_sim::planet::{DEPTH_MM, WIDTH_MM};
 use core_sim::shore::{self, Shore, ShoreConfig, Target, Temper};
 use core_sim::vitals::{Body, Cause, Source, DAWN, DUSK, FULL, NIGHT, WOUND};
 use core_sim::wild::{
-    Blow, Meal, Senses, Water, Wild, WildConfig, WildEvent, BRINE, LIMP, STAGGER, WILD_VERSION,
+    Blow, Meal, Senses, Water, Wild, WildConfig, WildEvent, BRINE, LIMP, PAST_POLE, STAGGER,
+    WILD_VERSION,
 };
 use core_sim::{Rng, Vec2, TICK_HZ};
 use creature_core::{Diet, Senses as BodySenses};
@@ -1165,6 +1166,68 @@ fn words(bytes: &[u8]) -> Vec<i64> {
 
 fn load(bytes: &[u8]) -> Option<Wild> {
     Wild::load(config(), bytes)
+}
+
+/// Un gîte gardé qui n'est nulle part redevient celui de la naissance, et rien d'autre ne change dans la
+/// vie, morte ou non. Un gîte que le jeu a pu écrire reste au millimètre.
+#[test]
+fn a_lost_den_gives_way_to_the_birthplace_and_nothing_else_changes() {
+    let mut alive = Solo::new(config());
+    play(&mut alive, &at(AWAY), 5_000);
+    hit(&mut alive, &at(AWAY), 1);
+    let mut dead = alive.clone();
+    kill(&mut dead, &at(AWAY), 2);
+    assert!(alive.death().is_none() && dead.death().is_some());
+
+    let (south, east) = (DEPTH_MM + PAST_POLE, i32::MAX - WIDTH_MM);
+    let sound = [
+        (OTHER.x, OTHER.y),
+        (-1, 0),
+        (WIDTH_MM + 1, DEPTH_MM),
+        (east, south),
+        (-east, -PAST_POLE),
+    ];
+    let lost: [(i64, i64); 10] = [
+        (i32::MIN.into(), 0),
+        (i32::MAX.into(), 0),
+        (0, i32::MIN.into()),
+        (0, i32::MAX.into()),
+        (i32::MIN.into(), i32::MIN.into()),
+        (i64::from(east) + 1, 0),
+        (-i64::from(east) - 1, 0),
+        (0, i64::from(south) + 1),
+        (0, -i64::from(PAST_POLE) - 1),
+        (i64::MIN, i64::MAX),
+    ];
+    for wild in [alive, dead] {
+        let whole = words(&wild.life.save());
+        let with_den = |x: i64, y: i64| {
+            let mut told = whole.clone();
+            told.extend([5, x, 6, y]);
+            load(&sealed(told)).expect("the life itself is sound")
+        };
+        let born = with_den(HOME.x.into(), HOME.y.into());
+        assert_eq!(born, wild.life);
+        for (x, y) in sound {
+            let mut back = with_den(x.into(), y.into());
+            let kept = back.clone();
+            assert_eq!(back.leave_lost_den(|_| false), None, "{x} {y}");
+            assert_eq!((&back, back.den()), (&kept, Vec2 { x, y }));
+            // Le même, au fond de l'eau.
+            assert_eq!(back.leave_lost_den(|_| true), Some(Vec2 { x, y }));
+            assert_eq!(back, born);
+        }
+        for (x, y) in lost {
+            let mut back = with_den(x, y);
+            let refused = back.leave_lost_den(|_| unreachable!("nowhere is not read on the map"));
+            assert!(refused.is_some(), "{x} {y}");
+            assert_eq!(back, born, "{x} {y}");
+            assert_eq!(back.retry(), wild.life.clone().retry());
+            assert_eq!(back.den(), HOME);
+        }
+        // Le gîte de naissance n'est jamais refusé, où que la carte l'ait posé.
+        assert_eq!(born.clone().leave_lost_den(|_| true), None);
+    }
 }
 
 #[test]

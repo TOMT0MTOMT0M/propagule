@@ -527,11 +527,13 @@ func _sift_job(bed_index: int, tile: Vector2i, corner: Vector2, kind: int, sourc
 ## pouvant monter de 60 cm ou baisser de 30 (mêmes bornes que `ground.cover_cells`). Hors de la
 ## carte proche, le shader lit le bord de la carte : rien n'est écarté.
 func _cover_most(kind: int, x: float, z: float) -> float:
-	if absf(x) >= _ground.NEAR_SIZE * 0.5 - 1.0 or absf(z) >= _ground.NEAR_SIZE * 0.5 - 1.0:
+	var size: float = _ground.NEAR_SIZE
+	if absf(x) >= size * 0.5 - 1.0 or absf(z) >= size * 0.5 - 1.0:
 		return 1.0
 	var a: Vector4 = _ground.sample(x, z)
 	var b: Vector4 = _ground.sample_extra(x, z)
-	var over: float = a.x - _ground.water_y(z)
+	var water: float = _ground.water_y(z)
+	var over := a.x - water
 	if kind == 1:
 		return smoothstep(-0.60, -0.35, over) * smoothstep(1.02, 0.72, over) * smoothstep(0.50, 0.62, b.w) * (1.0 - a.w)
 	var cover: float = smoothstep(0.30, 0.95, over + 0.3 + (b.w - 0.5) * 0.7) * (1.0 - a.w)

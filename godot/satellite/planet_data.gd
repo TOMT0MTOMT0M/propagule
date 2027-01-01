@@ -153,6 +153,15 @@ func has_climate() -> bool:
 	return _stage > 2
 
 
+## Aucun calcul en cours : fermer n'attendra pas.
+func is_idle() -> bool:
+	var tasks := _tasks.duplicate()
+	if _wide_task >= 0:
+		tasks.append(_wide_task)
+	var ended := func(task: int) -> bool: return WorkerThreadPool.is_task_completed(task)
+	return (map == null or map.call("is_ready")) and tasks.all(ended)
+
+
 func _wait_tasks() -> void:
 	for task in _tasks:
 		WorkerThreadPool.wait_for_task_completion(task)
@@ -405,7 +414,7 @@ func _finish_wide() -> void:
 	while old.size() > 3:
 		DirAccess.remove_absolute(CACHE + str(old.pop_front()))
 	var file := FileAccess.open(_wide_path, FileAccess.WRITE)
-	if file != null:
+	if is_instance_valid(file):
 		file.store_buffer(_wide.get_data())
 		file.close()
 	_dress_wide()
@@ -444,7 +453,7 @@ func _noise() -> ImageTexture:
 			for i in one.size():
 				data[i * 4 + k] = rank[one[i]]
 		var file := FileAccess.open(path, FileAccess.WRITE)
-		if file != null:
+		if is_instance_valid(file):
 			file.store_buffer(data)
 	var picture := Image.create_from_data(NOISE_SIZE, NOISE_SIZE, false, Image.FORMAT_RGBA8, data)
 	picture.generate_mipmaps()

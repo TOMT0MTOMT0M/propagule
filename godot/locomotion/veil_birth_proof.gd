@@ -3,24 +3,28 @@ extends Node3D
 ## `Creature.setup`, et preuve que la mémoire par espèce rend les mêmes octets que le calcul
 ## d'origine, recopié ici. Sans affichage :
 ##   godot --headless --path godot res://locomotion/veil_birth_proof.tscn --fixed-fps 60
-## Options (après `--`) : `--seed=1`, `--species=42` (faune du monde), `--births=4`.
+## Options (après `--`) : `--seed=1`, `--species=<n>` (faune du monde ; sans elle, la première ailée tirée), `--births=4`.
 ## Rend « VEIL-BIRTH: PASS » ou « FAIL ». Les durées comparent deux codes, pas deux machines.
 
 const Creature := preload("creature.gd")
+const Plan := preload("body_plan.gd")
 const Clock := preload("clock.gd")
 const Cloth := preload("veil_cloth.gd")
 const VeilRig := preload("veil_rig.gd")
 const VeilSheet := preload("res://creature/scripts/veil_sheet.gd")
+const LivingSkin := preload("res://creature/scripts/living_skin.gd")
 const Looks := preload("res://creature/scripts/skin_presets.gd")
 const FAN := 3
 ## Le joueur et le lieu de naissance d'`open_world.gd` : la taille des espèces en dépend.
 const HERO := 4
+## Faune sans ailée pour lui : celles des autres corps de départ, plus légers.
+const OTHERS: Array[int] = [3, 5, 6]
 const HOME := "meltwater_pool"
 const ACROSS := VeilSheet.ACROSS
 const ALONG := VeilSheet.ALONG
 
 var _seed := 1
-var _species := 42
+var _species := -1
 var _births := 4
 var _faults := 0
 
@@ -45,7 +49,7 @@ func _ready() -> void:
 	await get_tree().physics_frame
 	var entry := await _entry()
 	if entry.is_empty():
-		_check(false, "species %d of seed %d has a body" % [_species, _seed])
+		_check(false, "seed %d has a winged species with a body (asked: %d)" % [_seed, _species])
 	else:
 		print(
 			(
@@ -65,13 +69,45 @@ func _entry() -> Dictionary:
 	ground.call("configure", _seed)
 	while not ground.call("is_ready"):
 		await get_tree().process_frame
+	if _species >= 0:
+		return _fauna(ground, HERO).call("body", _species)
+	# Le numéro d'une ailée change avec chaque tirage de la faune, et un joueur lourd n'en croise pas : on cherche.
+	for hero: int in [HERO] + OTHERS:
+		var sim := _fauna(ground, hero)
+		var found := {}
+		var winged := 0
+		var count: int = sim.call("species_count")
+		for n in count:
+			var entry: Dictionary = sim.call("body", n)
+			if entry.is_empty() or not _has_wing(entry["recipe"]):
+				continue
+			winged += 1
+			if found.is_empty():
+				found = entry
+				_species = n
+		print("VEIL-BIRTH: body %d, %d winged species of %d in seed %d" % [hero, winged, count, _seed])
+		if not found.is_empty():
+			return found
+	return {}
+
+
+func _fauna(ground: Object, hero: int) -> Object:
 	var country: Object = ClassDB.instantiate("CountrySim")
 	country.call("open", _seed, PackedByteArray(), 1, false)
 	var sim: Object = ClassDB.instantiate("HerdSim")
-	var recipe := CreatureBody.sample(HERO)
+	var recipe := CreatureBody.sample(hero)
 	if not sim.call("open", ground, country, HOME, recipe, false, PackedByteArray()):
-		return {}
-	return sim.call("body", _species)
+		print("VEIL-BIRTH: no fauna for body %d" % hero)
+	return sim
+
+
+## Un corps qui porte une membrane (os de voile), lu sur sa recette.
+func _has_wing(recipe: PackedByteArray) -> bool:
+	var body := CreatureBody.new()
+	if not body.load(recipe):
+		return false
+	var plan: RefCounted = Plan.read(body)
+	return plan != null and plan.bones.any(func(bone: Variant) -> bool: return bone.veil != 0)
 
 
 func _prove(title: String, recipe: PackedByteArray, look: Dictionary) -> void:
@@ -130,6 +166,10 @@ func _compare(
 	_bridge(title, body, skin, wanted)
 	_shader_bones("%s, before add_bones" % title, skin["bones"], skin["weights"])
 	_shader_bones("%s, after add_bones" % title, wanted, skin["weights"])
+	_rooms("%s, skin" % title, skin["vertices"], wanted, skin["weights"], skin["muscle"])
+	var veils := body.body.veils()
+	var bare := PackedVector2Array()
+	_rooms("%s, veil" % title, veils["vertices"], veils["bones"], veils["weights"], bare)
 	var kept: Variant = (VeilRig as GDScript).get("_kept")
 	if kept is Dictionary:
 		kept.clear()
@@ -211,6 +251,7 @@ func _bridge(title: String, body: Creature, skin: Dictionary, wanted: PackedInt3
 ## 26/12/2026), mot pour mot. Comparés à l'octet : `==` confondrait 0 et -0.
 func _shader_bones(title: String, bones: PackedInt32Array, weights: PackedFloat32Array) -> void:
 	if not ClassDB.class_has_method("CreatureBody", "shader_bones"):
+		_check(false, "%s: shader_bones missing from the bridge" % title)
 		return
 	var from := Time.get_ticks_usec()
 	var held := PackedFloat32Array(Array(bones))
@@ -234,6 +275,39 @@ func _shader_bones(title: String, bones: PackedInt32Array, weights: PackedFloat3
 		(
 			"VEIL-BIRTH: %s, shader_bones RUST %s, %d values, %.1f ms here, %.2f ms there"
 			% [title, "same bytes" if same else "DIFFERS", held.size(), here, there]
+		)
+	)
+
+
+## Ce que porte chaque os, d'où vient la boîte de tri : le pont contre la boucle de repli, à l'octet.
+func _rooms(
+	title: String,
+	points: PackedVector3Array,
+	bones: PackedInt32Array,
+	weights: PackedFloat32Array,
+	muscle: PackedVector2Array
+) -> void:
+	if not ClassDB.class_has_method("CreatureBody", "bone_room"):
+		_check(false, "%s: bone_room missing from the bridge" % title)
+		return
+	var from := Time.get_ticks_usec()
+	var here: Dictionary = LivingSkin._met_here(points, bones, weights, muscle)
+	var middle := Time.get_ticks_usec()
+	var there: Dictionary = ClassDB.class_call_static(
+		"CreatureBody", "bone_room", points, bones, weights, muscle
+	)
+	var end := Time.get_ticks_usec()
+	var same := var_to_bytes(here) == var_to_bytes(there)
+	_check(same, "%s: bone_room differs" % title)
+	print(
+		(
+			"VEIL-BIRTH: %s, bone_room RUST %s, %.1f ms here, %.2f ms there"
+			% [
+				title,
+				"same bytes" if same else "DIFFERS",
+				(middle - from) * 0.001,
+				(end - middle) * 0.001
+			]
 		)
 	)
 

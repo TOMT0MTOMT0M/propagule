@@ -24,7 +24,7 @@ func _init() -> void:
 	top.alignment = BoxContainer.ALIGNMENT_CENTER
 	top.add_theme_constant_override("separation", 18)
 	add_child(top)
-	for pair: Array in [["water", "Dans l’eau"], ["shore", "Sur la rive"]]:
+	for pair: Array in [["water", "Dans l’eau"], ["shore", "Sur terre"]]:
 		var tab := VesicleButton.new(pair[1], &"", 54.0)
 		tab.custom_minimum_size.x = 260.0
 		tab.pressed.connect(_show_group.bind(pair[0]))
