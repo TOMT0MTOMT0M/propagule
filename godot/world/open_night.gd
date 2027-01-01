@@ -27,7 +27,12 @@ static func hurry(world: Node3D, step: float) -> void:
 			world._herds.part(step, life.now, world._trunks)
 		world._herds.step_aside(step)
 		var breath: float = world.player._breath
+		# Un corps qui dort à cheval sur un bois couché le garde sous lui à chaque pas.
+		if world._trunks != null:
+			world._trunks.follow(world.player, step)
 		world.player.advance(step)
+		if world._trunks != null:
+			world._trunks.rest()
 		world.player._breath = breath
 		life._told_until += step
 		life.follow(step)

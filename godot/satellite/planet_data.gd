@@ -414,7 +414,7 @@ func _finish_wide() -> void:
 	while old.size() > 3:
 		DirAccess.remove_absolute(CACHE + str(old.pop_front()))
 	var file := FileAccess.open(_wide_path, FileAccess.WRITE)
-	if file != null:
+	if is_instance_valid(file):
 		file.store_buffer(_wide.get_data())
 		file.close()
 	_dress_wide()
@@ -453,7 +453,7 @@ func _noise() -> ImageTexture:
 			for i in one.size():
 				data[i * 4 + k] = rank[one[i]]
 		var file := FileAccess.open(path, FileAccess.WRITE)
-		if file != null:
+		if is_instance_valid(file):
 			file.store_buffer(data)
 	var picture := Image.create_from_data(NOISE_SIZE, NOISE_SIZE, false, Image.FORMAT_RGBA8, data)
 	picture.generate_mipmaps()

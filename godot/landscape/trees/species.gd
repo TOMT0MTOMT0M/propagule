@@ -200,7 +200,8 @@ static func variants(id: String) -> int:
 static func mesh(id: String, variant: int, rank: int, rng_seed := 0, kept: Array = []) -> ArrayMesh:
 	var s: Dictionary = SPECIES[id]
 	var v := posmod(variant, s.ports.size())
-	if s.leaf[0] in CELLS and not s.has("cells"):
+	var layer: int = s.leaf[0]
+	if layer in CELLS and not s.has("cells"):
 		s = s.duplicate()
 		s.cells = true
 	return Forms.grow(s, s.ports[v], id.hash() % 100000 + 101 * v + 1000003 * rng_seed, clampi(rank, 0, 1), kept)

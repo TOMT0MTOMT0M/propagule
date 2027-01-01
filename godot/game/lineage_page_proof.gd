@@ -16,6 +16,11 @@ const GAME := "res://scenes/game.tscn"
 const Rules := preload("res://editor/trame_rules.gd")
 const TramePassage := preload("res://game/trame_passage.gd")
 const Robe := preload("res://editor/trame_robe.gd")
+const Colony := preload("res://ui/colony.gd")
+const VesicleButton := preload("res://ui/vesicle_button.gd")
+const CystPanel := preload("res://ui/cyst_panel.gd")
+const KysteUi := preload("res://kyste/kyste_ui.gd")
+const THEME := preload("res://ui/membrane_theme.tres")
 const LEAVE := "Laisser vivre sans toi"
 const AFTER := "Une autre lignée va naître.\nTu ne pourras plus reprendre celle-ci."
 const BUSY := "Cette partie est ouverte ailleurs. Ferme l'autre fenêtre du jeu avant de continuer."
@@ -64,6 +69,7 @@ func _run() -> void:
 		"calm": _empty_water,
 		"refused": _refused_skin,
 		"busy": _held_elsewhere,
+		"paces": _paces_hold,
 		"press": _double_press,
 		"back": _way_back,
 		"old": _old_lives,
@@ -516,6 +522,92 @@ func _double_press() -> void:
 	_check("twice on the page: the pace is still asked", _picked.is_empty() and _paces())
 	await _escape_all()
 	await _long_second_press()
+
+
+## Aucun texte ne sort de sa vésicule : les allures, la page d'une lignée et les deux catalogues du
+## Kyste. Une explication trop longue passe à la ligne, et le bouton grandit.
+func _paces_hold() -> void:
+	# Sans affichage, la fenêtre a 64 points de côté : rien ne s'y range.
+	var narrow := root.size
+	root.size = Vector2i(1920, 1080)
+	await _wait(0.3)
+	await _open("darter")
+	for button: Button in _told_within(_pick()._page, 1, "the page"):
+		_is_tall(button, 112.0)
+	await _tap(KEY_RIGHT)
+	await _tap(KEY_ENTER)
+	await _settle()
+	_check("the paces are open", _paces())
+	if not _paces():
+		return
+	var paces: Control = _pick()._paces
+	for button: Button in _told_within(paces, 3, "the paces"):
+		_check("%s: one line" % _named(button), _detail(button).get_line_count() == 1)
+		_is_tall(button, 96.0)
+	var rough: Button = _told_within(paces, 3, "the paces")[2]
+	var back: Button = paces.find_children("*", "Button", true, false)[3]
+	var short := _detail(rough).text
+	_detail(rough).text = " ".join([short, short, short])
+	await _wait(0.3)
+	_told_within(paces, 3, "a long pace")
+	_check("a long pace: on more lines", _detail(rough).get_line_count() > 1)
+	_check("a long pace: a taller glass", rough.size.y > 96.0)
+	var end := rough.get_global_rect().end.y
+	_check("a long pace: nothing below is covered", back.get_global_rect().position.y >= end)
+	_detail(rough).text = short
+	await _wait(0.3)
+	_is_tall(rough, 96.0)
+	await _escape_all()
+	for panel: Colony in [CystPanel.new(), _kyste_catalogue()]:
+		panel.theme = THEME
+		root.add_child(panel)
+		panel.show()
+		await _wait(0.3)
+		for button: Button in _told_within(panel, 6, "the Kyste"):
+			_is_tall(button, 72.0)
+		panel.free()
+	root.size = narrow
+
+
+func _is_tall(button: Button, tall: float) -> void:
+	var said := "%s: %.1f px tall, for %.1f" % [_named(button), button.size.y, tall]
+	_check(said, is_equal_approx(button.size.y, tall))
+
+
+## Le catalogue de `kyste_ui.gd`, à sa largeur.
+func _kyste_catalogue() -> Colony:
+	var made := Colony.new(380.0)
+	for entry: Array in KysteUi.CATALOGUE:
+		var row := VesicleButton.new(entry[1], entry[0])
+		row.add_detail(entry[2], entry[3])
+		made.add_button(row)
+	return made
+
+
+func _detail(button: Button) -> Label:
+	var lines: Array[Node] = button.find_children("*", "VBoxContainer", false, false)
+	return lines[0].get_child(1) if not lines.is_empty() else null
+
+
+## Les boutons à explication de `within`, après avoir mesuré chaque ligne contre son verre.
+func _told_within(within: Control, count: int, what: String) -> Array[Button]:
+	var found: Array[Button] = []
+	for button: Button in within.find_children("*", "Button", true, false):
+		if _detail(button) == null:
+			continue
+		found.append(button)
+		var glass := button.get_global_rect()
+		for label: Label in _detail(button).get_parent().get_children():
+			var held := label.get_global_rect()
+			var room := "%.0f px left" % (glass.end.x - held.end.x)
+			_check(
+				"%s: « %s » is within its glass, %s" % [what, label.text, room],
+				glass.encloses(held) and glass.end.x - held.end.x >= 20.0
+			)
+			var tall := label.get_line_count() * label.get_line_height()
+			_check("%s: « %s » is whole" % [what, label.text], label.size.y >= tall - 8.0)
+	_check("%s: %d buttons with a detail" % [what, count], found.size() == count)
+	return found
 
 
 ## Le second appui naît trop tôt et se relâche une fois le calme venu : il n'emporte rien non plus.

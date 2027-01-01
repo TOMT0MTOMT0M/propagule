@@ -324,11 +324,13 @@ func switch_of(row: int) -> Vector2:
 ## One silhouette, written in the buffer of a MultiMesh at `n` (a multiple of CARD).
 func write_card(buffer: PackedFloat32Array, n: int, at: Vector3, row: int, size: float, yaw: float, crowd: float, limit: float) -> void:
 	var t := rows[row]
-	buffer[n] = t.wide * size
+	var wide: float = t.wide
+	var tall: float = t.tall
+	buffer[n] = wide * size
 	buffer[n + 3] = at.x
-	buffer[n + 5] = t.tall * size
+	buffer[n + 5] = tall * size
 	buffer[n + 7] = at.y
-	buffer[n + 10] = t.wide * size
+	buffer[n + 10] = wide * size
 	buffer[n + 11] = at.z
 	buffer[n + 12] = yaw / TAU
 	buffer[n + 13] = t.line

@@ -34,6 +34,9 @@ const PROBE_MM: i32 = 300;
 /// Le repère vise un bord de lac où il y a au moins tant d'eau, et au plus tant : tout corps y a pied.
 const SHALLOW_MM: i32 = 50;
 const FOOTING_MM: i32 = 150;
+/// Sous tant d'eau, personne n'a dormi : on ne dort pas à la nage, et le gîte est à 2,6 m au plus du
+/// corps. Un lac peu profond ou un bord de mer passent donc pour bons.
+const SUNK_MM: i32 = 4_000;
 /// Du milieu d'un lac, la rive se cherche dans tant de directions au plus.
 const WAYS: i32 = 128;
 /// La recherche va par petits bouts, pour ne jamais tenir longtemps le fil qui la fait : tant de cercles
@@ -238,6 +241,13 @@ impl Springs {
                 && mouths(by, reach)
                     .any(|by| self.under(ground, moved(at, by)) == Some(Water::Fresh))
         })
+    }
+
+    /// Ce point est-il au fond de l'eau, en pleine mer ou dans un lac, là où aucun corps n'a pied
+    /// ([`SUNK_MM`]) ? Sur la banquise, non.
+    pub fn drowns(&self, ground: &Ground<WorldMap>, at: Vec2) -> bool {
+        let at = wrapped(i64::from(at.x), at.y);
+        (self.sound(ground, at)).is_some_and(|(_, deep)| deep > SUNK_MM)
     }
 
     /// L'eau en ce point exact ; un film ne compte pas.
@@ -532,6 +542,15 @@ fn moved(at: Vec2, by: Vec2) -> Vec2 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::planet::{center_of, DEPTH_MM};
+    use crate::wild::PAST_POLE;
+    use std::sync::OnceLock;
+
+    /// La carte coûte deux minutes en debug : une seule pour tous.
+    fn ground() -> &'static Ground<WorldMap> {
+        static GROUND: OnceLock<Ground<WorldMap>> = OnceLock::new();
+        GROUND.get_or_init(|| Ground::world(1))
+    }
 
     /// Les carreaux de la recherche couvrent un carré plein, chacun une fois.
     #[test]
@@ -548,7 +567,7 @@ mod tests {
     /// nappe, l'eau que l'on voit n'est pas la sienne : elle n'est pas croupie.
     #[test]
     fn only_the_water_of_a_foul_lake_is_foul() {
-        let ground = Ground::world(1);
+        let ground = ground();
         let mut springs = Springs::read(ground.map());
         let lakes = Arc::clone(&springs.lakes);
         let (mut foul, mut fresh) = (0, 0);
@@ -557,27 +576,89 @@ mod tests {
             for (column, row) in &lake.cells {
                 let middle = |k: i64| k * i64::from(CELL_MM) + i64::from(CELL_MM / 2);
                 let at = wrapped(middle(*column), middle(*row) as i32);
-                if springs.under(&ground, at).is_none() || basin_at(&ground, at).is_some() {
+                if springs.under(ground, at).is_none() || basin_at(ground, at).is_some() {
                     continue;
                 }
-                let Some(level) = fresh_level_mm(&ground, &lakes, at) else {
+                let Some(level) = fresh_level_mm(ground, &lakes, at) else {
                     continue;
                 };
-                foul += u32::from(springs.is_foul(&ground, at, level));
-                assert!(!springs.is_foul(&ground, at, level + 1), "{at:?}");
+                foul += u32::from(springs.is_foul(ground, at, level));
+                assert!(!springs.is_foul(ground, at, level + 1), "{at:?}");
             }
             // Les vasques de son étendue sont douces.
             let [wide, tall] = [lake.size.0, lake.size.1].map(|cells| cells * i64::from(CELL_MM));
             let corner = [lake.corner.0, lake.corner.1].map(|k| k * i64::from(CELL_MM));
             let middle = wrapped(corner[0] + wide / 2, (corner[1] + tall / 2) as i32);
-            for basin in basins_near(&ground, middle, (wide.max(tall) as i32).min(400_000)) {
+            for basin in basins_near(ground, middle, (wide.max(tall) as i32).min(400_000)) {
                 if gap(lake, basin.at) == 0 {
-                    assert_eq!(springs.under(&ground, basin.at), Some(Water::Fresh));
+                    assert_eq!(springs.under(ground, basin.at), Some(Water::Fresh));
                     fresh += 1;
                 }
             }
         }
         println!("{foul} cases croupies, {fresh} vasques dans l'étendue d'un lac croupi");
         assert!(foul > 100, "{foul}");
+    }
+
+    /// Le fond de la mer et celui d'un lac profond noient un gîte ; l'eau où l'on a presque pied, les lieux
+    /// de naissance et la banquise, non. L'eau se lit dans n'importe quel tour du monde, et la mer du bord
+    /// se prolonge au-delà des pôles.
+    #[test]
+    fn a_lost_den_lies_under_deep_water() {
+        let ground = ground();
+        let map = ground.map();
+        let springs = Springs::read(map);
+        let drowns = |at| springs.drowns(ground, at);
+        let sea = |k: &usize| map.waters()[*k] == Cover::Sea;
+        let some = |fits: &dyn Fn(i32) -> bool| -> Vec<Vec2> {
+            let cells = (0..map.waters().len()).step_by(997);
+            let cells = cells.filter(|k| sea(k) && fits(map.altitudes_mm()[*k]));
+            cells.map(center_of).take(20).collect()
+        };
+        let (deep, ice) = (some(&|high| high < -20_000), some(&|high| high > 0));
+        assert!(deep.len() == 20 && ice.len() == 20);
+        for at in deep {
+            let east = Vec2 {
+                x: at.x + WIDTH_MM,
+                ..at
+            };
+            assert!(drowns(at) && drowns(east), "{at:?}");
+        }
+        for at in ice {
+            assert!(!drowns(at), "{at:?}");
+        }
+        for (site, at) in map.birthplaces() {
+            assert!(!drowns(at), "{site}");
+        }
+
+        // Les plus petits lacs : une place profonde et une peu profonde de chacun, hors des vasques.
+        let mut lakes: Vec<_> = springs.lakes.all.iter().collect();
+        lakes.sort_by_key(|lake| lake.cells.len());
+        let (mut sunk, mut shallow) = (0, 0);
+        for lake in lakes.into_iter().take(12) {
+            let middle = |k: i64| k * i64::from(CELL_MM) + i64::from(CELL_MM / 2);
+            let spots = (lake.cells.iter()).map(|(c, r)| wrapped(middle(*c), middle(*r) as i32));
+            let depth = |at: &Vec2| lake.level_mm - ground.height_mm(at.x.into(), at.y.into());
+            let spots: Vec<_> = spots.filter(|at| basin_at(ground, *at).is_none()).collect();
+            let at = |depths: Range<i32>| spots.iter().find(|at| depths.contains(&depth(at)));
+            if let Some(at) = at(4_200..i32::MAX) {
+                assert!(drowns(*at), "{at:?}");
+                sunk += 1;
+            }
+            if let Some(at) = at(1_000..3_000) {
+                assert!(springs.under(ground, *at).is_some(), "{at:?}");
+                assert!(!drowns(*at), "{at:?}");
+                shallow += 1;
+            }
+        }
+        assert!(sunk >= 3 && shallow >= 3, "{sunk} {shallow}");
+
+        for (y, row) in [(-PAST_POLE, 0), (DEPTH_MM + PAST_POLE, DEPTH_MM - 1)] {
+            for x in (0..8).map(|k| k * (WIDTH_MM / 8)) {
+                let edge = cell_at(Vec2 { x, y: row });
+                let open = sea(&edge) && map.altitudes_mm()[edge] < -20_000;
+                assert!(open && drowns(Vec2 { x, y }), "{x} {y}");
+            }
+        }
     }
 }

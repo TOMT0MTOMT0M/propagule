@@ -179,6 +179,8 @@ var _file: SaveFile
 var _crowded := false
 ## La planète d'où vient cette vie si ce n'est plus celle-ci ; 0 sinon.
 var _moved := 0
+## La vie d'ici est tenue ailleurs : ce monde ne prendra jamais sa place, même rendue.
+var _shut := false
 ## Ce que `WildSim` avait écrit : une vie qui ne s'ouvre pas ne l'efface pas.
 var _old_life := ""
 var _kept := OpenSave.new()
@@ -227,13 +229,16 @@ func _ready() -> void:
 		saved = _record
 		for key: String in ["seed", "site"]:
 			options[key] = _record[key]
-	elif _pilot == null and not options.has("fresh"):
-		if options.has("menu") and _file.is_busy():
-			push_error("OPEN WORLD: another program holds " + _save)
-			refusal = &"busy"
-			get_tree().change_scene_to_file.call_deferred(GAME)
+	elif _pilot == null:
+		# Un invité n'écrit rien chez lui (`VisitorBook`) : il ne prend pas le verrou.
+		var guest := options.has("join")
+		_shut = not guest and (not _file.hold() or _file.is_busy())
+		if not options.has("fresh"):
+			saved = _ours(_file.read())
+			_shut = _shut or _file.locked and not guest
+		if _shut and (watched or options.has("menu")):
+			_leave_busy()
 			return
-		saved = kept(_save)
 	_moved = int(saved.get("moved", 0))
 	_seed = int(options.get("seed", saved.get("seed", 1)))
 	if _record.is_empty() and _pilot == null:
@@ -273,6 +278,19 @@ func _grow_player() -> void:
 		if look["skin"].has(key):
 			look["skin"][key] *= SKIN_SIZE
 	player.grow(CreatureBody.sample(3 + FAMILY), look)
+
+
+## Retour au menu, qui le dit ; ouvert sans lui (`MONDE-OUVERT.cmd`), la carte vient seule, comme
+## dans `_give_up`. Sans écran, personne ne la fermerait : le jeu se ferme, avec le code 1.
+func _leave_busy() -> void:
+	push_error("OPEN WORLD: another program holds " + _save)
+	if options.has("menu"):
+		refusal = &"busy"
+		get_tree().change_scene_to_file.call_deferred(GAME)
+	elif DisplayServer.get_name() == "headless":
+		get_tree().quit(1)
+	else:
+		_refuse_alone(&"busy")
 
 
 ## Rien ne se dessinera. Sans écran, c'est la fin attendue d'un parcours ; sinon, retour au menu.
@@ -663,6 +681,8 @@ func _process(delta: float) -> void:
 	_moves.meet_ground(step)
 	player.set_night(_light.night)
 	player.advance(step)
+	if _trunks != null:
+		_trunks.rest()
 	if _debug != null:
 		_debug.tools.hasten(step)
 	_life.follow(step)
@@ -718,8 +738,14 @@ func _give_up() -> void:
 		refusal = why
 		get_tree().change_scene_to_file(GAME)
 		return
-	# Venu de `--world=open` : le jeu rouvrirait ce monde aussitôt, sans fin.
-	load("res://game/life_cards.gd").refused_alone(get_tree(), why)
+	_refuse_alone(why)
+
+
+## Venu de `--world=open` : le jeu rouvrirait ce monde aussitôt, sans fin. La carte vient seule, à
+## la fin de l'image : pendant `_ready`, l'arbre se pose encore et ne la prendrait pas.
+func _refuse_alone(why: StringName) -> void:
+	set_process(false)
+	load("res://game/life_cards.gd").refused_alone.call_deferred(get_tree(), why)
 	queue_free()
 
 
@@ -1011,7 +1037,11 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## La vie gardée ; vide s'il n'y en a pas, ou si elle vient d'une version qu'on ne lit plus.
 static func kept(path := SAVE) -> Dictionary:
-	var found := OpenSave.joined(plain(path).read())
+	return _ours(plain(path).read())
+
+
+static func _ours(read: Dictionary) -> Dictionary:
+	var found := OpenSave.joined(read)
 	var ours := found.has("seed") and int(found.get("version", 0)) == SAVE_VERSION
 	return _on_this_planet(found) if ours else {}
 
@@ -1056,26 +1086,31 @@ static func lineage_life(path: String) -> Dictionary:
 	return _on_this_planet(found)
 
 
-## La vie d'une lignée, dans son fichier. Ce qui vient d'une autre version ou d'une autre planète
-## sera copié avant la première écriture.
+## La vie d'une lignée, dans son fichier, tenue tant que ce monde est ouvert ; vide si un autre jeu
+## la tient. Ce qui vient d'une autre version ou d'une autre planète sera copié avant la première
+## écriture.
 func _open_record(path: String) -> void:
 	_save = path
 	_file = book(path)
+	if not _file.hold():
+		_record = {}
+		return
 	_crowded = int(_file.read().get("version", SAVE_VERSION)) != SAVE_VERSION
 	_record = lineage_life(path)
 	_crowded = _crowded or _record.has("moved")
 
 
-## Quelle vie sans lignée est-ce ? Le fichier, ou sa copie d'avant, peut en porter une autre.
+## Quelle vie sans lignée est-ce ? Le fichier, ou une copie d'avant, peut en porter une autre.
 func _know(saved: Dictionary) -> void:
 	_id = str(saved.get("id", ""))
 	if _id.is_empty() or int(saved.get("seed", _seed)) != _seed:
 		_id = "%d-%d" % [int(Time.get_unix_time_from_system()), randi()]
 	_crowded = saved.has("moved")
 	if not options.has("debug"):
-		var spare := plain(_save + ".bak").read()
-		var other := not spare.is_empty() and str(spare.get("id", "")) != _id
-		_crowded = _crowded or other or str(saved.get("id", "")) != _id
+		_crowded = _crowded or str(saved.get("id", "")) != _id
+		for end: String in [SaveFile.COPY, SaveFile.OLD_COPY]:
+			var spare := plain(_save + end).read()
+			_crowded = _crowded or (not spare.is_empty() and str(spare.get("id", "")) != _id)
 
 
 func _notification(what: int) -> void:
@@ -1153,10 +1188,12 @@ func _heed_species() -> void:
 			push_warning("OPEN WORLD: species of a newer game, left untouched; none is kept today")
 
 
-## Copie la partie, dont un morceau ne se lit plus, et sa `.bak`, avant d'écrire. Copie ratée :
+## Copie la partie, dont un morceau ne se lit plus, et ses copies, avant d'écrire. Copie ratée :
 ## rien ne s'écrit tant qu'aucune ne réussit (`_keep`).
 func spare_spoiled(what: String, then: String) -> void:
-	var safe := _file.put_aside(OpenLife.SPOILED) and _file.put_aside(OpenLife.SPOILED, ".bak")
+	var safe := (
+		_file.put_aside(OpenLife.SPOILED) and _file.put_aside(OpenLife.SPOILED, SaveFile.COPY)
+	)
 	_crowded = _crowded or not safe
 	var told := "kept in %s%s" % [_save, OpenLife.SPOILED] if safe else "no copy yet"
 	push_warning("OPEN WORLD: unreadable %s, %s, %s" % [what, told, then])
@@ -1176,8 +1213,10 @@ func _marked(life: String, place: Dictionary) -> Dictionary:
 
 
 func _keep(told: Dictionary) -> bool:
-	var clear := not _crowded or (_file.put_aside() and _file.put_aside(SaveFile.ASIDE, ".bak"))
-	if not clear or not _file.write(OpenSave.parted(told)):
+	var clear := (
+		not _crowded or (_file.put_aside() and _file.put_aside(SaveFile.ASIDE, SaveFile.COPY))
+	)
+	if _shut or not clear or not _file.write(OpenSave.parted(told)):
 		push_error("OPEN WORLD: cannot write " + _save)
 		_life._say_words(LOST)
 		_unkept = true

@@ -67,7 +67,7 @@ class DiskBake:
 		var images: Array[Image] = []
 		var file := FileAccess.open(path, FileAccess.READ)
 		var size := Image.create_empty(res, res, true, Image.FORMAT_RGBA8).get_data().size()
-		if file != null and file.get_length() == size * count:
+		if is_instance_valid(file) and file.get_length() == size * count:
 			for _i in count:
 				images.append(Image.create_empty(1, 1, false, Image.FORMAT_RGBA8))
 		return images

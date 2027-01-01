@@ -1,11 +1,16 @@
 extends SceneTree
-## Preuve de panne des sauvegardes, sans affichage et sans pont. Chaque geste du disque passe par
-## `SaveFile` (`_put`, `_move`, `_copy`, `_drop`) : ici, on le coupe à chaque étape, puis on relit
-## avec un fichier neuf. La partie d'avant, ou la neuve entière, doit toujours être là.
+## Preuve de panne des sauvegardes, sans affichage, avec ou sans pont. Chaque geste du disque passe
+## par `SaveFile` (`_put`, `_move`, `_copy`, `_drop`) : ici, on le coupe à chaque étape, puis on
+## relit avec un fichier neuf. La partie d'avant, ou la neuve entière, doit toujours être là.
 ##
-##   godot --headless --path godot --script res://game/save_safety_proof.gd
+##   godot --headless --path godot --script res://game/save_safety_proof.gd [-- --old-bridge]
 ##
-## `APPDATA` doit être un dossier d'essai. Rend `SAVE SAFETY: PASS`.
+## `--part=files`, `lineages` ou `lives` : une seule partie, à lancer de front, chacune avec son
+## dossier du joueur. Deux jeux à la fois : `save_lock_proof.gd` ; le profil de la Strate :
+## `progress/profile_proof.gd`.
+## `--old-bridge` : comme avec un pont qui n'a pas encore les gestes du disque.
+## `APPDATA` doit être un dossier d'essai : s'il porte une partie, rien ne se joue ni ne se touche,
+## et c'est un échec (code 1). Rend `SAVE SAFETY: PASS`.
 
 const SaveFile := preload("res://game/save_file.gd")
 const OpenDoor := preload("res://game/open_door.gd")
@@ -16,7 +21,7 @@ const FOLDER := "user://panne"
 const SLOT := FOLDER + "/partie.sav"
 ## Plus de gestes qu'aucune écriture n'en fait.
 const MOST := 12
-const MOST_BOTH := 20
+const MOST_BOTH := 32
 
 
 ## Les gestes qui restent avant la coupure ; partagés par la partie et la vie d'une même lignée.
@@ -30,15 +35,27 @@ class Cut:
 	var hand := Hand.new()
 	## Le disque est plein : le fichier temporaire ne reçoit que sa moitié, et l'écriture dit oui.
 	var full := false
-	## Les fichiers qu'un autre programme tient.
+	## Les fichiers qu'un autre programme tient ; ceux dont la lecture s'arrête en route ; ceux qui
+	## se lisent et ne s'effacent pas.
 	var held: Array[String] = []
+	var short: Array[String] = []
+	var stuck: Array[String] = []
+	## `.bak2` a fait son temps ; `.bak2` porte une date dans le futur.
+	var aged := false
+	var ahead := false
+	var _opened := ""
 
 	func _on() -> bool:
 		hand.left -= 1
 		return hand.left >= 0
 
 	func _open(from: String) -> FileAccess:
+		_opened = from
 		return null if held.has(from) else super(from)
+
+	func _content(file: FileAccess) -> PackedByteArray:
+		var found := super(file)
+		return found.slice(0, found.size() / 2) if short.has(_opened) else found
 
 	func _put(to: String, text: String) -> bool:
 		if full or hand.left == 0:
@@ -60,46 +77,98 @@ class Cut:
 		return _on() and super(from, to)
 
 	func _drop(what: String) -> void:
-		if _on():
+		if not stuck.has(what) and _on():
 			super(what)
 
+	func _age(what: String) -> int:
+		if ahead:
+			return -60
+		return OLD_COPY_LASTS + 1 if aged else super(what)
 
+
+var _part := ""
 var _bad := 0
 var _count := 0
 
 
 func _initialize() -> void:
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--part="):
+			_part = argument.trim_prefix("--part=")
+	var players := _players()
+	if not players.is_empty():
+		var there := [ProjectSettings.globalize_path("user://"), ", ".join(players)]
+		print("SAVE SAFETY: FAIL, nothing touched: %s has a player's games: %s" % there)
+		quit(1)
+		return
+	SaveFile.has_disk = SaveFile.has_disk and not "--old-bridge" in OS.get_cmdline_user_args()
+	print("SAVE SAFETY: bridge %s" % ("with the disk" if SaveFile.has_disk else "without the disk"))
 	DirAccess.make_dir_recursive_absolute(FOLDER)
+	_play()
+	DirAccess.remove_absolute(FOLDER.path_join(SaveFile.LOCKS))
+	DirAccess.remove_absolute(FOLDER)
+	print("SAVE SAFETY: %d cases, %s" % [_count, "all parts" if _part.is_empty() else _part])
+	# Une partie que personne ne connaît ne joue rien : ce n'est pas une réussite.
+	var good := _bad == 0 and _count > 0
+	var mode := "" if SaveFile.has_disk else " (sans verrou ni vidage, pont d'avant)"
+	print("SAVE SAFETY: %s%s" % ["PASS" if good else "FAIL (%d)" % _bad, mode])
+	quit()
+
+
+## Les parties du joueur et leurs copies : la preuve du verrou écrit à la place de l'une d'elles.
+func _players() -> PackedStringArray:
+	var found := PackedStringArray()
+	for name: String in DirAccess.get_files_at("user://"):
+		if name.begins_with("partie") or name.begins_with("strate"):
+			found.append(name)
+	return found
+
+
+func _play() -> void:
 	# Celle des vies écrites ici sans le dire, quelle que soit la vraie.
 	OpenWorld.planet_now = OpenWorld.UNMARKED_PLANET
+	var parts := _parts()
+	for part: String in parts:
+		if _part.is_empty() or _part == part:
+			for case: Callable in parts[part]:
+				case.call()
+
+
+## Ce que la preuve joue, en parties indépendantes : sans `--part`, toutes.
+func _parts() -> Dictionary:
+	var files: Array[Callable] = []
 	for bare: bool in [false, true]:
-		_writes(bare)
-		_torn(bare)
-		_all_torn(bare)
-		_held(bare)
-		_asides(bare)
-	_old_format()
-	_restarts()
-	_restarts_cut()
-	_spoiled_lives()
-	_settles_cut()
-	_locked()
-	_really_locked()
-	_other_life()
-	_turned()
-	_before_the_sum()
-	_others_stay()
-	_world_full()
-	_shore_loading()
-	_versions()
-	_planets()
-	_planets_cut()
-	_planets_torn()
-	_empty()
-	DirAccess.remove_absolute(FOLDER)
-	print("SAVE SAFETY: %d cases" % _count)
-	print("SAVE SAFETY: %s" % ("PASS" if _bad == 0 else "FAIL (%d)" % _bad))
-	quit()
+		for case: Callable in [
+			_writes, _torn, _all_torn, _three, _three_torn, _held, _sick, _asides
+		]:
+			files.append(case.bind(bare))
+	return {
+		"files": files + ([_old_format, _empty] as Array[Callable]),
+		"lineages":
+		[
+			_restarts,
+			_restarts_cut,
+			_no_ghost,
+			_stuck,
+			_spoiled_lives,
+			_settles_cut,
+			_locked,
+			_really_locked
+		],
+		"lives":
+		[
+			_other_life,
+			_turned,
+			_before_the_sum,
+			_others_stay,
+			_world_full,
+			_shore_loading,
+			_versions,
+			_planets,
+			_planets_cut,
+			_planets_torn
+		],
+	}
 
 
 ## Coupure à chaque geste d'une écriture, avec et sans copie d'avant.
@@ -185,15 +254,15 @@ func _spoiled_lives() -> void:
 		for torn: bool in [true, false]:
 			_lay(false, false)
 			var world := OpenWorld.book(OpenDoor.beside(SLOT))
-			for day in [1, 2]:
+			for day in [1, 2, 3]:
 				var life := _life(day)
 				if not torn:
 					life.erase("born")
 				_put(world, life)
 			_check("%s: a whole life is not spoiled" % way, OpenDoor.is_spoiled(SLOT) != torn)
 			if torn:
-				_halve(world.path)
-				_halve(world.path + ".bak")
+				for end: String in ["", ".bak", ".bak2"]:
+					_halve(world.path + end)
 			var before := _all()
 			for again in 2:
 				_check("%s: spoiled, and no life" % way, OpenDoor.is_spoiled(SLOT))
@@ -212,6 +281,127 @@ func _spoiled_lives() -> void:
 			_check("%s: and reads" % way, OpenWorld.lineage_life(world.path).get("day", 0) == 1)
 
 
+## La plus vieille copie ne se renouvelle qu'à son heure, avec la copie qui s'en va ; et où que
+## l'écriture soit coupée, une partie se lit et aucune copie saine n'est perdue pour rien.
+func _three(bare: bool) -> void:
+	_lay_three(bare)
+	_check("three games", _tiers(bare) == [3, 2, 1])
+	_file(bare).write(_game(4))
+	_check("a young old copy stays", _tiers(bare) == [4, 3, 1])
+	for why: String in ["aged", "ahead"]:
+		_lay_three(bare)
+		var file := _cut(bare, 1000)
+		file.set(why, true)
+		file.write(_game(4))
+		_check("%s, the old copy follows" % why, _tiers(bare) == [4, 3, 2])
+		for left in MOST:
+			_lay_three(bare)
+			file = _cut(bare, left)
+			file.set(why, true)
+			var said := file.write(_game(4))
+			var tier := _tier(bare)
+			_check(
+				"%s, cut at %d: tier %d" % [why, left, tier], tier == 4 or (tier == 3 and not said)
+			)
+			_check("%s, cut at %d: then it writes" % [why, left], _file(bare).write(_game(5)))
+			_check("%s, cut at %d: with a copy" % [why, left], _tiers(bare)[1] in [3, 4])
+	var age := _file(bare)._age(SLOT)
+	_check("a fresh file is %d s old" % age, age >= 0 and age <= 5)
+
+
+## Les trois fichiers abîmés, tour à tour et ensemble : le premier qui se lit prend le relais, et
+## l'abîmé est gardé à l'octet, à côté.
+func _three_torn(bare: bool) -> void:
+	var ends: Array[String] = ["", ".bak", ".bak2"]
+	for mask in range(1, 8):
+		_lay_three(bare)
+		var torn := []
+		var expected := 0
+		for i in 3:
+			if mask & (1 << i):
+				_halve(SLOT + ends[i])
+				torn.append(FileAccess.get_file_as_bytes(SLOT + ends[i]))
+			elif expected == 0:
+				expected = 3 - i
+		var before := _all()
+		var file := _file(bare)
+		var tier: int = file.read().get("tier", 0)
+		_check("torn %d: tier %d" % [mask, tier], tier == expected)
+		_check("torn %d: said so" % mask, file.spoiled == (mask == 7))
+		_check("torn %d: older" % mask, file.older == (expected in [1, 2]))
+		_check("torn %d: nothing leaves while none reads" % mask, mask != 7 or _all() == before)
+		_check("torn %d: it writes" % mask, _file(bare).write(_game(4)) and _tier(bare) == 4)
+		for bytes: PackedByteArray in torn:
+			_check("torn %d: kept aside" % mask, _all().values().has(bytes))
+		for end in ends:
+			var place := SLOT + end
+			var good := (
+				not FileAccess.file_exists(place) or not _file(bare)._parse(place).is_empty()
+			)
+			_check("torn %d: '%s' reads or has left" % [mask, end], good)
+
+
+## Une lignée recommencée, puis une vie sans lignée : ses fichiers abîmés ensuite, l'ancienne ne
+## revient jamais. Elle est gardée à côté, avec ses copies.
+func _no_ghost() -> void:
+	_lay_three(false)
+	var world := OpenWorld.book(OpenDoor.beside(SLOT))
+	for day in [1, 2, 3]:
+		_put(world, _life(day))
+	var before := _all()
+	_check("a lineage with its copies restarts", OpenDoor.start_over(SLOT, _game(7, 9)))
+	for name: String in before:
+		_check("%s is aside" % name, _all().values().has(before[name]))
+	_halve(SLOT)
+	var file := _file(false)
+	_check("restarted, then torn: no ghost", file.read().is_empty() and file.spoiled)
+	_check("nor its life", OpenDoor.life(SLOT).is_empty())
+	_clean()
+	for day in [1, 2, 3]:
+		_put(_file(true), _life(day).merged({"id": "a"}))
+	var stage: Node3D = _world()
+	stage._know({})
+	var told := _life(9).merged({"id": stage._id, "seed": "8"}, true)
+	_check("another life takes the place", stage._keep(told))
+	_check("the three before are aside", _all().size() == 4)
+	_halve(SLOT)
+	_check("then torn: no ghost either", OpenWorld.kept(SLOT).is_empty())
+	_drop_world(stage)
+
+
+## Les fichiers de la lignée d'avant ne s'effacent pas : la neuve s'écrit quand même, et l'écriture
+## ou l'ouverture qui suit les retire.
+func _stuck() -> void:
+	for whole: bool in [true, false]:
+		_lay_three(false)
+		var pair := _pair(1000)
+		for day in [1, 2, 3]:
+			_put(pair[1], _life(day))
+		for file: Cut in pair:
+			for end: String in ["", ".bak", ".bak2"]:
+				file.stuck.append(file.path + end)
+		_check("stuck: it restarts", OpenDoor.start_over(SLOT, _game(7, 9), pair[0], pair[1]))
+		_check("stuck: the new game", _tier(false) == 7)
+		if whole:
+			_check("stuck: no life", OpenDoor.life(SLOT).is_empty())
+			_file(false).write(_game(8, 9))
+			_check("stuck: gone at the next write", _tiers(false) == [8, 7, 0])
+			for end: String in ["", ".bak"]:
+				_halve(SLOT + end)
+			_check("stuck: no ghost", _file(false).read().is_empty())
+			_check("stuck: nor its life", OpenDoor.life(SLOT).is_empty())
+			continue
+		var world := OpenDoor.beside(SLOT)
+		var born := {"age": "shore", "seed": "9", "body": "bmV1Zg==", "cell": "YQ=="}
+		var life := Cut.new(world, [OpenWorld.AGE] as Array[String])
+		life.stuck = [world + ".bak", world + ".bak2"]
+		_check("stuck: a new life", OpenDoor.settle(SLOT, born, "brine", {}, _file(false), life))
+		_put(OpenWorld.book(world), _life(4).merged({"seed": "9", "born": "bmV1Zg=="}, true))
+		for end: String in ["", ".bak"]:
+			_halve(world + end)
+		_check("stuck: the life before stays aside", OpenWorld.lineage_life(world).is_empty())
+
+
 ## Un autre programme tient un des fichiers ouverts : Windows refuse alors de le renommer.
 func _held(bare: bool) -> void:
 	for end: String in ["", ".bak"]:
@@ -224,6 +414,26 @@ func _held(bare: bool) -> void:
 		_check("held %s: refused" % end, not said)
 		_check("held %s: the game before" % end, _tier(bare) == 2)
 		_check("held %s: then it writes" % end, _file(bare).write(_game(3)) and _tier(bare) == 3)
+
+
+## La partie s'ouvre et ne se lit jamais en entier (secteur mort) : sa copie prend le relais, et
+## rien ne l'efface ni ne la recouvre.
+func _sick(bare: bool) -> void:
+	_lay(bare, true)
+	var before := _all()
+	var file := _cut(bare, 1000)
+	file.short = [SLOT]
+	_check("sick: not busy", not file.is_busy())
+	var hand := FileAccess.open(SLOT, FileAccess.READ)
+	_check("sick, cannot move: no write, said so", not file.write(_game(3)) and _all() == before)
+	_check("sick, cannot move: the copy", file.read().get("tier", 0) == 1 and file.older)
+	hand.close()
+	_check("sick: its copy goes aside", file.put_aside() and _aside_tier("") == 1)
+	file.short.append(SLOT + ".ancienne")
+	file.forget()
+	_check("sick, its copy too: not erased", _all().get("partie.sav") == before["partie.sav"])
+	_check("sick: then it writes", file.write(_game(3)) and _tier(bare) == 3)
+	_check("sick: kept aside", _all().get("partie.sav.illisible") == before["partie.sav"])
 
 
 ## Une copie de côté ne recouvre rien, ne se répète pas, et l'original ne bouge pas.
@@ -337,6 +547,16 @@ func _locked() -> void:
 		_check("unlocked: the game", file.read().get("tier", 0) == 2 and not file.locked)
 		file.forget()
 		_check("forget without a copy keeps all", _all() == before)
+		_halve(SLOT)
+		file.held = [SLOT + ".bak"]
+		_check("torn, its copy locked: busy", file.is_busy())
+		_check("torn, its copy locked: said so", file.read().is_empty() and not file.spoiled)
+		_lay(bare, true)
+		file.put_aside()
+		file.held = [SLOT + ".ancienne"]
+		_check("its twin locked: not gone, said so", not file.forget() and _tier(bare) == 2)
+		file.held = []
+		_check("its twin free: gone", file.forget() and not FileAccess.file_exists(SLOT))
 	_lay(false, true)
 	_put(OpenWorld.book(OpenDoor.beside(SLOT)), _life(2))
 	for number in 2:
@@ -357,24 +577,34 @@ func _really_locked() -> void:
 	_lay(false, true)
 	var before := _all()
 	var flag := ProjectSettings.globalize_path(FOLDER + "/tenu")
+	var enough := ProjectSettings.globalize_path(FOLDER + "/assez")
+	# Il rend le fichier au signal ; si cette preuve est coupée, dès qu'elle n'est plus là.
 	var order := (
-		"$f=[IO.File]::Open('%s','Open','Read','None'); [IO.File]::WriteAllText('%s','x'); "
-		% [ProjectSettings.globalize_path(SLOT), flag]
+		(
+			"$f=[IO.File]::Open('%s','Open','Read','None'); [IO.File]::WriteAllText('%s','x'); "
+			+ "$end=(Get-Date).AddSeconds(120); while ((Get-Date) -lt $end -and -not (Test-Path '%s')"
+			+ " -and (Get-Process -Id %d -ErrorAction SilentlyContinue)) { Start-Sleep -Milliseconds 100 }"
+			+ "; $f.Close()"
+		)
+		% [ProjectSettings.globalize_path(SLOT), flag, enough, OS.get_process_id()]
 	)
-	var other := OS.create_process(
-		"powershell.exe", ["-NoProfile", "-Command", order + "Start-Sleep 4; $f.Close()"]
-	)
+	var other := OS.create_process("powershell.exe", ["-NoProfile", "-Command", order])
 	var since := Time.get_ticks_msec()
-	while not FileAccess.file_exists(flag) and Time.get_ticks_msec() - since < 20000:
+	while not FileAccess.file_exists(flag) and Time.get_ticks_msec() - since < 60000:
+		if not OS.is_process_running(other):
+			break
 		OS.delay_msec(50)
 	_check("another program holds the game", FileAccess.file_exists(flag))
 	var file := SaveFile.new(SLOT)
 	_check("really locked: said so", file.read().is_empty() and file.locked)
 	_check("really locked: no write", not file.write(_game(3)))
 	_check("really locked: the lineage is busy", OpenDoor.is_busy(SLOT))
+	_check("really locked: held to the end", OS.is_process_running(other))
+	FileAccess.open(enough, FileAccess.WRITE).close()
 	while OS.is_process_running(other):
 		OS.delay_msec(50)
-	DirAccess.remove_absolute(flag)
+	for what: String in [flag, enough]:
+		DirAccess.remove_absolute(what)
 	_check("then nothing has moved", _all() == before)
 	_check("then the game", _tier(false) == 2 and not OpenDoor.is_busy(SLOT))
 
@@ -727,6 +957,20 @@ func _all() -> Dictionary:
 
 func _tier(bare: bool) -> int:
 	return _file(bare).read().get("tier", 0)
+
+
+## Les paliers de la partie et de ses deux copies ; 0 : absente ou illisible.
+func _tiers(bare: bool) -> Array:
+	return ["", ".bak", ".bak2"].map(
+		func(end: String) -> int: return _file(bare)._parse(SLOT + end).get("tier", 0)
+	)
+
+
+## Une partie au palier 3, et ses copies aux paliers 2 et 1.
+func _lay_three(bare: bool) -> void:
+	_clean()
+	for tier in [1, 2, 3]:
+		_file(bare).write(_game(tier))
 
 
 ## Une partie au palier 2, et sa copie d'avant au palier 1.

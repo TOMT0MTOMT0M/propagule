@@ -137,9 +137,8 @@ func _deposit(deposit: Dictionary) -> void:
 	profile.unlocked.append(id)
 	run_unlocked.append(id)
 	# La parure se voit tout de suite si la place est libre ; ensuite le joueur choisit.
-	if not profile.prefs.has(deposit["slot"]):
-		profile.prefs[deposit["slot"]] = id
-	if deposit.has("title") and not profile.prefs.has("title"):
-		profile.prefs["title"] = id
+	profile.offer(deposit["slot"], id)
+	if deposit.has("title"):
+		profile.offer("title", id)
 	profile.save()
 	unlocked.emit(deposit)
