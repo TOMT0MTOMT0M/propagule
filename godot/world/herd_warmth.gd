@@ -73,7 +73,7 @@ func seek(
 	var from := Time.get_ticks_usec()
 	# Un carré par pas. Aucun corps n'est donné : rien ne s'éveille.
 	for i in SQUARES:
-		_scout.call("step", 0.0, at_mm, 0.0, false, false)
+		_scout.call("step", 0.0, at_mm, 0.0, false)
 	for species: int in _scout.call("wanted", at_mm):
 		_meet(species)
 	if not _has_winged:

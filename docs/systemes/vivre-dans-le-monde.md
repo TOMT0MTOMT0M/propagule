@@ -101,13 +101,13 @@ Les touches de la rive, sans menu de debug. Code : `godot/world/open_moves.gd` ;
 - **À passer en Rust** : l'élan perdu contre un versant (`Walker::soar`) et la recherche d'appui (`core_sim::slope`) sont des règles, écrites pour l'instant dans `open_moves.gd`.
 - **Mort en vol ou dans l'eau** : les commandes se taisent, le corps plane, retombe ou flotte.
 - **Sons** : battements, toile, plané, surface passée, retombée, étouffement sous l'eau ; ceux de la rive, préparés par `open_world_sound.gd` (`TRAVELS`). En vol, la musique continue ; sous l'eau, elle se tait (`conductor.gd`).
-- **Survoler un lac** ne mouille pas : la règle reçoit alors une profondeur nulle (`open_life.gd`).
+- **Survoler un lac** ne mouille pas : la règle reçoit alors une profondeur nulle. Un bond, lui, garde l'eau d'où il part (`open_life.gd`, `water_kept`).
 - **Caméra** : sous l'eau d'un lac, l'œil reste entre le fond et la surface de ce lac (`open_camera.gd`).
 - **Preuve** : `godot/world/open_moves_proof.gd`, vraies touches, `--moves=wings`, `bare` ou `far`, `MOVES: PASS`. Un contrôle qui n'a pas pu se faire est un échec, avec sa raison. Lancés le 26/12 : les trois passent, `LIFE` et `DEBUG KEYS` aussi. Le 27/12, `wings` et `bare` passent ; `far` cherche maintenant lui-même 200 m secs et unis en travers d'une limite de recentrage (`open_tour.gd`, `crossing`), et passe. Pas vu en pleine qualité, ni joué par Tom.
 
 Manque :
 
-- **Les bêtes ne savent pas qu'on vole.** `herds::Player` n'a ni hauteur ni vol : elles poursuivent par-dessous, et leurs coups ne portent pas. Au-dessus d'un lac, le corps passe encore pour un nageur devant elles (`open_herds.gd`) : les bêtes d'écart 1 au plus renoncent, les plus grandes non. Règle à écrire en Rust (`Wild::prey`).
+- **Les bêtes ne savent pas qu'on vole.** `herds::Player` n'a ni hauteur ni vol : elles poursuivent par-dessous, et leurs coups ne portent pas. Survoler l'eau n'est plus un refuge : en vol, le joueur compte pour au sec, au-dessus d'un lac comme ailleurs. Règle à écrire en Rust (`Wild::prey`).
 - Houppiers en vol, rafales et vent de pente, pluie sur les voiles, image sous l'eau (teinte, bulles), gerbes à la surface.
 
 ### Ce que la Strate compte

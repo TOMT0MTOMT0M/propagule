@@ -23,6 +23,7 @@ const LivingSkin := preload("res://creature/scripts/living_skin.gd")
 const Looks := preload("res://creature/scripts/skin_presets.gd")
 const OpenBodies := preload("res://world/open_bodies.gd")
 const OpenGround := preload("res://world/open_ground.gd")
+const OpenLakes := preload("res://world/open_lakes.gd")
 const OpenLand := preload("res://world/open_land.gd")
 const OpenTrunks := preload("res://world/open_trunks.gd")
 const Rebase := preload("res://world/rebase.gd")
@@ -59,7 +60,7 @@ const REST := 4.0
 ## Le repos se raccourcit pour une bête attendue à moins de tant de mètres, jusqu'à une fois son
 ## coût : passé `UNNOTICED`, elle ne pourrait plus se poser sous les yeux du joueur.
 const HURRY := 110.0
-## Profondeur où l'on tient le joueur pour dans l'eau (m).
+## Moins d'eau que cela ne mouille pas une bête (m).
 const WET := 0.02
 ## Une bête qui n'a trouvé aucune place libre parmi les bois n'en recherche pas avant ce temps (ms)
 ## : chaque recherche essaie des centaines de places.
@@ -116,6 +117,8 @@ var at_once := 0.0
 var witness := Callable()
 ## Les pas des bêtes posées ; muets tant que le monde ne leur a pas donné ses sons (`setup`).
 var steps: HerdSteps
+## Les lacs et les vasques ; nul dans un banc : seule la mer compte alors. Posés avant `open`.
+var lakes: OpenLakes
 ## Une image de règles que personne ne voit (`open_night.gd`) : ni son, ni bête nouvelle.
 var hushed := false
 ## L'eau que les bêtes remuent (`landscape/water_stir.gd`), posée avant `open` ; nul : sans ondes.
@@ -298,10 +301,9 @@ func follow(delta: float) -> void:
 			_sim.call("moved", id, _to_world(motor.position), motor.heading, motor.speed)
 	# Couchée dehors, elle ne fait pas plus de bruit que tapie.
 	var crouching := Input.is_action_pressed("creature_crouch") or _hero_lies
-	var wet := _land.depth_at(at) > WET
 	var from := Time.get_ticks_usec()
 	var orders: Array[Dictionary] = _sim.call(
-		"step", delta, _to_world(at), _hero.motor.speed, crouching, wet
+		"step", delta, _to_world(at), _hero.motor.speed, crouching
 	)
 	spent = Time.get_ticks_usec() - from
 	worst = maxi(worst, spent)
@@ -745,10 +747,12 @@ func _drive(beast: Beast, order: Dictionary, delta: float) -> void:
 	var gaze: Variant = order.get("gaze")
 	body.rig.look_target = _face_of(gaze) if gaze != null else Vector3.INF
 	_graze(beast, order["posture"] == GRAZE and pace == 0.0)
-	var deep: float = _land.depth_at(at)
+	var bed: float = _land.ground.height(at.x, at.y)
+	var level := _level(at)
+	var deep := maxf(level - bed, 0.0)
 	body.body.set_water(deep)
-	body.water_level = _land.water_level(at.y) if deep > WET else -INF
-	body.bed_level = _land.ground.height(at.x, at.y)
+	body.water_level = level if deep > WET else -INF
+	body.bed_level = bed
 	beast.stance.take(body, order["posture"], _hero, delta)
 	body.set_night(night)
 	if trunks != null:
@@ -765,6 +769,13 @@ func _drive(beast: Beast, order: Dictionary, delta: float) -> void:
 func _walk_unseen(body: Creature, order: Dictionary, delta: float) -> void:
 	var fast := 0.0 if order["posture"] in PRESSING else body.wish_speed
 	body.motor.advance(body.wish, fast, delta)
+
+
+## Le niveau de l'eau à cette place : mer, lac ou vasque, comme sous le joueur (`open_world.gd`,
+## `_wade`). Il y a de l'eau là où le sol est dessous.
+func _level(at: Vector2) -> float:
+	var sea := _land.water_level(at.y)
+	return sea if lakes == null else maxf(sea, lakes.level_at(at))
 
 
 ## À hauteur des yeux du joueur, seul être qu'une bête regarde pour l'instant.

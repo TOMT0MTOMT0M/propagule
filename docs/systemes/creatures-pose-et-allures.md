@@ -50,7 +50,7 @@ Le haut de la cuisse d'un mammifère est dans la peau du tronc : au-delà d'un c
 
 ### Genou et jarret arrière liés
 
-Chez une bête (`links_hocks` de `creature.gd`, décision 350), le jarret ne se choisit pas : il plie toujours de la même part que le genou, celle du corps debout (`reciprocal` dans `legs.rs`, `_reciprocal` dans `rig.gd`). Pour un écart donné de la hanche au pied, il n'y a donc qu'une forme de patte, la même en l'air et au sol. Avant, la borne de la cuisse couchait le canon en l'air pour garder le pied en place, le jarret passait à l'envers, et la patte se remettait à l'endroit d'un coup à la pose. La règle vaut à l'arrêt, à toutes les allures et bouche au sol, pour les pattes arrière dressées qui ont un métapode ; pas en glissade, à la nage ni en plané, ni pour une patte articulée ou étalée. **Le joueur ne l'a pas encore** : ses corps à pattes arrière dressées ont le même défaut.
+Chez une bête (`links_hocks` de `creature.gd`, décision 351), le jarret ne se choisit pas : il plie toujours de la même part que le genou, celle du corps debout (`reciprocal` dans `legs.rs`, `_reciprocal` dans `rig.gd`). Pour un écart donné de la hanche au pied, il n'y a donc qu'une forme de patte, la même en l'air et au sol. Avant, la borne de la cuisse couchait le canon en l'air pour garder le pied en place, le jarret passait à l'envers, et la patte se remettait à l'endroit d'un coup à la pose. La règle vaut à l'arrêt, à toutes les allures et bouche au sol, pour les pattes arrière dressées qui ont un métapode ; pas en glissade, à la nage ni en plané, ni pour une patte articulée ou étalée. **Le joueur ne l'a pas encore** : ses corps à pattes arrière dressées ont le même défaut.
 
 ### Un pied qui part trop tôt, une image trop longue
 

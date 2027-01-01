@@ -88,7 +88,7 @@ var individual_seed: int = 0
 ## (`open_herds.gd`). Le mettre à vrai ici l'ouvre au joueur, aux autres joueurs et à l'éditeur ; le
 ## bestiaire (`_tall` de `sheet_stage.gd`) pose le sien.
 var stands_tall := false
-## Genou et jarret arrière pliés ensemble (décision 350), à poser avant `setup` : toute la faune, pas encore le joueur.
+## Genou et jarret arrière pliés ensemble (décision 351), à poser avant `setup` : toute la faune, pas encore le joueur.
 var links_hocks := false
 
 ## Vent dans le monde, en m/s, senti par les voiles. Sans météo dans la scène, à donner soi-même.

@@ -234,8 +234,11 @@ fn no_blow_lands_in_the_den_in_the_air_or_in_water_from_who_avoids_it() {
         depth: 2_000,
         ..at(AWAY)
     };
-    let wade = Senses {
-        depth: 300,
+    let wade = |depth| Senses { depth, ..at(AWAY) };
+    // Un petit corps perd pied avant 55 cm.
+    let paddle = Senses {
+        swimming: true,
+        depth: 400,
         ..at(AWAY)
     };
     let jump = Senses {
@@ -248,7 +251,11 @@ fn no_blow_lands_in_the_den_in_the_air_or_in_water_from_who_avoids_it() {
         (jump, 2, false),
         (swim, 1, false),
         (swim, 2, true),
-        (wade, 1, true),
+        (wade(300), 1, true),
+        (wade(550), 1, true),
+        (wade(551), 1, false),
+        (wade(551), 2, true),
+        (paddle, 1, false),
     ] {
         let mut wild = Solo::new(config());
         hit(&mut wild, &s, gap);
@@ -488,6 +495,15 @@ fn the_beasts_are_told_what_they_can_perceive() {
     assert_eq!((loud.noise_mm, hushed.noise_mm), (20_000, 1_600));
     assert!(loud.radius_mm == 640 && loud.at == AWAY && !loud.in_water && hushed.in_water);
     assert!(!loud.night && !loud.wounded && !loud.sheltered && wild.prey(&at(HOME), 1).sheltered);
+    // À 55 cm, il a pied ; au-delà, ou dès qu'il nage, il est à l'abri : la même limite qu'un coup.
+    for (depth, swimming, told) in [(550, false, false), (551, false, true), (400, true, true)] {
+        let s = Senses {
+            depth,
+            swimming,
+            ..at(AWAY)
+        };
+        assert_eq!(wild.prey(&s, 1).in_water, told, "{depth} {swimming}");
+    }
     wild.force_clock(NIGHT);
     hit(&mut wild, &run, 0);
     let dark = wild.prey(&run, 640);
