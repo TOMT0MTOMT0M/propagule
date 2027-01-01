@@ -1,6 +1,6 @@
 # 0009 — La recette écrit le type de tête, et réserve la forme des pièces (format 4)
 
-**Statut :** proposé (`dir-creatures`, 01/01/2027, spec 047, règle 5). En place pour l'Éventail ; les trois autres corps de départ n'écrivent pas encore leur type. Remplace le brouillon 0009 « Les pièces qui poussent » (`out/essaim/dir-creatures/cornes/`), jamais posé, dont il reprend la pièce de 12 octets.
+**Statut :** accepté (`dir-creatures`, 01/01/2027, spec 047, règle 5), relu. En place pour l'Éventail ; les trois autres corps de départ n'écrivent pas encore leur type. Remplace le brouillon 0009 « Les pièces qui poussent » (`out/essaim/dir-creatures/cornes/`), jamais posé, dont il reprend la pièce de 12 octets.
 
 ## Contexte
 
@@ -36,7 +36,7 @@ La tête n'est écrite nulle part. `Face::read` la devine à chaque lecture : pr
 
 - **Fiches d'espèces** (`sheet.rs`) : elles portent une recette en octets, précédée de sa longueur. Sans type écrit, ces octets sont du format 3 : ils se lisent, se réécrivent à l'identique et gardent leur tête. Ni `SHEET_VERSION` ni l'empreinte des espèces ne changent. Une fiche n'aura du format 4 que si la faune écrit un jour son type, ce que ce lot ne fait pas.
 - **Corps d'un joueur déjà gardé** : lu comme avant, sans type, donc avec son ancien visage. Aucune migration (spec 047, règle 12).
-- **Choix de La Trame** : le type prend le premier des 13 octets libres. Les choix gardés ont 0, « hérité ».
+- **Choix de La Trame** : le type prend le premier des 13 octets libres, et la version passe de 1 à 2. Des choix de version 1 se lisent, tête héritée ; sur un corps qui a maintenant un crâne, leurs places de bouche et d'yeux sont laissées de côté (le cou a décalé les rangs des os).
 - **Formats 1 à 3** : toujours lus. Un programme d'avant refuse le 4 (`UnsupportedVersion`), sans planter.
 - **Parties entre amis** : `FORMAT_VERSION` entre dans l'empreinte du monde, donc deux versions du jeu ne se joignent pas. C'est voulu. `MAX_BODY_RECIPE_BYTES` (`protocol/src/party.rs`, 2 488) monte à 2 570 dans le même commit (accord du producteur, 01/01/2027) ; la version du protocole ne change pas.
 - **Faune** : les oreilles et l'avant de la spec 045 (L4b) s'appuieront sur ce format ; les types de tête qui leur manquent s'ajoutent au bout de la liste.
@@ -54,8 +54,8 @@ La tête n'est écrite nulle part. `Face::read` la devine à chaque lecture : pr
 
 ## Conséquences
 
-- Le champ `Recipe::head` s'ajoute ; `decode` reste strict, sans allocation nouvelle.
-- Les rayons et le facteur d'œil de chaque type sont recopiés en entiers dans `creature_core::head` : un essai compare les deux tables.
+- Le champ `Recipe::head` s'ajoute ; `decode` reste strict, sans allocation nouvelle. Il rend `UnknownTrailer` pour un type inconnu et `NotCanonical` pour un œil au-dessus du plafond ; `RecipeError::BadHead` ne vient que des choix de La Trame, jamais de `decode`.
+- Les rayons, le facteur d'œil et la place de l'orbite de chaque type sont recopiés en entiers dans `creature_core::head` : un essai compare les deux tables.
 - Seize pièces au plus : bouche, trois yeux et oreilles en laissent onze.
 
 ## Ferait réviser

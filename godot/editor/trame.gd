@@ -350,7 +350,8 @@ func try_choices(wanted: Dictionary) -> bool:
 		_breath.change_flesh(_body["recipe"])
 	_refresh()
 	if not lost.is_empty():
-		_say(Words.LOST[lost[0]])
+		var second := lost[0] == "eyes" and _skulled()
+		_say(Words.LOST["second_eyes" if second else lost[0]])
 	var spent := float(_rules.price(choices) - Rules.INHERITED)
 	var kind := SOUNDS[gesture] if step == Steps.FACE else SOUNDS[DIET]
 	_sound.gesture(kind, clampf(spent / _rules.budget(), 0.0, 1.0))

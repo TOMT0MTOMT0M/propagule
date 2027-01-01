@@ -1,6 +1,6 @@
-# La recette du corps (format 3)
+# La recette du corps (format 4)
 
-État au 22/12/2026 : code et tests écrits (`099b909`, `dbb2725`), pont fait. Aucun écran du jeu ne s'en sert encore. Entrée : [creatures.md](creatures.md).
+État au 01/01/2027 : en jeu. Le format 4 écrit le type de tête ([ADR 0009](../adr/0009-tete-et-formes-de-pieces-dans-la-recette.md)) ; seul l'Éventail en a un. Entrée : [creatures.md](creatures.md).
 
 ## Ce que c'est
 
@@ -25,9 +25,14 @@ Tout est en entiers. On transporte la recette, jamais le maillage.
 
 ## Format binaire
 
-En-tête `PPGL`, version, nombre de segments. Puis 37 octets par segment. Puis régime (1 octet), nombre de pièces (1 octet), 7 octets par pièce.
+En-tête `PPGL`, version, nombre de segments. Puis 37 octets par segment. Puis la fin, selon la version :
 
-- Les formats 1 et 2 se lisent toujours. On n'écrit que le 3.
+| | Fin | Par pièce |
+|---|---|---|
+| Format 3 : aucun type de tête | régime, nombre de pièces (2 octets) | 7 octets |
+| Format 4 : un type de tête écrit | régime, type, nuance, nombre de pièces (4 octets) | 12 octets, dont 5 réservés, à zéro |
+
+- Les formats 1 à 3 se lisent toujours. Une recette s'écrit en 3, ou en 4 si elle porte un type de tête. 2 570 octets au plus.
 - Il n'existe qu'une écriture valide par recette : toute autre est refusée.
 - `decode` accepte une entrée non fiable et ne panique pas.
 
@@ -90,7 +95,7 @@ Code : `crates/creature_mesh/src/shape.rs` (`Shape`, `shaped`). Valeurs provisoi
 | 14 | `flesh` | 1 sèche, 2 moyenne, 3 ronde | rayon du tronc : 75, 100, 135 ; la tête garde le sien |
 | 15 | `leather` | 1 nu, 2 épais, 3 plaques | cuirasse de 0, 2 ou 4 mm sur le tronc, la queue et le haut des pattes, multipliée par la taille du corps, arrondie en dessous |
 
-- Un code inconnu est refusé (`decode`). La version reste 1 : une sauvegarde d'avant se lit et donne le même corps.
+- Un code inconnu est refusé (`decode`). La version des choix est 2 depuis le crâne ; les choix de version 1 se lisent (plus haut).
 - Aucune des 1 024 combinaisons n'est refusée, ni fragile, sur les quatre familles ; même nombre d'appuis, pointe > croisière > marche.
 - Les pieds finissent tous sur le même sol. Un corps bas (dalle, chapelet) raccourcit moins ses pattes : la garde au sol reste d'au moins un sixième de sa hauteur (`CLEARANCE_SHARE`).
 - Au-delà de 1 500 kPa sur les os d'appui (`BONE_LOAD_KPA`), ces os épaississent dans la chair.

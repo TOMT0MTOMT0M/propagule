@@ -22,6 +22,8 @@ const NOTES := ["", "", "", "La robe ne change ni ses sens ni sa faim."]
 const LOST := {
 	"mouth_size": "Cette tête porte une bouche moins grande : la tienne rétrécit, et coûte moins.",
 	"eyes": "Ses yeux n'ont plus leur place sur ce corps : ils en reprennent une d'office.",
+	"second_eyes":
+	"Sa seconde paire d'yeux n'a plus sa place sur cette tête : elle en reprend une d'office.",
 	"mouth": "Sa bouche n'a plus sa place sur ce corps : elle reprend celle de ta lignée.",
 }
 
@@ -119,11 +121,14 @@ static func mouth(senses: Dictionary, inherited: Dictionary) -> String:
 ## `count` : nombre d'yeux du corps montré ; `free` : une paire se place.
 static func eyes(senses: Dictionary, count: int, free: bool) -> String:
 	var field := roundi(rad_to_deg(float(senses["field"])))
+	var overlap := rad_to_deg(float(senses["overlap"]))
 	if count == 1:
 		return "Un seul œil au milieu : %d° de vue, et rien n'est vu à deux yeux." % field
 	if field >= 250:
-		return "Des yeux sur les côtés : tu la verras venir, tu jugeras mal ton saut."
-	if rad_to_deg(float(senses["overlap"])) >= 90.0:
+		if overlap >= 60.0:
+			return "Des yeux sur les côtés et devant : tu vois venir, et tu juges la distance."
+		return "Des yeux sur les côtés : tu vois venir, mais tu juges mal la distance."
+	if overlap >= 90.0:
 		return "Des yeux devant : tu juges bien la distance, mais derrière toi, rien."
 	if not free:
 		return "Deux yeux dans leurs orbites. Une seconde paire se pose où tu veux."

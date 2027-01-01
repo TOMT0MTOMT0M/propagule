@@ -1,6 +1,6 @@
 # Spec 047 : un vrai crâne pour les quatre corps de départ
 
-**Statut (01/01/2027) :** écrite par `dir-creatures`. Partie D (règles 13 et 14) écrite sur `allure/museau` et relue par `dir-son` ; règles Rust, pont et preuves sans fenêtre vertes, images et monde ouvert pas encore regardés ; parties A à C, rien de codé. Étape 2 du lot commun des bêtes (décision 318). Ne s'ouvre qu'après l'entrée de la [spec 045](045-allure-des-betes.md) (corps, têtes, robes), dont elle applique les règles 16, 17, 19 et 21 au joueur.
+**Statut (01/01/2027) :** écrite par `dir-creatures`. Partie D (règles 13 et 14) écrite sur `allure/museau` et relue par `dir-son` ; règles Rust, pont et preuves sans fenêtre vertes, images et monde ouvert pas encore regardés. Parties A à C : écrites pour l'Éventail (`allure/crane`, relues trois fois), pas encore entrées ; rien pour la Dalle, les Échasses et le Chapelet. Règle 4 : Rust et pont prêts ; le choix du type à l'écran et la phrase du changement de régime sont à `dir-jeu` ([spec 052](052-la-tete-dans-la-trame.md)). Étape 2 du lot commun des bêtes (décision 318). Ne s'ouvre qu'après l'entrée de la [spec 045](045-allure-des-betes.md) (corps, têtes, robes), dont elle applique les règles 16, 17, 19 et 21 au joueur.
 
 ## But
 

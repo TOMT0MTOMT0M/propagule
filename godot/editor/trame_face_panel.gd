@@ -143,7 +143,7 @@ func show_choices(
 	_place_words[EYES].text = "Place : dans l'orbite"
 	if not skull:
 		_place_words[EYES].text = (
-			"Place : héritée" if choices["eyes"].is_empty() else "Place : choisie"
+			"Place : d'office" if choices["eyes"].is_empty() else "Place : choisie"
 		)
 	elif added:
 		_place_words[EYES].text = (
