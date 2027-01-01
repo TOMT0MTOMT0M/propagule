@@ -7,6 +7,7 @@
 //! recette, à renvoyer telle quelle dans les choix du joueur.
 
 use crate::fixed::UNIT;
+use crate::head::normal_eye_mm;
 use crate::layout::{Layout, PlacedSegment};
 use crate::part::{dot, unit, Frame, PartKind, Place, Spot, UNDER};
 use crate::recipe::{Recipe, SegmentKind};
@@ -72,17 +73,27 @@ struct Bearer {
     from: u8,
 }
 
+/// Sur un crâne, du centre de l'orbite à une autre pièce, en % de l'œil normal : plus près, le globe de l'orbite, à sa
+/// plus grande taille, touche ou recouvre l'œil de la seconde paire. À régler.
+const ORBIT_ROOM_PC: i32 = 150;
+/// Les places proposées s'en tiennent un peu plus loin : l'œil normal suit la masse, donc les autres choix, et une
+/// place montrée reste permise. En %.
+const SHOWN_ROOM_PC: i32 = 110;
+
 /// Où une bouche et des yeux peuvent se poser sur ce corps : la tête, le cou et l'avant du tronc.
-struct Zones {
+struct Zones<'a> {
+    layout: &'a Layout,
     /// De l'arrière vers l'avant ; la tête en dernier.
     bearers: Vec<Bearer>,
     head: u8,
     /// Attache la plus avancée d'une paire d'yeux sur la tête.
     bridge: u8,
+    /// Centre de l'orbite sur la capsule, à gauche, et la place qu'elle prend, en mm. `None` sans crâne.
+    orbit: Option<([i32; 3], i32)>,
 }
 
-impl Zones {
-    fn of(recipe: &Recipe, layout: &Layout) -> Self {
+impl<'a> Zones<'a> {
+    fn of(recipe: &Recipe, layout: &'a Layout) -> Self {
         let placed = layout.segments();
         let (throat, chest) = throat(recipe, layout);
         let bearer = |index: usize, from| Bearer {
@@ -97,7 +108,26 @@ impl Zones {
                 .collect(),
             head: placed[layout.head()].source as u8,
             bridge: bridge(layout),
+            orbit: orbit(recipe, layout),
+            layout,
         }
+    }
+
+    /// Cette place est dans l'orbite ou contre elle. `room_pc` : part de la place qu'elle prend.
+    fn in_orbit(&self, place: Place, room_pc: i32) -> bool {
+        let near = || {
+            let (center, room) = self.orbit.filter(|_| place.segment == self.head)?;
+            let at = Spot::of(self.layout, place)?.position;
+            let gap: [i64; 3] = std::array::from_fn(|k| i64::from(at[k] - center[k]));
+            Some(dot(gap, gap) < i64::from(room * room_pc / 100).pow(2))
+        };
+        near().unwrap_or(false)
+    }
+
+    /// [`Self::seat`], pour une place à montrer : elle le reste quand les autres choix changent la masse.
+    fn shows(&self, kind: PartKind, place: Place) -> bool {
+        self.seat(kind, place) == Some(place)
+            && (kind != PartKind::Eye || !self.in_orbit(place, SHOWN_ROOM_PC))
     }
 
     /// La règle, la seule : tout ce qui pose ou propose une place passe par ici.
@@ -115,18 +145,36 @@ impl Zones {
         let pair_on_head = place.segment == self.head && !angle.is_multiple_of(UNDER);
         let last = if pair_on_head { self.bridge } else { u8::MAX };
         let along = bearer.from.saturating_sub(SLACK)..=last.saturating_add(SLACK);
-        along.contains(&place.attach).then_some(Place {
+        let seated = along.contains(&place.attach).then_some(Place {
             attach: place.attach.clamp(bearer.from, last),
             angle,
             ..place
-        })
+        })?;
+        let taken = kind == PartKind::Eye && self.in_orbit(seated, 100);
+        (!taken).then_some(seated)
     }
+}
+
+/// L'orbite gauche que le type de tête écrit donne à ce crâne.
+fn orbit(recipe: &Recipe, layout: &Layout) -> Option<([i32; 3], i32)> {
+    let orbit = recipe.head()?.kind.orbit();
+    let skull = &layout.segments()[layout.head()];
+    let reach = skull.length + skull.radius_end;
+    let along = skull.length * orbit.along_pm as i32 / 1_000;
+    let center = Place {
+        segment: skull.source as u8,
+        attach: (along * 255 / reach.max(1)).clamp(0, 255) as u8,
+        angle: orbit.turn,
+    };
+    let room = i32::from(normal_eye_mm(recipe)?) * ORBIT_ROOM_PC / 100;
+    Some((Spot::of(layout, center)?.position, room))
 }
 
 /// La place, ramenée dans la zone de ce corps faite pour ce genre de pièce ; `None` si elle en est
 /// dehors. Yeux : tête, cou et avant du tronc, partout sauf le ventre. Bouche : le milieu du
 /// dessous, jusqu'au bout du museau. Un œil droit vaut l'œil gauche dont il est l'image ; trop près
-/// du dessus pour une paire, il devient un œil unique.
+/// du dessus pour une paire, il devient un œil unique. Sur un crâne, l'orbite est prise : une place d'œil qui la touche
+/// est refusée.
 pub fn seat(recipe: &Recipe, kind: PartKind, place: Place) -> Option<Place> {
     Zones::of(recipe, &Layout::of(recipe)).seat(kind, place)
 }
@@ -187,7 +235,7 @@ pub fn trame_spots(recipe: &Recipe, kind: PartKind) -> Vec<TrameSpot> {
             };
             for angle in around(kind, s, &top, pitch) {
                 let place = at(angle);
-                if zones.seat(kind, place) != Some(place) {
+                if !zones.shows(kind, place) {
                     continue;
                 }
                 let Some(spot) = Spot::of(&layout, place) else {
@@ -298,8 +346,10 @@ fn bridge(layout: &Layout) -> u8 {
     ((length + round * EYES_ON_CAP_PC / 100) * 255 / (length + round)) as u8
 }
 
+/// Sur un crâne, une ligne d'yeux s'interrompt à l'orbite : elle revient alors en deux morceaux de même genre.
 pub fn trame_lines(recipe: &Recipe) -> Vec<Line> {
     let layout = Layout::of(recipe);
+    let zones = Zones::of(recipe, &layout);
     let placed = layout.segments();
     let head = layout.head();
     let (throat, _) = throat(recipe, &layout);
@@ -319,10 +369,22 @@ pub fn trame_lines(recipe: &Recipe) -> Vec<Line> {
             })
             .collect(),
     };
-    vec![
+    let whole = [
         line(LineKind::Dorsal, &[head], 0, u8::MAX),
         line(LineKind::Crown, &[head], CROWN_ANGLE, bridge),
         line(LineKind::Flank, &[head], IMPLIED_EYE_ANGLE, bridge),
         line(LineKind::Ventral, &throat, UNDER, u8::MAX),
-    ]
+    ];
+    let free = |line: &Line, point: &LinePoint| {
+        !line.kind.carries(PartKind::Eye) || !zones.in_orbit(point.place, SHOWN_ROOM_PC)
+    };
+    (whole.iter())
+        .flat_map(|line| {
+            let runs = (line.points).chunk_by(|a, b| free(line, a) == free(line, b));
+            runs.filter(|run| free(line, &run[0])).map(|run| Line {
+                kind: line.kind,
+                points: run.to_vec(),
+            })
+        })
+        .collect()
 }

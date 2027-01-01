@@ -91,12 +91,13 @@ fn senses(cell: &CellRecipe, kind: PartKind, place: Place) -> Senses {
     Capabilities::of(&body.unwrap()).senses
 }
 
-/// Les lignes de l'éditeur d'avant la grille : l'empreinte est celle d'avant ce lot.
+/// Les lignes de l'éditeur, sur les quatre corps hérités. Celles de l'Éventail suivent son crâne et s'interrompent à
+/// ses orbites. Une empreinte par corps : le crâne d'un seul ne cache pas un autre qui bouge.
 #[test]
 fn trame_lines_are_pinned() {
-    let mut hash = 0xcbf2_9ce4_8422_2325u64;
-    for cell in &cells() {
-        let heir = families::heir(cell).unwrap().1;
+    let hashes = cells().map(|cell| {
+        let mut hash = 0xcbf2_9ce4_8422_2325u64;
+        let heir = families::heir(&cell).unwrap().1;
         for shape in shapes() {
             for line in trame_lines(&shaped(&heir, &shape).unwrap()) {
                 for p in &line.points {
@@ -108,8 +109,15 @@ fn trame_lines_are_pinned() {
                 }
             }
         }
-    }
-    assert_eq!(hash, 0xd580_c0eb_55e6_f6db, "{hash:#018x}");
+        hash
+    });
+    let pinned = [
+        0x31b6_0390_f3b1_ec6e,
+        0x594a_3a07_7b81_78e8,
+        0x608d_b783_4bb2_d3eb,
+        0x3586_899a_fe09_0933,
+    ];
+    assert_eq!(hashes, pinned, "{hashes:#018x?}");
 }
 
 /// Le bord avant du tronc : le premier os de la grille qui n'est ni la tête ni le cou.

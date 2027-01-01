@@ -50,6 +50,10 @@ pub struct Orbit {
     pub least_pm: u32,
     /// Rayon du crâne, en millièmes de celui de la nuque.
     pub skull_pm: u32,
+    /// Où le globe se pose : depuis la nuque, en millièmes de l'os de tête, et autour de lui, comme
+    /// [`Place::angle`](crate::Place).
+    pub along_pm: u32,
+    pub turn: u8,
 }
 
 impl HeadType {
@@ -72,31 +76,34 @@ impl HeadType {
     }
 
     pub fn orbit(self) -> Orbit {
-        // Recopié de `heads/measures.rs` : eye[4], 2 · least_eye, skull[2] · flat · bulk / nape.
+        // Recopié de `heads/measures.rs` : eye[4], 2 · least_eye, skull[2] · flat · bulk / nape, eye[0] · reach, et
+        // l'angle d'eye[1] et eye[2].
         // Un essai de `creature_mesh` tient les deux tables ensemble.
-        let (globe_pc, least_pm, skull_pm) = match self {
-            Self::Hare => (120, 140, 1_317),
-            Self::Marmot => (90, 90, 1_485),
-            Self::Gerbil => (150, 130, 1_146),
-            Self::Draught => (105, 100, 1_124),
-            Self::Courser => (105, 100, 973),
-            Self::Ram => (100, 100, 1_218),
-            Self::Moose => (120, 120, 977),
-            Self::Gazelle => (120, 100, 1_004),
-            Self::Ox => (95, 100, 1_450),
-            Self::Cat => (110, 100, 1_288),
-            Self::Bear => (80, 100, 1_427),
-            Self::Hyena => (100, 100, 1_489),
-            Self::Badger => (85, 100, 927),
-            Self::Wolf => (100, 92, 973),
-            Self::Hound => (100, 92, 765),
-            Self::Fox => (120, 92, 973),
-            Self::Monitor => (90, 92, 1_434),
+        let (globe_pc, least_pm, skull_pm, along_pm, turn) = match self {
+            Self::Hare => (120, 140, 1_317, 500, 45),
+            Self::Marmot => (90, 90, 1_485, 500, 45),
+            Self::Gerbil => (150, 130, 1_146, 702, 45),
+            Self::Draught => (105, 100, 1_124, 500, 43),
+            Self::Courser => (105, 100, 973, 520, 43),
+            Self::Ram => (100, 100, 1_218, 380, 43),
+            Self::Moose => (120, 120, 977, 448, 43),
+            Self::Gazelle => (120, 100, 1_004, 420, 43),
+            Self::Ox => (95, 100, 1_450, 430, 51),
+            Self::Cat => (110, 100, 1_288, 620, 37),
+            Self::Bear => (80, 100, 1_427, 624, 37),
+            Self::Hyena => (100, 100, 1_489, 530, 37),
+            Self::Badger => (85, 100, 927, 560, 43),
+            Self::Wolf => (100, 92, 973, 515, 43),
+            Self::Hound => (100, 92, 765, 624, 39),
+            Self::Fox => (120, 92, 973, 500, 44),
+            Self::Monitor => (90, 92, 1_434, 575, 38),
         };
         Orbit {
             globe_pc,
             least_pm,
             skull_pm,
+            along_pm,
+            turn,
         }
     }
 }

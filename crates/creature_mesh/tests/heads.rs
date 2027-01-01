@@ -125,8 +125,11 @@ fn a_player_body_wears_what_its_recipe_writes() {
         kept[plan] += 1;
         // Les yeux aussi se posent ailleurs : au bout du flanc, puis à l'arrière.
         let lines = creature_core::trame_lines(&heir);
-        let flank = lines.iter().find(|l| l.kind == LineKind::Flank).unwrap();
-        let ends = [flank.points.first(), flank.points.last()].map(|p| p.map(|p| p.place));
+        // L'orbite d'un crâne coupe la ligne du flanc en deux.
+        let flank: Vec<_> = (lines.iter().filter(|l| l.kind == LineKind::Flank))
+            .flat_map(|l| &l.points)
+            .collect();
+        let ends = [flank.first(), flank.last()].map(|p| p.map(|p| p.place));
         for choices in extreme_choices() {
             for eyes in [None, ends[0], ends[1]] {
                 // Certaines combinaisons n'existent pas : `compose` les refuse.

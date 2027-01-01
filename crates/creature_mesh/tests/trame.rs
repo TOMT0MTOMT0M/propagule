@@ -40,10 +40,11 @@ fn inherited_bodies_are_pinned() {
     assert_eq!(hash, 0x5b41_59d7_11ba_d448, "{hash:#018x}");
 }
 
-/// Point d'une ligne, de 0 (arrière) à 1000 (avant).
+/// Point d'une ligne, de 0 (arrière) à 1000 (avant) ; celle que l'orbite coupe se compte d'un bout à l'autre.
 fn on(body: &Recipe, kind: LineKind, along_pm: usize) -> Place {
     let lines = trame_lines(body);
-    let points = &lines.iter().find(|l| l.kind == kind).unwrap().points;
+    let own = lines.iter().filter(|l| l.kind == kind);
+    let points: Vec<_> = own.flat_map(|l| &l.points).collect();
     points[(points.len() - 1) * along_pm / 1_000].place
 }
 
@@ -335,6 +336,71 @@ fn parts_stay_on_their_trame_lines() {
     }
 }
 
+/// La seconde paire ne se pose ni dans l'orbite ni contre elle : l'œil principal la recouvrirait. Aucune ligne ne l'y
+/// propose, et sa place d'office en reste hors, sur toutes les têtes et à la plus grande taille.
+#[test]
+fn a_second_pair_keeps_out_of_the_orbits() {
+    let cell = presets::player();
+    let heir = families::heir(&cell).unwrap().1;
+    let plain = Pattern {
+        feed: 0.037,
+        kill: 0.0605,
+        axis: 1.0,
+        steps: 1,
+        seed: 3,
+    };
+    for head in HeadType::ALL.iter().copied() {
+        for eyes_size in [80, 130] {
+            let choices = TrameChoices {
+                diet: Some(head.diet()),
+                head: Some(head),
+                eye_pairs: 2,
+                eyes_size,
+                ..Default::default()
+            };
+            let body = compose(&cell, &choices).unwrap();
+            let eyes = body.parts().iter().filter(|p| p.kind == PartKind::Eye);
+            assert_eq!(eyes.clone().count(), 2, "{head:?}");
+            let second = eyes.min_by_key(|p| p.size).unwrap();
+            let seat = |place| creature_core::trame::seat(&body, PartKind::Eye, place);
+            assert!(seat(second.place).is_some(), "{head:?}");
+            let layout = Layout::of(&body);
+            let skull = &layout.segments()[layout.head()];
+            let along = skull.length * head.orbit().along_pm as i32 / 1_000;
+            let orbit = Place {
+                attach: (along * 255 / (skull.length + skull.radius_end)) as u8,
+                angle: head.orbit().turn,
+                ..second.place
+            };
+            assert_eq!(seat(orbit), None, "{head:?}");
+            // Dans le maillage, un globe de la seconde paire ne touche pas ceux des orbites (ceux-ci, dans un crâne
+            // étroit et à leur plus grande taille, se touchent au milieu de la tête, sous la peau).
+            let dressed = dress(build(&body, Quality::Preview).unwrap(), &plain);
+            assert_eq!(dressed.eyes.len(), 4);
+            for (i, a) in dressed.eyes.iter().enumerate() {
+                for b in &dressed.eyes[i + 1..] {
+                    if (a.radius - b.radius).abs() < 0.1 * a.radius {
+                        continue;
+                    }
+                    let gap = a.center.distance(b.center) - a.radius - b.radius;
+                    assert!(gap > 0.0, "{head:?} {eyes_size}: {gap}");
+                }
+            }
+            let lines = trame_lines(&body).into_iter();
+            for line in lines.filter(|l| l.kind.carries(PartKind::Eye)) {
+                for point in line.points {
+                    let eyes = Some(point.place);
+                    let taken = TrameChoices { eyes, ..choices };
+                    assert!(compose(&cell, &taken).is_ok(), "{head:?} {point:?}");
+                }
+            }
+        }
+    }
+    // Un corps sans crâne n'a pas d'orbite : ses quatre lignes restent entières.
+    assert_eq!(trame_lines(&families::beads().unwrap()).len(), 4);
+    assert!(trame_lines(&heir).len() > 4);
+}
+
 /// La peau pose l'œil là où la recette le dit, à la distance d'un rayon de tête au plus.
 #[test]
 fn the_skin_follows_the_recipe() {
@@ -348,8 +414,10 @@ fn the_skin_follows_the_recipe() {
     for cell in cells().take(6) {
         let body = families::heir(&cell).unwrap().1;
         let lines = trame_lines(&body);
-        let flank = lines.iter().find(|l| l.kind == LineKind::Flank).unwrap();
-        for point in [flank.points[3], flank.points[14]] {
+        let flank: Vec<_> = (lines.iter().filter(|l| l.kind == LineKind::Flank))
+            .flat_map(|l| &l.points)
+            .collect();
+        for point in [flank[1], flank[flank.len() - 3]] {
             let choices = TrameChoices {
                 eyes: Some(point.place),
                 eye_pairs: 2,

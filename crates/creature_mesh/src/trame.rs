@@ -38,6 +38,8 @@ pub const MAX_EYE_PAIRS: u8 = 2;
 /// tête : elle se met à l'opposé de la première, pour combler son angle mort. À régler.
 const SECOND_PAIR_PC: u16 = 60;
 const SECOND_PAIR_ATTACH: (u8, u8) = (40, 215);
+/// Sur un crâne dont l'orbite est trop en arrière pour la première : près de la nuque, haut sur le côté.
+const SECOND_PAIR_HIGH: (u8, u8) = (12, 20);
 
 /// Tout à [`TrameChoices::default`] : le corps hérité, inchangé.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -287,19 +289,6 @@ pub fn paid_mouth(cell: &CellRecipe, choices: &TrameChoices) -> Result<u8, Recip
 /// Le corps façonné, avec sa bouche, ses yeux et son régime, et la queue héritée.
 fn faced(heir: &Recipe, stance: &Stance, choices: &TrameChoices) -> Result<Recipe, RecipeError> {
     let body = &stance.body;
-    let seated = |kind, place: Option<Place>| match place {
-        Some(place) => (stance.moved(place).and_then(|p| seat(body, kind, p)))
-            .or_else(|| stance.moved(seat(heir, kind, place)?))
-            .map(Some)
-            .ok_or(RecipeError::OffTrame { kind }),
-        None => Ok(None),
-    };
-    let stale = choices.before_skulls && heir.head().is_some();
-    let mouth_place = seated(PartKind::Mouth, choices.mouth.filter(|_| !stale))?;
-    // Sur un crâne, cette place est celle de la seconde paire : sans elle, rien à poser.
-    let wanted =
-        (choices.eyes).filter(|_| !stale && (heir.head().is_none() || choices.eye_pairs > 1));
-    let eyes_place = seated(PartKind::Eye, wanted)?;
     let head = match heir.head() {
         None if choices.head.is_some() => return Err(RecipeError::BadHead),
         None => None,
@@ -313,6 +302,20 @@ fn faced(heir: &Recipe, stance: &Stance, choices: &TrameChoices) -> Result<Recip
         }
     };
     let crowned = body.clone().with_head(head);
+    let own_crowned = heir.clone().with_head(head);
+    let seated = |kind, place: Option<Place>| match place {
+        Some(place) => (stance.moved(place).and_then(|p| seat(&crowned, kind, p)))
+            .or_else(|| stance.moved(seat(&own_crowned, kind, place)?))
+            .map(Some)
+            .ok_or(RecipeError::OffTrame { kind }),
+        None => Ok(None),
+    };
+    let stale = choices.before_skulls && heir.head().is_some();
+    let mouth_place = seated(PartKind::Mouth, choices.mouth.filter(|_| !stale))?;
+    // Sur un crâne, cette place est celle de la seconde paire : sans elle, rien à poser.
+    let wanted =
+        (choices.eyes).filter(|_| !stale && (heir.head().is_none() || choices.eye_pairs > 1));
+    let eyes_place = seated(PartKind::Eye, wanted)?;
     let layout = Layout::of(body);
     // Ce que le corps hérité porte déjà, dans l'ordre de sa recette.
     let own = worn(body, &layout);
@@ -347,12 +350,23 @@ fn faced(heir: &Recipe, stance: &Stance, choices: &TrameChoices) -> Result<Recip
         };
         parts.push(main);
         if choices.eye_pairs > 1 {
-            let back = Place {
-                attach: SECOND_PAIR_ATTACH.0,
-                ..main.place
-            };
+            let (back, front) = SECOND_PAIR_ATTACH;
+            let angle = main.place.angle;
+            let tried = [(back, angle), SECOND_PAIR_HIGH, (front, angle)].map(|(attach, angle)| {
+                let place = Place {
+                    attach,
+                    angle,
+                    ..main.place
+                };
+                seat(&crowned, PartKind::Eye, place)
+            });
+            // Aucune place libre : une tête trop courte pour deux paires.
+            let free = tried.into_iter().flatten().next();
+            let place = (eyes_place.or(free)).ok_or(RecipeError::OffTrame {
+                kind: PartKind::Eye,
+            })?;
             let size = u32::from(main.size) * u32::from(SECOND_PAIR_PC) / 100;
-            parts.push(eyes_at(&layout, eyes_place.unwrap_or(back), size as u16));
+            parts.push(eyes_at(&layout, place, size as u16));
         }
     } else if let Some(main) = of(PartKind::Eye).next() {
         // La première paire est la principale : choisir sa place, c'est la garder seule.

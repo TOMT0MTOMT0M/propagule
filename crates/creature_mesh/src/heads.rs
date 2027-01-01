@@ -1705,9 +1705,20 @@ mod tests {
                 spec.eye[4] * 100.0,
                 spec.least_eye * 2_000.0,
                 skull * 1_000.0,
+                spec.eye[0] * spec.reach * 1_000.0,
             ];
             let orbit = kind.orbit();
-            let told = [orbit.globe_pc, orbit.least_pm, orbit.skull_pm];
+            let turn = spec.eye[1].atan2(spec.eye[2]) * 128.0 / std::f32::consts::PI;
+            assert!(
+                (f32::from(orbit.turn) - turn).abs() <= 1.0,
+                "{kind:?}: {turn}"
+            );
+            let told = [
+                orbit.globe_pc,
+                orbit.least_pm,
+                orbit.skull_pm,
+                orbit.along_pm,
+            ];
             for (told, wanted) in told.iter().zip(wanted) {
                 let gap = (*told as f32 - wanted).abs();
                 assert!(gap <= 0.01 * wanted, "{kind:?}: {orbit:?}, not {wanted}");
