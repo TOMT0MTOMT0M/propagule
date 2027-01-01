@@ -114,6 +114,11 @@ func _raise(number: int) -> Dictionary:
 	var mass: float = body.motor.mass
 	if absf(mass - entry["mass_g"] / 1000.0) > 0.5:
 		_bad.append("S%02d weighs %.1f kg, sheet %.1f" % [number, mass, entry["mass_g"] / 1000.0])
+	if _camera != null and not _facts.has("video"):
+		_facts["video"] = "%s, FSR2 %s, scale %.2f, msaa %d, shadow atlas 4096, sun 42 degrees high" % [
+			root.size, root.scaling_3d_mode == Viewport.SCALING_3D_MODE_FSR2, root.scaling_3d_scale, root.msaa_3d
+		]
+		print("VIDEO: ", _facts["video"])
 	print("BITES: S%02d %s, %s, %.1f kg, cover %s, fur %d, %d vertices" % [
 		number, entry["name"], entry["stature"], mass, entry["cover"], entry["fur"], skin["vertices"].size()
 	])
@@ -340,6 +345,7 @@ func _place(one: Dictionary, bones: PackedVector3Array, bite: Dictionary) -> Dic
 		most = minf(most, hit[0] * 0.2) # le ventre, sans côtes : sa paroi, jamais la cavité
 	elif plan.neck.has(int(bite["bone"])):
 		most = minf(most, hit[0] * 0.5)
+	most = minf(most, long * 2.4) # une petite bouche ne fore pas
 	var placed := {
 		"at": at, "away": away, "ahead": ahead, "wide": wide, "long": long, "deep": minf(deep, most), "tear": 0.0, "asked_deep": deep,
 		"thick": hit[0], "gap": gap, "bone": int(bite["bone"]), "name": bite["name"], "seed": float(bite.get("seed", 1)) * 3.7,
@@ -548,8 +554,9 @@ func _told(bite: Dictionary) -> Dictionary:
 func _wear(one: Dictionary, view: RefCounted, bites: Array) -> void:
 	var skin: Node = one["body"]._skin
 	var bitten := not bites.is_empty()
+	var shown := _bared(one, view, bites)
 	for piece: RefCounted in view.pieces:
-		piece.node.visible = bitten
+		piece.node.visible = bitten and shown.has(piece)
 	skin._material.shader = load("res://creature/shaders/skin_bitten.gdshader") if bitten else load("res://creature/shaders/skin.gdshader")
 	var wearers: Array[ShaderMaterial] = [skin._material]
 	if skin._fluff != null:
@@ -583,6 +590,64 @@ func _wear(one: Dictionary, view: RefCounted, bites: Array) -> void:
 			material.set_shader_parameter(key, packed)
 		material.set_shader_parameter("bite_count", bites.size())
 		material.set_shader_parameter("bite_hull", Vector4(middle.x, middle.y, middle.z, box.size.length() * 0.5 + reach))
+
+
+## Le creux en `q`, sans bruit : `bite_shape` du shader, pour le choix des os. À garder d'accord avec lui.
+func _depth(bite: Dictionary, q: Vector2) -> float:
+	var l: float = bite["long"]
+	var w: float = bite["wide"]
+	var tear: float = bite["tear"]
+	var u := clampf(q.y / l, -1.0, 1.0)
+	var torn := clampf((-l - q.y) / tear, 0.0, 1.0) if tear > 0.0 else 0.0
+	var half := w
+	var fall := 1.0
+	match int(bite["mouth"]):
+		0: half = w * sqrt(maxf(1.0 - pow((u + 1.0) * 0.5, 2.4), 0.0))
+		1: half = w * (1.0 - 0.14 * (u + 1.0))
+		2: fall = 0.62
+		3: half = w * (1.0 - u) * 0.5
+		4: half = w * sqrt(maxf(1.0 - u * u, 0.0))
+	half *= lerpf(1.0, 0.42, pow(torn, 1.5))
+	var rear := tear + l + q.y
+	if absf(q.x) >= half or q.y >= l or rear <= 0.0:
+		return 0.0
+	var deep: float = bite["deep"] * fall * pow(1.0 - pow(q.x / half, 2.0), 0.42 if bite["layer"] == 2 else 0.55)
+	deep *= sqrt(clampf((l - q.y) / (0.38 * l), 0.0, 1.0))
+	if tear > 0.0:
+		return deep * lerpf(1.0, 0.10, pow(clampf((0.1 * l - q.y) / (1.1 * l + tear), 0.0, 1.0), 0.8))
+	return deep * sqrt(clampf(rear / (0.75 * l), 0.0, 1.0))
+
+
+## Les os que les creux mettent à nu : sur quatre centimètres au moins, et des côtes par deux au moins. Un seul bout qui
+## perce la chair se lit comme un éclat.
+func _bared(one: Dictionary, view: RefCounted, bites: Array) -> Dictionary:
+	var plan: RefCounted = one["body"].plan
+	var shown := {}
+	for bite: Dictionary in bites:
+		var ribs := []
+		for piece: RefCounted in view.pieces:
+			if shown.has(piece):
+				continue
+			var at: Transform3D = plan.bones[piece.bone].rest * Transform3D(piece.basis, piece.origin)
+			var box := AABB()
+			var some := false
+			for p: Vector3 in piece.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+				var off: Vector3 = at * p - bite["at"]
+				var q := Vector2(off.dot(bite["away"].cross(bite["ahead"])), off.dot(bite["ahead"]))
+				var sag: Vector3 = bite["sag"]
+				var under: float = -off.dot(bite["away"]) - sag.x * q.x * q.x - sag.y * q.y * q.y - sag.z * q.x * q.y
+				if under > -0.05 and under < _depth(bite, q) - 0.001:
+					box = box.expand(off) if some else AABB(off, Vector3.ZERO)
+					some = true
+			if some and box.size.length() > minf(0.04, bite["long"]):
+				if piece.key.contains("rib"):
+					ribs.append(piece)
+				else:
+					shown[piece] = true
+		if ribs.size() >= 2:
+			for piece: RefCounted in ribs:
+				shown[piece] = true
+	return shown
 
 
 ## La maigreur par os, telle que la règle la donnera, et ce qui reste du rayon quand la chair est partie.

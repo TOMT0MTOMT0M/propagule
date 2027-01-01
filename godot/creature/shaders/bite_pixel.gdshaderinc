@@ -37,7 +37,7 @@
 			float sink_k = smoothstep(0.008, 0.060, sunk_here);
 
 			vec3 meat = mix(meat_red, meat_dark, clamp(0.15 + 0.50 * sink_k + belly_of.x * 0.9, 0.0, 1.0));
-			meat *= 1.0 + bundle.x * 0.70 + thread_b.x * 0.50;
+			meat *= max(1.0 + bundle.x * 0.70 + thread_b.x * 0.50, 0.62);
 			// Entre deux muscles, une cloison pâle ; par places, l'aponévrose reste collée, en voile. Là où la lanière n'a
 			// pris que la peau, elle couvre presque tout.
 			float seam = (1.0 - smoothstep(0.0, 0.050, abs(belly_of.x))) * smoothstep(-0.25, 0.2, patchy.x);
@@ -51,10 +51,12 @@
 			meat *= 1.0 + drag.x * 0.55 * pulled;
 			// Le bord : le derme tranché, mince, puis un peu de gras ; tous deux par places seulement.
 			float some = smoothstep(-0.05, 0.22, patchy.y * 0.22 + shreds * 0.3);
-			float skin_cut = (1.0 - smoothstep(0.0010, 0.0026, bite_in + shreds * 0.003)) * mix(0.25, 1.0, some);
+			float skin_cut = (1.0 - smoothstep(0.0010, 0.0026, bite_in + shreds * 0.003)) * some;
 			// Le gras est une couche : sous la peau, sur un centimètre, d'épaisseur inégale ; le muscle est dessous.
 			float thick_fat = (0.9 + 1.9 * patchy.y + 1.2 * shreds) * min(0.0085, bite_at[bite_held].w * 0.13);
-			float fat = (1.0 - smoothstep(thick_fat * 0.6, max(thick_fat, 0.001) + 0.003, sunk_here)) * smoothstep(-0.02, 0.008, thick_fat);
+			float fat = (1.0 - smoothstep(thick_fat * 0.6, max(thick_fat, 0.001) + 0.003, sunk_here)) * smoothstep(0.0, 0.006, thick_fat);
+			// Par plaques, jamais en contour continu.
+			fat *= smoothstep(-0.10, 0.16, noise_d(whole / 0.055 + 44.0).x + shreds * 0.25);
 			if (wall) {
 				skin_cut = 0.0;
 			}
@@ -62,11 +64,15 @@
 			meat = mix(meat, dermis * (0.75 + 0.6 * shreds), skin_cut * 0.65);
 			// Le sang resté dans les creux : plus sombre, plus lisse.
 			float pool_b = smoothstep(0.08, 0.34, -belly_of.x * 0.6 - bundle.x * 0.5 + sink_k * 0.14 - patchy.x * 0.3) * (1.0 - skin_cut);
-			meat = mix(meat, meat * 0.55, pool_b);
+			meat = mix(meat, meat * 0.72, pool_b);
 			// Le pied des parois voit peu de ciel.
 			float least_b = min(bite_ahead[bite_held].w, bite_wide[bite_held].x);
 			float nook = (1.0 - smoothstep(0.0, least_b * 0.45, bite_in)) * smoothstep(0.010, 0.040, sunk_here);
-			meat *= 1.0 - 0.28 * nook;
+			meat *= 1.0 - 0.25 * nook;
+			// Le creux que la maille n'a pas pu suivre se lit en sombre.
+			if (!wall) {
+				meat *= 1.0 - 0.45 * smoothstep(0.004, 0.030, bite_gone - bite_sunk);
+			}
 
 			vec3 rough_n = bundle.yzw * 0.17 + thread_b.yzw * 0.13 + belly_of.yzw * 0.14;
 			rough_n += cross(away, bite_ahead[bite_held].xyz) * drag.y * 0.22 * pulled;
@@ -89,6 +95,6 @@
 			// L'ombre se lit plus près de la peau que du fond : les parois éclairées se renvoient le jour. Rien n'est
 			// ajouté, donc rien ne luit la nuit.
 			vec3 up_out = mat3(VIEW_MATRIX) * mat3(MODEL_MATRIX) * bite_posed(bite_held, away);
-			LIGHT_VERTEX = VERTEX + up_out * max(bite_sunk, 0.0) * 0.45;
+			LIGHT_VERTEX = VERTEX + up_out * max(bite_sunk, 0.0) * 0.62;
 		}
 	}

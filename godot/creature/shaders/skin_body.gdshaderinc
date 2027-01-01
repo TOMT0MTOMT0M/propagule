@@ -388,13 +388,15 @@ void vertex() {
 	float bite_in = bite_edge(whole, bite_held, bite_gone, bite_q, bite_torn);
 	bite_sunk = 0.0;
 	if (bite_held >= 0) {
-		vec3 glide = bite_slide(bite_held, bite_q, bite_in);
+		// Une bouche plus petite que la maille n'a presque aucun sommet : son dessin vient du pixel, le relief s'efface.
+		float fits = smoothstep(0.7, 1.7, min(bite_ahead[bite_held].w, bite_wide[bite_held].x) / max(bite_grain[bite_held].w, 1e-4));
+		vec3 glide = fits > 0.3 ? bite_slide(bite_held, bite_q, bite_in) : vec3(1.0);
 		if (length(glide) < 0.60 * bite_grain[bite_held].w) {
 			// Un sommet tout près du bord glisse dessus : la paroi part de la déchirure, pas d'une arête plus loin.
 			whole += glide;
 			VERTEX += bite_posed(bite_held, glide);
 		} else if (bite_in > 0.0) {
-			bite_sunk = bite_gone;
+			bite_sunk = bite_gone * mix(0.25, 1.0, fits);
 		}
 	}
 	vec3 dip;
