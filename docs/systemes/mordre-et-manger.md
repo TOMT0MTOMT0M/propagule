@@ -1,6 +1,6 @@
 # Mordre et manger, dans le monde ouvert
 
-Jet « geste du joueur » du chantier de la morsure (1/01/2027). Règles : [spec 054](../specs/054-la-carcasse-entamee.md) et [spec 026](../specs/026-vivre-dans-le-monde-ouvert.md). **État : essayé dans le monde ouvert (invite, trois morsures, mort, repas et sa caméra, lâcher) ; la vue des deux corps devant la proie et la morte, et la gueule corrigée tout près de la bête, sont écrites mais pas encore essayées** (voir « Ce qui n'a pas été essayé »).
+Jet « geste du joueur » du chantier de la morsure (1/01/2027). Règles : [spec 054](../specs/054-la-carcasse-entamee.md) et [spec 026](../specs/026-vivre-dans-le-monde-ouvert.md). **État : essayé dans le monde ouvert, avec un seul corps, de jour, en prairie (invite, vue des deux corps, trois morsures, mort, repas et sa caméra, lâcher)** ; le reste est dans « Ce qui n'a pas été essayé ».
 
 ## L'intention
 
@@ -107,13 +107,19 @@ Valeurs de départ, à régler sur captures.
 
 ## Ce qui n'a pas été essayé
 
-Essayés dans le vrai monde, avec un corps à tête de varan de 14,5 kg sur une bête de 7,8 kg : les morsures, la mort, le repas et sa caméra, les plaies, l'herbe couchée sous la morte. **Écrit depuis, et jamais lancé** :
+Essayés dans le vrai monde, avec un corps à tête de varan de 14,5 kg sur une bête de 7,8 kg : les morsures, la mort, le repas et sa caméra, les plaies, l'herbe couchée sous la morte. La vue des deux corps devant une proie et pendant sa chute aussi : ils sont entiers, mais elle plonge beaucoup.
 
-- la vue des deux corps devant une proie, pendant sa chute et devant la morte : cadrage, pente, côté sous bois ou en côte, bête bien plus grande que soi ;
+Défauts vus, à reprendre :
+
+- après la morsure qui tue, « Manger » n'est venu qu'après quelques pas vers la morte, et la vue est repartie derrière entre les deux ;
+- `JAWS` reste rouge d'un cheveu : tout contre une bête basse, la gueule de l'Éventail la dépasse de 0,110 à 0,114 hanche, pour 0,100 admis (un demi-centimètre).
+
+**Jamais essayé** :
+
+- cette vue sous bois, en côte, ou devant une bête bien plus grande que soi ;
 - la caméra du repas en pente ou sous bois, et sa reprise à la souris et au manche ;
-- la gueule arrêtée sur une bête de côté, la tête qui se retire tout droit, et le retour de `JAWS` au vert sur l'Éventail et le Chapelet (`string`) : la cause est lue dans le code, pas mesurée ;
 - l'herbe couchée entre deux corps debout, sous une carcasse de plusieurs mètres, et au bout d'un long repas ;
-- l'invite qui s'efface pendant le repas ; `can_reach`, que le pont n'a pas encore.
+- `can_reach`, que le pont n'a pas encore.
 
 Restent aussi à voir :
 
