@@ -161,6 +161,9 @@ pub fn eater_mouth(dressed: &Dressed) -> Mouth {
         Some(head) => head.slit(),
         None => {
             let [z, y, long, slope] = dressed.mouth;
+            // La commissure d'une fente courbe : `slit_height` de `skin_body.gdshaderinc` à son bout ouvert.
+            let [sag, open] = dressed.smile;
+            let slope = slope - 4.0 * sag * (1.0 - open);
             [
                 Vec3::new(0.0, y, z),
                 Vec3::new(0.0, y + slope * long, z - long),

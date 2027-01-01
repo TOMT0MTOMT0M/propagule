@@ -69,7 +69,8 @@ La géométrie de la peau, le motif et les creux sont calculés en Rust (`creatu
   même peau que la joue, avec sa teinte, son poil et ses écailles : aucun disque. Globe et coque rentrent dessous à mesure
   (`hooded`, `eye.gdshader`). Avant, la coque se fermait seule et croisait ce capuchon resté ouvert : deux surfaces de
   deux matières, une tête de vis. Place, taille et sens viennent des yeux de la recette (`hoods`, `organs.gd`) ; seule
-  l'amande ouverte (`LID_OPEN`) recopie les constantes d'`eyelid` : les changer ensemble. Œil ouvert, rien n'est calculé
+  l'amande ouverte (`lid_open`) suit les angles d'`eyelid` : le pont la donne avec la peau (`take_skin`, paupières fines
+  de la roussette comprises), le défaut du shader vaut pour les autres. Les changer ensemble. Œil ouvert, rien n'est calculé
   (`lids_move`). Un mort garde les paupières à 0,8 : `lids_move` y reste vrai, sinon la peau se rouvrirait d'un coup ;
   une fois le corps posé, plus aucune pose n'est écrite, donc les paupières ne sont plus tournées. Un œil sans capuchon (visage de mât, yeux en plus, paupière qui se ferme de côté) garde l'ancienne coque.
   Éventail aussi (`lid_shell`, `skin_presets.gd`) : son globe, agrandi 1,35 fois, couvre le bout du pédoncule et
