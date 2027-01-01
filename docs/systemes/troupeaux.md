@@ -21,6 +21,18 @@
 - **Solide que `Terrain` ne montre pas** (arbre, rocher, mur). Une bête qui n'avance plus (1,5 s en fuite, 3 s au pas) évite un moment les caps voisins et contourne ; si un tiers du groupe (deux bêtes au moins) s'y heurte, le groupe entier change de cap.
 - **Terrain.** Aucune bête ne va vers une eau plus profonde que 0,35 patte (elle nagerait à 0,75) ni vers une pente de plus de 35° (la barrière est à 40°). Poussée là quand même, elle regagne le sol sûr le plus proche.
 
+- **Une carcasse** ([spec 054](../specs/054-la-carcasse-entamee.md), règles 12 à 12 septies ; décision 339). Écrit en Rust le 01/01/2027, **jamais compilé ni vu en jeu à cette date** ; s'appuie sur la règle de la chair (`hunt/grip.rs`, `dir-jeu`) et attend le pont. Une espèce dont la table de chair n'est pas donnée n'attire personne.
+  - *Qui vient.* Le groupe entier, dès qu'une de ses bêtes est à 120 m au plus d'une carcasse couchée depuis 20 s où il reste de la chair : charognardes, chasseuses, omnivores, au calme, et pas un groupe dont un joueur a fait couler le sang ce jour-là. Jamais pour l'une des siennes ni pour une morte de son espèce. Un groupe à la fois par carcasse, le plus proche d'abord ; une sortie par jour et par groupe. Il vient au trot.
+  - *Le repas.* Une place par bête, **le long des flancs d'abord** (le geste ne mord que le tronc), du côté le plus proche d'elle ; à la croupe ou à la tête quand les flancs sont pleins, et jamais là où le cou ne l'atteindrait pas (`NECK`, une demi-patte) : devant une longue encolure, personne. Celles qui n'en trouvent pas attendent derrière. Deux repas chacune (un quart de sa masse, en Vive), par les mêmes prises que nous : ce qui tient, cède ou lâche, la portée et les 3 s pour avaler sont dans `hunt/grip.rs`. Dérangée, elle lâche sans rien manger. Un geste raté, ou 12 s sans place pour sa gueule, et elle renonce. Quand toutes ont fini ou que le corps est vide, le groupe rentre d'une traite, au pas.
+  - *La trêve.* De l'aller au retour, le groupe ne nous chasse, ne nous menace ni ne nous charge hors des cas qui suivent, même si nous le croisons en chemin.
+  - *À qui est la carcasse.* À nous dès que nous sommes à moins de 6 m d'elle ou d'une mangeuse, et jusqu'à 15 m d'elle ensuite ; à l'arrivée du groupe, 15 m suffisent. **Les 6 et les 15 m se comptent depuis le bord du corps couché, pas depuis son milieu** ; entre une bête et nous, tout va de milieu à milieu. Au gîte, en répit, mort, à la nage ou dans plus de 55 cm d'eau (`Player::sheltered`, `Player::in_water`), nous ne la tenons pas : le groupe mange. À plusieurs joueurs, compte le plus proche du bord, puis le plus petit numéro.
+  - *Devant nous.* Tant que nous la tenons, il s'arrête à 12 m de nous, ou à sa distance d'écart si elle est plus grande. Arrêtée, une bête ne se rapproche que si nous sommes à plus de 15 m d'elle. Une territoriale ou une chasseuse plus forte, ou égale et à deux au moins, menace, deux bêtes à la fois au plus, sans limite en Rude ; les autres attendent tête levée. **Les craintives, les sociables et les espèces qui nous tolèrent attendent toujours, même plus fortes que nous.**
+  - *La charge.* Celle qui menace charge si nous venons à moins de 6 m d'elle. Au quatrième jour de notre vie, un groupe plus fort charge aussi quand nous sommes restés 20 s sous la menace à moins de 6 m de la carcasse ; entre 6 et 15 m, le compte s'arrête. **Cette charge-là a son propre avertissement** : une seule bête, la plus proche, quitte sa menace 0,8 s, tête levée, puis la reprend (la posture et le cri repartent) et charge au bout de l'annonce entière, 1,6 s au moins. Reculer de 2 m de la carcasse pendant ce temps l'annule, une fois par sortie ; ensuite, il faut en être à plus de 6 m. Le compte reprend alors à 10 s.
+  - *Après une charge.* Elle finit au plus tard quand nous sommes à plus de 15 m de la carcasse, et n'ouvre aucune poursuite. De même force, une bête qui a chargé ne recharge pas. Le compte repart de zéro.
+  - *Le retour.* Arrivé, le groupe rentre d'une traite quand aucune des siennes n'a pris de bouchée depuis 45 s, où que nous soyons. Un groupe qui fuit rentre aussi, sortie finie.
+  - *Une morsure de nous* fait tomber la trêve : toutes répondent comme d'habitude (règles 21 à 25 de la spec 026, entraide comprise), puis le groupe entier rentre, même plus fort que nous.
+  - *Un sommeil* ne finit rien : les dents lâchent à l'instant, et il reprend ensuite, avec ce que chacune a déjà mangé. Une sortie finie le reste jusqu'au lendemain, même endormi puis réveillé.
+
 ## À l'écran
 
 `godot/world/open_herds.gd` bâtit un corps à la fois, mène chaque bête par son `Walker` et rend sa place aux règles. Aucune conduite n'y est décidée.
@@ -71,15 +83,23 @@ for beast in herds.step(delta, &players, &mut terrain) {
     // dans herds.hunt().carcasses().
 }
 // Manger une carcasse (spec 054) : set_species et set_player donnent à herds.hunt_mut() la table de chair
-// et la gueule (Feeder::new : la bouchée suit l'allure de la partie). Puis aim corrige la place et grip
-// prend ; pull, une fois par image, fait durer la prise ; take_ends rend ce qui a cédé ou lâché, et
-// Wild::feed_flesh nourrit d'après les grammes. Une carcasse touchée autrement ne nourrit personne.
+// et la gueule (Feeder::new : la bouchée suit l'allure de la partie ; `eats_flesh` d'une bête :
+// herds::eats_flesh(régime)). Puis, pour herds.eater(id), Hunt::aim corrige la place et Hunt::grip prend.
+// Le temps des prises avance dans step, et là seulement (Hunt::pull) ; herds.ends() rend toutes celles qui
+// ont fini à ce pas, une seule fois chacune, et Wild::feed_flesh nourrit le joueur d'après elles.
+// `is_refusal` : ni geste ni son. Une carcasse touchée autrement ne nourrit personne.
 // Mordre : herds.can_bite(PLAYER) d'abord, sinon l'appui ne fait rien ; puis finir le répit et relire
 // l'état du joueur (au gîte ou dans l'eau, la morsure manque), puis herds.bite(PLAYER) ; herds.bites() rend ce que chaque gueule a fait.
 // Un numéro absent de la liste s'est endormi : retirer son corps.
+// beast.posture == Posture::Feed : à table. herds.meal(id) dit sur quelle carcasse (numéro et jour), si
+// ses dents tiennent, et si sa gueule attend une place (`asks`). Viser par Hunt::aim, faire descendre la
+// gueule, puis, au contact, herds.serve(id, Serve::At(place)), qui rend le numéro de la prise, même refusée.
+// Sans corps posé : Serve::Any. Geste raté : Serve::Missed, elle renonce. Sans prise, elle renonce après 12 s.
 ```
 
+- **`Posture::Feed` vaut 8** et n'est pas un danger : `herd_stance.gd` et l'essai de charge du pont comptent toute posture à partir de la menace (4) comme tel, à corriger avec D1.
 - **Les mortes** données à `Bodies` avec `fixed` arrêtent les autres, sauf un corps dont la patte fait plus de deux fois leur hauteur couchée : il les enjambe.
+
 - **Règle 23** : l'appelant pose tous les groupes que rend `sow`, forts compris ; `Herds` choisit qui s'éveille selon le jour de la plus jeune vie présente (`Player::day`). Sans `around_birth`, rien n'est protégé.
 - `Terrain` : `height_mm(x, y)` et `depth_mm(x, y)`, en millimètres du monde, `x` ramené dans un tour. Dans le ruban, l'eau est la mer ou un lac de la carte : le plus haut niveau parmi la case de 48 m et ses huit voisines (`Water`, dans le pont), moins la hauteur du sol. La règle ne suppose rien d'autre sur l'eau.
 - `Terrain::depth_over(x, y, hauteur)` (facultatif) : la profondeur là où `height_mm` vient de répondre, sans relire le sol. Par défaut, elle appelle `depth_mm`. Qui la redéfinit doit rendre `depth_mm` au millimètre près ; le pont le fait (niveau de l'eau moins cette hauteur).
@@ -101,6 +121,9 @@ for beast in herds.step(delta, &players, &mut terrain) {
 | Distances d'attention, d'écart, de fuite ; durées ; annonce | `herds/mind.rs`, module `tuning` |
 | Vue d'une chasseuse, de jour et de nuit | `fauna/react.rs`, `SIGHT_MM`, `NIGHT_SIGHT_MM` |
 | Rancune et entraide après une morsure | `herds/mind.rs`, `PROVOKED`, `HELP` |
+| Carcasse : qui vient, repas, distances et durées devant le joueur, **protection des premiers jours** (`BOLD_DAY` ; 1 la retire) | `herds/mind/feast.rs`, module `tuning`, tout ensemble |
+| Les trois durées liées : repas du joueur 20 s (`dir-jeu`), menace 20 s, attente 45 s | même endroit ; si le repas s'allonge, la menace s'allonge d'autant : le code refuse de compiler si `PATIENCE` passe sous `PLAYER_MEAL` ou atteint `UNFED` |
+| À-coups, 3 s entre deux prises, 12 s sans place, portée d'une prise | `hunt/grip.rs`, en tête |
 | Qui enjambe une morte | `herds/bodies.rs`, `OVER` |
 | Glissade d'une bête tuée, recherche d'une place | `herds/bodies.rs`, `SLIDE`, `RINGS`, `RING`, `CLIMB` |
 | Portée, durée et fenêtre d'une morsure | `hunt.rs`, en tête |
@@ -156,6 +179,7 @@ Depuis le 31/12, la hauteur déjà lue sert aussi à la profondeur (`depth_over`
 | Preuve | Commande |
 |---|---|
 | Règles | `cargo test --release -p core_sim --test herds` (une minute avec d'autres agents sur la machine ; en debug, sans la poursuite sur le vrai sol) |
+| Carcasse | `cargo test --release -p core_sim --test herds_feast` |
 | Densité | `cargo test --release -p core_sim --test herds density -- --ignored --nocapture` (1 min) |
 | Vingt lieux, dix minutes | `cargo test --release -p core_sim --test herds everywhere -- --ignored --nocapture` (2 min) |
 | Coût | `cargo test --release -p core_sim --test herds cost -- --ignored --nocapture` |
@@ -221,8 +245,12 @@ Lu dans le code le 01/01/2027 (`00657a36`), pas essayé. Lots candidats, sans or
 - À plusieurs joueurs, l'appelant donne à chacun un numéro stable (`Player::id`, `is_player`), le même pour son corps et sa gueule, jamais redonné après un départ : la rancune, la charge due et la gueule en recharge y tiennent. Restent communs : le cran, et `Herds::arrive`, qui vaut pour tous à la fois (spec 038) ; `strikes` ne dit pas lequel est frappé (lot 2).
 - Une bête d'écart +2 s'arrête au bord de l'eau (0,35 patte, `way.rs`), alors que la règle 24 de la spec 018 la laisse nous y suivre : à reprendre à part.
 
+- **Carcasse.** Une morte compte toujours parmi les 24 bêtes. Un groupe en sortie garde 50 m d'avance sur un groupe endormi (25 m sinon), mais s'endort comme les autres à 170 m du joueur. Aucun chemin n'est cherché : sans gagner un mètre en 20 s (rivière, falaise), le groupe renonce et rentre. Son retour a trois essais, puis il reste où il est et revient par petits coins. Une bouche minuscule met 39 s à un repas : au quatrième jour, un groupe plus fort la charge avant la fin. Deux groupes ne se disputent pas une carcasse : le second attend que le premier rentre.
+- Une partie relue oublie les sorties du jour : un groupe déjà rentré peut ressortir. Si un autre groupe menace déjà à deux, celle des 20 s attend son tour, puis fait son annonce entière. Une bête de même force qui a chargé, endormie puis réveillée pendant la même sortie, peut recharger une fois.
+
 ## Pas prouvé
 
+- **La conduite devant une carcasse** : écrite avec ses essais (`herds_feast`), rien n'a tourné le 01/01/2027.
 - La réponse aux morsures n'a jamais été vue en jeu : le pont ne l'appelle pas encore. Le bot de la règle 40 joue contre une proie de 75, 100 et 120 % de notre pointe, sur un pré plat ; la vraie pointe des espèces reste à mesurer.
 - Vus au ruban, sur deux graines : broute, tête levée, écart au pas (craintive), galop, recentrage, voyage. Graine 2, « élevé », 1080p : annonce, charge et coup d'une territoriale (n° 12, +1, 1 370 kg ; annonce à 15 m, charge à 6 m, un coup) ; annonce, chasse et abandon d'une chasseuse (n° 40, +1, 582 kg ; annonce à 40 m, abandon après 6,6 s de course à 35 m derrière un joueur plus rapide). Graine 1 : une chasseuse (n° 16, +1, 1 131 kg) s'annonce à 40 m, frappe, refait une annonce entière, frappe encore, puis rentre chez elle. Jamais plus de deux bêtes en train de presser, sur dix.
 - **Faible à l'écran** : l'annonce de la chasseuse, à 40 m, se devine à peine (tête qui descend sur le corps, 60 pixels de haut) ; celle de la territoriale se lit surtout parce qu'elle fait face. Une chasseuse sans cou frappe sans que sa bouche se voie. Le recul du joueur frappé reste discret.
