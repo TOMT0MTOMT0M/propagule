@@ -60,7 +60,7 @@ Lecture : la hauteur imposée par le niveau (`Stature::height`) raccourcit ou é
 **E. La tête**
 16. **Toute tête de vertébré est construite** : arcade, pommette, angle de mâchoire derrière l'œil, chanfrein d'une seule courbe, nuque, oreille derrière l'articulation de la mâchoire. L'œil suit la masse (14,7·M^0,16 mm).
 17. **La famille de tête vient du régime et du bâti**, jamais du seul pied : un chasseur n'a plus une tête d'antilope.
-18. **Oreilles chez les plans de mammifères**, 0,25 à 0,35 de la tête, nulles chez un fouisseur. Cornes chez les seuls plans qui en portent. L'avant s'écrit dans la recette (ADR à faire).
+18. **Oreilles chez les plans de mammifères**, longueur, largeur, attache et forme prises par type de tête dans la colonne « Retenu » de la [fiche](../references/oreilles.md) (§ 1) : de 0,15 de la tête (castor) à 0,55 (gazelle). Racine à environ 0,35 tête derrière l'œil, à son niveau ou un peu plus bas le long de l'axe nez-nuque ; au sommet chez le seul tatou. Aucun pavillon chez une bête qui vit sous terre, l'échidné, le varan (un trou visible) et les oiseaux (une fente chez le marabout). Poses de repos et effet du climat : à régler sur image. Cornes chez les seuls plans qui en portent. L'avant s'écrit dans la recette (ADR à faire).
 
 **F. Le corps du joueur**
 19. **Ses corps de départ ont un crâne** et des attaches nettes, par les mêmes règles.
