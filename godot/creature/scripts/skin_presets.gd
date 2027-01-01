@@ -651,6 +651,10 @@ const COVERS := {
 ## Le dessin de la cuirasse par stature : le tatou est le seul `armoured`, la tortue la seule `squat` à plaques.
 ## Toute autre bête à plaques garde le pavage.
 const ARMOURED := {"armoured": "banded", "squat": "scuted"}
+## La peau nue du ventre d'un tatou : rosée, un peu jaune. La robe tirée n'y entre que pour `BELLY_OF_COAT` :
+## seule, elle donnait un gris-bleu clair, blanc au soleil.
+const BARE_BELLY := Color(0.60, 0.49, 0.41)
+const BELLY_OF_COAT := 0.20
 ## Statures d'arthropodes : leurs plaques sont une cuticule, pas un pavage.
 const JOINTED: Array[String] = ["crown", "hexapod", "myriapod"]
 ## Clarté la plus haute du fond d'une cuticule.
@@ -813,6 +817,8 @@ static func species(species: Dictionary, size: float) -> Dictionary:
 	skin["belly_soft"] = 0.13
 	look["skin"] = skin
 	_wear(look, hide)
+	if cover == "banded":
+		skin["color_belly"] = BARE_BELLY.lerp(skin["color_belly"], BELLY_OF_COAT)
 	if cover == "cuticle":
 		# Le motif reste dans le ton du fond.
 		var ground: Color = skin["color_base"]

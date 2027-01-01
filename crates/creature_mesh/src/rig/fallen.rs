@@ -12,7 +12,7 @@ use super::{BodyPlan, Frame, Ground, Leg};
 use creature_core::SplitMix64;
 use fast_surface_nets::glam::{Mat3, Vec3};
 use std::collections::HashMap;
-use std::f64::consts::PI;
+use std::f64::consts::{PI, TAU};
 
 /// Rayon vers le sol : d'autant au-dessus et au-dessous du corps, comme ceux des pieds.
 const CAST_REACH: f32 = 100.0;
@@ -49,6 +49,17 @@ const SQUAT_ROLLS: [f64; 3] = [2.35, 2.15, 2.00];
 const SQUAT: f64 = 0.75;
 /// Ce que ses cuisses s'ouvrent, essayé dans cet ordre, l'avant vers l'avant, l'arrière vers l'arrière.
 const SQUAT_SWINGS: [f64; 5] = [0.30, 0.60, 0.90, 0.0, -0.30];
+/// Ce que ses genoux plient de plus que debout, essayé dans cet ordre ; le premier change d'une patte à l'autre, de
+/// `SQUAT_UNLIKE` au plus, et l'écart des cuisses d'autant : jamais deux pareilles.
+const SQUAT_BENDS: [f64; 3] = [0.35, 0.0, 0.80];
+const SQUAT_UNLIKE: f64 = 0.35;
+/// Ce que sa tête tourne vers le dos en plus des autres corps, cou compris, et la part qu'on en essaie : elle ne se
+/// tourne que si elle repose encore.
+const LOLL: f64 = 0.50;
+const LOLLS: [f64; 4] = [1.0, 0.7, 0.4, 0.0];
+/// Tranches le long d'un os de la colonne, et secteurs autour de lui, où l'on mesure le rayon de la peau.
+const STATIONS: usize = 5;
+const SECTORS: usize = 16;
 /// Deux poses plus proches que cela se valent, en part du corps ou de la patte : la première essayée reste, et un
 /// arrondi loin de l'origine ne choisit pas l'autre.
 const NEAR: f32 = 0.02;
@@ -100,10 +111,17 @@ impl Bed {
     }
 }
 
+/// Le rayon de la peau autour d'un os de la colonne, par tranche et par secteur, en mètres.
+type Girth = [[f32; SECTORS]; STATIONS];
+
 /// Ce qui touche le sol, os par os : des points de la peau au repos, ou à défaut la capsule de l'os. Un
 /// tronc est plus haut que large : posé sur sa seule capsule, il flotterait.
 #[derive(Clone, Debug, Default)]
-pub struct Touch(Vec<Vec<Vec3>>);
+pub struct Touch {
+    points: Vec<Vec<Vec3>>,
+    /// Lu pour un corps ramassé seulement ; vide, c'est le rayon de la recette.
+    girths: Vec<Girth>,
+}
 
 impl Touch {
     /// Points gardés par os.
@@ -114,6 +132,7 @@ impl Touch {
         let ways: Vec<Vec3> = (0..Self::POINTS).map(spread_way).collect();
         let none = (f32::NEG_INFINITY, Vec3::ZERO);
         let mut most = vec![vec![none; Self::POINTS]; plan.bones.len()];
+        let mut girths = vec![[[0.0; SECTORS]; STATIONS]; plan.bones.len()];
         for (point, bone) in skin {
             let Some(kept) = most.get_mut(bone) else {
                 continue;
@@ -125,8 +144,11 @@ impl Touch {
                     *best = (far, off);
                 }
             }
+            if let Some(own) = column(plan, bone) {
+                widen(plan, own, point, &mut girths[own]);
+            }
         }
-        let kept = most.into_iter().map(|all| {
+        let points = most.into_iter().map(|all| {
             let mut points: Vec<Vec3> = Vec::new();
             for (far, off) in all {
                 if far > f32::NEG_INFINITY && !points.contains(&off) {
@@ -135,7 +157,64 @@ impl Touch {
             }
             points
         });
-        Self(kept.collect())
+        let points = points.collect();
+        for (i, girth) in girths.iter_mut().enumerate() {
+            fill(plan, i, girth);
+        }
+        Self { points, girths }
+    }
+}
+
+/// L'os de la colonne dont ce sommet est la chair : le sien, ou celui qui porte son omoplate ou son bassin.
+fn column(plan: &BodyPlan, bone: usize) -> Option<usize> {
+    let mut own = bone;
+    while plan.bones[own].limb && plan.bones[own].fused {
+        own = plan.bones[own].parent?;
+    }
+    (!plan.bones[own].limb).then_some(own)
+}
+
+/// Le secteur où tombe ce qui s'écarte ainsi de l'os `i`, au repos : 0 au-dessus de lui, puis vers +X.
+fn sector(plan: &BodyPlan, i: usize, aside: Vec3) -> f64 {
+    let over = unit(plan.bones[i].direction.cross(Vec3::X));
+    let turn = f64::from(aside.x.atan2(aside.dot(over))) / TAU;
+    wrap_unit(turn) * SECTORS as f64
+}
+
+/// Ce sommet de la peau élargit le tour de l'os `i`.
+fn widen(plan: &BodyPlan, i: usize, point: Vec3, girth: &mut Girth) {
+    let bone = &plan.bones[i];
+    let (off, axis) = (point - bone.head, bone.tail - bone.head);
+    let t = off.dot(axis) / axis.length_squared().max(1e-6);
+    // Plus loin au-delà d'un bout, c'est la croupe ou le poitrail : sa distance ne dit rien du tour.
+    if !(-0.25..=1.25).contains(&t) {
+        return;
+    }
+    let t = t.clamp(0.0, 1.0);
+    let aside = off - axis * t;
+    let station = (t * (STATIONS - 1) as f32).round() as usize;
+    let cell = &mut girth[station][sector(plan, i, aside).round() as usize % SECTORS];
+    *cell = cell.max(aside.length());
+}
+
+/// Là où la peau suit une patte, le tour prend celui d'à côté, ou la recette.
+fn fill(plan: &BodyPlan, i: usize, girth: &mut Girth) {
+    let bone = &plan.bones[i];
+    let known = *girth;
+    for (s, ring) in girth.iter_mut().enumerate() {
+        let t = s as f64 / (STATIONS - 1) as f64;
+        let recipe = lerp(bone.radius_head, bone.radius_tail, t) as f32;
+        for (k, cell) in ring.iter_mut().enumerate() {
+            if *cell <= 0.0 {
+                let round = [(k + 1) % SECTORS, (k + SECTORS - 1) % SECTORS];
+                let along = [s.saturating_sub(1), (s + 1).min(STATIONS - 1)];
+                let near = round.map(|k| known[s][k]).into_iter();
+                let near = near.chain(along.map(|s| known[s][k]));
+                *cell = near.fold(recipe, f32::max);
+            }
+            // Une corne ou une épine n'est pas le tour du corps.
+            *cell = cell.clamp(0.5 * recipe, 1.8 * recipe);
+        }
     }
 }
 
@@ -202,15 +281,17 @@ pub(super) fn lay_on(
     let score = |l: &Lying| l.loose as f32 + l.fault / (0.01 * size);
     let mut best: Option<Lying> = None;
     if bed == Bed::Flank && squat(plan) {
-        // À un quart de tour il tiendrait sur sa tranche, au plus haut : il verse plus loin, et s'arrête là où
-        // il pèse le plus bas. Sans pose sûre de ce côté, celles des autres corps.
+        // À un quart de tour il tiendrait sur sa tranche, au plus haut, comme debout : il verse plus loin, toujours, et
+        // s'arrête là où il pèse le plus bas. Sans pose sûre, la moins mauvaise de ces bascules : une patte qui pend
+        // contre le ventre ne le remet pas sur sa tranche.
         let mut tipped = Vec::new();
         for slack in [Slack::Chest, Slack::Spine] {
             layer.slack = slack;
             tipped.extend(SQUAT_ROLLS.map(|roll| layer.lie(bed, roll, rest)));
         }
         layer.slack = Slack::Held;
-        let sound = tipped.into_iter().filter(|l| score(l) < SOUND);
+        let (sound, poor): (Vec<Lying>, Vec<Lying>) =
+            tipped.into_iter().partition(|l| score(l) < SOUND);
         let mut least = f32::INFINITY;
         for made in sound {
             let high = layer.aloft(&made, rest.side);
@@ -218,14 +299,23 @@ pub(super) fn lay_on(
                 (best, least) = (Some(made), high);
             }
         }
-    }
-    for roll in rolls {
-        if best.as_ref().is_some_and(|b| score(b) < SOUND) {
-            break;
+        if best.is_none() {
+            for made in poor {
+                let cost = score(&made);
+                if cost < least - 0.1 {
+                    (best, least) = (Some(made), cost);
+                }
+            }
         }
-        let made = layer.lie(bed, *roll, rest);
-        if best.as_ref().is_none_or(|b| score(&made) < score(b) - 0.1) {
-            best = Some(made);
+    } else {
+        for roll in rolls {
+            if best.as_ref().is_some_and(|b| score(b) < SOUND) {
+                break;
+            }
+            let made = layer.lie(bed, *roll, rest);
+            if best.as_ref().is_none_or(|b| score(&made) < score(b) - 0.1) {
+                best = Some(made);
+            }
         }
     }
     let mut made = best.unwrap_or_else(|| layer.lie(bed, 0.0, rest));
@@ -349,7 +439,7 @@ pub(super) fn felt(
         let (own, flesh) = (master[i], capsules[i]);
         let axis = bone.tail - bone.head;
         let give = |radius: f32| (radius * GIVE).min(MOST_GIVE);
-        let skin = touch.0.get(i).map_or(&[][..], Vec::as_slice);
+        let skin = touch.points.get(i).map_or(&[][..], Vec::as_slice);
         // Au repos, depuis le départ de cet os : place, rayon, écrasement, part de la longueur.
         let mut points: Vec<(Vec3, f32, f32, f32)> = Vec::new();
         if skin.len() < 6 {
@@ -414,6 +504,7 @@ struct Layer<'p, 'f, 'g, 'h> {
     /// L'os articulé qui porte chacun d'un bloc : lui-même, ou celui d'avant les os soudés et portés.
     master: Vec<usize>,
     feelers: Vec<Vec<Feeler>>,
+    girths: Vec<Girth>,
     pose: Vec<Frame>,
     turned: Vec<Mat3>,
     /// Os articulés déjà posés, qui arrêtent les suivants.
@@ -437,6 +528,7 @@ impl<'p, 'f, 'g, 'h> Layer<'p, 'f, 'g, 'h> {
             up: Vec3::Y,
             master,
             feelers,
+            girths: touch.girths.clone(),
             pose: vec![Frame::IDENTITY; count],
             turned: vec![Mat3::IDENTITY; count],
             laid: Vec::with_capacity(count),
@@ -558,6 +650,7 @@ impl<'p, 'f, 'g, 'h> Layer<'p, 'f, 'g, 'h> {
     /// De combien l'os entre dans un os de `among`, au-delà de ce qu'ils se recouvrent au repos.
     fn in_bodies(&self, i: usize, among: &[usize]) -> f32 {
         let bone = &self.plan.bones[i];
+        let carrier = self.carrier(i);
         let along = self.turned[i] * (bone.tail - bone.head);
         let mut deep = f32::NEG_INFINITY;
         for t in [0.35, 0.7, 1.0] {
@@ -565,12 +658,20 @@ impl<'p, 'f, 'g, 'h> Layer<'p, 'f, 'g, 'h> {
             let before = bone.head + (bone.tail - bone.head) * t;
             let radius = self.bone_radius(i, t);
             for &other in among {
+                // Contre le tronc qui la porte, une cuisse s'écrase à l'aine ; son genou, lui, reste dehors.
+                let radius = match t {
+                    _ if carrier != Some(other) => radius,
+                    t if t < 0.5 => continue,
+                    t if t < 1.0 => 0.5 * radius,
+                    _ => radius,
+                };
                 let there = &self.plan.bones[other];
                 let axis = there.tail - there.head;
-                let held = self.turned[other] * axis;
-                let gap = self.gap(other, now, self.pose[other].origin, held);
+                let turned = self.turned[other];
+                let gap = self.gap(other, now, self.pose[other].origin, turned * axis, turned);
                 if gap < radius {
-                    let rest = self.gap(other, before, there.head, axis).min(radius);
+                    let rest = self.gap(other, before, there.head, axis, Mat3::IDENTITY);
+                    let rest = rest.min(radius);
                     deep = deep.max(rest - gap);
                 }
             }
@@ -578,11 +679,45 @@ impl<'p, 'f, 'g, 'h> Layer<'p, 'f, 'g, 'h> {
         deep
     }
 
-    /// Distance d'un point à la chair d'un os placé là.
-    fn gap(&self, other: usize, point: Vec3, from: Vec3, axis: Vec3) -> f32 {
+    /// Distance d'un point à la chair d'un os placé là ; `turned` : sa rotation depuis le repos.
+    fn gap(&self, other: usize, point: Vec3, from: Vec3, axis: Vec3, turned: Mat3) -> f32 {
         let off = point - from;
         let t = (off.dot(axis) / axis.length_squared().max(1e-6)).clamp(0.0, 1.0);
-        off.distance(axis * t) - self.bone_radius(other, t)
+        // La chair de la recette compte une fois les plis de l'aine ; mais posé sur elle, un pied disparaîtrait dans
+        // un ventre rond : un corps ramassé lit sa vraie peau.
+        let radius = if self.slack == Slack::Held {
+            self.bone_radius(other, t)
+        } else {
+            self.skin_radius(other, t, turned.transpose() * (off - axis * t))
+        };
+        off.distance(axis * t) - radius
+    }
+
+    /// Le rayon de la peau à cette part de l'os, du côté de `aside` (au repos).
+    fn skin_radius(&self, i: usize, t: f32, aside: Vec3) -> f32 {
+        let girth = match self.girths.get(i) {
+            Some(girth) if !self.plan.bones[i].limb => girth,
+            _ => return self.bone_radius(i, t),
+        };
+        let place = sector(self.plan, i, aside);
+        let (k, across) = (place as usize % SECTORS, place.fract() as f32);
+        let along = t * (STATIONS - 1) as f32;
+        let s = (along as usize).min(STATIONS - 2);
+        let ring = |s: usize| {
+            let (from, to) = (girth[s][k], girth[s][(k + 1) % SECTORS]);
+            from + (to - from) * across
+        };
+        let (from, to) = (ring(s), ring(s + 1));
+        from + (to - from) * (along - s as f32)
+    }
+
+    /// L'os du tronc qui porte cette cuisse, pour un corps ramassé : [`Self::others`] l'oublie, et elle y entrait
+    /// jusqu'à sa butée, avec le tibia et le pied.
+    fn carrier(&self, i: usize) -> Option<usize> {
+        if self.slack == Slack::Held {
+            return None;
+        }
+        self.plan.bones[i].parent.map(|p| self.master[p])
     }
 
     /// D'os à os, la chair de la recette : celle de la peau compte deux fois les plis de l'aine.
@@ -821,6 +956,44 @@ impl<'p, 'f, 'g, 'h> Layer<'p, 'f, 'g, 'h> {
     }
 
     fn lay_neck(&mut self, bed: Bed, side: f64, luck: [f64; 2]) {
+        if self.slack == Slack::Held {
+            self.drop_neck(bed, side, luck, 0.0);
+            return;
+        }
+        // Un corps ramassé verse au-delà du quart de tour : sa tête, droite devant, pendrait le crâne en bas, comme
+        // une seconde queue. Elle revient joue au sol et tourne de côté, tant qu'elle repose.
+        let laid = self.laid.len();
+        for loll in LOLLS {
+            self.laid.truncate(laid);
+            self.drop_neck(bed, side, luck, loll);
+            if self.head_rests() {
+                break;
+            }
+        }
+    }
+
+    /// La nuque et le museau sont près du sol, et rien du cou ni de la tête n'y entre.
+    fn head_rests(&mut self) -> bool {
+        let plan = self.plan;
+        let skull = &plan.bones[plan.head];
+        let (nape, nose) = (skull.radius_head as f32, skull.radius_tail as f32);
+        let ends = [
+            (self.pose[plan.head].origin, nape),
+            (self.tip(plan.head), nose),
+        ];
+        for (end, radius) in ends {
+            let gap = (end.y - self.floor.height(end)) * self.up.y - radius;
+            if gap > 1.8 * nape.max(nose) {
+                return false;
+            }
+        }
+        let clear = 0.001 * span(plan);
+        let mut chain = plan.neck.iter().chain([&plan.head]);
+        chain.all(|i| self.in_floor(*i, true) < clear)
+    }
+
+    /// `loll` : ce que la tête se tourne sur sa joue et de côté, de 0 à 1.
+    fn drop_neck(&mut self, bed: Bed, side: f64, luck: [f64; 2], loll: f64) {
         let plan = self.plan;
         let count = plan.neck.len().max(1) as f64;
         let chain = plan.neck.iter().chain([&plan.head]);
@@ -838,7 +1011,16 @@ impl<'p, 'f, 'g, 'h> Layer<'p, 'f, 'g, 'h> {
                 (_, false) => about_up((0.30 + 0.15 * luck[0]) * luck[1].signum() / count),
                 (_, true) => about_up(0.28 * luck[1].signum()) * about_side(-0.10),
             };
-            let wanted = self.parent_turn(i) * turn;
+            let mut wanted = self.parent_turn(i) * turn;
+            if loll > 0.0 {
+                // Ce dont le corps a versé au-delà du quart de tour : le cou en rend une part, la tête le reste.
+                let parent = self.parent_turn(i);
+                let up = parent.transpose() * self.up;
+                let past = f64::from(-up.y).atan2(side * f64::from(up.x));
+                let share = if head { loll } else { 0.4 * loll / count };
+                let aside = LOLL * loll / (count + 1.0);
+                wanted = parent * about_ahead(-past * side * share) * about_side(-aside) * turn;
+            }
             if !head {
                 let among: &[usize] = if k == 0 { &[] } else { &plan.trunk };
                 self.drop_bone(i, wanted, NECK, among);
@@ -903,36 +1085,135 @@ impl<'p, 'f, 'g, 'h> Layer<'p, 'f, 'g, 'h> {
         let swing = swing + if above { -0.24 } else { 0.10 } + 0.12 * luck;
         if self.slack == Slack::Held {
             self.open_leg(leg, swing, luck);
-            return;
+        } else {
+            self.lay_squat_leg(leg, front, above, luck);
         }
-        // Tronc rond : le bras poserait sur le renflement du poitrail et l'avant-bras pendrait au bout. La patte
-        // cherche l'écart où elle s'appuie ; celle du dessous, parmi ceux-là, le plus bas ; au sol, elle ne cherche plus.
+    }
+
+    /// Tronc rond : le bras poserait sur le renflement du poitrail et l'avant-bras pendrait au bout. La patte cherche
+    /// l'écart et le pli où elle s'appuie, le pied hors du ventre ; celle du dessous, parmi ceux-là, le plus bas.
+    fn lay_squat_leg(&mut self, leg: &Leg, front: bool, above: bool, luck: f64) {
         let laid = self.laid.len();
+        // Une patte d'avant s'ouvre et se plie vers l'avant, une d'arrière vers l'arrière.
         let way = if front { -1.0 } else { 1.0 };
         let long: f64 = leg.bones.iter().map(|i| self.plan.bones[*i].length).sum();
         let near = NEAR * long as f32;
-        let mut best = (f32::INFINITY, 0.0);
-        for open in SQUAT_SWINGS {
-            let swing = way * open + 0.12 * luck;
-            self.open_leg(leg, swing, luck);
-            let leans = self.leans(&leg.bones);
+        // Un second tirage, pris dans le premier : un de plus déplacerait ceux des autres corps.
+        let other = wrap(5.0 * luck, -1.0, 1.0);
+        let mut best = (f32::INFINITY, [0.0; 2]);
+        let bends = SQUAT_BENDS.into_iter().enumerate();
+        let tries = bends.flat_map(|(n, bend)| {
+            let unlike = if n == 0 { SQUAT_UNLIKE * other } else { 0.0 };
+            SQUAT_SWINGS.map(|open| [way * open + SQUAT_UNLIKE * luck, way * (bend + unlike)])
+        });
+        for tried in tries {
+            self.flop_leg(leg, tried);
             let tip = self.tip(leg.paw);
             let radius = self.bone_radius(leg.paw, 1.0);
-            let high = if above {
-                0.0
-            } else {
-                ((tip.y - self.floor.height(tip)) * self.up.y - radius).max(0.0)
-            };
-            self.laid.truncate(laid);
-            let cost = high + if leans { 0.0 } else { LOST };
-            if cost < best.0 - near {
-                best = (cost, swing);
+            let gap = self.foot_gap(leg.paw);
+            // Ouverte en grand, une cuisse épaisse peut entrer dans le sol par sa racine.
+            let mut deep = (-gap).max(0.0);
+            for &i in &leg.bones {
+                deep = deep.max(self.in_floor(i, true));
             }
-            if leans && high <= near {
+            let mut cost = 4.0 * deep;
+            if !above {
+                cost += ((tip.y - self.floor.height(tip)) * self.up.y - radius).max(0.0);
+            }
+            if !self.leans(&leg.bones) {
+                // Sans appui, celle qui pend le plus près du ventre.
+                cost += LOST + if above { gap.max(0.0) } else { 0.0 };
+            }
+            self.laid.truncate(laid);
+            if cost < best.0 - near {
+                best = (cost, tried);
+            }
+            if cost <= near {
                 break;
             }
         }
-        self.open_leg(leg, best.1, luck);
+        self.flop_leg(leg, best.1);
+    }
+
+    /// Une patte molle : la cuisse s'ouvre jusqu'au sol ou jusqu'à ce que son genou touche le ventre, le tibia
+    /// retombe, le pied pend.
+    fn flop_leg(&mut self, leg: &Leg, [swing, bend]: [f64; 2]) {
+        for (n, i) in self.joints(&leg.bones).into_iter().enumerate() {
+            let mut among = self.others(i);
+            let (wanted, most) = match n {
+                0 => {
+                    among.extend(self.carrier(i));
+                    (self.parent_turn(i) * about_side(swing), WIDE_HIP)
+                }
+                _ if i == leg.paw => (self.straightened(i, 0.55), PAW),
+                1 => (self.parent_turn(i) * about_side(bend), SPREAD_KNEE),
+                _ => (self.straightened(i, 0.22), KNEE),
+            };
+            self.drop_bone(i, wanted, most, &among);
+        }
+        self.free_foot(leg);
+    }
+
+    /// Un pied encore pris dans le tronc en sort : toute la patte revient vers sa pose debout, où il est dehors, juste
+    /// ce qu'il faut.
+    fn free_foot(&mut self, leg: &Leg) {
+        const TRIES: u32 = 12;
+        let start = self.foot_gap(leg.paw);
+        if start >= -EASE {
+            return;
+        }
+        let free = self.joints(&leg.bones);
+        let bent = free
+            .iter()
+            .map(|i| self.parent_turn(*i).transpose() * self.turned[*i]);
+        let bent: Vec<Mat3> = bent.collect();
+        let back = |layer: &mut Self, part: f64| {
+            for (i, own) in free.iter().zip(&bent) {
+                let turned = layer.parent_turn(*i) * slerp_basis(*own, Mat3::IDENTITY, part);
+                layer.put(*i, turned);
+            }
+            layer.foot_gap(leg.paw)
+        };
+        let (mut best, mut most) = (0.0, start);
+        for k in 1..=TRIES {
+            let part = f64::from(k) / f64::from(TRIES);
+            let gap = back(self, part);
+            if gap > most {
+                (best, most) = (part, gap);
+            }
+            if gap >= 0.0 {
+                break;
+            }
+        }
+        if most >= 0.0 {
+            let mut low = best - 1.0 / f64::from(TRIES);
+            for _ in 0..5 {
+                let half = 0.5 * (low + best);
+                if back(self, half) >= 0.0 {
+                    best = half;
+                } else {
+                    low = half;
+                }
+            }
+        }
+        back(self, best);
+    }
+
+    /// De la chair de ce pied à la peau du tronc, en mètres ; négatif, il y est pris.
+    fn foot_gap(&self, paw: usize) -> f32 {
+        let along = self.tip(paw) - self.pose[paw].origin;
+        let mut least = f32::INFINITY;
+        for t in [0.0, 0.5, 1.0] {
+            let at = self.pose[paw].origin + along * t;
+            for &other in &self.plan.trunk {
+                let bone = &self.plan.bones[other];
+                let turned = self.turned[other];
+                let axis = turned * (bone.tail - bone.head);
+                let gap = self.gap(other, at, self.pose[other].origin, axis, turned);
+                least = least.min(gap - self.bone_radius(paw, t));
+            }
+        }
+        least
     }
 
     /// La cuisse s'ouvre de `swing`, puis chaque os de la patte tombe.
@@ -1224,8 +1505,9 @@ impl<'p, 'f, 'g, 'h> Layer<'p, 'f, 'g, 'h> {
                 let thick = self.bone_radius(i, t) + near;
                 let touches = |other: &usize| {
                     let bone = &self.plan.bones[*other];
-                    let axis = self.turned[*other] * (bone.tail - bone.head);
-                    self.gap(*other, at, self.pose[*other].origin, axis) < thick
+                    let turned = self.turned[*other];
+                    let axis = turned * (bone.tail - bone.head);
+                    self.gap(*other, at, self.pose[*other].origin, axis, turned) < thick
                 };
                 if among.iter().any(touches) {
                     return true;
