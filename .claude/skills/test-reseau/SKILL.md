@@ -1,6 +1,6 @@
 ---
 name: test-reseau
-description: Lance les tests réseau de PROPAGULE (serveur autoritaire, clients à latence simulée, charge à 12 joueurs) et interprète leurs mesures. Utiliser après tout changement de core_sim, protocol, server ou transport.
+description: Lance les tests réseau de PROPAGULE (serveur autoritaire, clients à latence simulée, charge à 12 joueurs) et interprète leurs mesures. Utiliser après un changement de protocol, server ou transport (chantier des parties entre amis, spec 038).
 ---
 
 1. `bash scripts/net-test.sh`. Seule la ligne `NET: PASS` avec un code de sortie 0 vaut réussite.

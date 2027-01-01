@@ -13,7 +13,7 @@ Le 1er janvier, deux agents ont écrit chacun une nouveauté entière sans rien 
 | La carte (vue de l'esprit), sans guide | 3 354 lignes | 8 lignes, toutes des types manquants | 40 min |
 | La plongée, guidée par un plan de branchement | 1 037 lignes | 1 ligne | 10 min de plan, 20 min d'écriture |
 
-Trois contrôles de quelques minutes ont trouvé toutes les fautes de code : la lecture des scripts par Godot, l'ouverture du monde, une capture regardée. Les défauts d'image sont partis en quatre tours d'une à trois minutes, l'auteur lisant les captures sans rien lancer. Les deux vraies erreurs étaient des erreurs d'intention (un esprit qui flottait sur l'écran, des bulles de dessin animé), et c'est Tom qui les a vues, en jouant.
+Trois contrôles de quelques minutes ont trouvé les fautes de code : la lecture des scripts par Godot, l'ouverture du monde, une capture prise en jouant le chemin du jet (c'est elle qui a montré la seule ligne fautive de la plongée). Les défauts d'image sont partis en quatre tours d'une à trois minutes, l'auteur lisant les captures sans rien lancer. Les deux vraies erreurs étaient des erreurs d'intention (un esprit qui flottait sur l'écran, des bulles de dessin animé), et c'est Tom qui les a vues, en jouant.
 
 Le même jour, à l'ancienne façon (relevé : `out/studio/refonte/couts-du-jour.md`, un minimum, compté sur les verdicts écrits) :
 
@@ -22,7 +22,7 @@ Le même jour, à l'ancienne façon (relevé : `out/studio/refonte/couts-du-jour
 | Lots ouverts | 12, ouverts 4 à 12 heures chacun | 3 entrés avant 18 h, dont un rouvert 18 minutes après |
 | Relectures | 44 | 25 ont trouvé un vrai défaut ; 9 défauts n'étaient visibles que par une relecture, dont 4 sur une règle que rien n'appelle encore |
 | Passages du `juge` | 11 | 7 ont trouvé un défaut, sur des images que la session avait déjà prises |
-| Rondes | 10, soit 4 h 30, dont 3 h 50 de suite Rust | 1 vraie faute (un type manquant, qu'une lecture par Godot de 30 s montre) ; 3 échecs d'outillage ; 4 rondes sans aucun Rust changé |
+| Rondes | 10, soit 4 h 30, dont 3 h 50 de suite Rust | 1 vraie faute (un calcul sans type sur un fil, que le contrôle des fils montre en 45 s) ; 3 échecs d'outillage ; 4 rondes sans aucun Rust changé |
 | Mesures de coût | 68 prises, 2 h 30 au calme | 1 cause « probable » |
 | Commits | 299 | 196 ne touchent que des documents |
 
@@ -48,7 +48,7 @@ Ce qu'on en tire :
 ## Un chantier à la fois
 
 - **Tout le studio travaille sur le même sujet.** Un chantier est une nouveauté que Tom peut essayer d'un bloc : « la morsure et la carcasse », « la carte », « la plongée ».
-- Le producteur le découpe en **jets**, quatre au plus, à fichiers disjoints : jamais deux jets sur le même fichier. Un jet tient dans la tête d'un auteur : 500 à 1 500 lignes ; au-delà de 3 000, on le coupe.
+- Le producteur le découpe en **jets**, quatre au plus, à fichiers disjoints : jamais deux jets sur le même fichier, hors fichiers carrefours. Un jet tient dans la tête d'un auteur : 500 à 1 500 lignes ; au-delà de 3 000, on le coupe.
 - **Chaque session est renommée à l'ouverture du chantier** : `<chantier> · <son jet>`, par exemple « Morsure · règles et pont », « Morsure · carcasse à l'image », « Morsure · geste et touche », « Morsure · essai ». Le nom dit ce que la session fait aujourd'hui ; il change au chantier suivant.
 - Les anciennes directions gardent leur **métier** (jeu et interface, monde, créatures, son, technique) : le producteur donne à chacune le jet qui lui ressemble. Mais le périmètre d'écriture est celui du jet, écrit au tableau du chantier, plus celui de la direction.
 - **Un seul tableau** : `docs/studio/chantier.md`. Il dit l'intention, les jets, les fichiers de chacun, où chacun en est, et ce que Tom doit essayer. Les cinq tableaux par direction sont fermés (gardés pour l'historique).
@@ -74,16 +74,22 @@ Règles de la chaîne :
 - **Quatre tours au plus**, puis Tom tranche : on garde, on reprend autrement, ou on arrête.
 - **Un jet de règles en Rust** suit la même chaîne ; son essai est `cargo build`, puis `cargo test -p <la crate touchée>`.
 - **Sans intention écrite, pas de jet.** Sans plan, un jet reste possible (l'essai de la carte l'a montré), mais il coûte huit fois plus de fautes.
+- **Les captures se préparent dans le plan.** Le plan dit comment la session prendra les images des instants qui comptent : un outil qui existe (`vue-monde.sh`, une preuve `*_proof.gd` et sa série), ou une petite scène de prise que l'auteur écrit dans le jet (elle place le jeu à l'instant voulu, enregistre l'image, ferme). Sans cela, il n'y a pas de tours possibles.
+- **Les fichiers carrefours** (`godot/world/open_world.gd`, `project.godot`, les réglages, le pont `godot_bridge`) : plusieurs jets doivent y ajouter quelques lignes. Le plan les liste à part ; l'auteur n'y écrit que son branchement, le plus court possible (un appel, une déclaration), et sa logique vit dans un fichier à lui. Les entrées qui les touchent passent une à la fois, dans l'ordre du tableau.
+- **Un jet qui en attend un autre** (un geste qui attend sa règle) coupe sa copie sur la branche du jet attendu, et le dit au tableau ; il entre après lui.
+- **Une session qui attend prépare la suite** : l'intention et le plan du jet ou du chantier suivant, en lecture seule. Elle ne rouvre pas un lot rangé.
 
 ## Les trois contrôles, et rien d'autre par défaut
 
 | Contrôle | Commande | Durée | Ce qu'il trouve |
 |---|---|---|---|
-| Godot lit-il tout ? | `godot --headless --path godot --import`, puis chercher `SCRIPT ERROR`, `Parse Error`, `SHADER ERROR` | 30 s | Fautes de type, de nom, de syntaxe |
+| Le projet se lit-il ? | `godot --headless --path godot --import`, relancé jusqu'à un journal sans `SCRIPT ERROR`, `Parse Error` ni `SHADER ERROR` ; puis `bash scripts/verif-fils.sh` (`FILS: PASS`) | 1 à 2 min | Fautes de type, de nom, de syntaxe ; le calcul sans type qui ferme le jeu net |
 | Le monde s'ouvre-t-il ? | `bash scripts/world-check.sh 20` | 1 min | Erreurs au démarrage, shaders qui ne compilent pas |
-| Est-ce ce qu'on voulait ? | une capture ou une courte série, regardée (`/capture`) | 3 min | Tout ce qui se voit |
+| Est-ce ce qu'on voulait ? | une capture ou une courte série, prise **en jouant le chemin du jet**, regardée (`/capture`) | 3 min | Tout ce qui se voit, et les fautes qui ne sortent qu'à l'exécution |
 
-Pour du Rust : `bash scripts/rust.sh test -p <crate>`, la seule crate touchée.
+Pour du Rust : `cargo fmt --all`, puis le lint et les tests de la seule crate touchée (`bash scripts/rust.sh clippy -p <crate> --all-targets -- -D warnings`, `bash scripts/rust.sh test -p <crate>`). Sans le format et le lint, la ronde de nuit tomberait à sa première étape et ne prouverait rien. Un jet qui touche aux **sauvegardes** lance aussi `bash scripts/headless-check.sh` : la partie de Tom est commune à toutes les versions.
+
+**Une preuve existe déjà pour le système touché ?** On la lance, elle seule (`*_proof.gd`, verdicts du genre `UNDER-WATER: PASS`, `DRINK: PASS`). Elle voit ce que l'ouverture du monde ne joue pas : boire, manger, la nuit, la sauvegarde. On lit son en-tête avant, et on pose toujours un dossier de joueur d'essai (`APPDATA`) : plusieurs écrivent dans la partie. On n'est pas tenu d'en écrire une neuve.
 
 **Ce qu'on ne fait plus pour un jet** :
 
@@ -95,7 +101,7 @@ Pour du Rust : `bash scripts/rust.sh test -p <crate>`, la seule crate touchée.
 
 ## Relire ce qui ne se voit pas
 
-Un seul `reviewer`, une seule fois, pour un jet qui touche **aux règles du jeu, aux sauvegardes, au générateur ou au réseau** : là, un défaut peut rester invisible en jouant (déterminisme, sauvegarde qui ne se relit pas, règle fausse dans un cas rare). Il relit pendant que Tom joue : il ne retient pas l'entrée. Un défaut **bloquant** (le jeu ment, triche, perd une partie ou casse une autre règle) se corrige avant la version jouable suivante ; le reste va au tour suivant ou dans `reste-a-faire.md`.
+Un seul `reviewer`, une seule fois, pour un jet qui touche **aux règles du jeu, aux sauvegardes, au générateur ou au réseau** : là, un défaut peut rester invisible en jouant (déterminisme, sauvegarde qui ne se relit pas, règle fausse dans un cas rare). Il part **dès que le jet est écrit**, à côté de l'essai, pour que son avis arrive avant l'entrée sans la retarder. L'entrée ne l'attend pas ; seul un défaut **bloquant déjà rendu** la retient (le jeu ment, triche, perd une partie ou casse une autre règle). Le reste va au tour suivant ou dans `reste-a-faire.md`.
 
 Un jet d'image, d'interface, de son ou d'animation n'est pas relu : Tom le voit.
 
@@ -110,15 +116,31 @@ Un jet entre dans la branche de travail quand :
 
 Il n'attend ni Tom, ni relecture, ni ronde : Tom essaie dans la version jouable, et ses retours font un tour de plus. Si Tom a demandé à voir avant, le producteur lui donne la commande qui lance la copie du jet.
 
-**La version jouable est posée après chaque entrée** par la session d'essai : pont construit si du Rust a changé, lecture par Godot, ouverture du monde, gel de `out/jouable`. Dix minutes, pas une ronde.
+**Avant de fusionner**, si d'autres entrées sont passées depuis la coupe de la copie : la session ramène la branche de travail dans la branche du jet, et refait la lecture par Godot. C'est là que deux jets se marchent dessus, pas après.
 
-**La ronde** (suite Rust complète, sauvegardes, parcours, bancs) tourne **une fois par jour**, la nuit ou quand Tom ne joue pas. Elle ne retient rien : si elle casse, elle nomme le commit, et la correction est le premier travail du matin.
+**La version jouable est posée après chaque entrée** par la session d'essai (`bash scripts/pose-jouable.sh`) : pont construit si du Rust a changé, lecture par Godot, ouverture du monde, gel de `out/jouable`. Dix minutes, pas une ronde.
+
+**La pose est le contrôle de l'ensemble.** Si elle échoue après une entrée (le projet ne se lit plus, le monde ne s'ouvre plus), la session du jet corrige dans le quart d'heure ou retire son entrée (`git revert`) ; aucune autre entrée ne passe entre-temps. La version de Tom ne change que si les contrôles de la pose réussissent. **Revenir à une version d'avant** : `bash scripts/pose-jouable.sh <commit>` ; la session d'essai garde de quoi le faire, et copie le dossier de sauvegarde de Tom avant de poser un jet qui touche aux sauvegardes.
+
+**Le pont du jour** : après chaque entrée qui change du Rust, la session d'essai écrit au journal du chantier où est la DLL construite. Une copie de jet en GDScript la prend là, sans rien compiler.
+
+**La ronde** (suite Rust complète, sauvegardes, parcours) tourne **une fois par jour**, la nuit ou quand Tom ne joue pas : `RONDE_RIVE=0 bash scripts/ronde.sh`. Le producteur la demande à la session d'essai dans son dernier message du soir. Elle ne retient rien : si elle casse, la session d'essai cherche l'entrée fautive parmi celles du jour, et la correction est le premier travail du matin.
+
+## Ce que Tom essaie
+
+Tom est le premier essayeur du jeu : on lui rend la tâche simple.
+
+- Le tableau du chantier tient la liste **« À essayer »** : une ligne par entrée, avec ce qui est neuf, comment y aller (lieu, touche, réglage, commande de départ) et ce qu'on n'a pas pu regarder. Le producteur la lui envoie avec chaque version posée.
+- **Ses retours s'écrivent au même endroit, dans ses mots, datés.** Chacun devient un tour pour l'auteur ou une ligne de `reste-a-faire.md`, et se coche quand la retouche est entrée. Aucun retour de Tom ne vit seulement dans une conversation.
+- Une nouveauté qui change fort la sensation de jeu (une vue, une caméra, une règle de survie) entre avec un réglage pour l'éteindre, quand cela coûte peu.
+- **Ce qui s'entend** : personne d'autre que lui n'entend. Un jet de son dépose un extrait dans `out/studio/son/`.
+- Si plus de huit entrées attendent son essai, le producteur le lui dit en tête de message, et le `juge` trie leurs captures en attendant. On ne s'arrête pas pour autant.
 
 ## Les règles qui restent
 
 1. **Un jet = une chose que Tom peut essayer**, branchée dans le jeu. Une pièce que rien n'appelle n'existe pas.
-2. **Une copie de travail par jet** (`out/essaim/<chantier>/<jet>/tree`, une branche `jet/<chantier>-<jet>`), supprimée à l'entrée (`bash scripts/menage.sh --faire`). Images et journaux restent à côté.
-3. **Jamais deux auteurs sur le même fichier.** Le tableau du chantier dit qui a quoi.
+2. **Une copie de travail par jet** (`out/essaim/<chantier>/<jet>/tree`, une branche `jet/<chantier>-<jet>`), supprimée à l'entrée (`bash scripts/menage.sh --faire <copie>`, toujours avec le chemin). La branche reste : pour un retour de Tom, on rouvre la copie dessus. Images et journaux restent à côté.
+3. **Jamais deux auteurs sur le même fichier**, hors fichiers carrefours, où chacun n'écrit que sa ligne de branchement. Le tableau du chantier dit qui a quoi.
 4. **Commits** entiers, fichiers nommés, page du système dans le même commit, `Co-Authored-By` du modèle qui a travaillé. Seul le producteur pousse, la branche de travail, sur le dépôt privé `origin` (décision 146). Ne jamais annuler le changement d'un autre.
 5. **Le pont Rust du jeu** : seule la session d'essai le construit et le pose dans l'arbre principal. Chacun compile dans sa copie pour ses essais.
 6. **Toute image dit d'où elle vient** : lieu, heure, réglage vidéo. On ne juge pas une image en petit format.
@@ -138,7 +160,7 @@ Il n'attend ni Tom, ni relecture, ni ronde : Tom essaie dans la version jouable,
 Le détail des places, des files, du disque et du ménage est dans [`docs/technique/la-machine.md`](../technique/la-machine.md). Les scripts tiennent ces limites ; on ne les contourne pas par une variable. L'essentiel :
 
 - **Peu d'agents, donc peu d'attente** : par jet, un éclaireur puis un auteur, et au besoin un `reviewer`. Au plus quatre auteurs à la fois sur la machine. Un auteur n'occupe ni fenêtre ni compilation.
-- Avant de lancer : `bash scripts/machine.sh`. `NON` : on écrit autre chose et on revient.
+- Avant de lancer : `bash scripts/machine.sh`. `NON` : on écrit autre chose et on revient. Dans les files, une session se nomme `<chantier>-<jet>`.
 - Une fenêtre à la fois par session, prise par la file (`scripts/window-token.sh`) ; une minute à trois par prise.
 - **Tom joue** : le producteur pose `out/studio/TOM-JOUE` s'il faut lui laisser toute la machine, et le retire ensuite. Tant qu'il est là, rien ne part.
 - Le disque de `out/` ne descend pas sous 80 Go : une copie de jet sans compilation pèse moins de 0,5 Go ; seule la session d'essai garde un dossier de compilation complet.
