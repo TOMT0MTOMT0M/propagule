@@ -1,5 +1,6 @@
 //! La recette : un arbre de segments en entiers quantifiés.
 
+use crate::head::HeadGene;
 use crate::layout::Layout;
 use crate::part::{Diet, Part, PartKind, Place, MAX_PARTS};
 use crate::tissue::Tissue;
@@ -131,6 +132,8 @@ pub enum RecipeError {
     OffTrame {
         kind: PartKind,
     },
+    /// Type de tête d'un autre régime, ou choisi sur un corps sans crâne.
+    BadHead,
     /// Queue impossible sur ce corps, ou port choisi sans queue.
     BadTail,
     /// Appuis impossibles sur ce corps : moins de deux paires de pattes, ou aucune place où elles le
@@ -153,6 +156,7 @@ pub struct Recipe {
     segments: Vec<Segment>,
     parts: Vec<Part>,
     diet: Option<Diet>,
+    head: Option<HeadGene>,
 }
 
 impl Recipe {
@@ -187,6 +191,7 @@ impl Recipe {
             segments,
             parts,
             diet,
+            head: None,
         };
         let bones = recipe.bone_count();
         if bones > MAX_BONES {
@@ -212,6 +217,22 @@ impl Recipe {
 
     pub fn diet(&self) -> Option<Diet> {
         self.diet
+    }
+
+    /// Le type de tête écrit. `None` : la tête se lit sur le corps.
+    pub fn head(&self) -> Option<HeadGene> {
+        self.head
+    }
+
+    pub fn with_head(mut self, head: Option<HeadGene>) -> Self {
+        self.head = head;
+        self
+    }
+
+    /// Le même être dans un autre corps : régime et tête sont gardés. Toute transformation d'un corps
+    /// passe par ici, [`Recipe::with_parts`] ne sert qu'à en créer un.
+    pub fn remade(&self, segments: Vec<Segment>, parts: Vec<Part>) -> Result<Self, RecipeError> {
+        Ok(Self::with_parts(segments, parts, self.diet)?.with_head(self.head))
     }
 
     fn bone_count(&self) -> usize {

@@ -772,7 +772,8 @@ mod tests {
     const STEP: f32 = 1.0 / 60.0;
 
     /// Sans la règle de pente, `advance` rend ce qu'il rendait avant elle, au bit près : l'empreinte
-    /// vient du code d'avant (commit `a263623`), sur virages, bosses, aplombs, sauts, vol et eau.
+    /// vient du code d'avant (commit `a263623`), sur virages, bosses, aplombs, sauts, vol et eau. Relevée le 01/01/2027,
+    /// ce fichier intact : l'éventail a pris son crâne (spec 047), et ses capacités ont bougé de 4 % au plus.
     #[test]
     fn without_the_slope_rule_nothing_changed() {
         let mut hash = 0xcbf2_9ce4_8422_2325_u64;
@@ -820,7 +821,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(hash, 0xddab_4ebd_a5b4_5990, "{hash:#x}");
+        assert_eq!(hash, 0x9c8d_bd41_d8f9_f158, "{hash:#x}");
     }
 
     /// La règle de pente sur le vrai corps : 45° arrête, 12° de descente porte, le plat ne change

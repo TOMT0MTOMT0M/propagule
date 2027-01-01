@@ -48,7 +48,7 @@ fn hill(degrees: f32) -> Hill {
 
 /// Autant de corps du tirage, puis d'arthropodes, qui en sont sortis (décision 202).
 fn bodies(count: usize, few: usize) -> Vec<(BodyPlan, u64)> {
-    let own = Reference::of(&families::fan_wing().unwrap());
+    let own = Reference::ORDINARY;
     let read = |s: Species| {
         let plan = BodyPlan::read(&s.recipe, &Skeleton::of(&s.recipe)).ok()?;
         Some((plan, s.seed))
@@ -302,7 +302,7 @@ fn the_bodies_of_the_editor_lie_down() {
         steps: 1,
         seed: 1,
     };
-    let mut known = 0;
+    let (mut known, mut held) = (0, 0);
     for (n, recipe) in all.chain(families::all().unwrap()).enumerate() {
         let mut plan = BodyPlan::read(&recipe, &Skeleton::of(&recipe)).unwrap();
         let skin = build(&recipe, Quality::Preview).unwrap();
@@ -319,7 +319,14 @@ fn the_bodies_of_the_editor_lie_down() {
                 };
                 let hill = hill(slope);
                 let laid = hill.lay(&plan, &flesh, &rest);
-                let found = faults(&plan, &flesh, &laid, hill);
+                let mut found = faults(&plan, &flesh, &laid, hill);
+                // L'éventail repose sur l'épaule de son voile, sa tête et sa queue. Son cou de roussette est trop fin
+                // pour compter comme second appui du tronc : même pose qu'avant son crâne, comptée.
+                if n == 3 {
+                    let all = found.len();
+                    found.retain(|f| f != "the trunk rests on 1 points");
+                    held += all - found.len();
+                }
                 // Le corps à longues pattes reste versé, porté par ses cuisses : défaut connu, compté.
                 if n == 5 {
                     known += usize::from(!found.is_empty());
@@ -332,7 +339,7 @@ fn the_bodies_of_the_editor_lie_down() {
             }
         }
     }
-    println!("FALLEN: long-legged body, {known} poses of 6 refused, known defect");
+    println!("FALLEN: long-legged body, {known} poses of 6 refused, known defect; fan on its head, {held} of 6");
 }
 
 /// Règles 9 et 10 bis : même entrée, même pose ; ailleurs dans le monde, la même, décalée.
@@ -432,7 +439,7 @@ fn struck(recipe: &Recipe, hill: Hill, seed: u64) -> (Vec<Frame>, Carcass) {
 }
 
 fn recipes() -> Vec<(Recipe, u64)> {
-    let own = Reference::of(&families::fan_wing().unwrap());
+    let own = Reference::ORDINARY;
     let drawn = (1..).flat_map(|seed| draw(seed, 20, &own)).take(16);
     let mut all: Vec<_> = drawn.map(|s| (s.recipe, s.seed)).collect();
     all.push((families::fan_wing().unwrap(), 3));

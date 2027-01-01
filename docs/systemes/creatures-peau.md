@@ -51,6 +51,8 @@ La géométrie de la peau, le motif et les creux sont calculés en Rust (`creatu
 
 ## L'œil
 
+- Sous une tête de roussette, les paupières sont fines (`THIN_LIDS`, `coat.rs`) : pas d'orbite creuse, une amande presque
+  ronde, et une seule pente du bord de la paupière à la peau. Le shader en reçoit l'ouverture par `lid_open`.
 - Un globe et des paupières par œil, portés par l'os de l'œil, enfoncés dans la peau. Le bord de la paupière passe sous la
   surface du globe : aucun jour entre les deux, vu de face. La hauteur de la paupière est une seule
   fonction (`lid_rise` : ourlet arrondi, pli, arcade), lue par les sommets et par le relief de chaque pixel. Le dos du globe
@@ -94,6 +96,7 @@ tête), et une place qui ne saute pas d'un sommet à l'autre. `along_bones` donn
 | Crête | une voile à deux joues, épaisse au pied, tendue entre des rayons ronds ; nulle aux deux bouts, bord entaillé entre les rayons ; du bassin au bas du cou, ou basse sur garrot et nuque pour un corps ailé | `_crest`, `crest` |
 | Branchies | trois panaches par côté : tige ronde courbée et deux rangs de filaments, sortis d'une fente bordée d'un pli de peau | `_gills`, `plume`, `welt` |
 | Leurre | hampe ronde sur un pied de chair, perle, filaments ronds | `_lure`, `tube` |
+| Taille des antennes et du leurre | une part du crâne (`ORGAN_SPAN`), environ 5 cm sur les corps de départ, comme avant qu'ils aient un museau | `grow_heritage`, `_lure` |
 | Bulbes | couchés sur la peau du tronc, enfoncés de presque la moitié ; bas sur les flancs pour un corps ailé ; une réserve de graisse n'éclaire pas : à peine une lueur (`BULB_GLOW`), le leurre seul brille | `_bulbs`, `sac` (`lean`) |
 
 `appendage.gdshader` lit la sorte de chaque sommet dans `CUSTOM0.w` (0 ruban, 1 tube, 2 peau de crête) ; tubes et peau portent

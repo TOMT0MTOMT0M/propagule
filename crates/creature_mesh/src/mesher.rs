@@ -117,6 +117,9 @@ impl Stop {
     }
 }
 
+/// La plus longue arête sur un crâne dont la recette écrit le type, en part de la tête.
+const FACE_EDGE: f32 = 0.022;
+
 #[derive(Clone, Debug)]
 pub struct CreatureMesh {
     pub positions: Vec<Vec3>,
@@ -237,8 +240,11 @@ fn skin_on(
         stop,
     );
     stop.check()?;
+    // Le visage d'un corps de départ : c'est lui que le joueur regarde.
+    let face = anatomy::head(&skeleton).filter(|head| head.is_written());
+    let fine = face.map(|head| (head.bone(), FACE_EDGE * head.long()));
     for _ in 0..quality.subdivisions() {
-        if !refine::subdivide(&index, &mut positions, &mut indices) {
+        if !refine::subdivide(&index, &mut positions, &mut indices, fine) {
             break;
         }
         neighbours = Neighbours::of(&indices, positions.len());

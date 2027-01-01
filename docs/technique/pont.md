@@ -183,6 +183,7 @@ Une instance par corps : `load`, puis `grow_skin`, puis `take_skin`.
 | `sample(which: int) -> PackedByteArray` | 0 quadrupède, 1 bipède, 2 six pattes, 3 éventail (vole), 4 dalle, 5 échasses, 6 chapelet | vide |
 | `heir(cell: PackedByteArray) -> PackedByteArray` | corps hérité d'une cellule | cellule invalide : corps de la cellule de départ |
 | `heir_family(cell) -> int` | 0 éventail, 1 dalle, 2 échasses, 3 chapelet | 0 |
+| `heir_size(family: int) -> float` | taille de ce plan chez une héritière, pour l'échelle de sa peau ; écrite dans `families::HEIR_SIZES`, nulle part ailleurs | 1,0 et une erreur au journal |
 | `hunter()`, `ambusher()`, `plunger()` | la Coureuse, l'Affût, l'Aplomb fixes | vide |
 | `litter(recipe, habits: Dictionary, seed: int) -> Array` | trois petits ; bloque de 0,1 à 1 s, pour les essais seulement | tableau vide |
 | `lay_litter(recipe, habits: Dictionary, seed: int)`, puis `litter_ready() -> Variant` | la même portée, calculée sur un fil ; `null` tant qu'elle n'est pas prête | tableau vide |
@@ -440,13 +441,15 @@ Que des fonctions static.
 
 Une **place** est `{segment, attach, angle}` : à renvoyer telle quelle. Son `segment` se compte sur le corps **d'avant la queue choisie**. 255 : un os de la queue choisie ; `choice_bytes` refuse cette place, elle ne se renvoie pas.
 
-Les **choix** : `diet` (0 aucun, 1 brouteur, 2 mêle-tout), `mouth` et `eyes` (place ; vide : d'office), `mouth_size`, `eyes_size` (% de l'hérité), `eye_pairs` ; squelette et chair : `size`, `legs`, `brawn`, `flesh`, `leather` (0 hérité, 1 à 3 du moins au plus). Clé absente : corps hérité. `price` et `upkeep` comptent ces cinq dernières clés (décision 105 ; un code inconnu rend -1). La queue : `tail` (0 héritée, 1 aucune, 2 courte, 3 longue) et `tail_set`, son port (0 hérité, 1 basse, 2 droite, 3 dressée ; refusé avec « aucune », et « basse » pourrait l'être sur un corps trop bas, cas jamais rencontré dans les tests) ; `price` et `upkeep` ignorent la queue.
+Les **choix** : `diet` (0 aucun, 1 brouteur, 2 mêle-tout), `mouth` (place ; vide : d'office), `mouth_size` (% de l'hérité), `eyes` (place de la **seconde** paire : la première est dans les orbites), `eyes_size` (% de l'œil normal, 80 à 130), `eye_pairs`, `head` (type de tête, 1 à 17, du régime choisi ; 0 : hérité ; codes de `creature_core::HeadType`) ; squelette et chair : `size`, `legs`, `brawn`, `flesh`, `leather` (0 hérité, 1 à 3 du moins au plus). Clé absente : corps hérité. `price` et `upkeep` comptent ces cinq dernières clés (décision 105 ; un code inconnu rend -1). La queue : `tail` (0 héritée, 1 aucune, 2 courte, 3 longue) et `tail_set`, son port (0 hérité, 1 basse, 2 droite, 3 dressée ; refusé avec « aucune », et « basse » pourrait l'être sur un corps trop bas, cas jamais rencontré dans les tests) ; `price` et `upkeep` ignorent la queue et la tête.
+
+Une clé inconnue, ou `eyes` avec une seule paire, est **refusée et dite au journal** (`TRAME: …`) par `choice_bytes`, `price` et `upkeep`. `choices(bytes)` relit aussi les choix d'avant le crâne : yeux ramenés à 130 %, places laissées de côté.
 
 | Fonction | Rend | En cas de refus |
 |---|---|---|
 | `choice_bytes(choices) -> PackedByteArray` | 32 octets ; `choice_bytes({})` ne change rien | type faux ou hors bornes : vide |
 | `choices(bytes) -> Dictionary` | l'inverse | vide |
-| `compose(cell, choices: PackedByteArray) -> Dictionary` | `recipe`, `capabilities`, `diet`, `parts`, `ranks` | vide |
+| `compose(cell, choices: PackedByteArray) -> Dictionary` | `recipe`, `capabilities`, `diet`, `head`, `parts`, `ranks` | vide |
 | `lines(recipe) -> Array` | lignes où glissent bouche et yeux ; `segment` compté sur cette recette | vide |
 | `lines_ranked(recipe, ranks: PackedByteArray) -> Array` | les mêmes, `segment` compté comme dans une place : à préférer dès qu'une queue est choisie. **Pas encore dans la DLL** | vide |
 

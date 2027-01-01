@@ -67,13 +67,28 @@ fn with(kind: PartKind, place: Place, shape: Shape) -> TrameChoices {
     };
     match kind {
         PartKind::Mouth => choices.mouth = Some(place),
-        _ => choices.eyes = Some(place),
+        // Sur un crâne, seule la seconde paire se place.
+        _ => (choices.eyes, choices.eye_pairs) = (Some(place), 2),
     }
     choices
 }
 
 fn senses(cell: &CellRecipe, kind: PartKind, place: Place) -> Senses {
-    Capabilities::of(&compose(cell, &with(kind, place, Shape::default())).unwrap()).senses
+    if kind == PartKind::Mouth {
+        return Capabilities::of(&compose(cell, &with(kind, place, Shape::default())).unwrap())
+            .senses;
+    }
+    // Ces yeux seuls : La Trame, elle, garde toujours la paire des orbites d'un crâne.
+    let heir = families::heir(cell).unwrap().1;
+    let eye = Part {
+        kind,
+        place,
+        size: 30,
+        mirrored: true,
+    };
+    let rest = heir.parts().iter().filter(|p| p.kind != kind).copied();
+    let body = heir.remade(heir.segments().to_vec(), rest.chain([eye]).collect());
+    Capabilities::of(&body.unwrap()).senses
 }
 
 /// Les lignes de l'éditeur d'avant la grille : l'empreinte est celle d'avant ce lot.
@@ -94,7 +109,7 @@ fn trame_lines_are_pinned() {
             }
         }
     }
-    assert_eq!(hash, 0x47e4_6b01_9b03_b7c3, "{hash:#018x}");
+    assert_eq!(hash, 0xd580_c0eb_55e6_f6db, "{hash:#018x}");
 }
 
 /// Le bord avant du tronc : le premier os de la grille qui n'est ni la tête ni le cou.
@@ -121,8 +136,12 @@ fn every_offered_place_is_accepted_whatever_the_skeleton() {
                 }
                 for spot in spots.iter().step_by(17) {
                     let made = compose(cell, &with(kind, spot.place, shape)).unwrap();
-                    let part = made.parts().iter().find(|p| p.kind == kind).unwrap();
-                    assert_eq!(part.place, spot.place);
+                    let of_kind = |p: &&Part| p.kind == kind && p.place == spot.place;
+                    let part = made
+                        .parts()
+                        .iter()
+                        .find(of_kind)
+                        .expect("at the place shown");
                     assert_eq!(part.mirrored, kind == PartKind::Eye && !spot.median);
                 }
             }
@@ -264,9 +283,16 @@ fn projected_places_lie_on_the_skin() {
                 size,
                 mirrored: !spot.median,
             };
-            let eyes = grown.wear(&[eye]).eyes;
-            // Le globe s'enfonce de 35 % de son rayon sous la peau.
-            let hit = eyes[0].center + eyes[0].out * eyes[0].radius * 0.35;
+            // Sur un crâne, la première paire reste dans les orbites.
+            let orbits = (body.head()).and_then(|_| own.iter().find(|p| p.kind == PartKind::Eye));
+            let parts: Vec<Part> = orbits.copied().into_iter().chain([eye]).collect();
+            let eyes = grown
+                .wear(&parts)
+                .eyes
+                .split_off(if orbits.is_some() { 2 } else { 0 });
+            // Le globe s'enfonce de 35 % de son rayon sous la peau, de 55 % sous les paupières fines d'un crâne.
+            let sunk = if orbits.is_some() { 0.55 } else { 0.35 };
+            let hit = eyes[0].center + eyes[0].out * eyes[0].radius * sunk;
             let miss = hit.distance(skin.position);
             assert!(miss < 0.005, "{family} {:?}: {miss}", spot.place);
             // L'œil regarde où les sens le disent : à 65° près sur la tête, 15° ailleurs.

@@ -58,6 +58,8 @@ pub struct Eye {
     pub up: Vec3,
     pub forward: Vec3,
     pub radius: f32,
+    /// Des paupières fines, à fleur de peau ([`Head::has_thin_lids`]).
+    pub thin_lids: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -138,7 +140,9 @@ impl Grown {
             mesh,
         };
         let eyes = dressed.eyes.clone();
-        eyes.iter().for_each(|eye| socket(&mut dressed, eye));
+        // Des paupières fines se posent sur la peau : rien à relever autour.
+        let deep = eyes.iter().filter(|eye| !eye.thin_lids);
+        deep.for_each(|eye| socket(&mut dressed, eye));
         eyes.iter().for_each(|eye| eyelid(&mut dressed, eye));
         dressed
     }
@@ -658,6 +662,7 @@ fn globe(bone: usize, axis: Vec3, up: Vec3, hit: Vec3, out: Vec3, radius: f32) -
         up: if above.y < 0.0 { -above } else { above },
         forward,
         radius,
+        thin_lids: false,
     }
 }
 
@@ -721,9 +726,19 @@ fn placed_eyes(
         return Vec::new();
     };
     let (axis, up, _) = frame(&mesh.skeleton.bones[seat.bone]);
+    // Une seule amande par corps : le shader n'en ferme qu'une.
+    let thin_lids = skull.is_some_and(Head::has_thin_lids);
     // Sur un crâne, le globe est dans l'orbite, à son échelle ; les sens lisent toujours la recette.
-    let first = parts(mesh, PartKind::Eye).find(|p| p.mirrored);
-    let skull = skull.filter(|h| h.bone() == seat.bone && first == Some(part));
+    let mut pairs = parts(mesh, PartKind::Eye).filter(|p| p.mirrored);
+    let main = if skull.is_some_and(Head::is_written) {
+        // La plus grande paire du crâne, comme `creature_core::head::main_eye` : une paire ajoutée plus en
+        // arrière passe avant elle dans la recette.
+        let near = pairs.filter(|p| p.place.segment == part.place.segment);
+        near.reduce(|best, p| if p.size > best.size { p } else { best })
+    } else {
+        pairs.next()
+    };
+    let skull = skull.filter(|h| h.bone() == seat.bone && main == Some(part));
     let set = skull.and_then(|head| orbit(mesh, head));
     let (hit, normal, radius) = set.unwrap_or_else(|| {
         let radius = f32::from(part.size) * 0.0005;
@@ -752,7 +767,12 @@ fn placed_eyes(
         }
         _ => out,
     };
-    globes(globe(seat.bone, axis, up, hit, out, radius), part.mirrored)
+    let mut eye = globe(seat.bone, axis, up, hit, out, radius);
+    if thin_lids {
+        eye.thin_lids = true;
+        eye.center = hit - eye.out * (THIN_LIDS.0 * radius);
+    }
+    globes(eye, part.mirrored)
 }
 
 fn eyes(mesh: &CreatureMesh, head: usize) -> Vec<Eye> {
@@ -861,16 +881,17 @@ fn nostril(mesh: &CreatureMesh, head: usize) -> [f32; 4] {
 /// La peau se relève en bourrelet autour de l'œil, comme une union lissée avec la paupière.
 fn socket(dressed: &mut Dressed, eye: &Eye) {
     let mesh = &mut dressed.mesh;
+    let lid = eye.radius * LID_THICK;
     let k = eye.radius * 1.5;
     let mut touched = Vec::new();
     let mut moved = vec![false; mesh.positions.len()];
-    let reach = eye.radius * 1.17 + k * 1.6;
+    let reach = lid + k * 1.6;
     for i in 0..mesh.positions.len() {
         // Rejet rapide : ce sommet est loin de l'œil.
         if (mesh.positions[i] - eye.center).abs().max_element() > reach {
             continue;
         }
-        let gap = mesh.positions[i].distance(eye.center) - eye.radius * 1.17;
+        let gap = mesh.positions[i].distance(eye.center) - lid;
         if gap.abs() < k * 1.6 {
             touched.push(i);
             moved[i] = true;
@@ -896,16 +917,149 @@ fn socket(dressed: &mut Dressed, eye: &Eye) {
 }
 
 /// L'amande ouverte, en radians depuis l'axe de l'œil : au coin, puis en haut et en bas, où la paupière du haut
-/// est plus lourde. `LID_OPEN` (`skin_body.gdshaderinc`) en porte les sinus : la peau s'y ferme.
-const LID_CORNER: f32 = 0.98;
-const LID_LOW: f32 = 0.58;
-const LID_TOP: f32 = 0.80 * LID_LOW;
+/// est plus lourde. `lid_open` (`skin_body.gdshaderinc`) en porte les sinus : la peau s'y ferme.
+const LID_ANGLES: [f32; 3] = [0.98, 0.80 * 0.58, 0.58];
+/// Celle des paupières fines : presque ronde.
+const THIN_ANGLES: [f32; 3] = [0.80, 0.66, 0.70];
+
+/// Les sinus de l'amande de ces yeux, pour le shader : coin, haut, bas.
+pub fn lid_open(eyes: &[Eye]) -> [f32; 3] {
+    let thin = eyes.iter().any(|eye| eye.thin_lids);
+    let angles = if thin { THIN_ANGLES } else { LID_ANGLES };
+    angles.map(f32::sin)
+}
+
+/// Le dehors d'une paupière, en rayons du globe.
+const LID_THICK: f32 = 1.17;
+/// Des paupières fines : de combien le globe s'enfonce sous la peau, leur dehors, en rayons du globe, et de combien
+/// le coin du museau dépasse ; puis le rayon où la paupière rejoint la peau.
+const THIN_LIDS: (f32, f32, f32, f32) = (0.55, 1.05, 0.07, 1.65);
+
+/// La peau autour d'un œil, vue dans l'axe de son regard.
+struct Patch {
+    /// Les triangles : leurs coins, comptés du centre de l'œil, leurs normales, leur peau.
+    faces: Vec<([Vec3; 3], [Vec3; 3], [Coat; 3])>,
+    out: Vec3,
+}
+
+impl Patch {
+    fn around(dressed: &Dressed, eye: &Eye) -> Self {
+        let mesh = &dressed.mesh;
+        let reach = (THIN_LIDS.3 + 1.0) * eye.radius;
+        let near = |i: &u32| mesh.positions[*i as usize].distance(eye.center) < reach;
+        let faces = (mesh.indices.as_chunks::<3>().0.iter())
+            .filter(|t| t.iter().any(near))
+            .map(|t| t.map(|i| i as usize))
+            .filter(|t| t.iter().any(|i| mesh.normals[*i].dot(eye.out) > 0.0))
+            .map(|t| {
+                (
+                    t.map(|i| mesh.positions[i] - eye.center),
+                    t.map(|i| mesh.normals[i]),
+                    t.map(|i| dressed.coat[i]),
+                )
+            })
+            .collect();
+        Self {
+            faces,
+            out: eye.out,
+        }
+    }
+
+    /// La peau ne mord ni sur l'œil ni sur sa paupière : ce qui les couvrait passe dessous.
+    fn clear(&self, mesh: &mut CreatureMesh, eye: &Eye) {
+        let (r, wide) = (eye.radius, THIN_LIDS.3 * eye.radius);
+        for i in 0..mesh.positions.len() {
+            let off = mesh.positions[i] - eye.center;
+            let high = off.dot(eye.out);
+            let flat = off - eye.out * high;
+            let far = flat.length();
+            if far > wide || high.abs() > 1.6 * r || mesh.normals[i].dot(eye.out) < 0.0 {
+                continue;
+            }
+            let way = flat / far.max(1e-6);
+            let open = almond(way.dot(eye.up), way.dot(eye.forward), true);
+            let [near, lip] = rim(open, r);
+            let most = if far < near {
+                // Derrière le globe ou sa paupière.
+                (r * r - far * far).max(0.0).sqrt().min(lip) - 0.15 * r
+            } else {
+                let Some((foot, ..)) = self.at(way * near) else {
+                    continue;
+                };
+                let back = (far - near) / (wide - near);
+                high + (lip - foot).min(0.0) * (1.0 - back).powi(2) - 0.05 * r * (1.0 - back * back)
+            };
+            mesh.positions[i] -= eye.out * (high - most).max(0.0);
+        }
+    }
+
+    /// Sous ce point, compté du centre de l'œil : la hauteur de la peau, sa normale et ce qu'elle porte.
+    fn at(&self, point: Vec3) -> Option<(f32, Vec3, Coat)> {
+        let mut best: Option<(f32, Vec3, Coat)> = None;
+        for (p, normals, coats) in &self.faces {
+            let flat = |a: Vec3, b: Vec3| (a - point).cross(b - point).dot(self.out);
+            let w = [flat(p[1], p[2]), flat(p[2], p[0]), flat(p[0], p[1])];
+            let area: f32 = w.iter().sum();
+            if area.abs() < 1e-12 || w.iter().any(|w| w / area < -0.02) {
+                continue;
+            }
+            let w = w.map(|w| w / area);
+            let high: f32 = (0..3).map(|k| w[k] * p[k].dot(self.out)).sum();
+            if best.as_ref().is_some_and(|(b, ..)| *b >= high) {
+                continue;
+            }
+            let mix = |read: fn(&Coat) -> f32| (0..3).map(|k| w[k] * read(&coats[k])).sum::<f32>();
+            let coat = Coat {
+                pattern: mix(|c| c.pattern),
+                dorsal: mix(|c| c.dorsal),
+                thin: mix(|c| c.thin),
+                curve: mix(|c| c.curve),
+                breath: 0.0,
+                swell: 0.0,
+            };
+            let normal: Vec3 = (0..3).map(|k| normals[k] * w[k]).sum();
+            best = Some((high, normal.normalize_or(self.out), coat));
+        }
+        best
+    }
+}
+
+/// L'angle où s'ouvre la paupière, depuis l'axe de l'œil, dans cette direction autour de lui.
+fn almond(sin: f32, cos: f32, thin: bool) -> f32 {
+    let [corner, top, low] = if thin { THIN_ANGLES } else { LID_ANGLES };
+    let half = if sin > 0.0 { top } else { low };
+    let open = 1.0 / ((cos / corner).powi(2) + (sin / half).powi(2)).sqrt();
+    if thin && cos > 0.0 {
+        // Un tout petit coin, vers le museau.
+        return open * (1.0 + THIN_LIDS.2 * (-(sin / 0.45).powi(2)).exp());
+    }
+    open
+}
+
+/// Le dehors du bord d'une paupière fine : à quelle distance de l'axe de l'œil, et à quelle hauteur sur lui.
+fn rim(open: f32, radius: f32) -> [f32; 2] {
+    let edge = open + 0.07;
+    [edge.sin(), edge.cos()].map(|v| v * radius * THIN_LIDS.1)
+}
+
+/// Ce dont la paupière dépasse la peau à son bord. Sous le flanc du museau, elle passe dessous : la peau s'y creuse.
+fn thin_rise(gap: f32, radius: f32) -> f32 {
+    if gap < 0.0 {
+        gap
+    } else {
+        gap.max(0.02 * radius)
+    }
+}
 
 /// Capuchon ouvert en amande autour de l'œil, porté par le même os que lui.
 fn eyelid(dressed: &mut Dressed, eye: &Eye) {
     const SEGMENTS: usize = 40;
     const RINGS: usize = 12;
-    const THICK: f32 = 1.17;
+    let thick = if eye.thin_lids {
+        THIN_LIDS.1
+    } else {
+        LID_THICK
+    };
     let pole = eye.center + eye.out * eye.radius;
     let mut nearest = 0;
     let mut least = f32::MAX;
@@ -925,7 +1079,11 @@ fn eyelid(dressed: &mut Dressed, eye: &Eye) {
         weights: [0.0; INFLUENCES],
     };
     weights.weights[0] = 1.0;
+    let skin = eye.thin_lids.then(|| Patch::around(dressed, eye));
     let mesh = &mut dressed.mesh;
+    if let Some(skin) = &skin {
+        skin.clear(mesh, eye);
+    }
     let base = mesh.positions.len() as u32;
     for ring in 0..RINGS {
         let lip = (ring as f32 / 4.0).min(1.0);
@@ -933,14 +1091,38 @@ fn eyelid(dressed: &mut Dressed, eye: &Eye) {
         for segment in 0..SEGMENTS {
             let phi = segment as f32 / SEGMENTS as f32 * std::f32::consts::TAU;
             let (sin, cos) = phi.sin_cos();
-            let half = if sin > 0.0 { LID_TOP } else { LID_LOW };
-            let open = 1.0 / ((cos / LID_CORNER).powi(2) + (sin / half).powi(2)).sqrt();
+            let open = almond(sin, cos, eye.thin_lids);
             let quarter = lip * std::f32::consts::FRAC_PI_2;
             let theta = open + (1.75 - open) * back.powf(1.2) + 0.10 * (1.0 - quarter.cos()) - 0.03;
             let around = eye.up * sin + eye.forward * cos;
             let way = eye.out * theta.cos() + around * theta.sin();
-            let radius = eye.radius * (0.97 + (THICK - 0.97) * quarter.sin());
+            let radius = eye.radius * (0.97 + (thick - 0.97) * quarter.sin());
             let tilt = (1.0 - lip) * 0.9;
+            if let Some(skin) = skin.as_ref().filter(|_| ring > 4) {
+                // Du bord de la paupière à la peau, une seule pente : rien ne fait un anneau autour de l'œil.
+                let [near, high] = rim(open, eye.radius);
+                let wide = THIN_LIDS.3 * eye.radius - near;
+                let out = near + wide * back;
+                let (floor, normal, own) = skin.at(around * out).unwrap_or((0.0, eye.out, coat));
+                let (foot, ..) = skin.at(around * near).unwrap_or((0.0, eye.out, coat));
+                let rise = thin_rise(high - foot, eye.radius);
+                // Elle arrive à plat sur la peau, et passe dessous tout au bord : aucun cercle ne se voit.
+                let over = rise * (1.0 - back).powi(3) - 0.005 * eye.radius * back.powi(8);
+                let slope = 3.0 * rise * (1.0 - back).powi(2) / wide;
+                // Jamais sous le globe, qui affleurerait.
+                let globe = ((1.03 * eye.radius).powi(2) - out * out).max(0.0).sqrt();
+                let high = if out < 1.03 * eye.radius {
+                    (floor + over).max(globe)
+                } else {
+                    floor + over
+                };
+                mesh.positions
+                    .push(eye.center + around * out + eye.out * high);
+                mesh.normals.push((normal + around * slope).normalize());
+                mesh.weights.push(weights);
+                dressed.coat.push(own);
+                continue;
+            }
             mesh.positions.push(eye.center + way * radius);
             mesh.normals
                 .push((way * (1.0 - tilt) - around * tilt).normalize());
@@ -987,10 +1169,10 @@ mod tests {
     #[test]
     fn the_shader_closes_the_almond_the_mesh_opens() {
         let shader = include_str!("../../../godot/creature/shaders/skin_body.gdshaderinc");
-        let told = shader.split("LID_OPEN = vec3(").nth(1).unwrap();
+        let told = shader.split("lid_open = vec3(").nth(1).unwrap();
         let told = told.split(')').next().unwrap().split(',');
         let told: Vec<f32> = told.map(|v| v.trim().parse().unwrap()).collect();
-        let cut = [LID_CORNER, LID_TOP, LID_LOW].map(f32::sin);
+        let cut = LID_ANGLES.map(f32::sin);
         for (told, cut) in told.iter().zip(cut) {
             assert!((told - cut).abs() < 0.002, "{told} {cut}");
         }
@@ -1013,7 +1195,7 @@ mod tests {
     #[test]
     fn a_kept_body_wears_a_new_face_exactly() {
         let choices = TrameChoices {
-            eyes_size: 160,
+            // Pas la taille des yeux : elle change l'orbite, donc la tête, et le corps se refait.
             eye_pairs: 2,
             mouth_size: 140,
             ..TrameChoices::default()

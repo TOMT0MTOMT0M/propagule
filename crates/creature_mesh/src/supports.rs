@@ -559,7 +559,7 @@ impl<'a> Limbs<'a> {
         };
         let legs = bearing(&segments);
         for _ in 0..=THICKER_TIMES {
-            let made = Recipe::with_parts(segments.clone(), parts.clone(), self.body.diet());
+            let made = self.body.remade(segments.clone(), parts.clone());
             let made = braced(made.ok()?).ok()?;
             let measured = Body::of(&made);
             if measured.leg_count != supports.legs() {

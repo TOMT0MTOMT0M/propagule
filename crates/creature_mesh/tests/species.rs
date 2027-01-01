@@ -24,7 +24,7 @@ const COUNT: u32 = 20;
 const WORLDS: u64 = 40;
 
 fn player() -> Reference {
-    Reference::of(&families::fan_wing().unwrap())
+    Reference::ORDINARY
 }
 
 /// La dalle : 230 kg.
@@ -938,7 +938,8 @@ fn presence_ignores_tail_and_veils() {
     let whole = families::fan_wing().unwrap();
     let own = Presence::of(&whole);
     let bounds = Silhouette::of(&whole);
-    assert!(own.height_mm < bounds.height as u64);
+    // La tête de l'éventail dépasse ses voiles : c'est l'étendue, ci-dessous, qui dit qu'on ne les compte pas.
+    assert!(own.height_mm <= bounds.height as u64);
     // Le tronc et la tête, longs de 0,65 m et épais de 0,12 m, plus quatre pattes fines.
     assert!((800..=1_400).contains(&own.bulk_cm2), "{own:?}");
 }

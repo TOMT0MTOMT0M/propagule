@@ -49,7 +49,7 @@ fn heads_taken(body: &Recipe) -> usize {
 
 /// Les espèces de six mondes, face au premier voilier.
 fn world_species() -> Vec<Species> {
-    let player = Reference::of(&families::fan_wing().unwrap());
+    let player = Reference::ORDINARY;
     (0..6).flat_map(|world| draw(world, 20, &player)).collect()
 }
 
@@ -108,9 +108,11 @@ fn slender(wider: u8) -> CellRecipe {
     CellRecipe::new(rim, presets::player().organelles().to_vec()).unwrap()
 }
 
-/// Aucun corps du joueur ne prend une tête, quel que soit son régime : en jeu il en a toujours un.
+/// Le corps du joueur porte la tête que sa recette écrit, à toutes les tailles de La Trame (spec 047,
+/// règle 1) ; sans tête écrite, il n'en prend jamais une, quel que soit son régime.
 #[test]
-fn a_player_body_never_wears_a_head() {
+fn a_player_body_wears_what_its_recipe_writes() {
+    let written = |body: &Recipe| body.head().map(|_| Form::Plain);
     let mut wrong: Vec<String> = Vec::new();
     let mut plans = [0; 4];
     let mut kept = [0; 4];
@@ -132,12 +134,10 @@ fn a_player_body_never_wears_a_head() {
                     continue;
                 };
                 plans[plan] += 1;
-                if let Some(worn) = face(&body) {
+                let worn = face(&body).map(|f| f.form);
+                if worn != written(&body) || body.head().is_some() != heir.head().is_some() {
                     let (diet, shape) = (choices.diet, choices.shape);
-                    wrong.push(format!(
-                        "cell {c} plan {plan} {diet:?} {shape:?}: {:?}",
-                        worn.form
-                    ));
+                    wrong.push(format!("cell {c} plan {plan} {diet:?} {shape:?}: {worn:?}"));
                 }
             }
         }
@@ -153,10 +153,12 @@ fn a_player_body_never_wears_a_head() {
                 let build = samples::Build::uniform(size);
                 let body = samples::rebuilt(&body, &build).unwrap();
                 let (segments, parts) = (body.segments().to_vec(), body.parts().to_vec());
+                let head = body.head();
                 let body = Recipe::with_parts(segments, parts, Some(diet)).unwrap();
-                if let Some(worn) = face(&body) {
-                    let form = worn.form;
-                    wrong.push(format!("bare plan {plan} {diet:?} at {size}: {form:?}"));
+                let body = body.with_head(head);
+                let worn = face(&body).map(|f| f.form);
+                if worn != written(&body) {
+                    wrong.push(format!("bare plan {plan} {diet:?} at {size}: {worn:?}"));
                 }
             }
         }
@@ -165,7 +167,7 @@ fn a_player_body_never_wears_a_head() {
     let tried: usize = plans.iter().sum::<usize>() + 32;
     assert!(
         wrong.is_empty(),
-        "{} of {tried} wear a head: {few:#?}",
+        "{} of {tried} wear another head: {few:#?}",
         wrong.len()
     );
 }
@@ -173,7 +175,7 @@ fn a_player_body_never_wears_a_head() {
 /// Les bêtes d'un bâti nommé, de la taille du joueur ; la salamandre géante est toujours plus petite que lui.
 fn named(breed: &str, seeds: u64) -> Vec<Species> {
     let level = if breed == "hellbender" { -1 } else { 0 };
-    let player = Reference::of(&families::fan_wing().unwrap());
+    let player = Reference::ORDINARY;
     let made = (0..seeds).filter_map(|seed| {
         let climate = Climate::draw(Habitat::Savanna, &mut SplitMix64::new(seed));
         species_of(breed, seed, None, climate, level, &player)
@@ -225,6 +227,7 @@ fn each_front_gives_its_own_head() {
 #[test]
 fn headless_fronts_never_change() {
     let players = families::all().unwrap().into_iter().enumerate();
+    let players = players.filter(|(_, body)| body.head().is_none());
     let mut bodies: Vec<(String, Recipe)> = players
         .map(|(i, body)| (format!("player {i}"), body))
         .collect();
@@ -347,7 +350,7 @@ const CROWDED: usize = 60;
 /// Un monde ne montre pas vingt fois la même tête : la plus grande famille en a sept en moyenne, au plus.
 #[test]
 fn each_world_shows_several_families() {
-    let player = Reference::of(&families::fan_wing().unwrap());
+    let player = Reference::ORDINARY;
     let (mut whole, mut crowded) = (0, 0);
     for world in 0..WORLDS {
         let mut count = std::collections::HashMap::<HeadKind, usize>::new();
@@ -952,7 +955,7 @@ fn busts(each: usize) -> Vec<(Bust, Vec<Flaw>)> {
     ];
     let mut taken = std::collections::HashMap::<HeadKind, usize>::new();
     let mut chosen: Vec<Species> = Vec::new();
-    let player = Reference::of(&families::fan_wing().unwrap());
+    let player = Reference::ORDINARY;
     'seeds: for seed in 0..6_000 {
         for breed in BREEDS {
             let climate = Climate::draw(Habitat::Savanna, &mut SplitMix64::new(seed));

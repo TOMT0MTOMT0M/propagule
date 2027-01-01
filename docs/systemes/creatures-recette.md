@@ -61,15 +61,21 @@ La bouche porte moins loin devant l'épaule qu'avant (de 25 à 48 % de moins). P
 | Champ de `TrameChoices` | Valeurs |
 |---|---|
 | `diet` | aucun, brouteur, mêle-tout |
-| `mouth`, `eyes` | place, ou « d'office » |
+| `mouth` | place, ou « d'office » |
+| `eyes` | place de la **seconde** paire, ou « d'office » |
 | `mouth_size` | 60 à 160 % de l'hérité |
-| `eyes_size` | 60 à 200 % |
+| `eyes_size` | 80 à 130 % de l'œil normal du crâne |
 | `eye_pairs` | 1 ou 2 |
+| `head` | type de tête (`HeadType`) du régime choisi, ou l'hérité |
 | `shape` | squelette et chair, ci-dessous |
 | `tail`, `carriage` | queue et port, ci-dessous |
 | `supports` | deux ou quatre pattes, ci-dessous |
 
-Les choix tiennent en 32 octets (13 réservés pour la suite). Une place hors des zones de pose est refusée (`RecipeError::OffTrame`). Une taille hors bornes est ramenée. La taille vaut pour tous les yeux hérités. **Choisir la place des yeux remplace tous les yeux hérités par une seule paire** (pédoncules et mât restent, sans yeux). La seconde paire fait 60 % de la première paire écrite et se place à l'opposé. Des choix par défaut rendent le corps hérité, octet pour octet.
+Les choix tiennent en 32 octets (12 réservés pour la suite). Une place hors des zones de pose est refusée (`RecipeError::OffTrame`). Une taille hors bornes est ramenée. Des choix par défaut rendent le corps hérité, octet pour octet. Des choix écrits avant le crâne (version 1) se relisent : yeux ramenés entre 80 et 130 %, places laissées de côté, car le cou a décalé les rangs des os.
+
+**Les yeux d'un crâne** (spec 047). La première paire est dans les orbites et ne se place pas. Sa taille normale suit la loi de la faune (`creature_core::head::normal_eye_mm` : masse, type, longueur de l'os) ; la recette écrit le diamètre, et le maillage comme les sens lisent ce nombre. La seconde paire fait 60 % de la première et se pose où l'on veut. Les corps sans crâne gardent la règle d'avant : choisir une place remplace tous les yeux hérités par une seule paire.
+
+**La tête héritée** est celle du corps de départ, quel que soit le régime (`HeadType::inherited`) : l'éventail a une tête de renard. Seule exception : une gazelle qui chasse prend celle d'un lévrier. Un type choisi doit être du régime choisi, sinon `RecipeError::BadHead`. Le type et la nuance (tirée de la cellule) sont écrits dans la recette (format 4, ADR 0009) : ni les yeux, ni la taille, ni la corpulence ne changent le profil, et un petit a la tête de sa mère (`Recipe::remade`).
 
 ### Façonner le squelette et la chair (`shape`)
 

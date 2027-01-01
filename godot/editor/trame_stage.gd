@@ -11,8 +11,6 @@ const Bones := preload("res://editor/trame_bones.gd")
 const Shadow := preload("res://editor/trame_shadow.gd")
 const Frame := preload("res://editor/trame_frame.gd")
 const WATER := preload("res://editor/trame_water.gdshader")
-## Mêmes valeurs que `shore_stage.gd` : le corps d'ici est celui de la rive.
-const HEIR_SIZES: Array[float] = [1.0, 0.44, 0.42, 0.62]
 const COAT := {
 	"color_base": Color(0.47, 0.335, 0.115),
 	"color_mark": Color(0.16, 0.095, 0.040),
@@ -747,17 +745,18 @@ func _rough_coat() -> Dictionary:
 
 func _coat() -> Dictionary:
 	var look := Looks.walker(3 + _family)
+	var size := CreatureBody.heir_size(_family)
 	for key: String in Looks.SIZES:
 		if look["skin"].has(key):
-			look["skin"][key] *= HEIR_SIZES[_family]
+			look["skin"][key] *= size
 	if look.has("down_length"):
-		look["down_length"] *= HEIR_SIZES[_family]
+		look["down_length"] *= size
 	look["heritage"] = _genes
 	if _family == 2:
 		look["skin"].merge(COAT, true)
 		look["down_root"] = Color(0.20, 0.11, 0.035)
 		look["down_tip"] = Color(0.72, 0.54, 0.24)
-	return Robe.apply(look, robe, HEIR_SIZES[_family])
+	return Robe.apply(look, robe, size)
 
 
 ## Les mesures de la prise de vue, sur le corps posé : les voiles repliées ne comptent pas.

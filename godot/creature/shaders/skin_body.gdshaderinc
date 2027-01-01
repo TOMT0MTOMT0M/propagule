@@ -115,6 +115,7 @@ uniform vec3 lid_up_now[8]; // les deux mêmes, tels que l'os les porte
 uniform vec3 lid_out_now[8];
 uniform vec4 mouth = vec4(0.0); // z du museau, y de la fente, longueur, pente
 uniform float sculpted = 0.0; // 1 : une tête de la faune, dont la fente et les lèvres sont dans le maillage
+uniform float smile = 0.0; // ce que la fente descend en son milieu, en longueurs de bouche ; 0 : droite
 uniform float lip_ahead = 0.55; // de combien la fente peinte dépasse la lèvre, en longueurs de bouche ; 0 : trompe ou bec
 uniform vec4 muzzle = vec4(0.0); // truffe d'une tête à poil : place, rayon (0 : aucune)
 uniform vec4 nostril = vec4(0.0); // position (|x|, y, z), rayon
@@ -241,11 +242,12 @@ float fold_field(vec3 p, out vec3 grad) {
 	return -(ca + 0.45 * cb);
 }
 
-// L'amande du capuchon : le sinus des angles d'`eyelid` (0,98 au coin, 0,46 en haut, 0,58 en bas).
-const vec3 LID_OPEN = vec3(0.83, 0.447, 0.548);
+// L'amande du capuchon : le sinus des angles d'`eyelid` (0,98 au coin, 0,46 en haut, 0,58 en bas ; plus ronde sous des
+// paupières fines).
+uniform vec3 lid_open = vec3(0.83, 0.447, 0.548);
 
 float lid_arch(float x) {
-	float u = clamp(x / LID_OPEN.x, -1.0, 1.0);
+	float u = clamp(x / lid_open.x, -1.0, 1.0);
 	return sqrt(max(1.0 - u * u, 0.0));
 }
 
@@ -266,7 +268,7 @@ void close_lids(vec3 at, inout vec3 posed, inout vec3 normal, inout vec3 still) 
 		vec3 d = vec3(dot(off, fore), dot(off, up), dot(off, out_way)) / max(away, 1e-4);
 		float arch = lid_arch(d.x), seam = lid_seam(d.x);
 		// Chaque paupière s'étire de sa racine à son bord : le bord fait tout le chemin, la racine aucun.
-		float top = LID_OPEN.y * arch, low = -LID_OPEN.z * arch;
+		float top = lid_open.y * arch, low = -lid_open.z * arch;
 		float goal = d.y > seam
 				? max(d.y + (seam - top) * clamp((0.95 - d.y) / (0.95 - top), 0.0, 1.0), seam)
 				: min(d.y + (seam - low) * clamp((0.95 + d.y) / (0.95 + low), 0.0, 1.0), seam);

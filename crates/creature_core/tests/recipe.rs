@@ -1,9 +1,9 @@
 use creature_core::codec::{FORMAT_VERSION, MAX_ENCODED_BYTES};
 use creature_core::recipe::{MAX_BONES, MAX_SEGMENTS};
 use creature_core::{
-    decode, encode, random_recipe, Capabilities, DecodeError, Diet, Direction, Layout, Part,
-    PartKind, Place, Profile, Recipe, RecipeError, Segment, SegmentKind, Side, SplitMix64, Stats,
-    Tissue,
+    decode, encode, random_recipe, Capabilities, DecodeError, Diet, Direction, HeadGene, HeadType,
+    Layout, Part, PartKind, Place, Profile, Recipe, RecipeError, Segment, SegmentKind, Side,
+    SplitMix64, Stats, Tissue,
 };
 
 fn segment(parent: Option<u8>, kind: SegmentKind, direction: [i32; 3]) -> Segment {
@@ -194,6 +194,76 @@ fn parts_are_canonical_and_checked() {
     assert_eq!(make(vec![mouth, mouth]), Err(RecipeError::SeveralMouths));
 }
 
+/// Format 4 : la tête écrite revient à l'identique ; sans elle, les octets restent ceux du format 3.
+#[test]
+fn a_written_head_takes_the_newer_format() {
+    let kinds = HeadType::ALL.iter().cycle();
+    for (i, (recipe, kind)) in corpus().zip(kinds).enumerate() {
+        let plain = encode(&recipe);
+        assert_eq!(plain[4], 3);
+        let gene = HeadGene {
+            kind: *kind,
+            nuance: i as u8,
+        };
+        let crowned = recipe.clone().with_head(Some(gene));
+        let bytes = encode(&crowned);
+        assert!(bytes[4] == FORMAT_VERSION && bytes.len() <= MAX_ENCODED_BYTES);
+        assert_eq!(decode(&bytes), Ok(crowned.clone()));
+        assert_ne!(crowned, recipe);
+        // Le corps, ses pièces et son régime ne savent rien de la tête.
+        let again = crowned.remade(recipe.segments().to_vec(), recipe.parts().to_vec());
+        assert_eq!(again, Ok(crowned.clone()));
+        assert_eq!(crowned.with_head(None), recipe);
+    }
+}
+
+#[test]
+fn a_format_4_has_one_writing_and_no_unknown() {
+    let parts = vec![part(PartKind::Eye, 0, (100, 48), 30)];
+    let recipe = Recipe::with_parts(quadruped(), parts, Some(Diet::Grazer)).unwrap();
+    let gene = HeadGene {
+        kind: HeadType::Fox,
+        nuance: 7,
+    };
+    let good = encode(&recipe.with_head(Some(gene)));
+    // Régime, type, nuance, nombre de pièces, puis une pièce de douze octets.
+    let trailer = 6 + 3 * 37;
+    assert_eq!(good.len(), trailer + 4 + 12);
+    assert_eq!(good[trailer..trailer + 4], [1, 16, 7, 1]);
+    let patched = |changes: &[(usize, u8)]| {
+        let mut b = good.clone();
+        for (at, value) in changes {
+            b[trailer + at] = *value;
+        }
+        decode(&b)
+    };
+    assert_eq!(patched(&[(1, 18)]), Err(DecodeError::UnknownTrailer));
+    // Sans type : une nuance pour rien, puis un format plus grand qu'il ne faut.
+    assert_eq!(patched(&[(1, 0)]), Err(DecodeError::NotCanonical));
+    assert_eq!(patched(&[(1, 0), (2, 0)]), Err(DecodeError::NotCanonical));
+    for reserved in 11..16 {
+        assert_eq!(patched(&[(reserved, 1)]), Err(DecodeError::UnknownTrailer));
+    }
+    assert!(matches!(
+        patched(&[(3, 2)]),
+        Err(DecodeError::LengthMismatch { .. })
+    ));
+}
+
+/// Le régime ne change pas la tête héritée, sauf celle de la gazelle qui chasse.
+#[test]
+fn a_starting_head_outlives_its_diet() {
+    for kind in HeadType::ALL {
+        for diet in [None, Some(Diet::Grazer), Some(Diet::Omnivore)] {
+            let hunts = *kind == HeadType::Gazelle && diet == Some(Diet::Omnivore);
+            let wanted = if hunts { HeadType::Hound } else { *kind };
+            assert_eq!(kind.inherited(diet), wanted, "{kind:?} {diet:?}");
+        }
+    }
+    let grazers = (HeadType::ALL.iter()).filter(|k| k.diet() == Diet::Grazer);
+    assert_eq!(grazers.count(), 9);
+}
+
 #[test]
 fn bad_tissue_is_refused() {
     let good = encode(&Recipe::new(vec![segment(None, SegmentKind::Axis, [0, 1, 2])]).unwrap());
@@ -376,7 +446,8 @@ fn hostile_bytes_never_panic() {
             }
         } else {
             // Recette valide abîmée en quelques octets.
-            let mut b = encode(&random_recipe(i, Profile::Extreme));
+            let head = HeadType::from_code((i % 24) as u8).map(|kind| HeadGene { kind, nuance: 9 });
+            let mut b = encode(&random_recipe(i, Profile::Extreme).with_head(head));
             for _ in 0..rng.range(1, 3) {
                 let at = rng.range(0, b.len() as i32 - 1) as usize;
                 b[at] = rng.next_u64() as u8;

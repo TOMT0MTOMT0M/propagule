@@ -75,11 +75,11 @@ func _grow() -> Dictionary:
 		var look: Dictionary
 		if title in ["heir", "robe"]:
 			recipe = CreatureBody.sample(3)
-			look = _look(3, Stage.HEIR_SIZES[0])
+			look = _look(3, CreatureBody.heir_size(0))
 			look["heritage"] = {"beater": 1.0, "retort": 1.0, "garner": 1.0, "ember": 1.0}
 			if title == "robe":
 				var robe := {"tint": _rank(Robe.TINTS, "Roux"), "pattern": _rank(Robe.PATTERNS, "Taches")}
-				Robe.apply(look, robe, Stage.HEIR_SIZES[0])
+				Robe.apply(look, robe, CreatureBody.heir_size(0))
 			body.species_seed = 11
 		else:
 			# Les deux genres comme la rive les fait : tirage, puis robe de `FaunaSim`.

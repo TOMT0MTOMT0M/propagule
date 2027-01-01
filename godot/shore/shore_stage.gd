@@ -66,9 +66,7 @@ const CLIMATES := {
 	&"two_water_lake": "lac_deux_eaux",
 }
 ## Tailles des corps, comme `samples.rs` : la peau suit.
-## Échelle des motifs de peau, par plan de corps (éventail, dalle, échasses, chapelet), puis de la
-## chasseuse : celles des corps dans `creature_mesh::families`.
-const HEIR_SIZES: Array[float] = [1.0, 0.44, 0.42, 0.62]
+## Échelle des motifs de peau de la chasseuse ; celle des héritières vient de `CreatureBody.heir_size`.
 const HUNTER_SIZE := 0.52
 ## Somme des tailles d'organites de la cellule de départ (`presets::player`), en 255es.
 const CHOKE_EVERY := 2.0
@@ -614,14 +612,15 @@ func _adopt() -> void:
 
 
 func _coat() -> Dictionary:
-	var coat := _look(3 + _family, HEIR_SIZES[_family])
+	var size := CreatureBody.heir_size(_family)
+	var coat := _look(3 + _family, size)
 	coat["heritage"] = _genome
 	if _family == 2:
 		# Même plan de corps que la chasseuse : le pelage doré les distingue.
 		coat["skin"].merge(COAT, true)
 		coat["down_root"] = Color(0.20, 0.11, 0.035)
 		coat["down_tip"] = Color(0.72, 0.54, 0.24)
-	return Robe.apply(coat, Robe.of(state), HEIR_SIZES[_family])
+	return Robe.apply(coat, Robe.of(state), size)
 
 
 func _look(index: int, size: float) -> Dictionary:

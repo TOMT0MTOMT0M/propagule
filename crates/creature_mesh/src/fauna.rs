@@ -2292,7 +2292,7 @@ impl Model {
             }
         }
         let parts = self.recipe.parts().to_vec();
-        let model = Recipe::with_parts(segments, parts, self.recipe.diet())?;
+        let model = self.recipe.remade(segments, parts)?;
         rebuilt(&model, &Build::uniform(scale))
     }
 }

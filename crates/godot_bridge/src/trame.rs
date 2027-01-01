@@ -9,9 +9,11 @@
 
 use core_sim::sites::site_number;
 use core_sim::trame::{self, CellLife, Choices, Frame, Gift, Leanings};
-use creature_core::part::{worn, Spot};
+use creature_core::head::main_eye;
+use creature_core::part::{worn, Part, Spot};
 use creature_core::{
-    cell, encode, trame_lines, Capabilities, Diet, Layout, LineKind, PartKind, Place, Recipe,
+    cell, encode, trame_lines, Capabilities, Diet, HeadType, Layout, LineKind, PartKind, Place,
+    Recipe,
 };
 use creature_mesh::{
     compose_kept, Brawn, Carriage, Flesh, Leather, Legs, Shape, Size, Skeleton, Tail, TrameChoices,
@@ -46,8 +48,22 @@ struct Fields {
     shape: [i64; 5],
     /// Codes de [`Tail`] et de [`Carriage`], dans l'ordre de [`TAIL_KEYS`] ; 0 : hérité.
     tail: [i64; 2],
+    /// Code de [`HeadType`] ; 0 : hérité.
+    head: i64,
 }
 
+/// Les autres clés d'un choix, avec [`SHAPE_KEYS`] et [`TAIL_KEYS`].
+const FACE_KEYS: [&str; 7] = [
+    "diet",
+    "mouth",
+    "mouth_size",
+    "eyes",
+    "eyes_size",
+    "eye_pairs",
+    "head",
+];
+/// Ce que `price` et `upkeep` lisent en plus.
+const MOVED_KEYS: [&str; 2] = ["mouth_moved", "eyes_moved"];
 /// Clés des choix du squelette et de la chair ; l'ordre est celui de `Fields::shape`.
 const SHAPE_KEYS: [&str; 5] = ["size", "legs", "brawn", "flesh", "leather"];
 const TAIL_KEYS: [&str; 2] = ["tail", "tail_set"];
@@ -58,6 +74,40 @@ fn choice_of<T>(code: i64, from_code: fn(u8) -> Option<T>) -> Option<Option<T>> 
         0 => Some(None),
         code => from_code(u8::try_from(code).ok()?).map(Some),
     }
+}
+
+/// La première clé que le pont ne connaît pas. `also` : celles que cette fonction lit en plus.
+fn stranger(keys: impl IntoIterator<Item = String>, also: &[&str]) -> Option<String> {
+    let known = || (FACE_KEYS.iter().chain(&SHAPE_KEYS).chain(&TAIL_KEYS)).chain(also);
+    keys.into_iter().find(|key| !known().any(|k| k == key))
+}
+
+/// Les choix du dictionnaire ; une clé inconnue est dite au journal puis refusée (spec 047, règle 7).
+fn read_choices(choices: &VarDictionary, also: &[&str]) -> Option<Fields> {
+    let keys = choices.keys_array();
+    if let Some(key) = stranger(keys.iter_shared().map(|k| k.to_string()), also) {
+        godot_error!("TRAME: unknown choice \"{key}\", refused");
+        return None;
+    }
+    Fields::read(choices)
+}
+
+/// Des octets gardés, tels que l'écran les ouvre. Des choix d'avant le crâne y perdent leurs places : renvoyées,
+/// elles passeraient pour neuves, sur des os dont le rang a changé.
+fn opened(bytes: &[u8]) -> Option<Fields> {
+    let mut choices = TrameChoices::decode(bytes)?;
+    if choices.before_skulls {
+        (choices.mouth, choices.eyes) = (None, None);
+    }
+    Some(Fields::of(&choices))
+}
+
+/// Une place d'yeux alors que ce corps n'a que la paire de ses orbites (spec 047, règle 9).
+fn places_orbits(recipe: &Recipe, choices: &TrameChoices) -> bool {
+    recipe.head().is_some()
+        && choices.eyes.is_some()
+        && choices.eye_pairs == 1
+        && !choices.before_skulls
 }
 
 impl Fields {
@@ -83,6 +133,7 @@ impl Fields {
                 c.carriage.map_or(0, Carriage::code),
             ]
             .map(i64::from),
+            head: c.head.map_or(0, HeadType::code).into(),
         }
     }
 
@@ -106,6 +157,7 @@ impl Fields {
             eyes_size: whole(choices, "eyes_size", inherited.eyes_size)?,
             eye_pairs: whole(choices, "eye_pairs", inherited.eye_pairs)?,
             shape,
+            head: whole(choices, "head", inherited.head)?,
         })
     }
 
@@ -143,6 +195,8 @@ impl Fields {
             carriage: choice_of(self.tail[1], Carriage::from_code)?,
             // Pas encore de clé : à ajouter avec les boutons et le prix.
             supports: None,
+            head: choice_of(self.head, HeadType::from_code)?,
+            before_skulls: false,
         };
         let bytes = choices.encode();
         TrameChoices::decode(&bytes).map(|_| bytes)
@@ -243,7 +297,7 @@ fn choices_in(dict: &VarDictionary) -> Option<Choices> {
         Some(v) => v.try_to::<bool>().ok().map(Some),
     };
     ruled(
-        &Fields::read(dict)?,
+        &read_choices(dict, &MOVED_KEYS)?,
         moved("mouth_moved")?,
         moved("eyes_moved")?,
     )
@@ -251,7 +305,7 @@ fn choices_in(dict: &VarDictionary) -> Option<Choices> {
 
 /// Le squelette et la chair du même dictionnaire ; `None` si un code est inconnu.
 fn frame_in(dict: &VarDictionary) -> Option<Frame> {
-    let codes = Fields::read(dict)?.shape;
+    let codes = read_choices(dict, &MOVED_KEYS)?.shape;
     Frame::from_codes(codes.map(|c| u8::try_from(c).unwrap_or(u8::MAX)))
 }
 
@@ -332,12 +386,21 @@ fn lines_of(recipe: &[u8], rank: impl Fn(u8) -> u8) -> Array<VarDictionary> {
     out
 }
 
+/// Les pièces que le corps porte ; vrai pour la paire d'yeux de ses orbites, et pour elle seule. Elle se
+/// reconnaît à son rang : deux paires peuvent avoir la même taille. Les pièces écrites ouvrent la liste de
+/// [`worn`], dans l'ordre de la recette.
+fn with_orbits(recipe: &Recipe, layout: &Layout) -> Vec<(Part, bool)> {
+    let orbit = main_eye(recipe);
+    let worn = worn(recipe, layout).into_iter().enumerate();
+    worn.map(|(i, part)| (part, orbit == Some(i))).collect()
+}
+
 /// Les pièces que le corps porte, écrites ou d'office.
 fn parts_of(recipe: &Recipe, ranks: &[u8]) -> Array<VarDictionary> {
     let layout = Layout::of(recipe);
     let lift = Skeleton::of(recipe).ground_lift();
     let mut out = Array::new();
-    for part in worn(recipe, &layout) {
+    for (part, orbit) in with_orbits(recipe, &layout) {
         let positions: PackedVector3Array = (part.angles())
             .filter_map(|angle| {
                 Spot::of(
@@ -359,6 +422,7 @@ fn parts_of(recipe: &Recipe, ranks: &[u8]) -> Array<VarDictionary> {
             "size" => f64::from(part.size) * 0.001,
             "mirrored" => part.mirrored,
             "written" => recipe.parts().contains(&part),
+            "orbit" => orbit,
             "positions" => &positions,
         });
     }
@@ -375,10 +439,12 @@ struct TrameSim {
 impl TrameSim {
     /// Le corps de cette cellule avec ces choix (32 octets, voir `choice_bytes`). Rend `recipe`
     /// (octets, pour `CreatureBody.load`), `capabilities` (comme `CreatureBody.capabilities()`,
-    /// `senses` compris), `diet` (0 aucun, 1 brouteur, 2 mêle-tout) et `parts`. Par pièce, portée
+    /// `senses` compris), `diet` (0 aucun, 1 brouteur, 2 mêle-tout), `head` (code du type de tête, 1 à
+    /// 17 ; 0 : pas de crâne) et `parts`. Par pièce, portée
     /// par le corps : `kind` (1 bouche, 2 yeux, 3 narines, 4 oreilles), `place`, `size` (m),
     /// `mirrored`, `written` (faux : place d'office, pas dans la recette), `positions` (une, ou
-    /// deux si elle est symétrique).
+    /// deux si elle est symétrique), `orbit` (la paire d'un crâne : elle ne se place pas). Vide, et une
+    /// erreur au journal, si les choix placent cette paire.
     ///
     /// Une place se compte sur le corps d'avant la queue choisie : le `segment` rendu dans `parts`
     /// se renvoie tel quel à `choice_bytes`, et `ranks` le donne pour chaque os (à passer à
@@ -389,11 +455,16 @@ impl TrameSim {
         let Some((recipe, ranks)) = composed(cell.as_slice(), choices.as_slice()) else {
             return VarDictionary::new();
         };
+        if TrameChoices::decode(choices.as_slice()).is_some_and(|c| places_orbits(&recipe, &c)) {
+            godot_error!("TRAME: \"eyes\" places the second pair, and there is only one");
+            return VarDictionary::new();
+        }
         let bytes = PackedByteArray::from(encode(&recipe).as_slice());
         vdict! {
             "recipe" => &bytes,
             "capabilities" => &capabilities_dictionary(&Capabilities::of(&recipe)),
             "diet" => diet_code(recipe.diet()),
+            "head" => recipe.head().map_or(0, |h| i64::from(h.kind.code())),
             "parts" => &parts_of(&recipe, &ranks),
             "ranks" => &PackedByteArray::from(ranks.as_slice()),
         }
@@ -417,16 +488,17 @@ impl TrameSim {
     }
 
     /// Choix encodés → `diet` (0 aucun, 1 brouteur, 2 mêle-tout), `mouth` et `eyes` (place ;
-    /// vide : d'office), `mouth_size` et `eyes_size` (% de l'hérité), `eye_pairs`, puis le
+    /// vide : d'office ; `eyes` place la seconde paire), `mouth_size` (% de l'hérité), `eyes_size` (% de
+    /// l'œil normal, 80 à 130), `eye_pairs`, `head` (type de tête, 0 : hérité), puis le
     /// squelette et la chair : `size`, `legs`, `brawn`, `flesh`, `leather` (0 hérité, 1 à 3 du
     /// moins au plus) ; la queue : `tail` (0 héritée, 1 aucune, 2 courte, 3 longue) et `tail_set`
-    /// (0 hérité, 1 basse, 2 droite, 3 dressée ; refusé sans queue). Vide si les octets sont refusés.
+    /// (0 hérité, 1 basse, 2 droite, 3 dressée ; refusé sans queue). Des choix d'avant le crâne reviennent
+    /// aux bornes d'aujourd'hui, sans places. Vide si les octets sont refusés.
     #[func]
     fn choices(bytes: PackedByteArray) -> VarDictionary {
-        let Some(choices) = TrameChoices::decode(bytes.as_slice()) else {
+        let Some(f) = opened(bytes.as_slice()) else {
             return VarDictionary::new();
         };
-        let f = Fields::of(&choices);
         let mut out = vdict! {
             "diet" => f.diet,
             "mouth" => &place_dictionary(f.mouth),
@@ -434,6 +506,7 @@ impl TrameSim {
             "eyes" => &place_dictionary(f.eyes),
             "eyes_size" => f.eyes_size,
             "eye_pairs" => f.eye_pairs,
+            "head" => f.head,
         };
         for (key, code) in SHAPE_KEYS.into_iter().zip(f.shape) {
             out.set(key, code);
@@ -445,10 +518,11 @@ impl TrameSim {
     }
 
     /// L'inverse de `choices`. Une clé absente garde le corps hérité : `choice_bytes({})` ne change
-    /// rien. Vide si une valeur est d'un autre type ou hors bornes.
+    /// rien. Vide si une valeur est d'un autre type ou hors bornes ; vide, et une erreur au journal, pour
+    /// une clé inconnue.
     #[func]
     fn choice_bytes(choices: VarDictionary) -> PackedByteArray {
-        Fields::read(&choices)
+        read_choices(&choices, &[])
             .and_then(|f| f.encode())
             .map_or_else(PackedByteArray::new, |b| {
                 PackedByteArray::from(b.as_slice())
@@ -476,7 +550,7 @@ impl TrameSim {
     /// attendues. `site` : clé du lieu (`"red_pit"`…), vide : aucun. `choices` : la forme de
     /// `choices()` (`diet`, `mouth`, `mouth_size`, `eyes`, `eyes_size`, `eye_pairs`, clés absentes :
     /// hérité), plus `mouth_moved` et `eyes_moved` facultatifs. -1 si l'un est mal formé ou le
-    /// lieu inconnu.
+    /// lieu inconnu ; les clés se refusent comme dans `choice_bytes`.
     #[func]
     fn price(leanings: VarDictionary, site: GString, choices: VarDictionary) -> i64 {
         let read = || {
@@ -543,10 +617,11 @@ mod tests {
         Fields {
             diet: 1,
             mouth_size: 130,
-            eyes_size: 150,
+            eyes_size: 120,
             eye_pairs: 2,
             shape: [3, 1, 2, 0, 3],
             tail: [3, 1],
+            head: 3,
             ..Fields::of(&TrameChoices::default())
         }
     }
@@ -610,6 +685,169 @@ mod tests {
     }
 
     #[test]
+    fn an_unknown_choice_is_named() {
+        let keys = |own: &[&str]| own.iter().map(|k| k.to_string()).collect::<Vec<_>>();
+        let all: Vec<&str> = (FACE_KEYS.iter().chain(&SHAPE_KEYS).chain(&TAIL_KEYS))
+            .copied()
+            .collect();
+        assert_eq!(stranger(keys(&all), &[]), None);
+        assert_eq!(stranger(keys(&[]), &[]), None);
+        let wrong = |own: &[&str], also: &[&str]| stranger(keys(own), also);
+        assert_eq!(wrong(&["diet", "robe", "bytes"], &[]), Some("robe".into()));
+        // Lu par `price`, refusé par `choice_bytes`.
+        assert_eq!(wrong(&MOVED_KEYS, &MOVED_KEYS), None);
+        assert_eq!(wrong(&MOVED_KEYS, &[]), Some("mouth_moved".into()));
+    }
+
+    #[test]
+    fn head_codes_keep_their_bounds_and_their_diet() {
+        let cell = cell::encode(&cell::presets::player());
+        let of = |diet, head| {
+            Fields {
+                diet,
+                head,
+                ..chosen()
+            }
+            .encode()
+        };
+        for head in 0..=17 {
+            let bytes = of(1, head).unwrap();
+            assert_eq!(
+                Fields::of(&TrameChoices::decode(&bytes).unwrap()).head,
+                head
+            );
+            // Les neuf premiers broutent ; 0 garde la tête héritée.
+            assert_eq!(composed(&cell, &bytes).is_some(), head <= 9, "{head}");
+        }
+        assert!(of(1, 18).is_none() && of(1, -1).is_none());
+    }
+
+    #[test]
+    fn eyes_in_their_orbits_have_no_place() {
+        let skull = families::heir(&cell::presets::player()).unwrap().1;
+        let round = families::beads().unwrap();
+        assert!(skull.head().is_some() && round.head().is_none());
+        for (eye_pairs, before_skulls, refused) in
+            [(2, false, false), (1, false, true), (1, true, false)]
+        {
+            let choices = TrameChoices {
+                eyes: Some(Place {
+                    segment: 1,
+                    attach: 200,
+                    angle: 40,
+                }),
+                eye_pairs,
+                before_skulls,
+                ..TrameChoices::default()
+            };
+            assert_eq!(places_orbits(&skull, &choices), refused);
+            assert!(!places_orbits(&round, &choices));
+        }
+        for (eyes_size, kept) in [(79, false), (80, true), (130, true), (131, false)] {
+            let sized = Fields {
+                eyes_size,
+                ..chosen()
+            };
+            assert_eq!(sized.encode().is_some(), kept, "{eyes_size}");
+        }
+    }
+
+    /// Gardé, ouvert, renvoyé par l'écran : d'avant le crâne, un corps s'ouvre sans ses places ; d'aujourd'hui, un
+    /// corps sans crâne garde les siennes.
+    #[test]
+    fn a_kept_body_opens_and_goes_back() {
+        let at = |body: &Recipe, kind| {
+            let worn = worn(body, &Layout::of(body)).into_iter();
+            worn.filter(|p| p.kind == kind).map(|p| p.place).next()
+        };
+        let player = cell::presets::player();
+        let bare = |c: &cell::CellRecipe| families::heir(c).unwrap().1.head().is_none();
+        let round = [cell::presets::small(), cell::presets::large()]
+            .into_iter()
+            .find(bare)
+            .unwrap();
+        for (cell, skulled) in [(player, true), (round, false)] {
+            let heir = families::heir(&cell).unwrap().1;
+            assert_eq!(heir.head().is_some(), skulled);
+            for before_skulls in [true, false] {
+                let kept = TrameChoices {
+                    mouth: at(&heir, PartKind::Mouth),
+                    eyes: at(&heir, PartKind::Eye).filter(|_| before_skulls || !skulled),
+                    eyes_size: 120,
+                    before_skulls,
+                    ..TrameChoices::default()
+                };
+                let fields = opened(&kept.encode()).unwrap();
+                let back = TrameChoices::decode(&fields.encode().unwrap()).unwrap();
+                let places = (back.mouth, back.eyes);
+                let wanted = if before_skulls {
+                    (None, None)
+                } else {
+                    (kept.mouth, kept.eyes)
+                };
+                assert_eq!(places, wanted, "{skulled} {before_skulls}");
+                assert_eq!((back.eyes_size, back.before_skulls), (120, false));
+                let body = compose_kept(&cell, &back).unwrap().0;
+                assert!(!places_orbits(&body, &back));
+            }
+        }
+    }
+
+    /// Le point de l'écran part de la paire que l'orbite ne tient pas, jamais de l'autre.
+    #[test]
+    fn two_pairs_of_one_size_keep_one_pair_in_the_orbits() {
+        let skull = families::heir(&cell::presets::player()).unwrap().1;
+        let eyes = |body: &Recipe| -> Vec<(Part, bool)> {
+            let worn = with_orbits(body, &Layout::of(body)).into_iter();
+            worn.filter(|(p, _)| p.kind == PartKind::Eye).collect()
+        };
+        let main = skull.parts()[main_eye(&skull).unwrap()];
+        assert_eq!(eyes(&skull), [(main, true)]);
+        // Derrière l'orbite, devant elle, et à sa place même.
+        for attach in [40, main.place.attach.saturating_add(20), main.place.attach] {
+            let twin = Part {
+                place: Place {
+                    attach,
+                    ..main.place
+                },
+                ..main
+            };
+            let mut parts = skull.parts().to_vec();
+            parts.push(twin);
+            let body = skull.remade(skull.segments().to_vec(), parts).unwrap();
+            let found = eyes(&body);
+            assert!(found.len() == 2 && found.iter().all(|(p, _)| p.size == main.size));
+            assert_eq!(
+                found.iter().filter(|(_, orbit)| *orbit).count(),
+                1,
+                "{attach}"
+            );
+            let held = found.iter().find(|(_, orbit)| *orbit).unwrap().0;
+            assert_eq!(held, body.parts()[main_eye(&body).unwrap()]);
+        }
+        // Ce que l'écran compose : la paire ajoutée est toujours la plus petite, donc la place choisie est
+        // la sienne.
+        let chosen = Place {
+            attach: 90,
+            ..main.place
+        };
+        for eyes_size in [80, 100, 130] {
+            let choices = TrameChoices {
+                eyes: Some(chosen),
+                eye_pairs: 2,
+                eyes_size,
+                ..TrameChoices::default()
+            };
+            let cell = cell::presets::player();
+            let body = compose_kept(&cell, &choices).unwrap().0;
+            let found = eyes(&body);
+            let free: Vec<_> = found.iter().filter(|(_, orbit)| !orbit).collect();
+            assert_eq!((found.len(), free.len()), (2, 1), "{eyes_size} %");
+            assert_eq!(free[0].0.place.attach, chosen.attach, "{eyes_size} %");
+        }
+    }
+
+    #[test]
     fn ranks_only_move_with_a_chosen_tail() {
         let cell = cell::encode(&cell::presets::player());
         let ranks = |tail| {
@@ -629,7 +867,7 @@ mod tests {
     fn rule_inputs_are_converted_or_refused() {
         let choices = ruled(&chosen(), None, Some(true)).unwrap();
         assert_eq!(choices.diet, Some(Diet::Grazer));
-        assert_eq!((choices.mouth_size, choices.eyes_size), (130, 150));
+        assert_eq!((choices.mouth_size, choices.eyes_size), (130, 120));
         assert!(!choices.mouth_moved && choices.eyes_moved && choices.eye_pairs == 2);
         let out_of_range = Fields {
             eye_pairs: 3,

@@ -12,6 +12,7 @@ use crate::shape::{axis_of, shaped, Brawn, Flesh, Leather, Legs, Shape, Size};
 use crate::supports::{already, balanced, Stance, Supports};
 use crate::tail::{kept, retailed, Carriage, Tail};
 use creature_core::cell::CellRecipe;
+use creature_core::head::{main_eye, normal_eye_mm, HeadGene, HeadType};
 use creature_core::part::{worn, Spot, PART_SIZE_RANGE, UNDER};
 use creature_core::trame::seat;
 use creature_core::tuning::IMPLIED_EYE_ANGLE;
@@ -22,12 +23,16 @@ use fast_surface_nets::glam::Vec3;
 
 /// Taille des choix encodés.
 pub const CHOICES_BYTES: usize = 32;
-const VERSION: u8 = 1;
+const VERSION: u8 = 2;
+/// Les choix d'avant le crâne (spec 047) : voir [`TrameChoices::decode`].
+const VERSION_BEFORE_SKULLS: u8 = 1;
 /// Pas de place choisie : celle du corps hérité.
 const NO_PLACE: u8 = u8::MAX;
-/// Bornes des tailles, en % de celle du corps hérité. À régler.
+/// Bornes des tailles, en % de la bouche héritée, et de l'œil normal de ce crâne. À régler.
 pub const MOUTH_SIZE_PC: (u8, u8) = (60, 160);
-pub const EYES_SIZE_PC: (u8, u8) = (60, 200);
+pub const EYES_SIZE_PC: (u8, u8) = (80, 130);
+/// Celles des yeux dans la version 1.
+const OLD_EYES_SIZE_PC: (u8, u8) = (60, 200);
 pub const MAX_EYE_PAIRS: u8 = 2;
 /// Taille de la seconde paire, en % de la première, et ses deux places possibles le long de la
 /// tête : elle se met à l'opposé de la première, pour combler son angle mort. À régler.
@@ -42,8 +47,10 @@ pub struct TrameChoices {
     pub mouth: Option<Place>,
     /// En % de la bouche héritée, dans [`MOUTH_SIZE_PC`].
     pub mouth_size: u8,
+    /// La place de la seconde paire : la première est dans les orbites, et une place écrite avec une seule
+    /// paire est sans effet. Sur un corps sans crâne, celle de la première.
     pub eyes: Option<Place>,
-    /// En % des yeux hérités, dans [`EYES_SIZE_PC`].
+    /// En % de l'œil hérité, ramené à ce crâne, dans [`EYES_SIZE_PC`] ; sans crâne, en % des yeux hérités.
     pub eyes_size: u8,
     /// 1 ou 2.
     pub eye_pairs: u8,
@@ -53,6 +60,11 @@ pub struct TrameChoices {
     /// Sans objet sur un corps sans queue : [`compose`] le refuse.
     pub carriage: Option<Carriage>,
     pub supports: Option<Supports>,
+    /// Un type du régime choisi. `None` : l'hérité, quel que soit le régime ([`HeadType::inherited`]).
+    pub head: Option<HeadType>,
+    /// Places écrites avant le crâne : le cou a depuis décalé les rangs des os, [`compose`] les laisse donc de
+    /// côté sur un corps qui en porte un. Seul [`Self::decode`] le pose.
+    pub before_skulls: bool,
 }
 
 impl Default for TrameChoices {
@@ -68,6 +80,8 @@ impl Default for TrameChoices {
             tail: None,
             carriage: None,
             supports: None,
+            head: None,
+            before_skulls: false,
         }
     }
 }
@@ -79,17 +93,23 @@ impl TrameChoices {
     /// | yeux : segment u8 (255 = d'office), attache u8, angle u8, taille u8, paires u8
     /// | corps u8 | pattes u8 | muscles u8 | corpulence u8 | cuir u8 (0 = hérité)
     /// | queue u8 | port u8 | appuis u8 (0 = hérité)
-    /// | 13 octets à zéro
+    /// | type de tête u8 (0 = hérité)
+    /// | 12 octets à zéro
     /// ```
     /// Un choix à 0 laisse les octets d'avant lui tels qu'ils ont toujours été écrits.
     pub fn encode(&self) -> [u8; CHOICES_BYTES] {
+        let version = if self.before_skulls {
+            VERSION_BEFORE_SKULLS
+        } else {
+            VERSION
+        };
         let place =
             |p: Option<Place>| p.map_or([NO_PLACE, 0, 0], |p| [p.segment, p.attach, p.angle]);
         let [m0, m1, m2] = place(self.mouth);
         let [e0, e1, e2] = place(self.eyes);
         let mut out = [0; CHOICES_BYTES];
         out[..11].copy_from_slice(&[
-            VERSION,
+            version,
             self.diet.map_or(0, Diet::code),
             m0,
             m1,
@@ -102,7 +122,7 @@ impl TrameChoices {
             self.eye_pairs,
         ]);
         let shape = &self.shape;
-        out[11..19].copy_from_slice(&[
+        out[11..20].copy_from_slice(&[
             shape.size.map_or(0, Size::code),
             shape.legs.map_or(0, Legs::code),
             shape.brawn.map_or(0, Brawn::code),
@@ -111,15 +131,20 @@ impl TrameChoices {
             self.tail.map_or(0, Tail::code),
             self.carriage.map_or(0, Carriage::code),
             self.supports.map_or(0, Supports::code),
+            self.head.map_or(0, HeadType::code),
         ]);
         out
     }
 
     /// Entrée non fiable : `None` si la longueur, un code ou une taille est hors bornes. Les
     /// places se vérifient dans [`compose`], contre le corps.
+    ///
+    /// Des choix de la version 1 se relisent : la taille des yeux est ramenée à [`EYES_SIZE_PC`], et les
+    /// deux places ne valent que sur un corps sans crâne ([`Self::before_skulls`]).
     pub fn decode(bytes: &[u8]) -> Option<Self> {
         let bytes: &[u8; CHOICES_BYTES] = bytes.try_into().ok()?;
-        let [_, diet, m0, m1, m2, mouth_size, e0, e1, e2, eyes_size, eye_pairs, size, legs, brawn, flesh, leather, tail, carriage, supports, ..] =
+        let old = bytes[0] == VERSION_BEFORE_SKULLS;
+        let [_, diet, m0, m1, m2, mouth_size, e0, e1, e2, eyes_size, eye_pairs, size, legs, brawn, flesh, leather, tail, carriage, supports, head, ..] =
             *bytes;
         let place = |[segment, attach, angle]: [u8; 3]| {
             (segment != NO_PLACE).then_some(Place {
@@ -145,15 +170,22 @@ impl TrameChoices {
             tail: chosen(tail, Tail::from_code)?,
             carriage: chosen(carriage, Carriage::from_code)?,
             supports: chosen(supports, Supports::from_code)?,
+            head: chosen(head, HeadType::from_code)?,
+            before_skulls: old,
         };
         let within = |v: u8, (low, high): (u8, u8)| (low..=high).contains(&v);
         let tailless = choices.tail == Some(Tail::Absent) && choices.carriage.is_some();
+        let eyes_range = if old { OLD_EYES_SIZE_PC } else { EYES_SIZE_PC };
         let sound = !tailless
             && within(mouth_size, MOUTH_SIZE_PC)
-            && within(eyes_size, EYES_SIZE_PC)
+            && within(eyes_size, eyes_range)
             && within(eye_pairs, (1, MAX_EYE_PAIRS));
         // Version, octets réservés et place absente mais remplie : une seule écriture valide.
-        (sound && choices.encode() == *bytes).then_some(choices)
+        let known = sound && choices.encode() == *bytes && !(old && choices.head.is_some());
+        known.then_some(Self {
+            eyes_size: eyes_size.clamp(EYES_SIZE_PC.0, EYES_SIZE_PC.1),
+            ..choices
+        })
     }
 }
 
@@ -186,19 +218,26 @@ pub fn compose_kept(
     cell: &CellRecipe,
     choices: &TrameChoices,
 ) -> Result<(Recipe, Vec<Option<u8>>), RecipeError> {
-    let (_, heir) = families::heir(cell)?;
-    let body = shaped(&heir, &choices.shape)?;
+    composed_on(&families::heir(cell)?.1, choices)
+}
+
+/// [`compose_kept`] sur ce corps hérité.
+fn composed_on(
+    heir: &Recipe,
+    choices: &TrameChoices,
+) -> Result<(Recipe, Vec<Option<u8>>), RecipeError> {
+    let body = shaped(heir, &choices.shape)?;
     let changed = choices.supports.filter(|s| !already(&body, *s));
     let Some(supports) = changed else {
         let ranks = (0..body.segments().len() as u8).collect();
-        return finished(&heir, &Stance { body, ranks }, choices);
+        return finished(heir, &Stance { body, ranks }, choices);
     };
     let bare = match choices.tail {
         None => axis_of(&body).1.is_empty(),
         Some(tail) => tail == Tail::Absent,
     };
     balanced(&body, supports, bare, |stance| {
-        finished(&heir, stance, choices)
+        finished(heir, stance, choices)
     })
 }
 
@@ -230,8 +269,25 @@ fn faced(heir: &Recipe, stance: &Stance, choices: &TrameChoices) -> Result<Recip
             .ok_or(RecipeError::OffTrame { kind }),
         None => Ok(None),
     };
-    let mouth_place = seated(PartKind::Mouth, choices.mouth)?;
-    let eyes_place = seated(PartKind::Eye, choices.eyes)?;
+    let stale = choices.before_skulls && heir.head().is_some();
+    let mouth_place = seated(PartKind::Mouth, choices.mouth.filter(|_| !stale))?;
+    // Sur un crâne, cette place est celle de la seconde paire : sans elle, rien à poser.
+    let wanted =
+        (choices.eyes).filter(|_| !stale && (heir.head().is_none() || choices.eye_pairs > 1));
+    let eyes_place = seated(PartKind::Eye, wanted)?;
+    let head = match heir.head() {
+        None if choices.head.is_some() => return Err(RecipeError::BadHead),
+        None => None,
+        Some(own) => {
+            // Le régime ne borne que le type choisi : une roussette garde sa tête de renard.
+            if choices.head.is_some_and(|k| Some(k.diet()) != choices.diet) {
+                return Err(RecipeError::BadHead);
+            }
+            let kind = choices.head.unwrap_or(own.kind.inherited(choices.diet));
+            Some(HeadGene { kind, ..own })
+        }
+    };
+    let crowned = body.clone().with_head(head);
     let layout = Layout::of(body);
     // Ce que le corps hérité porte déjà, dans l'ordre de sa recette.
     let own = worn(body, &layout);
@@ -247,8 +303,27 @@ fn faced(heir: &Recipe, stance: &Stance, choices: &TrameChoices) -> Result<Recip
         })
         .collect();
     let sized = |eye: &Part| scaled(eye.size, choices.eyes_size, EYES_SIZE_PC);
-    // La première paire est la principale : choisir sa place, c'est la garder seule.
-    if let Some(main) = of(PartKind::Eye).next() {
+    if let (Some(i), Some(normal)) = (main_eye(&crowned), normal_eye_mm(&crowned)) {
+        // Dans l'orbite : `choices.eyes` ne place que la paire ajoutée. L'œil garde l'écart que ce plan a à l'œil
+        // normal, sur tout crâne.
+        let own = main_eye(heir).map(|i| u32::from(heir.parts()[i].size));
+        let (own, plain) = (own.unwrap_or(1), normal_eye_mm(heir).map_or(1, u32::from));
+        let normal = ((u32::from(normal) * own + plain / 2) / plain.max(1)) as u16;
+        let main = Part {
+            size: scaled(normal, choices.eyes_size, EYES_SIZE_PC).max(PART_SIZE_RANGE.0),
+            ..crowned.parts()[i]
+        };
+        parts.push(main);
+        if choices.eye_pairs > 1 {
+            let back = Place {
+                attach: SECOND_PAIR_ATTACH.0,
+                ..main.place
+            };
+            let size = u32::from(main.size) * u32::from(SECOND_PAIR_PC) / 100;
+            parts.push(eyes_at(&layout, eyes_place.unwrap_or(back), size as u16));
+        }
+    } else if let Some(main) = of(PartKind::Eye).next() {
+        // La première paire est la principale : choisir sa place, c'est la garder seule.
         let first = eyes_place.unwrap_or(main.place);
         if eyes_place.is_some() {
             parts.push(eyes_at(&layout, first, sized(&main)));
@@ -271,7 +346,10 @@ fn faced(heir: &Recipe, stance: &Stance, choices: &TrameChoices) -> Result<Recip
             parts.push(eyes_at(&layout, second, size as u16));
         }
     }
-    Recipe::with_parts(body.segments().to_vec(), parts, choices.diet)
+    // Ce que La Trame ne règle pas reste où le corps le porte : ses appuis ont déjà suivi.
+    let set = |p: &&Part| matches!(p.kind, PartKind::Mouth | PartKind::Eye);
+    parts.extend(body.parts().iter().filter(|p| !set(p)).copied());
+    Ok(Recipe::with_parts(body.segments().to_vec(), parts, choices.diet)?.with_head(head))
 }
 
 /// Une paire, écrite par son œil gauche ; un œil unique sur la ligne médiane. Un œil n'est jamais
@@ -366,4 +444,66 @@ pub fn skin_spots(mesh: &CreatureMesh, spots: &[TrameSpot]) -> Vec<Option<SkinSp
         (spot.median || on_axis || carries).then_some(SkinSpot { position, normal })
     };
     spots.iter().map(land).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use creature_core::cell::presets;
+
+    /// Spec 047, règle 6 : ce que La Trame ne règle pas reste sur son os, à sa place.
+    #[test]
+    fn unknown_parts_outlive_every_choice() {
+        let heir = families::heir(&presets::player()).unwrap().1;
+        let layout = Layout::of(&heir);
+        let head = layout.segments()[layout.head()].source as u8;
+        let worn = [(PartKind::Nostril, 240, 20), (PartKind::Ear, 60, 30)];
+        let extra = worn.map(|(kind, attach, angle)| Part {
+            kind,
+            place: Place {
+                segment: head,
+                attach,
+                angle,
+            },
+            size: 20,
+            mirrored: true,
+        });
+        let parts = heir.parts().iter().copied().chain(extra).collect();
+        let heir = heir.remade(heir.segments().to_vec(), parts).unwrap();
+        let shapes = [1, 3].map(|code| Shape {
+            size: Size::from_code(code),
+            legs: Legs::from_code(code),
+            ..Shape::default()
+        });
+        let mut tried = 0;
+        for shape in [Shape::default()].into_iter().chain(shapes) {
+            for supports in [None, Some(Supports::Biped), Some(Supports::Quadruped)] {
+                for tail in [None, Some(Tail::Absent), Some(Tail::Long)] {
+                    for (eyes_size, eye_pairs) in [(80, 1), (130, 2)] {
+                        let choices = TrameChoices {
+                            shape,
+                            supports,
+                            tail,
+                            eyes_size,
+                            eye_pairs,
+                            ..TrameChoices::default()
+                        };
+                        // Certains appuis et certaines queues ne vont pas ensemble.
+                        let Ok((body, ranks)) = composed_on(&heir, &choices) else {
+                            continue;
+                        };
+                        for part in extra {
+                            let kept = body.parts().iter().filter(|p| p.kind == part.kind);
+                            let places: Vec<_> = kept
+                                .map(|p| (ranks[usize::from(p.place.segment)], p.place.attach))
+                                .collect();
+                            assert_eq!(places, [(Some(head), part.place.attach)], "{choices:?}");
+                        }
+                        tried += 1;
+                    }
+                }
+            }
+        }
+        assert!(tried >= 36, "{tried}");
+    }
 }
