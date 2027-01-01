@@ -21,7 +21,7 @@
 - **Limite : le gîte est trop petit pour un grand corps.** Au banc, la vue reste nette jusqu'à 186 kg (patte de 0,95 m). Au-delà, l'œil n'a plus la place de se tenir entre le corps et les parois : à 217 kg, en fenêtre, il entre dans la paroi une à six images à chaque passage de l'entrée, et ne se pose pas devant le corps au réveil. C'est l'abri qu'il faudra agrandir, pas la caméra (lot à part). `--body=grand` rend `DEN CAMERA: LIMIT` avec le poids, et non un échec, si rien d'autre que la vue ne manque.
 - **Mourir.** La cause est toujours dite, avec le nom de l'espèce si une bête a tué ([la règle](especes-du-monde.md#le-nom-dune-espèce)). La mort s'écrit aussitôt : on peut quitter devant son voile. On se relève au dernier gîte où l'on dormait quand l'aube est venue ; y passer ne suffit pas. Réserves à moitié au moins, l'heure ramenée une minute et demie avant le crépuscule si elle était plus tardive et si l'on est seul dans le pays, le jour gardé, 30 s de répit (60 s en Calme). La première mort est rattrapée sur place, une fois.
 - **Dehors la nuit.** Tapi, au sec et sous un couvert, le froid du lieu est plafonné à 100 % : qui a chaud au crépuscule finit la nuit avec 10 % de chaleur, partout. Debout ou mouillé, on meurt de froid avant l'aube, même au froid ordinaire ; tapi au sec mais à découvert, on ne survit qu'à moins de 110 %.
-- **Ce que la Strate compte** (`wild/deeds.rs`, [spec 049](../specs/049-strate-du-monde-ouvert.md), règles 1 à 6). Quatre faits, dits avec les autres événements de la vie ; les compter et les récompenser est à l'écran. Écrits et testés en Rust ; rien ne les lit encore en jeu (lot S2).
+- **Ce que la Strate compte** (`wild/deeds.rs`, [spec 049](../specs/049-strate-du-monde-ouvert.md), règles 1 à 6). Quatre faits, dits avec les autres événements de la vie ; les compter et les récompenser est à l'écran ([plus bas](#ce-que-la-strate-compte)).
   - `Unmarked`, à l'aube : aucune bête n'a blessé cette vie et elle n'est pas morte, première mort rattrapée comprise, depuis l'aube d'avant ou la naissance. Un coup au pas de l'aube compte pour le jour qui commence. La marque du jour se sauve (champ 42) ; une vie écrite sans ce champ est marquée jusqu'à l'aube.
   - `Woke`, à l'aube : elle dort dans un gîte, et y a dormi 60 s de l'heure du pays cette nuit, en tout.
   - `Escaped` : chargée ou chassée 1 s en tout (`Senses::chased`), puis plus aucune menace (`Senses::threatened`) pendant 2 s. L'appelant lit les deux sens dans la posture des bêtes. Toute blessure, chute comprise, gâte la rencontre entière, même si elle continue.
@@ -87,6 +87,25 @@ Manque :
 
 - **Les bêtes ne savent pas qu'on vole.** `herds::Player` n'a ni hauteur ni vol : elles poursuivent par-dessous, et leurs coups ne portent pas. Au-dessus d'un lac, le corps passe encore pour un nageur devant elles (`open_herds.gd`) : les bêtes d'écart 1 au plus renoncent, les plus grandes non. Règle à écrire en Rust (`Wild::prey`).
 - Houppiers en vol, rafales et vent de pente, pluie sur les voiles, image sous l'eau (teinte, bulles), gerbes à la surface.
+
+### Ce que la Strate compte
+
+Règle : [spec 049](../specs/049-strate-du-monde-ouvert.md). `WildSim` dit quatre faits ; `godot/world/open_strate.gd` les compte dans le profil commun et annonce ce qu'ils déposent. Aucun chiffre de la règle n'est côté écran.
+
+| Fait (`type`) | Compteur | Dépôt | Trouvaille |
+|---|---|---|---|
+| 22 `UNMARKED`, jour intact | `clean_night` | Anneaux de veille | La nuit intacte |
+| 23 `WOKE`, nuit au gîte | `den` | aucun | Le premier gîte |
+| 24 `ESCAPED`, fuite | `fled` | Boue de fuyarde, à la troisième | Les traces de fuite |
+| 25 `CROSSED`, autre berge | `crossed` | Limon d'en face | aucune |
+
+- **Dit à la règle** (`open_life.gd`, `_read_beasts`) : `chased`, une bête charge ou chasse ; `threatened`, une bête menace, charge ou chasse. Lu dans la dernière fiche des bêtes posées et visibles ; faux si le menu de debug les retire ou les fige. La fiche a une image de retard : la vie passe avant les bêtes.
+- **Écrit aussitôt** : relire le profil, compter, vérifier, écrire. Deux jeux ouverts ajoutent leurs fuites. Seule une partie tenue par un joueur écrit `strate.cfg` ; un pilote, une preuve et `--debug` comptent en mémoire, sauf `--strate-profil=<chemin>`.
+- **La goutte** (`ui/strate/announce.gd`) attend le calme (`is_calm`) : ni menace, ni plaie, ni noyade, ni sommeil, ni mort, ni voile, ni menu, ni voyage. Un danger l'efface ; vue moins de 2 s (`READ`), elle reviendra. 15 s entre deux (`SPACING`).
+- **Ce qui manque** : « Boue de fuyarde : encore 2 fuites », une fois, quand aucune phrase ne s'affiche ni n'attend (`say_last`). Une phrase de survie la remplace.
+- **Un pont d'avant** ne dit pas ces faits : rien ne se compte, rien n'échoue.
+- **Preuve**, sans fenêtre : `godot --headless --path godot --script res://world/open_strate_proof.gd`, avec un dossier `APPDATA` d'essai, `OPEN STRATE: PASS`. `-- --screen` saute le vrai `WildSim`, et le verdict le dit. `--life=<dossier>` attend les faits 22 et 23 à l'aube qu'il dort.
+- **Pas prouvé** : la traversée d'un vrai lac à la nage, la fuite devant une vraie bête, la goutte vue sur le monde.
 
 ### Une vie par lignée
 

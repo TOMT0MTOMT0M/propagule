@@ -424,8 +424,18 @@ func _sleep(world: Node3D) -> void:
 		await _wait(0.5)
 	_life.held = false
 	_check("dawn of day 2", _life._sim.call("day") == 2)
+	_deeds()
 	await _wait(3.0)
 	await _picture("aube")
+
+
+## Ce que la Strate compte à cette aube (spec 049) : un jour intact, une nuit au gîte.
+func _deeds() -> void:
+	if not ClassDB.class_has_integer_constant("WildSim", "UNMARKED"):
+		print("LIFE: an older bridge, the deeds of the night were not tried")
+		return
+	_check("an unmarked day (bitten %d times)" % _life.heard.get(5, 0), _life.heard.has(22))
+	_check("a night slept at the den", _life.heard.has(23))
 
 
 func _reread() -> void:
