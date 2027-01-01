@@ -10,7 +10,8 @@ use creature_mesh::skeleton::{Bone, Skeleton};
 use creature_mesh::species::{draw, species_of, Climate, Habitat, Reference, Species};
 use creature_mesh::{
     anatomy, brood, build, build_with_head, compose, dress, face, families, mammals, samples,
-    Brawn, Flesh, HeadKind, Legs, Pattern, Quality, Shape, Size, Supports, Tail, TrameChoices,
+    Brawn, CreatureMesh, Flesh, HeadKind, Legs, Pattern, Quality, Shape, Size, Supports, Tail,
+    TrameChoices,
 };
 
 const KINDS: [HeadKind; 5] = HeadKind::ALL;
@@ -506,6 +507,11 @@ fn off_curve(tops: &[f32]) -> f32 {
         .fold(0.0, f32::max)
 }
 
+/// Un profil propre, de l'œil au bout du museau : changements de sens au plus, et creux au plus, en part de la
+/// hauteur de la tête.
+const MOST_TURNS: usize = 2;
+const DEEPEST: f32 = 0.08;
+
 /// Une tête et sa peau, dans son repère : tout se lit en parts de la longueur de la tête, sur les triangles.
 struct Bust {
     told: String,
@@ -516,25 +522,35 @@ struct Bust {
     axis: Vec3,
     up: Vec3,
     side: Vec3,
+    /// La longueur de l'os, puis celle de la tête.
+    bone: f32,
     long: f32,
     /// D'où vient le cou : vers le haut de la tête, positif.
     neck: f32,
     skin: Vec<[Vec3; 3]>,
+    /// La peau de la tête seule, sans le cou.
+    own: Vec<[Vec3; 3]>,
 }
 
 impl Bust {
     /// La peau d'aperçu suffit presque toujours. Un repère qu'elle perd se cherche sur la peau cuite, celle du jeu.
     fn of(species: &Species) -> Option<(Self, Vec<String>)> {
         let quick = Self::cast(species, Quality::Preview)?;
-        if quick.flaws().is_empty() {
+        if quick.flaws().is_empty() && quick.bumps().is_empty() {
             return Some((quick, Vec::new()));
         }
-        let flaws = Self::cast(species, Quality::Baked)?.flaws();
+        // Les repères et le profil se lisent sur le maillage du jeu : la grille de l'aperçu les met en escalier.
+        let baked = Self::cast(species, Quality::Baked)?;
+        let flaws = [baked.flaws(), baked.bumps()].concat();
         Some((quick, flaws))
     }
 
     fn cast(species: &Species, quality: Quality) -> Option<Self> {
         let mesh = build(&species.recipe, quality).ok()?;
+        Self::of_mesh(format!("{} {}", species.breed, species.seed), &mesh)
+    }
+
+    fn of_mesh(told: String, mesh: &CreatureMesh) -> Option<Self> {
         let worn = mesh.skeleton.head.filter(|f| f.form == Form::Plain)?;
         let bones = &mesh.skeleton.bones;
         let rank = |i: &usize| bones[*i].tail.z + 0.5 * bones[*i].tail.y;
@@ -543,8 +559,8 @@ impl Bust {
             .max_by(|a, b| rank(a).total_cmp(&rank(b)))?;
         let head = Head::of(worn, i, &bones[i])?;
         let bone = &bones[i];
-        let (base, long) = (bone.head, bone.length());
-        let axis = (bone.tail - bone.head) / long;
+        let (base, long) = (bone.head, head.long());
+        let axis = (bone.tail - bone.head).normalize();
         let up = (Vec3::Y - axis * axis.y).normalize();
         let near = |v: &Vec3| v.distance(base) < 1.6 * long;
         let corner = |t: &[u32], k: usize| mesh.positions[t[k] as usize];
@@ -552,10 +568,15 @@ impl Bust {
             .map(|t| [corner(t, 0), corner(t, 1), corner(t, 2)])
             .filter(|t| t.iter().all(near))
             .collect();
+        let mine = |k: &u32| usize::from(mesh.weights[*k as usize].bones[0]) == i;
+        let own = (mesh.indices.chunks(3))
+            .filter(|t| t.iter().all(mine))
+            .map(|t| [corner(t, 0), corner(t, 1), corner(t, 2)])
+            .collect();
         let above = bone.parent.map(|p| &bones[p]);
         let neck = above.map_or(0.0, |b| (b.head - b.tail).normalize().dot(up));
         Some(Self {
-            told: format!("{} {} type {}", species.breed, species.seed, worn.mould),
+            told: format!("{told} type {}", worn.mould % worn.types()),
             kind: worn.kind,
             marks: head.marks(),
             head,
@@ -563,9 +584,11 @@ impl Bust {
             axis,
             up,
             side: up.cross(axis),
+            bone: bone.length(),
             long,
             neck,
             skin,
+            own,
         })
     }
 
@@ -599,6 +622,92 @@ impl Bust {
         nearest / self.long
     }
 
+    /// La silhouette, dessus puis dessous, à intervalles réguliers : tout ce que la tête montre de côté, joues et
+    /// arcades comprises.
+    fn shown<const N: usize>(&self, from: f32, step: f32) -> [[f32; N]; 2] {
+        let mut lines = [[f32::MIN; N]; 2];
+        for t in &self.own {
+            let p = t.map(|v| self.place(v));
+            for (a, b) in [(p[0], p[1]), (p[1], p[2]), (p[2], p[0])] {
+                let (a, b) = if a[0] < b[0] { (a, b) } else { (b, a) };
+                let first = ((a[0] - from) / step).ceil().max(0.0) as usize;
+                for k in first..N {
+                    let at = from + step * k as f32;
+                    if at > b[0] {
+                        break;
+                    }
+                    let high = a[1] + (b[1] - a[1]) * (at - a[0]) / (b[0] - a[0]).max(1e-9);
+                    lines[0][k] = lines[0][k].max(high);
+                    lines[1][k] = lines[1][k].max(-high);
+                }
+            }
+        }
+        lines
+    }
+
+    /// Le profil du dessus et celui du dessous, de l'œil au bout du museau : combien de fois ils changent de sens,
+    /// et leur creux le plus profond sous une corde. Tout se lit en parts de la hauteur de la tête. Un bec crochu s'arrête au bout de sa mandibule, son crochet n'est pas un creux.
+    fn profile(&self) -> Option<[(usize, f32); 2]> {
+        const STEPS: usize = 18;
+        /// Un aller et retour plus petit ne se voit pas : c'est la maille.
+        const SMALL: f32 = 0.015;
+        let lip = self.place(self.head.mouth()[0]);
+        let eye = self.place(self.head.eye().0)[0].max(0.3);
+        let end = if self.kind == HeadKind::Beak {
+            lip[0] - 0.03
+        } else {
+            0.95
+        };
+        let step = (end - eye) / (STEPS - 1) as f32;
+        let lines = self.shown::<STEPS>(eye, step);
+        if lines.iter().flatten().any(|h| *h == f32::MIN) {
+            return None;
+        }
+        let tall = (0..STEPS)
+            .map(|k| lines[0][k] + lines[1][k])
+            .fold(0.0, f32::max);
+        Some(lines.map(|line| {
+            let (mut turns, mut way, mut last) = (0, 0.0, line[0]);
+            for h in &line {
+                let step = (h - last) / tall;
+                if way == 0.0 && step.abs() > SMALL {
+                    (way, last) = (step.signum(), *h);
+                } else if step * way > 0.0 {
+                    last = *h;
+                } else if step * way < 0.0 && step.abs() > SMALL {
+                    (turns, way, last) = (turns + 1, -way, *h);
+                }
+            }
+            let mut hollow = 0.0f32;
+            for i in 0..STEPS {
+                for k in i + 2..STEPS {
+                    for m in i + 1..k {
+                        let part = (m - i) as f32 / (k - i) as f32;
+                        hollow = hollow.max(line[i] + (line[k] - line[i]) * part - line[m]);
+                    }
+                }
+            }
+            (turns, hollow / tall)
+        }))
+    }
+
+    /// Ce que ce profil a de trop.
+    fn bumps(&self) -> Vec<String> {
+        let mut wrong = Vec::new();
+        for (what, (turns, hollow)) in ["top", "under"]
+            .into_iter()
+            .zip(self.profile().into_iter().flatten())
+        {
+            if turns > MOST_TURNS {
+                wrong.push(format!("{what} turns {turns} times"));
+            }
+            if hollow > DEEPEST {
+                wrong.push(format!("{what} hollow {hollow:.3}"));
+            }
+        }
+        wrong
+    }
+
     /// Les défauts de ce crâne : un par repère qui manque.
     fn flaws(&self) -> Vec<String> {
         let mut flaws = Vec::new();
@@ -629,7 +738,11 @@ impl Bust {
         } else {
             0.012
         };
-        want("cheekbone", wide(high) - wide(high + 0.11), proud);
+        want(
+            "cheekbone",
+            wide(high) - wide(high + 0.11 * self.bone / self.long),
+            proud,
+        );
         // 3. L'angle de la mâchoire est en arrière de l'œil, et la peau le suit.
         let [jaw, low, _] = self.place(self.marks.jaw);
         want("jaw behind the eye", eye[0] - jaw, 0.05);
@@ -662,15 +775,19 @@ impl Bust {
         flaws
     }
 
-    /// La silhouette : le dessus et le dessous du profil. Le dessous part de plus loin : chez une bête à cou
-    /// dressé, un rayon tiré vers le bas sous l'œil descend dans le cou et n'en sort pas.
+    /// Le profil, dessus et dessous, en parts de l'os : une tête deux fois plus longue n'est pas la même.
+    /// Le dessous part de plus loin : chez une bête à cou dressé, la gorge s'y perd.
     fn outline(&self) -> Vec<f32> {
-        let above = (3..10).map(|k| (0.1 * k as f32, self.up));
-        let below = (5..10).map(|k| (0.1 * k as f32, -self.up));
-        let line: Vec<f32> = (above.chain(below))
-            .map(|(a, way)| self.skin(self.at(a, -0.04), way))
+        let unit = self.bone / self.long;
+        let [above, below] = self.shown::<7>(0.3 * unit, 0.1 * unit);
+        let line: Vec<f32> = (above.iter().chain(&below[2..]))
+            .map(|h| h / unit)
             .collect();
-        assert!(line.iter().all(|r| *r < 1.0), "{}: {line:?}", self.told);
+        assert!(
+            line.iter().all(|h| h.abs() < 1.0),
+            "{}: {line:?}",
+            self.told
+        );
         line
     }
 }
@@ -713,6 +830,60 @@ fn busts(each: usize) -> Vec<(Bust, Vec<String>)> {
     })
 }
 
+/// Chaque type de chaque famille a un profil propre, moyen comme aux bouts de chaque variation : ni massue, ni
+/// boule, ni goitre.
+#[test]
+fn every_type_keeps_a_clean_profile() {
+    let bust = mammals::bust().unwrap();
+    let mut faces: Vec<Face> = Vec::new();
+    for kind in KINDS {
+        for hooked in [false, true] {
+            if hooked && !matches!(kind, HeadKind::Short | HeadKind::Beak) {
+                continue;
+            }
+            for mould in 0..Face::typed(kind, hooked, 0).types() {
+                let mean = Face::typed(kind, hooked, mould);
+                faces.push(mean);
+                for (axis, push) in (0..5).flat_map(|axis| [(axis, -1.0), (axis, 1.0)]) {
+                    let mut face = mean;
+                    face.turn[axis] = push;
+                    faces.push(face);
+                }
+            }
+        }
+    }
+    let share = faces.len().div_ceil(4);
+    let wrong: Vec<String> = std::thread::scope(|scope| {
+        let work: Vec<_> = (faces.chunks(share))
+            .map(|part| {
+                let bust = &bust;
+                scope.spawn(move || {
+                    let mut wrong = Vec::new();
+                    for face in part {
+                        let mesh = build_with_head(bust, *face, Quality::Preview).unwrap();
+                        let told = format!("{:?} {} {:?}", face.kind, face.hooked, face.turn);
+                        let head = Bust::of_mesh(told, &mesh).unwrap();
+                        let bumps = head.bumps();
+                        if face.turn == [0.0; 5] {
+                            println!("{}: {:.3?}", head.told, head.profile());
+                        }
+                        if !bumps.is_empty() {
+                            wrong.push(format!("{}: {}", head.told, bumps.join(", ")));
+                        }
+                    }
+                    wrong
+                })
+            })
+            .collect();
+        work.into_iter().flat_map(|w| w.join().unwrap()).collect()
+    });
+    assert!(
+        wrong.is_empty(),
+        "{} rough profiles: {wrong:#?}",
+        wrong.len()
+    );
+}
+
 /// Spec 045, règle 16 : les six repères du crâne se lisent sur la peau, dans chaque famille. Et deux têtes d'une
 /// même famille n'ont pas le même profil.
 #[test]
@@ -720,6 +891,10 @@ fn every_skull_shows_its_marks() {
     const EACH: usize = 200;
     let all = busts(EACH);
     let mut told: Vec<String> = Vec::new();
+    let gap = |a: &[f32], b: &[f32]| {
+        a.iter().zip(b).map(|(x, y)| (x - y).abs()).sum::<f32>() / a.len() as f32
+    };
+    let mut families: Vec<Vec<Vec<f32>>> = Vec::new();
     for kind in KINDS {
         let family: Vec<_> = all.iter().filter(|(b, _)| b.kind == kind).collect();
         assert!(family.len() >= EACH, "only {} {kind:?}", family.len());
@@ -739,9 +914,6 @@ fn every_skull_shows_its_marks() {
             .sum::<f32>()
             / lines[0].len() as f32;
         // Et l'écart moyen entre deux d'entre elles, tirées au hasard.
-        let gap = |a: &[f32], b: &[f32]| {
-            a.iter().zip(b).map(|(x, y)| (x - y).abs()).sum::<f32>() / a.len() as f32
-        };
         let pairs = (0..lines.len()).flat_map(|i| (0..i).map(move |k| (i, k)));
         let apart = pairs.map(|(i, k)| gap(&lines[i], &lines[k])).sum::<f32>()
             / (count * (count - 1.0) / 2.0);
@@ -750,6 +922,15 @@ fn every_skull_shows_its_marks() {
             spread > 0.01,
             "{kind:?}: every head is the same, {spread:.4}"
         );
+        families.push(lines);
+    }
+    // Deux têtes de familles différentes.
+    for (i, a) in families.iter().enumerate() {
+        for (k, b) in families.iter().enumerate().skip(i + 1) {
+            let sum: f32 = a.iter().flat_map(|x| b.iter().map(|y| gap(x, y))).sum();
+            let apart = sum / (a.len() * b.len()) as f32;
+            println!("{:?} and {:?}: apart {apart:.4}", KINDS[i], KINDS[k]);
+        }
     }
     let few = &told[..told.len().min(200)];
     assert!(

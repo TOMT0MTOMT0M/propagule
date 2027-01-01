@@ -94,6 +94,33 @@ impl Face {
         }
     }
 
+    /// Un type de cette famille, chez un carné ou un brouteur.
+    pub fn typed(kind: HeadKind, hooked: bool, mould: u8) -> Self {
+        Self {
+            hooked,
+            mould,
+            ..Self::plain(kind)
+        }
+    }
+
+    /// Les types entre lesquels cette tête ordinaire est tirée.
+    fn moulds(&self) -> &'static [Spec] {
+        match self.kind {
+            HeadKind::Short if !self.hooked => &GNAWS,
+            HeadKind::Short => &SHORTS,
+            HeadKind::Long => &LONGS,
+            HeadKind::Tube => &TUBES,
+            HeadKind::Tall => &TALLS,
+            HeadKind::Beak if self.hooked => &RAPTORS,
+            HeadKind::Beak => &BEAKS,
+        }
+    }
+
+    /// Combien de types a cette famille.
+    pub fn types(&self) -> u8 {
+        self.moulds().len() as u8
+    }
+
     /// Lit la famille sur le corps : l'avant, les pieds, le nombre d'appuis, les proportions du crâne, le
     /// régime. La recette n'écrit pas l'avant tiré : on le retrouve aux proportions que `fauna::frame` lui
     /// donne. Rien ici ne se compte en millimètres : le petit et l'adulte ont la même tête, aux arrondis près.
@@ -150,6 +177,12 @@ impl Face {
     }
 }
 
+impl From<HeadKind> for Face {
+    fn from(kind: HeadKind) -> Self {
+        Self::plain(kind)
+    }
+}
+
 /// Le rayon du globe d'un mammifère de cette masse, en mètres : longueur du globe 14,7·M^0,16 mm, droite passant
 /// par le lapin et le cheval (`anatomie-mammiferes`, étude du 31/12, § 2.3).
 fn globe_of(mass_g: u64) -> f32 {
@@ -158,6 +191,19 @@ fn globe_of(mass_g: u64) -> f32 {
 
 /// De combien le sommet du crâne dépasse la nuque, en parts de la tête.
 const CLEAR: f32 = 0.03;
+
+/// Rayon du plus petit globe qui se voit encore à quinze mètres, en mètres : trois points de haut sur 1080 lignes,
+/// pour un champ de 60°. `MOST_EYE` passe devant sur une petite tête.
+const SEEN_EYE: f32 = 0.023;
+
+/// Le regard le plus haut d'une tête sans trompe ni pelle, en radians depuis la verticale.
+const HIGHEST_EYE: f32 = 0.85;
+
+/// Le plus gros globe, en part du rayon du crâne : au-delà, une tête fine n'est plus que deux yeux.
+const MOST_EYE: f32 = 0.36;
+
+/// Le creux d'un profil sous sa corde, au plus, en parts de la tête.
+const DISH: f32 = 0.004;
 
 /// Le tirage du type. Choisi pour que les bêtes hautes de la planche (S01, S04, S08, S12, S41, S42) aient chacune
 /// le leur et que S42 garde sa tête : le changer redistribue les types de toutes les espèces.
@@ -290,6 +336,14 @@ const MOST_RAYS: usize = 8;
 const FLAT_APART: [f32; 2] = [0.26, 0.2];
 
 /// Un maillon de trompe, au repos.
+/// Les trois nez mous : la longue trompe ridée ne revient qu'une fois sur quatre.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Proboscis {
+    Long,
+    Tapir,
+    Saiga,
+}
+
 #[derive(Clone, Copy)]
 struct Link {
     bone: usize,
@@ -339,8 +393,12 @@ pub struct Head {
     up: Vec3,
     side: Vec3,
     long: f32,
+    /// Une tête de tortue, presque aussi haute que longue.
+    stub: bool,
     /// Ce que la nuque ajoute ou retire à la hauteur et à la largeur.
     girth: f32,
+    /// Ce qui remonte le crâne au-dessus de la nuque, et s'efface vers elle et vers le bout.
+    lift: f32,
     nape: f32,
     tail: f32,
     /// D'où vient le cou, depuis la nuque.
@@ -394,6 +452,33 @@ fn varied(family: &Spec, face: &Face, stub: bool) -> Spec {
     s
 }
 
+/// Le profil sans creux marqué : la racine du museau ou du bec ne descend pas de plus de [`DISH`] sous la corde qui
+/// va du front au bout, ni celle de la mandibule au-dessus de la corde qui va de la mâchoire à sa pointe.
+fn smooth(s: &mut Spec) {
+    let fill = |knob: &mut Knob, from: [f32; 2], to: [f32; 2], way: f32, dish: f32| {
+        let part = (knob[0] - from[0]) / (to[0] - from[0]);
+        let chord = from[1] + (to[1] - from[1]) * part;
+        let lack = way * chord - dish - (way * knob[1] + knob[2]);
+        if lack > 0.0 {
+            knob[1] += way * 0.5 * lack;
+            knob[2] += 0.5 * lack;
+        }
+    };
+    let top = |k: &Knob| [k[0], k[1] + k[2]];
+    let low = |k: &Knob| [k[0], k[1] - k[2]];
+    let front = top(&s.skull);
+    let Some(bill) = &mut s.bill else {
+        s.hump = s.hump.max(-0.4 * DISH);
+        fill(&mut s.bridge, front, top(&s.nose), 1.0, DISH);
+        return;
+    };
+    let tip = top(&bill.upper[1]);
+    fill(&mut s.bridge, front, tip, 1.0, 0.7 * DISH);
+    fill(&mut bill.upper[0], front, tip, 1.0, 0.7 * DISH);
+    let (jaw, point) = (low(&s.jowl), low(&bill.lower[1]));
+    fill(&mut bill.lower[0], jaw, point, -1.0, 0.0);
+}
+
 /// De combien enfoncer un creux pour qu'il ait cette profondeur, au plus un quart de son raccord : le raccord
 /// creuse déjà la peau à lui seul.
 fn sunk(deep: f32, k: f32) -> f32 {
@@ -412,15 +497,15 @@ impl Head {
     /// `None` si l'os n'a pas les proportions d'une tête : trop court, trop fin, évasé ou dressé
     /// comme un mât. Les avants sans museau gardent leur forme.
     pub fn of(face: Face, bone: usize, b: &Bone) -> Option<Self> {
-        let long = b.length();
+        let bone_long = b.length();
         let axis = (b.tail - b.head).try_normalize()?;
         let nape = b.radius_head;
         let fits = match face.form {
             Form::Plain | Form::Frill => {
-                long > 1.9 * nape && nape > 0.14 * long && b.radius_tail < 0.76 * nape
+                bone_long > 1.9 * nape && nape > 0.14 * bone_long && b.radius_tail < 0.76 * nape
             }
-            Form::Trunk | Form::Star => long > 1.6 * nape && b.radius_tail < 0.85 * nape,
-            Form::Gape => long > 1.2 * nape,
+            Form::Trunk | Form::Star => bone_long > 1.6 * nape && b.radius_tail < 0.85 * nape,
+            Form::Gape => bone_long > 1.2 * nape,
         };
         // Un mât se dresse ; une trompe peut plonger.
         let steep = if face.form == Form::Trunk { 0.94 } else { 0.85 };
@@ -428,27 +513,24 @@ impl Head {
             return None;
         }
         let up = (Vec3::Y - axis * axis.y).try_normalize()?;
-        let mould = |types: &'static [Spec]| &types[usize::from(face.mould) % types.len()];
         let spec = match (face.form, face.kind) {
             (Form::Trunk, _) => &TRUNK,
             (Form::Star, _) => &STAR,
             (Form::Gape, _) => &GAPE,
             (Form::Frill, _) => &STUB,
-            (Form::Plain, HeadKind::Short) if !face.hooked => mould(&GNAWS),
-            (Form::Plain, HeadKind::Short) => mould(&SHORTS),
-            (Form::Plain, HeadKind::Long) => mould(&LONGS),
-            (Form::Plain, HeadKind::Tube) => mould(&TUBES),
-            (Form::Plain, HeadKind::Tall) => mould(&TALLS),
-            (Form::Plain, HeadKind::Beak) if nape > STUBBY * long => &STUB,
-            (Form::Plain, HeadKind::Beak) if face.hooked => mould(&RAPTORS),
-            (Form::Plain, HeadKind::Beak) => mould(&BEAKS),
+            (Form::Plain, HeadKind::Beak) if nape > STUBBY * bone_long => &STUB,
+            (Form::Plain, _) => &face.moulds()[usize::from(face.mould % face.types())],
         };
-        let girth = (nape / (spec.nape * long)).clamp(0.85, 1.3);
-        let mut own = varied(spec, &face, nape > STUBBY * long);
-        // Même plat, le crâne reste plus haut que l'attache du cou.
-        let clear = nape / (long * girth) + CLEAR - own.skull[2];
-        if face.form == Form::Plain && nape <= STUBBY * long {
-            own.skull[1] = own.skull[1].max(clear);
+        let stub = nape > STUBBY * bone_long;
+        let long = bone_long * spec.reach;
+        let girth = (nape / (spec.nape * bone_long)).clamp(0.85, 1.3) * spec.bulk / spec.reach;
+        let mut own = varied(spec, &face, stub);
+        // Une tête fine ou plate monte vers la nuque : son sommet reste plus haut que l'attache du cou.
+        let mut lift = 0.0;
+        if face.form == Form::Plain && !stub {
+            smooth(&mut own);
+            let lack = (nape / long + CLEAR) / girth - own.skull[1] - own.skull[2];
+            lift = lack.max(0.0);
         }
         if own.bill.is_none() && matches!(face.form, Form::Plain | Form::Frill) {
             // Un nez mince ou tombant va quand même jusqu'au bout de l'os.
@@ -465,7 +547,9 @@ impl Head {
             up,
             side: up.cross(axis),
             long,
+            stub,
             girth,
+            lift,
             nape,
             tail: b.radius_tail,
             neck: None,
@@ -500,7 +584,10 @@ impl Head {
             radius: bones[i].radius_tail,
         };
         match face.form {
-            Form::Trunk => head.links = above(tip).into_iter().chain([tip]).map(link).collect(),
+            Form::Trunk => {
+                head.links = above(tip).into_iter().chain([tip]).map(link).collect();
+                head.shape_trunk();
+            }
             Form::Gape => {
                 let grown = (0..bones.len()).filter(|i| bones[*i].parent == Some(bone));
                 head.cheeks = grown.map(link).collect();
@@ -508,6 +595,49 @@ impl Head {
             _ => {}
         }
         Some(head)
+    }
+
+    fn proboscis(&self) -> Proboscis {
+        match self.face.mould {
+            0..15 => Proboscis::Long,
+            15..38 => Proboscis::Tapir,
+            _ => Proboscis::Saiga,
+        }
+    }
+
+    /// Trois trompes : la chair s'arrête avant le bout des os chez les deux courtes.
+    fn shape_trunk(&mut self) {
+        let kind = self.proboscis();
+        let (axis, up) = (self.axis, self.up);
+        let [near, far] = self.links.as_mut_slice() else {
+            return;
+        };
+        let (span, r) = (near.tail - near.head, near.first);
+        let long = span.length();
+        let (first, second) = match kind {
+            Proboscis::Long => {
+                far.tail += (far.tail - far.head) * 0.2;
+                far.radius *= 0.85;
+                return;
+            }
+            // Court et charnu, à peine tombant.
+            Proboscis::Tapir => (
+                (span * 0.45, 0.8 * r),
+                ((axis * 0.8 - up * 0.6) * (0.28 * long), 0.62 * r),
+            ),
+            // Une cloche gonflée, qui tombe devant la bouche.
+            Proboscis::Saiga => (
+                (span * 0.5, 1.16 * r),
+                ((axis * 0.42 - up * 0.9) * (0.42 * long), 0.92 * r),
+            ),
+        };
+        if kind == Proboscis::Saiga {
+            // Le nez enfle dès le front : mince à sa racine, il finirait en massue.
+            near.first = 1.12 * r;
+        }
+        (near.tail, near.radius) = (near.head + first.0, first.1);
+        (far.head, far.first) = (near.tail, near.radius);
+        (far.tail, far.radius) = (far.head + second.0, second.1);
     }
 
     pub(crate) fn bone(&self) -> usize {
@@ -533,9 +663,7 @@ impl Head {
     /// Une avancée des mesures, calée sur l'œil. Un bec d'oiseau est plus ou moins long.
     fn ahead(&self, part: f32) -> f32 {
         let (mean, t) = (self.spec.eye[0], self.eye_ahead());
-        let bird = self.face.form == Form::Plain
-            && self.face.kind == HeadKind::Beak
-            && self.nape <= STUBBY * self.long;
+        let bird = self.face.form == Form::Plain && self.face.kind == HeadKind::Beak && !self.stub;
         if bird && part > 0.5 {
             let long = 0.185 + 0.095 * self.face.turn[2];
             return self.placed(part, mean, t) + (part - 0.5) * long;
@@ -555,6 +683,9 @@ impl Head {
 
     /// Un point de la tête : avancée, hauteur, écart à gauche.
     fn at(&self, ahead: f32, high: f32, out: f32) -> Vec3 {
+        let crown = self.spec.skull[0];
+        let rise = (ahead / crown).min((1.0 - ahead) / (1.0 - crown));
+        let high = high + self.lift * rise.clamp(0.0, 1.0);
         let across = self.up * high + self.side * out;
         self.base + (self.axis * self.ahead(ahead) + across * self.girth) * self.long
     }
@@ -604,7 +735,12 @@ impl Head {
     fn snout(&self) -> Knob {
         let mut nose = self.spec.nose;
         if self.has_trunk() {
-            nose[2] = 0.86 * self.tail / (self.long * self.girth);
+            let swell = if self.proboscis() == Proboscis::Saiga {
+                1.1
+            } else {
+                0.86
+            };
+            nose[2] = swell * self.tail / (self.long * self.girth);
         }
         nose
     }
@@ -641,18 +777,19 @@ impl Head {
             base: self.thick(0.1),
             tip: self.thick(0.045),
             from: 0.0,
-            to: 0.55 * jaw.length,
+            to: 0.9 * jaw.length,
         };
         pieces.push((jaw, None));
         let [ahead, high, out, r] = s.angle;
         if r > 0.0 {
             // L'angle, puis le bord de l'os qui file vers le menton.
             let along = 0.5 * (s.chin[0] - ahead);
-            let low = s.chin[1] - 0.6 * s.chin[2];
+            // Juste au-dessus de la corde tendue sous la mâchoire : plus bas, il y ferait une bosse.
+            let low = 0.5 * (high - r + s.chin[1] - s.chin[2]) + 1.1 * r;
             pieces.push(self.pair(|side| {
                 let back = self.at(ahead, high, side * out);
-                let front = self.at(ahead + along, 0.45 * high + 0.55 * low, side * 0.75 * out);
-                let radii = (self.thick(r), self.thick(0.7 * r));
+                let front = self.at(ahead + along, low, side * 0.75 * out);
+                let radii = (self.thick(r), self.thick(0.4 * r));
                 Shape::cone(self.bone, back, front, radii, self.up, self.thick(0.1))
             }));
         }
@@ -716,7 +853,8 @@ impl Head {
 
     /// Les plis d'une trompe, serrés sur le dessus, et le bourrelet de son bout, coupé net.
     fn trunk(&self, pieces: &mut Vec<Piece>) {
-        for link in &self.links {
+        let ridged = self.proboscis() == Proboscis::Long;
+        for link in self.links.iter().filter(|_| ridged) {
             let span = link.tail - link.head;
             let long = span.length();
             let up = self.link_up(link);
@@ -763,7 +901,11 @@ impl Head {
     pub fn eye_radius(&self) -> f32 {
         let scale = self.spec.eye[4];
         let globe = self.face.globe.unwrap_or(0.044 * self.long);
-        (globe * scale).clamp(self.spec.least_eye * self.long, 0.085 * self.long)
+        let bone = self.long / self.spec.reach;
+        (globe * scale)
+            .max(SEEN_EYE)
+            .clamp(self.spec.least_eye * bone, 0.095 * bone)
+            .min(self.thick(MOST_EYE * self.spec.skull[2] * self.spec.flat))
     }
 
     /// Où l'œil se cherche : départ, direction, rayon du globe.
@@ -772,7 +914,8 @@ impl Head {
         // De côté, l'œil suit la recette ; vers l'avant, la famille.
         let (high, out) = match self.face.eye {
             Some((_, turn, _)) => {
-                let turn = (turn + self.spec.gaze).clamp(0.1, 1.9);
+                // Trop haut, il perce le profil d'une tête fine : il y ferait une bosse.
+                let turn = (turn + self.spec.gaze).clamp(HIGHEST_EYE, 1.9);
                 (turn.cos(), turn.sin())
             }
             None => (high, out),
@@ -874,28 +1017,47 @@ impl Head {
             return pieces;
         }
         self.set_mouth(&solid, &mut pieces);
+        pieces.extend(self.nostril_rim(&solid, finest));
         pieces.push(self.nostril_hole(&solid, finest));
         pieces
     }
 
+    /// Le bord du naseau, un bourrelet que le trou perce.
+    fn nostril_rim(&self, solid: &Field, finest: f32) -> Option<Piece> {
+        if self.has_trunk() || self.is_shovel() || self.spec.bill.is_some() {
+            return None;
+        }
+        let (nostril, r) = self.nostril_on(solid);
+        let r = 1.7 * r.max((2.6 * finest).min(self.widest_nostril() * r));
+        let turn = self.spec.nostril[2];
+        let way = self.axis * turn.cos() + self.side * turn.sin();
+        let (a, b) = (nostril - way * (0.9 * r), nostril - way * (0.72 * r));
+        Some(self.both(Shape::cone(self.bone, a, b, (r, r), self.up, 0.6 * r)))
+    }
+
     fn nostril_hole(&self, solid: &Field, finest: f32) -> Piece {
         let (nostril, r) = self.nostril_on(solid);
-        let r = r.max((2.6 * finest).min(self.widest_nostril() * r));
+        let mut r = r.max((2.6 * finest).min(self.widest_nostril() * r));
+        if self.links.is_empty() && !self.is_shovel() && self.spec.bill.is_none() {
+            // Plus gros, il percerait le dessus d'un bout fin.
+            r = r.min(self.thick(0.34 * self.spec.nose[2]));
+        }
         let (bone, way) = match self.links.last() {
             Some(link) => (link.bone, self.link_face(link)),
             None => (self.bone, self.axis),
         };
         let apart = if self.has_trunk() { 0.4 } else { 0.7 };
-        if self.spec.bill.is_some() {
-            // Une fente couchée le long du bec.
-            let long = self.axis * self.thick(0.034);
-            let out = nostril + self.side * (0.45 * r);
+        if let Some(bill) = &self.spec.bill {
+            // Une fente couchée le long du bec. Plus large, elle en trancherait l'arête.
+            let r = r.min(self.thick(0.2 * bill.upper[0][2]));
+            let long = self.axis * self.thick(0.045);
+            let out = nostril + self.side * (0.2 * r);
             let radii = (0.75 * r, r);
             let mut slot = Shape::cone(bone, out + long, out - long, radii, self.up, 0.5 * r);
             slot.carve = true;
             return self.both(slot);
         }
-        let inner = nostril - way * (0.6 * r);
+        let inner = nostril - way * (0.9 * r);
         let outer = nostril + way * (0.7 * r) + self.side * (apart * r);
         let mut hole = Shape::cone(bone, inner, outer, (0.8 * r, r), self.up, 0.5 * r);
         hole.sections = [oval(0.8, 1.3); 2];
@@ -1009,15 +1171,20 @@ impl Head {
 
     /// L'axe de la pommette : sous l'œil, au plus large, puis à l'articulation de la mâchoire.
     fn arch(&self, solid: &Field, seat: &Seat) -> [Vec3; 3] {
-        let [ahead, high, out, r] = self.spec.zygoma;
+        let [ahead, hinge, out, r] = self.spec.zygoma;
         // Un os large et bien enfoui : fin, il tiendrait à peine dans la maille.
         let sunk = self.thick(1.1 * r);
-        let under =
-            seat.hit - seat.up * (1.1 * seat.r + self.thick(1.1 * r)) + seat.ahead * (1.2 * seat.e);
-        let front = self.skin(solid, under - seat.way * (2.5 * seat.e), seat.way)
-            - seat.way * (1.55 * sunk);
+        // Son avant se cherche sur le flanc, à hauteur du bas de l'œil : cherché sous un gros œil, il passait sous la
+        // tête et y faisait un goitre.
+        let eye = seat.hit - self.base;
+        let jaw = self.at(0.5, self.spec.jowl[1] - self.spec.jowl[2], 0.0) - self.base;
+        let floor = jaw.dot(self.up) + 2.2 * self.thick(1.3 * r);
+        let high = eye.dot(self.up);
+        let low = (high - 0.9 * seat.r - 0.7 * sunk).max(floor.min(high - 1.2 * seat.r));
+        let from = self.base + self.axis * (eye.dot(self.axis) + 1.2 * seat.e) + self.up * low;
+        let front = self.skin(solid, from, self.side) - self.side * (1.3 * sunk);
         let joint =
-            self.skin(solid, self.at(ahead, high, 0.0), self.side) - self.side * (1.16 * sunk);
+            self.skin(solid, self.at(ahead, hinge, 0.0), self.side) - self.side * (1.16 * sunk);
         let middle = 0.5 * (front + joint);
         let flat = middle - self.side * (middle - self.base).dot(self.side);
         let skin = self.skin(solid, flat, self.side);
@@ -1062,7 +1229,7 @@ impl Head {
     fn set_mouth(&self, solid: &Field, pieces: &mut Vec<Piece>) {
         let path = self.lips(solid);
         let last = (path.len() - 1) as f32;
-        let [corner, front] = self.spec.lips.map(|r| self.thick(1.3 * r));
+        let [corner, front] = self.spec.lips.map(|r| self.thick(1.7 * r));
         // Elle naît de la joue sans bourrelet, puis s'épaissit vers le bout.
         let corner = 0.55 * corner;
         if front <= 0.0 {
@@ -1071,14 +1238,14 @@ impl Head {
         for (k, ends) in path.windows(2).enumerate() {
             let wide = |k: usize| corner + (front - corner) * (k as f32 / last).powf(0.7);
             let radii = (wide(k).max(1e-4), wide(k + 1));
-            let set = |(p, way): (Vec3, Vec3), r: f32| p + self.up * (0.85 * r) - way * (0.73 * r);
+            let set = |(p, way): (Vec3, Vec3), r: f32| p + self.up * (0.85 * r) - way * (0.62 * r);
             let (a, b) = (set(ends[0], radii.0), set(ends[1], radii.1));
             let lip = Shape::cone(self.bone, a, b, radii, self.up, 0.8 * radii.1);
             pieces.push(self.both(lip));
         }
         // La lèvre du bas, un bourrelet plus mince et en retrait, sur le devant seulement.
-        let r = 0.85 * front;
-        let under = |(p, way): (Vec3, Vec3)| p - self.up * (0.75 * r) - way * (1.02 * r);
+        let r = 0.7 * front;
+        let under = |(p, way): (Vec3, Vec3)| p - self.up * (0.75 * r) - way * (1.12 * r);
         for ends in path[FLANK.len() - 2..].windows(2) {
             let (a, b) = (under(ends[0]), under(ends[1]));
             let lip = Shape::cone(self.bone, a, b, (r, r), self.up, 0.7 * r);
@@ -1086,14 +1253,11 @@ impl Head {
         }
         // Le menton, en léger relief sous elle.
         let [ahead, high, r] = self.spec.chin;
-        let at = |ahead: f32| [ahead, high - 0.3 * r, 0.82 * r];
+        let at = |ahead: f32| [ahead, high - 0.14 * r, 0.82 * r];
         pieces.push((
             self.between(at(ahead - 0.03), at(ahead + 0.015), 0.35 * r),
             None,
         ));
-        // La commissure, un creux doux où les deux lèvres se rejoignent.
-        let ends = [-0.12, 0.06].map(|part| self.mouth_at(part));
-        pieces.push(self.dent(solid, ends, self.side, self.thick(0.075), 0.004));
     }
 
     /// La bouche fermée d'une salamandre : un sillon peu profond, plus large que la maille, qui s'efface avant
@@ -1199,6 +1363,11 @@ impl Head {
         self.nostril_on(&self.solid(&self.flesh()))
     }
 
+    /// La longueur de la tête, qui dépasse souvent celle de son os.
+    pub fn long(&self) -> f32 {
+        self.long
+    }
+
     /// La bouche : la lèvre du bout, puis la commissure, dans le plan médian. Sous une trompe, elle s'arrête
     /// avant elle : la peau peint sa ligne un peu en avant de la lèvre, en travers de la trompe sinon.
     pub fn mouth(&self) -> [Vec3; 2] {
@@ -1217,6 +1386,19 @@ impl Head {
 
     /// Un maillon de trompe : il s'aplatit vers le bout, coupé net par la face des narines.
     pub(crate) fn dress_link(&self, shape: &mut Shape) {
+        if let Some(link) = self.links.iter().find(|link| link.bone == shape.bone) {
+            let blend = shape.blend;
+            let radii = (link.first, link.radius);
+            *shape = Shape::cone(
+                link.bone,
+                link.head,
+                link.tail,
+                radii,
+                self.link_up(link),
+                0.0,
+            );
+            shape.blend = blend;
+        }
         shape.sections = [oval(1.0, 1.0), oval(1.12, 0.92)];
         shape.muscles = Default::default();
     }

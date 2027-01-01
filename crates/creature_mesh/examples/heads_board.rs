@@ -2,13 +2,13 @@
 //!
 //! `cargo run --release -p creature_mesh --example heads_board -- <dossier> <source> [numéros...]`
 //!
-//! `<source>` : `familles` (les cinq têtes sur un même cou), un dossier de recettes, ou un bâti
+//! `<source>` : `types` (chaque type de chaque famille, sur un même cou), un dossier de recettes, ou un bâti
 //! (`loper`), et ses numéros de graine. Écrit `<nom>.ppm` par bête, trois vues de front, et dit combien de
 //! triangles porte la tête à chaque niveau de détail.
 
 use creature_core::{decode, Recipe, SplitMix64};
 use creature_mesh::glam::Vec3;
-use creature_mesh::heads::Form;
+use creature_mesh::heads::{Face, Form};
 use creature_mesh::species::{species_of, Climate, Habitat, Reference};
 use creature_mesh::{
     build, build_with_head, dress, families, mammals, CreatureMesh, Dressed, HeadKind, Pattern,
@@ -33,7 +33,7 @@ type Beast = (String, CreatureMesh);
 fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [folder, source, only @ ..] = args.as_slice() else {
-        return Err("usage: heads_board <folder> <familles|recipes|breed> [numbers...]".into());
+        return Err("usage: heads_board <folder> <types|recipes|breed> [numbers...]".into());
     };
     std::fs::create_dir_all(folder)?;
     for (name, mesh) in beasts(source, only)? {
@@ -68,12 +68,22 @@ fn main() -> Result<(), Box<dyn Error>> {
 
 fn beasts(source: &str, only: &[String]) -> Result<Vec<Beast>, Box<dyn Error>> {
     let kept = |name: &str| only.is_empty() || only.iter().any(|o| o == name);
-    if source == "familles" {
-        let all = HeadKind::ALL.into_iter().map(|kind| {
-            let mesh = build_with_head(&mammals::bust()?, kind, Quality::Baked)?;
-            Ok((format!("{kind:?}"), mesh))
-        });
-        return all.collect();
+    if source == "types" {
+        let mut all = Vec::new();
+        for kind in HeadKind::ALL {
+            for hooked in [false, true] {
+                if hooked && !matches!(kind, HeadKind::Short | HeadKind::Beak) {
+                    continue;
+                }
+                for mould in 0..Face::typed(kind, hooked, 0).types() {
+                    let face = Face::typed(kind, hooked, mould);
+                    let mesh = build_with_head(&mammals::bust()?, face, Quality::Baked)?;
+                    let diet = if hooked { "-carne" } else { "" };
+                    all.push((format!("{kind:?}{diet}-{mould}"), mesh));
+                }
+            }
+        }
+        return Ok(all);
     }
     let mut recipes: Vec<(String, Recipe)> = Vec::new();
     if Path::new(source).is_dir() {

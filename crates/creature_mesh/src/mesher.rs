@@ -2,7 +2,7 @@
 
 use crate::anatomy::{self, Piece};
 use crate::field::{Field, Grid};
-use crate::heads::HeadKind;
+use crate::heads::Face;
 use crate::horn;
 use crate::refine::{self, Neighbours};
 use crate::skeleton::Skeleton;
@@ -168,14 +168,14 @@ pub fn build_until(
     build_on(recipe, Skeleton::of(recipe), quality, stop)
 }
 
-/// La même créature avec une famille de tête imposée, pour le banc et les tests : en jeu, `Face::read` choisit.
+/// La même créature avec une famille ou un type de tête imposé, pour le banc et les tests : en jeu, `Face::read` choisit.
 pub fn build_with_head(
     recipe: &Recipe,
-    head: HeadKind,
+    head: impl Into<Face>,
     quality: Quality,
 ) -> Result<CreatureMesh, MeshError> {
     let mut skeleton = Skeleton::of(recipe);
-    skeleton.set_head(recipe, head);
+    skeleton.set_head(recipe, head.into());
     build_on(recipe, skeleton, quality, &Stop::default())
 }
 

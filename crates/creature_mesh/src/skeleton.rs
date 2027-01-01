@@ -1,6 +1,6 @@
 //! Squelette tiré de la recette : un os par segment placé, copies symétriques comprises.
 
-use crate::heads::{Face, HeadKind};
+use crate::heads::Face;
 use creature_core::tissue::{Claws, Foot, Joint};
 use creature_core::{Diet, Layout, Recipe, SegmentKind, Side};
 use fast_surface_nets::glam::{Affine3A, Quat, Vec3};
@@ -88,12 +88,13 @@ impl Skeleton {
         skeleton
     }
 
-    /// Impose une famille : la forme de l'os et la place de l'œil restent celles de la recette.
-    pub(crate) fn set_head(&mut self, recipe: &Recipe, kind: HeadKind) {
+    /// Impose une tête : la forme de l'os et la place de l'œil restent celles de la recette.
+    pub(crate) fn set_head(&mut self, recipe: &Recipe, worn: Face) {
         let read = Face::read(recipe, Diet::Grazer, &self.bones);
         self.head = Some(Face {
-            kind,
-            ..read.unwrap_or_else(|| Face::plain(kind))
+            eye: read.and_then(|f| f.eye),
+            globe: read.and_then(|f| f.globe),
+            ..worn
         });
     }
 
