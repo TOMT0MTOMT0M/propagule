@@ -193,7 +193,8 @@ func _kills(world: Node3D, id: int, body: Node3D) -> bool:
 	var near := await _reach(world, body, func() -> bool: return herds.nearest_ahead(0.25) >= 0)
 	if not _able_to("a bite", near, "the prey is never ahead"):
 		return false
-	await _play_on(world, 0.5)
+	# Le temps que la caméra se décale d'une épaule.
+	await _play_on(world, 1.2)
 	_check("« Mordre » shows", world._life._hud._lesson == "bite")
 	await _both(world, "1-invite-mordre")
 	var jaws: RefCounted = world._life._bite.jaws
@@ -201,6 +202,7 @@ func _kills(world: Node3D, id: int, body: Node3D) -> bool:
 	for i in BITES:
 		if herds.nearest_ahead(0.25) < 0:
 			await _reach(world, body, func() -> bool: return herds.nearest_ahead(0.25) >= 0)
+			await _play_on(world, 0.8)
 		_outcome = -1
 		_down("creature_bite")
 		if i == 0:
@@ -240,19 +242,29 @@ func _eats(world: Node3D, id: int) -> void:
 	world.player.fed.connect(func(step: StringName, _at: Vector3) -> void: print("BITE SHOTS:   ", step))
 	_down("creature_act")
 	_follow_meal(world)
+	var view: RefCounted = world._camera.bite_view
+	await _until(func() -> bool: return view._in >= 1.0, 20.0)
+	_check("the camera comes round to the jaws", view._in >= 1.0)
+	await _both(world, "5-descend")
 	var pulls := func() -> bool: return _pull_of(herds) > 1.6
 	await _until(pulls, 40.0)
 	_check("the skin resists", pulls.call())
 	await _both(world, "5-tire")
 	for n in range(1, MOUTHFULS + 1):
-		var gives := func() -> bool: return herds.carcass(id).get("count", 0) >= n
+		var gives := func() -> bool: return _bites_on(herds, id) >= n
 		await _until(gives, 40.0)
 		_check("mouthful %d" % n, gives.call())
 		if not gives.call():
 			break
-		await process_frame
-		await process_frame
+		# Une demi-seconde après que cela cède : le morceau pend.
+		await _play_on(world, 0.5)
 		await _both(world, "6-bouchee-%d" % n)
+		if n == 1:
+			var chews := func() -> bool: return world.player.jaws_chew()
+			await _until(chews, 10.0)
+			_check("it chews", chews.call())
+			await _play_on(world, 0.3)
+			await _both(world, "6-mache")
 		print("BITE SHOTS: hunger %.2f" % life.now["hunger"])
 	_check("the belly fills", life.now["hunger"] > hunger)
 	if await _gripped(herds):
@@ -262,7 +274,32 @@ func _eats(world: Node3D, id: int) -> void:
 		await _both(world, "7-relache")
 	_let_go()
 	await _play_on(world, 2.0)
+	_check("the camera is back behind", view._in <= 0.0)
+	await _shot("7-revenue")
+	_stand_back(world, dead)
+	await _play_on(world, 1.0)
 	await _around(world, dead)
+
+
+## Les morceaux partis de cette carcasse ; des dents marquées n'en sont pas.
+func _bites_on(herds: Node3D, id: int) -> int:
+	var bites: Array = herds.carcass(id).get("bites", [])
+	var gone := 0
+	for bite: Dictionary in bites:
+		gone += int(bite.get("deep_mm", 0) > 0)
+	return gone
+
+
+## Le mangeur s'écarte : il bouchait la vue de la carcasse.
+func _stand_back(world: Node3D, dead: Node3D) -> void:
+	var laid: Dictionary = dead.lying_frame()
+	var player: Node3D = world.player
+	var away: Vector2 = player.motor.position - dead.motor.position
+	if away.length() < 0.01:
+		away = Vector2.RIGHT
+	var far: float = maxf(4.0, (laid["front"] + laid["back"]) * 4.0)
+	player.move_to(dead.motor.position + away.normalized() * far, player.motor.heading)
+	world._camera.snap()
 
 
 ## Une ligne par seconde de repas : où en sont la tête, la règle et le ventre.
@@ -343,6 +380,8 @@ func _play_on(world: Node3D, seconds: float) -> void:
 func _both(world: Node3D, title: String) -> void:
 	world.set_paused(true)
 	await _shot(title)
+	var view: RefCounted = world._camera.bite_view
+	print("BITE SHOTS: %s: meal view %.2f, shoulder %.2f" % [title, view._in, view._out])
 	var player: Node3D = world.player
 	var skull: int = player.plan.head
 	var long: float = player.plan.bones[skull].length() + player._skin.mouth_shape().z
@@ -365,7 +404,8 @@ func _around(world: Node3D, dead: Node3D) -> void:
 	var at := Vector3(middle.x, low + laid["tall"] * 0.5, middle.y)
 	for turn: float in [90.0, -90.0]:
 		var out := ahead.rotated(deg_to_rad(turn)) * maxf(long * 1.3, 0.8)
-		var from := at + Vector3(out.x, long * 0.5, out.y)
+		# D'assez haut pour voir la plaie sur le dessus.
+		var from := at + Vector3(out.x, maxf(long * 1.1, 0.7), out.y)
 		await _look_from(world, from, at, "8-carcasse%+.0f" % turn)
 	world.set_paused(false)
 

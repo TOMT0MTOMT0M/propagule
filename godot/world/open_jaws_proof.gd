@@ -11,8 +11,9 @@ extends SceneTree
 ##
 ## Deux corps jumeaux font la même chose au même endroit, un seul mord : tout écart entre eux est
 ## le geste. Les quatre familles, et deux joueurs passés par la Trame, dont la plus grande
-## bouche du jeu : fermée tôt, tard, jamais ; de côté, en courant, et à 30 images par seconde. La
-## pose est celle du pont, comme en jeu.
+## bouche du jeu : fermée tôt, tard, jamais ; de côté, en courant, et à 30 images par seconde. Puis
+## une cible tout contre le museau, basse et haute : la gueule s'arrête dessus. La pose est celle du
+## pont, comme en jeu.
 ## Rend `JAWS: PASS`.
 
 const CellRecipe := preload("res://editor/recipe.gd")
@@ -70,6 +71,14 @@ const FOLDED := 0.12
 const LEVEL := 0.45
 ## Écart des lèvres au bout du museau, gueule tenue (hanches) : il se voit, sans se déboîter.
 const PARTED := Vector2(0.06, 0.3)
+## Cible tout près : devant le museau, sa hauteur basse, et de combien au-dessus de lui quand elle
+## est haute (hanches). En claquant, la bouche est à moins de `ON_IT` d'elle, ou d'aussi près, à
+## `SLACK` de plus, que ce corps l'atteint en s'y prenant sans hâte ; jamais au-delà.
+const CLOSE_BY := 0.12
+const LOW := 0.35
+const HIGH := 0.3
+const ON_IT := 0.1
+const SLACK := 0.05
 ## Images : corps, allure, gueule de près aussi.
 const VIEWS := {
 	"fan": ["fan", 0.0, true],
@@ -92,6 +101,7 @@ var _creature: GDScript
 var _jaws: GDScript
 var _snaps := 0
 var _snap_at := -1.0
+var _snap_mouth := Vector3.ZERO
 var _clock := 0.0
 
 
@@ -159,6 +169,8 @@ func _run() -> void:
 		_try(TITLES[k] + " running, closed early", one, two, EARLY, 1.0, 0.0, 60.0)
 		_try(TITLES[k] + " running", one, two, NEVER, 1.0, 0.0, 60.0)
 		_try(TITLES[k] + " never closed, 30 a second", one, two, NEVER, 0.0, 0.0, 30.0)
+		_try_near(TITLES[k] + " near and low", one, false)
+		_try_near(TITLES[k] + " near and high", one, true)
 		one.free()
 		two.free()
 	print("JAWS: %s" % ("PASS" if _bad.is_empty() else "FAIL " + ", ".join(_bad)))
@@ -208,8 +220,9 @@ func _grow(recipe: PackedByteArray, look: Dictionary) -> Node3D:
 	return made
 
 
-func _on_snapped(_at: Vector3) -> void:
+func _on_snapped(at: Vector3) -> void:
 	_snaps += 1
+	_snap_mouth = at
 	_snap_at = _clock
 
 
@@ -623,6 +636,60 @@ func _try(
 		_check(title + ": the pose never settles", moving <= STILL)
 		_check(title + ": the feet shuffle", paws <= PAWS and last_step <= PAWS_DONE)
 		_check(title + ": a foot goes too far", stepped <= STEP)
+
+
+## Une bête tout contre le museau : la gueule s'y arrête, et le corps ne la pousse pas au-delà.
+func _try_near(title: String, body: Node3D, high: bool) -> void:
+	const STEP_S := 1.0 / 60.0
+	_place(body, 0.0)
+	for i in 300:
+		body.advance(STEP_S)
+	var hip: float = body.plan.hip_height
+	var mouth: Vector3 = body.rig.mouth_at
+	var ground: float = body.motor.floor_height
+	var tall := mouth.y + HIGH * hip
+	if not high:
+		tall = ground + minf(LOW * hip, (mouth.y - ground) * 0.6)
+	var target := Vector3(mouth.x, tall, mouth.z + CLOSE_BY * hip)
+	# Ce que ce corps atteint sans hâte ni élan.
+	body.rig.mouth_target = target
+	body.rig.mouth_weight = 1.0
+	body.advance(STEP_S)
+	var still: float = body.rig.mouth_at.distance_to(target) / hip
+	body.rig.mouth_target = Vector3.INF
+	body.rig.mouth_weight = 0.0
+	for i in 120:
+		body.advance(STEP_S)
+	var jaws: RefCounted = _jaws.new()
+	jaws.open(body)
+	jaws.connect("snapped", _on_snapped)
+	_snaps = 0
+	_snap_mouth = Vector3.INF
+	_clock = 0.0
+	var began: bool = jaws.bite(target)
+	var beyond := -INF
+	while _clock < 1.0:
+		_clock += STEP_S
+		if _clock >= LATE - 0.001:
+			jaws.close()
+		jaws.track(target)
+		jaws.follow(STEP_S)
+		body.advance(STEP_S)
+		jaws.show()
+		var at: Vector3 = body.rig.mouth_at
+		beyond = maxf(beyond, (at.z - target.z) / hip)
+	var gap := _snap_mouth.distance_to(target) / hip
+	print(
+		(
+			"JAWS: %s: snaps %.3f hip from it (%.3f at leisure), %.3f beyond at most"
+			% [title, gap, still, beyond]
+		)
+	)
+	_check(title + ": no bite", began and _snaps == 1)
+	_check(title + ": it goes past the beast", beyond <= ON_IT)
+	# Une tête à couronne ne vise pas : seul le corps la porte.
+	if not body.is_crowned():
+		_check(title + ": it snaps beside the beast", gap <= maxf(ON_IT, still + SLACK))
 
 
 ## Pente du milieu de l'ouverture (radians, positif vers le haut) : entre la fente et la mâchoire.

@@ -11,8 +11,10 @@ extends "res://world/open_drink_proof.gd"
 
 const Bench := preload("res://locomotion/mouthful_proof.gd")
 const BiteSound := preload("res://audio/ambience/bite_sound.gd")
+const BiteView := preload("res://world/open_bite_view.gd")
 const Drink := preload("res://world/open_drink_proof.gd")
 const Flaws := preload("res://locomotion/carcass_bites_bench.gd")
+const JawsProof := preload("res://world/open_jaws_proof.gd")
 const OpenBite := preload("res://world/open_bite.gd")
 const OpenFlesh := preload("res://world/open_flesh.gd")
 const Settings := preload("res://ui/settings.gd")
@@ -209,6 +211,18 @@ class Maw:
 
 class Arm:
 	var reach := 5.0
+	var bite_view := BiteView.new()
+
+
+## Le sol qui garde les traces : où l'on a couché l'herbe.
+class Meadow:
+	extends Drink.Trail
+
+	var laid := PackedVector2Array()
+
+	func body(at: Vector2, _heading: float, _radius: float, weight: float) -> void:
+		if weight >= 1.0:
+			laid.append(at)
 
 
 class Beast:
@@ -245,6 +259,8 @@ func _run() -> void:
 		await _finds_no_place()
 		await _eats_a_plant()
 		await _has_no_fauna()
+		await _shows_the_meal()
+		await _shows_the_prey()
 	if not _errors.found.is_empty():
 		_bad.append("%d engine errors, first: %s" % [_errors.found.size(), _errors.found[0]])
 	print("FLESH: %s" % ("PASS" if _bad.is_empty() else "FAIL " + ", ".join(_bad)))
@@ -262,6 +278,8 @@ func _ground() -> void:
 ## La vie de l'eau, avec en plus la chair et la morsure, comme `open_life.gd` les crée.
 func _alive(body: Creature) -> Life:
 	_field = Field.new()
+	_field.land.trail.free()
+	_field.land.trail = Meadow.new()
 	root.add_child(_field)
 	_jaws = Jaws.new()
 	_jaws.number = BiteSound.PLAYER
@@ -476,10 +494,23 @@ func _eats() -> void:
 	_check("each sound once, in order", _teeth.played == order)
 	_check("the chewing of flesh, not its old bite", _life._ambience.heard.has(&"chew_chair"))
 	_check("no second sound of a bite", not _life._ambience.heard.has(&"bite_chair"))
+	_check("the view has the place", _field._camera.bite_view._place.is_finite())
+	_check("the grass lies under the dead and before the jaws", _is_trodden())
 	var again := await _until(func() -> bool: return _jaws.bites.size() > 1, SOON_HELD)
 	_check("the key still held, a second bite", again)
 	# Assez de temps pour la mâcher.
 	await _until(func() -> bool: return _count(&"gulp") > 1, DONE)
+
+
+func _is_trodden() -> bool:
+	var meadow: Meadow = _field.land.trail
+	var mouth := Vector2(_body.rig.mouth_at.x, _body.rig.mouth_at.z)
+	var under := false
+	var before := false
+	for at in meadow.laid:
+		under = under or at.distance_to(_dead.motor.position) < _dead.lying_frame()["girth"] * 2.0
+		before = before or at.distance_to(mouth) < _body.plan.hip_height
+	return under and before
 
 
 func _is_refused() -> void:
@@ -502,6 +533,7 @@ func _lets_go() -> void:
 	_life.held = false
 	_frame()
 	_check("released: the grip ends in the frame", _jaws.grips().is_empty())
+	_check("and the view goes back", not _field._camera.bite_view._place.is_finite())
 	_check("and is heard once", _count(&"let_go") == 1 and not _life._flesh.is_on())
 	var free := await _until(func() -> bool: return not _body.is_feeding(), FREED)
 	_check("the head comes back up", free and _count(&"let_go") == 1)
@@ -638,6 +670,98 @@ func _has_no_fauna() -> void:
 	Input.action_release("creature_bite")
 	var still := not _life.is_biting() and _teeth.played.is_empty()
 	_check("without fauna, nothing bites nor eats", still)
+
+
+# --- La caméra, la vraie, sur un sol plat ---
+
+
+func _eye() -> RefCounted:
+	var land: Node3D = load("res://shore/landscape_stage.gd").new()
+	land.ground = JawsProof.Flat.new()
+	land.river = JawsProof.Still.new()
+	land._remains = JawsProof.Bare.new()
+	land.undergrowth = Node3D.new()
+	land.walker = load("res://landscape/walker.gd").new()
+	root.add_child(land.walker)
+	var none: Array[Vector3] = []
+	land.walker.setup(land.ground, none, null)
+	land.walker.stand_aside()
+	var den: Node3D = load("res://shore/den.gd").new()
+	den.place = Vector2(1e5, 1e5)
+	den.position = Vector3(1e5, 0.0, 1e5)
+	var eye: RefCounted = load("res://world/open_camera.gd").new(land, den)
+	eye.fit(_body)
+	eye.face(_body.motor.heading)
+	return eye
+
+
+## `each` : ce que le jeu dit à chaque image.
+func _look(eye: RefCounted, seconds: float, each := Callable()) -> Transform3D:
+	for i in ceili(seconds / STEP):
+		if each.is_valid():
+			each.call()
+		eye.follow(STEP, _body, false, false, false, 0.0, 0.0)
+	return eye._land.walker.camera.global_transform
+
+
+func _shows_the_meal() -> void:
+	_body.wish = Vector2.ZERO
+	_check("the eater is back beside it", _stand_beside())
+	var eye := _eye()
+	var view: RefCounted = eye.bite_view
+	var usual := _look(eye, 1.0)
+	var wound: Vector3 = _dead.feeding_point(_body.rig.mouth_at)
+	view.eat_at(wound, _dead)
+	var eats := func() -> void: view.keep_meal()
+	var seen := _look(eye, 2.0, eats)
+	var at := seen.affine_inverse() * wound
+	var half := tan(deg_to_rad(eye._fov) * 0.5)
+	var high := at.y / -at.z / half
+	_check("the wound is in the lower half (%.2f)" % high, at.z < 0.0 and high < 0.0 and high > -0.7)
+	var body := Vector3(_body.motor.position.x, 0.0, _body.motor.position.y)
+	var before := Vector2(usual.origin.x - body.x, usual.origin.z - body.z)
+	var after := Vector2(seen.origin.x - body.x, seen.origin.z - body.z)
+	var turned := absf(rad_to_deg(before.angle_to(after)))
+	_check("the eye goes round the eater (%.0f degrees)" % turned, turned > 50.0)
+	_check("closer to the wound", -at.z < usual.origin.distance_to(wound))
+	var gap: float = view._gap(seen.origin, view._bulk_of(_body))
+	var other: float = view._gap(seen.origin, view._dead)
+	_check("outside both bodies (%.2f and %.2f m)" % [gap, other], gap > 0.0 and other > 0.0)
+	var later := _look(eye, 2.0, eats)
+	_check("and stays there", later.origin.distance_to(seen.origin) < 0.01)
+	# La main prend la vue : ni saut, ni retour tant que dure ce repas.
+	eye.look_mouse(Vector2(40.0, 0.0))
+	var taken := _look(eye, STEP, eats)
+	var leap := taken.origin.distance_to(later.origin)
+	var swing := (-taken.basis.z).angle_to(-later.basis.z)
+	_check("taken without a leap (%.3f m, %.3f rad)" % [leap, swing], leap < 0.1 and swing < 0.1)
+	_look(eye, 2.0, eats)
+	_check("the hand keeps it", view._in == 0.0 and view._hand)
+	view.end_meal()
+	eye.face(_body.motor.heading)
+	view.eat_at(wound, _dead)
+	_look(eye, 2.0, eats)
+	view.end_meal()
+	var back := _look(eye, 2.0)
+	_check("and it goes back behind", back.origin.distance_to(usual.origin) < 0.05)
+	eye._land.walker.free()
+	await process_frame
+
+
+func _shows_the_prey() -> void:
+	var eye := _eye()
+	var view: RefCounted = eye.bite_view
+	var usual := _look(eye, 1.0)
+	var seen := _look(eye, 2.0, func() -> void: view.watch_beast(_dead))
+	var off := usual.affine_inverse() * seen.origin
+	var hip: float = _body.plan.hip_height
+	var moved := absf(off.x) > 0.5 * hip and off.y > 0.3 * hip
+	_check("a shoulder aside, a little higher (%s)" % off, moved)
+	_check("without turning", seen.basis.is_equal_approx(usual.basis))
+	var back := _look(eye, 3.0)
+	_check("and back when it is gone", back.origin.distance_to(usual.origin) < 0.01)
+	eye._land.walker.free()
+	await process_frame
 
 
 func _check(what: String, good: bool) -> void:
