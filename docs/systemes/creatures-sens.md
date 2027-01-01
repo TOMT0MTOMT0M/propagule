@@ -43,7 +43,7 @@ La capsule de la tête est presque un cylindre. Pour avoir un « crâne ovoïde 
 |---|---|---|---|
 | Champ total | 255° | 219° | perd 36° : 18° de plus derrière lui, de chaque côté, échappent à sa vue |
 | Vu des deux yeux | 27° | 57° | gagne 30° droit devant, là où il vise un fruit ou un saut |
-| Portée de nuit | 701 | 677 | perd 3 % (règle 11 de la spec : 20 % au plus) |
+| Portée de nuit | 701 | 689 | perd 2 % (règle 11 de la spec : 20 % au plus) |
 | Hauteur des yeux | 530 mm | 565 mm | voit de 35 mm plus haut |
 | Bouche devant l'épaule | 252 mm | 387 mm | atteint plus loin, mais baisse la tête pour manger au sol |
 | Bouchée | 21 | 22 | inchangée, à un millième près |
