@@ -85,10 +85,10 @@ const MOST_FLYER_G: u64 = 20_000;
 const MOST_DIGGER_G: u64 = 80_000;
 /// La plus lourde bête aux pattes écartées. Jugement : un grand dragon de Komodo reste en dessous.
 const MOST_SPRAWL_G: u64 = 100_000;
-/// La plus lourde bête sur deux pattes : une grande autruche, environ 150 kg. Le `strider` n'y est pas tenu : sa longue queue
-/// raide fait balancier, comme chez l'Utahraptor.
+/// La plus lourde bête sur deux pattes : une grande autruche, environ 150 kg.
 const MOST_BIPED_G: u64 = 160_000;
-const BALANCED: &str = "strider";
+/// La même borne pour un bâti dont la longue queue raide fait balancier, comme chez l'Utahraptor (300 à 500 kg).
+const BALANCED: (&str, u64) = ("strider", 400_000);
 /// Ventre d'une bête aux pattes écartées, au-dessus du sol, en millièmes de la profondeur du tronc.
 /// Jugement.
 const MOST_SPRAWL_PM: i64 = 500;
@@ -276,8 +276,13 @@ fn measured(frame: &Frame, made: &Measured, told: &Told) -> Result<(), Fault> {
         stature == Stature::Digger && mass_g > MOST_DIGGER_G,
         Fault::Digger,
     )?;
-    let two = frame.breed.legs.len() == 1 && frame.breed.name != BALANCED;
-    unless(two && mass_g > MOST_BIPED_G, Fault::Biped)?;
+    let most_g = if frame.breed.name == BALANCED.0 {
+        BALANCED.1
+    } else {
+        MOST_BIPED_G
+    };
+    let two = frame.breed.legs.len() == 1;
+    unless(two && mass_g > most_g, Fault::Biped)?;
     if !told.upright {
         let low = |i: &usize| {
             let b = &all[*i];
@@ -713,6 +718,7 @@ mod tests {
                 },
                 Fault::Biped,
             ),
+            (beast("strider", 401_000), Fault::Biped),
         ] {
             assert_eq!(bad.fault(), Some(fault), "{bad:?}");
         }

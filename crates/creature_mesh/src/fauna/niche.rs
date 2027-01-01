@@ -251,10 +251,9 @@ mod tests {
             assert!(low * 4 <= high && low >= 400, "{name}");
             let winged = breed.stature == super::super::Stature::Winged;
             assert!(!winged || high <= 20_000, "{name}");
-            assert!(
-                breed.legs.len() != 1 || name == "strider" || high <= 160_000,
-                "{name}"
-            );
+            // La queue raide du `strider` fait balancier (règle 5).
+            let most = if name == "strider" { 400_000 } else { 160_000 };
+            assert!(breed.legs.len() != 1 || high <= most, "{name}");
         }
     }
 

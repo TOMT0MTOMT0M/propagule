@@ -35,7 +35,7 @@ Lecture : la hauteur imposée par le niveau (`Stature::height`) raccourcit ou é
 6. **Un corps mal proportionné n'entre pas en jeu.** Contrôle à la fin de la mise à la taille, en entiers :
    - contre son bâti : patte, tronc, cuisse, patte sur tronc et avant-bras sur humérus entre 0,75 et 1,33 [P] ;
    - contre le vivant : les interdits de [bornes-des-vertebres](../references/bornes-des-vertebres.md), avec les bornes ajustées du relevé (patte, avant-bras de 0,55 à 1,35 humérus, tête trop lourde pour le cou, envergure, charge et allongement d'aile, fouisseur trop gros, écartée trop haute).
-7. **Un refus rapproche avant de rejeter** : retirer le trait poussé, puis reprendre les proportions du bâti, puis passer à la graine suivante. Jamais de repli sur le chapelet.
+7. **Un refus rapproche avant de rejeter** : le trait poussé se retire et les proportions reviennent au bâti, ensemble, de moitié puis en entier (`CALMER`) ; ensuite seulement, la graine suivante. Jamais de repli sur le chapelet.
 8. **Aucune espèce ne se perd**, et le tirage reste court : trois graines de plus en moyenne au plus, 32 au pire.
 
 **C. Un seul écart**

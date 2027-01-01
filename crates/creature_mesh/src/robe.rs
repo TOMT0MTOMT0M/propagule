@@ -865,8 +865,8 @@ mod tests {
         (lit * 1_000.0 / whole) as i32
     }
 
-    /// Un motif couvre de 15 à 60 % du flanc : en dessous on ne le voit pas, au-dessus c'est lui le fond. Et
-    /// une bête à poil sur deux au moins porte un motif net, sur les corps bâtis de quarante mondes.
+    /// Un motif couvre de 18 à 54 % du flanc (spec 045, règle 24) : en dessous on ne le voit pas, au-dessus c'est lui
+    /// le fond. Et une bête à poil sur deux au moins porte un motif net, sur les corps bâtis de quarante mondes.
     #[test]
     fn a_motif_shows_on_the_flank() {
         let player = Reference::of(&families::stilts().unwrap());
@@ -914,7 +914,7 @@ mod tests {
         println!("FLANK: {clear} pelts of {met} with a clear motif, by land {lands:?}");
         println!("FLANK: % of the flank {plans:?}");
         for (habitat, plan, share, _, _, breed) in &found {
-            let fits = share.is_none_or(|share| (150..=600).contains(&share));
+            let fits = share.is_none_or(|share| (180..=540).contains(&share));
             assert!(fits, "{habitat:?} {breed} {plan:?}: {share:?}");
         }
         assert!(clear * 2 >= met, "{clear} of {met}");

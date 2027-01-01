@@ -104,8 +104,9 @@ fn wrongs(s: &Species) -> Vec<String> {
     if s.stature == Stature::Digger {
         keep("digger", kg, 0.0, 80.0);
     }
-    if s.legs == 2 && s.breed != "strider" {
-        keep("biped", kg, 0.0, 160.0);
+    if s.legs == 2 {
+        let most = if s.breed == "strider" { 400.0 } else { 160.0 };
+        keep("biped", kg, 0.0, most);
     }
     if !upright {
         keep("sprawl", kg, 0.0, 100.0);

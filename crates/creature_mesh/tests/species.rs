@@ -625,6 +625,17 @@ fn species_are_frozen() {
     );
 }
 
+/// Cinq couples qu'aucune table ne doit rouvrir, lus sur les animaux et non dans le générateur : un amphibien a la peau
+/// nue et humide (spec 023, règle 16), un hippopotame resté à sec se craquelle (`robes-et-raccords`), et ni tortue
+/// ni varan ne vit sur la glace.
+const IMPOSSIBLE: [(&str, Habitat); 5] = [
+    ("hellbender", Habitat::Desert),
+    ("newt", Habitat::Desert),
+    ("wallower", Habitat::Desert),
+    ("tortoise", Habitat::Ice),
+    ("monitor", Habitat::Ice),
+];
+
 /// Dans chacun des treize milieux, chaque bâti naît et tient sous la limite de 80 os : la lame de nage du
 /// milieu amphibie s'ajoute à ceux du cloporte.
 #[test]
@@ -664,6 +675,10 @@ fn every_breed_lives_in_every_habitat() {
     }
     println!("{most:?}");
     assert_eq!(most.keys().copied().collect::<Vec<_>>(), BREEDS);
+    for (breed, habitat) in IMPOSSIBLE {
+        let born = most[breed][usize::from(habitat.code())] > 0;
+        assert!(!born, "{breed} in {habitat:?}");
+    }
     for (breed, bones) in most {
         assert!(bones.iter().all(|n| *n <= 80), "{breed}: {bones:?}");
         // Un bâti ouvert naît partout où sa niche le permet, et nulle part ailleurs (spec 045, règle 3). Fermé,
@@ -1049,6 +1064,12 @@ fn a_level_does_not_set_the_height() {
     let all = || worlds().iter().flatten();
     let weak = all().filter(|s| s.level < 0).filter(taller).count();
     let low = all().filter(|s| s.level > 0 && !taller(s)).count();
+    let of = |level: i32| all().filter(|s| s.level == level).count();
+    println!(
+        "LEVELS: {weak} weak ones of {} taller, {low} strong ones of {} lower",
+        of(-1),
+        of(1)
+    );
     assert!(
         weak > 0 && low > 0,
         "{weak} weak ones taller, {low} strong ones lower"
