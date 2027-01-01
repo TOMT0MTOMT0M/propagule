@@ -37,6 +37,7 @@ Une place est `{segment, attach, angle}` : segment d'axe ; 0 à 255 le long du s
 
 - Genres : `Mouth`, `Eye`. `Nostril` et `Ear` sont réservés : lus et écrits, sans effet.
 - La bouche est unique, sur la ligne médiane. Une paire d'yeux s'écrit par son œil gauche.
+- Sous un type de tête, un œil du crâne ne dépasse jamais `creature_core::head::most_eye_mm` (180 % du plus gros œil normal que ce crâne loge) : `Recipe::with_head` l'y ramène, et `decode` refuse donc une recette qui en écrit un plus gros.
 - Une recette sans bouche ou sans yeux reçoit ceux de `implied` : la place d'avant le format 3.
 
 ## Les corps de départ (lot R4, non jugé)

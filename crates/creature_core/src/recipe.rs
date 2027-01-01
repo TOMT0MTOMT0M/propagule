@@ -1,6 +1,6 @@
 //! La recette : un arbre de segments en entiers quantifiés.
 
-use crate::head::HeadGene;
+use crate::head::{most_eye_mm, HeadGene};
 use crate::layout::Layout;
 use crate::part::{Diet, Part, PartKind, Place, MAX_PARTS};
 use crate::tissue::Tissue;
@@ -224,8 +224,30 @@ impl Recipe {
         self.head
     }
 
+    /// Un œil plus gros que ce crâne n'en porte ([`most_eye_mm`]) y est ramené : aucune recette n'en garde un, ni
+    /// celle d'un ami (le décodeur refuse une suite d'octets qu'il ne réécrirait pas), ni celle d'une portée à la
+    /// tête plus courte.
     pub fn with_head(mut self, head: Option<HeadGene>) -> Self {
         self.head = head;
+        while let Some(most) = most_eye_mm(&self) {
+            let layout = Layout::of(&self);
+            let skull = layout.segments()[layout.head()].source;
+            let mut shrunk = false;
+            for part in &mut self.parts {
+                let on_skull = usize::from(part.place.segment) == skull;
+                if part.kind == PartKind::Eye && on_skull && part.size > most {
+                    (part.size, shrunk) = (most, true);
+                }
+            }
+            if !shrunk {
+                break;
+            }
+            // L'ordre canonique lit les pièces ; deux têtes jumelles peuvent s'y échanger, d'où un tour de plus.
+            if let Ok(children) = check_tree(&self.segments) {
+                (self.segments, self.parts) =
+                    canonical_order(&self.segments, &children, &self.parts);
+            }
+        }
         self
     }
 

@@ -6,7 +6,7 @@
 use crate::body::Body;
 use crate::fixed::mass_pow_032;
 use crate::layout::Layout;
-use crate::part::{Diet, Part, PartKind};
+use crate::part::{Diet, Part, PartKind, PART_SIZE_RANGE};
 use crate::recipe::Recipe;
 use crate::tissue::gene_enum;
 
@@ -157,6 +157,32 @@ pub fn main_eye(recipe: &Recipe) -> Option<usize> {
         .map(|(i, _)| i)
 }
 
+/// Le plus gros globe normal, en millièmes de l'os, puis du rayon du crâne.
+const MOST_PM: (u64, u64) = (190, 800);
+/// Le plus gros œil qu'une recette écrive sur un crâne, en % du plus gros globe normal. Il laisse passer l'œil de
+/// l'Éventail (130 % du sien) agrandi à 130 %, arrondis compris. À régler.
+const MOST_EYE_PC: u64 = 180;
+
+/// L'os de tête, et le plus gros globe normal qu'il loge, en µm.
+fn room_um(recipe: &Recipe) -> Option<(u64, u64)> {
+    let orbit = recipe.head()?.kind.orbit();
+    let layout = Layout::of(recipe);
+    let bone = &layout.segments()[layout.head()];
+    let (long, nape) = (bone.length as u64 * 1_000, bone.radius_start as u64 * 1_000);
+    let skull = nape * u64::from(orbit.skull_pm) / 1_000;
+    Some((
+        long,
+        (long * MOST_PM.0 / 1_000).min(skull * MOST_PM.1 / 1_000),
+    ))
+}
+
+/// Diamètre du plus gros œil que ce crâne porte, en mm : [`Recipe::with_head`] y ramène tout œil de l'os de tête.
+/// Il ne dépend que des os, pas de la masse : l'œil ramené reste permis. `None` sans type écrit.
+pub fn most_eye_mm(recipe: &Recipe) -> Option<u16> {
+    let (_, room) = room_um(recipe)?;
+    Some((room * MOST_EYE_PC / 100_000 + 1).max(PART_SIZE_RANGE.0.into()) as u16)
+}
+
 /// Diamètre de l'œil normal de ce crâne, en mm : la loi de la faune (`Head::eye_radius`), en entiers.
 /// `None` sans type écrit.
 pub fn normal_eye_mm(recipe: &Recipe) -> Option<u16> {
@@ -164,19 +190,12 @@ pub fn normal_eye_mm(recipe: &Recipe) -> Option<u16> {
     const GLOBE_UM2: u64 = 14_700 * 14_700;
     /// Le plus petit globe qui se voit à quinze mètres, en mm.
     const SEEN_MM: u64 = 46;
-    /// Le plus gros, en millièmes de l'os, puis du rayon du crâne.
-    const MOST_PM: (u64, u64) = (190, 800);
     let orbit = recipe.head()?.kind.orbit();
-    let layout = Layout::of(recipe);
-    let bone = &layout.segments()[layout.head()];
-    let (long, nape) = (bone.length as u64 * 1_000, bone.radius_start as u64 * 1_000);
+    let (long, room) = room_um(recipe)?;
     // M^0,16 = (M^-0,32)^-1/2 : la table des fréquences de foulée sert telle quelle.
     let pow = mass_pow_032(Body::of(recipe).mass_g).max(1);
     let globe = (GLOBE_UM2 * 65_536 / pow).isqrt() * u64::from(orbit.globe_pc) / 100;
     let least = long * u64::from(orbit.least_pm) / 1_000;
-    let skull = nape * u64::from(orbit.skull_pm) / 1_000;
-    let um = (globe.max(SEEN_MM * 1_000).max(least))
-        .min(long * MOST_PM.0 / 1_000)
-        .min(skull * MOST_PM.1 / 1_000);
+    let um = globe.max(SEEN_MM * 1_000).max(least).min(room);
     Some(((um + 500) / 1_000) as u16)
 }

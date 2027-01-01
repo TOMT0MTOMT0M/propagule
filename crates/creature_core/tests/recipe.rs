@@ -1,4 +1,5 @@
 use creature_core::codec::{FORMAT_VERSION, MAX_ENCODED_BYTES};
+use creature_core::head::{most_eye_mm, normal_eye_mm};
 use creature_core::recipe::{MAX_BONES, MAX_SEGMENTS};
 use creature_core::{
     decode, encode, random_recipe, Capabilities, DecodeError, Diet, Direction, HeadGene, HeadType,
@@ -248,6 +249,53 @@ fn a_format_4_has_one_writing_and_no_unknown() {
         patched(&[(3, 2)]),
         Err(DecodeError::LengthMismatch { .. })
     ));
+}
+
+/// La recette d'un ami n'écrit pas un œil plus gros que son crâne n'en porte, et un corps remanié ne le garde pas.
+#[test]
+fn an_eye_never_outgrows_its_skull() {
+    for kind in HeadType::ALL {
+        let gene = HeadGene {
+            kind: *kind,
+            nuance: 0,
+        };
+        let of = |size| {
+            let eyes = [(100, 48), (40, 20)].map(|at| part(PartKind::Eye, 0, at, size));
+            let plain = Recipe::with_parts(quadruped(), eyes.to_vec(), None).unwrap();
+            plain.with_head(Some(gene))
+        };
+        let most = most_eye_mm(&of(2)).unwrap();
+        let normal = normal_eye_mm(&of(2)).unwrap();
+        assert!(normal * 169 / 100 <= most, "{kind:?}: {normal} {most}");
+        assert!(of(most).parts().iter().all(|p| p.size == most));
+        let huge = of(3_000);
+        assert_eq!(huge, of(most));
+        // Les mêmes octets, un œil porté à 3 000 mm.
+        let mut bytes = encode(&huge);
+        assert_eq!(decode(&bytes), Ok(huge));
+        let at = bytes.windows(2).rposition(|w| w == most.to_le_bytes());
+        bytes[at.unwrap()..][..2].copy_from_slice(&3_000u16.to_le_bytes());
+        assert_eq!(decode(&bytes), Err(DecodeError::NotCanonical));
+    }
+}
+
+/// L'œil normal grandit avec la tête, reste sous ce que le crâne loge, et ne bouge pas d'une version à l'autre.
+#[test]
+fn a_normal_eye_follows_its_head() {
+    let of = |kind, long| {
+        let mut body = quadruped();
+        body[0].length = long;
+        let gene = HeadGene { kind, nuance: 0 };
+        let body = Recipe::new(body).unwrap().with_head(Some(gene));
+        normal_eye_mm(&body).unwrap()
+    };
+    for kind in HeadType::ALL {
+        let sizes = [60, 150, 400, 900].map(|long| of(*kind, long));
+        assert!(sizes.is_sorted() && sizes[0] <= 12, "{kind:?}: {sizes:?}");
+    }
+    let pinned = [HeadType::Fox, HeadType::Bear, HeadType::Gerbil].map(|kind| of(kind, 400));
+    assert_eq!(pinned, [46, 46, 52]);
+    assert_eq!(normal_eye_mm(&Recipe::new(quadruped()).unwrap()), None);
 }
 
 /// Le régime ne change pas la tête héritée, sauf celle de la gazelle qui chasse.

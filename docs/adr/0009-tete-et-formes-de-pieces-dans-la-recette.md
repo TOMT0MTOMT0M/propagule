@@ -29,7 +29,8 @@ La tête n'est écrite nulle part. `Face::read` la devine à chaque lecture : pr
    | `Ear` de forme 1 et plus | oreille choisie ; `taille` en mm, gènes : largeur, creux, port, un libre |
 
    Les cornes prendront un genre de pièce neuf, avec la même forme et les mêmes gènes.
-6. **Un corps transformé garde sa tête** : `Recipe::remade` remplace `with_parts(.., corps.diet())` dans la portée, la taille, les appuis, la queue et La Trame. `with_parts` ne sert plus qu'à créer un corps.
+6. **Un corps transformé garde sa tête** : `Recipe::remade` remplace `with_parts(.., corps.diet())` dans la portée, la taille, les appuis, la queue et La Trame. `with_parts` ne sert plus qu'à créer un corps. La Trame en crée un, puisqu'elle choisit son régime et sa tête : `with_parts`, puis `with_head`.
+7. **Un œil du crâne a un plafond** (`most_eye_mm`, 180 % du plus gros œil normal), tenu par `with_head`, donc par toute recette. Il ne lit que les os : ni l'œil ni la masse ne le déplacent.
 
 ## Ce que cela fait aux recettes déjà gardées
 
