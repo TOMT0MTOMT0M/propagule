@@ -89,6 +89,8 @@ Cette preuve existe : `godot --headless --path godot --script res://world/open_c
 
 ## 8. Limites
 
+- **Une bête qui charge ne frappe plus un joueur nettement plus haut qu'elle** (0,3 m au-dessus de son dos) : la règle connaît maintenant la hauteur des corps. Voulu (spec 026, règle 23), à essayer par Tom sur un rocher.
+- Un seul joueur mange : `Feast` ne garde que le sien (spec 038, parties entre amis).
 - Une seconde prise au même endroit tombe presque toujours sur de la peau neuve, à côté : 93 % des creux sont pleins dès la première (mesuré le 1/01/2027 sur 21 mangeurs et 6 carcasses).
 - Un saut, une soif plus pressante ou l'heure de se coucher font lâcher la carcasse.
 - Pendant la prise, la hauteur entre la gueule et la carcasse n'est plus vérifiée.

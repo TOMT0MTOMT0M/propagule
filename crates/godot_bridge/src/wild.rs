@@ -155,7 +155,7 @@ impl Life {
             return None;
         }
         let prey = self.wild.prey(&s, country, 0);
-        Some([prey.sheltered, prey.wounded])
+        Some([prey.sheltered, prey.wounded || self.wild.limping()])
     }
 }
 

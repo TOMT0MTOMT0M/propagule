@@ -8,7 +8,9 @@ use std::sync::Arc;
 use core_sim::fauna::Diet;
 use core_sim::herds::{apart, Body, Herds, Terrain, PLAYER};
 use core_sim::hunt::grip::GIVE_UP;
-use core_sim::hunt::{Carcass, Eater, End, Fate, Feeder, Found, Grip, Hunt, Place, Which, Why};
+use core_sim::hunt::{
+    Carcass, Eater, End, Fate, Feeder, Found, Grip, Hunt, Outcome, Place, Which, Why,
+};
 use core_sim::slope::TUNING;
 use core_sim::vitals::{self, FLESH};
 use core_sim::Vec2;
@@ -488,7 +490,8 @@ impl HerdSim {
         world.is_some_and(|world| world.herds.can_bite(PLAYER))
     }
 
-    /// Le répit vient de finir : les bêtes le savent dans cette image.
+    /// Le répit vient de finir : les bêtes le savent dans cette image. `wounded` : blessé ou boiteux, comme
+    /// `set_prey` le reçoit d'`open_life.gd`.
     pub(crate) fn see_prey(&mut self, sheltered: bool, wounded: bool) {
         (self.prey.sheltered, self.prey.wounded) = (sheltered, wounded);
     }
@@ -587,10 +590,20 @@ impl HerdSim {
             return Array::new();
         };
         let bites = world.herds.bites();
-        let species = |on: u32| {
-            let mut dead = world.herds.hunt().carcasses();
-            let dead = dead.find(|c| c.id == on).map(|c| c.species);
-            dead.or_else(|| world.herds.species_of(on))
+        // Le numéro d'une morte d'un autre jour peut être celui d'une vivante : la vivante d'abord, sauf
+        // pour celle que ce coup vient de tuer.
+        let species = |on: u32, killed: bool| {
+            let alive = world.herds.species_of(on);
+            let dead = || {
+                let all = world.herds.hunt().carcasses();
+                let own = all.filter(|c| c.id == on).max_by_key(|c| c.day);
+                own.map(|c| c.species)
+            };
+            if killed {
+                dead().or(alive)
+            } else {
+                alive.or_else(dead)
+            }
         };
         bites
             .iter()
@@ -598,7 +611,7 @@ impl HerdSim {
                 vdict! {
                     "by" => i64::from(bite.by),
                     "on" => bite.on.map_or(-1, i64::from),
-                    "species" => bite.on.and_then(species).map_or(-1, i64::from),
+                    "species" => bite.on.and_then(|on| species(on, bite.outcome == Outcome::Killed)).map_or(-1, i64::from),
                     "outcome" => bite.outcome as i64,
                 }
             })
