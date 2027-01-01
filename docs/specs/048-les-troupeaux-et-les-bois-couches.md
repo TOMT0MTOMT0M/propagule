@@ -1,6 +1,6 @@
 # 048. Les troupeaux et les bois couchés
 
-État : **acceptée** par `dir-creatures` (1/01/2027), **écrite** le même jour (`open_trunks.gd` : `lead`, `clear_place` ; `open_herds.gd`), puis reprise après relecture : règle 1 (rien ne se monte), preuve 1 (un bois à la taille de chaque bête), preuves 7 à 9, coût. Les résultats sont dans `docs/systemes/collisions-du-decor.md`, « Les bêtes des troupeaux » ; le coût officiel (5) reste à mesurer par `dir-technique`. `open_herds.gd` est à ce lot ; `perf/chauffe` y change l'ouverture et `_grow_kind`, pas `_drive`. Décision 319, point 3.
+État : **acceptée** par `dir-creatures` (1/01/2027), **écrite** le même jour (`open_trunks.gd` : `lead`, `clear_place` ; `open_herds.gd`), puis reprise après relecture : règle 1 (rien ne se monte), preuve 1 (un bois à la taille de chaque bête), preuves 7 à 12, coût. Les preuves 1 à 3, 7 à 9, 11 et 12 passent ; la preuve 10 (le cas vu en jeu) échoue encore au bord de la portée, à plus de 20 m du joueur : limite acceptée, elle attend le lot 2. Deux choses restent non prouvées : `--cut=fresh` passe, donc l'utilité d'une faune neuve entre les parties n'est pas montrée ; et la suite `line,charge,wake,herd` d'un seul tenant n'a tourné que sur `6edf655c`, une version de travail. Les résultats sont dans `docs/systemes/collisions-du-decor.md`, « Les bêtes des troupeaux » ; le coût officiel (5), mesuré au calme par `dir-technique` sur `c0d44881` (01/01/2027, 17 h) : +0,99 ms par image au milieu de douze blocs, de +0,78 à +1,38, pour 1 ms permise : tenu, sans marge. `open_herds.gd` est à ce lot ; `perf/chauffe` y change l'ouverture et `_grow_kind`, pas `_drive`. Décision 319, point 3.
 
 ## Le défaut
 
@@ -41,6 +41,14 @@ Ce que le premier lot laisse voir : une bête qui s'éloigne à plus de 20 à 24
 - **L'eau des lacs.** `open_herds.gd` ne lit que la mer (`OpenLand.depth_at`, `water_level`), à deux endroits : dans `follow`, le joueur est dit mouillé ou non à la règle des troupeaux ; dans `_drive`, la bête reçoit la hauteur de l'eau. Un joueur dans un lac est donc dit au sec, et une bête y marche sur le fond. Le joueur, lui, prend le plus haut des deux niveaux (`open_world.gd`, `_lakes.level_at`) : même lecture pour les bêtes.
 - **Preuves.** Le script de la preuve 10 compte déjà à part les traversées au-delà de 24 m : c'est l'avant ; l'après doit en compter zéro. Le même trajet à 15, 30 et 45 m du joueur ; une bête qui passe la limite dans les deux sens, sans saut ; une bête et un joueur dans un lac ; coût total sous 1 ms par image à 24 bêtes.
 
+### Pistes, sans lot ouvert
+
+Vues sur le film du 1/01, où le corps s'arrête mais pas les pattes (`docs/systemes/collisions-du-decor.md`, « Limites » des bêtes des troupeaux) :
+
+- tenir hors du bois la cible du pied levé ;
+- devant un arbre debout, ralentir et tourner un pas avant, au lieu de buter, de se figer puis de tourner ;
+- mesurer les pattes dans les preuves, qui ne jugent aujourd'hui que le tronc du corps.
+
 ## Preuves de fin
 
 Dans le monde ouvert, en forêt (`44544,21000`), graine 1 :
@@ -49,7 +57,7 @@ Dans le monde ouvert, en forêt (`44544,21000`), graine 1 :
 2. Les preuves existantes passent toujours : `open_fallen_wood_proof.gd` (quatre parties). `open_bodies_proof.gd` rend les mêmes lignes qu'avant la 048 : elle échouait déjà, sur trois points étrangers à ce lot.
 3. Apparition : sur cent bêtes réveillées en forêt, aucune ne se montre dans un solide.
 4. Un film en jeu, en « ultra », d'un troupeau entier qui fuit puis charge dans un bois : aucune bête collée à un tronc ni qui court sur place.
-5. Coût avec 24 bêtes éveillées en forêt, mesuré par `dir-technique` avant l'entrée : au plus 1 ms par image au milieu [provisoire], image entière et non la règle seule.
+5. Coût avec 24 bêtes éveillées en forêt, mesuré par `dir-technique` avant l'entrée : au plus 1 ms par image au milieu [provisoire], image entière et non la règle seule. Mesuré : +0,99 ms. Rien ne s'ajoute à cette règle sans une nouvelle mesure.
 6. Une image en jeu : une bête qui longe un tronc.
 7. Un long tronc (10 m) entre une bête lancée et son but, de face près du milieu, de face près d'un bout, de biais, en fuite et en chasse : le temps perdu en plus du détour, par rapport au même trajet à nu, et le nombre de changements de côté (règle 3). Puis une proie à 3 m devant le tronc, adossée, dessus, ou revenue devant en cours de route : aucun détour.
 8. Une bête séparée des siennes par ce tronc les rejoint : partie de 1,5 fois la distance où la règle des troupeaux rappelle une bête, elle revient en deçà et du bon côté, sans entrer dans le tronc. Des craintives, le joueur immobile à 18 m. Les sociables sont mesurées aussi, sans verdict : où elles finissent, et de quel côté. Les troupeaux n'ont pas de petits : un groupe est d'une seule espèce, à un seul gabarit ; il n'y a donc pas de corps plus petit à éprouver dans une harde.
