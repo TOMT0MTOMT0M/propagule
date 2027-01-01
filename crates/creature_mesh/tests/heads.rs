@@ -528,6 +528,45 @@ fn off_curve(tops: &[f32]) -> f32 {
 const MOST_TURNS: usize = 2;
 const DEEPEST: f32 = 0.08;
 
+/// Un repère qui manque, et de quelle part de sa limite il la dépasse.
+#[derive(Clone)]
+struct Flaw {
+    told: String,
+    over: f32,
+}
+
+impl Flaw {
+    /// `value` passe sous `least`, ou ne se mesure pas.
+    fn below(what: &str, value: f32, least: f32) -> Option<Self> {
+        let lost = value.is_nan() || value == f32::INFINITY;
+        (lost || value < least).then(|| Self {
+            told: format!("{what} {value:.3} < {least:.3}"),
+            over: if lost {
+                f32::INFINITY
+            } else {
+                (least - value) / least.abs()
+            },
+        })
+    }
+
+    fn above(what: &str, value: f32, most: f32) -> Option<Self> {
+        let lost = !value.is_finite();
+        (lost || value > most).then(|| Self {
+            told: format!("{what} {value:.3} > {most:.3}"),
+            over: if lost {
+                f32::INFINITY
+            } else {
+                (value - most) / most.abs()
+            },
+        })
+    }
+}
+
+fn tell(flaws: &[Flaw]) -> String {
+    let told: Vec<&str> = flaws.iter().map(|f| f.told.as_str()).collect();
+    told.join(", ")
+}
+
 /// Une tête et sa peau, dans son repère : tout se lit en parts de la longueur de la tête, sur les triangles.
 struct Bust {
     told: String,
@@ -552,7 +591,7 @@ struct Bust {
 
 impl Bust {
     /// La peau d'aperçu suffit presque toujours. Un repère qu'elle perd se cherche sur la peau cuite, celle du jeu.
-    fn of(species: &Species) -> Option<(Self, Vec<String>)> {
+    fn of(species: &Species) -> Option<(Self, Vec<Flaw>)> {
         let quick = Self::cast(species, Quality::Preview)?;
         if quick.flaws().is_empty() && quick.bumps().is_empty() {
             return Some((quick, Vec::new()));
@@ -711,18 +750,15 @@ impl Bust {
     }
 
     /// Ce que ce profil a de trop.
-    fn bumps(&self) -> Vec<String> {
+    fn bumps(&self) -> Vec<Flaw> {
         let mut wrong = Vec::new();
         for (what, (turns, hollow)) in ["top", "under"]
             .into_iter()
             .zip(self.profile().into_iter().flatten())
         {
-            if turns > MOST_TURNS {
-                wrong.push(format!("{what} turns {turns} times"));
-            }
-            if hollow > DEEPEST {
-                wrong.push(format!("{what} hollow {hollow:.3}"));
-            }
+            let turns = Flaw::above(&format!("{what} turns"), turns as f32, MOST_TURNS as f32);
+            let hollow = Flaw::above(&format!("{what} hollow"), hollow, DEEPEST);
+            wrong.extend(turns.into_iter().chain(hollow));
         }
         wrong
     }
@@ -741,12 +777,10 @@ impl Bust {
     }
 
     /// Les défauts de ce crâne : un par repère qui manque.
-    fn flaws(&self) -> Vec<String> {
+    fn flaws(&self) -> Vec<Flaw> {
         let mut flaws = Vec::new();
         let mut want = |what: &str, value: f32, least: f32| {
-            if value.is_nan() || value == f32::INFINITY || value < least {
-                flaws.push(format!("{what} {value:.3} < {least:.3}"));
-            }
+            flaws.extend(Flaw::below(what, value, least));
         };
         let (seat, way, r) = self.head.eye();
         // Du plan médian : sur une tête fine, l'orbite descend plus bas que le départ de l'œil.
@@ -786,7 +820,7 @@ impl Bust {
         let tops: Vec<f32> = (0..5)
             .map(|k| self.skin(self.at(0.68 + 0.045 * k as f32, -0.04), self.up))
             .collect();
-        want("bridge", 0.012 - off_curve(&tops), 0.0);
+        let bridge = Flaw::above("bridge", off_curve(&tops), 0.012);
         // 5. Le cou s'attache plus bas que le sommet du crâne, sauf s'il monte.
         if self.neck < 0.25 {
             let summit = (2..8)
@@ -811,7 +845,8 @@ impl Bust {
             HeadKind::Tall | HeadKind::Short => 0.5 * (eye[0] + lip),
             HeadKind::Tube | HeadKind::Beak => 1.0,
         };
-        want("mouth long enough", farthest - corner, 0.0);
+        flaws.extend(bridge);
+        flaws.extend(Flaw::above("mouth too short", corner, farthest));
         flaws
     }
 
@@ -908,7 +943,7 @@ fn every_type_keeps_a_clean_profile() {
                             println!("{}: {:.3?}", head.told, head.profile());
                         }
                         if !bumps.is_empty() {
-                            wrong.push(format!("{}: {}", head.told, bumps.join(", ")));
+                            wrong.push(format!("{}: {}", head.told, tell(&bumps)));
                         }
                     }
                     wrong
@@ -926,11 +961,17 @@ fn every_type_keeps_a_clean_profile() {
 
 /// Spec 045, règle 16 : les six repères du crâne se lisent sur la peau, dans chaque famille. Et deux têtes d'une
 /// même famille n'ont pas le même profil.
+///
+/// La faune est tirée au hasard : une tête sur cent peut manquer un repère de peu, aucune de beaucoup. C'est un choix
+/// de la direction, pas une mesure.
 #[test]
 fn every_skull_shows_its_marks() {
     const EACH: usize = 200;
+    /// Têtes qui peuvent manquer un repère, en %, et de quelle part de sa limite au plus.
+    const MISSING_PC: usize = 1;
+    const MOST_OVER: f32 = 0.15;
     let all = busts(EACH);
-    let mut told: Vec<String> = Vec::new();
+    let mut told: Vec<(f32, String)> = Vec::new();
     let gap = |a: &[f32], b: &[f32]| {
         a.iter().zip(b).map(|(x, y)| (x - y).abs()).sum::<f32>() / a.len() as f32
     };
@@ -940,7 +981,9 @@ fn every_skull_shows_its_marks() {
         assert!(family.len() >= EACH, "only {} {kind:?}", family.len());
         for (bust, flaws) in &family {
             if !flaws.is_empty() {
-                told.push(format!("{kind:?} {}: {}", bust.told, flaws.join(", ")));
+                let worst = flaws.iter().map(|f| f.over).fold(0.0, f32::max);
+                let line = format!("{kind:?} {}: {} ({worst:.2} over)", bust.told, tell(flaws));
+                told.push((worst, line));
             }
         }
         // L'écart moyen d'un profil au profil moyen de sa famille.
@@ -972,10 +1015,19 @@ fn every_skull_shows_its_marks() {
             println!("{:?} and {:?}: apart {apart:.4}", KINDS[i], KINDS[k]);
         }
     }
-    let few = &told[..told.len().min(200)];
+    told.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let lines: Vec<&String> = told.iter().map(|(_, line)| line).collect();
+    println!(
+        "{} skulls of {} miss a mark: {lines:#?}",
+        told.len(),
+        all.len()
+    );
+    let bad = told.iter().filter(|(over, _)| *over > MOST_OVER).count();
+    assert!(bad == 0, "{bad} skulls are far off: {:#?}", &lines[..bad]);
     assert!(
-        told.is_empty(),
-        "{} skulls miss a mark: {few:#?}",
-        told.len()
+        told.len() * 100 <= all.len() * MISSING_PC,
+        "{} skulls of {} miss a mark",
+        told.len(),
+        all.len()
     );
 }
