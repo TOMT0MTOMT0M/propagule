@@ -89,7 +89,8 @@ class Beast:
 ## Mesure : durée du dernier pas des règles, et du plus long (µs).
 var spent := 0
 var worst := 0
-## La nuit (0 à 1), donnée par le monde : les contacts s'espacent, les peaux mouillées brillent moins.
+## La nuit (0 à 1), donnée par le monde : les contacts s'espacent, les peaux mouillées brillent
+## moins.
 var night := 0.0
 ## Menu de debug : aucune bête ; bêtes arrêtées ; secondes pendant lesquelles elles peuvent
 ## apparaître sous les yeux du joueur (groupe posé à la demande).
@@ -153,10 +154,9 @@ func open(
 	steps = HerdSteps.new()
 	add_child(steps)
 	_voices.voiced.connect(steps.make_way)
-	if "--no-herds" in OS.get_cmdline_user_args():
-		return
-	if not ClassDB.class_exists("HerdSim"):
-		push_warning("HERDS: HerdSim is missing from the bridge, no beast")
+	if not are_wanted():
+		if not "--no-herds" in OS.get_cmdline_user_args():
+			push_warning("HERDS: HerdSim is missing from the bridge, no beast")
 		return
 	if country == null:
 		push_warning("HERDS: no country, no beast")
@@ -165,11 +165,30 @@ func open(
 	# Un pont d'avant cette règle ouvre en Vive.
 	if _sim.has_method("set_temper"):
 		_sim.call("set_temper", temper)
-	var peaceful := "--peaceful" in OS.get_cmdline_user_args()
 	var known := bytes_of(kept_before)
-	if not _sim.call("open", land.ground.source, country, site, recipe, peaceful, known):
+	if not _sim.call("open", land.ground.source, country, site, recipe, is_peaceful(), known):
 		push_warning("HERDS: no fauna for this world")
 		_sim = null
+
+
+## Ce monde a des bêtes : ni `--no-herds`, ni un pont sans elles.
+static func are_wanted() -> bool:
+	return not "--no-herds" in OS.get_cmdline_user_args() and ClassDB.class_exists("HerdSim")
+
+
+static func is_peaceful() -> bool:
+	return "--peaceful" in OS.get_cmdline_user_args()
+
+
+## La robe d'une espèce (`HerdSim.body`), telle que la porte toute bête de ce monde.
+static func look_of(entry: Dictionary, hero: Creature) -> Dictionary:
+	# Le joueur du premier jour : la peau ne suit pas celui d'aujourd'hui.
+	var player_g: float = entry.get("player_g", hero.motor.mass * 1000.0)
+	var share := float(entry["mass_g"]) / player_g
+	var look := Looks.species(entry, PLAYER_SIZE * pow(share, 1.0 / 3.0))
+	# Vue de loin : sa peau vient avec des niveaux de détail.
+	look["pattern"]["levels"] = true
+	return look
 
 
 ## Un texte qui n'est pas du base64 part tel quel : la règle le dira abîmé, sans erreur du moteur.
@@ -248,6 +267,9 @@ func follow(delta: float) -> void:
 	for species: int in _kinds:
 		var kind: Kind = _kinds[species]
 		if not kind.ready and kind.first != null and kind.first.is_grown():
+			if kind.first.has_failed:
+				_set_aside(species)
+				continue
 			kind.ready = true
 			_sim.call("embody", species)
 			_voices.species(species, kind.entry)
@@ -448,6 +470,18 @@ func _give_back(at: Vector2) -> void:
 		print("HERDS: species %d given back" % species)
 
 
+## Une espèce dont un corps n'a pas de peau : ses bêtes s'endorment au pas suivant. Elle reste sans
+## corps, comme une espèce que la règle ne sait pas bâtir, tant que le joueur ne s'en éloigne pas.
+func _set_aside(species: int) -> void:
+	var kind: Kind = _kinds[species]
+	if kind.first != null:
+		kind.first.free()
+		kind.first = null
+	kind.ready = false
+	_sim.call("disembody", species)
+	push_warning("HERDS: species %d set aside, its skin failed" % species)
+
+
 ## Un corps à la fois : chaque peau occupe un fil plusieurs secondes.
 func _ask(at: Vector2) -> void:
 	for kind: Kind in _kinds.values():
@@ -475,12 +509,7 @@ func _grow_kind(species: int) -> void:
 		push_warning(
 			"HERDS: species %d, its kept sheet cannot be shown here, left as it is" % species
 		)
-	# Le joueur du premier jour : la peau ne suit pas celui d'aujourd'hui.
-	var player_g: float = kind.entry.get("player_g", _hero.motor.mass * 1000.0)
-	var share := float(kind.entry["mass_g"]) / player_g
-	kind.look = Looks.species(kind.entry, PLAYER_SIZE * pow(share, 1.0 / 3.0))
-	# Vue de loin : sa peau vient avec des niveaux de détail.
-	kind.look["pattern"]["levels"] = true
+	kind.look = look_of(kind.entry, _hero)
 	kind.first = _grow(kind)
 	print(
 		(
@@ -583,6 +612,9 @@ func _bring(waiting: Array[Dictionary]) -> void:
 		var beast: Beast = _beasts.get(order["id"])
 		if beast == null or not beast.body.is_grown():
 			continue
+		if beast.body.has_failed:
+			_set_aside(order["species"])
+			return
 		var at := _to_local(order["at"])
 		if not _is_rested(at.distance_to(hero)):
 			break
