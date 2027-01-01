@@ -355,7 +355,8 @@ impl Bodies {
         let Some((on, by)) = meal else {
             return;
         };
-        self.leans.retain(|lean| (lean.eater, lean.on) != (eater, on));
+        self.leans
+            .retain(|lean| (lean.eater, lean.on) != (eater, on));
         self.leans.push(Lean {
             eater,
             on,
