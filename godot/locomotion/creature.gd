@@ -184,6 +184,9 @@ var _owed := 0.0
 ## Vrai tant que ni le corps ni son ombre ne peuvent toucher l'écran : rien de ce qui ne sert
 ## qu'à l'image n'est alors calculé (chair, os écrits, voiles, peau) ; la pose, elle, continue.
 var _hidden := false
+## D'où ce corps voit : un point au repos (repère du corps) et l'os qui le porte ; -1, corps pas encore posé.
+var _sight := Vector3.ZERO
+var _sight_bone := -1
 
 
 ## Un corps rendu avant d'être posé garde hors de l'arbre son squelette et sa voix : ils ne partent
@@ -258,6 +261,7 @@ func setup(at: Vector2, heading: float) -> void:
 	_taken = {}
 	Clock.mark(&"setup.take_skin")
 	_find_mast(skin["eyes"])
+	_find_sight(skin["eyes"])
 	rig.flesh.setup(plan, skin)
 	motor.float_with(plan, rig.flesh)
 	feet_mesh = {
@@ -1333,6 +1337,33 @@ func span() -> float:
 
 func eye_point() -> Vector3:
 	return rig.eye_point()
+
+
+## Le milieu des yeux, dans le monde, à la pose de cette image : là où se met la vue sous l'eau. À lire après
+## `advance`. Un corps sans yeux voit par le bout du museau.
+func sight_point() -> Vector3:
+	var pose: Array[Transform3D] = rig.pose
+	if _sight_bone < 0 or _sight_bone >= pose.size():
+		return rig.eye_point()
+	return pose[_sight_bone] * (plan.bones[_sight_bone].rest.affine_inverse() * _sight)
+
+
+## La première paire : le premier œil et son reflet sur le même os ; sans reflet, lui seul.
+func _find_sight(eyes: Array) -> void:
+	_sight_bone = plan.head
+	_sight = plan.muzzle
+	if eyes.is_empty():
+		return
+	var first: Dictionary = eyes[0]
+	_sight_bone = int(first.get("bone", plan.head))
+	_sight = first["center"]
+	var mirrored := Vector3(-_sight.x, _sight.y, _sight.z)
+	var near := maxf(float(first["radius"]) * 0.5, 0.001)
+	for eye: Dictionary in eyes:
+		var at: Vector3 = eye["center"]
+		if int(eye.get("bone", plan.head)) == _sight_bone and at.distance_to(mirrored) < near:
+			_sight = (_sight + at) * 0.5
+			return
 
 
 func _find_mast(eyes: Array) -> void:
