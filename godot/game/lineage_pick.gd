@@ -31,9 +31,11 @@ const HUSH := 0.25
 ## Les trois allures de la règle `Temper` : [mot, ce qu'elle change].
 const TEMPERS := [
 	["Calme", "Plus à manger, et le temps de fuir. Pour apprendre."],
-	["Vive", "La rive telle qu'elle est. Chaque jour est un peu plus dur."],
-	["Rude", "Moins à manger, des chasseuses tenaces. Pour qui connaît la rive."],
+	["Vive", "Le monde tel qu'il est. Chaque jour est un peu plus dur."],
+	["Rude", "Moins à manger, des chasseuses tenaces. Pour qui connaît déjà."],
 ]
+## Assez pour que chaque allure tienne sur une ligne.
+const PACES_WIDE := 740.0
 ## Mesures montrées : [mot, clé], tirées de `cell_traits`.
 const SHOWN := [
 	["Vitesse", "speed"],
@@ -273,7 +275,7 @@ func ask_temper(id: String, from: Control = null) -> void:
 	_show_cards(false)
 	if _page != null:
 		_page.hide()
-	_paces = Colony.new(690.0)
+	_paces = Colony.new(PACES_WIDE)
 	add_child(_paces)
 	_paces.add_title("Quelle allure ?")
 	var choices: Array[VesicleButton] = []
