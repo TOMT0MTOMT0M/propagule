@@ -42,12 +42,14 @@ Une ligne par entrée posée dans la version jouable : ce qui est neuf, comment 
 
 | Dans la version | Ce qui est neuf | Comment l'essayer | Pas regardé par nous | Retour de Tom |
 |---|---|---|---|---|
+| `98ac4bec`, à la prochaine pose | Les plaies d'une carcasse mordue et la table de chair de chaque corps | Rien à essayer encore : c'est le geste (E5, C) qui les ouvrira. En attendant, l'image au banc : `out/essaim/morsure/images/plaies-S31-8-entier.jpg` | En jeu, dans l'herbe, à l'ombre, la nuit ; les côtes font un peu « brindilles » | |
 | `0fe14a08`, 20 h 15 | Les bêtes contournent les troncs et les bois couchés (048 corrigée) : plus de coup d'une bête qu'on ne voit pas, et une bête arrêtée contre un tronc te fait face | `JOUER.cmd`, monde ouvert ; s'approcher d'un troupeau près d'un bois serré et se faire charger | Aucune image : la capture revient à « les bêtes ». La règle de la bouchée est dedans, rien ne l'appelle encore | |
 
 ### Journal du chantier
 
 Une ligne par étape franchie, la plus récente en haut : `heure · session · jet · étape · commit · ce que Tom peut essayer · ce qui n'est pas essayé`.
 
+- 20 h 32 · gueule, plaies, carcasse · **plaies et table de chair entrées** `98ac4bec` (Rust changé) : essais de `creature_core` et `creature_mesh`, Godot, fils, monde, capture au banc · rien à essayer seul · pas vues en jeu ; tête et onglet, marche et geste en contrôle
 - 20 h 16 · essai · **version jouable posée** · `0fe14a08` (avant : `565132aa`) · 048 corrigée, règle de la bouchée · pose en 6 min 24 : pont reconstruit, Godot lit tout, `FILS: PASS`, monde 20 s ; pas joués : règles Rust, sauvegardes, parcours, nuit (ronde de ce soir) · **pont du jour** : `T:/propagule/out/ronde/dll-0fe14a08.dll` (`38d9403bbc87`), à copier dans sa copie sous `godot/addons/propagule/bin/godot_bridge.dll`
 - 20 h 20 · producteur · **ordre des entrées changé** : la table de chair de « gueule, plaies, carcasse » (`1fcee977`) passe avant le pont B, qui l'appelle · ordre : pose seule, lac, table de chair (avec les plaies si prêtes), B, D1, D2, tête et onglet, E5, C, sons, carte et plongée · relectures rendues : A sans défaut ; lac sans bloquant, 5 points ; B un bloquant (`open_bodies.gd:195`, avant C)
 - 20 h 08 · producteur · **reprise sur ordre de Tom**, charte complétée après contre-lecture (`0441cf08`), drapeau retiré · d'abord la pose seule de « essai » sur la tête (règle A et 048 corrigée jamais contrôlées ensemble) ; aucune autre entrée avant son verdict · rien de neuf à essayer encore
