@@ -3,7 +3,8 @@
 //! part ([`crate::country`]) : ni l'heure, ni le jour, ni les plantes ne sont ici.
 //!
 //! Un champ absent garde sa valeur de départ et un numéro inconnu est ignoré : on ajoute un champ
-//! sans changer de version. Seule la version en cours se relit (décision 214).
+//! sans changer de version. Une exception : `MARKED` absent veut dire « marqué ». Seule la version en
+//! cours se relit (décision 214).
 
 use super::*;
 use crate::shore::checksum;
@@ -71,11 +72,13 @@ mod key {
     pub const HUSH: i64 = 38;
     pub const MERCY: i64 = 39;
     pub const DAWNS: i64 = 41;
+    pub const MARKED: i64 = 42;
 }
 
 impl Wild {
-    /// État complet, sauf le décor (`WildConfig`), que l'appelant redonne à la lecture, et le sommeil : on
-    /// reprend debout. Qui rejoint un pays n'y compte donc comme dormeur qu'une fois recouché.
+    /// État complet, sauf le décor (`WildConfig`), que l'appelant redonne à la lecture, une poursuite,
+    /// une nage et une nuit en cours, et le sommeil : on reprend debout. Qui rejoint un pays n'y compte
+    /// donc comme dormeur qu'une fois recouché.
     pub fn save(&self) -> Vec<u8> {
         let v = &self.vitals;
         let mut pairs: Vec<[i64; 2]> = vec![
@@ -108,6 +111,7 @@ impl Wild {
             [key::RESTED, v.rested.into()],
             [key::HUSH, v.hush.into()],
             [key::MERCY, v.mercy.into()],
+            [key::MARKED, self.deeds.marked.into()],
         ];
         if let Some(place) = self.place {
             pairs.push([key::PLACE_X, place.x.into()]);
@@ -125,6 +129,8 @@ impl Wild {
         let pairs = unseal(HEADER | WILD_VERSION, bytes)?;
         let mut wild = Self::new(config);
         let respite = wild.whole_respite();
+        // Une vie écrite avant ce champ ne sait pas si sa journée fut calme : elle ne la gagne pas.
+        wild.deeds.marked = true;
         let (mut x, mut y) = (None, None);
         let v = &mut wild.vitals;
         for [key, value] in &pairs {
@@ -170,6 +176,7 @@ impl Wild {
                 key::RESTED => v.rested = up_to(MOST)?,
                 key::HUSH => v.hush = up_to(HUSH)?,
                 key::MERCY => v.mercy = flag,
+                key::MARKED => wild.deeds.marked = flag,
                 _ => {}
             }
         }

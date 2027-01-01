@@ -21,6 +21,12 @@
 - **Limite : le gîte est trop petit pour un grand corps.** Au banc, la vue reste nette jusqu'à 186 kg (patte de 0,95 m). Au-delà, l'œil n'a plus la place de se tenir entre le corps et les parois : à 217 kg, en fenêtre, il entre dans la paroi une à six images à chaque passage de l'entrée, et ne se pose pas devant le corps au réveil. C'est l'abri qu'il faudra agrandir, pas la caméra (lot à part). `--body=grand` rend `DEN CAMERA: LIMIT` avec le poids, et non un échec, si rien d'autre que la vue ne manque.
 - **Mourir.** La cause est toujours dite, avec le nom de l'espèce si une bête a tué ([la règle](especes-du-monde.md#le-nom-dune-espèce)). La mort s'écrit aussitôt : on peut quitter devant son voile. On se relève au dernier gîte où l'on dormait quand l'aube est venue ; y passer ne suffit pas. Réserves à moitié au moins, l'heure ramenée une minute et demie avant le crépuscule si elle était plus tardive et si l'on est seul dans le pays, le jour gardé, 30 s de répit (60 s en Calme). La première mort est rattrapée sur place, une fois.
 - **Dehors la nuit.** Tapi, au sec et sous un couvert, le froid du lieu est plafonné à 100 % : qui a chaud au crépuscule finit la nuit avec 10 % de chaleur, partout. Debout ou mouillé, on meurt de froid avant l'aube, même au froid ordinaire ; tapi au sec mais à découvert, on ne survit qu'à moins de 110 %.
+- **Ce que la Strate compte** (`wild/deeds.rs`, [spec 049](../specs/049-strate-du-monde-ouvert.md), règles 1 à 6). Quatre faits, dits avec les autres événements de la vie ; les compter et les récompenser est à l'écran. Écrits et testés en Rust ; rien ne les lit encore en jeu (lot S2).
+  - `Unmarked`, à l'aube : aucune bête n'a blessé cette vie et elle n'est pas morte, première mort rattrapée comprise, depuis l'aube d'avant ou la naissance. Un coup au pas de l'aube compte pour le jour qui commence. La marque du jour se sauve (champ 42) ; une vie écrite sans ce champ est marquée jusqu'à l'aube.
+  - `Woke`, à l'aube : elle dort dans un gîte, et y a dormi 60 s de l'heure du pays cette nuit, en tout.
+  - `Escaped` : chargée ou chassée 1 s en tout (`Senses::chased`), puis plus aucune menace (`Senses::threatened`) pendant 2 s. L'appelant lit les deux sens dans la posture des bêtes. Toute blessure, chute comprise, gâte la rencontre entière, même si elle continue.
+  - `Crossed` : reprendre pied à 30 m au moins de la place où on l'a perdu, après 5 s de nage ou de plongée. Marcher dans l'eau, c'est avoir pied. Un saut ne change rien ; voler ou mourir annule, jusqu'à ce que l'on reprenne pied.
+  - Une rencontre, une nage et une nuit en cours ne se sauvent pas : relue au milieu d'un lac, une partie compte à partir de là. Une reprise, une autre planète, plus de 20 m en un pas (un voyage) ou `refill` (le debug) les annulent. Chaque pas du pays compte, même endormi.
 
 ## En jeu
 
@@ -176,6 +182,7 @@ if let Some(den) = wild.retry() { country.turn_back(present); /* poser le corps 
 |---|---|
 | Faim, soif, froid, noyade, plaie, chute, chaleur, maladie, heures du jour, répit | `vitals.rs`, en tête (change aussi la rive : refaire les empreintes de `shore_prints.rs`) |
 | Écart entre deux coups, boiterie, eau de mer, froid quand on est tapi, eau qui arrête une bête | `wild.rs`, en tête |
+| Sommeil d'une nuit au gîte, durées d'une fuite, distance et nage d'une traversée | `wild/deeds.rs`, en tête |
 | Ce qui pousse par biome, chance d'une seconde plante, marges à l'eau et aux vasques | `wild/forage.rs`, `fare` et en tête (monter `FORAGE_VERSION`, refaire l'empreinte) |
 | Durée avant repousse | `wild/forage.rs`, `REGROWTH` |
 | Dangers par jour (chaleur au troisième, maladie au deuxième), bruit selon l'allure de jeu | `shore/curve.rs` |
