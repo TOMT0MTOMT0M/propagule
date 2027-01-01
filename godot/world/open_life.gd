@@ -31,7 +31,7 @@ const SPOILED := ".abimee"
 const MOVED := "Le monde a changé : tu repars de ton lieu de naissance."
 const ASTRAY := "On ne sait plus où tu étais : tu repars de ton lieu de naissance."
 ## Le gîte gardé n'est nulle part (`den_lost` de `WildSim`) : la vie, elle, reprend où elle était.
-const DEN_LOST := "On ne retrouve plus ton gîte : tu reprends celui de ta naissance."
+const DEN_LOST := "Ta sauvegarde avait perdu ton gîte : c'est de nouveau celui de ta naissance."
 const DESIGN_HEIGHT := 1080.0
 ## Rayon où les plantes existent, et au-delà duquel on les rend (m).
 const SEEN := 90.0
@@ -249,6 +249,10 @@ func open(world: Node3D, home: Vector2i, kept: String) -> void:
 	if not kept.is_empty() and (not sound or bytes.is_empty()):
 		# Une vie illisible gardée plus tôt n'est jamais recouverte.
 		world.spare_spoiled("life", "a new one begins")
+	# Un pont d'avant le 01/01/2027 ne sait pas le dire. Comme pour une place (`_check_place`), l'ancien
+	# fichier est copié avant la première écriture.
+	var den_lost: bool = sim.has_method("den_lost") and sim.call("den_lost")
+	world._crowded = world._crowded or den_lost
 	_sim = sim
 	land = Scene.new(world.land, world._lakes)
 	add_child(land)
@@ -276,8 +280,7 @@ func open(world: Node3D, home: Vector2i, kept: String) -> void:
 		_back = ASTRAY if world._moved == world.planet() else MOVED
 		_news = _back if now["over"] else ""
 		print("OPEN LIFE: back to its birthplace, from planet %d" % world._moved)
-	# Un pont d'avant le 01/01/2027 ne sait pas le dire.
-	elif _sim.has_method("den_lost") and _sim.call("den_lost"):
+	elif den_lost:
 		_back = DEN_LOST
 		_news = _back if now["over"] else ""
 
