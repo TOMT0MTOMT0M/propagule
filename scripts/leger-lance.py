@@ -6,6 +6,11 @@ import ctypes, os, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from arrets import noter_arret
 
+# Arguments mal ranges : le journal s'ouvre en ecriture, il viderait le programme ou le script nomme a sa place (01/01/2027).
+NEVER = (".exe", ".dll", ".gd", ".gdshader", ".tscn", ".tres", ".godot", ".py", ".sh", ".cmd", ".rs", ".md")
+if len(sys.argv) < 4 or not sys.argv[1].replace(".", "", 1).isdigit() or sys.argv[2].lower().endswith(NEVER):
+    sys.exit("LEGER: REFUSED, usage : leger-lance.py <secondes> <journal> <programme> [args...]")
+
 k = ctypes.windll.kernel32
 k.GetCurrentProcess.restype = ctypes.c_void_p
 k.SetProcessAffinityMask.argtypes = (ctypes.c_void_p, ctypes.c_size_t)
