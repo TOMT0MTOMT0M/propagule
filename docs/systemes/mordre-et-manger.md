@@ -114,13 +114,14 @@ Essayés dans le vrai monde, avec un corps à tête de varan de 14,5 kg sur une 
 
 Défauts vus, à reprendre :
 
-- après la morsure qui tue, la vue repartait derrière au premier pas : repris au tour 3, **pas encore essayé** ;
+- **un repas peut ne jamais commencer** (session d'essai, 1/01/2027 : un passage sur deux, Éventail à tête de varan) : « Manger » est affiché, la touche est tenue, aucune bouchée. Cause cherchée ;
+- **la nuit, « Te coucher ici » prend la touche** devant une morte : la tenir endort au lieu de faire manger ;
 - « Manger » qui ne venait qu'après quelques pas : lu dans le code, c'était l'essai. Il regardait avant que le jeu ait fait une seule image depuis que la bête gisait, puis tournait la caméra par `face`, qui remet la vue derrière. La portée pour manger dépasse celle pour mordre de 0,6 hanche. L'essai attend maintenant une demi-seconde, et dit si « Manger » est offert sur place ;
 - `JAWS` reste rouge d'un cheveu : tout contre une bête basse, la gueule de l'Éventail la dépasse de 0,110 à 0,114 hanche, pour 0,100 admis (un demi-centimètre).
 
 **Jamais essayé** :
 
-- le museau d'un corps sans cou sur sa morte, et son retrait quand la touche se relâche (écrit au tour 3 : la Dalle mordait et tuait, mais ne mangeait jamais) ;
+- le retrait du museau d'un corps sans cou quand il fuit ou se couche en plein repas, et entre deux mortes côte à côte (la Dalle, elle, mange : trois bouchées en monde ouvert, touche relâchée, un pas de côté) ;
 - diriger le joueur quand l'œil est de trois quarts : le cap des commandes reste derrière lui, l'image non ;
 - cette vue sous bois, en côte, ou devant une bête bien plus grande que soi ;
 - la caméra du repas en pente ou sous bois, et sa reprise à la souris et au manche ;
