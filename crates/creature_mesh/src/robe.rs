@@ -421,11 +421,11 @@ fn shares(s: &Species, matter: Matter, look: Look) -> Shares {
         }
         // Un oiseau est barré : l'aile hacherait une bande de flanc.
         (Far::Banded, _) if feathered => &[(Plan::Lines, 50), (Plan::Stripes, 50)],
-        // Plusieurs bandes le plus souvent ; la bande de flanc de la gazelle reste l'exception.
-        (Far::Banded, _) if small => &[(Plan::Stripes, 60), (Plan::Side, 40)],
-        (Far::Banded, _) if hunts => &[(Plan::Stripes, 70), (Plan::Side, 30)],
+        // Davantage de rayures, et elles passeraient le sixième de toutes les bêtes (`no_motif_is_the_signature_of_the_draw`).
+        (Far::Banded, _) if small => &[(Plan::Stripes, 50), (Plan::Side, 50)],
+        (Far::Banded, _) if hunts => &[(Plan::Stripes, 50), (Plan::Side, 50)],
         (Far::Banded, _) if wooded => &[(Plan::Lines, 50), (Plan::Stripes, 35), (Plan::Side, 15)],
-        (Far::Banded, _) => &[(Plan::Stripes, 45), (Plan::Lines, 30), (Plan::Side, 25)],
+        (Far::Banded, _) => &[(Plan::Stripes, 40), (Plan::Lines, 32), (Plan::Side, 28)],
         (Far::Dotted, _) => match look.tier() {
             Tier::Light if small => &[(Plan::Patches, 60), (Plan::Spots, 40)],
             Tier::Light if hunts && kilos >= 25 => &[(Plan::Rosettes, 65), (Plan::Spots, 35)],
@@ -642,14 +642,14 @@ fn gaze(s: &Species, matter: Matter, rng: &mut SplitMix64) -> Gaze {
         Stature::Runner | Stature::Tall | Stature::Withers | Stature::Massive | Stature::Rump
     );
     // De jour, mesuré sur photos (`yeux.md`) : 27 à 53 % de l'iris pour un rond, une barre longue de 60 %,
-    // une fente large de 8 à 12 %. Plus grande, la pupille mange l'iris et l'œil est une bille noire.
+    // une fente large de 8 à 10 %. Plus grande, la pupille mange l'iris et l'œil est une bille noire.
     let wide = within(rng, (30, 38)) as u32 * 10;
     let pupil_pm = match matter {
         Matter::Shell => [wide, wide],
-        Matter::Skin if hunts => [110, 520],
+        Matter::Skin if hunts => [100, 520],
         Matter::Skin if s.cover == Cover::Slick => [560, 340],
         _ if is_feathered(s) => [wide, wide],
-        _ if hunts && small => [130, 500],
+        _ if hunts && small => [100, 500],
         _ if !hunts && grazes => [580, 260],
         _ => [wide, wide],
     };
@@ -667,6 +667,7 @@ mod tests {
     use crate::looks::{deal, Lands, Life};
     use crate::species::{species, Climate, Reference, LEAST_PELT_LIGHT};
     use fast_surface_nets::glam::Vec3;
+    use std::cmp::Ordering;
 
     /// Teinte, part de couleur en %, clarté.
     fn read(color: [u8; 3]) -> (i32, i32, i32) {
@@ -788,16 +789,14 @@ mod tests {
             assert!((15..=52).contains(&turn) || light <= 25, "{told}: {robe:?}");
             assert!(rich >= 25 && light <= 190, "{told}: {robe:?}");
             let [wide, high] = robe.eye.pupil_pm;
-            // En centièmes du diamètre de l'iris, entre deux bornes prises sur photos (`yeux.md`).
-            let (long, short) = (wide.max(high), wide.min(high));
-            let of_iris = |half: u32| half * 100 / robe.eye.iris_pm;
-            if wide == high {
-                assert!((25..=45).contains(&of_iris(wide)), "{told}: {wide}");
-            } else {
-                assert!((45..=65).contains(&of_iris(long)), "{told}: {long}");
-                assert!((8..=40).contains(&of_iris(short)), "{told}: {short}");
-                assert!(long * 2 >= short * 3, "{told}: neither round nor slit");
-            }
+            // En centièmes du diamètre de l'iris, entre des bornes prises sur photos (`yeux.md`) : ronde, barre, fente.
+            let [across, along] = [wide, high].map(|half| half * 100 / robe.eye.iris_pm);
+            let fits = match wide.cmp(&high) {
+                Ordering::Equal => (27..=45).contains(&across),
+                Ordering::Greater => (55..=65).contains(&across) && (25..=40).contains(&along),
+                Ordering::Less => (8..=10).contains(&across) && (48..=58).contains(&along),
+            };
+            assert!(fits, "{told}: a pupil {across} by {along} % of the iris");
             // Même graine, même robe ; et la fiche seule la rend.
             let again = species(seed, climate, level, &player).unwrap();
             assert!(again.hide == s.hide && Robe::of(&again) == robe, "{told}");
@@ -927,7 +926,6 @@ mod tests {
     fn eight_beasts_of_a_country_never_look_alike() {
         let player = Reference::of(&families::stilts().unwrap());
         let (mut poor, mut shares) = (0, Vec::new());
-        let mut worn = std::collections::BTreeMap::new();
         for world in 0..40u64 {
             let (_, group) = country(world, &player);
             for (i, a) in group.iter().enumerate() {
@@ -940,20 +938,49 @@ mod tests {
             let plans: Vec<Plan> = group.iter().map(|s| marks(s).plan).collect();
             let belts = plans.iter().filter(|plan| **plan == Plan::Belt).count();
             assert!(belts <= 1, "{world}: {belts} belts");
-            for plan in plans {
-                *worn.entry(format!("{plan:?}")).or_insert(0) += 1;
-            }
             let pelts: Vec<&Species> = group.iter().filter(|s| s.cover == Cover::Down).collect();
             let clear = pelts.iter().filter(|s| is_clear(s)).count();
             poor += u32::from(clear * 2 < pelts.len());
             shares.push(format!("{clear}/{}", pelts.len()));
         }
-        println!("clear robes by world {shares:?}, {poor} under half, {worn:?} of 320");
-        // Aucun motif ne devient la signature du générateur.
-        for (plan, count) in &worn {
-            assert!(plan == "Plain" || count * 6 <= 320, "{plan}: {count}");
-        }
+        println!("clear robes by world {shares:?}, {poor} under half");
         assert!(poor <= 4, "{poor}: {shares:?}");
+    }
+
+    /// Aucun motif, l'uni excepté, ne devient la signature du générateur : un sixième des bêtes au plus. Compté sur
+    /// 4 800 bêtes, où le hasard du tirage (trois écarts types) pèse 1,6 point : sur 320, il en pesait six.
+    #[test]
+    fn no_motif_is_the_signature_of_the_draw() {
+        const WORLDS: u64 = 600;
+        let player = Reference::of(&families::stilts().unwrap());
+        let count = |from: u64| {
+            let mut own = [0_u32; 13];
+            for world in (from..WORLDS).step_by(8) {
+                let (_, group) = country(world, &player);
+                group.iter().for_each(|s| own[marks(s).plan as usize] += 1);
+            }
+            own
+        };
+        let worn = std::thread::scope(|scope| {
+            let hands = [0, 1, 2, 3, 4, 5, 6, 7].map(|from| scope.spawn(move || count(from)));
+            let each = hands.map(|hand| hand.join().unwrap());
+            each.iter().fold([0; 13], |sum: [u32; 13], own| {
+                std::array::from_fn(|k| sum[k] + own[k])
+            })
+        });
+        let whole: u32 = worn.iter().sum();
+        for (code, count) in (0_u32..).zip(worn) {
+            let plan = Marks::from_code(code).plan;
+            let share = f64::from(count) / f64::from(whole);
+            let luck = 3.0 * (share * (1.0 - share) / f64::from(whole)).sqrt();
+            println!(
+                "MOTIF: {plan:?} {:.1} % +- {:.1}",
+                share * 100.0,
+                luck * 100.0
+            );
+            let fits = plan == Plan::Plain || share + luck <= 1.0 / 6.0;
+            assert!(fits, "{plan:?}: {count} of {whole}");
+        }
     }
 
     /// Part de la peau sous une marque claire, sur des corps bâtis : un tiers au plus, sauf des rayures et la
