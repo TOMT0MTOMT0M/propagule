@@ -1,6 +1,6 @@
 # Tableau de `dir-technique`
 
-**Copie locale du dépôt** : `out/studio/depot/propagule.bundle` (autre disque, toutes les branches), refaite après chaque ronde réussie par `bash scripts/copie-depot.sh`. Dernière : 01/01 à 11 h 56, relue.
+**Copie locale du dépôt** : `out/studio/depot/propagule.bundle` (autre disque, toutes les branches), refaite après chaque ronde réussie par `bash scripts/copie-depot.sh`. Dernière : 01/01 à 17 h 02, 87 têtes.
 
 **Version jouable de Tom** : `565132aa`, ronde du 01/01 à 16 h 54 (vérification et parcours réussis, 965 essais Rust, 21 images regardées, aucune erreur au journal, pont `07f2d76bb09d`). Elle ajoute la nuit loin du gîte (spec 050) et la première bête posée sans à-coup. Vu dans le parcours : le message de la nuit et l'invite « Te coucher ici ». **Pas joué** : se coucher, puis l'aube. Les sons de la carcasse y sont, mais rien ne les appelle encore. Avant elle : `fe82f8e2`, 11 h 55.
 
@@ -11,7 +11,7 @@
 | Lot ouvert ici | Ce qui manque |
 |---|---|
 | `perf/chauffe` | entrée le 01/01 à 15 h 08, derrière la nuit (`0bd60bae`) ; mesures dans [perf.md](perf.md) ; reste la ronde, « Continuer » et un cache de shaders vide, pas mesurés |
-| Coût de la 048 | +0,8 ms pour 1 permise sur `7cd40882` ; reste la règle seule sur la version finale |
+| Coût de la 048 | fini : +0,99 ms au milieu pour 1 permise sur `c0d44881`, sans marge ([perf.md](perf.md)) |
 | Coût de la marche et des ailes | à leur entrée |
 | Coût de la carcasse (spec 054, règles 23 et 24) | les bancs attendent le code de `dir-creatures` |
 | Veille de la mémoire | fin du relevé à 22 h, puis une conclusion |
