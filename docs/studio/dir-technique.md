@@ -32,11 +32,13 @@ Reprise sur ordre de Tom, **pour l'optimisation seulement** ; arrêt complet qua
 - **Cause la plus probable, non prouvée** : la mémoire promise à sa limite. Une seule fenêtre de jeu s'en fait promettre 7 à 9 Go.
 - **Qui promet quoi, 7 h 45** : sessions Claude 5,0 Go, leurs outils 0,8, Godot 2,1, cargo 0, le reste des programmes 5,4, le noyau environ 5. **Il manque environ 30 Go que je ne rattache à aucun programme** : à comparer après un redémarrage, décidé par Tom.
 
+- **Garde-fou dans les files depuis 11 h 09 (`9bff0728`)** : 8 Go de marge pour une fenêtre, 5 pour cargo, 1 pour un moteur sans fenêtre ; après 20 minutes de refus, `REFUSED` (75), qui n'accuse pas le commit. Six essais simulés et une vraie prise dans chaque file ; `verify.sh`, `verify-commit.sh` et `ronde.sh` **pas encore joués en vrai** avec lui. Reste ouvert : un moteur sans fenêtre parti au même instant qu'une fenêtre peut dépasser de 1 à 3 Go, et un cargo lancé sans jeton échappe à tout.
+
 ### Avant et après un redémarrage (décidé par Tom)
 
 1. **Avant** : aucune ronde, mesure, compilation ni copie du dépôt en cours (`bash scripts/machine.sh` : 0 passage Rust, 0 fenêtre, 0 place sans fenêtre ; dernière ligne de `out/studio/rondes.log` terminée).
 2. **Avant** : chaque direction a commité ou noté son travail dans sa copie, et le producteur a noté le point d'arrêt dans `session.md`. Les copies de travail restent sur le disque, rien à ranger. Je note la dernière ligne de `out/studio/memoire.log`.
-3. **Relancer** : ouvrir l'application Claude, puis écrire « reprends » à la session du producteur ; il réveille les directions. Les verrous d'un script mort sont repris tout seuls. `MACHINE-DOUCE` et `UNE-FENETRE` restent posés tant que Tom ne dit pas de les lever.
+3. **Relancer** : ouvrir l'application Claude, puis écrire « reprends » à la session du producteur ; il réveille les directions. Les verrous d'un script mort sont repris tout seuls. Le mode doux est levé depuis le 01/01 à 10 h 46 (décision 327).
 4. **Juste après, avant de relancer quoi que ce soit** : mémoire promise au repos (aujourd'hui 47 Go avant la charge), taille de `T:/pagefile.sys` (24 Go à 7 h 40, 38 au plus haut).
 5. **Lire le résultat** : nettement moins de 47 Go au repos, quelque chose s'accumule depuis le 26/12, et on relève chaque jour ; toujours vers 47, c'est l'état normal de ce PC, et on garde une seule charge lourde à la fois.
 
