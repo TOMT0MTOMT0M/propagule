@@ -147,8 +147,8 @@ func _lead(acting: bool, push: Vector2) -> void:
 	# Entre deux bouchées la gueule est libre un instant : la vue reste.
 	if _on or (dead != null and not _barren):
 		_eats = true
-		if dead != null:
-			_eaten = _near["id"]
+		# Deux mortes côte à côte : celle que la gueule tient, pas la plus proche du moment.
+		_eaten = _meal._id if _on else _near["id"]
 		_life._world._camera.bite_view.keep_meal()
 
 

@@ -274,8 +274,8 @@ struct Moving {
 struct Pair {
     a: usize,
     b: usize,
-    /// Bouts les plus lointains de l'un et de l'autre, l'un pour l'autre (m).
-    caps: [f32; 2],
+    /// Jusqu'où vont l'avant puis l'arrière de l'un et de l'autre, l'un pour l'autre (m).
+    caps: [[f32; 2]; 2],
     /// Enfoncement permis à la fin du pas (m).
     allowed: f32,
 }
@@ -309,10 +309,12 @@ impl Pair {
         if is_player(bodies[a].id) != is_player(bodies[b].id) {
             caps = blow_caps(caps, [bodies[a].radius, bodies[b].radius]);
         }
+        let mut caps = caps.map(|far| [far; 2]);
         for (k, eater, on) in [(0, a, b), (1, b, a)] {
             let is_meal = |lean: &&Lean| lean.eater == bodies[eater].id && lean.on == bodies[on].id;
             if let Some(lean) = leans.iter().find(is_meal) {
-                caps[k] = caps[k].min(bodies[eater].front) - lean.by;
+                // Ce qu'un coup a déjà ôté au museau n'est pas ôté deux fois ; la croupe reste entière.
+                caps[k][0] = caps[k][0].min(bodies[eater].front - lean.by);
             }
         }
         Self {
@@ -372,12 +374,20 @@ impl Bodies {
         let sorted = &self.sorted;
         self.memory
             .retain(|id, _| sorted.binary_search_by_key(id, |b| b.id).is_ok());
+        let find = |id: u32| {
+            let k = sorted.binary_search_by_key(&id, |b| b.id).ok()?;
+            Some(&sorted[k])
+        };
         self.leans.retain_mut(|lean| {
-            if !lean.held {
+            let (Some(eater), Some(on)) = (find(lean.eater), find(lean.on)) else {
+                return false;
+            };
+            lean.by = lean.by.min(eater.front);
+            // Couché, il ne peut pas se retirer : il le fera en se levant.
+            if !lean.held && !eater.fixed {
                 lean.by -= DRAWS_BACK * delta;
             }
-            let on = sorted.binary_search_by_key(&lean.on, |b| b.id);
-            lean.by > 0.0 && on.is_ok_and(|k| sorted[k].fixed)
+            lean.by > 0.0 && on.fixed
         });
         let Some(origin) = sorted.first().map(|b| b.at) else {
             return &self.strides;
@@ -714,11 +724,12 @@ impl Moving {
         self.start();
     }
 
-    /// Les bouts de l'axe, pour une capsule qui ne va pas plus loin que `far`.
-    fn within(&self, far: f32) -> [V2; 2] {
-        let most = (far - self.girth).max(0.0);
-        self.ends
-            .map(|end| end.map(|v| v * (most / length(end).max(1e-6)).min(1.0)))
+    /// Les bouts de l'axe, pour une capsule qui ne va pas plus loin que `far`, devant puis derrière.
+    fn within(&self, far: [f32; 2]) -> [V2; 2] {
+        [0, 1].map(|k| {
+            let (end, most) = (self.ends[k], (far[k] - self.girth).max(0.0));
+            end.map(|v| v * (most / length(end).max(1e-6)).min(1.0))
+        })
     }
 
     /// Ce qui reste de son élan dans son pas, et ce que les autres y ont ajouté.
@@ -1241,33 +1252,81 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_head_without_a_neck_leans_over_the_one_it_eats() {
-        // Quatre secondes vers le flanc d'une morte, à trois mètres ; puis il s'arrête.
-        let walk = |rule: &mut Bodies, all: &mut [Body], meal: Option<(u32, f32)>| {
-            (0..240).fold(0.0_f32, |fastest, _| {
-                rule.lean(PLAYER, meal);
-                step(rule, all, &mut { FLAT }, DT).0.max(fastest)
-            })
-        };
+    /// Quatre secondes, le joueur à ce repas-là ; rend l'écart comme `run`.
+    fn eats(rule: &mut Bodies, all: &mut [Body], meal: Option<(u32, f32)>) -> f32 {
+        (0..240).fold(0.0, |fastest, _| {
+            rule.lean(PLAYER, meal);
+            step(rule, all, &mut { FLAT }, DT).0.max(fastest)
+        })
+    }
+
+    /// Une morte à trois mètres devant le joueur, en travers.
+    fn lying() -> Body {
         let mut dead = body(8, 3.0, 0.0, 40.0);
         (dead.heading, dead.fixed) = (0.0, true);
+        dead
+    }
+
+    #[test]
+    fn a_head_without_a_neck_leans_over_the_one_it_eats() {
+        // Il marche vers le flanc d'une morte ; puis il s'arrête.
+        let dead = lying();
         // Museau et flanc se touchent, à la marge près.
         let flush = 3.0 - 0.7 - 0.25 + 0.025;
         for (meal, past) in [(None, 0.0), (Some((9, 0.3)), 0.0), (Some((8, 0.3)), 0.3)] {
             let mut all = [walks(body(PLAYER, 0.0, 0.0, 40.0), 1.0), dead];
             let mut rule = Bodies::default();
-            walk(&mut rule, &mut all, meal);
+            eats(&mut rule, &mut all, meal);
             let far = east(&all[0]) - flush;
             assert!((far - past).abs() < 0.01, "{meal:?}: {far} m past the skin");
             // Le repas fini, il se retire sans être jeté dehors.
             all[0] = walks(all[0], 0.0);
-            let fastest = walk(&mut rule, &mut all, None);
+            let fastest = eats(&mut rule, &mut all, None);
             assert!(fastest < 0.5, "{meal:?}: thrown at {fastest} m/s");
             let far = east(&all[0]) - flush;
             assert!(far.abs() < 0.01, "{meal:?}: still {far} m past the skin");
             assert_eq!(all[1].at, dead.at);
         }
+    }
+
+    #[test]
+    fn a_long_snout_is_not_cut_twice() {
+        // Un coup lui ôte déjà 25 cm ; le repas s'arrête au poitrail, à 80 cm, pas plus loin.
+        let mut hero = walks(body(PLAYER, 0.0, 0.0, 40.0), 1.0);
+        hero.front = 1.2;
+        let mut all = [hero, lying()];
+        eats(&mut Bodies::default(), &mut all, Some((8, 0.4)));
+        let far = east(&all[0]) - (3.0 - 0.8 - 0.25 + 0.025);
+        assert!(far.abs() < 0.01, "{far} m past the chest");
+    }
+
+    #[test]
+    fn a_rump_never_leans() {
+        // À reculons, la croupe s'arrête au ras de la peau.
+        let mut hero = body(PLAYER, 0.0, 0.0, 40.0);
+        (hero.heading, hero.back, hero.radius) = (-EAST, 1.2, 1.2);
+        (hero.drift, hero.will) = ([1.0, 0.0], [1.0, 0.0]);
+        let mut all = [hero, lying()];
+        eats(&mut Bodies::default(), &mut all, Some((8, 0.5)));
+        let far = east(&all[0]) - (3.0 - 1.2 - 0.25 + 0.025);
+        assert!(far.abs() < 0.01, "{far} m past the skin");
+    }
+
+    #[test]
+    fn who_slept_on_his_meal_draws_back_when_he_rises() {
+        let mut all = [walks(body(PLAYER, 0.0, 0.0, 40.0), 1.0), lying()];
+        let mut rule = Bodies::default();
+        eats(&mut rule, &mut all, Some((8, 0.3)));
+        all[0] = walks(all[0], 0.0);
+        all[0].fixed = true;
+        let there = all[0].at;
+        eats(&mut rule, &mut all, None);
+        assert_eq!(all[0].at, there);
+        all[0].fixed = false;
+        let fastest = eats(&mut rule, &mut all, None);
+        assert!(fastest < 0.5, "thrown at {fastest} m/s");
+        let far = east(&all[0]) - (3.0 - 0.7 - 0.25 + 0.025);
+        assert!(far.abs() < 0.01, "still {far} m past the skin");
     }
 
     #[test]
