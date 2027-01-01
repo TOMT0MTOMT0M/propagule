@@ -41,7 +41,7 @@ Pour un corps à une ou deux paires de pattes dressées sous lui (`Gait.fit`). L
 1. **Foulée voulue** : la plus longue de deux lois, `2,3·h·Fr^0,3` et `vitesse ÷ 4,19·M^-0,15`. La seconde donne la cadence d'un animal de cette masse au passage du trot au galop ; au-delà la cadence ne monte presque plus, c'est la foulée qui s'allonge.
 2. **Chemin que la patte balaie** pendant l'appui (`Span`) : patte presque tendue, canon redressé, plus le glissement de l'omoplate, pour la hanche la plus basse admise (`LOWEST`). La paire la plus courte décide.
 3. **Appui** : si la foulée voulue dépasse ce chemin, l'appui se raccourcit et le corps vole, jamais sous `BRIEFEST` ; au grand trot, une part seulement (`BRISK`). La foulée est rognée seulement après.
-4. **Hauteur** : la plus haute qui laisse faire ce chemin, entre `LOWEST` et `HIGHEST`. Une patte en colonne (très gros animal, tatou) reste tendue au pas, mais descend s'il le faut pour garder `COLUMN_PATH` du chemin de la loi : sinon elle trottine. En marche, l'appui se centre sous la hanche, qui a donc moins à descendre.
+4. **Hauteur** : la plus haute qui laisse faire ce chemin, entre `LOWEST` et `HIGHEST`. Un corps **redressé** (`stands_tall`, la faune seule, décision 325) a sa loi : au pas et au trot (Froude sous 1), un quadrupède ne descend pas sous `WALKING` : c'est la foulée qui raccourcit. Il cède, jusqu'à `LOWEST`, seulement pour que sa cadence reste sous `UNHURRIED` fois celle du passage au galop. De Froude 1 à 2 le plancher rejoint `LOWEST`, celui du galop. Un bipède garde `LOWEST` à toute allure. À l'arrêt il n'y a pas de foulée à faire : la hanche ne descend pas pour elle, même en pente. Ses pattes avant se lèvent moins au trot. Pour tous, une patte en colonne (très gros animal, tatou) reste tendue au pas, mais descend s'il le faut pour garder `COLUMN_PATH` du chemin de la loi : sinon elle trottine. En marche, l'appui se centre sous la hanche, qui a donc moins à descendre.
 5. **Pente** : `Gait.grade`, lue sur les pieds, sans signe. Une moitié de l'appui est en contrebas : la portée se calcule sur le sol incliné (`farthest`), et la hanche descend d'autant. Le tronc se tient au-dessus du sol **sous la hanche**, pas sous le pied posé loin devant (`floor_under`), et il avance avec la pente au lieu de traîner derrière. Un pied en l'air suit la pente, et ce qui le déplace le remonte d'autant.
 
 ### Cuisse prise dans le flanc
@@ -58,6 +58,9 @@ Un pied part de l'arrêt et y revient. Avec une foulée longue, il dépassait be
 | Foulée selon Froude | 2,3·h·Fr^0,3 | [biomécanique](../references/biomecanique.md), l. 45, citée [C] : coefficient non vérifié à la source |
 | `HIGHEST` | 0,97 | estimé : les angles de repos de la fiche [anatomie des mammifères](../references/anatomie-mammiferes.md), § 2, l. 56, sont pris à mi-appui en marche lente |
 | `LOWEST` | 0,86 | estimé |
+| `WALKING` | 0,93 | estimé, sur les images de S03 (décision 325) |
+| `UNHURRIED` | 0,85 | estimé (décision 325) |
+| Levée d'une patte avant, corps redressé | 0,11 hanche jusqu'à Froude 0,6, puis 0,18 à 1,2 | estimé, à régler sur image : aucune mesure trouvée |
 | `BRIEFEST` | 0,17 et 0,24 (bipède) | estimé |
 | `BRISK`, `COLUMN_PATH` | 0,4 et 0,92 | estimés |
 | `THIGH_MOST` | 55° | estimé, d'après 52 à 54° chez un chat au pas (extrait, à confirmer) |
@@ -116,10 +119,29 @@ Banc hors écran, sol plat. Hanche : part de la hauteur debout. Cadence en foul�
 
 Contrôle large : les 104 espèces des graines 1 et 2, quatre allures, à plat, en montée et en descente de 20 %. À 1 mm près, aucun pied posé ne glisse plus qu'avant, aucune articulation des doigts n'est plus enfoncée, aucun os n'est plus étiré. Médianes : cuisse au plus haut 103° → 69° au pas, 106° → 84° en fuite ; cadence en fuite 1,64 → 1,00 fois la loi. Au pas, aucune cadence ne monte.
 
+**Qui marche redressé** : `stands_tall` de `creature.gd`, faux par défaut, à poser avant `setup` ; `Rig::stand_tall` en Rust, que le pont reçoit de lui.
+
+| Corps | Loi |
+|---|---|
+| Bêtes du monde ouvert (`open_herds.gd`), bête vivante du bestiaire (`sheet_stage.gd`) | redressée |
+| Joueur, autres joueurs (`open_friends.gd`), corps de l'éditeur et du passage, bêtes de la rive | celle d'avant, au bit près (`gait/before.rs`) |
+| Espèce de la faune incarnée par le menu de débogage | celle d'avant : elle est alors le joueur |
+| Mort | aucune : il ne marche plus |
+
+Pour l'ouvrir au joueur et à tous : mettre `stands_tall` à vrai dans `creature.gd`, et rien d'autre.
+
+**Au pas et au trot en pente, corps redressé** (décision 325, 01/01/2027). Calculé avec les formules du code, pas essayé : hanche en part de la hauteur debout ; puis foulées par seconde.
+
+| Corps | Vitesse | À plat | Pente de 7 % | Pente de 14 % |
+|---|---|---|---|---|
+| S03, 86 kg | 0,80 m/s | 0,97 → 0,97 ; 1,02 → 1,02 | 0,95 → 0,95 ; 1,02 → 1,02 | 0,92 → 0,93 ; 1,02 → 1,07 |
+| S03, 86 kg | 1,90 m/s | 0,91 → 0,93 ; 1,45 → 1,49 | 0,88 → 0,93 ; 1,45 → 1,70 | 0,86 → 0,91 ; 1,47 → 1,76 |
+
 Limites connues :
 
 - **Cadence en fuite au-dessus de la loi de plus de 15 %** : 30 espèces sur 104 (102 avant). Leurs pattes sont trop courtes pour leur vitesse de pointe : corps 45 (+27 %, accepté), tatous, tortues (+74 %), belettes, blaireau, loutres. Monitors et tritons ont les pattes étalées et gardent leur loi (plus de deux fois la cadence).
 - Au poser, patte presque tendue, la cuisse dépasse encore sa borne : l'abaisser plus ferait manquer l'appui (au pire 12° au pas, 17° au trot, 29° en fuite sur les corps du test, genou sous la hanche).
+- **Genou à l'appui trop fermé** chez les pattes à sabot : il part de 101° debout (`HOOF_HIND`), et la pose ne change pas les os. Relever la hanche ne l'ouvre que de quelques degrés.
 - **Trois paires de pattes et plus : inchangées**, donc non corrigées. Un petit corps tiré à six pattes (3 kg) marche hanche à 60 % de sa hauteur, genou au-dessus de la hanche.
 - Un renflement reste au genou du corps 45, au pas.
 - Dalle et chapelet : mêmes mesures qu'avant, à plat et en pente. Leurs poses avaient été comparées au bit près sur la première version, pas sur celle-ci.
@@ -192,7 +214,7 @@ Détails : [bancs](creatures-bancs-et-planches.md).
 |---|---|
 | `TAUT_FROM`, `TAUT`, `FOLD_FROM`, `FOLD`, `LANDING_S`, `AIRBORNE_HIPS`, `HEAD_YAW` | en tête de `rig.gd` |
 | Facteur d'appui, retard entre pattes, seuils de Froude, foulée | `gait.gd`, `advance` |
-| Hauteur de marche, appui le plus bref | `HIGHEST`, `LOWEST`, `BRIEFEST` de `gait.gd` et `gait.rs` |
+| Hauteur de marche, appui le plus bref | `HIGHEST`, `WALKING`, `UNHURRIED`, `LOWEST`, `BRIEFEST` de `gait.gd` et `gait.rs` |
 | Angle de la cuisse, canon couché | `THIGH_*`, `HOCK_LAID` de `rig.gd` et `legs.rs` |
 | Souplesse musculaire | `joint_drive.gd` (cinématique ; point de remplacement pour un modèle musculaire) |
 | Vitesses, saut, souffle | Rust : `tuning.rs`, `walker.rs` |

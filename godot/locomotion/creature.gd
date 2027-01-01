@@ -81,6 +81,9 @@ var parched := 0.0
 ## Identité de la voix, à poser avant `setup` : l'espèce, puis l'individu.
 var species_seed: int = 0
 var individual_seed: int = 0
+## Marche redressée au pas et au trot (décision 325), à poser avant `setup`. La faune seule la prend
+## (`open_herds.gd`). Le mettre à vrai ici l'ouvre à tous, joueur, autres joueurs et éditeur compris.
+var stands_tall := false
 
 ## Vent dans le monde, en m/s, senti par les voiles. Sans météo dans la scène, à donner soi-même.
 var wind := Vector3.ZERO
@@ -208,6 +211,7 @@ func setup(at: Vector2, heading: float) -> void:
 		if trace.open(trace_path):
 			trace.head(_recipe, plan, motor, rig.flesh)
 			rig.trace = trace
+	rig.stands_tall = stands_tall
 	rig.setup(plan, motor, get_world_3d().direct_space_state)
 	Clock.mark(&"setup.rig")
 	var veils := body.veils()
@@ -371,6 +375,7 @@ func move_to(at: Vector2, heading: float) -> void:
 		fresh.footfall.connect(link["callable"])
 	fresh.flesh = rig.flesh
 	fresh.trace = rig.trace
+	fresh.stands_tall = stands_tall
 	rig = fresh
 	motor = Motor.new()
 	motor.float_with(plan, rig.flesh)
@@ -913,6 +918,7 @@ func _surface() -> void:
 		fresh.footfall.connect(link["callable"])
 	fresh.flesh = rig.flesh
 	fresh.trace = rig.trace
+	fresh.stands_tall = stands_tall
 	fresh.look_target = rig.look_target
 	fresh.drive = rig.drive
 	rig = fresh

@@ -286,6 +286,8 @@ var wings := WingPose.new():
 			catch_wings()
 		return wings
 var look_target := Vector3.INF
+## Marche redressée (décision 325), donnée avant `setup` par la créature (`creature.gd`).
+var stands_tall := false
 ## Bouche (spec 015, lot 3) : sa place au repos, l'os qui la porte (-1 : la tête), le point du monde
 ## où elle doit aller et avec quelle force (0 : la pose ordinaire).
 var mouth_rest := Vector3.ZERO
@@ -462,6 +464,7 @@ func setup(body: Plan, motor: Motor, world: PhysicsDirectSpaceState3D) -> void:
 	if not plan.shelled:
 		gait.fit(motor.mass, [_span(0), _span(plan.girdles.size() - 1)])
 	_sinuous = 0.3 if motor.swim_mode == "Paddle" else 1.0
+	gait.tall = stands_tall
 	gait.cycle = 0.55
 	pose.resize(plan.bones.size())
 	_turned.resize(plan.bones.size())
@@ -523,6 +526,9 @@ func _hire(motor: Motor) -> void:
 		var made: RefCounted = ClassDB.instantiate("BodyRig")
 		if made.call("setup", motor.body(), flesh.thick, flesh.taper):
 			rust = made
+			# Un pont plus ancien ne connaît que la loi d'avant.
+			if made.has_method(&"stand_tall"):
+				made.call(&"stand_tall", stands_tall)
 			_lead(motor)
 			made.call("reset", space)
 		else:
@@ -1112,6 +1118,9 @@ func _swing(foot: Foot, leg: Plan.Leg, motor: Motor, duration: float, delta: flo
 	along = lerpf(along, _fetch(t, RAMP), fast)
 	var arc := pow(sin(PI * pow(t, 0.86)), 2.0)
 	var lift := plan.hip_height * lerpf(0.11, 0.18, clampf(gait.froude, 0.0, 1.0))
+	if gait.tall and gait.fitted() and leg.girdle > 0:
+		# Au pas et au trot, une patte avant ne se lève pas comme à la course.
+		lift = plan.hip_height * lerpf(0.11, 0.18, smoothstep(0.6, 1.2, gait.froude))
 	if leg.metapod < 0:
 		# Arthropode : pas rasants, un peu plus hauts lancé.
 		lift = plan.hip_height * lerpf(0.13, 0.22, smoothstep(0.05, 1.0, gait.froude))

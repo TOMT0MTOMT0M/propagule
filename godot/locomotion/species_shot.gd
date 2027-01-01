@@ -104,6 +104,7 @@ func _grow_fauna(folder: String, data: Dictionary) -> Dictionary:
 			)
 			look = Looks.species(entry, size)
 			body.species_seed = int(entry["seed"])
+			body.stands_tall = true
 		var recipe := FileAccess.get_file_as_bytes("%s/%s" % [folder, entry["recipe"]])
 		if body.grow(recipe, look):
 			out["%02d" % number] = body

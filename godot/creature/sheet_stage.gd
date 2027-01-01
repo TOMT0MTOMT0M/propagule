@@ -383,6 +383,7 @@ func _grow(delta: float) -> void:
 func _start(look: Dictionary) -> Creature:
 	var body := Creature.new()
 	body.species_seed = _seed
+	body.stands_tall = true
 	if body.grow(_recipe, look):
 		return body
 	body.free()

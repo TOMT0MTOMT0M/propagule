@@ -150,6 +150,7 @@ func _raise(number: int, herd: bool, ours: bool, at: Vector2) -> Node3D:
 	while not body.is_grown():
 		await _alive()
 	root.add_child(body)
+	body.stands_tall = herd
 	body.setup(at, PI * 0.5)
 	if herd:
 		_stance.new(false).fit(body)

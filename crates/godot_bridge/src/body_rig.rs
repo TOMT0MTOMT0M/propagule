@@ -97,6 +97,14 @@ impl BodyRig {
         }
     }
 
+    /// Marche redressée (décision 325), entre `setup` et `reset` : `stands_tall` de `creature.gd`.
+    #[func]
+    fn stand_tall(&mut self, tall: bool) {
+        if let Some(puppet) = &mut self.puppet {
+            puppet.rig.stand_tall(tall);
+        }
+    }
+
     /// Pour un corps que le script place lui-même (`beast_motor.gd`), sans `CreatureBody.advance` :
     /// le mouvement que liront `reset` et `advance` jusqu'au prochain `lead`. `values` : x et z du
     /// sol, puis les champs `MOTION` de `rig_trace.gd`, dans cet ordre ; cinq de plus, facultatives :

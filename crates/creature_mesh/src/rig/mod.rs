@@ -350,13 +350,20 @@ impl Rig {
         }
     }
 
+    /// Marche redressée au pas et au trot (décision 325). Faux à la création : c'est l'appelant qui dit
+    /// qui la prend, `stands_tall` de `creature.gd` dans le jeu. Survit à [`Self::reset`].
+    pub fn stand_tall(&mut self, tall: bool) {
+        self.gait.tall = tall;
+    }
+
     /// Repose le corps à cette place, immobile et sans mémoire (`setup`, `move_to`). La cible de la
     /// bouche reste.
     pub fn reset(&mut self, motion: &Motion, ground: &mut Ground) {
-        let (flesh, reach) = (self.flesh.clone(), self.reach);
+        let (flesh, reach, tall) = (self.flesh.clone(), self.reach, self.gait.tall);
         let crown = std::mem::take(&mut self.crown);
         *self = Self::fresh(Arc::clone(&self.plan), self.able, flesh);
         self.reach = reach;
+        self.gait.tall = tall;
         self.crown = crown;
         self.stand(motion, ground);
     }

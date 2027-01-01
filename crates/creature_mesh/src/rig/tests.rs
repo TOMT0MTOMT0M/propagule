@@ -5,6 +5,8 @@ use creature_core::{random_creature, Capabilities, Recipe, SplitMix64};
 
 const STEP: f64 = 1.0 / 60.0;
 
+mod walking;
+
 fn rig_of(recipe: &Recipe) -> Result<Rig, RigError> {
     let plan = BodyPlan::read(recipe, &Skeleton::of(recipe))?;
     let capsules = Flesh::bare(&plan);

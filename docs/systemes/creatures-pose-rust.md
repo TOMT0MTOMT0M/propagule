@@ -175,6 +175,7 @@ rust.write(skeleton, position)
 | Méthode | Rend |
 |---|---|
 | `setup(body: CreatureBody, thick: PackedFloat32Array, taper: PackedFloat32Array) -> bool` | `false` si le corps est refusé. Capsules : une valeur par os, ou deux tableaux vides (rayons de la recette) |
+| `stand_tall(tall: bool) -> void` | marche redressée, celle de la faune (décision 325) ; faux sans cet appel. Entre `setup` et `reset`, qui la garde |
 | `reset(space: PhysicsDirectSpaceState3D) -> void` | repose le corps là où `place_at` l'a mis |
 | `advance(delta: float, look: Vector3, space: PhysicsDirectSpaceState3D) -> Array[Transform3D]` | pose monde, un repère par os. `look` à `Vector3.INF` : pas de cible |
 | `frame(delta, look, space, rest, bone, target, weight, brace, step, led) -> PackedFloat32Array` | **l'appel de chaque image du jeu** : `lead` (si `led` n'est pas vide), `reach`, `stance` et `advance` d'un coup. Voir « Une image, un appel » |
