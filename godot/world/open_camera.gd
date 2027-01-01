@@ -1,7 +1,8 @@
 extends "res://shore/shore_camera.gd"
 ## La caméra de la rive sur un sol nu : aucune herbe par-dessus laquelle lever l'œil, et l'eau des
-## lacs à leur niveau.
+## lacs à leur niveau. Ce que la morsure et le repas y ajoutent est dans `open_bite_view.gd`.
 
+const OpenBiteView := preload("res://world/open_bite_view.gd")
 const OpenLakes := preload("res://world/open_lakes.gd")
 
 ## L'œil qui tourne autour du corps, au gîte : secondes d'avance avec lesquelles il voit une racine
@@ -15,6 +16,7 @@ const SEEKS := 3
 const DEN_AHEAD := 0.3
 
 var lakes: OpenLakes
+var bite_view := OpenBiteView.new()
 ## Durée de l'image, bras lissé de `_go_round` (négatif : rien à suivre), et s'il a servi.
 var _step := 0.0
 var _round_arm := -1.0
@@ -41,9 +43,28 @@ func follow(
 	_went_round = false
 	var asleep := resting and _find_bed(player.motor.speed)
 	_found = asleep
+	bite_view.hand_over(self)
 	super(delta, player, asleep, brooding, autopilot, clock, jolt)
 	if not _went_round:
 		_round_arm = -1.0
+	bite_view.follow(self, player, delta)
+
+
+func snap() -> void:
+	super()
+	bite_view.reset()
+
+
+func look_mouse(move: Vector2) -> void:
+	var was := Vector2(yaw, pitch)
+	super(move)
+	bite_view.turned(was.distance_to(Vector2(yaw, pitch)))
+
+
+func look_pad(delta: float) -> void:
+	var was := Vector2(yaw, pitch)
+	super(delta)
+	bite_view.turned(was.distance_to(Vector2(yaw, pitch)))
 
 
 ## S'endormir : les places de l'œil se jugent sur une dizaine d'images, pas en une seule. Jusque-là,

@@ -27,6 +27,22 @@ const BRACE_MOST := 4.0
 const OPEN_FROM := 0.25
 const OPEN_FULL := 0.10
 const DIET_GRAZER := 1
+## La règle tire à chaque image : sans elle depuis ce temps (s), la gueule lâche.
+const LOST := 0.5
+## Lâcher sur-le-champ : secondes pour relever une tête d'un kilo, et l'exposant de la masse (0,44 s à 27 kg).
+const DROP := 0.25
+const HEAVY := 0.17
+## Gueule qui lâche : ouverte d'autant dans l'image, de 0 à 1.
+const SPIT := 0.35
+## Une prise de la règle : secondes de la chair qui cède à la dernière gorgée, un peu moins que son repos
+## (`core_sim::hunt::grip::SWALLOW`, 3 s) ; puis ce qu'il attend qu'on lui montre une autre place.
+const MEAL := 2.7
+## La gueule qui tient la peau ou le morceau reste entrouverte dessus, de 0 à 1.
+const BITTEN := 0.22
+const NEXT := 0.2
+## Un mangeur pas plus haut que sa prise lève la tête pour mâcher, d'autant (radians) : penchée, elle resterait
+## derrière la carcasse.
+const LIFT := 0.45
 
 ## Sorties, lues après `advance`.
 var mouth_target := Vector3.INF
@@ -39,6 +55,13 @@ var gulp := Vector2.ZERO
 var state := State.DONE
 ## Le corps se prépare à descendre : `rig.mouth_brace`.
 var brace := false
+## À quel point le corps tire en arrière, de 0 à 1 : la place qu'il y gagne est à `creature.gd`.
+var haul := 0.0
+## La prise est presque à la hauteur de sa tête (`creature.gd` le dit).
+var lifted := false
+## Le dernier raté : où il a renoncé (`place`, `contact`), et ce qui lui manquait alors (m).
+var lost_at: StringName = &""
+var lost_by := 0.0
 
 var _mass := 1.0
 var _hip := 1.0
@@ -62,6 +85,20 @@ var _stuck := 0.0
 var _missed := false
 var _open := 0.0
 var _glance := Vector3.ZERO
+## Une prise de la règle (`hold`) : elle tient, où est la peau pincée, à quel point on tire, et depuis quand
+## plus rien n'est dit.
+var _held := false
+## La règle mène ce repas (`feed`) : sans elle la gueule touche et attend, elle ne mime rien. Et s'il y a une
+## place où descendre, pas encore prise.
+var _ruled := false
+var _asked := false
+var _rose := 0.0
+var _tip := Vector3.ZERO
+var _part := 0.0
+var _silence := 0.0
+## Dérangé : il lâche sans finir ; la mâchoire partait de ce côté.
+var _dropped := false
+var _slew := 0.0
 ## Chemin de la bouche à la dernière descente (m).
 var _travel := 0.0
 
@@ -87,22 +124,98 @@ func setup(
 	return self
 
 
-## La prise continue : `kind` parmi `&"tendre"`, `&"dur"`, `&"chair"`, `&"eau"`.
-func feed(kind: StringName, at: Vector3) -> void:
+## La prise continue : `kind` parmi `&"tendre"`, `&"dur"`, `&"chair"`, `&"eau"`. `ruled` : une seule prise, que la
+## règle tient (`hold`), cède (`give`) ou refuse (`refuse`) ; les dents qui touchent disent `touch`, pas `bite`.
+func feed(kind: StringName, at: Vector3, ruled := false) -> void:
 	var restart := state == State.DONE or state == State.RELEASE
 	restart = restart or (kind == &"eau") != (_kind == &"eau")
 	_kind = kind
 	_at = at - Vector3.UP * SINK if kind == &"eau" else at
 	_stopping = false
+	_ruled = ruled
+	_asked = true
 	if restart:
 		_enter(State.LOOK)
 
 
-## Finir ce qui est en bouche, puis relever la tête.
+## La règle tient et tire : à chaque image, dès le signal `touch`. `tip` : la peau pincée, dans le monde ; `part` :
+## à quel point on tire, de 0 à 1.
+func hold(tip: Vector3, part: float) -> void:
+	if state != State.PULL and state != State.GRAB:
+		return
+	_held = true
+	_tip = tip
+	_part = clampf(part, 0.0, 1.0)
+	_silence = 0.0
+
+
+## La chair a cédé : la tête part avec le morceau, puis mâche.
+func give() -> void:
+	if _held or on_skin():
+		_held = false
+		_enter(State.RISE)
+
+
+## La règle n'a pas voulu de cette prise : la tête se relève, sans rien d'autre.
+func refuse() -> void:
+	if on_skin() and not _held:
+		_open = jaw.x
+		_enter(State.RELEASE)
+
+
+## Les dents touchent ou tiennent la peau.
+func on_skin() -> bool:
+	return _ruled and state == State.PULL
+
+
+## La chair est en bouche, jusqu'à la dernière gorgée.
+func full() -> bool:
+	return not _missed and state in [State.RISE, State.CHEW, State.SWALLOW]
+
+
+## Il regarde encore ce qu'il va prendre, ou le tient.
+func aims() -> bool:
+	return state <= State.PULL
+
+
+func chews() -> bool:
+	return state == State.CHEW
+
+
+## On peut lui montrer une place : la tête est libre et n'en a pas d'autre en vue.
+func idle() -> bool:
+	if state == State.DONE:
+		return true
+	return state in [State.WATCH, State.RELEASE] and not _asked and mouth_weight < 0.05
+
+
+## Lâcher sur-le-champ, sans finir de tirer ni de mâcher : la tête remonte d'où elle est. Une fois.
+func drop() -> void:
+	if state == State.DONE or state == State.RELEASE:
+		return
+	var bites: bool = state in [State.PULL, State.RISE, State.CHEW]
+	_stopping = true
+	_asked = false
+	_dropped = true
+	_held = false
+	_slew = jaw.y
+	_open = maxf(jaw.x, SPIT if bites else 0.0)
+	jaw.x = _open
+	gulp = Vector2.ZERO
+	_enter(State.RELEASE)
+	_long = DROP * pow(_mass, HEAVY)
+
+
+## Finir ce qui est en bouche, puis relever la tête. Ce qu'on tirait encore n'est pas en bouche : il lâche.
 func stop() -> void:
 	if state == State.DONE or _stopping:
 		return
 	_stopping = true
+	_asked = false
+	if _held or on_skin():
+		_held = false
+		_open = SPIT
+		_enter(State.RELEASE)
 	if state in [State.LOOK, State.PLACE, State.BRACE, State.DOWN, State.TOUCH, State.WATCH]:
 		_enter(State.RELEASE)
 
@@ -155,6 +268,7 @@ func _enter(next: State) -> void:
 	var jitter := _random.randf_range(0.9, 1.1)
 	match next:
 		State.LOOK:
+			_dropped = false
 			# Le grand cou hésite, surtout devant l'eau.
 			var wait := 0.3 + 0.3 * sqrt(_neck)
 			_long = wait * jitter * (1.6 if _kind == &"eau" else 1.0)
@@ -171,6 +285,7 @@ func _enter(next: State) -> void:
 			_travel = _mouth_at.distance_to(_at)
 			_long = clampf(1.0 * sqrt(_travel), 0.45, 1.8) * jitter
 		State.GRAB:
+			_held = false
 			_long = 0.14 * jitter
 		State.PULL:
 			_long = (0.9 if _kind == &"chair" else 0.32) * jitter
@@ -178,12 +293,18 @@ func _enter(next: State) -> void:
 			# Le chemin de la descente, un peu plus lent ; un corps lourd ne fouette pas de la tête.
 			var least := 0.31 * pow(_mass, 0.17)
 			_long = maxf(clampf(1.05 * sqrt(_travel), 0.4, 1.8), least) * jitter
+			if _ruled and not _missed:
+				# Ça cède d'un coup : la tête part avec.
+				_long = maxf(least, 0.3)
+			_rose = _long
 			fed.emit(&"miss" if _missed else &"lift", _at if _missed else _mouth_at)
 		State.CHEW:
 			_cycles = _chew_count()
 			if _random.randf() < 0.5:
 				_chew_side = -_chew_side
 			_long = _chew_time()
+			if _ruled:
+				_cycles = clampi(roundi((MEAL - _rose - clampf(_neck / 0.4, 0.4, 1.2)) / _long), 1, 8)
 		State.LAP:
 			_cycles = _random.randi_range(3, 12)
 			_long = _lap_time()
@@ -198,7 +319,7 @@ func _enter(next: State) -> void:
 			_long = clampf(_neck / 0.4, 0.4, 1.2) * jitter
 			fed.emit(&"swallow", _mouth_at)
 		State.WATCH:
-			_long = _random.randf_range(0.6, 1.5)
+			_long = NEXT if _ruled else _random.randf_range(0.6, 1.5)
 			var yaw := _heading + _random.randf_range(-1.1, 1.1)
 			var far := Vector3(sin(yaw), _random.randf_range(-0.1, 0.15), cos(yaw)) * 6.0
 			_glance = _center + Vector3.UP * _hip * 0.5 + far
@@ -213,6 +334,7 @@ func _enter(next: State) -> void:
 			look = Vector3.INF
 			jaw = Vector2.ZERO
 			gulp = Vector2.ZERO
+			haul = 0.0
 
 
 ## Une attente commence : elle dure tant que l'écart diminue.
@@ -267,6 +389,11 @@ func _tick() -> void:
 	var drinking := _kind == &"eau"
 	jaw = Vector2.ZERO
 	gulp = Vector2.ZERO
+	# Un corps se cale et se relâche, il ne saute pas à chaque à-coup.
+	var back := _part if _held else 0.0
+	if _lifts() and state in [State.RISE, State.CHEW, State.SWALLOW]:
+		back = 1.0
+	haul += (back - haul) * minf(TICK * 9.0, 1.0)
 	match state:
 		State.LOOK:
 			mouth_target = _at
@@ -283,6 +410,9 @@ func _tick() -> void:
 				_enter(State.BRACE)
 			elif _hopeless(_away):
 				_missed = true
+				_asked = false
+				lost_at = &"place"
+				lost_by = _away
 				fed.emit(&"miss", _at)
 				_enter(State.WATCH)
 		State.BRACE:
@@ -304,29 +434,39 @@ func _tick() -> void:
 		State.TOUCH:
 			_wait_contact(drinking)
 		State.GRAB:
-			jaw.x = 1.0 - t * t
+			jaw.x = lerpf(BITTEN if _ruled else 0.0, 1.0, 1.0 - t * t)
 			if done:
 				if _touching():
 					_wait_from(INF)
 					_open = 0.0
-					fed.emit(&"bite", _at)
+					_asked = false
+					_silence = 0.0
+					fed.emit(&"touch" if _ruled else &"bite", _at)
 					_enter(State.PULL)
 				else:
 					_enter(State.TOUCH)
 		State.PULL:
-			_pull(t)
-			if done:
-				_enter(State.RISE)
+			if _held or _ruled:
+				_hold_on()
+			else:
+				_pull(t)
+				if done:
+					_enter(State.RISE)
 		State.RISE:
 			mouth_weight = lerpf(_from_weight, 0.0, smoothstep(0.0, 1.0, t))
-			look = _at.lerp(_glance if _glance != Vector3.ZERO else _at, t)
+			var after := _glance if _glance != Vector3.ZERO else _at
+			look = _at.lerp(_high() if _lifts() else after, t)
 			_open = move_toward(_open, 0.0, TICK * 3.0)
 			if _missed:
 				jaw.x = _open
+			elif _ruled:
+				jaw.x = BITTEN
 			if done:
 				_enter(State.WATCH if drinking or _missed else State.CHEW)
 		State.CHEW:
 			_chew(t)
+			if _ruled:
+				jaw.x = maxf(jaw.x, BITTEN * 0.6)
 			if done:
 				fed.emit(&"chew", _mouth_at)
 				_cycles -= 1
@@ -376,13 +516,16 @@ func _tick() -> void:
 			# Après avoir bu, la mâchoire claque deux fois.
 			if drinking and not _missed and _time < 0.36:
 				jaw.x = 0.35 * absf(sin(PI * _time / 0.18))
-			if done:
+			if done and _ruled and not _asked and not _stopping:
+				_enter(State.DONE)
+			elif done:
 				_enter(State.RELEASE if _stopping else State.LOOK)
 		State.RELEASE:
 			mouth_weight = lerpf(_from_weight, 0.0, smoothstep(0.0, 1.0, t))
-			look = _at
+			# Dérangé, il regarde ce qui le dérange : le regard est à l'appelant.
+			look = Vector3.INF if _dropped else _at
 			_open = move_toward(_open, 0.0, TICK * 3.0)
-			jaw.x = _open
+			jaw = Vector2(_open, _slew * (1.0 - t) if _dropped else 0.0)
 			if done:
 				_enter(State.DONE)
 
@@ -406,11 +549,28 @@ func _wait_contact(drinking: bool) -> void:
 		return
 	_time = 0.0
 	if _hopeless(_gap):
+		lost_at = &"contact"
+		lost_by = _gap
 		_missed = true
+		_asked = false
 		_enter(State.RISE)
 
 
-## Un à-coup vers soi et vers le haut ; la chair résiste, se tire plus loin et se secoue.
+## La gueule reste à la peau qu'elle pince : c'est le ressort de la carcasse qui la laisse venir. Sans réponse de la
+## règle, ou si elle se tait, la tête se relève.
+func _hold_on() -> void:
+	mouth_target = _tip if _held else _at
+	mouth_weight = 1.0
+	look = _at
+	jaw.x = BITTEN
+	_silence += TICK
+	if _silence > LOST:
+		_held = false
+		_open = jaw.x
+		_enter(State.RELEASE)
+
+
+## Sans règle : un à-coup vers soi et vers le haut ; la chair résiste, se tire plus loin et se secoue.
 func _pull(t: float) -> void:
 	var flesh := _kind == &"chair"
 	var far := _hip * (0.14 if flesh else 0.07)
@@ -426,10 +586,21 @@ func _pull(t: float) -> void:
 	look = _at
 
 
+func _lifts() -> bool:
+	return lifted and _ruled and not _missed
+
+
+## Droit devant et vers le haut, par-dessus la carcasse.
+func _high() -> Vector3:
+	return _center + Vector3(sin(_heading), tan(LIFT), cos(_heading)) * 6.0
+
+
 ## Le brouteur broie de côté, d'un seul côté par série ; les autres mâchent de haut en bas.
 func _chew(t: float) -> void:
 	mouth_weight = 0.0
 	look = _glance if _glance != Vector3.ZERO else Vector3.INF
+	if _lifts():
+		look = _high()
 	var bell := sin(PI * t)
 	jaw.x = bell * (0.65 if _kind == &"dur" else 0.5)
 	# La tête accompagne la mâchoire.
