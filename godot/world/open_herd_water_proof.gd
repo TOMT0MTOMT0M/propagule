@@ -482,8 +482,8 @@ func _hunted(species: int, refuge: Vector2) -> Dictionary:
 	return out
 
 
-## Le joueur a de l'eau au genou : trop pour la patte d'une petite chasseuse, pas assez pour un
-## refuge. Elle le guette ou longe la rive, sans courir sur place ni entrer plus loin que sa patte.
+## Le joueur a de l'eau au genou, pas assez pour un refuge devant une grande. Elle y entre si elle y a
+## pied ; trop courte sur pattes, elle renonce. Jamais de course sur place, ni plus loin que sa patte.
 func _prowls(species: int) -> void:
 	_still = 0.0
 	_stuck = 0.0
@@ -505,6 +505,9 @@ func _prowls(species: int) -> void:
 	)
 	var stays: bool = chase.began and chase.there and _stuck < 3.0
 	_check("a hunter at the edge: %s, %s" % [words, chase], stays and _deepest <= leg)
+	var follows: bool = _herds._sim.call("can_reach", species)
+	words = "she hunts on only if she can follow there: %s" % follows
+	_check(words, chase.began and (follows or not chase.after))
 
 
 ## Ce que fait la chasseuse à cette image : l'eau où elle entre, et le temps qu'elle court sans

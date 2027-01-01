@@ -450,6 +450,7 @@ impl Wild {
             // Mort, plus rien à chasser jusqu'à la reprise.
             sheltered: self.dead() || self.respite > 0 || self.den_near(s).is_some(),
             in_water: self.in_water(s),
+            water_mm: self.water(s),
             night: country.clock().is_night(),
             young: false,
             struck: None,

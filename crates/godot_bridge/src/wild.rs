@@ -525,13 +525,13 @@ impl WildSim {
 
     /// Avance avec la place d'aujourd'hui : `player` (Vector2i, mm du monde), `speed` (m/s), `depth` (m,
     /// l'eau à cette place, même survolée : la vie en tire celle où est le corps), `fall` (m), `sun` (0 à 1),
-    /// et les drapeaux `running`, `airborne` (en l'air, d'un bond ou en vol), `flying`, `crouching`, `swimming`, `under` (en plongée), `spring` (on connaît de l'eau douce), `winded`, `acting`,
-    /// `raining`, `cover`, `moving` (le joueur pousse le manche, que le corps avance ou non : couché à la
+    /// et les drapeaux `running`, `airborne` (en l'air, d'un bond ou en vol), `flying`, `crouching`, `swimming`,
+    /// `under` (en plongée), `spring` (on connaît de l'eau douce), `winded`, `acting`, `raining`, `cover`, `moving` (le joueur pousse le manche, que le corps avance ou non : couché à la
     /// halte, cela le lève ; faux si Godot ne le dit pas), `chased` (une bête au moins charge ou chasse,
     /// d'après sa posture) et `threatened` (menace, charge ou chasse). La nourriture, l'eau et l'air du
     /// lieu sont lus ici, sur la carte. Rend l'état (voir `state`), avec `target`, `gait`, `noise`, `water`
     /// (ce que la bouche atteint : 0 rien, 1 eau douce, 2 croupie, 3 salée), `safe`
-    /// (aucune bête ne le chasse), `in_water` (à la nage ou dans plus de 55 cm d'eau : les bêtes
+    /// (aucune bête ne le chasse), `water_mm` (l'eau où est le corps, en mm), `in_water` (à la nage ou dans plus de 55 cm d'eau : les bêtes
     /// d'écart +1 ou moins y renoncent, et n'y mordent pas) et `camping_offered` (`target` vaut `REST`,
     /// et c'est la halte, non le gîte ; `outlook` dit alors ce que vaudrait la nuit).
     #[func]
@@ -613,6 +613,7 @@ impl WildSim {
         let prey = life.wild.prey(&s, country, 0);
         state.set("safe", prey.sheltered);
         state.set("in_water", prey.in_water);
+        state.set("water_mm", i64::from(prey.water_mm));
         state
     }
 

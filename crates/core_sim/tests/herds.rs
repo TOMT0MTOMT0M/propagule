@@ -655,6 +655,47 @@ fn a_stronger_one_warns_before_it_charges_and_only_two_press() {
     assert_eq!(s.count(Posture::Hunt) + s.count(Posture::Threaten), 0);
 }
 
+/// Règle 11 de la spec 026 : une chasseuse entre dans l'eau où le joueur a pied et le frappe, l'eau
+/// profonde juste derrière lui. Trop courte sur pattes pour l'y suivre, elle ne l'attaque pas.
+#[test]
+fn a_hunter_wades_to_who_stands_in_the_water() {
+    // Le bord est à 10 m ; quatre centimètres de fond de plus par mètre.
+    let shore = |x: f32, _: f32| (0.04 * (10.0 - x)).clamp(-3.0, 2.0);
+    for (leg, comes) in [(1.1, true), (0.6, false)] {
+        let mut s = scene(Temperament::Hunting, 1, 1, shore, [23.0, 0.0]);
+        s.build = Build { leg, ..BUILD };
+        s.herds.embody(0, s.build);
+        (s.player.radius_mm, s.player.water_mm) = (500, 520);
+        let (mut pressed, mut hits) = (0, 0);
+        for _ in 0..(12.0 / DT) as u32 {
+            s.tick();
+            pressed += s.count(Posture::Threaten) + s.count(Posture::Hunt);
+            hits += s.beasts.iter().filter(|b| b.strikes).count();
+        }
+        println!("patte {leg} m : {hits} coups, {:.2} m d'eau", s.deepest());
+        assert_eq!((pressed > 0, hits > 0), (comes, comes), "patte {leg}");
+        // Plus loin que 0,35 patte, sans perdre pied.
+        assert!(!comes || (0.39..0.55).contains(&s.deepest()), "{leg}");
+    }
+}
+
+/// La limite d'une courte sur pattes, au millimètre : la même pour elle et pour notre morsure
+/// (`Herds::can_reach`). Une plus forte ne s'arrête à aucune eau.
+#[test]
+fn a_short_legged_one_gives_up_where_she_would_lose_her_footing() {
+    for (gap, water_mm, comes) in [(1, 300, true), (1, 301, false), (2, 301, true)] {
+        let mut s = scene(Temperament::Hunting, gap, 1, meadow, [10.0, 0.0]);
+        s.player.water_mm = water_mm;
+        let mut pressed = 0;
+        for _ in 0..(4.0 / DT) as u32 {
+            s.tick();
+            pressed += s.count(Posture::Threaten) + s.count(Posture::Hunt);
+        }
+        assert_eq!(pressed > 0, comes, "{gap} {water_mm}");
+        assert_eq!(s.herds.can_reach(0, &s.player), comes, "{gap} {water_mm}");
+    }
+}
+
 #[test]
 fn an_even_territorial_one_charges_once_and_a_sociable_one_comes_to_see() {
     let mut s = scene(Temperament::Territorial, 0, 1, meadow, [5.0, 0.0]);

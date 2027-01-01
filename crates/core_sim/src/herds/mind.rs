@@ -486,7 +486,7 @@ impl Mind {
                 heard: distance_mm <= player.noise_mm,
                 wounded: player.wounded,
                 sheltered: player.sheltered,
-                in_water: player.in_water,
+                in_water: kind.is_out_of_reach(player),
                 night: player.night,
                 crouching: player.crouched(),
                 chasing: self.pressing > 0.0 && self.foe_id == id,
@@ -623,6 +623,13 @@ impl Mind {
         let wanted = heading_of(if length(way) > 0.05 { way } else { wish });
         self.think -= delta;
         let look = 1.5 + self.leg_room(eyes.leg, speed);
+        // Qui court après quelqu'un n'a pas besoin de place au-delà : l'eau profonde derrière lui ne la
+        // détourne pas.
+        let need = if eyes.rushes {
+            (length(wish) - 1.0).clamp(0.5, look)
+        } else {
+            look
+        };
         if self.think <= 0.0 {
             self.think = if speed > 2.0 { 0.2 } else { 0.35 };
             let mut best = f32::MAX;
@@ -633,7 +640,7 @@ impl Mind {
                     break;
                 }
                 let run = eyes.run(self.at, toward(wanted + off), look);
-                let blocked = 1.0 - (run.free / look).min(1.0);
+                let blocked = 1.0 - (run.free / need).min(1.0);
                 let same = if off * self.side > 0.0 { 0.3 } else { 0.0 };
                 let shunned = self.shuns(wanted + off);
                 let wall = if shunned { 3.0 } else { 0.0 };
@@ -759,6 +766,7 @@ impl Herd {
                     terrain,
                     origin: group.at,
                     leg: build.leg,
+                    rushes: false,
                 };
                 room_for(&sown, build.clearance(), &mut eyes)
             }
@@ -1041,7 +1049,7 @@ impl Herd {
             mind.zeal = zeal;
             mind.foe_radius = player.radius_mm as f32 / 1_000.0;
             // Les mêmes refuges que `react`. En sortir redonne droit à une annonce entière.
-            let refuge = player.sheltered || (player.in_water && kind.gap <= 1);
+            let refuge = player.sheltered || kind.is_out_of_reach(player);
             if mind.refuge && !refuge {
                 mind.warned = 0.0;
             }
@@ -1092,6 +1100,7 @@ impl Herd {
             terrain,
             origin: self.origin,
             leg: build.leg,
+            rushes: false,
         };
         self.clock += delta;
         // Deux autres pressent déjà : la blessée n'attend pas son tour sous nos dents, elle fuit.
@@ -1803,5 +1812,7 @@ fn press<T: Terrain>(m: &mut Mind, kind: &Kind, allowed: &[u32], on: &mut Turn<T
     m.posture = posture;
     m.gaze = Gaze::Player(m.foe);
     let speed = pace * on.build.sprint;
+    on.eyes.rushes = true;
     m.go(to, speed, on.around, on.eyes, on.delta);
+    on.eyes.rushes = false;
 }

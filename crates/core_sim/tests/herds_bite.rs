@@ -736,6 +736,23 @@ fn nothing_is_bitten_from_a_refuge_nor_in_flight() {
     assert_eq!(s.bites[0].outcome, Outcome::Missed);
 }
 
+/// Règle 25 : là où une bête ne peut pas venir nous frapper, on ne peut pas la mordre. Une patte de 0,6 m
+/// nous suit dans 30 cm d'eau.
+#[test]
+fn nobody_bites_from_water_the_beast_cannot_enter() {
+    for (gap, water_mm, outcome) in [
+        (0, 300, Outcome::Wounded),
+        (0, 301, Outcome::Missed),
+        (0, 500, Outcome::Missed),
+        // À +2, aucune eau ne l'arrête : la morsure glisse, comme à terre.
+        (2, 500, Outcome::Slipped),
+    ] {
+        let mut s = Stage::new(Hunting, gap, &[[0.0, 0.0]], flat);
+        s.player.water_mm = water_mm;
+        assert_eq!(s.snap_at(0, 1.0).outcome, outcome, "{gap} {water_mm}");
+    }
+}
+
 /// Règle 23 : une plaie, une charge. Ni la distance, ni le sommeil, ni une nouvelle morsure n'en rendent.
 #[test]
 fn neither_sleep_nor_a_new_bite_gives_the_charge_back() {

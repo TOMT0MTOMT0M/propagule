@@ -536,7 +536,8 @@ fn the_beasts_are_told_what_they_can_perceive() {
             swimming,
             ..at(AWAY)
         };
-        assert_eq!(wild.prey(&s, 1).in_water, told, "{depth} {swimming}");
+        let prey = wild.prey(&s, 1);
+        assert_eq!((prey.in_water, prey.water_mm), (told, depth), "{swimming}");
     }
     wild.force_clock(NIGHT);
     hit(&mut wild, &run, 0);

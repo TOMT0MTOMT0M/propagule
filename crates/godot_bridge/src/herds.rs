@@ -328,6 +328,7 @@ impl World {
             radius_mm: self.radius_mm,
             noise_mm,
             in_water: prey.in_water,
+            water_mm: prey.water_mm,
             sheltered: prey.sheltered,
             wounded: prey.wounded,
             night: land.country.clock().is_night(),
@@ -436,6 +437,7 @@ struct Prey {
     sheltered: bool,
     wounded: bool,
     in_water: bool,
+    water_mm: i32,
 }
 
 impl HerdSim {
@@ -579,16 +581,30 @@ impl HerdSim {
         }
     }
 
-    /// Le joueur est à l'abri dans un gîte, blessé, dans l'eau (`safe` et `in_water` de
-    /// `WildSim.tick`) : dit aux bêtes à chaque `step`, jusqu'au prochain appel. Tout est faux au
-    /// départ, et le reste sans vie ouverte.
+    /// Le joueur est à l'abri dans un gîte, blessé, hors d'atteinte dans l'eau, et l'eau où il est (`safe`,
+    /// `in_water` et `water_mm` de `WildSim.tick`) : dit aux bêtes à chaque `step`, jusqu'au prochain appel.
+    /// Tout est faux ou nul au départ, et le reste sans vie ouverte.
     #[func]
-    fn set_prey(&mut self, sheltered: bool, wounded: bool, in_water: bool) {
+    fn set_prey(&mut self, sheltered: bool, wounded: bool, in_water: bool, water_mm: i64) {
         self.prey = Prey {
             sheltered,
             wounded,
             in_water,
+            water_mm: water_mm.clamp(0, i64::from(i32::MAX)) as i32,
         };
+    }
+
+    /// Dans l'eau dite par `set_prey`, le joueur et une bête de cette espèce peuvent-ils s'atteindre ? Sinon
+    /// elle ne l'attaque pas, et la morsure du joueur sur elle manque. Le gîte n'est pas compté.
+    #[func]
+    fn can_reach(&self, species: i64) -> bool {
+        let player = Player {
+            in_water: self.prey.in_water,
+            water_mm: self.prey.water_mm,
+            ..Player::default()
+        };
+        let world = self.world.as_ref().zip(u32::try_from(species).ok());
+        world.is_some_and(|(world, number)| world.herds.can_reach(number, &player))
     }
 
     /// Nombre d'espèces de la faune de la partie, numérotées à partir de 0. Pour le debug.
@@ -1107,15 +1123,17 @@ mod tests {
     fn the_beasts_are_told_each_thing_about_the_player_in_its_place() {
         let world = world(&born(), &[]);
         let land = Land::new(Country::from_day(1, 12));
-        for k in 0..3 {
+        for k in 0..4 {
             let prey = Prey {
                 sheltered: k == 0,
                 wounded: k == 1,
                 in_water: k == 2,
+                water_mm: i32::from(k == 3),
             };
             let seen = world.player(&land, prey, Vec2::default(), 0);
-            let told = [seen.sheltered, seen.wounded, seen.in_water];
-            assert_eq!(told, [0, 1, 2].map(|i| i == k));
+            let wet = seen.water_mm > 0;
+            let told = [seen.sheltered, seen.wounded, seen.in_water, wet];
+            assert_eq!(told, [0, 1, 2, 3].map(|i| i == k));
         }
     }
 

@@ -6,8 +6,8 @@ extends SceneTree
 ##   godot --path godot --script res://world/open_lake_chase_proof.gd -- --out=<dossier>
 ##
 ## Au lac : mordu au bord, lâché dès qu'il nage, et pas de va-et-vient quand il ressort. À la
-## vasque : lâché s'il y nage, chassé s'il y a pied. Puis une image d'une bête qui nage dans le
-## lac. Rend `LAKE CHASE: PASS` ou `LAKE CHASE: FAIL …`. La vie d'essai est `RECORD`.
+## vasque : lâché s'il y nage ou si la chasseuse y perdrait pied, chassé sinon. Puis une image d'une
+## bête qui nage dans le lac. Rend `LAKE CHASE: PASS` ou `LAKE CHASE: FAIL …`. La vie d'essai est `RECORD`.
 
 const OpenHerds := preload("res://world/open_herds.gd")
 const OpenLakes := preload("res://world/open_lakes.gd")
@@ -114,7 +114,8 @@ func _into_a_pool() -> void:
 	await _until(func() -> bool: return _swims() or _place().distance_to(middle) < 0.4, REACHES)
 	_let_go()
 	var seen := await _watch(WATCHED)
-	var refuge := _swims() or _deep() > 0.55
+	# Hors d'atteinte : il nage, ou l'eau y est trop haute pour la patte de celle-ci.
+	var refuge: bool = not _world._herds._sim.call("can_reach", _species)
 	var words := (
 		"in a pool, %.2f m deep, %s: %s"
 		% [_deep(), "swimming" if _swims() else "on its feet", seen]
