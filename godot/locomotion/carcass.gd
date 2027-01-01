@@ -8,6 +8,8 @@ extends RefCounted
 const Motor := preload("motor.gd")
 const Rig := preload("rig.gd")
 const LivingSkin := preload("../creature/scripts/living_skin.gd")
+const Wounds := preload("../creature/scripts/wounds.gd")
+const Spill := preload("../creature/scripts/wound_spill.gd")
 
 ## Paupières et gueule d'un mort, de 0 à 1 [estimé, à régler sur image]. À 0,45 la fente gardait la moitié
 ## de l'œil : il paraissait vivant.
@@ -22,6 +24,10 @@ var _hushed := false
 ## La peau du corps (`feet_mesh`), en lecture seule, et si le pont l'a déjà.
 var _skin := {}
 var _worn := false
+## Les bouchées de la règle, telles quelles ; la plaie et ce qui en tombe, nuls tant que rien n'a mordu.
+var _bites: Array[Dictionary] = []
+var _wounds: Wounds
+var _spill: Spill
 
 
 static func possible() -> bool:
@@ -168,6 +174,59 @@ func hollows(bites: Array[Dictionary]) -> Array[Dictionary]:
 func turns(skeleton: Transform3D) -> Array[Quaternion]:
 	var none: Array[Quaternion] = []
 	return _made.call("turns", skeleton) if _wear() else none
+
+
+## La plaie, à la première gueule. Faux si le pont n'a pas cette peau.
+func open(skin: LivingSkin, plan: RefCounted, skeleton: Skeleton3D, mesh: Dictionary, number: int, body: RefCounted) -> bool:
+	if _wounds == null and _wear():
+		_wounds = Wounds.new()
+		_wounds.setup(skin, plan, skeleton, mesh, number, body)
+		_spill = Spill.new()
+		skeleton.get_parent().add_child(_spill)
+	return _wounds != null
+
+
+func is_bitten() -> bool:
+	return not _bites.is_empty()
+
+
+func wounds() -> Wounds:
+	return _wounds
+
+
+func bites() -> Array[Dictionary]:
+	return _bites
+
+
+## Une ligne de `HerdSim.carcasses()` : ses `bites`, ce qui a maigri, ce qui reste.
+func mark(row: Dictionary, skeleton: Transform3D, at_once: bool) -> void:
+	_bites.assign(row["bites"])
+	_wounds.mark(hollows(_bites), row.get("lean_pm", PackedInt32Array()), row.get("left_pm", 1000), at_once)
+	carry(skeleton)
+
+
+## Le corps a bougé : les creux le suivent.
+func carry(skeleton: Transform3D) -> void:
+	if is_bitten():
+		_wounds.carry(turns(skeleton))
+
+
+## Le creux que fera une bouchée qui n'est pas encore dans la liste ; vide si la peau ne la porte pas.
+func hollow_of(bite: Dictionary) -> Dictionary:
+	var all := _bites.duplicate()
+	all.append(bite)
+	var found := hollows(all)
+	# Le pont garde la dernière liste pour `turns` : on lui rend la vraie.
+	var known := hollows(_bites).size()
+	return found[-1] if found.size() > known else {}
+
+
+## Ce qui tombe à la rupture, et la tache au pied du corps. `at`, `toward` : la gueule et le mangeur, dans le
+## monde ; `wide` : demi-largeur de l'empreinte.
+func spill(at: Vector3, toward: Vector3, wide: float, floor_height: float) -> void:
+	if _spill != null:
+		var foot := _wounds.foot(at, toward)
+		_spill.spill(at, Vector3(foot.x, floor_height, foot.z), wide)
 
 
 ## Le ressort : `grip` à la prise acceptée et à chaque reprise, `pull` à chaque image, `let_go` quand la chair

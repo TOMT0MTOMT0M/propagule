@@ -38,6 +38,10 @@ const FEED_FRONT := PI / 3.0
 const FEED_PACE := 0.45
 ## Pas de la recherche d'un endroit que la bouche atteint, en hauteurs de hanche.
 const FEED_SEEK := 0.04
+## Repas de chair : ce que le corps avance ou recule sur ses pattes posées, en hauteurs de hanche, au plus
+## (à 0,18 une patte reste à côté), et à quelle vitesse il s'y met (1/s).
+const FEED_LEAN := 0.14
+const FEED_LEND := 12.0
 
 ## `--unseen=all` : un corps hors de l'écran est calculé comme s'il y était (pour comparer).
 static var skip_unseen := true
@@ -125,6 +129,9 @@ var _feed_flow := Vector2.ZERO
 var _feed_left := Vector2.ZERO
 var _feed_turning := false
 var _was_turning := false
+## Chair ou non, et l'élan prêté au corps pour sa pose (x, z du monde) : la simulation garde sa place.
+var _feed_meat := false
+var _feed_lent := Vector2.ZERO
 var _veils := VeilRig.new()
 var _flesh := SoftFlesh.new()
 ## Maillage en pose de repos, gardé pour la forme des empreintes (`landscape/footprints.gd`).
@@ -400,8 +407,11 @@ func veil_crossings() -> int:
 
 
 ## Repose la créature ailleurs, reposée et immobile. Le squelette de calcul repart de zéro ; ceux
-## qui écoutaient ses pas les entendent encore.
-func move_to(at: Vector2, heading: float) -> void:
+## qui écoutaient ses pas les entendent encore. Faux, et rien ne bouge, pour un corps entamé : ses plaies ne
+## se referment pas, l'appelant en fait pousser un neuf.
+func move_to(at: Vector2, heading: float) -> bool:
+	if _carcass != null and _carcass.is_bitten():
+		return false
 	var fresh := Rig.new()
 	for link: Dictionary in rig.footfall.get_connections():
 		fresh.footfall.connect(link["callable"])
@@ -419,10 +429,12 @@ func move_to(at: Vector2, heading: float) -> void:
 		_carcass = null
 		_skin.lie_still(0.0)
 	_feed_flow = Vector2.ZERO
+	_feed_lent = Vector2.ZERO
 	_skin.jaw(0.0, 0.0)
 	_skin.gulp(0.0, 0.0)
 	_veils.rebind(rig)
 	_write_pose()
+	return true
 
 
 ## La place de la bouche au repos, pour la pose.
@@ -459,6 +471,7 @@ func feed(kind: StringName, at: Vector3) -> void:
 		_feed_for = Vector3.INF
 	_feeding.feed(kind, at)
 	_feed_at = at
+	_feed_meat = kind == &"chair"
 
 
 func _on_fed(step: StringName, at: Vector3) -> void:
@@ -473,6 +486,40 @@ func _on_fed(step: StringName, at: Vector3) -> void:
 func stop_feeding() -> void:
 	if _feeding != null:
 		_feeding.stop()
+
+
+## Une prise de la règle tient : à chaque image dès le signal `bite`. `tip` : la peau pincée, dans le monde ;
+## `part` : à quel point on tire, de 0 à 1. La bouche y reste, le corps tire.
+func hold_feeding(tip: Vector3, part: float) -> void:
+	if _feeding != null:
+		_feeding.hold(tip, part)
+
+
+## La chair a cédé : la tête part avec le morceau, puis mâche.
+func give_feeding() -> void:
+	if _feeding != null:
+		_feeding.give()
+
+
+## Lâche tout dans l'image, sans finir de tirer ni de mâcher ; la tête remonte d'où elle est, le temps que
+## demande sa masse. Un second appel ne fait rien. La règle n'en sait rien : l'appelant fait `HerdSim.let_go`.
+func drop_feeding() -> void:
+	if _feeding != null:
+		_feeding.drop()
+
+
+## Sans cou, des organes en couronne autour de la bouche. Une bouche qui vise les rabat en arrière, et ils
+## rentrent dans le poitrail : pour mordre, cette tête ne vise pas, l'élan du corps la porte.
+func is_crowned() -> bool:
+	return plan.neck.is_empty() and Array(plan.carried).any(func(i: int) -> bool: return plan.bones[i].petal)
+
+
+func _feeds_whole() -> bool:
+	return _feed_meat and is_crowned()
+
+
+func is_feeding() -> bool:
+	return _feeding != null and _feeding.active()
 
 
 ## Direction (x, z) où l'appelant doit mener le corps pour que la bouche touche ; nulle quand le
@@ -497,6 +544,10 @@ func feed_spot(near: Vector3) -> Vector3:
 ## du cap puis dans l'axe, et on s'écarte du bord de ce qui est atteint.
 func _feed_shift(at: Vector3) -> Vector2:
 	var hip := plan.hip_height
+	if _feeds_whole():
+		# La bouche s'arrête devant ; l'élan fait le reste.
+		var short := at - _mouth_unlent()
+		return Vector2(short.x, short.z) - _ahead() * FEED_LEAN * 0.6 * hip
 	var spot := at - Vector3(motor.position.x, 0.0, motor.position.y)
 	spot = spot * Basis(Vector3.UP, motor.heading)
 	var front := rig.mouth_rest.z - plan.center.z + 0.6 * hip
@@ -613,14 +664,49 @@ func _feed_pose(delta: float) -> void:
 	var away := _feed_seek() if _feeding.placing() else 0.0
 	if _feed_flow != Vector2.ZERO:
 		away = maxf(away, 0.001)
+	var whole := _feeds_whole()
 	# À la nage, aucune patte ne se pose : l'attendre retardait chaque gorgée de quatre secondes.
-	var braced := rig.mouth_ready or motor.swimming
-	_feeding.advance(delta, rig.mouth_at, rig.mouth_gap, braced, center, motor.heading, away)
-	rig.mouth_target = _feeding.mouth_target
-	rig.mouth_weight = _feeding.mouth_weight
-	rig.mouth_brace = _feeding.brace
+	var braced := rig.mouth_ready or motor.swimming or whole
+	var gap := rig.mouth_gap
+	if whole:
+		gap = rig.mouth_at.distance_to(_feed_at)
+	_feeding.advance(delta, rig.mouth_at, gap, braced, center, motor.heading, away)
+	rig.mouth_target = Vector3.INF if whole else _feeding.mouth_target
+	rig.mouth_weight = 0.0 if whole else _feeding.mouth_weight
+	rig.mouth_brace = _feeding.brace and not whole
 	if _feeding.look != Vector3.INF:
 		rig.look_target = _feeding.look
+
+
+func _ahead() -> Vector2:
+	var way := motor.forward()
+	return Vector2(way.x, way.y)
+
+
+## La bouche, sans l'élan prêté.
+func _mouth_unlent() -> Vector3:
+	return rig.mouth_at - Vector3(_feed_lent.x, 0.0, _feed_lent.y)
+
+
+## L'élan du repas de chair, avant la pose : en arrière quand il tire ; en avant, vers la prise, quand la tête
+## ne vise pas. Rendu après la pose (`advance`).
+func _feed_lend(delta: float) -> void:
+	var goal := Vector2.ZERO
+	if _feed_meat and _feeding != null and _feeding.mouth_target.is_finite():
+		if is_crowned():
+			var to := _feeding.mouth_target - _mouth_unlent()
+			goal = Vector2(to.x, to.z) * _feeding.mouth_weight
+		else:
+			goal = -_ahead() * plan.hip_height * FEED_LEAN * _feeding.haul
+	goal = goal.limit_length(plan.hip_height * FEED_LEAN)
+	_feed_lent = _feed_lent.lerp(goal, 1.0 - exp(-FEED_LEND * delta))
+	if goal == Vector2.ZERO and _feed_lent.length() < 0.0005 * plan.hip_height:
+		_feed_lent = Vector2.ZERO
+
+
+func _lend(off: Vector2) -> void:
+	motor.position += off
+	body.shift_to(motor.position)
 
 
 func jump() -> void:
@@ -669,6 +755,18 @@ func is_settled() -> bool:
 	return _carcass != null and _carcass.is_settled()
 
 
+## Ce que la règle a laissé de ce corps couché : sa ligne de `HerdSim.carcasses()`, quand `count` bouge.
+## `at_once` : une carcasse retrouvée, déjà maigre. Une fois entamé, ce corps ne resservira pas (`move_to`).
+func show_bites(row: Dictionary, at_once := false) -> void:
+	if open_wounds(row.get("id", 0)):
+		_carcass.mark(row, _skeleton.global_transform, at_once)
+
+
+## La peau de ce corps se prépare à être pincée et ouverte ; `number` : celui de la carcasse. Faux sur un vivant.
+func open_wounds(number: int) -> bool:
+	return is_settled() and _carcass.open(_skin, plan, _skeleton, feet_mesh, number, body)
+
+
 ## Où poser la gueule pour manger ce corps, depuis `from` ; `INF` sur un vivant.
 func feeding_point(from: Vector3) -> Vector3:
 	return _carcass.feeding_point(from) if _carcass != null else Vector3.INF
@@ -706,6 +804,7 @@ func _rest_in_place(delta: float) -> void:
 		_skin.wobble(_flesh.lag, _flesh.near, _flesh.far)
 		_drape(_weather_step(delta), delta)
 		_write_pose()
+		_carcass.carry(_skeleton.global_transform)
 	var camera := get_viewport().get_camera_3d()
 	if camera:
 		var port := get_viewport()
@@ -760,6 +859,11 @@ func advance(delta: float) -> void:
 	var feeding := _feeding != null and _feeding.active()
 	if feeding:
 		_feed_pose(delta)
+	if _feed_meat:
+		_feed_lend(delta)
+	var lent := _feed_lent
+	if lent != Vector2.ZERO:
+		_lend(lent)
 	if posed:
 		rig.advance(motor, step)
 		_owed = 0.0
@@ -824,6 +928,8 @@ func advance(delta: float) -> void:
 	Clock.mark(&"voice")
 	if posed and not hidden:
 		_write_pose(draped)
+	if lent != Vector2.ZERO:
+		_lend(-lent)
 	# Après les os : la charnière suit la tête posée. Un geste fini referme tout, même si le corps
 	# était hors champ à sa dernière image.
 	if _feeding != null and not hidden:
