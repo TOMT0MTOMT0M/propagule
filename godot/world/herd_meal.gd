@@ -6,6 +6,9 @@ extends RefCounted
 ##
 ## À chaque image d'une bête à table, entre `HerdStance.take` et `Creature.advance` : `follow`.
 ## À toute autre image, au même endroit : `rest`, qui relève la tête d'une bête dérangée.
+##
+## Un raté dit à la règle la fait renoncer pour toute la sortie. La gueule essaie donc ailleurs sur
+## le corps couché, et ne dit `missed` qu'au dernier essai.
 
 ## Ses dents touchent ; sa gueule n'atteint pas la carcasse ; le morceau descend. `at` : la gueule.
 signal touched(at: Vector3)
@@ -19,12 +22,22 @@ const Feeding := preload("res://locomotion/feeding.gd")
 ## corps lourd ne fouette pas de la tête. À retirer avec le détour de `_let_go`.
 const RAISE := 0.25
 const HEAVY := 0.17
+## Essais d'une même bouchée. Après un raté, la place se cherche autour du museau : de côté, puis en
+## arrière, en hauteurs de hanche ; et à tant au moins de la place manquée.
+const TRIES := 3
+const AROUND: Array[Vector2] = [
+	Vector2(0.4, 0.0), Vector2(-0.4, 0.0), Vector2(0.0, 0.5), Vector2(0.5, 0.5), Vector2(-0.5, 0.5)
+]
+const APART := 0.15
 
 var _body: Creature
 ## Le geste en cours sur une carcasse ; nul : aucun. Il garde où était la gueule, même lâché.
 var _gesture: Feeding
 ## Où sa gueule va mordre, choisi une fois par bouchée ; `INF` : rien à prendre.
 var _at := Vector3.INF
+## Ratés de suite sur cette bouchée, et si la place est à changer.
+var _misses := 0
+var _again := false
 ## Tête qui se relève : d'où, de combien elle était tendue, mâchoire, et ce qui est fait (0 à 1).
 var _from := Vector3.INF
 var _weight := 0.0
@@ -53,6 +66,9 @@ func follow(dead: Creature, asks: bool, delta: float) -> void:
 		_at = dead.feeding_point(_muzzle())
 		if not _at.is_finite():
 			return
+	elif _again:
+		_at = _other_place(dead)
+	_again = false
 	# Le corps fait seul les petits pas de la prise : aucun ordre de marche pendant ce temps.
 	_body.wish = Vector2.ZERO
 	_body.wish_speed = 0.0
@@ -68,6 +84,8 @@ func rest(delta: float) -> void:
 			_let_go()
 		_gesture = null
 		_at = Vector3.INF
+		_misses = 0
+		_again = false
 	_raise(delta)
 
 
@@ -121,14 +139,42 @@ func _muzzle() -> Vector3:
 	return Vector3(at.x, motor.floor_height + _body.rig.mouth_rest.y, at.y)
 
 
+## Après un raté : la place qui demande le moins de pas, à l'écart de celle qui a manqué ; la même
+## si sa gueule n'en atteint aucune autre.
+func _other_place(dead: Creature) -> Vector3:
+	var hip: float = _body.plan.hip_height
+	var ahead := _body.motor.forward()
+	var side := ahead.orthogonal()
+	var muzzle := _muzzle()
+	var best := _at
+	var least := INF
+	for by in AROUND:
+		var off := (side * by.x - ahead * by.y) * hip
+		var spot := dead.feeding_point(muzzle + Vector3(off.x, 0.0, off.y))
+		if not spot.is_finite() or spot.distance_to(_at) < APART * hip:
+			continue
+		# `INF` si elle ne l'atteint de nulle part.
+		var steps := _body._feed_shift(spot).length()
+		if steps < least:
+			least = steps
+			best = spot
+	return best
+
+
 func _on_fed(step: StringName, at: Vector3) -> void:
 	if not _at.is_finite():
 		# De l'herbe, ou la fin d'une bouchée déjà dite.
 		return
 	match step:
 		&"bite":
+			_misses = 0
 			touched.emit(at)
 		&"miss":
+			_misses += 1
+			if _misses < TRIES:
+				# Le geste regarde autour, puis repart seul : `follow` lui donne une autre place.
+				_again = true
+				return
 			_finish()
 			missed.emit(at)
 		&"swallow":
@@ -139,4 +185,6 @@ func _on_fed(step: StringName, at: Vector3) -> void:
 ## Sans cela, le geste regarderait autour et recommencerait sans qu'on le demande.
 func _finish() -> void:
 	_at = Vector3.INF
+	_misses = 0
+	_again = false
 	_body.stop_feeding()

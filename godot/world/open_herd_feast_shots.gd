@@ -6,21 +6,31 @@ extends SceneTree
 ##     res://world/open_herd_feast_shots.gd -- --out=<dossier> --peaceful --no-music --weather=sec
 ##     --quality=3
 ##
-## Le jour, sur un pré : une proie tuée par de vraies morsures, un groupe de mangeuses appelé à
-## 60 m, le joueur immobile à 25 m. Tout passe par le vrai pont. De la mise en scène : les groupes
-## sont posés là (`summon`), et la proie est tenue devant la gueule du joueur jusqu'à sa mort.
+## Le jour, sur un sol ras (la toundra), sans arbre ni arbuste à 12 m de la morte : une proie tuée
+## par de vraies morsures, un groupe de mangeuses appelé à 60 m, le joueur immobile à 25 m. Tout
+## passe par le vrai pont. De la mise en scène : les groupes sont posés là (`summon`), et la proie
+## est tenue devant la gueule du joueur jusqu'à sa mort.
 ## `--peaceful`, exigé : les groupes du pays sont paisibles, aucun ne vient chasser le joueur ; ceux
-## que l'on pose n'en dépendent pas. `--meadow=<x>,<y>` : un autre pré (m). `--within=240` :
-## secondes en tout, ouverture du monde comprise. Rend `HERD FEAST: PASS` ou `HERD FEAST: FAIL …`.
+## que l'on pose n'en dépendent pas. `--meadow=<x>,<y>` : un autre pré (m). `--within=360` :
+## secondes en tout, ouverture du monde comprise ; le départ en prend cent et plus. L'image de la
+## gueule arrête toutes les bêtes (`OpenHerds.frozen`) dès que les dents tiennent. Le journal dit
+## chaque bouchée, les secondes de chaque temps du geste, et où il manque. Rend `HERD FEAST: PASS`
+## ou `HERD FEAST: FAIL …`.
 
 const Creature := preload("res://locomotion/creature.gd")
+const Feeding := preload("res://locomotion/feeding.gd")
 const OpenHerds := preload("res://world/open_herds.gd")
 const WORLD := "res://world/open_world.tscn"
 const RECORD := "user://essai-festin.sav.monde"
 const SITE := "two_water_lake"
-## Le corps d'essai, de taille ordinaire, et la prairie de `scripts/vue-monde.sh` (m).
+## Le corps d'essai, de taille ordinaire, et la toundra de `scripts/vue-monde.sh` (m).
 const HERO := 4
-const MEADOW := Vector2(41472.0, 25500.0)
+const MEADOW := Vector2(48408.0, 27096.0)
+## L'herbe est rase si son pays la fait au plus si haute (1 : le pré de la rive ; la prairie, 1,75),
+## ou si rare. Troisième carte de `soil_maps.gd`.
+const SHORT := 0.6
+const SPARSE := 0.15
+const LAWN := 2
 const DAY := 0.4
 ## Régimes (`core_sim::fauna::Diet`) qui mangent de la chair, du préféré au dernier ; tempéraments.
 const FLESH_EATERS: Array[int] = [3, 4, 2]
@@ -36,7 +46,8 @@ const PREY_KG := Vector2(100.0, 400.0)
 const EATERS := 3
 ## Un groupe par carré de tant (m).
 const SQUARE := 128.0
-## Les mangeuses, puis le joueur, à tant de la morte ; le pré, plat et sans arbre sur tant (m).
+## Les mangeuses, puis le joueur, à tant de la morte ; le pré, plat, sans arbre ni arbuste sur
+## tant : aucun œil posé devant elle n'en est si loin (m).
 const COMES_FROM := 60.0
 const ASIDE := 25.0
 const ROOM := 12.0
@@ -47,6 +58,10 @@ const ARRIVING := 28.0
 const LEFT := 10.0
 ## Images laissées au lissage avant chaque prise.
 const SETTLE := 40
+## Une gueule qui descend : il reste une demi-seconde et plus avant que ses dents tiennent.
+const LOWERING: Array[int] = [Feeding.State.DOWN, Feeding.State.TOUCH, Feeding.State.GRAB]
+## Sous tant de bouchées, une mangeuse a renoncé trop tôt.
+const FEW := 3
 
 
 ## La caméra du jeu, qu'une prise peut mener : le monde, les peaux et les bois la lisent telle
@@ -85,7 +100,7 @@ class Eye:
 var _open_world: Variant
 var _out := ""
 var _meadow := MEADOW
-var _within := 240.0
+var _within := 360.0
 var _began := Time.get_ticks_msec()
 var _bad: Array[String] = []
 var _world: Node3D
@@ -105,6 +120,10 @@ var _most := 0
 var _fed := {}
 var _grips := {}
 var _angry := {}
+## Mangeuse -> le corps écouté, ses bouchées, et les secondes de chaque temps depuis la dernière.
+var _heard := {}
+var _bites := {}
+var _stages := {}
 
 
 func _initialize() -> void:
@@ -135,9 +154,8 @@ func _run() -> void:
 
 func _feast() -> void:
 	await _world.travel(_meadow, 0.0)
-	if not _check("an open meadow", _find_meadow()):
+	if not _check("an open meadow", await _settle_meadow()):
 		return
-	await _world.travel(_meat + _away * ASIDE, _heading(-_away))
 	var life: RefCounted = _world._life._sim
 	life.call("refill")
 	life.call("force_hour", DAY)
@@ -174,12 +192,57 @@ func _pictures() -> void:
 	# Le temps que les autres s'installent.
 	await _pause(5.0)
 	await _shoot("2-a-table", _still(_at_table()), 50.0)
-	if await _wait("a mouth that holds", func() -> bool: return _holding() != null, 20.0):
-		var beast := _holding()
-		await _shoot("3-gueule", _at_mouth.bind(beast, _beside(beast)), 50.0)
+	_check("a mouth seen in the flesh", await _mouth_picture())
 	await _shoot("4-ventre", _still(_by_belly()), 50.0)
 	if await _wait("the group to leave", _has_left, 150.0):
 		await _shoot("5-depart", _leaving, 50.0)
+
+
+## Les dents dans la chair, toutes les bêtes arrêtées à cet instant.
+func _mouth_picture() -> bool:
+	for turn in 8:
+		var lowers := func() -> bool: return _lowering() != null
+		if not await _wait("a mouth on its way down", lowers, 30.0):
+			return false
+		var beast := _lowering()
+		# L'œil d'abord : un corps hors du champ garde une vieille pose.
+		_eye.lens = 50.0
+		_eye.pose = _at_mouth.bind(beast, _beside(beast))
+		for i in 3:
+			await process_frame
+		var ends := func() -> bool: return _holds(beast) or not _lowers(beast)
+		await _wait("its teeth", ends, 10.0)
+		if _holds(beast):
+			_world._herds.frozen = true
+			_tell_mouth(beast)
+			await _shoot("3-gueule", _eye.pose, 50.0)
+			_world._herds.frozen = false
+			return true
+		_eye.pose = Callable()
+	return false
+
+
+## À combien ses dents sont du point visé, et du flanc de la morte.
+func _tell_mouth(beast: OpenHerds.Beast) -> void:
+	var id: int = beast.told["id"]
+	var rig := beast.body.rig
+	var meal: Dictionary = _world._herds._sim.call("meal", id)
+	var flank := INF
+	var dead: Creature = _world._herds.lying_body(_dead["id"])
+	if dead != null:
+		flank = rig.mouth_at.distance_to(dead.feeding_point(rig.mouth_at))
+	print(
+		(
+			"HERD FEAST: teeth of beast %d, %.1f cm from their aim, %.1f cm from the flank"
+			% [id, rig.mouth_gap * 100.0, flank * 100.0]
+		)
+	)
+	print(
+		(
+			"HERD FEAST: its mouth weighs %.2f, the rule says it grips: %s"
+			% [rig.mouth_weight, meal.get("grips", false)]
+		)
+	)
 
 
 func _judge() -> void:
@@ -188,6 +251,10 @@ func _judge() -> void:
 	_check("at table, %d at once" % _most, _most > 0)
 	_check("the bridge tells their meal: %s" % [_fed.keys()], not _fed.is_empty())
 	_check("numbered grips of mouths on screen: %s" % [_grips], not _grips.is_empty())
+	var fewest := FEW
+	for id: int in _fed:
+		fewest = mini(fewest, int(_bites.get(id, 0)))
+	_check("no eater gives up after a bite or two: %s" % [_bites], fewest >= FEW)
 	_check("the flesh goes down, %d left of 1000" % left, left >= 0 and left < 1000)
 	_check("no threat, no charge, no hunt: %s" % [_angry.keys()], _angry.is_empty())
 
@@ -284,6 +351,7 @@ func _look() -> void:
 	var seated := 0
 	for beast in _eaters():
 		var id: int = beast.told["id"]
+		_listen(id, beast)
 		var meal: Dictionary = sim.call("meal", id)
 		if beast.told["posture"] != OpenHerds.HerdTable.FEED:
 			continue
@@ -297,6 +365,49 @@ func _look() -> void:
 			continue
 		if grip["id"] == _dead["id"] and grip["grip_no"] > 0 and _has_gesture(grip["eater"]):
 			_grips[grip["eater"]] = grip["grip_no"]
+
+
+## Suit le geste de cette mangeuse : combien de temps dans chacun de ses temps.
+func _listen(id: int, beast: OpenHerds.Beast) -> void:
+	var body := beast.body
+	if _heard.get(id, 0) != body.get_instance_id():
+		_heard[id] = body.get_instance_id()
+		_stages[id] = {}
+		body.fed.connect(_on_fed.bind(id, beast))
+	if not _world._herds.frozen and body._feeding != null and body._feeding.active():
+		var stages: Dictionary = _stages[id]
+		var stage := _stage_of(beast)
+		stages[stage] = float(stages.get(stage, 0.0)) + root.get_process_delta_time()
+
+
+func _on_fed(step: StringName, _at: Vector3, id: int, beast: OpenHerds.Beast) -> void:
+	if not step in [&"bite", &"miss"] or beast.told.get("posture", 0) != OpenHerds.HerdTable.FEED:
+		return
+	var body := beast.body
+	var spent: Array[String] = []
+	var stages: Dictionary = _stages[id]
+	for stage: int in stages:
+		var title: String = Feeding.State.find_key(stage)
+		spent.append("%s %.1f" % [title, float(stages[stage])])
+	_stages[id] = {}
+	if step == &"bite":
+		_bites[id] = int(_bites.get(id, 0)) + 1
+		print("HERD FEAST: beast %d bites, no %d, %s" % [id, _bites[id], ", ".join(spent)])
+		return
+	# PLACE : ses pas n'avancent plus ; RISE : la gueule est descendue sans toucher.
+	var left := body._feed_place.distance_to(body.motor.position)
+	var where: String = Feeding.State.find_key(_stage_of(beast))
+	print(
+		(
+			"HERD FEAST: beast %d misses at %s, mouth %.2f m off, %.2f m to step, pushed %s, %s"
+			% [id, where, body.rig.mouth_gap, left, beast.pushed, ", ".join(spent)]
+		)
+	)
+
+
+func _stage_of(beast: OpenHerds.Beast) -> int:
+	var gesture: Feeding = beast.body._feeding
+	return Feeding.State.DONE if gesture == null else gesture.state
 
 
 func _has_gesture(id: int) -> bool:
@@ -357,12 +468,23 @@ func _has_left() -> bool:
 	return not _eaters().any(sits)
 
 
-## Celle dont les dents tiennent, du côté du ventre d'abord.
-func _holding() -> OpenHerds.Beast:
+func _lowers(beast: OpenHerds.Beast) -> bool:
+	return is_instance_valid(beast.body) and _stage_of(beast) in LOWERING
+
+
+## Ses dents tiennent : le geste a pris et tire, la gueule toute à lui.
+func _holds(beast: OpenHerds.Beast) -> bool:
+	if not is_instance_valid(beast.body) or beast.body.rig.mouth_weight < 1.0:
+		return false
+	return _stage_of(beast) == Feeding.State.PULL
+
+
+## Une mangeuse dont la gueule descend sur la morte, du côté du ventre d'abord.
+func _lowering() -> OpenHerds.Beast:
 	var found: OpenHerds.Beast = null
 	for beast in _eaters():
-		var meal: Dictionary = _world._herds._sim.call("meal", beast.told["id"])
-		if beast.unseen or not meal.get("grips", false) or beast.body.rig.mouth_weight < 0.5:
+		var sits: bool = beast.told["posture"] == OpenHerds.HerdTable.FEED
+		if beast.unseen or not sits or not _lowers(beast):
 			continue
 		var from := beast.body.motor.position - _local(_meat)
 		if found == null or from.dot(_belly()) > 0.0:
@@ -608,15 +730,60 @@ func _first(species: int, at: Vector2) -> OpenHerds.Beast:
 # --- Le pré ---
 
 
-## Le plus proche pré plat, d'où un chemin libre mène dans un autre carré.
+## Cherche le pré, y va, et le relit une fois ses bois arrivés ; trois essais.
+func _settle_meadow() -> bool:
+	for turn in 3:
+		await _pause(1.5)
+		if not _find_meadow():
+			return false
+		await _world.travel(_meat + _away * ASIDE, _heading(-_away))
+		await _pause(1.5)
+		if _is_flat(_meat):
+			var lawn := _lawn(_meat)
+			print("HERD FEAST: grass %.2f tall, on %.2f of the ground" % [lawn.y, lawn.x])
+			return true
+	return false
+
+
+## Le plus proche pré plat et ras, d'où un chemin libre mène dans un autre carré ; sans sol ras
+## alentour (`--meadow=`), le plus proche pré plat.
 func _find_meadow() -> bool:
+	return _seek_meadow(true) or _seek_meadow(false)
+
+
+func _seek_meadow(short: bool) -> bool:
 	var here := _place()
-	for ring in 8:
+	for ring in 12:
 		var count := maxi(ring * 6, 1)
 		for k in count:
 			var at := here + Vector2.from_angle(TAU * k / count) * ring * 20.0
+			if short and not _is_short(at):
+				continue
 			if _is_flat(at) and _find_ways(at):
 				print("HERD FEAST: meadow at %s, the eaters at %s" % [_meat, _from])
+				return true
+	return false
+
+
+## L'herbe du pays : part du sol qu'elle couvre, puis sa taille.
+func _lawn(at: Vector2) -> Vector4:
+	return _world.land.ground.soil_maps.read_one(at, LAWN)
+
+
+func _is_short(at: Vector2) -> bool:
+	var lawn := _lawn(at)
+	return lawn.x <= SPARSE or lawn.y <= SHORT
+
+
+## Un arbre ou un arbuste à moins de tant : `woods.obstacles` ne dit pas les arbustes.
+func _has_plants(at: Vector2, radius: float) -> bool:
+	var pool: Node3D = _world.land.woods.pool
+	var shift := Vector2(pool.position.x, pool.position.z)
+	for key: Vector2i in pool.around(at - shift, radius):
+		var data: PackedFloat32Array = pool.buckets[key]
+		var from: Vector2 = pool.corner(key) + shift - at
+		for i in range(0, data.size(), pool.STRIDE):
+			if (from + Vector2(data[i], data[i + 2])).length() < radius:
 				return true
 	return false
 
@@ -631,7 +798,7 @@ func _is_flat(at: Vector2) -> bool:
 	var woods: Node3D = _world.land.woods
 	if woods == null:
 		return true
-	if not woods.obstacles(_local(at), ROOM).is_empty():
+	if _has_plants(_local(at), ROOM):
 		return false
 	return woods.understory == null or woods.understory.obstacles(_local(at), ROOM * 0.5).is_empty()
 
