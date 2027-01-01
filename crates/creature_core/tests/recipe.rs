@@ -283,7 +283,6 @@ fn an_eye_never_outgrows_its_skull() {
             plain.with_head(Some(gene))
         };
         let most = most_eye_mm(&of(2)).unwrap();
-        let normal = normal_eye_mm(&of(2)).unwrap();
         assert!(of(most).parts().iter().all(|p| p.size == most));
         let huge = of(3_000);
         assert_eq!(huge, of(most));

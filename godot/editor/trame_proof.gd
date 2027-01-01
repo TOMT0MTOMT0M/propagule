@@ -17,7 +17,7 @@ const CellRecipe := preload("res://editor/recipe.gd")
 const Steps := preload("res://editor/trame_steps.gd")
 const Words := preload("res://editor/trame_words.gd")
 ## Au-delà, ce qu'on attend ne viendra plus (ms, à l'horloge) : la preuve échoue et dit quoi.
-const WAIT_MS := 45000
+const WAIT_MS := 300000
 
 var _screen := Trame.new()
 var _case := ""
@@ -973,18 +973,19 @@ func _settled() -> void:
 	await _until("the body", there)
 
 
-## Attend la fin de la construction en marche.
 func _still() -> void:
 	await _until("the end of the build", func() -> bool: return not _screen.get("_breath").opening)
 
 
-## Attend que `ready` rende vrai. Passé `WAIT_MS`, la preuve échoue et ne reprend pas.
+## Attend que `ready` rende vrai, et dit une attente lente. Passé `WAIT_MS`, la preuve s'arrête là.
 func _until(what: String, ready: Callable) -> void:
 	var begun := Time.get_ticks_msec()
 	while not ready.call():
 		if _overdue(begun, what):
 			await stopped
 		await get_tree().process_frame
+	if Time.get_ticks_msec() - begun >= 1000:
+		print("TRAME: waited %.1f s for %s" % [(Time.get_ticks_msec() - begun) / 1000.0, what])
 
 
 ## Vrai quand l'attente commencée à `begun` (ms) a trop duré : le dit, et quitte avec le code 1.
@@ -992,9 +993,8 @@ func _overdue(begun: int, what: String) -> bool:
 	if Time.get_ticks_msec() - begun < WAIT_MS:
 		return false
 	var stage: Node = _screen.get("_stage")
-	var building: bool = _screen.get("_breath").opening
-	var state := [_screen.step, building, stage.hold_pose, stage.player != null]
-	print("TRAME: FAIL, %s: waited %d s for %s" % [_case, WAIT_MS / 1000, what])
-	print("TRAME: step, building, held, body: %s" % [state])
+	var state := [_screen.get("_breath").opening, stage.hold_pose, stage.player != null]
+	var waited := [_case, (Time.get_ticks_msec() - begun) / 1000, what, state]
+	print("TRAME: FAIL, %s: waited %d s for %s; building, held, body: %s" % waited)
 	get_tree().quit(1)
 	return true

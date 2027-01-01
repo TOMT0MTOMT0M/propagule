@@ -1012,7 +1012,14 @@ mod tests {
         let cell = cell::encode(&cell::presets::player());
         let choices = ruled(&chosen(), None, Some(true), &cell).unwrap();
         assert_eq!(choices.diet, Some(Diet::Grazer));
-        assert_eq!((choices.mouth_size, choices.eyes_size), (130, 120));
+        // La gerbille choisie n'ouvre pas au-delà de 95 %, la tête héritée va jusqu'à 140.
+        assert_eq!((choices.mouth_size, choices.eyes_size), (95, 120));
+        let own = Fields {
+            head: 0,
+            ..chosen()
+        };
+        let own = ruled(&own, None, None, &cell).unwrap();
+        assert_eq!((own.mouth_size, own.eyes_size), (130, 120));
         assert!(!choices.mouth_moved && choices.eyes_moved && choices.eye_pairs == 2);
         let out_of_range = Fields {
             eye_pairs: 3,

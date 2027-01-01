@@ -112,7 +112,7 @@ fn trame_lines_are_pinned() {
         hash
     });
     let pinned = [
-        0x31b6_0390_f3b1_ec6e,
+        0xa869_150f_59c4_248b,
         0x594a_3a07_7b81_78e8,
         0x608d_b783_4bb2_d3eb,
         0x3586_899a_fe09_0933,

@@ -370,6 +370,47 @@ fn the_largest_eye_is_not_cut() {
     }
 }
 
+/// La règle des places ne vaut que pour composer. Une créature déjà écrite, dont la seconde paire est trop près de
+/// l'orbite pour la règle d'aujourd'hui, se relit octet pour octet et se bâtit avec ses quatre yeux.
+#[test]
+fn a_written_second_pair_loads_wherever_it_is() {
+    let cell = presets::player();
+    let choices = TrameChoices {
+        eye_pairs: 2,
+        ..Default::default()
+    };
+    let body = compose(&cell, &choices).unwrap();
+    let eyes = body.parts().iter().filter(|p| p.kind == PartKind::Eye);
+    let second = eyes.min_by_key(|p| p.size).unwrap().place;
+    let seat = |place| creature_core::trame::seat(&body, PartKind::Eye, place);
+    let taken = (0..=255).map(|attach| Place { attach, ..second });
+    let taken = taken
+        .filter(|p| seat(*p).is_none())
+        .min_by_key(|p| p.attach);
+    let place = taken.unwrap();
+    let eyes = Some(place);
+    assert!(compose(&cell, &TrameChoices { eyes, ..choices }).is_err());
+    let moved = body.parts().iter().map(|p| {
+        let place = if p.place == second { place } else { p.place };
+        creature_core::Part { place, ..*p }
+    });
+    let old = body
+        .remade(body.segments().to_vec(), moved.collect())
+        .unwrap();
+    assert_ne!(old, body);
+    let read = decode(&encode(&old)).unwrap();
+    assert_eq!(read, old);
+    let mesh = build(&read, Quality::Preview).unwrap();
+    let plain = Pattern {
+        feed: 0.037,
+        kill: 0.0605,
+        axis: 1.0,
+        steps: 1,
+        seed: 3,
+    };
+    assert_eq!(dress(mesh, &plain).eyes.len(), 4);
+}
+
 /// La seconde paire ne se pose ni dans l'orbite ni contre elle : l'œil principal la recouvrirait. Aucune ligne ne l'y
 /// propose, et sa place d'office en reste hors, sur toutes les têtes et à la plus grande taille.
 #[test]
@@ -383,6 +424,7 @@ fn a_second_pair_keeps_out_of_the_orbits() {
         steps: 1,
         seed: 3,
     };
+    let mut touching = Vec::new();
     for head in HeadType::ALL.iter().copied() {
         for eyes_size in [80, 130] {
             let choices = TrameChoices {
@@ -409,8 +451,8 @@ fn a_second_pair_keeps_out_of_the_orbits() {
             assert_eq!(seat(orbit), None, "{head:?}");
             // Dans le maillage, un globe de la seconde paire ne touche pas ceux des orbites (ceux-ci, dans un crâne
             // étroit et à leur plus grande taille, se touchent au milieu de la tête, sous la peau) : à sa place
-            // d'office, puis aux premières places permises en quittant l'orbite des quatre côtés.
-            let apart = |body: &Recipe, place: Place| {
+            // d'office, puis aux premières places permises en quittant l'orbite de huit côtés.
+            let mut apart = |body: &Recipe, place: Place| {
                 let eyes = dress(build(body, Quality::Preview).unwrap(), &plain).eyes;
                 for (i, a) in eyes.iter().enumerate() {
                     for b in &eyes[i + 1..] {
@@ -418,13 +460,29 @@ fn a_second_pair_keeps_out_of_the_orbits() {
                             continue;
                         }
                         let gap = a.center.distance(b.center) - a.radius - b.radius;
-                        assert!(gap > 0.0, "{head:?} {eyes_size} {place:?}: {gap}");
+                        if gap <= 0.0 {
+                            let (along, around) = (place.attach, place.angle);
+                            let gap = 1_000.0 * gap;
+                            touching.push(format!(
+                                "{head:?} {eyes_size} % {along} {around}: {gap:.1} mm"
+                            ));
+                        }
                     }
                 }
                 eyes.len()
             };
             assert_eq!(apart(&body, second.place), 4);
-            let edges = [(-1, 0), (1, 0), (0, -1), (0, 1)].map(|(along, around)| {
+            let edges = [
+                (-1, 0),
+                (1, 0),
+                (0, -1),
+                (0, 1),
+                (-1, -1),
+                (-1, 1),
+                (1, -1),
+                (1, 1),
+            ]
+            .map(|(along, around)| {
                 (1..=255).find_map(|step| {
                     seat(Place {
                         attach: u8::try_from(i32::from(orbit.attach) + along * step).ok()?,
@@ -449,6 +507,7 @@ fn a_second_pair_keeps_out_of_the_orbits() {
             }
         }
     }
+    assert!(touching.is_empty(), "{touching:#?}");
     // Un corps sans crâne n'a pas d'orbite : ses quatre lignes restent entières.
     assert_eq!(trame_lines(&families::beads().unwrap()).len(), 4);
     assert!(trame_lines(&heir).len() > 4);

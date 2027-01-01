@@ -74,11 +74,21 @@ struct Bearer {
 }
 
 /// Sur un crâne, du centre de l'orbite à une autre pièce, en % de l'œil normal : plus près, le globe de l'orbite, à sa
-/// plus grande taille, touche ou recouvre l'œil de la seconde paire. À régler.
-const ORBIT_ROOM_PC: i32 = 150;
+/// plus grande taille, touche ou recouvre l'œil de la seconde paire. Derrière l'orbite et au-dessus, puis vers le museau,
+/// où la peau rentre loin sous la capsule de l'os. Mesuré sur les 17 têtes (spec 047, règle 9).
+const ORBIT_ROOM_PC: (i32, i32) = (165, 220);
 /// Les places proposées s'en tiennent un peu plus loin : l'œil normal suit la masse, donc les autres choix, et une
 /// place montrée reste permise. En %.
 const SHOWN_ROOM_PC: i32 = 110;
+
+/// L'orbite gauche d'un crâne.
+struct Hollow {
+    /// Sur la capsule, en mm.
+    center: [i32; 3],
+    attach: u8,
+    /// La place qu'elle prend derrière elle, puis vers le museau, en mm.
+    room: (i32, i32),
+}
 
 /// Où une bouche et des yeux peuvent se poser sur ce corps : la tête, le cou et l'avant du tronc.
 struct Zones<'a> {
@@ -88,8 +98,8 @@ struct Zones<'a> {
     head: u8,
     /// Attache la plus avancée d'une paire d'yeux sur la tête.
     bridge: u8,
-    /// Centre de l'orbite sur la capsule, à gauche, et la place qu'elle prend, en mm. `None` sans crâne.
-    orbit: Option<([i32; 3], i32)>,
+    /// `None` sans crâne.
+    orbit: Option<Hollow>,
 }
 
 impl<'a> Zones<'a> {
@@ -116,9 +126,15 @@ impl<'a> Zones<'a> {
     /// Cette place est dans l'orbite ou contre elle. `room_pc` : part de la place qu'elle prend.
     fn in_orbit(&self, place: Place, room_pc: i32) -> bool {
         let near = || {
-            let (center, room) = self.orbit.filter(|_| place.segment == self.head)?;
+            let orbit = (self.orbit.as_ref()).filter(|_| place.segment == self.head)?;
+            let (behind, ahead) = orbit.room;
+            let room = if place.attach > orbit.attach {
+                ahead
+            } else {
+                behind
+            };
             let at = Spot::of(self.layout, place)?.position;
-            let gap: [i64; 3] = std::array::from_fn(|k| i64::from(at[k] - center[k]));
+            let gap: [i64; 3] = std::array::from_fn(|k| i64::from(at[k] - orbit.center[k]));
             Some(dot(gap, gap) < i64::from(room * room_pc / 100).pow(2))
         };
         near().unwrap_or(false)
@@ -156,7 +172,7 @@ impl<'a> Zones<'a> {
 }
 
 /// L'orbite gauche que le type de tête écrit donne à ce crâne.
-fn orbit(recipe: &Recipe, layout: &Layout) -> Option<([i32; 3], i32)> {
+fn orbit(recipe: &Recipe, layout: &Layout) -> Option<Hollow> {
     let orbit = recipe.head()?.kind.orbit();
     let skull = &layout.segments()[layout.head()];
     let reach = skull.length + skull.radius_end;
@@ -166,8 +182,13 @@ fn orbit(recipe: &Recipe, layout: &Layout) -> Option<([i32; 3], i32)> {
         attach: (along * 255 / reach.max(1)).clamp(0, 255) as u8,
         angle: orbit.turn,
     };
-    let room = i32::from(normal_eye_mm(recipe)?) * ORBIT_ROOM_PC / 100;
-    Some((Spot::of(layout, center)?.position, room))
+    let eye = i32::from(normal_eye_mm(recipe)?);
+    let (behind, ahead) = ORBIT_ROOM_PC;
+    Some(Hollow {
+        center: Spot::of(layout, center)?.position,
+        attach: center.attach,
+        room: (eye * behind / 100, eye * ahead / 100),
+    })
 }
 
 /// La place, ramenée dans la zone de ce corps faite pour ce genre de pièce ; `None` si elle en est

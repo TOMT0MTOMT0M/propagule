@@ -10,7 +10,7 @@ extends SceneTree
 ## - la fente courbe reste nue, et la peau qu'une fente droite aurait rasée porte son poil.
 
 const Fur := preload("res://creature/scripts/fur.gd")
-const Skin := preload("res://creature/scripts/living_skin.gd")
+const Living := preload("res://creature/scripts/living_skin.gd")
 const SOURCE := "res://creature/scripts/fur.gd"
 ## Ne sème pas : elle colore la matière, sur le fil principal.
 const NOT_SOWING := "tint"
@@ -22,7 +22,7 @@ func _initialize() -> void:
 	_reads()
 	_shares()
 	_slit()
-	while not Skin.down_ready():
+	while not Living.down_ready():
 		await process_frame
 	print("FURKEYS: %s" % ("PASS" if _wrong.is_empty() else "FAIL " + ", ".join(_wrong)))
 	quit(0 if _wrong.is_empty() else 1)
@@ -59,16 +59,16 @@ func _shares() -> void:
 	for key: String in Fur.SOWN:
 		if not plain.has(key):
 			plain[key] = Fur.SOWN[key]
-	var own: Dictionary = Skin.call("_plant", holder, plain, map, 0.03, {})
+	var own: Dictionary = Living._plant(holder, plain, map, 0.03, {})
 	for key: String in Fur.SOWN:
 		var other := plain.duplicate()
 		other[key] = _altered(plain[key])
-		var job: Dictionary = Skin.call("_plant", holder, other, map, 0.03, {})
+		var job: Dictionary = Living._plant(holder, other, map, 0.03, {})
 		if is_same(job, own) != (key == "life"):
 			_wrong.append("%s does not part two bodies" % key)
 	# Le partage garde seize peaux : le corps nu de ses clés facultatives se compare à un jumeau frais.
-	own = Skin.call("_plant", holder, plain, map, 0.03, {})
-	if not is_same(Skin.call("_plant", holder, _skin(), map, 0.03, {}), own):
+	own = Living._plant(holder, plain, map, 0.03, {})
+	if not is_same(Living._plant(holder, _skin(), map, 0.03, {}), own):
 		_wrong.append("a missing key does not take its default")
 	holder.free()
 
@@ -78,9 +78,9 @@ func _slit() -> void:
 	var mouth := Vector4(1.0, 0.5, 0.2, 0.0)
 	var smile := Vector2(0.1, 1.0)
 	var none := Vector4.ZERO
-	if Fur.call("_is_open", Vector3(0.0, 0.48, 0.9), [], mouth, smile, none):
+	if Fur._is_open(Vector3(0.0, 0.48, 0.9), [], mouth, smile, none):
 		_wrong.append("fur grows in the slit")
-	if not Fur.call("_is_open", Vector3(0.0, 0.5, 0.9), [], mouth, smile, none):
+	if not Fur._is_open(Vector3(0.0, 0.5, 0.9), [], mouth, smile, none):
 		_wrong.append("the straight slit is still shaved")
 
 
