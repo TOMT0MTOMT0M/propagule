@@ -22,6 +22,7 @@ Sans fenêtre (`--headless`), Godot ne dessine rien : ni captures, ni shaders co
 | `smoke.sh` | compilation du pont et scène de fumée | non | oui | `SMOKE: PASS` ou `FAIL` |
 | `tour.sh` | tout le jeu, du menu au monde ouvert ; avec `--start=creature`, l'ancienne rive jusqu'à l'aube | oui | non | `TOUR: PASS` ou `FAIL` |
 | `pose-jouable.sh` | la version jouable de Tom après une entrée : lecture par Godot, monde ouvert 20 s, gel | petite, 1 min | seulement si du Rust a changé | `POSE: PASS`, `FAIL` ou `ATTEND` |
+| `lire-tout.sh` | le projet se lit-il : import, puis les 550 scripts chargés un par un | non | non | `LECTURE: PASS`, ou `FAIL` et chaque faute avec son fichier et sa ligne |
 | `world-check.sh` | le monde ouvert, 12 s sans erreur, en petite fenêtre | oui | non | `WORLD-CHECK: PASS` ou `FAIL` |
 | `vue-monde.sh` | une image du monde ouvert, lieu, heure et temps fixés, comparable d'un lancement à l'autre | oui | non | `VUE-MONDE: PASS <image>` ou `FAIL` |
 | `rust-tests.sh` | tous les tests Rust, une fois chacun, de front | non | non | `RUST-TESTS: PASS` ou `FAIL` |
@@ -74,13 +75,24 @@ Il rend le commit vérifié, la ligne de `verify.sh`, puis `verify-commit: commi
 `bash scripts/pose-jouable.sh [commit, HEAD par défaut]`, session d'essai seule (décision 349). Dans l'ordre, arrêt au premier échec :
 
 1. le pont : une DLL déjà construite sur le même Rust, sinon une compilation dans `out/verif/tree` ;
-2. `godot --headless --import` dans `out/ronde/tree`, journal sans erreur ;
-3. `world-check.sh 20` dans ce même arbre ;
-4. le gel de `out/jouable` par la voie légère de `figer-jouable.sh`, puis le pont de l'arbre principal.
+2. `lire-tout.sh` dans `out/ronde/tree` : import, puis chaque script chargé ;
+3. de front, dans ce même arbre : `world-check.sh 20` et `verif-fils.sh` ;
+4. la copie des sauvegardes de Tom dans `out/studio/sauvegardes-tom/<date>-avant-<commit>/` (vingt gardées, sans les caches) ;
+5. le gel de `out/jouable` par la voie légère de `figer-jouable.sh`, puis le pont de l'arbre principal.
 
-Rien n'atteint la version de Tom avant l'étape 4. `POSE: ATTEND` (code 3) n'est pas un échec : Tom joue, une ronde tourne, une place est refusée ou la version jouable est ouverte ; on relance la même commande. Elle tient `out/verif/lock`, donc une ronde lancée pendant la pose l'attend. Journaux : `out/pose/`, une ligne par pose dans `out/studio/poses.log`. Écrite le 01/01/2027, pas encore essayée d'un bout à l'autre. **Ne prouve pas** les règles Rust, les sauvegardes, le parcours ni la nuit : c'est la ronde de nuit.
+Rien n'atteint la version de Tom avant l'étape 5, et elle change d'un seul coup (voir `figer-jouable.sh`). `POSE: ATTEND` (code 3) n'est pas un échec : Tom joue, une ronde tourne, une place est refusée ou la version jouable est ouverte ; on relance la même commande. Elle tient `out/verif/lock`, donc une ronde lancée pendant la pose l'attend. Journaux : `out/pose/`, une ligne par pose dans `out/studio/poses.log`. Relevé le 01/01/2027 : 3 min 24 à 4 min 15 sans Rust, 6 min 24 avec le pont à reconstruire, files comprises. **Ne prouve pas** les règles Rust, les sauvegardes, le parcours ni la nuit : c'est la ronde de nuit.
+
+**Revenir à une version d'avant** : `bash scripts/pose-jouable.sh <commit>`, version jouable fermée ; puis `bash scripts/pose-jouable.sh` pour remettre celle du jour. Le pont n'est recompilé que si sa DLL n'est plus parmi les cinq gardées (`out/ronde/`, `out/verif/`). Le pont de l'arbre principal, lui, reste le plus récent. Les sauvegardes sont communes à toutes les versions : si une version d'avant ne relit pas la partie du jour, recopier à la main celles de `out/studio/sauvegardes-tom/`, avec l'accord de Tom.
+
+**Nom dans les files** : `<chantier>-<jet>`, lu dans le nom donné ou dans le chemin `out/essaim/<chantier>/<jet>/tree`. Chaque jet a son tour, comme une direction avant lui.
+
+## `lire-tout.sh` : le projet se lit-il ?
+
+`bash scripts/lire-tout.sh`, depuis la copie du jet (`bash /t/propagule/scripts/lire-tout.sh` si elle est plus ancienne) : 90 s environ, sans fenêtre, place prise toute seule. **`godot --import` ne suffit pas** : le 01/01/2027, sur 24 scripts où la même faute de nom était plantée, il n'en a montré qu'un ; il ne compile que ce qui est relié au démarrage. `lire-tout.sh` a montré les 24. Pour un seul fichier, deux secondes : `godot --headless --path godot --check-only --script res://<fichier>` (six fautes vues sur six). Ni l'un ni l'autre ne voit ce qui ne sort qu'en jouant, ni les shaders, ni le calcul sans type sur un fil (`verif-fils.sh`).
 
 ## `figer-jouable.sh` : la version jouable à part
+
+Le gel est d'un seul tenant depuis le 01/01/2027 : la version neuve se prépare dans `out/jouable-neuve`, puis prend la place de `out/jouable` par deux changements de nom. L'ancienne reste dans `out/jouable-avant`, que `JOUER.cmd` prend si l'arrêt tombe entre les deux. Essayé sur un dépôt factice : coupé pendant la préparation, coupé entre les deux noms, jeu ouvert, retour en arrière.
 
 `bash scripts/figer-jouable.sh [révision, HEAD par défaut]` pose **le commit demandé** dans `out/jouable` avec la DLL de `out/verif/tree`. Il refuse les plages de `scripts/plages-interdites.txt`. Il refuse aussi (`JOUABLE: FAIL`) si ce commit n'est couvert par aucun `pass-*.txt`, ou si la DLL de `out/verif/tree` vient d'un commit dont le Rust diffère. Il ne fige jamais un autre commit que celui demandé (défaut corrigé le 22/12 : il prenait celui de `out/verif/tree`). `out/jouable/JOUABLE.txt` donne le commit, l'heure et le commit de la DLL.
 
@@ -209,7 +221,7 @@ La liste complète est en tête de `godot/game/game.gd` et dans la [spec 010](..
 
 ## Ronde de nuit et relevé (23/12/2026)
 
-- `bash scripts/ronde.sh` : vérifie HEAD (`verify-commit.sh`, contrôle du monde ouvert compris), joue dans `out/ronde/tree` le parcours complet, du menu au monde ouvert, puis celui de l'ancienne rive jusqu'à l'aube (`RONDE_RIVE=0` saute le second ; c'est ainsi qu'elle se lance depuis la décision 291) (graine 2882, toujours la même partie ; `RONDE_SEED=<n>` pour une autre), puis seulement si tout passe pose la DLL (`install-bridge.sh`) et fige ce commit dans `out/jouable` (`figer-jouable.sh <commit>`). Une ligne par ronde dans `out/studio/rondes.log` ; captures du parcours dans `out/studio/tour-<commit>/`.
+- `bash scripts/ronde.sh` : vérifie HEAD (`verify-commit.sh`, contrôle du monde ouvert compris), joue dans `out/ronde/tree` le parcours complet, du menu au monde ouvert, puis celui de l'ancienne rive jusqu'à l'aube (`RONDE_RIVE=0` saute le second ; c'est ainsi qu'elle se lance depuis la décision 291) (graine 2882, toujours la même partie ; `RONDE_SEED=<n>` pour une autre), puis seulement si tout passe pose la DLL (`install-bridge.sh`) et fige ce commit dans `out/jouable` (`figer-jouable.sh <commit>`). Une ligne par ronde dans `out/studio/rondes.log` ; captures du parcours dans `out/studio/tour-<commit>/`. Depuis le 01/01/2027, un fichier Rust mal formaté ou un avertissement de clippy ne l'arrête plus : la ligne porte « À CORRIGER : format Rust » ou « lint Rust », et le reste est prouvé quand même. Pas encore vu dans une vraie ronde.
 - `bash scripts/releve-commits.sh <révision>` : commits de code arrivés depuis cette révision sans documentation dans le même commit ou sans preuve `out/verif/pass-<commit>.txt` (décision 89). `dir-technique` reporte chaque ligne dans le tableau de la direction concernée.
 - `bash scripts/perf-bench.sh <nom> [--bench=1,2] [--cuts] [--passes]` : le verrou `out/studio/perf.lock` n'existe plus (consigne de Tom, 0 h 20). `PERF_CALM=1` attend une carte libre et rejette un passage pollué (mesure finale) ; sans lui, le passage part tout de suite. `--passes` donne le temps de carte de chaque passe du moteur (lignes `PASS`) : les repères du moteur n'existent qu'avec un débogueur branché, `scripts/debug-sink.py` en tient lieu.
 - `JOUER.cmd` (racine du dépôt) : lance `out/jouable` et écrit la console du jeu dans `out/console/jeu-<date>.log` ; `JOUER.cmd travail` lance l'arbre de travail.
