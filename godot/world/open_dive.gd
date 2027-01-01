@@ -35,6 +35,8 @@ const UNSETTLE := 0.15
 const HASTE := 2.2
 const FALL := 4.0
 const SUNK := 1.5
+## La vue de derrière déjà sous l'eau : elle rejoint les yeux en ce temps-là (s), le corps caché dès le départ.
+const JOIN := 0.12
 ## Flou de l'œil nu, rayon en part de la hauteur d'écran : l'eau sur la cornée, puis l'air à travers l'eau qui reste.
 ## Bien moins que le vrai, qui ne laisserait rien voir ; et le temps que la netteté met à revenir (s).
 const HAZE_WET := 0.008
@@ -194,7 +196,9 @@ func follow(delta: float, player: Creature, camera: Camera3D, yaw: float, pitch:
 		if not is_finite(level) or not _is_deep(live, rise, close):
 			inside = false
 		elif not _inside:
-			_begin(behind.origin.y, motor.rise, live.y)
+			_begin(behind.origin.y, live.y)
+	if inside and not _inside:
+		_haste = HASTE if motor.rise < -FALL or _level - live.y > SUNK else 1.0
 	if not inside and _inside:
 		_leapt = motor.air == Creature.Motor.Air.FLIGHT and motor.rise > 0.0
 		_chop = 0.0
@@ -302,19 +306,21 @@ func _is_deep(at: Vector3, rise: float, close: float) -> bool:
 	return _level - bed > rise * 2.0 + close
 
 
-## Une plongée commence. L'œil déjà sous l'eau (réglage rallumé, eau qui s'approfondit) n'a pas de surface à passer.
-func _begin(eye: float, fall: float, head: float) -> void:
-	var drowned := eye < _level - 0.02
+## Une plongée commence. L'image d'avant était déjà sous l'eau (réglage rallumé, eau qui s'approfondit, arrivée au
+## fond, tête déjà profonde) : il n'y a pas de surface à passer. `eye`, la vue de derrière de cette image, ne suffit
+## pas à le dire : elle saute sous la surface dès que le corps plonge (`_cross_surface`), et la ligne d'eau ne se
+## montrerait jamais.
+func _begin(eye: float, head: float) -> void:
+	var drowned: bool = _under.under or (eye < _level and _level - head > SUNK)
 	_cross = 1.0 if drowned else 0.0
 	_sit = _cross
-	_haste = HASTE if fall < -FALL or _level - head > SUNK else 1.0
 
 
 func _advance(delta: float, inside: bool) -> void:
 	if inside:
 		_leapt = false
 		if _near < 1.0:
-			_near = minf(_near + delta * _haste / APPROACH, 1.0)
+			_near = minf(_near + delta * (1.0 / JOIN if _cross >= 1.0 else _haste / APPROACH), 1.0)
 		elif _cross < 1.0:
 			if _cross <= 0.0:
 				_chop = 0.0
@@ -514,7 +520,7 @@ func _close_glass() -> void:
 func _cover_body(player: Creature, share: float, eye: Vector3, delta: float) -> void:
 	var girth := player.plan.bones[player.plan.head].radius_head
 	var close := eye.distance_to(player.sight_point()) < girth * HIDE_NEAR
-	if _near <= 0.0 or not (share > HIDE_FROM or close):
+	if _near <= 0.0 or not (share > HIDE_FROM or close or _cross >= 1.0):
 		_show_body()
 		return
 	_seek -= delta

@@ -117,8 +117,8 @@ void fragment() {
 	float wide = mix(haze_dry + film * 0.5, haze_wet, wet);
 	wide = min(wide, abs(apart) * 0.8);
 
-	// 4. Le ménisque : le bord de l'eau grimpe un peu, et montre l'image retournée et serrée. Trois millimètres au
-	// plus, soit une vingtaine de pixels en 1080p ; il s'amincit presque à rien par endroits.
+	// 4. Le ménisque : le bord de l'eau grimpe un peu, et montre l'image retournée et serrée. Trois millimètres
+	// en moyenne, soit dix-sept pixels en 1080p ; il s'amincit de moitié par endroits.
 	float thick = 0.0070 * (1.0 + 0.36 * sin(uv.x * 7.0 + phase * 0.5) + 0.22 * sin(uv.x * 17.0 - phase * 0.8));
 	float band = smoothstep(-1.5 * thick, -0.9 * thick, apart) * (1.0 - smoothstep(0.55 * thick, 0.75 * thick, apart)) * line_share;
 	vec2 mirrored = uv - way * apart * 3.4 * vec2(1.0 / aspect, 1.0);
