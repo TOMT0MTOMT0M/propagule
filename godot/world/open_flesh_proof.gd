@@ -126,10 +126,10 @@ class Pack:
 class Teeth:
 	extends BiteSound
 
-	var heard: Array[StringName] = []
+	var played: Array[StringName] = []
 
 	func lunge(_by: int, _kg: float, _at: Vector3) -> void:
-		heard.append(&"lunge")
+		played.append(&"lunge")
 
 	func bite(
 		outcome: StringName,
@@ -141,7 +141,7 @@ class Teeth:
 		_force := 0.6,
 		_hide := 0.0
 	) -> void:
-		heard.append(outcome)
+		played.append(outcome)
 
 	func grip(
 		_by: int,
@@ -152,7 +152,7 @@ class Teeth:
 		_hide := 0.0,
 		_force := 0.6
 	) -> void:
-		heard.append(&"grip")
+		played.append(&"grip")
 
 	func tug(
 		_by: int,
@@ -165,7 +165,7 @@ class Teeth:
 		_hide := 0.0,
 		_pull_pm := 0
 	) -> void:
-		heard.append(&"tug")
+		played.append(&"tug")
 
 	func gave(
 		_by: int,
@@ -176,16 +176,16 @@ class Teeth:
 		_hide := 0.0,
 		_tear_mm := -1
 	) -> void:
-		heard.append(&"gave")
+		played.append(&"gave")
 
 	func let_go(_by: int, _kg: float, _on_kg: float, _at: Vector3, _matter: StringName) -> void:
-		heard.append(&"let_go")
+		played.append(&"let_go")
 
 	func gulp(_by: int, _kg: float, _at: Vector3) -> void:
-		heard.append(&"gulp")
+		played.append(&"gulp")
 
 	func hush(_by: int) -> void:
-		heard.append(&"hush")
+		played.append(&"hush")
 
 
 ## Le nœud des sons du monde, et la bouche de la rive.
@@ -282,7 +282,7 @@ func _alive(body: Creature) -> Life:
 	life._bite = OpenBite.new(life)
 	_steps.clear()
 	body.fed.connect(func(step: StringName, _at: Vector3) -> void: _steps.append(step))
-	_teeth.heard.clear()
+	_teeth.played.clear()
 	return life
 
 
@@ -311,7 +311,7 @@ func _drinks() -> void:
 		life.unlunge()
 		life.dine(STEP)
 	_check("drinking is not cut (%s)" % [_steps], &"lap" in _steps or &"swallow" in _steps)
-	_check("and makes no sound of flesh", _teeth.heard.is_empty())
+	_check("and makes no sound of flesh", _teeth.played.is_empty())
 	_bury(life)
 
 
@@ -335,12 +335,12 @@ func _eats_a_plant() -> void:
 	_life.now["target"] = OpenTable.EAT
 	_life.now["meal"] = 1
 	_steps.clear()
-	_teeth.heard.clear()
+	_teeth.played.clear()
 	_life.held = true
 	var ate := await _until(func() -> bool: return &"swallow" in _steps, DONE, false)
 	_check("a plant is eaten to the end (%s)" % [_steps], ate and &"chew" in _steps)
 	_check("with the sounds of a plant", &"chew_tendre" in _life._ambience.heard)
-	_check("and none of flesh", _teeth.heard.is_empty())
+	_check("and none of flesh", _teeth.played.is_empty())
 	_life._plants.clear()
 	node.free()
 
@@ -448,7 +448,7 @@ func _until(done: Callable, seconds: float, flesh := true) -> bool:
 
 
 func _count(what: StringName) -> int:
-	return _teeth.heard.count(what)
+	return _teeth.played.count(what)
 
 
 ## Touche relâchée, tête libre, gueule prête : l'essai suivant part de rien.
@@ -457,7 +457,7 @@ func _release() -> void:
 	var free := func() -> bool: return not _body.is_feeding() and _jaws.can_grip()
 	await _until(free, 8.0)
 	_steps.clear()
-	_teeth.heard.clear()
+	_teeth.played.clear()
 
 
 func _eats() -> void:
@@ -470,10 +470,10 @@ func _eats() -> void:
 		return
 	_check("not before the teeth touch", &"touch" in _steps)
 	var down := await _until(func() -> bool: return _count(&"gulp") > 0, DONE)
-	_check("the flesh gives, and goes down (%s)" % [_teeth.heard], down)
+	_check("the flesh gives, and goes down (%s)" % [_teeth.played], down)
 	_check("one bite on the body", _dead.carcass().bites().size() == 1)
 	var order: Array[StringName] = [&"grip", &"tug", &"tug", &"tug", &"gave", &"gulp"]
-	_check("each sound once, in order", _teeth.heard == order)
+	_check("each sound once, in order", _teeth.played == order)
 	_check("the chewing of flesh, not its old bite", _life._ambience.heard.has(&"chew_chair"))
 	_check("no second sound of a bite", not _life._ambience.heard.has(&"bite_chair"))
 	var again := await _until(func() -> bool: return _jaws.bites.size() > 1, SOON_HELD)
@@ -490,7 +490,7 @@ func _is_refused() -> void:
 	_check("a grip is asked", asked)
 	_frame()
 	_frame()
-	_check("a refusal is not heard (%s)" % [_teeth.heard], _teeth.heard.is_empty())
+	_check("a refusal is not heard (%s)" % [_teeth.played], _teeth.played.is_empty())
 	_check("nor does it hold", _jaws.grips().is_empty())
 
 
@@ -615,7 +615,7 @@ func _finds_no_place() -> void:
 	var silent := await _until(func() -> bool: return _life._flesh._barren, 10.0)
 	_check("no place at all: it gives up", silent)
 	_frame()
-	_check("the head never went down", not &"touch" in _steps and _teeth.heard.is_empty())
+	_check("the head never went down", not &"touch" in _steps and _teeth.played.is_empty())
 	_check("« Manger » is no longer offered", _life.offered() == 0)
 	_life.held = false
 	_frame()
@@ -636,7 +636,7 @@ func _has_no_fauna() -> void:
 	Input.action_press("creature_bite")
 	_life.drive(STEP)
 	Input.action_release("creature_bite")
-	var still := not _life.is_biting() and _teeth.heard.is_empty()
+	var still := not _life.is_biting() and _teeth.played.is_empty()
 	_check("without fauna, nothing bites nor eats", still)
 
 

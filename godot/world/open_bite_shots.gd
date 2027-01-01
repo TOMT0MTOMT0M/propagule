@@ -9,6 +9,7 @@ extends "res://world/open_bodies_proof.gd"
 ## `--eater=wide` : la Dalle au lieu d'une tête de varan. Rend `BITE SHOTS: PASS`.
 
 ## Ce que la gueule ouvre, et le corps choisi dans La Trame (`open_jaws_proof.gd`) : lignée, choix.
+const CellRecipe := preload("res://editor/recipe.gd")
 const EATERS := {
 	"wide": [1, {"diet": 2, "mouth_size": 160}],
 	"monitor": [0, {"diet": 2, "head": 17, "mouth_size": 160}],
