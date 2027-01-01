@@ -11,6 +11,8 @@ const SHADER := preload("res://creature/shaders/bone_bitten.gdshader")
 const BARED := 0.05
 const SEEN := 0.3
 const RIBS_TOGETHER := 2
+## Ouverture (`lean_open`) passé laquelle un membre montre son os entier et les côtes ne sont plus des maillages.
+const LAID_BARE := 0.35
 
 
 ## Un os au repos, prêt à comparer aux creux.
@@ -32,12 +34,13 @@ var _placed := {}
 var _task := -1
 var _bared := PackedInt32Array()
 var _next: Array = []
+var _opened := PackedFloat32Array()
 var _asked := false
 var _work := {}
 
 
 func setup(
-	plan: Plan, skeleton: Skeleton3D, mesh: Dictionary, eyes: Array, mouth: Vector4
+	plan: Plan, skeleton: Skeleton3D, mesh: Dictionary, eyes: Array, mouth: Vector4, ribbed: PackedInt32Array
 ) -> void:
 	_plan = plan
 	_skeleton = skeleton
@@ -50,12 +53,14 @@ func setup(
 		"web_from": mesh.get("web_from", (mesh["vertices"] as PackedVector3Array).size()),
 		"eyes": eyes.duplicate(true),
 		"mouth": mouth,
+		"ribbed": ribbed,
 	}
 
 
-## Cherche quels os ces creux découvrent. Les creux ne changent plus une fois donnés.
-func bare(holes: Array) -> void:
+## Cherche quels os ces creux découvrent. Les creux ne changent plus une fois donnés. `opened` : ouverture de chaque os.
+func bare(holes: Array, opened: PackedFloat32Array) -> void:
 	_next = holes.duplicate()
+	_opened = opened
 	_asked = true
 	_start()
 
@@ -102,7 +107,7 @@ func _start() -> void:
 		return
 	_asked = false
 	var holes := _next
-	var work := {"plan": _plan, "given": _given, "shapes": _shapes, "holes": holes, "bared": PackedInt32Array(), "kept": {}}
+	var work := {"plan": _plan, "given": _given, "shapes": _shapes, "holes": holes, "opened": _opened, "bared": PackedInt32Array(), "kept": {}}
 	_work = work
 	_task = WorkerThreadPool.add_task(_search.bind(work))
 
@@ -167,6 +172,21 @@ static func _search(work: Dictionary) -> void:
 	var kept := {}
 	for i in found:
 		kept[i] = _under(shapes[i], holes)
+	var opened: PackedFloat32Array = work["opened"]
+	var caged := false
+	for bone in plan.trunk:
+		caged = caged or (bone < opened.size() and opened[bone] > LAID_BARE)
+	var shown := PackedInt32Array()
+	for i in shapes.size():
+		var piece := shapes[i].piece
+		if shapes[i].rib and caged:
+			continue # la peau les peint toutes, d'un seul tenant
+		if piece.bone < opened.size() and opened[piece.bone] > LAID_BARE and not plan.trunk.has(piece.bone):
+			kept[i] = piece.arrays[Mesh.ARRAY_INDEX]
+			shown.append(i)
+		elif found.has(i):
+			shown.append(i)
+	work["bared"] = shown
 	work["kept"] = kept
 
 

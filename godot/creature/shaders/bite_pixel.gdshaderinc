@@ -125,6 +125,10 @@
 			vec3 n_wound = bite_posed(bite_held, normalize(floor_n - rough_n));
 			n_wound = normalize(mat3(VIEW_MATRIX) * mat3(MODEL_MATRIX) * n_wound);
 			n_wound = normalize(n_wound + VIEW * max(0.0, 0.04 - dot(n_wound, VIEW)));
+			if (open_most > 0.0) {
+				// La vieille viande brunit ; la membrane, déjà sèche, garde sa teinte.
+				meat *= mix(vec3(1.0), vec3(0.42, 0.66, 0.66), open_most * (1.0 - bare));
+			}
 			ALBEDO = clamp(meat, vec3(0.003), vec3(0.9));
 			NORMAL = n_wound;
 			ROUGHNESS = mix(mix(0.60 + 0.12 * patchy.x, 0.40, pool_b) + skin_cut * 0.15, 0.78, bare);

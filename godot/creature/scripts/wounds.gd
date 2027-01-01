@@ -54,6 +54,13 @@ const KEEP_LIMB := 0.56
 const KEEP_FOOT := 0.88
 const KEEP_REST := 0.95
 
+## La carcasse vidée (lot F2) : maigreur où la peau commence à partir, où elle est toute partie, et part du rayon qui reste
+## alors [P]. Le ventre d'abord (la cage s'ouvre par là et monte), puis les cuisses, la hanche ; cou et bas de pattes gardent leur peau.
+const OPEN_LOIN := Vector3(0.42, 0.72, 0.50)
+const OPEN_CAGE := Vector3(0.20, 0.90, 0.88)
+const OPEN_LIMB := Vector3(0.58, 0.88, 0.24)
+const OPEN_HIP := Vector3(0.70, 0.96, 0.50)
+
 const ROWS: Array[StringName] = [
 	&"bite_at", &"bite_out", &"bite_ahead", &"bite_wide", &"bite_grain", &"bite_sag"
 ]
@@ -134,6 +141,8 @@ class Hole:
 
 
 var holes: Array[Hole] = []
+## `LEAN_SHOWN`, sauf au banc.
+var lean_shown := LEAN_SHOWN
 
 var _skin: Node
 var _plan: RefCounted
@@ -154,6 +163,10 @@ var _lean_to := PackedFloat32Array()
 var _keep := PackedFloat32Array()
 var _ways := PackedVector3Array()
 var _ribs := PackedFloat32Array()
+## Par os : l'une des bornes `OPEN_*`, et le chemin le long du tronc à son début. Une côte tous les `_cage.x`.
+var _opens := PackedVector3Array()
+var _runs := PackedFloat32Array()
+var _cage := Vector3(0.04, 0.0, 0.0)
 var _spent := 0.0
 var _spent_to := 0.0
 ## Secondes de glissement qui restent.
@@ -162,8 +175,11 @@ var _tugged := false
 
 
 ## `skin` : la peau portée (`living_skin.gd`). `mesh` : `feet_mesh` de `creature.gd`, la peau avant `web_from`.
-## `number` : celui de la carcasse ; le bord déchiré en dépend, et de la case, jamais du moment.
-func setup(skin: Node, plan: RefCounted, skeleton: Skeleton3D, mesh: Dictionary, number: int) -> void:
+## `number` : celui de la carcasse ; le bord déchiré en dépend, et de la case, jamais du moment. `body` : le
+## `CreatureBody`, dont le pont dit quels os portent des côtes.
+func setup(
+	skin: Node, plan: RefCounted, skeleton: Skeleton3D, mesh: Dictionary, number: int, body: RefCounted
+) -> void:
 	_skin = skin
 	skin.add_child(self)
 	_plan = plan
@@ -175,10 +191,11 @@ func setup(skin: Node, plan: RefCounted, skeleton: Skeleton3D, mesh: Dictionary,
 		_wanted[key] = _blank()
 	_lean.resize(BONES)
 	_lean_to.resize(BONES)
-	_read_plan()
+	var ribbed: PackedInt32Array = ClassDB.class_call_static("BodyCarcass", "ribbed", body)
+	_read_plan(ribbed)
 	_wearers = skin.open_wounds()
 	_bones = WoundBones.new()
-	_bones.setup(plan, skeleton, mesh, skin.sockets(), skin.mouth_shape())
+	_bones.setup(plan, skeleton, mesh, skin.sockets(), skin.mouth_shape(), ribbed)
 	_write_lean_frame()
 	_write()
 
@@ -215,7 +232,11 @@ func mark(
 		_spent = _spent_to
 		_write_lean()
 	_write()
-	_bones.bare(holes)
+	var opened := PackedFloat32Array()
+	opened.resize(BONES)
+	for i in BONES:
+		opened[i] = _opened(i, _lean_to[i] * lean_shown)
+	_bones.bare(holes, opened)
 	_skin.prune(self)
 	set_process(true)
 
@@ -508,8 +529,9 @@ func _hull() -> Vector4:
 	return _with(box.get_center(), box.size.length() * 0.5 + reach)
 
 
-## Ce que le corps donne une fois pour toutes : part du rayon qui reste, et côtes le long de chaque os du tronc.
-func _read_plan() -> void:
+## Ce que le corps donne une fois pour toutes : part du rayon qui reste, et côtes le long de chaque os du tronc ;
+## −1 : des lombes.
+func _read_plan(ribbed: PackedInt32Array) -> void:
 	_keep.resize(BONES)
 	_keep.fill(KEEP_REST)
 	_ribs.resize(BONES)
@@ -517,13 +539,10 @@ func _read_plan() -> void:
 	for i: int in _plan.trunk:
 		_set_keep(i, KEEP_TRUNK)
 		if i < BONES:
-			var bone: RefCounted = _plan.bones[i]
-			# Le compte de `bone_view.gd` : deux côtes par vertèbre dessinée.
-			_ribs[i] = 2 * clampi(roundi(bone.length() / ((bone.radius_head + bone.radius_tail) * 0.17)), 2, 7)
+			_ribs[i] = 2 * WoundBones.BoneView.vertebrae_in(_plan.bones[i]) if ribbed.has(i) else -1
 	if not _plan.trunk.is_empty():
 		_set_keep(_plan.trunk[0], KEEP_LOIN)
-		if _plan.trunk.size() > 2 and _plan.trunk[0] < BONES:
-			_ribs[_plan.trunk[0]] = -1.0
+	_read_openings()
 	for i: int in _plan.neck:
 		_set_keep(i, KEEP_NECK)
 	for i: int in _plan.tail:
@@ -534,6 +553,38 @@ func _read_plan() -> void:
 		_set_keep(leg.upper, KEEP_LIMB)
 		_set_keep(leg.lower, KEEP_LIMB)
 		_set_keep(leg.metapod, KEEP_FOOT)
+
+
+func _read_openings() -> void:
+	_opens.resize(BONES)
+	_opens.fill(Vector3(2.0, 3.0, 1.0)) # jamais
+	_runs.resize(BONES)
+	var run := 0.0
+	var count := 0.0
+	var long := 0.0
+	for i: int in _plan.trunk:
+		if i >= BONES:
+			continue
+		_runs[i] = run
+		run += _plan.bones[i].length()
+		_opens[i] = OPEN_LOIN
+		if _ribs[i] > 0.0:
+			_opens[i] = OPEN_CAGE
+			if count == 0.0:
+				_cage.y = _runs[i]
+			_cage.z = run
+			count += _ribs[i]
+			long += _plan.bones[i].length()
+	if count > 0.0:
+		_cage.x = long / count
+	for leg: RefCounted in _plan.legs:
+		for pair: Array in [[leg.root, OPEN_HIP], [leg.upper, OPEN_LIMB]]:
+			if pair[0] >= 0 and pair[0] < BONES:
+				_opens[pair[0]] = pair[1]
+
+
+func _opened(bone: int, lean: float) -> float:
+	return smoothstep(_opens[bone].x, _opens[bone].y, lean)
 
 
 func _set_keep(bone: int, share: float) -> void:
@@ -555,17 +606,27 @@ func _write_lean() -> void:
 	var head := PackedVector4Array()
 	var tail := PackedVector4Array()
 	var way := PackedVector4Array()
+	var opened := PackedVector4Array()
+	var most := 0.0
 	for i in BONES:
 		if i >= _plan.bones.size():
 			head.append(Vector4.ZERO)
 			tail.append(Vector4(0, 0, 0, 1))
 			way.append(Vector4.ZERO)
+			opened.append(Vector4.ZERO)
 			continue
 		var bone: RefCounted = _plan.bones[i]
-		head.append(_with(bone.head, _lean[i] * LEAN_SHOWN))
-		tail.append(_with(bone.tail, _keep[i]))
+		var lean := _lean[i] * lean_shown
+		var open := _opened(i, lean)
+		most = maxf(most, open)
+		head.append(_with(bone.head, lean))
+		tail.append(_with(bone.tail, lerpf(_keep[i], _opens[i].z, open)))
+		opened.append(Vector4(open, _runs[i], bone.length(), 0.0))
 		way.append(_with(_ways[i], _ribs[i]))
 	_say(&"lean_head", head)
 	_say(&"lean_tail", tail)
 	_say(&"lean_way", way)
+	_say(&"lean_open", opened)
+	_say(&"cage_span", _cage)
+	_say(&"open_most", most)
 	_say(&"bite_spent", _spent)

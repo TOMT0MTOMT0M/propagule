@@ -34,6 +34,7 @@ var _camera: Camera3D
 var _facts := {}
 var _sun: DirectionalLight3D
 var _lean := 0.0
+var _emptied := false
 
 
 ## Une erreur de script n'arrête pas Godot : sans ce compte, une prise cassée finissait par un PASS.
@@ -505,7 +506,9 @@ func _scene(scene: Dictionary) -> void:
 		_bad.append("S%02d does not lie" % one["number"])
 		return
 	var view: RefCounted = _bone_view.new()
-	view.shape(body.plan, one["skin"]["eyes"], one["skin"]["mouth"], body.feet_mesh.merged({"web_from": one["skin"]["vertices"].size()}))
+	var ribbed: PackedInt32Array = ClassDB.class_call_static("BodyCarcass", "ribbed", body.body)
+	print("RIBBED S%02d: %s of trunk %s" % [one["number"], ribbed, body.plan.trunk])
+	view.shape(body.plan, one["skin"]["eyes"], one["skin"]["mouth"], body.feet_mesh.merged({"web_from": one["skin"]["vertices"].size(), "ribbed": ribbed}))
 	_same_ribs()
 	var bones := _bones_at_rest(view, body.plan)
 	# Plusieurs jeux de bouchées sur le même corps, vus du même endroit.
@@ -536,6 +539,7 @@ func _scene(scene: Dictionary) -> void:
 			var merged := scene.duplicate()
 			merged.merge(part, true)
 			_lean = merged.get("lean", 0) / 1000.0
+			_emptied = merged.get("emptied", false)
 			if merged.has("story"):
 				await _story(merged, one, bites)
 			else:
@@ -604,6 +608,9 @@ func _wear(one: Dictionary, bites: Array[Dictionary]) -> void:
 	var lean := PackedInt32Array()
 	lean.resize(80)
 	lean.fill(roundi(_lean * 1000.0))
+	if _emptied:
+		lean = _leanness(body.plan)
+		wounds.lean_shown = 1.0
 	wounds.mark(list, lean, roundi(1000.0 * (1.0 - _lean)))
 	wounds.carry(turns)
 	# Les os viennent d'un fil, la maigreur d'une seconde et demie.
@@ -621,10 +628,30 @@ func _wear(one: Dictionary, bites: Array[Dictionary]) -> void:
 		print("ORGANS S%02d: %d strands cut of %d" % [one["number"], cut, all])
 
 
+## Ce que la règle dirait, à peu près, quand cette part du corps est mangée : ventre, puis cage et cuisses, hanche ; le cou
+## et les bas de pattes après tout le reste.
+func _leanness(plan: RefCounted) -> PackedInt32Array:
+	var lean := PackedInt32Array()
+	lean.resize(80)
+	var told := func(bone: int, gain: float, late: float) -> void:
+		if bone >= 0 and bone < 80:
+			lean[bone] = roundi(1000.0 * clampf(_lean * gain - late, 0.0, 1.0))
+	for i: int in plan.trunk:
+		told.call(i, 1.25, 0.15)
+	told.call(plan.trunk[0], 1.5, 0.0)
+	for i: int in plan.neck:
+		told.call(i, 1.3, 0.35)
+	for leg: RefCounted in plan.legs:
+		told.call(leg.root, 1.05, 0.05)
+		told.call(leg.upper, 1.2, 0.05)
+		told.call(leg.lower, 0.7, 0.0)
+	return lean
+
+
 func _open(one: Dictionary) -> Node:
 	var body: Node3D = one["body"]
 	var wounds: Node = _wounds.new()
-	wounds.setup(body._skin, body.plan, body._skeleton, body.feet_mesh, int(one["number"]))
+	wounds.setup(body._skin, body.plan, body._skeleton, body.feet_mesh, int(one["number"]), body.body)
 	one["wounds"] = wounds
 	return wounds
 
@@ -819,6 +846,7 @@ func _shoot(scene: Dictionary, one: Dictionary, bites: Array[Dictionary]) -> voi
 	var tag := "S%02d%s" % [one["number"], scene.get("tag", "")]
 	_sun.rotation_degrees.y = scene.get("sun", 35.0)
 	_sun.shadow_enabled = scene.get("shade", true)
+	_air.background_energy_multiplier = scene.get("sky", 1.0)
 	while not _skin_script.down_ready():
 		await process_frame
 	await _wear(one, bites)
@@ -832,10 +860,12 @@ func _shoot(scene: Dictionary, one: Dictionary, bites: Array[Dictionary]) -> voi
 		mean += _world_way(one, bite).z
 	var flat := Vector3(0, 0, scene.get("from", 1.0 if mean >= 0.0 else -1.0))
 	var views: Array = scene.get("views", ["entier", "2m", "pres", "sans"])
+	if views.has("10m"):
+		await _snap(tag + "-10m", middle, (flat + Vector3(0.25, 0.16, 0)).normalized(), 10.0, 24.0)
 	if views.has("entier"):
 		await _snap(tag + "-entier", middle, (flat + Vector3(0, 0.75, 0)).normalized(), span * 1.9, 32.0)
 	for bite in bites:
-		if bite["view"] == "none":
+		if bite["view"] == "none" or not (views.has("2m") or views.has("pres")):
 			continue
 		var at: Vector3 = skeleton.global_transform * bite["turn"][1]
 		var out := _world_way(one, bite)

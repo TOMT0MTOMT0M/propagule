@@ -36,6 +36,59 @@ uniform vec4 lean_head[80]; // début de l'os au repos ; maigreur, de 0 à 1
 uniform vec4 lean_tail[80]; // fin de l'os ; part du rayon qui reste quand toute la chair est partie
 uniform vec4 lean_way[80]; // sens de l'os posé ; côtes le long de l'os ; négatif : le tronc, sans côtes ; 0 : ailleurs
 
+// La carcasse vidée (lot F2) : là où la peau est partie d'un seul tenant, `open_pixel.gdshaderinc`. Tout vient de la part
+// mangée ; `open_most` nul, rien de tout cela n'existe.
+uniform float open_most = 0.0;
+uniform vec4 lean_open[80]; // ouverture de l'os, de 0 à 1 ; chemin le long du tronc à son début ; sa longueur ; libre
+uniform vec3 cage_span = vec3(0.04, 0.0, 0.0); // d'une côte à l'autre ; début et fin de la cage, le long du tronc
+
+// La distance au bord de la région sans peau, en mètres, positive dedans, sans sa déchirure (`open_rag`). `skyward` : la
+// normale posée vers le haut ; contre le sol, la peau reste. `told` : part de la cage, part des lombes, chemin le long du
+// tronc, angle au-dessus du flanc (repos). `axis` : sens du tronc, posé. `size` : de la peau à l'axe.
+float open_at(vec3 p, float skyward, ivec4 held_by, vec4 pull_by, out vec4 told, out vec3 axis, out float size) {
+	told = vec4(0.0);
+	axis = vec3(0.0);
+	size = 0.0;
+	float sum = 0.0, all = 0.0;
+	for (int k = 0; k < 4; k++) {
+		int b = held_by[k];
+		float pull = pull_by[k];
+		if (pull <= 0.0) {
+			continue;
+		}
+		float open = lean_open[b].x;
+		vec3 to = lean_tail[b].xyz - lean_head[b].xyz;
+		vec3 off = p - lean_head[b].xyz;
+		float span_sq = max(dot(to, to), 1e-8);
+		float t = dot(off, to) / span_sq;
+		off -= to * clamp(t, 0.0, 1.0);
+		float far = length(off);
+		float edge = -0.25;
+		if (lean_way[b].w != 0.0) {
+			// Le tronc s'ouvre par le ventre et monte vers l'échine, où une bande de peau reste toujours.
+			float angle = asin(clamp(off.y / max(far, 1e-4), -1.0, 1.0));
+			edge = open > 0.0 ? (mix(-1.75, 1.05, open) - angle) * far - 0.06 * (1.0 - smoothstep(0.0, 0.12, open)) : edge;
+			told += pull * vec4(lean_way[b].w > 0.0 ? 1.0 : 0.0, lean_way[b].w < 0.0 ? 1.0 : 0.0, lean_open[b].y + t * lean_open[b].z, angle);
+			axis += pull * lean_way[b].xyz;
+			size += pull * far;
+		} else if (open > 0.0) {
+			// Un membre s'ouvre par son milieu : la peau reste en manchons aux articulations.
+			edge = (open * 0.60 - abs(t - 0.45)) * sqrt(span_sq);
+		}
+		sum += pull * edge;
+		all += pull;
+	}
+	float on_trunk = told.x + told.y;
+	told.zw /= max(on_trunk, 1e-4);
+	size /= max(on_trunk, 1e-4);
+	return min(sum / max(all, 1e-4), (skyward + 0.30) * 0.30);
+}
+
+// La déchirure de ce bord : de grands pans, puis des lambeaux.
+float open_rag(vec3 p) {
+	return noise_d(p / 0.110 + 41.0).x * 0.075 + noise_d(p / 0.026 + 47.0).x * 0.022;
+}
+
 // De combien la peau descend en `p`. `dip` : la pente entre deux côtes, à ajouter à la normale.
 float lean_sink(vec3 p, ivec4 held_by, vec4 pull_by, out vec3 dip) {
 	float sink = 0.0;
@@ -61,15 +114,19 @@ float lean_sink(vec3 p, ivec4 held_by, vec4 pull_by, out vec3 dip) {
 			float along_rib = clamp((1.32 - asin(clamp(up, -1.0, 1.0))) / 2.22, 0.0, 1.0);
 			keep = ribs > 0.0 ? min(mix(0.62, 0.84, sin(along_rib * 2.3562)) + 0.07, keep + 0.05) : keep;
 			keep = mix(keep, 0.97, smoothstep(0.86, 0.99, up));
-			keep = mix(keep, 0.60, smoothstep(0.72, 0.95, -up));
+			float open = lean_open[b].x;
+			// Ouvert, le ventre est vide dès le bout des côtes, même quand le reste du tronc est à peine entamé.
+			float under = smoothstep(mix(0.72, 0.50, smoothstep(0.0, 0.3, open)), mix(0.95, 0.85, smoothstep(0.0, 0.3, open)), -up);
+			keep = mix(keep, 0.60 - 0.18 * smoothstep(0.0, 0.3, open), under);
+			part = mix(part, pull_by[k], under * smoothstep(0.0, 0.3, open));
 			float wave = 6.2832 * t * ribs;
 			float step_by = max(sqrt(span_sq) / ribs, 0.0);
-			float cage = (1.0 - smoothstep(0.5, 0.8, abs(up))) * part * step_by;
+			float cage = (1.0 - smoothstep(0.5, 0.8, abs(up))) * part * step_by * (1.0 - open);
 			sink += cage * 0.07 * (0.5 + 0.5 * cos(wave));
 			dip -= lean_way[b].xyz * (cage * 0.035 * sin(wave) * 6.2832 / max(step_by, 1e-4));
 		} else {
 			// Aux articulations il n'y a que l'os et la peau : elles ne fondent presque pas.
-			keep = mix(keep, max(keep, 0.86), smoothstep(0.26, 0.46, abs(t - 0.5)));
+			keep = mix(keep, max(keep, 0.86 - 0.34 * lean_open[b].x), smoothstep(0.26, 0.46, abs(t - 0.5)));
 		}
 		sink += part * (1.0 - keep) * far;
 	}
@@ -337,8 +394,6 @@ vec3 bite_floor(int i, vec2 q) {
 	return normalize(away + cross(away, ahead) * lean.x + ahead * lean.y);
 }
 
-// Les marques de dents (creux nul) : deux rangées de points le long de l'arcade, et la peau froissée entre elles.
-// `x` : le trou d'une dent, `y` : la peau meurtrie ; de 0 à 1. Au pixel seulement.
 // Le poil le long des dents d'une prise qui n'a rien ouvert : mouillé, collé, à peine sali. 0 à 1.
 float bite_pressed(vec3 p) {
 	float found = 0.0;
@@ -365,6 +420,8 @@ float bite_pressed(vec3 p) {
 	return found;
 }
 
+// Les marques de dents (creux nul) : deux rangées de points le long de l'arcade, et la peau froissée entre elles.
+// `x` : le trou d'une dent, `y` : la peau meurtrie ; de 0 à 1. Au pixel seulement.
 vec2 bite_marks(vec3 p) {
 	vec2 found = vec2(0.0);
 	if (bite_count == 0 || distance(p, bite_hull.xyz) > bite_hull.w) {

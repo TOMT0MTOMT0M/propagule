@@ -19,4 +19,5 @@ uniform vec3 blood_dry : source_color = vec3(0.20, 0.035, 0.03);
 void fragment() {
 #include "skin_pixel.gdshaderinc"
 #include "bite_pixel.gdshaderinc"
+#include "open_pixel.gdshaderinc"
 }

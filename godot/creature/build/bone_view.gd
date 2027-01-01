@@ -105,7 +105,8 @@ var _hide := {}
 
 ## Calcule les pièces, sans la scène : peut tourner dans un fil. `eyes` et `mouth` : ceux de
 ## `take_skin()`, ou ceux de `head_guess.gd`. `hide` : la peau au repos (`vertices`, `bones`, `weights`, `web_from`),
-## pour une carcasse : ses côtes s'ouvrent alors vers elle, chacune à sa façon.
+## pour une carcasse : ses côtes s'ouvrent alors vers elle, chacune à sa façon, sur les os de `ribbed`
+## (`BodyCarcass.ribbed`, la même cage que la table de chair) ; la pousse, elle, en met sur tout le tronc.
 func shape(plan: Plan, eyes: Array, mouth: Vector4, hide := {}) -> void:
 	_plan = plan
 	_hide = hide
@@ -119,9 +120,9 @@ func shape(plan: Plan, eyes: Array, mouth: Vector4, hide := {}) -> void:
 		trunk[i] = true
 	if not hide.is_empty():
 		_read_girth(trunk)
-		# Les lombes n'ont pas de côtes ; la pousse, elle, en met partout.
-		if plan.trunk.size() > 2:
-			trunk[plan.trunk[0]] = false
+		var ribbed: PackedInt32Array = hide["ribbed"]
+		for i in plan.trunk:
+			trunk[i] = ribbed.has(i)
 	for i in plan.bones.size():
 		var bone := plan.bones[i]
 		if i == plan.head:
@@ -416,14 +417,18 @@ func _schedule() -> void:
 # --- Pièces ---
 
 
+## Les vertèbres dessinées le long de cet os ; une carcasse porte deux paires de côtes par vertèbre.
+static func vertebrae_in(bone: Plan.Bone) -> int:
+	return clampi(roundi(bone.length() / ((bone.radius_head + bone.radius_tail) * 0.17)), 2, 7)
+
+
 ## Une file de vertèbres, et sur le tronc une paire de côtes par vertèbre.
 func _vertebrae(i: int, ribbed: bool) -> void:
 	var bone := _plan.bones[i]
 	var dir := bone.direction()
 	var up := _up_of(dir)
 	var side := up.cross(dir).normalized()
-	var mean := (bone.radius_head + bone.radius_tail) * 0.5
-	var count := clampi(roundi(bone.length() / (mean * 0.34)), 2, 7)
+	var count := vertebrae_in(bone)
 	for k in count:
 		var s := (k + 0.5) / count
 		var r := lerpf(bone.radius_head, bone.radius_tail, s)

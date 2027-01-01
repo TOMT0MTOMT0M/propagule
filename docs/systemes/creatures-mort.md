@@ -77,7 +77,7 @@ Une carcasse couchée se mord et se tire (spec 054, morceau E3). Le pont est `Bo
 
 - `advance` avance le ressort tant que `is_tugged()`, puis rend la pose couchée au bit près ; les voiles se reposent ensuite.
 - La peau n'est donnée au pont qu'à la première gueule : la plupart des morts ne sont jamais mordus.
-- Le ventre et les côtes : `BodyCarcass.ribbed(body)`, statique, rend les os du tronc qui portent des côtes, tels que la table de chair les compte. `wounds.gd` et `bone_view.gd` en gardent encore une copie.
+- Le ventre et les côtes : `BodyCarcass.ribbed(body)`, statique, rend les os du tronc qui portent des côtes, tels que la table de chair les compte. `wounds.gd` le demande à l'ouverture de la plaie et le donne à `bone_view.gd` (clé `ribbed` de `hide`) : aucune copie du calcul dans Godot.
 - Quatre gueules tirent ensemble, au plus ; la cinquième mange sans que le corps bouge.
 - Preuve : `carcass_proof.gd` mord, tire et lâche chacun des sept corps.
 
@@ -108,7 +108,12 @@ Une carcasse mordue le montre ([spec 054](../specs/054-la-carcasse-entamee.md), 
 - **Poil souillé** : jusqu'à 1,3 fois la demi-gueule (`STAIN`), 100 mm au plus, moitié plus loin vers le sol, en fondu.
 - **Creux nul** : une marque de dents, au pixel seulement.
 - **Rouge veut dire « il reste à manger »** : un creux arrivé au bout de la chair (couche 2) n'est plus rouge, sauf au bord. Membrane sèche, brun sombre, os blanc cassé ; il descend un peu plus à l'image (`PROUD`) pour que l'os en sorte. Les autres gardent la viande fraîche.
-- **Maigreur** : la peau se rabat vers l'os, par os, mêlée par les poids ; jamais sous une côte, presque pas aux articulations, pas du tout à la tête. **Borne actuelle** : `LEAN_SHOWN` 0, l'image n'en montre rien ; une carcasse très mangée garde l'aspect « entamée, os visibles » tant que le lot F2 (ventre affaissé, peau tendue entre les os) n'est pas prêt. 0,5 est le plus que les os supportent.
+- **Maigreur** : la peau se rabat vers l'os, par os, mêlée par les poids ; jamais sous une côte, presque pas aux articulations, pas du tout à la tête. **Borne actuelle** : `LEAN_SHOWN` 0, l'image n'en montre rien ; une carcasse très mangée garde l'aspect « entamée, os visibles » tant que le lot F2 n'est pas accepté.
+- **Vidée (lot F2, éteint)** : au banc seulement (`lean_shown` à 1). La peau part d'un seul tenant selon la maigreur de chaque os (`OPEN_*` : où elle commence, où elle est finie, rayon qui reste) : le ventre d'abord, jusqu'au bout des côtes, puis la cage en montant, les cuisses, la hanche. Une bande reste sur l'échine, des manchons aux articulations, et la peau posée au sol. Dans cette région, les creux des bouchées s'effacent.
+  - `open_at` (`bite.gdshaderinc`) rend la distance à ce bord ; `open_pixel.gdshaderinc` peint la cage, le creux du ventre et la viande sèche. Les côtes sont des cylindres que le regard rencontre, comptés d'un bout à l'autre du tronc : plus de maillage de côte dès que la cage est ouverte (`LAID_BARE`). Cuisses, épaules et hanches montrent leur os entier.
+  - **Décision du 01/01/2027** : deux passes au banc, puis arrêt. La cage et les os longs sont réussis et restent tels quels ; le ventre ne se lit pas comme un creux. En jeu, une carcasse très mangée garde donc l'aspect entamé.
+  - **Ce qui manque, pour qui reprendra** : un intérieur au ventre (la paroi de l'autre flanc, vue de dedans) : la peau du jeu est une seule surface qu'on creuse, d'où une masse noire (S31) ; la peau posée au sol, qui doit s'affaisser au lieu de garder sa rondeur (S15) ; la viande de l'épaule et de la hanche, en tirets trop réguliers ; les pans noirs repliés à l'aisselle et à l'aine ; la part mangée de chaque os, à lire dans la règle (le banc l'invente, `_leanness`).
+  - **Coût éteint** : aucune variante de shader, aucune texture en plus, rien sur une bête vivante. Une bête entamée paie un test d'uniforme par sommet et par pixel et 12 nombres de plus passés du sommet au pixel ; son shader est plus long à compiler, au préchauffage. Temps non mesuré. La peau entamée est au plafond de 32 `varying` : pour en ajouter une, en réunir d'autres.
 - **Os** : ceux de `bone_view.gd`, côtes ouvertes à `RIB_UNDER` (0,84 de l'axe à la peau, `RIB_ROOT` 0,62 près de l'échine), comme `rig/flesh_table.rs` ; en lames couchées vers l'arrière, inégales, deux paires par vertèbre dessinée, aucune aux lombes. Calculés dans un fil ; seuls ceux qu'un creux arrivé à l'os découvre vraiment sont posés, et réduits à ce qui passe dessous : aucun éclat ne perce la viande.
 - **Brins, crêtes, poches** : ce dont la racine est partie se replie ou se cache ; une pièce dont l'attache est saine reste entière. Le moteur ne refait pas la maille d'un corps immobile : `prune` la repose exprès. Sans retour : un corps entamé se jette, il ne ressert pas.
 - **Marque de dents** (creux nul) : des trous le long de l'arcade, le poil autour mouillé et sombre. Rien n'est ouvert.
@@ -118,7 +123,7 @@ Une carcasse mordue le montre ([spec 054](../specs/054-la-carcasse-entamee.md), 
 
 | Appel de `wounds.gd` | Quand |
 |---|---|
-| `setup(skin, plan, skeleton, feet_mesh, numéro)` | à la première prise ; s'accroche seul sous la peau |
+| `setup(skin, plan, skeleton, feet_mesh, numéro, body)` | à la première prise ; s'accroche seul sous la peau |
 | `tug(at, on, by, wide, long, across, turn)` | à chaque image d'une prise ; `by` nul quand la peau est revenue ; `across` : `away` x `ahead`, au repos ; `turn` : du repos à la pose. Sans ces deux-là, elle pince un point |
 | `mark(list, lean_pm, left_pm, at_once)` | quand le compteur de la règle bouge ; `at_once` pour une carcasse retrouvée |
 | `carry(turns)` | quand le corps bouge, et une fois après `mark` |

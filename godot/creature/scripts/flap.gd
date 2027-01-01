@@ -12,7 +12,7 @@ const HAIR := 2.0
 const AROUND := 16
 const ALONG := 48
 const THREADS := 9
-const HAIRS := 520
+const HAIRS := 900
 ## Places de la peau gardées, au plus, pour y lire le motif.
 const PLACES := 260
 
@@ -78,16 +78,18 @@ static func strip(span: Vector2, number: int, hide: Hide = null) -> ArrayMesh:
 		# À peine pincée par les dents, puis de largeur inégale : chaque bord a cédé pour son compte.
 		var girth := lerpf(0.72, 1.0, smoothstep(0.0, 0.25, v)) * (1.0 - 0.30 * smoothstep(0.45, 1.0, v))
 		girth *= sqrt(1.0 - 0.90 * pow(smoothstep(0.86, 1.0, v), 2.0))
-		var left := clampf(1.0 + 1.2 * noise.get_noise_2d(v * 17.0, 40.0) + 0.4 * noise.get_noise_2d(v * 46.0, 80.0), 0.35, 1.5)
-		var right := clampf(1.0 + 1.2 * noise.get_noise_2d(v * 17.0, 240.0) + 0.4 * noise.get_noise_2d(v * 46.0, 280.0), 0.35, 1.5)
+		var left := clampf(1.0 + 1.2 * noise.get_noise_2d(v * 17.0, 40.0) + 0.25 * noise.get_noise_2d(v * 36.0, 80.0), 0.35, 1.5)
+		var right := clampf(1.0 + 1.2 * noise.get_noise_2d(v * 17.0, 240.0) + 0.25 * noise.get_noise_2d(v * 36.0, 280.0), 0.35, 1.5)
 		var middle := span.x * 0.45 * noise.get_noise_2d(v * 14.0, 140.0) * smoothstep(0.0, 0.3, v)
-		var thick := span.x * 0.12 * girth * (1.0 + 0.5 * noise.get_noise_2d(v * 20.0, 90.0))
+		# Pincé à plat entre les dents, puis charnu.
+		var thick := span.x * 0.17 * girth * lerpf(0.10, 1.0, smoothstep(0.0, 0.10, v)) * (1.0 + 0.5 * noise.get_noise_2d(v * 20.0, 90.0))
 		for i in row:
 			var angle := TAU * i / AROUND
 			var side := cos(angle)
 			var half := span.x * 0.5 * girth * lerpf(left, right, side * 0.5 + 0.5)
 			var lump := 1.0 + 0.5 * noise.get_noise_2d(side * 8.0 + 300.0, v * 30.0)
 			var deep := sin(angle) * thick * (0.40 if i <= AROUND / 2.0 else 1.5 * lump)
+			deep -= 0.30 * half * side * side # le cuir se recroqueville vers la chair
 			# Le bout : coupé de biais, en langues de longueurs inégales.
 			var short := (0.16 * (side * 0.5 + 0.5) + 0.9 * absf(noise.get_noise_2d(side * 18.0 + 500.0, 7.0))) * smoothstep(0.45, 1.0, v)
 			spots.append(_hang(Vector3(middle + side * half, 0.0, deep), v * (1.0 - minf(short, 0.5)), span))

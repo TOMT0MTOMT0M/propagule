@@ -10,8 +10,15 @@
 #include "bite.gdshaderinc"
 varying vec3 whole; // la peau d'avant les bouchées, au repos
 varying vec3 whole_n; // sa normale, corps posé
-varying float bite_sunk; // de combien ce point est descendu dans une plaie
-varying float lean_here; // de combien il a maigri
+// Une carte graphique ne passe que 32 `varying` du sommet au pixel : ces quatre-là voyagent ensemble.
+varying vec4 wound_at;
+#define bite_sunk wound_at.x // de combien ce point est descendu dans une plaie
+#define lean_here wound_at.y // de combien il a maigri
+#define open_edge wound_at.z // le bord de la peau partie d'un seul tenant : `open_at`
+varying vec4 open_told;
+varying vec3 open_axis;
+varying vec3 open_grain; // sens de l'os, au repos
+#define open_size wound_at.w // de la peau à l'axe du tronc
 #endif
 
 uniform float unit_scale = 1.0; // mètres de créature -> unités de scène
@@ -405,6 +412,25 @@ void vertex() {
 	vec3 dip;
 	lean_here = lean_sink(CUSTOM0.xyz, held, CUSTOM3, dip);
 	VERTEX -= NORMAL * lean_here;
+	open_edge = -1.0;
+	if (open_most > 0.0) {
+		vec4 told;
+		vec3 along_way;
+		float size;
+		open_edge = open_at(CUSTOM0.xyz, whole_n.y, held, CUSTOM3, told, along_way, size);
+		open_told = told;
+		open_axis = along_way;
+		open_grain = vec3(0.0);
+		for (int k = 0; k < 4; k++) {
+			vec3 run_by = lean_tail[held[k]].xyz - lean_head[held[k]].xyz;
+			open_grain += CUSTOM3[k] * run_by * (dot(run_by, open_grain) < 0.0 ? -1.0 : 1.0);
+		}
+		open_size = size;
+		// La chair d'alentour est partie aussi : les bouchées n'y sont plus des trous.
+		float flat_by = smoothstep(-0.01, 0.05, open_edge);
+		bite_sunk *= 1.0 - flat_by;
+		bite_move *= 1.0 - flat_by;
+	}
 	if (bite_sunk > 0.0) {
 		// Le fond d'un creux ne maigrit pas : il est déjà à l'os.
 		bite_move -= bite_posed(bite_held, bite_out[bite_held].xyz) * max(bite_sunk - lean_here, 0.0);

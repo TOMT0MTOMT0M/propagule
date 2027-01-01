@@ -114,6 +114,15 @@ void vertex() {
 	// Un peu moins que la peau, dont les facettes coupent court : sinon il s'y enterre et n'en sortent que des grains.
 	VERTEX += hide * len * up * 0.24 * smoothstep(0.0, 0.03, lean_by); // le poil d'une bête maigre se hérisse
 	VERTEX -= hide * lean_by * 0.92 + axis * 0.25 * len * up * smoothstep(0.0, 0.03, lean_by);
+	float bald = 0.0;
+	if (open_most > 0.0) {
+		vec4 told;
+		vec3 along_way;
+		float size;
+		float open_in = open_at(root, hide.y, ivec4(held, held.x), vec4(pull, 0.0), told, along_way, size) + open_rag(root);
+		bald = step(0.0, open_in);
+		gory = max(gory, smoothstep(0.35, 0.60, smoothstep(-0.13, 0.0, open_in) + (fract(shade * 613.7) - 0.5) * 0.6));
+	}
 	VERTEX -= (axis * 0.35 + hide * 0.10 * up) * len * up * gory;
 	// La touffe monte avec la peau qu'on tire.
 	vec3 pull_slope;
@@ -139,7 +148,7 @@ void vertex() {
 	float kept = smoothstep(0.0, 0.12, share * 1.12 - draw);
 	wide *= kept / max(share, 0.35) * (1.0 - 0.45 * wet);
 #ifdef SKIN_BITTEN
-	wide *= bite_in > 0.0 ? 0.0 : 1.0 - 0.3 * gory;
+	wide *= bite_in > 0.0 || bald > 0.5 ? 0.0 : 1.0 - 0.3 * gory;
 #endif
 	crisp = smoothstep(0.2, 1.0, share) * mix(0.35, 1.0, full);
 	// Avant de disparaître, le pelage rentre dans la peau.
