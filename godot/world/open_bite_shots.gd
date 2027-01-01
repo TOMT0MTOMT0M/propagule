@@ -233,8 +233,11 @@ func _eats(world: Node3D, id: int) -> void:
 	var life: Node3D = world._life
 	var dead: Node3D = herds.lying_body(id)
 	var ready := func() -> bool: return life.offered() == 1
+	# Elle vient de se poser, et aucune image du jeu n'a passé depuis : il faut la laisser passer.
+	await _play_on(world, 0.5)
+	print("BITE SHOTS: « Manger » offered where it was killed: %s" % ready.call())
 	if not ready.call():
-		await _reach(world, dead, ready)
+		await _reach(world, dead, ready, true)
 	if not _able_to("a mouthful", ready.call(), "« Manger » is never offered"):
 		return
 	_check("the view has kept the dead one", world._camera.bite_view._out > 0.5)
@@ -277,9 +280,20 @@ func _eats(world: Node3D, id: int) -> void:
 	await _play_on(world, 2.0)
 	_check("the camera has left the jaws", view._in <= 0.0)
 	await _shot("7-revenue")
+	await _steps_aside(world)
 	_stand_back(world, dead)
 	await _play_on(world, 1.0)
 	await _around(world, dead)
+
+
+## Un pas de côté, plus long que ce que la vue met à croire une bête partie.
+func _steps_aside(world: Node3D) -> void:
+	var view: RefCounted = world._camera.bite_view
+	_down("swim_left")
+	await _play_on(world, 0.25)
+	_let_go()
+	await _play_on(world, 1.2)
+	_check("and keeps it after a step aside", view._out > 0.5)
 
 
 ## Les morceaux partis de cette carcasse ; des dents marquées n'en sont pas.
@@ -381,12 +395,17 @@ func _pull_of(herds: Node3D) -> float:
 	return -1.0
 
 
-## Marche vers ce corps jusqu'à ce que ce soit bon.
-func _reach(world: Node3D, body: Node3D, done: Callable) -> bool:
+## Marche vers ce corps jusqu'à ce que ce soit bon. `by_hand` : la vue tourne comme sous la main ;
+## sinon elle repart de derrière le joueur à chaque image (`shore_camera.gd`, `face`).
+func _reach(world: Node3D, body: Node3D, done: Callable, by_hand := false) -> bool:
 	var since: float = world._time
 	_down("swim_up")
 	while not done.call() and world._time - since < 15.0:
-		_aim(world, body)
+		if by_hand:
+			var to: Vector2 = body.motor.position - world.player.motor.position
+			world._camera.yaw = atan2(to.x, to.y) + PI
+		else:
+			_aim(world, body)
 		await process_frame
 	_let_go()
 	if not done.call():

@@ -556,6 +556,26 @@ func _lets_go() -> void:
 	_frame(Vector2(0.0, -1.0))
 	_check("pushing the stick lets go", _jaws.grips().is_empty())
 	_check("and the body is free to leave", _body.wish == Vector2(0.0, -1.0))
+	_check_stays_by()
+
+
+## La vue tient la morte tant qu'il reste auprès d'elle, qu'il marche ou que rien ne soit proposé.
+func _check_stays_by() -> void:
+	var view: RefCounted = _field._camera.bite_view
+	_jaws.here = false
+	view._spotted = false
+	_frame(Vector2(1.0, 0.0))
+	_check("one step and nothing to eat: the view keeps the dead", view._spotted)
+	_jaws.here = true
+	var at := _body.motor.position
+	var laid: Dictionary = _dead.lying_frame()
+	var far: float = laid["front"] + laid["back"] + 3.0 * _body._length()
+	# Sans image : rien d'autre que la vue ne sait qu'il est ailleurs.
+	_body.motor.position = _dead.motor.position + Vector2(0.0, far)
+	view._spotted = false
+	_life._bite.drive()
+	_check("gone from it, the view lets it go", not view._spotted)
+	_body.motor.position = at
 
 
 # --- Mordre ---

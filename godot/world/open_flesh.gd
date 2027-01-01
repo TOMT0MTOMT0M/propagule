@@ -105,10 +105,13 @@ func _lead(acting: bool, push: Vector2) -> void:
 	var dead := _look()
 	_eats = false
 	_faced = null
-	if dead != null and _is_calm(push) and _life.offered() == Table.EAT:
-		# La vue de la morsure reste, le repas la prendra de là.
-		_faced = dead
-		_life._world._camera.bite_view.watch_beast(dead)
+	if dead != null and _life.offered() == Table.EAT:
+		# La vue de la morsure reste, le repas la prendra de là ; un pas de côté ne la perd pas.
+		if _life._bite != null:
+			_life._bite.stay_by(_near["id"])
+		if _is_calm(push):
+			_faced = dead
+			_life._world._camera.bite_view.watch_beast(dead)
 	if _on and not player.is_feeding():
 		_on = false
 		if _meal.is_pulling():

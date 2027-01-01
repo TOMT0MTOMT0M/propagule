@@ -20,6 +20,9 @@ enum { MISSED, SLIPPED, WOUNDED, KILLED, STRUGGLED }
 ## l'invite reste. Pour l'écran seulement : la règle tranche au contact.
 const AHEAD := 0.5
 const STILL_AHEAD := 0.8
+## Le joueur est encore auprès d'une morte à moins de tant de ses longueurs, en plus de ce qu'elle
+## tient au sol. Pour la caméra seulement.
+const BESIDE := 1.5
 ## Morsures qui portent avant que l'invite se taise, jusqu'à la fermeture du jeu.
 const LEARNT := 3
 ## Force du son à l'arrêt ; à pleine allure, 1.
@@ -56,8 +59,8 @@ var _shut := false
 var _landed := 0
 ## La pastille « Mordre » est à nous.
 var _ours := false
-## La bête que les dents visent, celle que la caméra montre, et celle qu'une morsure vient de tuer,
-## tant qu'elle tombe ; -1 : aucune. `_faced` : le corps montré à cette image.
+## La bête que les dents visent, celle que la caméra montre, et la morte auprès de qui le joueur
+## reste, du coup qui la tue à son départ ; -1 : aucune. `_faced` : le corps montré à cette image.
 var _prey := -1
 var _seen := -1
 var _felled := -1
@@ -114,6 +117,11 @@ func faced() -> Creature:
 	var body := _faced
 	_faced = null
 	return body
+
+
+## Une morte à manger, à portée : la vue la tient comme celle qu'il vient de tuer.
+func stay_by(id: int) -> void:
+	_felled = id
 
 
 ## Après la poussée du joueur, avant la bouche. Il garde ses pas.
@@ -203,8 +211,9 @@ func _may_reach(herds: Node3D, id: int) -> bool:
 	return beast != null and herds._sim.call("can_reach", beast.told["species"])
 
 
-## Une bête devant la gueule : la caméra montre les deux corps (`open_bite_view.gd`), et celle qui
-## vient de mourir jusqu'à ce qu'elle gise ; `open_flesh.gd` prend la suite.
+## Une bête devant la gueule : la caméra montre les deux corps (`open_bite_view.gd`) ; celle qui
+## vient de mourir, tant qu'elle tombe, puis tant que le joueur reste auprès d'elle, qu'il marche ou
+## non et que l'on propose « Manger » ou pas. Une vivante devant la gueule passe avant une gisante.
 func _show_prey() -> void:
 	var herds: Node3D = _life._world._herds
 	_faced = null
@@ -212,6 +221,8 @@ func _show_prey() -> void:
 		_faced = _falling(herds)
 		if _faced == null:
 			_faced = _ahead(herds)
+		if _faced == null:
+			_faced = _beside(herds)
 	if _faced != null:
 		_life._world._camera.bite_view.watch_beast(_faced)
 
@@ -234,10 +245,31 @@ func _falling(herds: Node3D) -> Creature:
 	if body == null:
 		# Morte pour la règle, pas encore couchée à l'écran.
 		body = _body_of(herds, _felled)
-	if body == null or body.is_settled():
+	if body == null:
 		_felled = -1
+	elif body.is_settled():
 		return null
 	return body
+
+
+## Celle qui gît, tant que le joueur ne s'en est pas allé.
+func _beside(herds: Node3D) -> Creature:
+	if _felled < 0:
+		return null
+	var dead: Creature = herds.lying_body(_felled)
+	if dead == null or not _is_near(dead):
+		_felled = -1
+		return null
+	return dead
+
+
+func _is_near(dead: Creature) -> bool:
+	var player: Creature = _life.player
+	var laid: Dictionary = dead.lying_frame()
+	var front: float = laid.get("front", 0.0)
+	var back: float = laid.get("back", 0.0)
+	var far := BESIDE * player._length() + maxf(front, back)
+	return player.motor.position.distance_to(dead.motor.position) <= far
 
 
 func _body_of(herds: Node3D, id: int) -> Creature:
