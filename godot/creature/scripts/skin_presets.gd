@@ -329,13 +329,6 @@ const WALKERS: Array[Dictionary] = [
 	},
 ]
 
-## Motifs des corps du joueur, au code de `Marks` (`markings.rs`) : le motif, puis 16 anneaux, 32
-## chaussettes, 64 face, 128 raie du dos, puis l'échelle, en millièmes du tronc.
-const MANTLE := 7 | 128 | 110 << 8
-const BROAD := 2 | 190 << 8
-const BLACK_LEGS := 1 | 32 | 128 | 110 << 8
-const BANDED := 2 | 16 | 105 << 8
-
 ## Les quatre plans de corps de `creature_mesh::families`, à la suite des trois précédents.
 const FAMILIES: Array[Dictionary] = [
 	{
@@ -380,8 +373,7 @@ const FAMILIES: Array[Dictionary] = [
 			"ocelli": 0.85,
 			"glow": 0.12,
 		},
-		"pattern":
-		{"feed": 0.037, "kill": 0.0600, "axis": 2.0, "steps": 3000, "seed": 4, "marks": MANTLE},
+		"pattern": {"feed": 0.037, "kill": 0.0600, "axis": 2.0, "steps": 3000, "seed": 4},
 		"down": 0,
 		"voice": {"mouth": 0.6, "roughness": 0.3, "diet": 0.5, "individual": 14},
 	},
@@ -413,8 +405,7 @@ const FAMILIES: Array[Dictionary] = [
 			"mark_color": Color(0.03, 0.05, 0.05),
 			"blood": Color(0.55, 0.45, 0.15),
 		},
-		"pattern":
-		{"feed": 0.030, "kill": 0.0600, "axis": 1.0, "steps": 3000, "seed": 12, "marks": BROAD},
+		"pattern": {"feed": 0.030, "kill": 0.0600, "axis": 1.0, "steps": 3000, "seed": 12},
 		"down": 0,
 		"voice": {"mouth": 0.9, "roughness": 0.5, "diet": 0.5, "individual": 21},
 	},
@@ -442,15 +433,7 @@ const FAMILIES: Array[Dictionary] = [
 			"scar_size": 0.3,
 		},
 		"more_eyes": [[1.8, 1.4, 0.7], [3.4, 1.7, 0.5]],
-		"pattern":
-		{
-			"feed": 0.035,
-			"kill": 0.0615,
-			"axis": 1.6,
-			"steps": 3000,
-			"seed": 17,
-			"marks": BLACK_LEGS
-		},
+		"pattern": {"feed": 0.035, "kill": 0.0615, "axis": 1.6, "steps": 3000, "seed": 17},
 		"down": 1,
 		"down_length": 0.10,
 		"voice": {"mouth": 0.8, "roughness": 0.35, "diet": 0.8, "individual": 27},
@@ -487,8 +470,7 @@ const FAMILIES: Array[Dictionary] = [
 			"glow_color": Color(1.0, 0.62, 0.22),
 		},
 		"more_eyes": [[-1.8, 0.4, 0.6], [1.8, 0.9, 0.7], [3.2, 0.9, 0.5]],
-		"pattern":
-		{"feed": 0.038, "kill": 0.0610, "axis": 0.6, "steps": 3000, "seed": 23, "marks": BANDED},
+		"pattern": {"feed": 0.038, "kill": 0.0610, "axis": 0.6, "steps": 3000, "seed": 23},
 		"down": 0,
 		"voice": {"mouth": 0.5, "roughness": 0.5, "diet": 0.4, "individual": 33},
 	},
@@ -520,16 +502,17 @@ const COVERS := {
 	# Écailles : petites tuiles qui se recouvrent ; le motif passe dessus, à peine cassé par elles.
 	"scales":
 	{
-		"plate_size": 0.020,
-		"plate_depth": 0.15,
+		"plate_size": 0.008,
+		"head_plates": 0.5,
+		"plate_depth": 0.10,
 		"plate_edge": 0.45,
 		"plate_tilt": 0.40,
-		"plate_jitter": 0.35,
+		"plate_jitter": 0.8,
 		"mosaic": 0.35,
 		"micro_ratio": 6.0,
 		"micro_depth": 0.04,
 		"dry_roughness": 0.38,
-		"sheen": 0.55,
+		"sheen": 0.22,
 		"scatter": 0.2,
 		"translucency": 0.3,
 		"mark_amount": 1.0,

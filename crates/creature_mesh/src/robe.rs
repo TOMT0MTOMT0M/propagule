@@ -34,7 +34,8 @@ const TAUPE: Tone = ((24, 34), (18, 28), (39, 46));
 const ASH: Tone = ((28, 44), (4, 8), (35, 42));
 // Clairs : à partir de 130.
 const SAND: Tone = ((34, 40), (27, 37), (57, 65));
-const DUN: Tone = ((29, 37), (18, 27), (57, 63));
+// Au soleil, un clair moins saturé que celui-ci se lit crème : S03, vue le 01/01.
+const DUN: Tone = ((29, 37), (26, 33), (57, 61));
 const SILVER: Tone = ((36, 46), (5, 10), (56, 60));
 const CREAM: Tone = ((37, 44), (17, 25), (65, 71));
 const WHITE: Tone = ((40, 46), (6, 10), (71, 76));
@@ -56,7 +57,7 @@ fn pelts(habitat: Habitat, tier: Tier) -> &'static [Tone] {
         (Tier::Mid, _) => &[RUFOUS, FAWN, TAUPE],
         (Tier::Light, Ice) => &[WHITE, WHITE, SILVER, CREAM],
         (Tier::Light, Tundra) => &[SILVER, SILVER, CREAM, WHITE, DUN],
-        (Tier::Light, Taiga | Littoral) => &[SILVER, DUN],
+        (Tier::Light, Taiga | Littoral) => &[DUN],
         (Tier::Light, Desert) => &[SAND, SAND, DUN],
         (Tier::Light, _) => &[SAND, DUN],
     }
@@ -324,7 +325,7 @@ pub(crate) fn dress(s: &mut Species, motif: Motif, look: Look, lands: Lands) {
     let mut lit = light + 24;
     while s.level >= 0 && lit < most && is_hidden(base, accent) {
         lit += 6;
-        accent = shade(hue, saturation / 2, lit, most);
+        accent = shade(creamy(matter, hue), saturation / 2, lit, most);
     }
     s.hide.accent = accent;
 
@@ -361,10 +362,12 @@ fn is_loud(marks: Marks) -> bool {
     marks.plan.is_bold() || has_sign(marks)
 }
 
-/// La teinte d'un poil ou d'un cuir éclairci.
+/// La teinte d'une peau éclaircie : un brun tire vers le sable, jamais vers le rose. Une écaille verte ou
+/// bleue garde la sienne.
 fn creamy(matter: Matter, hue: i32) -> i32 {
     match matter {
         Matter::Pelt | Matter::Bare => hue.max(33),
+        _ if (0..33).contains(&hue) || hue >= 340 => 33,
         _ => hue,
     }
 }

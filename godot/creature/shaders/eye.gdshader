@@ -37,6 +37,7 @@ uniform float mottle = 0.35;
 uniform float back_shade = 0.0;
 uniform float fur = 0.0;
 uniform float plate_size = 0.01;
+uniform float head_plates = 1.0;
 uniform float plate_depth = 0.1;
 uniform float plate_edge = 0.25;
 uniform float plate_tilt = 0.0;
@@ -167,12 +168,14 @@ void fragment() {
 		vec4 broad = noise_d(rest / (plate_size * 38.0) + 5.7);
 		vec4 mid = noise_d(rest / (plate_size * 3.1) + 71.0);
 		float border = 1.0; vec3 slope = vec3(0.0); vec3 to = vec3(0.0); vec3 rnd = vec3(0.5);
-		float fade = 1.0 - smoothstep(0.22, 0.6, px / plate_size);
-		float micro = plate_size / micro_ratio;
+		// L'œil est sur la tête : la taille de ses écailles, comme sur la joue.
+		float tile = plate_size * head_plates;
+		float fade = 1.0 - smoothstep(0.22, 0.6, px / tile);
+		float micro = tile / micro_ratio;
 		float micro_fade = 1.0 - smoothstep(0.22, 0.6, px / micro);
 		// Comme la peau : sous le pixel, les écailles ne se calculent plus.
 		if (fade > 0.0 || micro_fade > 0.0 || (face_mask > 0.0 && mouth.z > 0.0)) {
-			cells((rest + slow.yzw * plate_size * 0.35) / plate_size, plate_jitter, border, slope, to, rnd);
+			cells((rest + slow.yzw * plate_size * 0.35) / tile, plate_jitter, border, slope, to, rnd);
 		}
 		float t = clamp(border / plate_edge, 0.0, 1.0);
 		float depth = plate_depth * (0.75 + 0.5 * rnd.x);

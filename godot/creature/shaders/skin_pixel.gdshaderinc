@@ -107,16 +107,22 @@
 
 	// 2. Plaques ou écailles.
 	float border = 1.0; vec3 slope = vec3(0.0); vec3 to = vec3(0.0); vec3 rnd = vec3(0.5);
-	float seen_plates = 1.0 - smoothstep(0.22, 0.6, px / plate_size);
+	// Plus petites sur la tête. Les deux tailles se mêlent par îlots à la nuque : une seule se calcule par pixel.
+	float tile = plate_size;
+	if (head_plates < 1.0 && nape.y > 0.0) {
+		float head = (rest.z - nape.x) / nape.y + 0.10 * slow.x + 0.12 * mid.x;
+		tile *= head > 0.0 ? head_plates : 1.0;
+	}
+	float seen_plates = 1.0 - smoothstep(0.22, 0.6, px / tile);
 	float fade = seen_plates * tiles;
-	float micro = plate_size / micro_ratio;
+	float micro = tile / micro_ratio;
 	float micro_fade = (1.0 - smoothstep(0.22, 0.6, px / micro)) * (1.0 - max(cuticle, fur));
 	// Sous le pixel, les 27 cases ne se calculent plus : seuls le grain, le masque et l'irisation
 	// lisent encore les écailles. Il ne reste d'elles qu'une rugosité moyenne.
 	bool masked = face_mask > 0.0 && mouth.z > 0.0
 			&& rest.z + mid.x * mouth.z * 0.35 > mouth.x - mouth.z * 1.55;
 	if (cuticle < 1.0 && fur < 1.0 && (seen_plates > 0.0 || micro_fade > 0.0 || sheen > 0.0 || masked)) {
-		cells((rest + slow.yzw * plate_size * 0.35) / plate_size, plate_jitter, border, slope, to, rnd);
+		cells((rest + slow.yzw * plate_size * 0.35) / tile, plate_jitter, border, slope, to, rnd);
 	}
 	float t = clamp(border / plate_edge, 0.0, 1.0);
 	float belly_flat = mix(0.55, 1.0, smoothstep(0.2, 0.6, dorsal));
@@ -160,6 +166,7 @@
 	// 4 bis. Poil couché : un bruit étiré dans le sens du poil, par échantillons mis bout à bout. Deux
 	// tailles, le poil et la mèche ; chacune s'efface quand elle passe sous le pixel.
 	float strands = 0.0;
+	vec3 tongue = vec3(0.0); // d'où vient la teinte d'un poil : sa racine, plus ou moins loin derrière
 	if (fur > 0.0) {
 		vec3 skin_n = normalize(cross(dFdx(rest), dFdy(rest)));
 		vec3 comb = onward - skin_n * dot(onward, skin_n);
@@ -185,6 +192,7 @@
 		// Sur la face, un poil ras : il laisse lire l'arcade, la joue et la mâchoire.
 		float face = sculpted * smoothstep(mouth.x - mouth.z * 4.0, mouth.x - mouth.z * 1.5, rest.z);
 		strands *= 1.0 - 0.45 * face;
+		tongue = comb * path.x * clamp(strands, -0.6, 0.6) * fur;
 		grad += (lean - comb * dot(lean, comb)) * fur * (1.0 - 0.65 * face);
 		crease += clamp(-strands, 0.0, 1.0) * 0.45 * fur;
 	}
@@ -297,7 +305,7 @@
 	vec3 rx = dFdx(rest), ry = dFdy(rest);
 	vec2 dp = vec2(dFdx(pattern), dFdy(pattern)), dd = vec2(dFdx(dorsal), dFdy(dorsal));
 	float xx = dot(rx, rx), yy = dot(ry, ry), xy = dot(rx, ry);
-	vec3 off = to * plate_size * mosaic * fade;
+	vec3 off = to * tile * mosaic * fade + tongue;
 	vec2 rhs = vec2(dot(off, rx), dot(off, ry));
 	vec2 st = vec2(yy * rhs.x - xy * rhs.y, xx * rhs.y - xy * rhs.x) / max(xx * yy - xy * xy, 1e-20);
 	float pat = pattern - clamp(dot(st, dp), -0.35, 0.35) + mid.x * 0.10 + (rnd.y - 0.5) * 0.22 * mosaic * fade;

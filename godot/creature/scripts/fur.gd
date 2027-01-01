@@ -70,9 +70,12 @@ const CASE_WIDTH := 128
 const CASE_HEIGHT := 256
 const LOCKS := 4
 const HAIRS := 26
-## Part de la pente du motif suivie le long du poil : la touffe prend la teinte de la peau qu'elle
-## couvre, et une tache garde son bord au loin.
-const ALONG := 0.85
+## Part de la pente du motif suivie le long du poil : il garde surtout la teinte de sa racine, sinon le
+## bord d'une tache est coupé net. Les taches se lisent au loin sur la peau peinte, pas sur les touffes.
+const ALONG := 0.25
+## Une touffe prend sa teinte un peu avant ou après sa racine, en part de sa longueur : le bord se défait
+## en mèches.
+const TONGUES := 0.9
 ## Sous le ventre, ce qui reste du lever des touffes : couchées, aucune ne pend sous le contour.
 const HUNG := 0.3
 ## Réglages de la peau que le poil reprend tels quels.
@@ -423,6 +426,8 @@ static func sow(data: Dictionary, map: Dictionary, longest: float) -> ArrayMesh:
 		)
 		var shift := clampf(slope.dot(lean.cross(out)) * width * 0.5, -0.3, 0.3)
 		var ahead := clampf(slope.dot(lean) * length * ALONG, -0.4, 0.4)
+		var stray := (fposmod(u * 613.7 + v * 271.3, 1.0) - 0.5) * TONGUES
+		pattern += clampf(slope.dot(lean) * length * stray, -0.4, 0.4)
 		var held := skin_bones.slice(a * 4, a * 4 + 4)
 		var pull := skin_weights.slice(a * 4, a * 4 + 4)
 		var said := _packed(held, pull, int(muscle[a].x))

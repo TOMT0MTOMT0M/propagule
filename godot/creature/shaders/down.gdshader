@@ -104,11 +104,12 @@ vec3 pigment_at(vec3 rest, float pattern, float dorsal, float thin) {
 		float tips = smoothstep(0.55, 0.9, thin + mid.x * 0.15) * (1.0 - throat) * flush_zone;
 		col = mix(col, color_edge, tips * 0.45);
 	}
+	// Comme sur la peau, le dos fonce avant le masque : une face nue garde sa couleur.
+	col *= 1.0 - back_shade * smoothstep(0.48, 0.95, dor + broad.x * 0.10);
 	if (face_mask > 0.0 && mouth.z > 0.0) {
 		float front = smoothstep(mouth.x - mouth.z * 1.55, mouth.x - mouth.z * 1.15, rest.z + mid.x * mouth.z * 0.35);
 		col = mix(col, mask_color * (1.0 + slow.x * 0.35), front * face_mask);
 	}
-	col *= 1.0 - back_shade * smoothstep(0.48, 0.95, dor + broad.x * 0.10);
 	return max(col, vec3(0.003));
 }
 

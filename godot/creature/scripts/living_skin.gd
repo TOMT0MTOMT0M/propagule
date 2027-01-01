@@ -189,10 +189,18 @@ func dress(
 	_material.set_shader_parameter("nostril", painted)
 	var sculpted: bool = data.get("sculpted", false)
 	_material.set_shader_parameter("sculpted", float(sculpted))
+	var nape := Vector2.ZERO
+	if plan != null and plan.head >= 0:
+		var skull: RefCounted = plan.bones[plan.head]
+		var joint: Vector3 = skull.head
+		var long: float = skull.length()
+		nape = Vector2(joint.z, maxf(long, 0.01))
+	_material.set_shader_parameter("nape", nape)
+	var nose := Vector4.ZERO
 	if sculpted and not data.get("beaked", false) and look["down"] > 0 and nostril.w > 0.0:
 		# Entre les deux narines, et un peu devant.
-		var nose := Vector4(0.0, nostril.y, nostril.z, maxf(nostril.x * 1.3, nostril.w * 2.0))
-		_material.set_shader_parameter("muzzle", nose)
+		nose = Vector4(0.0, nostril.y, nostril.z, maxf(nostril.x * 1.3, nostril.w * 2.0))
+	_material.set_shader_parameter("muzzle", nose)
 	# Yeux au bout de pédoncules : l'avant n'est pas un museau, il porte un siphon.
 	var siphon := _siphon(data, plan)
 	_material.set_shader_parameter("siphon", siphon)
@@ -834,8 +842,11 @@ static func _spot(kit: Dictionary, data: Dictionary, at: Vector3, reach: float) 
 	var spots: Dictionary = kit["spots"]
 	if not spots.has(key):
 		var near: int = Organs.nearest_of(kit["grid"], data["vertices"], at)
-		var coat := _coat_around(kit["grid"], data, at, reach, near)
-		spots[key] = [near, coat, _dorsal_slope(kit["grid"], data, at, reach, coat.y)]
+		var inside: PackedInt32Array = Organs.within(kit["grid"], data["vertices"], at, reach)
+		if inside.is_empty():
+			inside = PackedInt32Array([near])
+		var coat := _coat_around(data, inside)
+		spots[key] = [near, coat, _dorsal_slope(data, inside, at, coat.y)]
 	return spots[key]
 
 
@@ -1122,15 +1133,10 @@ static func down_ready() -> bool:
 	return _sowing.is_empty()
 
 
-## Moyenne des attributs cuits de la peau à moins de `reach` d'un point du repos ; à défaut, ceux du
-## sommet `near`. Additionnés dans l'ordre des sommets : la moyenne garde ses arrondis.
-static func _coat_around(
-	grid: Dictionary, data: Dictionary, at: Vector3, reach: float, near: int
-) -> Vector4:
+## Moyenne des attributs cuits de la peau sur les sommets `inside`, additionnés dans leur ordre : la
+## moyenne garde ses arrondis.
+static func _coat_around(data: Dictionary, inside: PackedInt32Array) -> Vector4:
 	var coat: PackedFloat32Array = data["coat"]
-	var inside: PackedInt32Array = Organs.within(grid, data["vertices"], at, reach)
-	if inside.is_empty():
-		inside = PackedInt32Array([near])
 	var sum := Vector4.ZERO
 	for i in inside:
 		sum += Vector4(coat[i * 4], coat[i * 4 + 1], coat[i * 4 + 2], coat[i * 4 + 3])
@@ -1139,13 +1145,13 @@ static func _coat_around(
 
 ## De combien la hauteur sur le corps (`coat`, y) change par mètre autour de `at`, dont `mean` est la moyenne.
 static func _dorsal_slope(
-	grid: Dictionary, data: Dictionary, at: Vector3, reach: float, mean: float
+	data: Dictionary, inside: PackedInt32Array, at: Vector3, mean: float
 ) -> Vector3:
 	var coat: PackedFloat32Array = data["coat"]
 	var points: PackedVector3Array = data["vertices"]
 	var sum := Vector3.ZERO
 	var spread := 0.0
-	for i in Organs.within(grid, points, at, reach):
+	for i in inside:
 		var off := points[i] - at
 		sum += off * (coat[i * 4 + 1] - mean)
 		spread += off.length_squared()

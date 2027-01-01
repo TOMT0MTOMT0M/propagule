@@ -58,9 +58,10 @@ La géométrie de la peau, le motif et les creux sont calculés en Rust (`creatu
 - Éclat de nuit (`shine`, `shine_tone`, `night`), visible selon l'angle.
 - La paupière porte le grain de la joue et, close, sa teinte et sa pente de clarté (`dorsal_slope`), avec un pli fin. L'œil
   clos garde son volume : le maillage du corps porte le relief des paupières ouvertes, et une coque aplatie passait dessous
-  (deux traits noirs). Limite : ce relief ne se ferme pas ; de très près, un bord pâle reste lisible autour de l'œil clos. Et la
-  paupière lit une seule valeur de motif, la moyenne de la joue (`_coat_around`) : près du bord d'un masque ou d'une tache,
-  elle peut prendre la teinte claire du motif (S10, S42).
+  (deux traits noirs). Limite : ce relief ne se ferme pas ; de très près, un bord pâle reste lisible autour de l'œil clos. Et sur
+  un corps à poil la paupière close reste plus claire que la joue (S42 : 169, 146, 123 contre 108, 76, 49). Cause non
+  trouvée : ni la pente de clarté, ni les sommets de la paupière dans la moyenne de la joue (`_coat_around`) ; les ôter ne
+  change pas l'image.
 - Clignement irrégulier, plus rapide à l'alerte (`organs.gd`, `live`).
 - La chasseuse : fente verticale et éclat rouge-orangé (dans `_add_eyes`).
 - Une orbite par œil dans la peau, 8 au plus (`MAX_ORBITS`, tableau `orbits`).
