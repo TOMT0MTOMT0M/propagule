@@ -1092,7 +1092,10 @@ fn the_nearest_of_those_that_threaten_charges() {
             }
         }
         let (far, all) = left.expect("aucun temps d'arrêt");
-        assert!(all.iter().all(|(_, other)| far <= *other), "{far} : {all:?}");
+        assert!(
+            all.iter().all(|(_, other)| far <= *other),
+            "{far} : {all:?}"
+        );
         uneven |= all.iter().any(|(_, other)| *other > far + 0.02);
     }
     assert!(uneven, "toujours à égalité : l'essai ne prouve rien");
@@ -1301,7 +1304,7 @@ fn two_who_trade_places_are_charged_all_the_same() {
     let start = s.clock;
     while !s.charged() {
         assert!(s.clock - start < 30.0, "toujours pas chargés");
-        let (mine, other) = if s.clock as u32 % 2 == 0 {
+        let (mine, other) = if (s.clock as u32).is_multiple_of(2) {
             (2.0, 3.5)
         } else {
             (3.5, 2.0)
@@ -1323,7 +1326,9 @@ fn a_friend_who_comes_near_is_charged_too() {
     s.befriend(friend, 1);
     s.until(4.0, "la charge", Stage::charged);
     let charge = s.beasts.iter().find(|b| b.posture == Posture::Charge);
-    let gaze = charge.and_then(|b| b.gaze).expect("elle regarde qui elle charge");
+    let gaze = charge
+        .and_then(|b| b.gaze)
+        .expect("elle regarde qui elle charge");
     assert!(metres(gaze, friend) < 0.1);
 }
 
