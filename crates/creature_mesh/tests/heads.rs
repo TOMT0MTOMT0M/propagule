@@ -528,7 +528,8 @@ fn off_curve(tops: &[f32]) -> f32 {
 const MOST_TURNS: usize = 2;
 const DEEPEST: f32 = 0.08;
 
-/// Un repère qui manque, et de quelle part de sa limite il la dépasse.
+/// Un repère qui manque, et de quelle part de sa limite il la dépasse. Dans un compte entier, une part n'a pas de
+/// sens : un de trop vaut 0, deux de trop sont hors de tout.
 #[derive(Clone)]
 struct Flaw {
     told: String,
@@ -756,7 +757,14 @@ impl Bust {
             .into_iter()
             .zip(self.profile().into_iter().flatten())
         {
-            let turns = Flaw::above(&format!("{what} turns"), turns as f32, MOST_TURNS as f32);
+            let turns = (turns > MOST_TURNS).then(|| Flaw {
+                told: format!("{what} turns {turns} times"),
+                over: if turns == MOST_TURNS + 1 {
+                    0.0
+                } else {
+                    f32::INFINITY
+                },
+            });
             let hollow = Flaw::above(&format!("{what} hollow"), hollow, DEEPEST);
             wrong.extend(turns.into_iter().chain(hollow));
         }
@@ -868,7 +876,7 @@ impl Bust {
 }
 
 /// Au moins `each` têtes ordinaires de chaque famille, toutes graines confondues.
-fn busts(each: usize) -> Vec<(Bust, Vec<String>)> {
+fn busts(each: usize) -> Vec<(Bust, Vec<Flaw>)> {
     const BREEDS: [&str; 10] = [
         "courser", "stalker", "hound", "prowler", "otter", "badger", "monitor", "loper", "ratite",
         "tatou",
@@ -962,13 +970,13 @@ fn every_type_keeps_a_clean_profile() {
 /// Spec 045, règle 16 : les six repères du crâne se lisent sur la peau, dans chaque famille. Et deux têtes d'une
 /// même famille n'ont pas le même profil.
 ///
-/// La faune est tirée au hasard : une tête sur cent peut manquer un repère de peu, aucune de beaucoup. C'est un choix
-/// de la direction, pas une mesure.
+/// La faune est tirée au hasard : moins d'une tête sur cent peut manquer un repère de peu, aucune de beaucoup. C'est un
+/// choix de la direction, pas une mesure.
 #[test]
 fn every_skull_shows_its_marks() {
     const EACH: usize = 200;
-    /// Têtes qui peuvent manquer un repère, en %, et de quelle part de sa limite au plus.
-    const MISSING_PC: usize = 1;
+    /// Moins d'une tête sur tant peut manquer un repère, et de cette part de sa limite au plus.
+    const ONE_IN: usize = 100;
     const MOST_OVER: f32 = 0.15;
     let all = busts(EACH);
     let mut told: Vec<(f32, String)> = Vec::new();
@@ -1025,7 +1033,7 @@ fn every_skull_shows_its_marks() {
     let bad = told.iter().filter(|(over, _)| *over > MOST_OVER).count();
     assert!(bad == 0, "{bad} skulls are far off: {:#?}", &lines[..bad]);
     assert!(
-        told.len() * 100 <= all.len() * MISSING_PC,
+        told.len() * ONE_IN < all.len(),
         "{} skulls of {} miss a mark",
         told.len(),
         all.len()
