@@ -31,12 +31,28 @@ const GROUPS := {
 		["creature_crouch", "Se baisser, piquer, plonger"],
 		["creature_act", "Manger, boire, dormir"],
 		["creature_call", "Crier"],
+		["creature_bite", "Mordre"],
 	],
 }
 ## Gestes que le menu « Touches » ne propose pas : le monde ouvert n'écoute pas encore « Crier ».
 ## L'action, sa touche et le réglage déjà enregistré restent, et l'ancienne rive l'entend. À vider
 ## avec le lot S6 de `docs/specs/041-se-montrer.md`, où le geste devient « Se montrer ».
-const UNOFFERED: Array[String] = ["creature_call"]
+## « Mordre » non plus n'est pas encore écouté : retirer `"creature_bite"` avec le lot C de
+## `docs/specs/054-la-carcasse-entamee.md`, le jour où `open_life.gd` lit la touche.
+const UNOFFERED: Array[String] = ["creature_call", "creature_bite"]
+## Gestes ajoutés après coup : si le joueur a déjà donné leur touche d'origine à un autre, la sienne
+## reste, et le geste neuf prend la première libre de ces listes.
+const LATE: Array[String] = ["creature_bite"]
+const SPARE := {
+	"keys": [KEY_F, KEY_G, KEY_T, KEY_R, KEY_B],
+	"pads":
+	[
+		["button", JOY_BUTTON_RIGHT_SHOULDER],
+		["button", JOY_BUTTON_LEFT_SHOULDER],
+		["button", JOY_BUTTON_RIGHT_STICK],
+		["button", JOY_BUTTON_LEFT_STICK],
+	],
+}
 const PAD_NAMES := {
 	JOY_BUTTON_A: "A",
 	JOY_BUTTON_B: "B",
@@ -74,6 +90,12 @@ static var _defaults := {}
 
 ## À appeler au démarrage, et sans danger ensuite.
 static func apply() -> void:
+	_load()
+	_make_room()
+
+
+## Les touches d'origine, puis celles du joueur.
+static func _load() -> void:
 	_prepare()
 	var file := Prefs.read(PATH)
 	for action: String in _defaults:
@@ -94,10 +116,12 @@ static func actions() -> Array:
 ## Change la touche d'une action ; celle qui l'avait reprend l'ancienne.
 static func rebind_key(action: String, code: Key) -> void:
 	_give("keys", action, int(code))
+	_make_room()
 
 
 static func rebind_pad(action: String, event: InputEvent) -> void:
 	_give("pads", action, _pack(event))
+	_make_room()
 
 
 static func restore() -> void:
@@ -246,16 +270,35 @@ static func _give(
 		return
 	moved.append(action)
 	_store(section, action, wanted)
-	apply()
+	_load()
 	for other in _rivals(action):
 		var held := _held(section, other)
 		if other in moved or wanted not in held:
 			continue
 		if held[0] != wanted:
 			_store(section, other, held[0])
-			apply()
+			_load()
 		elif old != null:
 			_give(section, other, old, moved)
+
+
+## Rien n'est enregistré : rétablir les touches rend au geste la sienne.
+static func _make_room() -> void:
+	for action in LATE:
+		for section: String in SPARE:
+			var taken := []
+			for other in _rivals(action):
+				taken.append_array(_held(section, other))
+			if _shown(section, action) not in taken:
+				continue
+			for entry: Variant in SPARE[section]:
+				if entry in taken:
+					continue
+				if section == "keys":
+					_put_key(action, entry)
+				else:
+					_put_pad(action, entry)
+				break
 
 
 ## Les actions qui partagent au moins un groupe avec celle-ci.
