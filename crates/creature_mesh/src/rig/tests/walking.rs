@@ -11,7 +11,7 @@ use crate::species::{species_of, Climate, Habitat, Reference};
 
 /// Brouter, marche tranquille, petit trot : 0,8, 1,2 et 1,9 m/s pour la bête du monde ouvert, de 86 kg.
 const PACES: [f64; 3] = [0.095, 0.2, 0.53];
-/// La pente où elle a été filmée, et la même en descente.
+/// La plus forte pente du terrain où elle a été filmée, montée puis descendue.
 const SLOPES: [f32; 3] = [0.0, -0.14, 0.14];
 /// Bassin au plus bas, en part de la hauteur debout. Le plancher d'avant, 0,86, tombe en pente ; le nôtre
 /// cède jusque vers 0,91 au trot pour garder sa cadence, et le balancement du corps en prend un peu. Un point de
